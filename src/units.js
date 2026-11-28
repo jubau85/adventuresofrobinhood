@@ -404,10 +404,17 @@ function lanceMaySplinter(u) {
   u.eq.waffe = next;
   computeStats(u);
 }
+// Wie lange ein Hieb, Stich oder Schuss als Bewegung dauert (render.js: Meshy-Bewegungen schlag, stich, hacken,
+// bogen; die Armbrust lädt danach in der Abklingzeit nach). Nie länger als bis zum nächsten Angriff.
+const SWING_T = { schwert: 0.42, keule: 0.48, hammer: 0.5, axt: 0.5, speer: 0.45, lanze: 0.45, bogen: 0.5, armbrust: 0.25 };
+export function swingTime(u) {
+  const it = ITEMS[u.eq && u.eq.waffe];
+  return Math.min(SWING_T[it && it.kind] || 0.4, (u.cd || 1) * 0.85);
+}
 export function attack(u, t) {
   const d = Math.hypot(t.x - u.x, t.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
-  u.swing = 0.3;
+  u.swing = u.swingT = swingTime(u);
   faceDir(u, t.x - u.x, t.y - u.y);
   u.combatT = 5; t.combatT = 5;
   if (u.st.ranged) {
@@ -471,7 +478,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
 export function shootAnimal(u, a) {
   const d = Math.hypot(a.x - u.x, a.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
-  u.swing = 0.3;
+  u.swing = u.swingT = swingTime(u);
   faceDir(u, a.x - u.x, a.y - u.y);
   const dur = Math.max(0.18, d / 15);
   let tx = a.x, ty = a.y;

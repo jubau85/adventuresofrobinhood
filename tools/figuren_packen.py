@@ -10,7 +10,7 @@ NAMEN = ('walking_man=gehen,walking=gehen,walking_woman=gehen,running=laufen,Idl
          'Female_Crouch_Pick_Up_Place_Side=aufheben,Male_Bend_Over_Pick_Up=aufheben,Stand_and_Drink=trinken,Cheer_with_Both_Hands_Up=jubeln,'
          'Talk_with_Hands_Open=reden,Carry_Water_Bucket_Walk=eimer,Sit_Cross_Legged_on_Floor=sitzen,Hit_Reaction=getroffen,'
          'Heavy_Hammer_Swing=haemmern,Charged_Axe_Chop=hacken,Kneel_on_One_Knee_and_Stand=knien,Wave_One_Hand=segnen,'
-         'Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,Pull_Radish=jaeten,Skip_Forward=huepfen,happy_jump_m=springen,Sneaky_Walk=schleichen,reiten=reiten')
+         'Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,Thrust_Slash=stich,Standing_Reload=nachladen,Pull_Radish=jaeten,Skip_Forward=huepfen,happy_jump_m=springen,Sneaky_Walk=schleichen,reiten=reiten')
 def entry(d):
     fx, fy = d['fusspunkt']
     pts = {k: [c for p in arr for c in (round((p[0] - fx) * 2) / 2, round((p[1] - fy) * 2) / 2)] for k, arr in d.get('punkte', {}).items()}

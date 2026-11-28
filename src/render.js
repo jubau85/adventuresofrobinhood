@@ -4829,7 +4829,7 @@ function drawWeapon(c, u, by) {
     u.lanceDown = was;
     return;
   }
-  const sw = u.swing > 0 ? (u.swing / 0.3) : 0;
+  const sw = u.swing > 0 ? (u.swing / (u.swingT || 0.3)) : 0;
   c.save();
   c.translate(4, by - 12);
   const wg = WEAPON_GEG[u.eq.waffe];
@@ -5190,9 +5190,19 @@ function modelAnim(u, key, m) {
   if (m) return { anim: 'reiten', frame: 0 };
   const it = ITEMS[u.eq && u.eq.waffe];
   if (u.swing > 0) {
-    if (it && it.ranged && has('bogen')) return pick('bogen', 1 - u.swing / 0.3);
-    if (has('schlag') && !(it && it.ranged)) return pick('schlag', 1 - u.swing / 0.3);
+    // Meshy-Bewegung nach Waffe: Bogen spannen, mit der Armbrust kurz anlegen, Speer und Lanze stoßen, Axt, Hammer und
+    // Keule hauen, das Schwert schlägt (wer die Bewegung nicht hat, schlägt wie mit dem Schwert)
+    const p = 1 - u.swing / (u.swingT || 0.3);
+    if (it && it.ranged) {
+      if (has('bogen')) return it.kind === 'armbrust' ? pick('bogen', 0.55 + p * 0.3) : pick('bogen', p);
+    } else {
+      const k = it && it.kind, want = k === 'speer' || k === 'lanze' ? 'stich' : k === 'axt' || k === 'hammer' || k === 'keule' ? 'hacken' : 'schlag';
+      if (has(want)) return pick(want, p);
+      if (has('schlag')) return pick('schlag', p);
+    }
   }
+  // Die Armbrust wird nach dem Schuss gespannt und neu geladen, solange die Abklingzeit läuft
+  if (it && it.kind === 'armbrust' && u.cd > 0.05 && u.combatT > 0 && !u.moving && has('nachladen')) return pick('nachladen', 1 - u.cd / ((u.st && u.st.cd) || 2));
   if (u.flash > 0.04 && has('getroffen')) return pick('getroffen', 1 - u.flash / 0.18);
   const dt = Math.max(0, Math.min(0.25, G.time - (u._ht ?? G.time)));
   const d = u._hx === undefined ? 0 : Math.hypot(u.x - u._hx, u.y - u._hy);
@@ -5609,7 +5619,7 @@ function drawSpriteFigure(c, u, spr) {
   const ph = (u.anim || 0) * 7;
   const bob = u.moving ? Math.abs(Math.sin(ph)) * 1.3 : 0;
   const tilt = u.moving ? Math.sin(ph) * 0.06 : 0;
-  const hit = u.swing > 0 ? Math.sin(Math.min(1, (0.3 - u.swing) / 0.3) * Math.PI) * 0.22 : 0;
+  const hit = u.swing > 0 ? Math.sin(Math.min(1, 1 - u.swing / (u.swingT || 0.3)) * Math.PI) * 0.22 : 0;
   c.save();
   c.translate(0, -bob);
   c.rotate(tilt + hit);
