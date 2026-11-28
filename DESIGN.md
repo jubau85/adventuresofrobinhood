@@ -296,6 +296,14 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   (`taxRun: 'london'`). Etappen über Orte auf halbem Weg (`hopToward`), Truhe `g.chest` als Beute (`G.onGroupDestroyed`).
 - **Kampftempo und Lanzen (`units.js`):** `COMBAT_PACE` halbiert den Schaden je Treffer. Ritter mit Lanze (`lance`) treffen
   im Ansturm ×2,6, die Lanze kann splittern, dann gilt `sidearm`.
+- **Wappen-Schabracke (render.js `wappenSchabracke`):** `tools/sprites.py --lage schabracke,Material_0` rendert je Bild ein
+  Lagebild (Ruhe-Lage jedes sichtbaren Punktes von Schabracke und bemaltem Fell im Kasten `ROSS_LAGE`, als Farbe, ohne
+  Kantenglättung, verlustfrei gepackt: `ross_<gangart>_lage.webp`). Das Spiel malt je Wappen ein Tuch (`wappenTuch`,
+  Stellen in `ROSS_TUCH`) und setzt es Punkt für Punkt mit dem Grauwert der Maske auf; `riderArms(u)` sucht das Wappen
+  (Spieler, Gefolge, Mitspieler, Barone, Turnierritter mit `u.arms`).
+- **Kampfbewegungen (Meshy):** Thrust Slash (stich), Charged Axe Chop (hacken, für den Kampf auf den Hieb gekürzt),
+  Archery Shot (bogen), Standing Reload (nachladen) auf den Skeletten von Held, Ritterin, Soldat und Jäger. `modelAnim`
+  wählt nach der Waffe; `swingTime` (units.js) bestimmt, wie lange die Bewegung läuft.
 - **Arbeits- und Tierlaute:** Alle Geräusche sind Synthese in `audio.js` (`SFX`, Tierstimmen über `voice` mit Vibrato und
   Formantfiltern). Der Schmied folgt `smithState` (life.js): hämmern, abschrecken (`zischen` einmal je Gang über einen
   `once`-Eintrag in `workSounds`, Dampf), Pause. Säge (`saege`), Fels (`stein`, `meissel`), Tiere in `animals.js`
