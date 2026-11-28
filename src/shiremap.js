@@ -11,6 +11,7 @@ import { drawArms } from './heraldry.js';
 const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
 const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144, aq: 144, ok: 144 };   // Reichweite in Kacheln
 const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 47.9], ['ANJOU', -0.2, 47.55], ['AQUITANIEN', 0.2, 45.4], ['TOULOUSE', 2.0, 43.75], ['PROVENCE', 5.9, 43.65], ['BURGUND', 4.6, 47.0]];
+const LM_MAX_ASPECT = 1.33;                                  // Ausschnitt höchstens 1,33-mal so hoch wie breit
 const LM_CITIES = ['london', 'york', 'paris', 'dublin', 'edinburgh', 'bordeaux', 'toulouse', 'marseille', 'lyon'];
 let LM = null;
 
@@ -79,6 +80,14 @@ function lmBuild() {
   for (const s of seats) { x0 = Math.min(x0, s.x); y0 = Math.min(y0, s.y); x1 = Math.max(x1, s.x); y1 = Math.max(y1, s.y); }
   const m = 36;
   const view = { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP, x1 + m), y1: Math.min(MAP, y1 + m) };
+  // Mit ganz Frankreich ist der Ausschnitt viel höher als breit; das Pergament der Lobby hat dafür keinen Platz.
+  // Darum seitlich verbreitern (Meer im Westen, Land im Osten), bis er höchstens 1,33-mal so hoch wie breit ist
+  const want = (view.y1 - view.y0) / LM_MAX_ASPECT - (view.x1 - view.x0);
+  if (want > 0) {
+    const left = Math.min(view.x0, want / 2);
+    view.x0 -= left;
+    view.x1 = Math.min(MAP, view.x1 + want - left);
+  }
   return { land, own, seats, ids, view };
 }
 

@@ -35,7 +35,9 @@ export const THEATERS = {
     sides: { richard: 'normannen', philipp: 'franken' },
     names: { richard: 'das normannische Aufgebot', philipp: 'König Philipp' },
     armies: { richard: 'heer_normandie', philipp: 'heer_philipp' },
-    base: { richard: 60, philipp: 75 }, lead: { richard: 0.5, philipp: 0.5 },
+    // Mit Anjou und Aquitanien zählen mehr Burgen auf beiden Seiten (je 3 Stärke), Philipps Vasallen sind zahlreicher.
+    // 1194 hatte Richard nach seiner Rückkehr die Oberhand (Loches, Fréteval): Grundstärke darum etwas höher.
+    base: { richard: 85, philipp: 72 }, lead: { richard: 0.5, philipp: 0.5 },
   },
 };
 export const THEATER_IDS = Object.keys(THEATERS);
