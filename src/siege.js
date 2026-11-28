@@ -491,7 +491,7 @@ export function updateSiege(dt) {
       if (isHome(sg.site)) burnOuterPlots(0.45, GROUP_TYPES[army.type].nom);
       sg.att0 = army.members.length; sg.def0 = sg.def ? sg.def.members.length : 0;
       if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(sg.walls ? `Die Tore von ${siteName(s)} schlagen zu, die Riegel fallen. Die Besatzung rückt aus und bezieht Stellung hinter der Mauer. Draußen wird das Trebuchet aufgestellt.` : `Die Belagerung von ${siteName(s)} beginnt. Das Trebuchet wird aufgestellt.`, 'bad');
-    } else if (sg.t > 260) return endSiege(sg, 'abgezogen');
+    } else if (sg.t > 420) return endSiege(sg, 'abgezogen');
     return;
   }
   keepSides(sg);
@@ -543,7 +543,8 @@ export function updateSiege(dt) {
       else if (nearP) log(`Die Belagerer von ${siteName(s)} haben zu viele Männer verloren und brechen den Sturm ab.`, 'good');
       return endSiege(sg, 'abgewehrt');
     }
-    if (sg.t > 260) return endSiege(sg, 'abgezogen');
+    // Längere Gefechte (COMBAT_PACE in units.js): mehr Zeit bis zum Abzug
+    if (sg.t > 420) return endSiege(sg, 'abgezogen');
   }
 }
 

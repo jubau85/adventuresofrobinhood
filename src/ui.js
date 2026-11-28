@@ -4,9 +4,14 @@ import { G, log, homeName, playerColor, versionText } from './state.js';
 import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
+  OVERSEAS, NORTH_PORTS, KOGGE,
 } from './data.js';
 import {
-  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById,
+  OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
+  buyKogge, sellKogge, stowAll, unloadAll, holdOf, holdFree, holdLoad, osGoods, osMarket, osBuyPrice, osSellPrice, osBuy, osSell, osHave, osFree,
+} from './nordsee.js';
+import {
+  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, isNorthPort,
 } from './economy.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -128,7 +133,7 @@ export function closeDialog(accept) {
 }
 
 // ---------------------------------------------------------------- Tafeln
-const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c' };
+const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
 
 export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
@@ -145,12 +150,16 @@ export function openPanel(kind, arg = null, tab = null) {
 }
 
 export function closePanel() {
+  // In der Fremde bleibt die Tafel offen, bis du heimfährst (nordsee.js)
+  if (G.s && G.s.abroad && G.ui.panel === 'see') return;
   G.ui.panel = null;
   byId('panel').hidden = true;
 }
 
 export function panelOpen() { return !!G.ui.panel; }
 
+// Aus anderen Modulen (nordsee.js): eine Tafel öffnen oder (null) schließen
+G.uiPanel = (kind) => { if (kind) openPanel(kind); else closePanel(); };
 // Aus anderen Modulen (pvp.js): offene Tafel neu zeichnen
 G.uiRefresh = () => { if (G.ui && G.ui.panel) refreshPanel(); };
 export function refreshPanel() {
@@ -165,7 +174,7 @@ function renderPanel() {
   const k = G.ui.panel;
   const out = ({
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel,
-    map: mapPanel, menu: menuPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel,
+    map: mapPanel, menu: menuPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
   })[k]();
   byId('panel-title').textContent = out.title;
   byId('panel-sub').innerHTML = out.sub || '';
@@ -556,20 +565,89 @@ export function rumor(site) {
 // Hafen: Überfahrten mit Preis und Dauer. Der Hafen liegt vor den Mauern und ist immer offen.
 function harbourActions(site) {
   const routes = site.port ? ferryRoutes(site.id) : [];
-  if (!routes.length) return '';
-  return `<h3>Hafen</h3>${routes.map((r) => {
+  const north = isNorthPort(site);
+  if (!routes.length && !north) return '';
+  return `${routes.length ? '<h3>Hafen</h3>' : ''}${routes.map((r) => {
     const to = siteById(r.to), cost = ferryCost(r);
     return `<div class="action"><div><b>${esc(r.ship)} nach ${esc(to.name)}</b><p>${r.hours} Stunden auf See, mit Gefolge und Pferden. ${cost ? `Fährlohn ${fmt(cost)} Gold.` : 'Für Freunde der Krone Frankreichs kostenlos.'}</p></div><button class="btn" data-act="sail" data-to="${r.to}" ${G.s.gold < cost ? 'disabled' : ''}>Ablegen</button></div>`;
-  }).join('')}`;
+  }).join('')}${north ? northHarbour(site) : ''}`;
+}
+
+// Nordseehandel (nordsee.js): Fahrten in die Fremde, die eigene Kogge und ihr Laderaum
+function northHarbour(site) {
+  const k = kogge(), here = koggeAt(site.id);
+  const trips = OVERSEAS_IDS.map((id) => {
+    const o = OVERSEAS[id], c = voyageCost(site.id, id), why = voyageBlock(site.id, id);
+    return `<div class="action"><div><b>${here ? 'Mit deiner Kogge' : 'Mit einer Handelskogge'} nach ${esc(o.name)} (${esc(o.land)})</b><p>${c.hours} Stunden auf See, mit Gefolge und Pferden. ${c.fare ? `Fahrgeld ${fmt(c.fare)} Gold.` : 'Kein Fahrgeld.'} Dort gibt es ${o.sells.map((g) => GOODS[g].name).join(', ')}; gefragt sind ${o.buys.map((g) => GOODS[g].name).join(', ')}.</p></div><button class="btn" data-act="nsail" data-to="${id}" ${why ? `disabled title="${esc(why)}"` : ''}>Ablegen</button></div>`;
+  }).join('');
+  let ship;
+  if (!k) {
+    const why = koggeBlock(site);
+    ship = `<div class="action"><div><b>Eine eigene Kogge kaufen (${fmt(KOGGE.price)} Gold)</b><p>Mit Mannschaft. Sie fährt dich ohne Fahrgeld über die Nordsee und an der Küste entlang, hat Platz für ${KOGGE.hold} Ladungen und kostet jeden Tag ${KOGGE.upkeep} Gold.</p></div><button class="btn" data-act="kbuy" ${why ? `disabled title="${esc(why)}"` : ''}>Kaufen</button></div>`;
+  } else if (here) {
+    const coast = NORTH_PORTS.filter((id) => id !== site.id && siteById(id)).map((id) => `<button class="btn sm" data-act="kcoast" data-to="${id}">${esc(siteById(id).name)} (${coastHours(site.id, id)} Std.)</button>`).join(' ');
+    const load = Object.entries(k.hold).filter(([, n]) => n > 0).map(([g, n]) => `${n} ${GOODS[g].name}`).join(', ');
+    ship = `<div class="action"><div><b>Deine Kogge liegt hier</b><p>Laderaum ${holdLoad()}/${KOGGE.hold}${load ? `: ${esc(load)}` : ', leer'}. Beim Handel auf dem Markt zählt der Laderaum mit. Unterhalt ${KOGGE.upkeep} Gold am Tag.</p>
+      <div class="btns"><button class="btn sm" data-act="kstow" ${cargoUsed() && holdFree() ? '' : 'disabled'}>Gepäck an Bord</button><button class="btn sm" data-act="kunload" ${holdLoad() ? '' : 'disabled'}>Ausladen</button><button class="btn sm" data-act="ksell" ${holdLoad() ? 'disabled title="Erst den Laderaum leeren."' : ''}>Verkaufen (${fmt(KOGGE.sell)})</button></div></div></div>
+      <div class="action"><div><b>An der Küste entlang</b><p>Mit deiner Kogge in einen anderen Nordseehafen, ohne Fahrgeld.</p><div class="btns">${coast}</div></div></div>`;
+  } else {
+    const at = siteById(k.at);
+    ship = `<p class="hint">Deine Kogge liegt ${at ? `in ${esc(at.name)}` : 'woanders'}${holdLoad() ? `, mit ${holdLoad()} Ladungen an Bord` : ''}.</p>`;
+  }
+  return `<h3>Nordseehandel</h3><p class="hint">Koggen fahren von hier nach Norwegen, Dänemark und an die Ostsee. Dort gibt es Ware, die es im Königreich nicht gibt.</p>${trips}${ship}`;
+}
+
+// In der Fremde: Markt des Ortes, Weiterfahrt und Heimfahrt
+function seePanel() {
+  const a = G.s.abroad;
+  if (!a || !OVERSEAS[a.at]) return { title: 'Auf See', tabs: [], body: '<p>Du bist wieder an Land.</p>' };
+  const id = a.at, o = OVERSEAS[id], m = osMarket(id);
+  const rows = osGoods(id).map((g) => {
+    const tag = o.sells.includes(g) ? '<span class="tag cheap">billig</span>' : '<span class="tag dear">gefragt</span>';
+    const have = osHave(g);
+    return `<tr>
+      <th scope="row">${wareIcon(g)}${GOODS[g].name} ${tag}${GOODS[g].fern ? ' <span class="tag">Fernware</span>' : ''}</th>
+      <td class="num">${m.stock[g] || 0}</td>
+      <td class="num">${osBuyPrice(id, g)}</td>
+      <td class="btns"><button class="btn sm" data-act="osbuy" data-good="${g}" data-n="1" ${m.stock[g] ? '' : 'disabled'}>+1</button><button class="btn sm" data-act="osbuy" data-good="${g}" data-n="5" ${m.stock[g] ? '' : 'disabled'}>+5</button></td>
+      <td class="num">${osSellPrice(id, g)}</td>
+      <td class="btns"><button class="btn sm" data-act="ossell" data-good="${g}" data-n="1" ${have ? '' : 'disabled'}>−1</button><button class="btn sm" data-act="ossell" data-good="${g}" data-n="all" ${have ? '' : 'disabled'}>alle</button></td>
+      <td class="num strong">${have}</td>
+    </tr>`;
+  }).join('');
+  const onward = OVERSEAS_IDS.filter((x) => x !== id).map((x) => {
+    const c = voyageCost(id, x), why = voyageBlock(id, x);
+    return `<div class="action"><div><b>Weiter nach ${esc(OVERSEAS[x].name)} (${esc(OVERSEAS[x].land)})</b><p>${c.hours} Stunden auf See.${c.fare ? ` Fahrgeld ${fmt(c.fare)} Gold.` : ''}</p></div><button class="btn" data-act="nsail" data-to="${x}" ${why ? `disabled title="${esc(why)}"` : ''}>Ablegen</button></div>`;
+  }).join('');
+  const home = NORTH_PORTS.filter((x) => siteById(x)).map((x) => {
+    const c = voyageCost(id, x), why = homeBlock(x);
+    return `<div class="action"><div><b>Heim nach ${esc(siteById(x).name)}</b><p>${c.hours} Stunden auf See.${c.fare ? ` Fahrgeld ${fmt(c.fare)} Gold.` : ''}</p></div><button class="btn${x === a.from ? ' primary' : ''}" data-act="nhome" data-to="${x}" ${why ? `disabled title="${esc(why)}"` : ''}>Heimfahrt</button></div>`;
+  }).join('');
+  const space = a.ship ? `Gepäck und Laderaum deiner Kogge: noch Platz für <b>${osFree()}</b>` : `Gepäck <b>${cargoUsed()}/${cargoCap()}</b>`;
+  return {
+    title: `${o.name} · ${o.land}`,
+    sub: a.ship ? 'Mit deiner eigenen Kogge' : 'Als Gast auf einer Handelskogge',
+    tabs: [['markt', 'Markt'], ['fahrt', 'Weiterfahrt und Heimfahrt']],
+    body: G.ui.tab === 'fahrt'
+      ? `<div class="actions"><h3>Weiterfahrt</h3>${onward}<h3>Heimfahrt</h3>${home}</div>`
+      : `<p>${esc(o.desc)}</p><p class="meta">${space} · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
+  <div class="table-wrap"><table class="market">
+    <thead><tr><th>Ware</th><th>Vorrat</th><th>Kauf</th><th></th><th>Verkauf</th><th></th><th>Dabei</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>
+  <p class="hint">Fernware verkauft sich im Königreich gut: Pelze in den Städten, Wachs bei den Abteien, Gerfalken auf den Burgen. Je mehr du an einem Ort verkaufst, desto weniger zahlt man dort.</p>`,
+  };
 }
 
 // Was beim Verkauf des ganzen Lagers liegen bleibt: Nahrung für sieben Tage
 function storeKeep(g) { return FOOD_GOODS.includes(g) ? Math.ceil((foodNeed() * 7) / FOOD_GOODS.length) : 0; }
 function marketTable(site) {
-  const town = G.s.towns[site.id];
-  const rows = GOOD_IDS.map((g) => {
-    const tag = site.produces.includes(g) ? '<span class="tag cheap">billig</span>' : site.demands.includes(g) ? '<span class="tag dear">gefragt</span>' : '';
-    const have = G.s.cargo[g] || 0, stored = G.s.castle.storage[g] || 0;
+  const town = G.s.towns[site.id], ship = koggeAt(site.id);
+  // Fernware nur, wenn es hier welche gibt oder du welche hast
+  const goods = GOOD_IDS.filter((g) => !GOODS[g].fern || town.stock[g] > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)));
+  const rows = goods.map((g) => {
+    const tag = GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : site.produces.includes(g) ? '<span class="tag cheap">billig</span>' : site.demands.includes(g) ? '<span class="tag dear">gefragt</span>' : '';
+    const have = (G.s.cargo[g] || 0) + (ship ? holdOf(g) : 0), stored = G.s.castle.storage[g] || 0;
     return `<tr>
       <th scope="row">${wareIcon(g)}${GOODS[g].name} ${tag}</th>
       <td class="num">${town.stock[g]}</td>
@@ -583,7 +661,7 @@ function marketTable(site) {
     </tr>`;
   }).join('');
   const storeVal = GOOD_IDS.reduce((a, g) => a + Math.max(0, (G.s.castle.storage[g] || 0) - storeKeep(g)) * storedSellPrice(site, g), 0);
-  return `<p class="meta">Ladung <b>${cargoUsed()}/${cargoCap()}</b> · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
+  return `<p class="meta">Ladung <b>${cargoUsed()}/${cargoCap()}</b>${ship ? ` · Laderaum der Kogge <b>${holdLoad()}/${KOGGE.hold}</b>` : ''} · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
   <div class="table-wrap"><table class="market">
     <thead><tr><th>Ware</th><th>Vorrat</th><th>Kauf</th><th></th><th>Verkauf</th><th></th><th>Ladung</th><th>Lager</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
@@ -890,7 +968,7 @@ function prodText(prod) {
 
 function castleStore() {
   const c = G.s.castle;
-  const rows = GOOD_IDS.map((g) => {
+  const rows = GOOD_IDS.filter((g) => !GOODS[g].fern || c.storage[g] || G.s.cargo[g]).map((g) => {
     const st = c.storage[g] || 0, cg = G.s.cargo[g] || 0;
     return `<tr><th scope="row">${wareIcon(g)}${GOODS[g].name}</th><td class="num">${st}</td><td class="num">${cg}</td>
       <td class="btns"><button class="btn sm" data-act="store" data-good="${g}" data-n="all" ${cg ? '' : 'disabled'}>einlagern</button><button class="btn sm" data-act="load" data-good="${g}" data-n="10" ${st ? '' : 'disabled'}>10 aufladen</button></td></tr>`;
@@ -1632,6 +1710,15 @@ const ACTIONS = {
     confirmDialog(`${site.name} wirklich überfallen? Die ${FACTIONS[f].name} werden dich hassen (Ansehen −25${site.type === 'abtei' ? ', bei einer Abtei −35' : ''}), die Kirche ebenso. Wer Bewohner erschlägt, macht es schlimmer. Hier wird danach lange nichts mehr gebaut.`, 'Überfallen', () => { closePanel(); startRaid(site); });
   },
   sail: (d) => { if (sail(G.ui.arg.id, d.to)) closePanel(); },
+  nsail: (d) => { const from = G.s.abroad ? G.s.abroad.at : G.ui.arg.id; if (!G.s.abroad) closePanel(); if (!voyage(from, d.to) && !G.s.abroad) openPanel('town', siteById(from)); else G.ui.tab = 'markt'; },
+  nhome: (d) => { sailHome(d.to); },
+  osbuy: (d) => { const r = osBuy(d.good, Number(d.n)); if (r.bought) log(`Gekauft: ${r.bought} ${GOODS[d.good].name} für ${fmt(r.spent)} Gold.`); },
+  ossell: (d) => { const r = osSell(d.good, d.n === 'all' ? 9999 : Number(d.n)); if (r.sold) log(`Verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
+  kbuy: () => buyKogge(G.ui.arg),
+  ksell: () => { const site = G.ui.arg; confirmDialog(`Deine Kogge für ${KOGGE.sell} Gold verkaufen?`, 'Verkaufen', () => { sellKogge(site); refreshPanel(); }); },
+  kstow: () => { const n = stowAll(); if (n) log(`${n} Ladungen an Bord gebracht.`); },
+  kunload: () => { const n = unloadAll(); log(n ? `${n} Ladungen ausgeladen.` : 'Im Gepäck ist kein Platz mehr.', n ? '' : 'bad'); },
+  kcoast: (d) => { if (sailCoast(G.ui.arg.id, d.to)) closePanel(); },
   mapzoom: (d) => {
     if (d.d === 'home') { mapState.cx = G.s.player.x; mapState.cy = G.s.player.y; mapState.zoom = Math.max(mapState.zoom, 2); }
     else mapState.zoom = Math.max(1, Math.min(5, mapState.zoom * (d.d === '1' ? 1.5 : 1 / 1.5)));

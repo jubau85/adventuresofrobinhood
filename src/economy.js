@@ -1,14 +1,26 @@
 // Märkte, Preise, Ladung, Ausrüstungshandel.
 
 import { G, log } from './state.js';
-import { GOODS, GOOD_IDS, ITEMS, SHOPS } from './data.js';
+import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS } from './data.js';
 import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
 import { cargoCap, bLevel } from './castle.js';
 
 export function siteById(id) { return G.world.sites.find((s) => s.id === id); }
 
+// Fernware (nordsee.js): Nur die Nordseehäfen haben ein wenig davon; im Land ist sie gefragt, je nach Ort
+export function isNorthPort(site) { return !!site && NORTH_PORTS.includes(site.id); }
+const FERN_F = { stadt: 1.6, burg: 1.45, abtei: 1.45, markt: 1.3, dorf: 1.15, spieler: 1.2 };
+function fernFactor(site, good) {
+  if (isNorthPort(site)) return 1.2;
+  if (good === 'wachs' && site.type === 'abtei') return 1.9;
+  if (good === 'gerfalke' && (site.type === 'burg' || site.type === 'spieler')) return 1.8;
+  if (good === 'pelze' && site.type === 'stadt') return 1.8;
+  return FERN_F[site.type] || 1.25;
+}
+
 function targetStock(site, good) {
+  if (GOODS[good].fern) return isNorthPort(site) ? 3 : 0;
   if (site.produces.includes(good)) return 60;
   if (site.demands.includes(good)) return 8;
   return 24;
@@ -34,10 +46,11 @@ export function ensureTownStock() {
 
 export function price(site, good) {
   const base = GOODS[good].base;
-  const f = site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
+  const f = GOODS[good].fern ? fernFactor(site, good) : site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
   const tgt = targetStock(site, good);
   const s = G.s.towns[site.id].stock[good];
-  const scarcity = clamp(1 + ((tgt - s) / (tgt + 20)) * 0.7, 0.55, 1.9);
+  // Fernware: Der Preis fällt beim Verkauf langsamer (es gibt sie sonst nirgends)
+  const scarcity = clamp(1 + ((tgt - s) / (tgt + (GOODS[good].fern ? 40 : 20))) * 0.7, 0.55, 1.9);
   return base * f * scarcity;
 }
 
@@ -59,17 +72,20 @@ export function cargoFree() { return Math.max(0, cargoCap() - cargoUsed()); }
 
 export function addCargo(good, n) { G.s.cargo[good] = (G.s.cargo[good] || 0) + n; }
 
+// Liegt deine Kogge in diesem Hafen, geht, was nicht mehr ins Gepäck passt, in ihren Laderaum (nordsee.js)
+function shipHold(site) { return G.shipHold ? G.shipHold(site) : null; }
 export function buy(site, good, n) {
-  const town = G.s.towns[site.id];
+  const town = G.s.towns[site.id], ship = shipHold(site);
   let bought = 0, spent = 0;
   for (let k = 0; k < n; k++) {
     if (town.stock[good] <= 0) break;
-    if (cargoFree() <= 0) { if (!bought) log('Kein Platz mehr für Ladung. Stallungen und Gefolge erhöhen die Tragkraft.', 'bad'); break; }
+    const toShip = cargoFree() <= 0 && ship && ship.free() > 0;
+    if (cargoFree() <= 0 && !toShip) { if (!bought) log(ship ? 'Gepäck und Laderaum der Kogge sind voll.' : 'Kein Platz mehr für Ladung. Stallungen und Gefolge erhöhen die Tragkraft.', 'bad'); break; }
     const p = buyPrice(site, good);
     if (G.s.gold < p) { if (!bought) log('Nicht genug Gold.', 'bad'); break; }
     G.s.gold -= p; spent += p;
     town.stock[good]--;
-    addCargo(good, 1);
+    if (toShip) ship.add(good, 1); else addCargo(good, 1);
     bought++;
   }
   if (bought && G.onStock) G.onStock(site.id, good, -bought);
@@ -77,14 +93,15 @@ export function buy(site, good, n) {
 }
 
 export function sell(site, good, n) {
-  const town = G.s.towns[site.id];
+  const town = G.s.towns[site.id], ship = shipHold(site);
   let sold = 0, earned = 0;
   for (let k = 0; k < n; k++) {
-    if ((G.s.cargo[good] || 0) <= 0) break;
+    const fromShip = (G.s.cargo[good] || 0) <= 0 && ship && ship.has(good) > 0;
+    if ((G.s.cargo[good] || 0) <= 0 && !fromShip) break;
     const p = sellPrice(site, good);
     G.s.gold += p; earned += p;
     town.stock[good]++;
-    G.s.cargo[good]--;
+    if (fromShip) ship.add(good, -1); else G.s.cargo[good]--;
     sold++;
   }
   if (sold && G.onStock) G.onStock(site.id, good, sold);

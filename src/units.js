@@ -3,7 +3,7 @@
 import { G, uid, log, homeName, playerColor } from './state.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
-  GOODS, GOOD_IDS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
+  GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA,
 } from './data.js';
 import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ } from './world.js';
@@ -85,6 +85,7 @@ export function makeNpc(typeId, x, y, levelBonus = 0) {
   });
   u.mounted = !!u.st.horse;
   if (d.wagon) u.wagon = d.wagon;
+  if (d.sidearm) u.sidearm = d.sidearm;
   if (d.motley) u.tunic = pick(MOTLEY);
   return u;
 }
@@ -354,6 +355,9 @@ export function shieldFacing(t, ox, oy) {
   const c = (dx * t.dirX + dy * t.dirY) / d;
   return c >= 0.5 ? 1 : c > -0.34 ? 0.5 : 0;
 }
+// Tempo der Kämpfe: Jeder Treffer macht nur einen Teil des vollen Schadens, damit ein Gefecht länger dauert und
+// Zeit zum Überlegen bleibt (Gefolge rufen, Stellung wechseln, fliehen). 0,5 = etwa doppelt so lange wie früher.
+export const COMBAT_PACE = 0.5;
 function calcDamage(a, t, face = 1, charge = false) {
   let atk = a.st.atk, def = t.st.def;
   if (a.mounted && a.st.horse) atk += a.st.horse.atk;
@@ -366,9 +370,11 @@ function calcDamage(a, t, face = 1, charge = false) {
   let dmg = (atk * atk) / (atk + def * 1.5) * rand(0.8, 1.2);
   // In den Rücken trifft man härter; ein Reiter im vollen Ansturm noch mehr
   if (face === 0) dmg *= 1.2;
-  if (charge) dmg *= 1.6;
+  // Ansturm: mit eingelegter Lanze viel härter als mit dem Schwert vom Pferd
+  if (charge) dmg *= charge === 'lanze' ? 2.6 : 1.6;
   let crit = false;
   if (Math.random() < 0.08) { dmg *= 1.6; crit = true; }
+  dmg *= COMBAT_PACE;
   return { dmg: Math.max(1, Math.round(dmg)), crit };
 }
 
@@ -381,6 +387,23 @@ export function faceDir(u, dx, dy) {
   if (Math.abs(sx) > 0.05 * d) u.facing = sx >= 0 ? 1 : -1;
 }
 
+// Lanze: im Ansturm kann sie splittern; dann greift der Reiter zu seiner zweiten Waffe (NPC: sidearm), der Held und
+// sein Gefolge zur besten Nahkampfwaffe im Gepäck
+export function isLance(u) { const it = ITEMS[u.eq && u.eq.waffe]; return !!(it && it.lance); }
+function lanceMaySplinter(u) {
+  const own = u.kind === 'player' || u.kind === 'companion';
+  if (Math.random() >= (own ? 0.2 : 0.35)) return;
+  G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.8, text: 'Lanze splittert!', color: '#e8d8b0', t: 0, dur: 1.2 });
+  sfxAt('pfeilholz', u.x, u.y, 0.9);
+  let next = u.sidearm || null;
+  if (own) {
+    const inv = G.s.inventory, best = inv.map((id, i) => ({ id, i, it: ITEMS[id] })).filter((x) => x.it && x.it.slot === 'waffe' && !x.it.ranged && !x.it.lance).sort((a, b) => b.it.atk - a.it.atk)[0];
+    if (best) { next = best.id; inv.splice(best.i, 1); }
+    log(`${u === G.s.player ? 'Deine' : `${u.name}s`} Lanze ist im Ansturm zersplittert${next ? `, ${u === G.s.player ? 'du ziehst' : 'es geht weiter mit'} ${ITEMS[next].name}` : ''}.`, 'bad');
+  }
+  u.eq.waffe = next;
+  computeStats(u);
+}
 export function attack(u, t) {
   const d = Math.hypot(t.x - u.x, t.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
@@ -394,10 +417,13 @@ export function attack(u, t) {
     if (G.onShot) G.onShot(u, t);
   } else {
     sfxAt('hieb', u.x, u.y, 0.6);
-    // Ansturm: Wer zu Pferd mit Anlauf zuschlägt, trifft mit voller Wucht
-    const charge = !!(u.mounted && u.st.horse && (u.runDist || 0) > 3.5);
+    // Ansturm: Wer zu Pferd mit Anlauf zuschlägt, trifft mit voller Wucht; mit eingelegter Lanze genügt ein kürzerer
+    // Anlauf, und der Stoß trifft viel härter (calcDamage)
+    const lance = isLance(u);
+    const charge = !!(u.mounted && u.st.horse && (u.runDist || 0) > (lance ? 2.5 : 3.5));
     u.runDist = 0;
-    applyHit(u, t, false, u.x, u.y, charge);
+    applyHit(u, t, false, u.x, u.y, charge ? (lance ? 'lanze' : true) : false);
+    if (charge && lance) lanceMaySplinter(u);
   }
 }
 
@@ -483,7 +509,7 @@ export function applyRemoteHit(t, info) {
   const a = { st: { atk: Math.max(1, +info.atk || 1), horse: info.hatk ? { atk: +info.hatk } : null }, mounted: !!info.hatk, team: 'remote', x: +info.x, y: +info.y, peer: info.peer || null, seat: info.seat || null, aid: info.aid || null };
   if (t.group) { engageGroup(t.group, info.seat || '?'); t.group.byRemote = true; }
   t.lastRemote = info.by || null;
-  applyHit(a, t, !!info.r, a.x, a.y, !!info.c);
+  applyHit(a, t, !!info.r, a.x, a.y, info.c === 2 ? 'lanze' : !!info.c);
 }
 
 // Eine Gruppe greift an. Im Mehrspieler merkt sie sich, gegen wen (foes: 'ich' der Gastgeber, sonst Plätze der Gäste);
@@ -587,7 +613,7 @@ export function victorySpoils(type, items, baronId = null, quest = false) {
     }
   }
   if (gt.goods) {
-    const good = pick(GOOD_IDS);
+    const good = pick(LAND_GOODS);
     const n = Math.min(randInt(4, 10), cargoFree());
     if (n > 0) { addCargo(good, n); loot.push(`${n} ${GOODS[good].name}`); }
   }
@@ -1145,15 +1171,8 @@ export function ferryCost(route) {
   return Math.round((route.cost * riders.length + horses * Math.ceil(route.cost / 2)) * shireFerryFactor());
 }
 
-export function sail(fromId, toId) {
-  const route = ferryRoutes(fromId).find((r) => r.to === toId);
-  const to = siteById(toId);
-  if (!route || !to) return false;
-  if (inCombat()) { log('Mitten im Kampf legt kein Schiff ab.', 'bad'); return false; }
-  const cost = ferryCost(route);
-  if (G.s.gold < cost) { log(`Die Überfahrt kostet ${cost} Gold. So viel hast du nicht.`, 'bad'); return false; }
-  G.s.gold -= cost;
-  passHours(route.hours);
+// Held und Gefolge an der Kaje eines Hafens absetzen (Überfahrt, Nordseefahrt)
+export function landParty(to) {
   const p = G.s.player;
   const q = to.quay || to;
   p.x = q.x; p.y = q.y;
@@ -1163,6 +1182,18 @@ export function sail(fromId, toId) {
   G.s.safeTime = Math.max(G.s.safeTime || 0, 10);
   G.cam.x = isoX(p.x, p.y);
   G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y) - 12;
+}
+
+export function sail(fromId, toId) {
+  const route = ferryRoutes(fromId).find((r) => r.to === toId);
+  const to = siteById(toId);
+  if (!route || !to) return false;
+  if (inCombat()) { log('Mitten im Kampf legt kein Schiff ab.', 'bad'); return false; }
+  const cost = ferryCost(route);
+  if (G.s.gold < cost) { log(`Die Überfahrt kostet ${cost} Gold. So viel hast du nicht.`, 'bad'); return false; }
+  G.s.gold -= cost;
+  passHours(route.hours);
+  landParty(to);
   log(`Nach ${route.hours} Stunden auf See legt ${route.ship === 'Kogge' ? 'die' : 'das'} ${route.ship} in ${to.name} an.${cost ? ` Fährlohn: ${cost} Gold.` : ' Die Franzosen verlangen von dir keinen Fährlohn.'}`, 'good');
   return true;
 }

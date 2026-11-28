@@ -102,14 +102,26 @@ export const GOODS = {
   blei: { name: 'Blei', base: 16 },
   zinn: { name: 'Zinn', base: 22 },
   silber: { name: 'Silber', base: 60 },
+  // Fernware: gibt es im Königreich nicht, nur über See aus Norwegen, Dänemark und von der Ostsee (nordsee.js)
+  stockfisch: { name: 'Stockfisch', base: 16, fern: true },
+  teer: { name: 'Teer', base: 14, fern: true },
+  wachs: { name: 'Wachs', base: 28, fern: true },
+  bernstein: { name: 'Bernstein', base: 55, fern: true },
+  pelze: { name: 'Pelze', base: 70, fern: true },
+  walrosszahn: { name: 'Walrosszahn', base: 90, fern: true },
+  gerfalke: { name: 'Gerfalken', base: 150, fern: true },
 };
 export const GOOD_IDS = Object.keys(GOODS);
+// Waren, die im Land selbst erzeugt werden (ohne Fernware)
+export const LAND_GOODS = GOOD_IDS.filter((g) => !GOODS[g].fern);
 
 // ---------------------------------------------------------------- Ausrüstung
 export const ITEMS = {
   knueppel: { name: 'Knüppel', slot: 'waffe', kind: 'keule', atk: 2, range: 1.15, cd: 1.0, price: 8, tier: 0 },
   kurzschwert: { name: 'Kurzschwert', slot: 'waffe', kind: 'schwert', atk: 4, range: 1.2, cd: 0.95, price: 45, tier: 1 },
   speer: { name: 'Speer', slot: 'waffe', kind: 'speer', atk: 4, range: 1.7, cd: 1.15, price: 35, tier: 1 },
+  // Lanze: zu Pferd im Ansturm verheerend (units.js, attack), kann dabei splittern; zu Fuß ein langer, langsamer Speer
+  lanze: { name: 'Lanze', slot: 'waffe', kind: 'lanze', atk: 5, range: 1.9, cd: 1.5, price: 120, tier: 2, lance: true },
   kurzbogen: { name: 'Kurzbogen', slot: 'waffe', kind: 'bogen', atk: 4, range: 6, cd: 1.6, ranged: true, twoHanded: true, price: 50, tier: 1 },
   langschwert: { name: 'Langschwert', slot: 'waffe', kind: 'schwert', atk: 7, range: 1.3, cd: 1.05, price: 150, tier: 2 },
   streitaxt: { name: 'Streitaxt', slot: 'waffe', kind: 'axt', atk: 9, range: 1.2, cd: 1.35, price: 170, tier: 2 },
@@ -167,7 +179,8 @@ export const NPC_TYPES = {
   bandit: { cls: 'bandit', name: 'Wegelagerer', eq: { waffe: 'knueppel' }, lv: [1, 2], look: 'bandit' },
   bandit_bogen: { cls: 'bandit', name: 'Wilddieb', eq: { waffe: 'kurzbogen' }, lv: [1, 2], look: 'bandit' },
   bandit_boss: { cls: 'bandit', name: 'Bandenführer', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'holzschild' }, lv: [2, 4], look: 'bandit' },
-  raubritter: { cls: 'ritter', name: 'Raubritter', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 4], look: 'raubritter' },
+  // sidearm: die Waffe, zu der ein Ritter greift, wenn seine Lanze splittert
+  raubritter: { cls: 'ritter', name: 'Raubritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 4], look: 'raubritter', sidearm: 'langschwert' },
   soeldner: { cls: 'soldat', name: 'Söldner', eq: { waffe: 'streitaxt', ruestung: 'lederwams' }, lv: [2, 3], look: 'raubritter' },
   soldat: { cls: 'soldat', name: 'Soldat', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'soldat' },
   armbrust: { cls: 'soldat', name: 'Armbrustschütze', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 3], look: 'soldat' },
@@ -183,11 +196,11 @@ export const NPC_TYPES = {
   huskarl: { cls: 'soldat', name: 'Huskarl', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [2, 3], look: 'sachsen' },
   freisasse: { cls: 'soldat', name: 'Freisasse', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
   sachs_bogen: { cls: 'soldat', name: 'Sächsischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
-  ritter_n: { cls: 'ritter', name: 'Normannischer Ritter', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat' },
+  ritter_n: { cls: 'ritter', name: 'Normannischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
   thane: { cls: 'ritter', name: 'Sächsischer Than', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'klepper' }, lv: [2, 3], look: 'sachsen' },
   sergent: { cls: 'soldat', name: 'Sergent', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'franken' },
   arbaletrier: { cls: 'soldat', name: 'Arbalétrier', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 3], look: 'franken' },
-  chevalier: { cls: 'ritter', name: 'Chevalier', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [2, 4], look: 'franken' },
+  chevalier: { cls: 'ritter', name: 'Chevalier', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [2, 4], look: 'franken', sidearm: 'langschwert' },
 };
 
 // Gruppen, die auf der Karte unterwegs sind
@@ -475,6 +488,14 @@ export const SETTLEMENTS = [
     desc: 'Berühmt für sein feines Wolltuch und die große Fastenmesse. Kaufleute aus Flandern kommen jedes Jahr.' },
   { id: 'lynn', name: 'Lynn', type: 'markt', faction: 'gilde', clear: 7, realm: 'en', lon: 0.40, lat: 52.75, port: true, produces: ['salz', 'fleisch'], demands: ['wolle', 'getreide', 'holz'],
     desc: 'Hafen des Bischofs an der Wash. Schiffe aus Norwegen und Flandern bringen Pelze und Wachs und laden Korn und Wolle.' },
+  { id: 'boston', name: 'Boston', type: 'markt', faction: 'gilde', clear: 7, realm: 'en', lon: -0.02, lat: 52.97, port: true, produces: ['wolle', 'salz'], demands: ['wein', 'eisen', 'holz'],
+    desc: 'Hafen an der Wash. Auf der Messe des heiligen Botolph kaufen Kaufleute aus Flandern, Köln und von der Ostsee englische Wolle.' },
+  { id: 'grimsby', name: 'Grimsby', type: 'dorf', faction: 'gilde', clear: 6, realm: 'en', lon: -0.07, lat: 53.565, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'holz', 'bier'],
+    desc: 'Fischerhafen an der Mündung des Humber. Hier legen Koggen nach Norwegen ab, und Seeleute erzählen von Bergen und vom Eismeer.' },
+  { id: 'yarmouth', name: 'Yarmouth', type: 'markt', faction: 'gilde', clear: 7, realm: 'en', lon: 1.72, lat: 52.61, port: true, produces: ['salz', 'fleisch'], demands: ['holz', 'getreide', 'bier'],
+    desc: 'Hafen auf der Sandbank vor Norwich. Im Herbst kommen Fischer und Händler von der ganzen Nordsee zur großen Heringsmesse.' },
+  { id: 'newcastle', name: 'Newcastle', type: 'markt', faction: 'normannen', clear: 7, realm: 'en', lon: -1.60, lat: 54.97, port: true, produces: ['blei', 'wolle', 'stein'], demands: ['wein', 'getreide', 'salz'],
+    desc: 'Die neue Burg am Tyne, gebaut gegen die Schotten. Von der Kaje gehen Wolle und Blei nach Dänemark und an die Ostsee.' },
   { id: 'bury', name: 'Bury St Edmunds', type: 'markt', faction: 'kirche', clear: 7, realm: 'en', lon: 0.71, lat: 52.25, landmarks: [{ kind: 'kathedrale', name: 'Abtei des heiligen Edmund', len: 4.0, westTowers: 1, central: 'turm' }], produces: ['wolle', 'bier'], demands: ['wein', 'salz', 'eisen'],
     desc: 'Um die mächtige Abtei des heiligen Edmund wächst eine reiche Marktstadt. Pilger kommen von überall her.' },
   { id: 'worcester', name: 'Worcester', type: 'stadt', faction: 'kirche', clear: 8, realm: 'en', lon: -2.22, lat: 52.19, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale von Worcester', len: 3.8, central: 'turm' }], produces: ['getreide', 'salz'], demands: ['wein', 'eisen', 'felle'],
@@ -740,6 +761,24 @@ export const FERRIES = [
   { a: 'bristol', b: 'dublin', cost: 10, hours: 30, ship: 'Weinschiff' },
   { a: 'carrickfergus', b: 'ayr', cost: 5, hours: 9, ship: 'Galeere' },
 ];
+
+// ---------------------------------------------------------------- Nordseehandel (nordsee.js)
+// Häfen an der Ostküste und in Flandern, von denen Koggen über die Nordsee fahren. Hier gibt es auch etwas Fernware.
+export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge'];
+// Ziele jenseits der Karte. sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
+export const OVERSEAS = {
+  bergen: { name: 'Bergen', land: 'Norwegen', lon: 5.32, lat: 60.39, detour: 1.15,
+    sells: ['stockfisch', 'walrosszahn', 'gerfalke', 'pelze', 'teer'], buys: ['getreide', 'bier', 'wein', 'wolle', 'salz'],
+    desc: 'Die Stadt des Königs von Norwegen zwischen sieben Bergen. Auf den Gestellen am Hafen trocknet Stockfisch, und Fänger aus dem Norden bringen Walrosszahn, Pelze und weiße Gerfalken. Korn wächst hier kaum: Getreide, Bier und Wein sind teuer.' },
+  ribe: { name: 'Ribe', land: 'Dänemark', lon: 8.76, lat: 55.33, detour: 1.2,
+    sells: ['bernstein', 'wachs', 'teer', 'fleisch'], buys: ['wolle', 'wein', 'zinn', 'salz', 'eisen'],
+    desc: 'Die älteste Stadt der Dänen, am Fluss hinter dem Wattenmeer. Rinder von der Halbinsel, Bernstein von der Küste und Wachs aus dem Osten wechseln hier den Besitzer. Gefragt sind englische Wolle, Zinn und Wein.' },
+  luebeck: { name: 'Lübeck', land: 'Ostsee', lon: 10.69, lat: 53.87, detour: 1.5,
+    sells: ['pelze', 'wachs', 'bernstein', 'salz', 'eisen'], buys: ['wolle', 'zinn', 'blei', 'wein', 'silber'],
+    desc: 'Die junge Stadt der deutschen Kaufleute an der Trave, hinter Jütland. Ihre Koggen fahren bis Gotland und Nowgorod; sie bringen Pelze, Wachs und Lüneburger Salz und wollen englische Wolle, Zinn und Blei.' },
+};
+// Eine eigene Kogge: Preis, Laderaum, Kosten am Tag (Mannschaft, Hafengeld)
+export const KOGGE = { price: 2000, sell: 1100, hold: 120, upkeep: 5 };
 
 // Sehenswürdigkeiten: Wer sie zum ersten Mal besucht, gewinnt Ruhm
 export const POIS = [

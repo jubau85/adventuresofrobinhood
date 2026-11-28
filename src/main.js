@@ -26,6 +26,7 @@ import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from '
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
 import { updateCheats } from './cheats.js';
+import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
@@ -715,7 +716,7 @@ function onKey(e) {
     return;
   }
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-  if (k === 'escape') { if (panelOpen()) closePanel(); else openPanel('menu'); e.preventDefault(); return; }
+  if (k === 'escape') { if (panelOpen() && !(G.s.abroad && G.ui.panel === 'see')) closePanel(); else openPanel('menu'); e.preventDefault(); return; }
   if (k === 'f9') { togglePanel('cheat'); e.preventDefault(); return; }
   const panelKeys = { i: 'party', j: 'quests', p: 'politics', m: 'map', n: 'chronik', h: 'help' };
   if (panelKeys[k]) { if (k === 'h') togglePanel('help'); else tool(panelKeys[k]); e.preventDefault(); return; }
@@ -898,6 +899,7 @@ function frameBody(now) {
   if (dt > 0) G.fpsAvg = G.fpsAvg ? G.fpsAvg * 0.98 + (1 / dt) * 0.02 : 60;
   G.time += dt;
   if (G.started) {
+    abroadCheck();
     readInput();
     // Im Mehrspieler läuft die Welt weiter, auch wenn jemand eine Tafel offen hat
     const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt;

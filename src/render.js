@@ -2,6 +2,7 @@
 // Schatten, Tiere, Vögel, Tag/Nacht, Retro-Modus (Amiga-Stil) und Minikarte.
 
 import { G, homeName, playerColor } from './state.js';
+import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
@@ -1561,6 +1562,19 @@ function drawTent(c, b) {
   c.beginPath(); c.moveTo(px, py - 7); c.lineTo(px + 6, py - 5.5); c.lineTo(px, py - 4); c.fill();
 }
 
+// Deine eigene Kogge: ein langer Wimpel in deiner Farbe über dem Mast der gemalten Kogge
+function shipFlag(c, kid, b, bob) {
+  const a = P5[kid], im = ART[kid];
+  if (!a || !im) return;
+  const sc = 0.62, [px, py] = P(b.x, b.y, bob);
+  const x = px - a[0] * sc + im.width * a[2] * sc * 0.5, y = py - a[1] * sc + 2, t = G.time * 3 + b.x;
+  c.strokeStyle = '#3a2618'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y - 12); c.stroke();
+  c.fillStyle = b.color;
+  c.beginPath(); c.moveTo(x, y - 12); c.quadraticCurveTo(x + 12, y - 12 + Math.sin(t) * 2.5, x + 24, y - 8 + Math.sin(t + 1) * 2); c.lineTo(x, y - 3); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(30,20,10,0.5)'; c.lineWidth = 0.8; c.stroke();
+}
+
 // Kogge am Liegeplatz: Rumpf längs zur Küste, Rahsegel mit Streifen, Wimpel im Wind
 function drawShip(c, b) {
   const th = (b.dir || 0) + Math.PI / 2;
@@ -1572,7 +1586,7 @@ function drawShip(c, b) {
   if (kid) {
     const [wx, wy] = P(b.x, b.y, 0);
     c.fillStyle = 'rgba(235,245,250,0.3)'; c.beginPath(); c.ellipse(wx, wy + 2, 34, 9, 0, 0, Math.PI * 2); c.fill();
-    if (p5(c, kid, b.x, b.y, 0.62, false, '#a8382c', bob)) return;
+    if (p5(c, kid, b.x, b.y, 0.62, false, '#a8382c', bob)) { if (b.color) shipFlag(c, kid, b, bob); return; }
   }
   const at = (a, w, z) => P(b.x + ux * a + vx * w, b.y + uy * a + vy * w, z + bob);
   // Wellen am Rumpf
@@ -4734,6 +4748,14 @@ function drawWeapon(c, u, by) {
   if (u.lance) { drawLance(c, u, by); return; }
   const it = ITEMS[u.eq.waffe];
   if (!it) return;
+  // Lanze im Feld: aufrecht mit Wimpel, eingelegt beim Ansturm (zu Pferd im Galopp oder im Stoß)
+  if (it.lance) {
+    const was = u.lanceDown;
+    u.lanceDown = !!(u.mounted && (u.run || u.swing > 0));
+    drawLance(c, u, by);
+    u.lanceDown = was;
+    return;
+  }
   const sw = u.swing > 0 ? (u.swing / 0.3) : 0;
   c.save();
   c.translate(4, by - 12);
@@ -6216,6 +6238,11 @@ export function render() {
     }
   }
   for (const part of staticParts) if (inView(part.x, part.y)) objs.push(part);
+  // Handelskoggen auf See und deine eigene Kogge am Liegeplatz (nordsee.js)
+  updateSeaCogs(dt);
+  for (const k of seaCogs()) if (k.x != null && inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => { c.globalAlpha = Math.max(0, k.alpha); drawShip(c, k); c.globalAlpha = 1; } });
+  const ownK = ownKoggeSpot();
+  if (ownK && inView(ownK.x, ownK.y)) objs.push({ d: ownK.x + ownK.y, z: 0, f: (c) => drawShip(c, { ...ownK, color: playerColor() }) });
   if (G.siege) {
     const sg = G.siege;
     if (sg.stage !== 'anmarsch') {

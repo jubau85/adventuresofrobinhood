@@ -19,6 +19,7 @@ import { updateTrips } from './travels.js';
 import { dailyWar } from './war.js';
 import { dailyBarons } from './barons.js';
 import { dailyFamily } from './familie.js';
+import { dailyNordsee } from './nordsee.js';
 import { dailyKeep } from './bergfried.js';
 
 export function hourOf(time = G.s.time) { return (6 + (time / DAY_LEN) * 24) % 24; }
@@ -74,6 +75,7 @@ function guestDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  dailyNordsee();
   dailyHoldings(false);
   dailyQuests();
   // Gruppen der Welt kommen vom Gastgeber (mpwelt.js)
@@ -91,6 +93,7 @@ function newDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  dailyNordsee();
   dailyHoldings();
   dailyWar();
   dailyBarons();

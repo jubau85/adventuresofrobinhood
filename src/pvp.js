@@ -274,7 +274,7 @@ G.onRemoteHit = (a, t, ranged, ox, oy, charge) => {
   const peer = t.peer || (t.group && t.group.mirror ? G.mp.hostId : null), rid = t.rid || `w${t.id}`;
   if (!peer) return;
   const ak = a === G.s.player ? 'held' : a.kind === 'companion' ? 'gefaehrte' : 'bande';
-  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge ? 1 : 0, ak, by: G.s.player.name });
+  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name });
 };
 mpOn('treffer', (mp, from, d) => {
   if (!d || typeof d.rid !== 'string' || !G.s) return;
