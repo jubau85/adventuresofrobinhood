@@ -4,6 +4,12 @@
 //   --fragment schreibt zusätzlich eine Fassung ohne <html>/<head>/<body>-Gerüst.
 //   --extern bettet Dateien unter diesen Ordnern in das Fragment nicht ein: Sie bleiben relative Pfade und müssen
 //            neben der Seite liegen (Liste in <fragment>.dateien.json). Die Einzeldatei in dist/ enthält immer alles.
+//   --pack bündelt die ausgelagerten .webp-Bilder unter diesen Ordnern zu wenigen Paketdateien (eine je Figur und
+//            Rüstung, assets/pakete/*.txt), weil der Dienst der Webseite nur begrenzt viele Dateien je Seite hält und
+//            keine Binärdateien ausliefert: ein Paket ist Base64-Text der aneinandergehängten Bilder. Im Code steht dann
+//            'pak:assets/pakete/<name>.txt#<Anfang>+<Länge>' (Bytes nach dem Entschlüsseln); assets.js holt das Paket
+//            einmal und zeigt jedes Bild daraus. Die Pakete liegen in <fragment>.pakete/, die Zuordnung in
+//            <fragment>.pakete.json.
 //   --desktop <ordner> schreibt die Fassung für die Desktop-App (desktop/): eine volle Seite, alle Bilder und Töne als
 //            Dateien daneben (kopiert), die Schriften lokal aus assets/schriften/ statt von Google Fonts.
 
@@ -61,12 +67,35 @@ if (js.includes('</script')) throw new Error('Der Code enthält „</script“ u
 
 // Handgemalte Grafiken als data-URL einbetten, damit die Einzeldatei ohne Ordner auskommt
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
-function page(extern = []) {
+// Pakete: Bilder einer Figur (Name bis zum ersten „_“, bei Rüstungsvarianten mit der Rüstung) liegen zusammen in einer
+// Datei. So holt das Spiel eine Figur mit einem Abruf und die Seite kommt mit wenigen Dateien aus
+const RUESTUNG = new Set(['edel', 'gambeson', 'kette', 'leder', 'ritter', 'schuppe']);
+function packKey(p) {
+  const parts = p.split('/');
+  const t = parts[parts.length - 1].replace(/\.webp$/, '').split('_');
+  return `${parts[parts.length - 2]}_${t[0]}${t.length > 2 && RUESTUNG.has(t[1]) ? `_${t[1]}` : ''}`;
+}
+function packLayout(pack) {
+  const paths = [...new Set([...js.matchAll(/'(assets\/[^']+\.webp)'/g)].map((m) => m[1]))]
+    .filter((p) => pack.some((e) => p.startsWith(e)) && existsSync(join(ROOT, p))).sort();
+  const packs = new Map(), where = new Map();
+  for (const p of paths) {
+    const name = `assets/pakete/${packKey(p)}.txt`;
+    if (!packs.has(name)) packs.set(name, []);
+    const list = packs.get(name);
+    const off = list.reduce((a, q) => a + statSync(join(ROOT, q)).size, 0);
+    list.push(p);
+    where.set(p, `pak:${name}#${off}+${statSync(join(ROOT, p)).size}`);
+  }
+  return { packs, where };
+}
+function page(extern = [], layout = null) {
   let artBytes = 0;
   const kept = [];
   const code = js.replace(/'(assets\/[^']+\.(?:jpg|jpeg|png|webp|mp3|ogg))'/g, (m, p) => {
     const file = join(ROOT, p);
     if (!existsSync(file)) return m;
+    if (layout && layout.where.has(p)) return `'${layout.where.get(p)}'`;
     if (extern.some((e) => p.startsWith(e))) { kept.push(p); return m; }
     const buf = readFileSync(file);
     artBytes += buf.length;
@@ -100,11 +129,30 @@ const fi = process.argv.indexOf('--fragment');
 if (fi > 0 && process.argv[fi + 1]) {
   const xi = process.argv.indexOf('--extern');
   const extern = xi > 0 && process.argv[xi + 1] ? process.argv[xi + 1].split(',').filter(Boolean) : [];
-  const fr = extern.length ? page(extern) : { html, kept: [] };
+  const pi = process.argv.indexOf('--pack');
+  const pack = pi > 0 && process.argv[pi + 1] ? process.argv[pi + 1].split(',').filter(Boolean) : [];
+  const layout = pack.length ? packLayout(pack) : null;
+  const fr = extern.length || layout ? page(extern, layout) : { html, kept: [] };
   if (fr.kept.length) {
     const list = [...new Set(fr.kept)].sort();
     writeFileSync(`${process.argv[fi + 1]}.dateien.json`, JSON.stringify(list, null, 1));
     console.log(`Neben der Seite: ${list.length} Dateien (${(list.reduce((a, p) => a + readFileSync(join(ROOT, p)).length, 0) / 1024).toFixed(0)} KB), Liste in ${process.argv[fi + 1]}.dateien.json`);
+  }
+  if (layout) {
+    // Pakete in einen eigenen, neuen Ordner neben dem Fragment schreiben (alte Pakete bleiben unberührt liegen)
+    const dir = `${process.argv[fi + 1]}.pakete`;
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(join(dir, 'assets', 'pakete'), { recursive: true });
+    const map = {};
+    let bytes = 0, files = 0;
+    for (const [name, list] of layout.packs) {
+      const buf = Buffer.concat(list.map((p) => readFileSync(join(ROOT, p))));
+      writeFileSync(join(dir, name), buf.toString('base64'));
+      map[name] = join(dir, name);
+      bytes += buf.length; files += list.length;
+    }
+    writeFileSync(`${process.argv[fi + 1]}.pakete.json`, JSON.stringify(map, null, 1));
+    console.log(`Pakete: ${files} Bilder in ${layout.packs.size} Dateien (${(bytes / 1024).toFixed(0)} KB), Zuordnung in ${process.argv[fi + 1]}.pakete.json`);
   }
   const html2 = fr.html;
   const head = html2.match(/<head>([\s\S]*?)<\/head>/)[1]

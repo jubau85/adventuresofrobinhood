@@ -1039,6 +1039,32 @@ const reqAt = new Map(), loaded = new Set(), failed = new Set();
 const PENDING_MS = 7000;
 const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 function markRequested(k) { requested.add(k); reqAt.set(k, nowMs()); }
+// Web-Fassung: Figurenbilder liegen gebündelt in Paketdateien ('pak:<Datei>#<Anfang>+<Länge>', siehe tools/build.mjs),
+// weil der Dienst der Webseite nur begrenzt viele Dateien je Seite hält. Ein Paket (.txt: Base64-Text) wird einmal geholt;
+// jedes Bild daraus bekommt eine Blob-Adresse, die nach dem Laden wieder freigegeben wird.
+const PAKETE = new Map();
+function setSrc(im, url) {
+  if (!url.startsWith('pak:')) { im.src = url; return; }
+  const m = /^pak:([^#]+)#(\d+)\+(\d+)$/.exec(url);
+  if (!m) { im.onerror && im.onerror(); return; }
+  let p = PAKETE.get(m[1]);
+  if (!p) {
+    p = fetch(m[1]).then((r) => {
+      if (!r.ok) throw new Error(`${m[1]}: ${r.status}`);
+      if (!m[1].endsWith('.txt')) return r.arrayBuffer();
+      return r.text().then((t) => { const bin = atob(t.trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; });
+    });
+    PAKETE.set(m[1], p);
+    p.catch(() => PAKETE.delete(m[1]));   // beim nächsten Bedarf noch einmal versuchen
+  }
+  p.then((buf) => {
+    const u = URL.createObjectURL(new Blob([new Uint8Array(buf, +m[2], +m[3])], { type: 'image/webp' }));
+    const done = () => URL.revokeObjectURL(u);
+    im.addEventListener('load', done, { once: true });
+    im.addEventListener('error', done, { once: true });
+    im.src = u;
+  }, () => { im.onerror && im.onerror(); });
+}
 function loadOne(id) {
   if (!ART_FILES[id] && ZELLEN[id]) { loadSheet(ZELLEN[id][0]); return; }
   if (requested.has(id) || !ART_FILES[id]) return;
@@ -1047,7 +1073,7 @@ function loadOne(id) {
   im.decoding = 'async';
   im.onload = () => { ART[id] = im; loaded.add(id); for (const f of artListeners) f(id); };
   im.onerror = () => { failed.add(id); };
-  im.src = ART_FILES[id];
+  setSrc(im, ART_FILES[id]);
 }
 // Einen Bildbogen laden und in seine Bilder zerschneiden (je Bild eine Leinwand unter seinem Namen)
 function loadSheet(sid) {
@@ -1067,7 +1093,7 @@ function loadSheet(sid) {
     }
   };
   im.onerror = () => { failed.add(sid); };
-  im.src = ART_FILES[sid];
+  setSrc(im, ART_FILES[sid]);
 }
 export function loadArt() {
   for (const id of Object.keys(ART_FILES)) if (!LAZY.test(id)) (/bogen_/.test(id) ? loadSheet(id) : loadOne(id));
