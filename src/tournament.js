@@ -14,6 +14,7 @@ import { changeRep, addRenown } from './politics.js';
 import { makeVillager } from './life.js';
 import { isBlighted } from './dynamics.js';
 import { sfxAt } from './audio.js';
+import { CHARGES } from './heraldry.js';
 
 const KNIGHT_NAMES = [
   'Sir Baldwin de Montclair', 'Sir Aymer de Rochefort', 'Sir Gilbert of Wycombe', 'Sir Raoul le Hardi', 'Sir Thurstan of Holderness',
@@ -217,6 +218,9 @@ function setupTour(tr) {
     else {
       u = makeUnit({ kind: 'npc', cls: 'ritter', name: k.name, level: 3 + Math.round(k.skill * 6), eq: { waffe: 'langschwert', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, x: 0, y: 0 });
       u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
+      // Ein Wappen für jeden Ritter (aus seinem Namen), das seine Schabracke trägt
+      const ids = Object.keys(CHARGES), hsh = [...k.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      if (/^#[0-9a-f]{6}$/i.test(k.col || '')) u.arms = { field: k.col, metal: hsh % 2 ? 'gold' : 'silber', charge: ids[hsh % ids.length] };
       u.mounted = true; u.noSep = true; u.tourney = true;
     }
     const tent = tentSpot(t, i);

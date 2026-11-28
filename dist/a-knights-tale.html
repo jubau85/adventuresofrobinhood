@@ -719,7 +719,7 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = 'cd2b07a606';
+window.__aktBuild = 'e6bb73c261';
 window.__aktVersion = '0.8.5';
 (function () {
 'use strict';
@@ -9318,6 +9318,7 @@ function atone(s) {
 
 
 
+
 const KNIGHT_NAMES = [
   'Sir Baldwin de Montclair', 'Sir Aymer de Rochefort', 'Sir Gilbert of Wycombe', 'Sir Raoul le Hardi', 'Sir Thurstan of Holderness',
   'Sir Walerand de Brioude', 'Sir Hugh of Ravenscar', 'Sir Odo de Ferrières', 'Sir Alard of Kendal', 'Sir Ivo de Mortain',
@@ -9520,6 +9521,9 @@ function setupTour(tr) {
     else {
       u = makeUnit({ kind: 'npc', cls: 'ritter', name: k.name, level: 3 + Math.round(k.skill * 6), eq: { waffe: 'langschwert', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, x: 0, y: 0 });
       u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
+      // Ein Wappen für jeden Ritter (aus seinem Namen), das seine Schabracke trägt
+      const ids = Object.keys(CHARGES), hsh = [...k.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      if (/^#[0-9a-f]{6}$/i.test(k.col || '')) u.arms = { field: k.col, metal: hsh % 2 ? 'gold' : 'silber', charge: ids[hsh % ids.length] };
       u.mounted = true; u.noSep = true; u.tourney = true;
     }
     const tent = tentSpot(t, i);
