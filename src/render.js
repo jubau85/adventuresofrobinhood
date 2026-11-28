@@ -1965,6 +1965,8 @@ function houseSprite(b) {
     const [fw, fh] = BAU_FLAECHE.taverne;
     return { id: bauId('taverne'), base: 'bau_taverne', flip: b.wy > b.wx, sc: Math.sqrt((b.wx * b.wy) / (fw * fh)) };
   }
+  // Speicher im Hafenviertel: der gemalte Speicher aus dem Paket Flandern, in allen Häfen
+  if (b.speicher && ART.fl_speicher) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
   const list = HAUS_BILDER[`${b.roof || 'thatch'}|${b.wall || 'plaster'}`];
   if (!list) return null;
@@ -2157,17 +2159,32 @@ function flProp(b) {
 // Kaimauern an Grachten und Flüssen in Flanderns Städten: An einem Landfeld mit Wasser vorn links oder vorn rechts hängt
 // die Mauer über das Wasser hinab, mit Wasser hinten liegt nur die Deckplatte auf der Kante. Gezeichnet werden auch die
 // Felder im Kranz um den Chunk, beschnitten auf die eigenen Felder (wie bei den Wegen).
+// Hafenkais: Um jeden Liegeplatz (alle Häfen) mauert ein Stück Ufer als Kai, auch am offenen Meer
+let harbourZones = null;
+function quayZones(W) {
+  if (!harbourZones || harbourZones.W !== W) {
+    harbourZones = { W, list: [] };
+    for (const s of W.sites) for (const bt of s.berths || []) harbourZones.list.push({ x: bt.quay.x, y: bt.quay.y, r: s.type === 'stadt' ? 4.5 : 3.2 });
+  }
+  return harbourZones.list;
+}
 function drawQuays(c, W, x0, y0, ox, oy) {
   if (!ART.fl_kaimauer_x) return;
-  const towns = flSiteList().filter((s) => (s.type === 'stadt' || s.type === 'markt') && s.x + s.clear > x0 - 1 && s.x - s.clear < x0 + CHUNK + 1 && s.y + s.clear > y0 - 1 && s.y - s.clear < y0 + CHUNK + 1);
-  if (!towns.length) return;
+  const inChunk = (x, y, r) => x + r > x0 - 1 && x - r < x0 + CHUNK + 1 && y + r > y0 - 1 && y - r < y0 + CHUNK + 1;
+  const towns = flSiteList().filter((s) => (s.type === 'stadt' || s.type === 'markt') && inChunk(s.x, s.y, s.clear));
+  const zones = quayZones(W).filter((z) => inChunk(z.x, z.y, z.r));
+  if (!towns.length && !zones.length) return;
   const N = W.N, M = W.M, vh = W.vh;
-  const wet = (i, j) => i >= 0 && j >= 0 && i < N && j < N && W.tiles[j * N + i] === T.WATER && !W.sea[j * N + i];
+  const inZone = (i, j) => zones.some((z) => Math.hypot(z.x - i - 0.5, z.y - j - 0.5) < z.r);
+  // In Flanderns Städten an Grachten und Flüssen, an den Kais auch am Meer
+  const wet = (i, j, zone) => i >= 0 && j >= 0 && i < N && j < N && W.tiles[j * N + i] === T.WATER && (zone || !W.sea[j * N + i]);
   const dry = (i, j) => { const t = W.tiles[j * N + i]; return t !== T.WATER && t !== T.BRIDGE; };
   const list = [];
   for (let j = Math.max(1, y0 - 1); j <= Math.min(N - 2, y0 + CHUNK); j++) for (let i = Math.max(1, x0 - 1); i <= Math.min(N - 2, x0 + CHUNK); i++) {
-    if (!dry(i, j) || !towns.some((s) => Math.hypot(s.x - i - 0.5, s.y - j - 0.5) < s.clear)) continue;
-    const sw = wet(i, j + 1), so = wet(i + 1, j), no = wet(i, j - 1), nw = wet(i - 1, j);
+    if (!dry(i, j)) continue;
+    const zone = inZone(i, j);
+    if (!zone && !towns.some((s) => Math.hypot(s.x - i - 0.5, s.y - j - 0.5) < s.clear)) continue;
+    const sw = wet(i, j + 1, zone), so = wet(i + 1, j, zone), no = wet(i, j - 1, zone), nw = wet(i - 1, j, zone);
     if (sw || so || no || nw) list.push({ i, j, sw, so, no, nw });
   }
   if (!list.length) return;
@@ -2676,19 +2693,32 @@ function buildStaticParts() {
     const r = 0.2, box = big ? [b.x - b.wx / 2, b.x + b.wx / 2, b.y - b.wy / 2, b.y + b.wy / 2] : [b.x - r, b.x + r, b.y - r, b.y + r];
     parts.push({ x: b.x, y: b.y, d: b.x + b.y, z: groundZ(W, b.x, b.y), f: (c) => f(c, b), b, box, big });
   }
-  // Häfen: Ladung, Poller und Anker am Kai, Fischer- und Ruderboote neben dem Liegeplatz, an Städten ein Tretkran
+  // Häfen: An jedem Liegeplatz Ladung, Poller und Anker am Kai, Fischer- und Ruderboote neben dem Schiff; in Städten
+  // und Märkten ein Tretkran, dazu Waren aus dem Paket Flandern: Bierfässer, Wollballen und Netzgestelle
   for (const s of W.sites) {
     if (!s.quay || !s.dock) continue;
-    const N = W.N, qx = s.quay.x, qy = s.quay.y, ddx = Math.sign(Math.round(s.dock.x - qx)), ddy = Math.sign(Math.round(s.dock.y - qy));
-    const px = -ddy, py = ddx, land = (x, y) => { const t = W.tiles[Math.floor(y) * N + Math.floor(x)]; return t !== T.WATER && t !== T.BRIDGE && t !== T.ROAD; }, wet = (x, y) => W.tiles[Math.floor(y) * N + Math.floor(x)] === T.WATER;
-    const items = [['ladung', qx + px * 0.75, qy + py * 0.75, land], ['poller', qx - px * 0.45 + ddx * 0.3, qy - py * 0.45 + ddy * 0.3, land], ['anker', qx - px * 0.9, qy - py * 0.9, land],
-      [Math.abs(px) > 0.5 ? 'boot_x' : 'boot_y', s.dock.x + px * 2.6, s.dock.y + py * 2.6, wet], ['ruderboot', s.dock.x - px * 2.2 - ddx * 0.6, s.dock.y - py * 2.2 - ddy * 0.6, wet]];
-    if (s.type === 'stadt' && !s.gracht) items.push(['kran', qx + px * 1.6 - ddx * 0.6, qy + py * 1.6 - ddy * 0.6, land]);
-    for (const [n, x, y, ok] of items) {
-      if (!ok(x, y)) continue;
-      const wave = n.startsWith('boot') || n === 'ruderboot';
-      parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const id = thPick(n); if (!id) return; if (wave) { const [wx, wy] = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.25)'; c.beginPath(); c.ellipse(wx, wy + 1, 16, 4.5, 0, 0, Math.PI * 2); c.fill(); } p5(c, id, x, y, n === 'kran' ? 0.85 : 0.8, false, '#a8382c', wave ? Math.sin(G.time * 1.4 + x) * 0.8 : 0); } });
-    }
+    const N = W.N, land = (x, y) => { const t = W.tiles[Math.floor(y) * N + Math.floor(x)]; return t !== T.WATER && t !== T.BRIDGE && t !== T.ROAD; }, wet = (x, y) => W.tiles[Math.floor(y) * N + Math.floor(x)] === T.WATER;
+    const berths = s.berths || [{ dock: s.dock, quay: s.quay }];
+    berths.forEach((bt, k) => {
+      const qx = bt.quay.x, qy = bt.quay.y, ddx = Math.sign(Math.round(bt.dock.x - qx)), ddy = Math.sign(Math.round(bt.dock.y - qy));
+      const px = -ddy, py = ddx;
+      const items = [['ladung', qx + px * 0.75, qy + py * 0.75, land], ['poller', qx - px * 0.45 + ddx * 0.3, qy - py * 0.45 + ddy * 0.3, land], ['anker', qx - px * 0.9, qy - py * 0.9, land],
+        [Math.abs(px) > 0.5 ? 'boot_x' : 'boot_y', bt.dock.x + px * 2.6, bt.dock.y + py * 2.6, wet], ['ruderboot', bt.dock.x - px * 2.2 - ddx * 0.6, bt.dock.y - py * 2.2 - ddy * 0.6, wet]];
+      if (k === 0 && (s.type === 'stadt' || s.type === 'markt') && !s.gracht) items.push(['kran', qx + px * 1.6 - ddx * 0.6, qy + py * 1.6 - ddy * 0.6, land]);
+      // Waren am Kai: je Liegeplatz zwei andere (Fässer, Wollballen, Netze), etwas landeinwärts
+      const ware = [['fl:bierfaesser', -1.4, -0.9], ['fl:wollballen', 1.5, -1.0], ['fl:netzgestell', -2.0, -0.2], ['fl:bierfaesser', 2.1, -0.3]];
+      for (let w = 0; w < 2; w++) { const [n, o, i] = ware[(k + w) % ware.length]; items.push([n, qx + px * o + ddx * i, qy + py * o + ddy * i, land]); }
+      for (const [n, x, y, ok] of items) {
+        if (!ok(x, y)) continue;
+        const wave = n.startsWith('boot') || n === 'ruderboot';
+        if (n.startsWith('fl:')) {
+          const name = n.slice(3);
+          parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const id = flId(name); if (ART[id]) p5(c, id, x, y, 0.9); } });
+          continue;
+        }
+        parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const id = thPick(n); if (!id) return; if (wave) { const [wx, wy] = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.25)'; c.beginPath(); c.ellipse(wx, wy + 1, 16, 4.5, 0, 0, Math.PI * 2); c.fill(); } p5(c, id, x, y, n === 'kran' ? 0.85 : 0.8, false, '#a8382c', wave ? Math.sin(G.time * 1.4 + x) * 0.8 : 0); } });
+      }
+    });
   }
   for (const s of W.sites) {
     if (s.cityWall) parts.push(...cityWallParts(s));

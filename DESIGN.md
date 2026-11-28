@@ -291,6 +291,12 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Hafen über `G.shipHold` in `buy`/`sell` mit, Küstenfahrt `sailCoast`, Unterhalt in `dailyNordsee`. Seewege für die
   Handelskoggen vor der Küste per Breitensuche über das Wasser vom Liegeplatz zum Kartenrand (`seaLanes`, nur fürs Bild,
   nicht im Spielstand).
+- **Hafenviertel (`placeDocks` in `world.js`):** Bis zu `BERTHS[s.type]` Liegeplätze je Hafen (`s.berths = [{ dock, quay, dir }]`,
+  `s.dock`/`s.quay` = der erste), mindestens 4 Felder Abstand zwischen den Stegen; Straßen vom Ort zum ersten Kai und von dort zu den
+  übrigen, je Liegeplatz ein Gebäude `ship`. Speicher (`house` mit `speicher: true`, gemalt als `fl_speicher`) landeinwärts hinter
+  den Kais, dazu Fässer und Kisten. `render.js` legt Ladung, Poller, Anker, Boote, Kran und zwei gemalte Waren aus dem Flandern-Paket
+  je Liegeplatz und zieht die Kaimauer um alle Hafenzonen (`quayZones`). Häfen außerhalb der Nordsee bekommen in `seaLanes` zwei
+  kurze Seewege (`LOCAL_LANE` = 110 Felder Breitensuche, Ziel das fernste Meeresfeld), damit auch dort Koggen fahren.
 - **Verkehr und Steuern (`verkehr.js`):** Gruppen `bauern` und `pilger` (Ochsenkarren `karren`) und Händler entstehen
   über `G.trafficTick` außer Sicht auf Straßen nahe jedem Helden (`g.local`) und verschwinden fern von allen;
   `wegAmbush` setzt ab und zu Wegelagerer neben Reisende. Klick: `G.onTravelerClick` (Ladung kaufen, Almosen, Überfall).

@@ -291,9 +291,17 @@ function seaLanes(site) {
   let head = 0, tail = 0;
   dist[start] = 0; q[tail++] = start;
   const exits = [];
+  // Häfen ohne Nordseefahrt: Die Schiffe segeln nur ein Stück auf See hinaus (höchstens LOCAL_LANE Felder) und
+  // verschwinden dort; die Suche bleibt klein. Nordseehäfen suchen bis an den Kartenrand Richtung Bergen.
+  const local = !NORTH_PORTS.includes(site.id);
+  let far = start, farAny = start;
   while (head < tail) {
     const i = q[head++], x = i % N, y = (i - x) / N;
-    if (x >= N - 2 || y <= 1) { exits.push(i); continue; }
+    if (local) {
+      if (dist[i] > dist[far] && W.sea[i]) far = i;
+      if (dist[i] > dist[farAny]) farAny = i;
+      if (dist[i] >= LOCAL_LANE) continue;
+    } else if (x >= N - 2 || y <= 1) { exits.push(i); continue; }
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = x + dx, ny = y + dy;
@@ -302,6 +310,45 @@ function seaLanes(site) {
       if (dist[j] >= 0 || !wet(j)) continue;
       dist[j] = dist[i] + 1; q[tail++] = j;
     }
+  }
+  const trace = (best) => {
+    const path = [];
+    let i = best;
+    while (i !== start) {
+      const x = i % N, y = (i - x) / N;
+      path.push([x + 0.5, y + 0.5]);
+      let nb = -1;
+      for (let dy = -1; dy <= 1 && nb < 0; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const j = ny * N + nx;
+        if (dist[j] === dist[i] - 1) { nb = j; break; }
+      }
+      if (nb < 0) break;
+      i = nb;
+    }
+    path.reverse();
+    return path.filter((_, k) => k >= 5 && (k % 4 === 0 || k === path.length - 1));
+  };
+  if (local) {
+    // Zwei Ziele auf See: das fernste erreichte Meeresfeld und ein zweites, weit genug von ihm entfernt
+    const out = {};
+    // Liegt das Meer zu weit weg (Flusshafen), fahren die Schiffe den Fluss hinab und verschwinden dort
+    if (dist[far] < 25) far = farAny;
+    if (dist[far] < 25) { LANES[site.id] = null; return null; }
+    const fx = far % N, fy = (far - fx) / N;
+    let second = -1;
+    for (let h = 0; h < tail; h++) {
+      const i = q[h];
+      if ((W.sea[far] && !W.sea[i]) || dist[i] < dist[far] * 0.8) continue;
+      const x = i % N, y = (i - x) / N;
+      if (Math.hypot(x - fx, y - fy) > 30 && (second < 0 || dist[i] > dist[second])) second = i;
+    }
+    const a1 = trace(far);
+    if (a1.length > 3) out.see1 = a1;
+    if (second >= 0) { const a2 = trace(second); if (a2.length > 3) out.see2 = a2; }
+    LANES[site.id] = Object.keys(out).length ? out : null;
+    return LANES[site.id];
   }
   if (!exits.length) return null;
   const out = {};
@@ -345,6 +392,9 @@ function lanePos(pts, s) {
   return { x: pts[0][0], y: pts[0][1], h: 0 };
 }
 let cogTimer = 0;
+// Alle Häfen mit Liegeplatz: Vor jedem segeln Schiffe hinaus und herein, sobald der Held in der Nähe ist
+let portList = null;
+const LOCAL_LANE = 110;
 export function updateSeaCogs(dt) {
   const W = G.world, p = G.s && G.s.player;
   if (!W || !p) return;
@@ -352,15 +402,16 @@ export function updateSeaCogs(dt) {
   // Häfen in der Nähe des Helden
   if (cogTimer <= 0) {
     cogTimer = 2;
-    for (const id of NORTH_PORTS) {
-      const s = siteById(id);
-      if (!s || !s.dock) continue;
+    if (!portList || portList.W !== W) portList = { W, list: W.sites.filter((s) => s.port && s.dock) };
+    for (const s of portList.list) {
+      const id = s.id;
       const near = Math.hypot(s.x - p.x, s.y - p.y) < 140;
       const mine = COGS.filter((c) => c.port === id);
       // Weit weg von Hafen und Held: die Kogge verschwindet
       if (!near) { for (const c of mine) if (c.x == null || Math.hypot(c.x - p.x, c.y - p.y) > 90) COGS.splice(COGS.indexOf(c), 1); continue; }
       const L = seaLanes(s);
-      if (!L || mine.length >= 3 || (mine.length && Math.random() < 0.6)) continue;
+      const most = s.type === 'stadt' ? 3 : 2;
+      if (!L || mine.length >= most || (mine.length && Math.random() < 0.6)) continue;
       const dests = Object.keys(L), dest = dests[Math.floor(Math.random() * dests.length)], pts = L[dest], len = laneLen(pts);
       const out = Math.random() < 0.5;
       // Die ersten Koggen stehen irgendwo auf dem Seeweg, spätere legen gerade ab oder kommen von See

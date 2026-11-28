@@ -1201,6 +1201,7 @@ function placeDocks(W) {
   for (const s of W.sites) {
     if (!s.port) continue;
     let best = null;
+    const cands = [];
     const minR = (WALLED[s.type] || 3) + 2.5;
     for (let y = s.ty - 15; y <= s.ty + 15; y++) for (let x = s.tx - 15; x <= s.tx + 15; x++) {
       if (!water(x, y) || Math.hypot(x - s.tx, y - s.ty) < minR) continue;
@@ -1219,21 +1220,40 @@ function placeDocks(W) {
       }
       if (!quay) continue;
       const d = Math.hypot(x - s.tx, y - s.ty) + (W.sea[y * N + x] ? 0 : 1.5);
+      cands.push({ x, y, d, quay });
       if (!best || d < best.d) best = { x, y, d, quay };
     }
     if (!best) { s.port = false; continue; }
-    const q = best.quay;
-    // Steg vom Kai zum Liegeplatz
-    const sx = q.x - q.dx, sy = q.y - q.dy;
-    if (W.tiles[sy * N + sx] === T.WATER) W.tiles[sy * N + sx] = T.BRIDGE;
-    s.dock = { x: best.x + 0.5, y: best.y + 0.5 };
-    s.quay = { x: q.x + 0.5, y: q.y + 0.5 };
-    const rp = roadPoint(s);
-    const idx = astar(N, rp.x, rp.y, q.x, q.y, makeRoadCost(W, null), { diag: false, maxIter: 40000, hMul: 0.5 });
-    if (idx) paveRoad(W, idx.filter((i) => W.tiles[i] !== T.WATER));
-    W.buildings.push({ kind: 'ship', x: s.dock.x, y: s.dock.y, site: s.id, dir: Math.atan2(best.y - q.y, best.x - q.x), noCost: true });
+    // Hafenviertel: Je nach Größe des Orts mehrere Liegeplätze nebeneinander am Ufer, jeder mit Steg und Kogge. Der
+    // erste (nächste) ist der Hafen für Fähren und Koggen (s.dock, s.quay), die anderen liegen mindestens 4 Felder weiter.
+    const want = BERTHS[s.type] || 1;
+    cands.sort((a, b2) => a.d - b2.d);
+    const chosen = [best];
+    for (const c of cands) {
+      if (chosen.length >= want) break;
+      if (c.d > best.d + 9) break;
+      if (chosen.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < 4 || Math.hypot(o.quay.x - c.quay.x, o.quay.y - c.quay.y) < 3)) continue;
+      chosen.push(c);
+    }
+    s.berths = [];
+    chosen.forEach((c, k) => {
+      const q = c.quay;
+      // Steg vom Kai zum Liegeplatz
+      const sx = q.x - q.dx, sy = q.y - q.dy;
+      if (W.tiles[sy * N + sx] === T.WATER) W.tiles[sy * N + sx] = T.BRIDGE;
+      const berth = { dock: { x: c.x + 0.5, y: c.y + 0.5 }, quay: { x: q.x + 0.5, y: q.y + 0.5 }, dir: Math.atan2(c.y - q.y, c.x - q.x) };
+      s.berths.push(berth);
+      if (k === 0) { s.dock = berth.dock; s.quay = berth.quay; }
+      // Weg vom Ort zum Kai: zum ersten Liegeplatz vom Ort aus, zu den anderen vom ersten Kai aus
+      const rp = k === 0 ? roadPoint(s) : { x: chosen[0].quay.x, y: chosen[0].quay.y };
+      const idx = astar(N, rp.x, rp.y, q.x, q.y, makeRoadCost(W, null), { diag: false, maxIter: 40000, hMul: 0.5 });
+      if (idx) paveRoad(W, idx.filter((i) => W.tiles[i] !== T.WATER));
+      W.buildings.push({ kind: 'ship', x: berth.dock.x, y: berth.dock.y, site: s.id, dir: berth.dir, noCost: true });
+    });
   }
 }
+// Liegeplätze je Hafen nach Art des Orts
+const BERTHS = { stadt: 4, markt: 3, burg: 2, dorf: 2, abtei: 1 };
 
 // Halbmesser der Palisade um eine sächsische Halle
 const PALISADE_R = 4.5;
@@ -1616,6 +1636,27 @@ function genBuildings(W, s, rng) {
   const lms = s.landmarks || [];
   const hasCathedral = lms.some((l) => l.kind === 'kathedrale');
   for (const lm of lms) placeLandmark(W, s, lm);
+  // Hafenviertel: hinter den Kaien stehen Speicher, die Lagerhäuser der Kaufleute (in Städten zwei je Kai), davor Fässer
+  // und Kisten. Längs zum Ufer, auf trockenem Land ohne Weg darunter, mit Abstand zum Wasser.
+  if (s.berths) {
+    s.berths.forEach((bt, k) => {
+      const n = s.type === 'stadt' ? (k < 2 ? 2 : 1) : s.type === 'markt' ? 1 : k === 0 ? 1 : 0;
+      const ix = -Math.cos(bt.dir), iy = -Math.sin(bt.dir), lx = -iy, ly = ix;
+      const along = Math.abs(lx) >= Math.abs(ly), wx = along ? 1.55 : 0.65, wy = along ? 0.65 : 1.55;
+      let placed = 0;
+      for (const d of [2.4, 3.1, 3.8, 4.6]) for (const o of [1.6, -1.6, 0, 3.0, -3.0]) {
+        if (placed >= n) break;
+        const x = Math.floor(bt.quay.x + ix * d + lx * o) + 0.5, y = Math.floor(bt.quay.y + iy * d + ly * o) + 0.5;
+        if (!footprintFree(W, x, y, wx, wy, 0.35) || countAround(W, Math.floor(x), Math.floor(y), 1, T.WATER)) continue;
+        add({ kind: 'house', x, y, wx, wy, h: 30, rh: 14, wall: 'stone', roof: 'tile', chimney: false, lit: false, speicher: true });
+        for (const [px, py, pr] of [[x + lx * 0.2 - ix * 0.75, y + ly * 0.2 - iy * 0.75, 'fass'], [x - lx * 0.5 - ix * 0.8, y - ly * 0.5 - iy * 0.8, 'kisten']]) {
+          const t = W.tiles[Math.floor(py) * W.N + Math.floor(px)];
+          if (t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE) W.buildings.push({ kind: 'prop', prop: pr, x: px, y: py, v: rng(), site: s.id });
+        }
+        placed++;
+      }
+    });
+  }
   // Werkstatt mit Amboss (Schmied) für die Tagesarbeit der Bewohner
   const smithy = () => {
     if (!['stadt', 'markt', 'dorf', 'halle', 'burg'].includes(s.type)) return;
