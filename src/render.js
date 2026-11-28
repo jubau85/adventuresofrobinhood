@@ -28,6 +28,42 @@ import { drawShires } from './shires.js';
 import { siteColor } from './holdings.js';
 import { tripPos } from './travels.js';
 import { campaignArrows } from './war.js';
+import { commanderMarks, commanders, cmdName } from './heerfuehrer.js';
+
+// Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
+// und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
+function drawCommanders(c, v, w, h, big) {
+  const marks = commanderMarks();
+  if (big) {
+    c.save(); c.setLineDash([5, 4]); c.lineWidth = 1.6;
+    for (const m of marks) {
+      if (!m.to) continue;
+      const a = miniPos(m.x, m.y, v), b = miniPos(m.to.x, m.to.y, v);
+      c.strokeStyle = 'rgba(250,240,220,0.7)'; c.lineWidth = 3.2; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      c.strokeStyle = m.color; c.lineWidth = 1.6; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+    c.restore();
+  }
+  for (const m of marks) {
+    const q = miniPos(m.x, m.y, v);
+    if (q.x < -30 || q.y < -30 || q.x > w + 30 || q.y > h + 30) continue;
+    const u = big ? 1 : 0.75, poleH = 15 * u;
+    // Stange
+    c.strokeStyle = '#1d140c'; c.lineWidth = 2 * u;
+    c.beginPath(); c.moveTo(q.x, q.y + 2 * u); c.lineTo(q.x, q.y - poleH); c.stroke();
+    // Wimpel mit Schwalbenschwanz
+    c.fillStyle = m.color; c.strokeStyle = '#1d140c'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(q.x + 1, q.y - poleH); c.lineTo(q.x + 13 * u, q.y - poleH + 1.5 * u); c.lineTo(q.x + 9 * u, q.y - poleH + 4.5 * u);
+    c.lineTo(q.x + 13 * u, q.y - poleH + 8 * u); c.lineTo(q.x + 1, q.y - poleH + 8.5 * u); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#f3ead2'; c.beginPath(); c.arc(q.x, q.y + 2 * u, 2.2 * u, 0, Math.PI * 2); c.fill();
+    if (!big) continue;
+    const label = `${m.name} · ${m.men}`;
+    c.font = '700 11px "Alegreya Sans", sans-serif'; c.textAlign = 'left';
+    c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,6,0.9)'; c.strokeText(label, q.x + 15, q.y - poleH + 8);
+    c.fillStyle = '#f3ead2'; c.fillText(label, q.x + 15, q.y - poleH + 8);
+  }
+  c.textAlign = 'center';
+}
 
 // Heere im Krieg (war.js): Pfeil von der Ausgangsburg zum Ziel in der Farbe der Partei, der Punkt zeigt, wie weit sie sind
 function drawCampaigns(c, v) {
@@ -2061,8 +2097,20 @@ function drawPaintedDamage(c, b, hs) {
   const sh = Math.max(b.h + 6, -top * 0.62);
   drawScaffoldPoles(c, b.x, b.y, b.wx + 0.3, b.wy + 0.3, sh);
   const st = eigenLoose('steinquader_2'), bh = eigenLoose('bauholz_1');
-  if (st) p5(c, st, b.x - b.wx / 2 - 0.45, b.y + b.wy / 2 + 0.15, 0.9); else drawStones(c, b.x - b.wx / 2 - 0.4, b.y + 0.2, 4);
+  if (st) p5(c, st, b.x - b.wx / 2 - 0.45, b.y + b.wy / 2 + 0.15, 0.9); else if (!artPending('eigen_steinquader_2') && !artPending('eigen_steinquader_2_winter')) drawStones(c, b.x - b.wx / 2 - 0.4, b.y + 0.2, 4);
   if (bh) p5(c, bh, b.x + b.wx / 2 + 0.2, b.y + b.wy / 2 + 0.45, 0.85);
+}
+// Schadensbilder und Baustoffe der Reparaturstellen im Hintergrund vorladen, sobald das Spiel läuft (und beim Wechsel in
+// den Winter die Winterbilder): Sonst zeigt eine beschädigte Mauer erst das heile Stück und springt dann auf das
+// Schadensbild, und neben dem Gerüst liegen erst gezeichnete Steine.
+let repairPre = -1;
+function preloadRepairArt() {
+  if (G.loadingArt || (G.time || 0) < 6) return;
+  const se = lookSeason() === 3 ? 3 : 0;
+  if (repairPre === se) return;
+  repairPre = se;
+  const w = se === 3 ? '_winter' : '';
+  for (const id of [`eigen_steinquader_2${w}`, `eigen_bauholz_1${w}`, `sm_stadtmauer_ecke_nw_no_schaden_1${w}`, `hb_motte_treppe_so_schaden_1${w}`]) if (artKnown(id)) wantArt(id);
 }
 // Lose Baustoffe aus Paket 6 (Steinquader, Bauholz), bei Bedarf geladen
 function eigenLoose(name) { const w = `eigen_${name}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `eigen_${name}`; return P5[id] && wantArt(id) ? id : null; }
@@ -3525,7 +3573,10 @@ export function prefetchArt(dt) {
   prefetchT -= dt;
   if (prefetchT > 0 || !G.world || !G.s) return;
   prefetchT = 1.5;
-  const W = G.world, pl = G.s.player, keep = new Set(['eigenbogen_absteckung', 'eigenbogen_absteckung_hof', 'eigenbogen_baustelle_1', 'eigenbogen_baustelle_2', 'eigenbogen_baustelle_hof_1', 'eigenbogen_baustelle_hof_2']);
+  // Immer behalten: Absteckung, Baustellen und die losen Baustoffe (Steinquader, Bauholz an jeder Reparaturstelle). Gibt
+  // man den kleinen Bogen frei, wird er beim nächsten Gerüst neu geladen, und bis dahin liegen dort Platzhalter-Steine.
+  const W = G.world, pl = G.s.player, keep = new Set(['eigenbogen_absteckung', 'eigenbogen_absteckung_hof', 'eigenbogen_baustelle_1', 'eigenbogen_baustelle_2', 'eigenbogen_baustelle_hof_1', 'eigenbogen_baustelle_hof_2', 'eigenbogen_lose']);
+  preloadRepairArt();
   const take = (base, dmg, request) => {
     if (!base) return;
     const n = eigenCands(base, dmg).find((x) => artKnown(`eigen_${x}`));
@@ -6681,6 +6732,7 @@ export function drawMap(c, w, h, opts = {}) {
   c.imageSmoothingEnabled = true;
   if (big) { drawMapDecor(c, v); drawShires(c, v); drawCampaigns(c, v); }
   for (const g of G.groups) {
+    if (g.army && g.cmd && !g.siege) continue;
     if (g.army) {
       const q = miniPos(g.x, g.y, v);
       c.fillStyle = armyColor(g); c.strokeStyle = '#1d140c'; c.lineWidth = 1.5;
@@ -6764,6 +6816,7 @@ export function drawMap(c, w, h, opts = {}) {
       break;
     }
   }
+  drawCommanders(c, v, w, h, big);
   c.textAlign = 'center';
   for (const { mk, q, r, cap } of marks) {
     const k = big ? 0.35 : ((G.time || 0) * 0.8) % 1;
@@ -6817,6 +6870,12 @@ export function eventMarks() {
     out.push({ kind: 'siege', x: sg.site.x, y: sg.site.y, label: `Belagerung von ${name}`, short: 'Belagerung', col: '#ff6a4a', reach: 170 });
   }
   if (G.battle) out.push({ kind: 'battle', x: G.battle.x, y: G.battle.y, label: 'Feldschlacht', short: 'Schlacht', col: '#ff6a4a', reach: 120 });
+  // Belagerungen der Heerführer fern von dir: nur auf den Karten (reach 0: kein Pfeil am Bildrand)
+  for (const cm of commanders()) {
+    if (cm.st !== 'belagerung' || !cm.tgt || (sg && sg.site.id === cm.tgt)) continue;
+    const t = G.world.sites.find((q) => q.id === cm.tgt);
+    if (t) out.push({ kind: 'siege', x: t.x, y: t.y, label: `${cmdName(cm)} belagert ${t.name}`, short: 'Belagerung', col: '#ff8a5a', reach: 0 });
+  }
   const tr = G.s && G.s.tourney;
   if (tr && !tr.done) {
     const host = G.world.sites.find((s) => s.id === tr.site);

@@ -24,6 +24,7 @@ import { sfxAt } from './audio.js';
 import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tactics.js';
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
+import { cmdDest, cmdNoPath, cmdPathCheck, hostile as cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
@@ -1047,6 +1048,10 @@ function chooseDest(g) {
   } else if (g.army && g.foe && g.foe.members.length && G.groups.includes(g.foe)) {
     // Unterwegs aufgehalten (etwa von einer Streife): weiter dem Feind entgegen
     dest = { x: g.foe.x, y: g.foe.y };
+  } else if (g.cmd) {
+    // Das Heer eines Heerführers zieht seinen Weg von Ort zu Ort (heerfuehrer.js); ohne Weg lagert es
+    dest = cmdDest(g);
+    if (!dest) { g.wait = rand(4, 8); return; }
   } else if (g.army) {
     // Nach der Schlacht zieht das Heer heim und löst sich auf, sobald es außer Sicht ist
     dest = g.home;
@@ -1068,9 +1073,10 @@ function chooseDest(g) {
     if (s) { dest = { x: s.x + rand(-1, 1), y: s.y + rand(-1, 1) }; g.destSite = s.id; }
   }
   if (!dest) { g.wait = 3; return; }
-  g.path = findPath(W, g.x, g.y, dest.x, dest.y, 90000);
+  g.path = findPath(W, g.x, g.y, dest.x, dest.y, g.cmd ? 150000 : 90000);
   g.pathI = 0;
-  if (!g.path) g.wait = rand(3, 6);
+  if (!g.path) { g.wait = rand(3, 6); if (g.cmd) cmdNoPath(g); }
+  else if (g.cmd) { const c = cmdOfGroup(g); if (c) c.noPath = 0; cmdPathCheck(g, dest); }
 }
 
 export function updateGroups(dt) {
@@ -1231,6 +1237,9 @@ function groupsFeud(a, b) {
     if (OUTLAWS[a.type] && OUTLAWS[b.type]) return false;
     return !!PREY[(OUTLAWS[a.type] ? b : a).type];
   }
+  // Zwei Heerführer: nur Parteien, die gegeneinander Krieg führen (Richards Sachsen und sein normannisches Aufgebot nicht)
+  const ca = cmdOfGroup(a), cb = cmdOfGroup(b);
+  if (ca && cb) return cmdHostile(ca, cb);
   const fa = a.faction, fb = b.faction;
   if (!fa || !fb || fa === fb) return false;
   return FACTIONS[fa].rivals.includes(fb) || FACTIONS[fb].rivals.includes(fa);
@@ -1313,6 +1322,7 @@ export function endFeud(g) {
 function resolveFeud(a, b) {
   const win = strength(a) >= strength(b) ? a : b, lose = win === a ? b : a;
   if (win.army && lose.army && !win.siege && !lose.siege) armyVictory(win);
+  if ((win.cmd || lose.cmd) && G.onArmyBattle) G.onArmyBattle(win, lose, true);
   endFeud(a);
   removeGroup(lose);
   const n = Math.floor(win.members.length * rand(0.1, 0.45));
@@ -1370,7 +1380,8 @@ function updateTowers(dt) {
 }
 
 // ---------------------------------------------------------------- Schlachten
-// Ab und zu ziehen zwei Heere heran und schlagen sich, je 50 Mann (bei knapper Leistung weniger).
+// Feldschlachten entstehen, wo zwei feindliche Heerführer aufeinandertreffen (heerfuehrer.js). startBattle lässt zum
+// Ausprobieren zwei namenlose Heere neben dir aufmarschieren (Schummelcode „schlacht“, Tests).
 // Du kannst zuschauen oder eingreifen. Nur ein Heer, dessen Fraktion dir feindlich ist, greift auch dich an.
 // Höchstzahl beider Heere zusammen, nach Bildrate
 function battleCap() {
@@ -1382,11 +1393,6 @@ function battleSizes() {
   let na = randInt(30, 100), nb = randInt(30, 100);
   const k = Math.min(1, battleCap() / (na + nb));
   return [Math.max(15, Math.round(na * k)), Math.max(15, Math.round(nb * k))];
-}
-
-export function maybeBattle() {
-  if (G.s.day < 4 || G.battle || inCombat()) return;
-  if (Math.random() < 0.35) startBattle();
 }
 
 export function startBattle(force = null) {
@@ -1465,5 +1471,7 @@ function updateArmy(g, p) {
 export function battleStatus() {
   const b = G.battle;
   if (!b) return null;
-  return { a: GROUP_TYPES[b.a.type].name, na: b.a.members.length, b: GROUP_TYPES[b.b.type].name, nb: b.b.members.length, x: b.x, y: b.y };
+  // Heere der Heerführer heißen nach ihnen
+  const nm = (g) => { const c = cmdOfGroup(g); return c && G.cmdNameOf ? `${G.cmdNameOf(c)} (${GROUP_TYPES[g.type].name})` : GROUP_TYPES[g.type].name; };
+  return { a: nm(b.a), na: b.a.members.length, b: nm(b.b), nb: b.b.members.length, x: b.x, y: b.y };
 }

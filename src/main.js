@@ -6,7 +6,7 @@ import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } fr
 import { drawTitleArt } from './titleart.js';
 import { loadArt, artProgress } from './assets.js';
 import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork } from './audio.js';
-import { generateWorld, groundZ, worldSig } from './world.js';
+import { generateWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
 import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd } from './animals.js';
 import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
@@ -19,6 +19,7 @@ import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHol
 import { callStorm } from './siege.js';
 import { startTrip, planTrip, updateTrips } from './travels.js';
 import { initWar, dailyWar, swearTo, takeSeat, war } from './war.js';
+import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer.js';
 import { initBarons, applyBarons, dailyBarons, DIFFICULTY, barons, declareFeud, changeBaronRel, baronConquered } from './barons.js';
 import { endSiegeNow } from './siege.js';
 import { applyDamage, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
@@ -193,6 +194,7 @@ function startWorld() {
   applyHoldings();
   applyPeerCastles();
   initWar();
+  initCommanders();
   applyCons();
   initWeather();
   resetRender();
@@ -835,6 +837,7 @@ function step(dt) {
   updateWeather(dt);
   updateUnits(dt);
   updateGroups(dt);
+  updateCommanders(dt);
   updateProjectiles(dt);
   updateAnimals(dt);
   updateDynamics(dt);
@@ -1063,4 +1066,4 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
-window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, step: (dt) => { G.time += dt; step(dt); } };
+window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, initCommanders, dailyCommanders, refreshBuildingBlocks, step: (dt) => { G.time += dt; step(dt); } };

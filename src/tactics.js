@@ -130,6 +130,7 @@ function finishBattle(win, lose) {
   // Die Geschlagenen bekommen einen kleinen Vorsprung; begegnet man sich danach wieder, wird wieder gekämpft
   lose.peace = G.time + 60; win.peace = G.time + 30;
   lose.wait = 0; win.wait = 6;
+  if ((win.cmd || lose.cmd) && G.onArmyBattle) G.onArmyBattle(win, lose, false);
   if (G.battle && (G.battle.a === win || G.battle.b === win)) G.battle = null;
 }
 

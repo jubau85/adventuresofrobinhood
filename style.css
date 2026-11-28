@@ -221,6 +221,16 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .seat { white-space: nowrap; }
 .warnews { margin: 0; padding-left: 18px; font-size: 14px; }
 .warnews li { margin-bottom: 3px; }
+/* Heerführer: Name, Lage, Mannstärke */
+.cmdhost { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.cmdrow { display: flex; align-items: center; gap: 10px; padding: 4px 0 4px 18px; border-top: 1px solid rgba(90,67,48,0.14); }
+.cmdrow.off { opacity: 0.6; }
+.cmdmain { flex: 1; min-width: 0; font-size: 14px; }
+.cmdmain p { margin: 1px 0 0; font-size: 13px; color: var(--ink-soft); }
+.cmdmen { display: flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+.cmdbar { display: block; width: 56px; height: 7px; border-radius: 4px; background: rgba(90,67,48,0.18); overflow: hidden; }
+.cmdbar i { display: block; height: 100%; }
+@media (max-width: 520px) { .cmdrow { flex-wrap: wrap; padding-left: 6px; } .cmdbar { width: 40px; } }
 /* Reisen & Handel: kleine Formulare */
 .trip-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 14px; align-items: end; padding: 10px 12px; border: 1px solid var(--parchment-3); border-radius: 4px; background: rgba(255,255,255,0.22); margin-bottom: 10px; }
 .trip-form label { display: flex; flex-direction: column; gap: 3px; font-family: var(--font-ui); font-size: 13px; color: var(--ink-soft); }

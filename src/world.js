@@ -340,14 +340,31 @@ export function buildingUp(b) { return !(b.cons < 0.3); }
 export function refreshBuildingBlocks(W) {
   const N = W.N;
   if (!W.ogrid) buildObstacleGrid(W);
-  W.bblock = new Uint8Array(N * N);
+  // bcount: wie viele stehende Gebäude ein Feld belegen (für das Nachtragen einzelner Häuser)
+  W.bcount = new Uint8Array(N * N);
   for (const b of W.buildings) {
     if (!buildingUp(b)) continue;
-    for (const [x, y] of buildingTiles(W, b)) W.bblock[y * N + x] = 1;
+    for (const [x, y] of buildingTiles(W, b)) { const i = y * N + x; if (W.bcount[i] < 255) W.bcount[i]++; }
   }
   W.blockStatic = new Uint8Array(N * N);
-  for (let i = 0; i < N * N; i++) W.blockStatic[i] = W.wallStatic[i] | W.bblock[i];
+  for (let i = 0; i < N * N; i++) W.blockStatic[i] = W.wallStatic[i] | (W.bcount[i] ? 1 : 0);
   setPlayerWalls(W, !!W.playerWalls);
+}
+// Ein einzelnes Haus ist fertig geworden oder gefallen: nur seine Felder neu eintragen statt der ganzen Karte
+// (das ganze Neuaufbauen kostete bei 2448 × 2448 Feldern jedes Mal gut eine Viertelsekunde)
+export function updateBuildingBlock(W, b) {
+  if (!W.bcount || !W.blockStatic || !W.block) { refreshBuildingBlocks(W); return; }
+  const N = W.N, up = buildingUp(b);
+  for (const [x, y] of buildingTiles(W, b)) {
+    const i = y * N + x;
+    const n = up ? Math.min(255, W.bcount[i] + 1) : Math.max(0, W.bcount[i] - 1);
+    W.bcount[i] = n;
+    const v = W.wallStatic[i] | (n ? 1 : 0);
+    if (v === W.blockStatic[i]) continue;
+    W.blockStatic[i] = v;
+    // Die beweglichen Hindernisse (deine Burg, Barone, Turnierplatz, Belagerung) bleiben, wie sie sind
+    W.block[i] = v || (W.dynBlock && W.dynBlock[i]) ? 1 : 0;
+  }
 }
 
 // Felder der Palisade, mit oder ohne die Toröffnung im Süden
@@ -381,16 +398,18 @@ export function setPlayerWalls(W, on, rects, R) {
   }
   W.block = new Uint8Array(W.blockStatic);
   W.penTile = new Uint8Array(N * N);
+  // Felder, die nur die beweglichen Hindernisse sperren (für updateBuildingBlock)
+  W.dynBlock = new Uint8Array(N * N);
   if (on) {
     const s = W.sites.find((x) => x.type === 'spieler');
-    if (s) blockTiles(W, W.block, wallRing(W, s, W.playerR || 4));
+    if (s) { blockTiles(W, W.block, wallRing(W, s, W.playerR || 4)); blockTiles(W, W.dynBlock, wallRing(W, s, W.playerR || 4)); }
   }
   for (const o of W.castleObs || []) for (const [x, y] of obstacleTiles(W, o, false)) {
     const i = y * N + x;
     if (o.pen && !W.block[i]) W.penTile[i] = 1;
-    W.block[i] = 1;
+    W.block[i] = 1; W.dynBlock[i] = 1;
   }
-  for (const list of Object.values(W.tempObs || {})) for (const o of list) for (const [x, y] of obstacleTiles(W, o, false)) W.block[y * N + x] = 1;
+  for (const list of Object.values(W.tempObs || {})) for (const o of list) for (const [x, y] of obstacleTiles(W, o, false)) { W.block[y * N + x] = 1; W.dynBlock[y * N + x] = 1; }
   // Breschen und geschlossene Tore einer Belagerung wieder eintragen (siege.js)
   if (W.afterBlock) W.afterBlock();
 }

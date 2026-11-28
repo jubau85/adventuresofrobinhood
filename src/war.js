@@ -2,9 +2,9 @@
 //   England: Richards Getreue (die Sachsen) gegen Prinz Johns Barone (die Normannen).
 //   Frankreich: das normannische Aufgebot, das Richard die Treue hält, gegen König Philipp, von der Normandie bis an
 //   die Charente.
-// Jede Partei schickt Heere gegen die Grafschaften der Gegenseite. Fällt die Burg, wechselt die Grafschaft den Herrn.
-// In deiner Nähe wird daraus eine echte Belagerung, sonst entscheiden Stärke, Kriegsglück und Mauern. Feldschlachten
-// und deine Hilfe verschieben das Kriegsglück. Schwörst du einer Seite den Treueid, zählen deine Grafschaften für
+// Jede Seite hat drei Heerführer (heerfuehrer.js), die Männer anwerben und gegen die Grafschaften der Gegenseite
+// ziehen. Fällt die Burg, wechselt die Grafschaft den Herrn. In deiner Nähe wird daraus eine echte Belagerung, sonst
+// entscheiden Mannstärke, Kriegsglück und Mauern. Feldschlachten und deine Hilfe verschieben das Kriegsglück. Schwörst du einer Seite den Treueid, zählen deine Grafschaften für
 // sie, und ihre Feinde ziehen auch gegen dich. Ziel: ein geeintes England unter Richard oder die zurückgewonnene
 // Normandie (oder, wenn du Johann dienst, ein England unter Johann).
 
@@ -18,6 +18,7 @@ import { startSiege } from './siege.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding, applyHoldings } from './holdings.js';
 import { sideStrengthBonus, isBaronOwner, ownerBaron, baron } from './barons.js';
 import { isHomeBase } from './castle.js';
+import { sideCommanderStrength, cmdOfGroup, cmdName } from './heerfuehrer.js';
 
 export const THEATERS = {
   england: {
@@ -46,7 +47,6 @@ export const ALLEGIANCE = {
   richard: { name: 'König Richard', text: 'Löwenherz ist frei und will sein Reich zurück: England von Johanns Baronen, die Normandie von Philipp.', rep: { sachsen: 15, waldleute: 5, normannen: -15 } },
   john: { name: 'Prinz Johann', text: 'Johann ohne Land hält die Burgen und das Geld. Wer ihm dient, wird reich belehnt, und um die Normandie kümmert er sich nicht.', rep: { normannen: 15, sachsen: -20, waldleute: -10 } },
 };
-const CAMPAIGN_CHANCE = 0.25;   // je Kriegsschauplatz und Tag, solange dort kein Feldzug läuft
 const SUPPORT = { cost: 250, add: 20, days: 7 };
 
 export function war() {
@@ -58,7 +58,7 @@ export function war() {
   return w;
 }
 export function allegiance() { return war().allegiance || null; }
-function warLog(text, kind = 'info', loud = true) {
+export function warLog(text, kind = 'info', loud = true) {
   const w = war();
   w.log.push({ day: G.s.day, text });
   if (w.log.length > 40) w.log.splice(0, w.log.length - 40);
@@ -90,43 +90,13 @@ export function sideStrength(th, side) {
   if (w.support && w.support.side === side && w.support.until >= G.s.day) st += w.support.add;
   if (allegiance() === side) st += Math.min(30, Math.round(G.s.renown / 8));
   st += sideStrengthBonus(th, side);
+  // Die Heere der Heerführer dieser Seite (je 12 Mann ein Punkt)
+  st += sideCommanderStrength(th, side);
   return Math.max(10, Math.round(st));
 }
 
 // ---------------------------------------------------------------- Feldzüge
-// Ziel: eine Grafschaft der Gegenseite, möglichst nah an den eigenen; deine Burgen nur, wenn du der Gegenseite dienst
-function pickTarget(th, side) {
-  const seats = theaterSeats(th), foe = enemyOf(th, side);
-  const own = seats.filter((s) => sideOfSeat(th, s) === side);
-  // Die Heimburg eines Menschen (Mehrspieler: die Burg seiner Grafschaft) erobert kein Heer; sie wird wie Ashcombe
-  // nur überfallen oder belagert (castle.js, siege.js)
-  const cand = seats.filter((s) => sideOfSeat(th, s) === foe && !isHomeBase(s) && !s.mpHome && !(G.siege && G.siege.site === s) && !war().campaigns.some((c) => c.target === s.id));
-  if (!cand.length) return null;
-  // Ohne eigene Burg: von den Orten der eigenen Partei aus (Hallen, Städte)
-  const fac = THEATERS[th].sides[side];
-  const bases = own.length ? own : G.world.sites.filter((s) => s.faction === fac && THEATERS[th].realms.includes(s.realm));
-  const dist = (s) => Math.min(...bases.map((b) => Math.hypot(b.x - s.x, b.y - s.y)), 9e9);
-  cand.sort((a, b) => dist(a) - dist(b));
-  const t = pick(cand.slice(0, 3));
-  const from = bases.length ? bases.reduce((a, b) => (Math.hypot(b.x - t.x, b.y - t.y) < Math.hypot(a.x - t.x, a.y - t.y) ? b : a)) : null;
-  return { target: t, from };
-}
-
-function launchCampaign(th) {
-  const T = THEATERS[th], sides = Object.keys(T.sides);
-  // Wer angreift: nach Stärke und Angriffslust
-  const wts = sides.map((sd) => sideStrength(th, sd) * T.lead[sd]);
-  let r = Math.random() * wts.reduce((a, b) => a + b, 0), side = sides[0];
-  for (let k = 0; k < sides.length; k++) { r -= wts[k]; if (r <= 0) { side = sides[k]; break; } }
-  const tg = pickTarget(th, side);
-  if (!tg) return;
-  const days = Math.max(1, Math.min(4, Math.round((tg.from ? Math.hypot(tg.from.x - tg.target.x, tg.from.y - tg.target.y) : 200) / (90 * MAP_K / 2))));
-  const c = { th, side, army: T.armies[side], target: tg.target.id, from: tg.from ? tg.from.id : null, day0: G.s.day, arrive: G.s.day + days };
-  war().campaigns.push(c);
-  const own = shireOwner(tg.target.id) === 'spieler';
-  warLog(`Kriegsnachricht: ${GROUP_TYPES[c.army].nom} zieht ${tg.from ? `von ${tg.from.name} ` : ''}gegen ${tg.target.name} (${shireName(tg.target.id)}). Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, own ? 'bad' : 'info');
-}
-
+// Feldzüge führen seit 0.8.8 die Heerführer (heerfuehrer.js). Feldzüge aus älteren Spielständen kommen noch an.
 // Das Heer ist vor der Burg: in deiner Nähe eine echte Belagerung, sonst nach Stärke ausgewürfelt
 function resolveCampaign(c) {
   const s = siteById(c.target), th = c.th, T = THEATERS[th];
@@ -191,7 +161,8 @@ export function armyVictory(g) {
   const w = war(), foe = enemyOf(th, side);
   w.morale[side] = (w.morale[side] || 0) + 12;
   w.morale[foe] = (w.morale[foe] || 0) - 8;
-  warLog(`Kriegsnachricht: ${GROUP_TYPES[g.type].nom} hat bei ${here.name} eine Feldschlacht gewonnen. Das Kriegsglück spricht für ${sideName(th, side)}.`, 'info', Math.hypot(g.x - p.x, g.y - p.y) > 70);
+  const c = cmdOfGroup(g), who = c ? `${cmdName(c)} (${GROUP_TYPES[g.type].nom})` : GROUP_TYPES[g.type].nom;
+  warLog(`Kriegsnachricht: ${who} hat bei ${here.name} eine Feldschlacht gewonnen. Das Kriegsglück spricht für ${sideName(th, side)}.`, 'info', Math.hypot(g.x - p.x, g.y - p.y) > 70);
 }
 
 // ---------------------------------------------------------------- Deine Rolle
@@ -284,13 +255,7 @@ export function dailyWar() {
     w.campaigns = w.campaigns.filter((x) => x !== c);
     resolveCampaign(c);
   }
-  // Neue Feldzüge: höchstens einer je Kriegsschauplatz. Die unterlegene Seite gibt nicht auf.
-  if (G.s.day >= 3) {
-    for (const th of THEATER_IDS) {
-      if (w.campaigns.some((c) => c.th === th) || Math.random() >= CAMPAIGN_CHANCE) continue;
-      launchCampaign(th);
-    }
-  }
+  // Neue Feldzüge beginnen die Heerführer (heerfuehrer.js, dailyCommanders)
   checkEnds();
 }
 

@@ -5,8 +5,9 @@ import { DAY_LEN, DAYS_PER_SEASON, SEASONS } from './data.js';
 import { dailyEconomy } from './economy.js';
 import { dailyCastle } from './castle.js';
 import { dailyQuests, alliesCount } from './politics.js';
-import { maintainGroups, maybeBattle } from './units.js';
-import { maybeSiege, dailyRepairs } from './siege.js';
+import { maintainGroups } from './units.js';
+import { dailyRepairs } from './siege.js';
+import { dailyCommanders, passCommanders } from './heerfuehrer.js';
 import { dailyBurials } from './life.js';
 import { replenishAnimals } from './animals.js';
 import { dailyDynamics } from './dynamics.js';
@@ -62,6 +63,7 @@ export function updateTime(dt) {
 
 export function passHours(h) {
   passWeather(Math.round(h));
+  passCommanders((h / 24) * DAY_LEN);
   G.s.time += (h / 24) * DAY_LEN;
   while (G.s.time >= DAY_LEN) { G.s.time -= DAY_LEN; newDay(); updateTrips(); }
   updateTrips();
@@ -101,8 +103,8 @@ function newDay() {
   dailyQuests();
   maintainGroups();
   replenishAnimals();
-  maybeBattle();
-  maybeSiege();
+  // Feldschlachten und Belagerungen entstehen durch die Heerführer
+  dailyCommanders();
   dailyDynamics();
   dailyTourney();
   dailyJustice();

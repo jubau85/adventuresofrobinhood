@@ -17,6 +17,7 @@ import { isHeld, isOwnSite, holdingOf, conquer, holdingSiegeOver, holdingHolds }
 import { seatSiegeOver } from './war.js';
 import { SHIRES, claimShire } from './shires.js';
 import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
+import { cmdSiegeOver } from './heerfuehrer.js';
 
 // Welches Heer zieht gegen welche Fraktion, je nach Landesteil
 const ATTACKER = {
@@ -115,6 +116,7 @@ export function countDead(u) {
 }
 
 // ---------------------------------------------------------------- Belagerung beginnen
+// Belagerungen beginnen die Heerführer (heerfuehrer.js). maybeSiege bleibt für Tests und ältere Abläufe.
 export function maybeSiege() {
   if (G.s.day < 5 || G.siege || G.battle || inCombat()) return;
   if (Math.random() < 0.3) startSiege();
@@ -613,12 +615,15 @@ function endSiege(sg, how, quiet = false) {
   } else if (near) log(`Die Belagerer ziehen von ${name} ab.`);
   if (!sg.lead && !mine) sideOutcome(sg, how, quiet);
   // Im Krieg: Fällt eine Grafschaftsburg, wechselt sie den Herrn
-  if (!sg.lead && !sg.leadSeat && !mine && !isHome(s) && !s.mpHome) seatSiegeOver(s, sg.army, how);
+  // (Plündert ein Heerführer nur, etwa die Schotten in England, bleibt die Burg in der Hand ihres Herrn)
+  if (!sg.lead && !sg.leadSeat && !mine && !isHome(s) && !s.mpHome && !sg.noTake) seatSiegeOver(s, sg.army, how);
   // Tore wieder auf (die Bresche bleibt, bis sie vermauert ist). Heer zieht heim, Besatzung kehrt in die Häuser zurück.
   openGates(sg);
   const army = sg.army;
   if (army && G.groups.includes(army)) { army.siegeDone = true; army.feud = null; army.engaged = false; army.path = null; army.wait = rand(2, 5); army.peace = G.time + 120; if (sg.lead) army.home = { ...sg.camp }; }
   if (sg.def && G.groups.includes(sg.def)) { const i = G.groups.indexOf(sg.def); G.groups.splice(i, 1); for (const m of sg.def.members) m.dead = true; }
+  // Das Heer eines Heerführers: Mannstärke und weiteren Weg übernehmen
+  if (sg.cmd) cmdSiegeOver(sg, how, quiet);
   if (quiet && army && G.groups.includes(army)) { const i = G.groups.indexOf(army); G.groups.splice(i, 1); for (const m of army.members) m.dead = true; }
   G.siege = null;
   rebuildUnits();

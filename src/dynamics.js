@@ -9,7 +9,7 @@ import { changeRep } from './politics.js';
 import { spawnGroup, rebuildUnits, makeNpc, removeGroup } from './units.js';
 import { addCargo, cargoFree } from './economy.js';
 import { hourOf } from './sim.js';
-import { buildingUp, refreshBuildingBlocks } from './world.js';
+import { buildingUp, refreshBuildingBlocks, updateBuildingBlock } from './world.js';
 import { DEFENDER_NPC, repairBuilding } from './siege.js';
 
 const GROWING = { stadt: 1, markt: 1, dorf: 1, burg: 1, halle: 1 };
@@ -28,7 +28,7 @@ function setCons(b, v) {
     else G.s.cons[b.idx] = Math.round(v * 1000) / 1000;
   }
   // Wände hoch oder Haus gefallen: Das Haus sperrt nun seine Felder oder gibt sie frei
-  if (buildingUp(b) !== was) refreshBuildingBlocks(G.world);
+  if (buildingUp(b) !== was) updateBuildingBlock(G.world, b);
 }
 
 // Häuser je Ort, einmal je Welt gesammelt

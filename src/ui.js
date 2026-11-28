@@ -45,6 +45,7 @@ import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
   swearTo, sendSupport, supportCost, supportActive,
 } from './war.js';
+import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX } from './heerfuehrer.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
@@ -552,8 +553,10 @@ export function rumor(site) {
   if (bandit) opts.push(`Eine Bande Wegelagerer treibt sich ${dirText(site, bandit)} herum.`);
   const towns = G.world.sites.filter((t) => t.demands && t.demands.length && t.land === site.land && t !== site);
   if (towns.length) { const t = towns[Math.floor(Math.random() * towns.length)]; const g = t.demands[Math.floor(Math.random() * t.demands.length)]; opts.push(`In ${t.name} zahlen sie gerade gut für ${GOODS[g].name}.`); }
-  const army = G.groups.find((g) => g.army && g.members.length);
-  if (army) opts.push(`Man sagt, ein großes Heer zieht ${dirText(site, army)}.`);
+  // Der nächste Heerführer im selben Land: wer er ist, wie viele Männer er hat, was er vorhat
+  const cm = commanders().filter((c) => c.st !== 'gefangen' && Math.hypot(c.x - site.x, c.y - site.y) < 320).sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y))[0];
+  if (cm) opts.push(`Man sagt, ${cmdName(cm)} steht mit ${cm.men} Mann ${dirText(site, cm)}. ${statusText(cm)}, heißt es.`);
+  else { const army = G.groups.find((g) => g.army && g.members.length); if (army) opts.push(`Man sagt, ein großes Heer zieht ${dirText(site, army)}.`); }
   if (G.siege) opts.push(`${G.siege.site.type === 'spieler' ? homeName() : G.siege.site.name} wird belagert, heißt es.`);
   const tr = G.s.tourney;
   if (tr && !tr.done) { const ts = siteById(tr.site); opts.push(`Am Tag ${tr.day} ist Turnier in ${ts.name}. Da reiten die besten Lanzen des Landes!`); opts.push(`Ich wette zwei Pfennige auf ${tr.knights[Math.floor(Math.random() * tr.knights.length)].name} beim Turnier in ${ts.name}.`); }
@@ -1334,6 +1337,25 @@ function baronSiegeBox(site) {
 }
 
 // ---------------------------------------------------------------- Krieg (war.js)
+// Die Heerführer der Parteien (heerfuehrer.js): Name, Mannstärke, was sie gerade tun, wo sie stehen
+function cmdRows(hosts) {
+  const all = commanders();
+  return hosts.map((h) => {
+    const H = HOSTS[h];
+    const rows = all.filter((c) => c.host === h).map((c) => {
+      const l = leaderDef(c.id), off = c.st === 'gefangen';
+      const fill = Math.round((c.men / MEN_MAX) * 100);
+      return `<div class="cmdrow${off ? ' off' : ''}" title="${esc(l.text)}">
+        <div class="cmdmain"><b>${esc(cmdName(c))}</b> <span class="muted">${esc(TRAITS[l.trait].name)}</span>
+          <p>${esc(statusText(c))}${off ? '' : ` · ${dirText(G.s.player, c)}`}${c.wins || c.losses ? ` · ${c.wins || 0} Siege, ${c.losses || 0} Niederlagen` : ''}</p></div>
+        <div class="cmdmen" aria-label="${c.men} von ${MEN_MAX} Mann"><span class="cmdbar"><i style="width:${fill}%;background:${FACTIONS[H.faction].color}"></i></span><span>${c.men}</span></div>
+        <button class="btn sm" data-act="cmdgo" data-x="${Math.round(c.x)}" data-y="${Math.round(c.y)}" ${off ? 'disabled' : ''}>Hinreisen</button>
+      </div>`;
+    }).join('');
+    return `<div class="cmdhost"><div class="warside"><span class="swatch" style="--c:${FACTIONS[H.faction].color}"></span><b>${esc(H.title)}</b></div>${rows}</div>`;
+  }).join('');
+}
+
 function warView() {
   const w = war(), a = allegiance();
   const theaters = THEATER_IDS.map((th) => {
@@ -1345,10 +1367,11 @@ function warView() {
     }).join('');
     const bar = `<div class="warbar" role="img" aria-label="Kräfteverhältnis">${sides.map((sd, k) => `<span style="width:${(st[k] / tot) * 100}%;background:${sideColor(th, sd)}"></span>`).join('')}</div>`;
     const seats = theaterSeats(th).map((s) => { const sd = sideOfSeat(th, s), own = shireOwner(s.id); return `<span class="seat">${ownerSwatch(own)}${esc(s.name)}${sd ? '' : own === 'spieler' ? ' <span class="muted">(dein, ohne Treueid)</span>' : ''}</span>`; }).join('');
+    // Feldzüge aus älteren Spielständen, die noch unterwegs sind
     const camps = w.campaigns.filter((c) => c.th === th).map((c) => {
       const t = siteById(c.target);
       return `<div class="action"><div><b>${esc(GROUP_TYPES[c.army].nom)}</b><p>zieht gegen ${esc(t.name)} (${esc(shireName(c.target))}), Ankunft Tag ${c.arrive}. ${dirText(G.s.player, t)}.</p></div><button class="btn sm" data-act="wargo" data-s="${t.id}">Hinreisen</button></div>`;
-    }).join('');
+    }).join('') + cmdRows(HOST_IDS.filter((h) => HOSTS[h].th === th));
     const end = warEnded(th);
     const goal = th === 'england' ? 'Ziel: alle Grafschaften Englands und Wales' : 'Ziel: Caen, Falaise, Évreux, Gisors, Chinon und Loches';
     return `<article class="theater"><header><h3>${esc(T.name)}</h3><span class="muted">${esc(goal)}</span></header>
@@ -1357,7 +1380,8 @@ function warView() {
       ${end ? `<p class="goal">Entschieden: ${esc(sideTitle(th, end))} ${th === 'england' ? 'hält ganz England' : 'hält die Normandie und die Touraine'}. Verliert die Seite eine Burg, geht der Krieg weiter.</p>` : ''}
       ${camps || '<p class="muted">Gerade ist hier kein Heer unterwegs.</p>'}
     </article>`;
-  }).join('');
+  }).join('') + `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich und Dänemark</span></header>
+      ${cmdRows(HOST_IDS.filter((h) => !HOSTS[h].th))}</article>`;
   let oath;
   if (a) {
     const sup = supportActive();
@@ -1418,9 +1442,9 @@ function mapPanel() {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
   if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `Sieben Herren ringen um Macht und Land, du bist einer davon. Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
-  if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Auf der Karte zeigen Pfeile die Heere, die gerade ausgezogen sind.', tabs: mapTabs(), body: warView() };
+  if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
-    title: 'England und Frankreich', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Pfeile: Heere im Krieg.', tabs: mapTabs(),
+    title: 'England und Frankreich', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
     body: `<div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte von England und Frankreich"></canvas>
       <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" aria-label="Hineinzoomen">+</button><button class="btn sm" data-act="mapzoom" data-d="-1" aria-label="Herauszoomen">−</button><button class="btn sm" data-act="mapzoom" data-d="home" aria-label="Zu dir springen">◎</button></div></div></div>
       <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p>${eventList()}`,
@@ -1622,7 +1646,7 @@ function helpPanel() {
         <li><b>Burgen erobern:</b> Vor jeder Grafschaftsburg kannst du ein <b>Aufgebot</b> zusammenrufen (ab Ruhm 15): 12, 20 oder 30 Söldner mit Trebuchet, dazu dein Gefolge und Männer deiner Verbündeten, wenn sie mit den Herren der Burg verfeindet sind. Im Feldlager gibst du das Zeichen zum Sturm. Fällt die Burg, gehören dir Burg und Grafschaft, und die überlebenden Söldner bleiben als Besatzung. Zuerst wohl <b>Pontefract</b>: Dann gehört dir das West Riding, und der Vogt verlangt nichts mehr.</li>
         <li><b>Eroberte Burgen halten:</b> Setz einen Gefolgsmann als <b>Kastellan</b> ein (sonst führt ein gedungener Burgvogt die Burg, schlechter und gegen Lohn) und gib ihm eine Vorgabe: <i>Ausgewogen</i>, <i>Burg ausbauen</i> (Graben, Wehrgang, Torhaus, zuletzt ein Donjon, der die Burg zur Festung macht), <i>Holz erzeugen</i> (Fuhren nach Hause) oder <i>Verteidigung</i> (bis 30 Mann). Die früheren Herren greifen von Zeit zu Zeit an, und ihre Heere werden stärker. Bist du in der Nähe, kommt es zur Belagerung, bei der du hilfst; sonst entscheiden Mauern, Besatzung und Kastellan. Fällt die Burg, ist die Grafschaft fort, und der Kastellan schlägt sich verwundet heim.</li>
         <li><b>Gefährten auf Reisen</b> (Gefolge, Reiter „Reisen &amp; Handel“, oder „Jemanden schicken“ bei einem Auftrag): Gefährten aus Gefolge oder Garnison bringen Briefe und Lieferungen, stellen mit bis zu zwei Begleitern eine Bande oder fahren als <b>Händler</b>: Fracht aus dem Burglager an einem Ort verkaufen, dort mit allem Geld einkaufen, das Eingekaufte heimbringen oder an einem zweiten Ort verkaufen. Mit „Wiederholen“ wird daraus eine <b>feste Route</b>. Unterwegs lauern Wegelagerer; die Tafel nennt Dauer, Zehrgeld, Gefahr und Aussicht. Erledigte Aufträge bringen Gold und Ansehen, aber nur den halben Ruhm. Alle kehren in die Garnison zurück; auf der Karte siehst du, wo sie gerade sind.</li>
-        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in Frankreich (Normandie, Loiretal, Aquitanien) das normannische Aufgebot gegen König Philipp. Heere ziehen gegen die Burgen der Gegenseite (Pfeile auf der Karte); fällt eine, wechselt die Grafschaft den Herrn. In deiner Nähe wird belagert, sonst entscheiden Stärke, Kriegsglück und Mauern. Gewonnene Feldschlachten bringen Kriegsglück. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie mit Chinon und Loches, oder ganz England für Johann.</li>
+        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in Frankreich (Normandie, Loiretal, Aquitanien) das normannische Aufgebot gegen König Philipp. Jede Kriegspartei hat drei bekannte <b>Heerführer</b> (Fähnchen auf der Karte, Liste im Reiter „Krieg“). Sie ziehen von Ort zu Ort, werben bis zu 200 Mann an, stellen feindliche Heerführer zur Feldschlacht und belagern Burgen und Städte der Gegenseite; fällt eine Grafschaftsburg, wechselt die Grafschaft den Herrn. In deiner Nähe stehen die Heere leibhaftig im Land, und es wird wirklich gekämpft und belagert, sonst entscheiden Mannstärke, Kriegsglück und Mauern. Fällt ein Heerführer im Kampf, ist er für einige Tage aus dem Spiel. Gewonnene Feldschlachten bringen Kriegsglück. Auch Schotten, Iren, Kaiser, Welfen und Dänen haben ihre Heerführer. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie mit Chinon und Loches, oder ganz England für Johann.</li>
         <li>Die Welt baut ständig: Auf Bauplätzen wachsen neue Häuser, anderswo brennt eines ab oder wird abgerissen und neu errichtet. Bricht in deiner Nähe ein <b>Feuer</b> aus, laufen alle mit Eimern herbei. Du kannst den <b>Wiederaufbau stiften</b>.</li>
         <li>Wer einen Ort <b>überfällt</b>, plündert Gold und Waren, doch danach liegt der Ort darnieder: Lange wird dort nichts gebaut, die Leute haben Angst, und wer Bewohner erschlägt, macht es schlimmer. Mit <b>Sühne</b> lässt sich das wiedergutmachen.</li>
         <li>Herolde kündigen <b>Turniere</b> an. Mit Pferd und Startgeld reitest du mit: Senke die Lanze (Leertaste oder Klick), wenn die Marke im goldenen Feld steht. Der Sieger gewinnt Gold und viel Ruhm.</li>
@@ -1805,6 +1829,7 @@ const ACTIONS = {
   },
   warsupport: () => sendSupport(),
   wargo: (d) => { const s = siteById(d.s); if (s) travelTo({ x: s.x, y: s.y + 6 }, null); },
+  cmdgo: (d) => { const x = +d.x, y = +d.y; if (Number.isFinite(x) && Number.isFinite(y)) travelTo({ x, y: y + 4 }, null); },
   tquest: (d) => { const f = (G.ui.qf || {})[d.q] || {}; startTrip({ kind: 'auftrag', quest: Number(d.q), who: [f.who, f.e1, f.e2].filter(Boolean) }); },
   ttrade: () => { const f = G.ui.form || {}; if (startTrip({ kind: 'handel', who: [f.who, f.e1].filter(Boolean), good: f.good, qty: f.qty === 'alle' ? 9999 : f.qty, budget: f.budget, to: f.to, buy: f.buy, to2: f.to2, repeat: f.repeat })) { G.ui.form = { qty: f.qty, budget: f.budget, repeat: false }; } },
   tsend: () => { openPanel('party', null, 'reisen'); },

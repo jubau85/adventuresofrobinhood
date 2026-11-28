@@ -133,6 +133,8 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Niederlage −6, Feldschlacht +12/−8, verblasst um 10 % am Tag), Heerfolge +20 für eine Woche, dein Ruhm / 8
   (höchstens +30) für die Seite deines Treueids.
 - Zufällige Belagerungen treffen nur noch Städte, Hallen und Märkte; Grafschaftsburgen belagern die Heere im Krieg.
+- Seit 0.8.8 führen die Heerführer (`heerfuehrer.js`) die Feldzüge; `dailyWar` beginnt keine Feldzüge mehr und bringt nur
+  noch die aus älteren Spielständen ans Ziel. Zur Stärke einer Seite zählen die Männer ihrer Heerführer (je 12 ein Punkt).
 - Ende: Eine Seite hält alle Burgen ihres Ziels (der Stand zu Spielbeginn zählt nicht). Die Siegtafel gibt es, wenn
   es deine Seite ist; für Johann musst du selbst mindestens zwei Grafschaften halten.
 
@@ -297,6 +299,48 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   den Kais, dazu Fässer und Kisten. `render.js` legt Ladung, Poller, Anker, Boote, Kran und zwei gemalte Waren aus dem Flandern-Paket
   je Liegeplatz und zieht die Kaimauer um alle Hafenzonen (`quayZones`). Häfen außerhalb der Nordsee bekommen in `seaLanes` zwei
   kurze Seewege (`LOCAL_LANE` = 110 Felder Breitensuche, Ziel das fernste Meeresfeld), damit auch dort Koggen fahren.
+- **Heerführer (`heerfuehrer.js`):** `HOSTS` sind die neun Kriegsparteien (je `army`-Gruppentyp, `faction`, `th`/`side` im
+  Krieg, `realms` zum Ziehen, `home` zum Anwerben, `border` für Länder, in die sie nur nahe den eigenen Orten ziehen,
+  `plunder` für Länder, deren Burgen sie nur plündern, `rec` Anwerbetempo, `qual` Güte), je drei `leaders` mit `trait`
+  (kuehn: zieht ab 100–140 Mann los und stellt Feinde bis 1,35 × der eigenen Stärke; bedacht: ab 160–200, Feinde bis 0,75 ×;
+  raeuber: ab 120–160, Plünderung bevorzugt). `ENEMIES` legt fest, wer gegen wen kämpft (auch `groupsFeud` in
+  `units.js` fragt das für zwei Heerführer-Gruppen ab). Spielstand `G.s.heer[id] = { host, x, y, men, want, st, at, stay,
+  route, tgt, hunt, until, wins, losses, seen, peace, noMat, wounded }`, Zustände werben, zug, belagerung, jagd, rueckzug,
+  gefangen. Wege: je Partei ein Graph aus den Orten ihrer Länder (ohne Lager, Gruben, Einsiedeleien) mit den Straßen
+  (`W.roads`), Nachbarorten auf demselben Land unter 100 Feldern und den Fähren (×1,3); Dijkstra mit Halde, je Partei und
+  Ausgangsort einmal gerechnet. Bewegung fern von allen Menschen 0,36 Felder je Sekunde Spielzeit (rund 85 am Tag), auf
+  der Fähre 0,55; `passCommanders` zieht die Heere auch bei Rast und Reise weiter (Schritte zu 6 s). Täglich
+  (`dailyCommanders`): Anwerben am Ort (Stadt 10–16, Burg 7–12, Halle 6–10, Markt 4–7, Dorf 2–4, Gildestädte halb,
+  × `rec`, unterwegs 0–2), dann Entsatz (Feind belagert in 260 Feldern, höchstens zwei Retter), Jagd auf einen
+  schwächeren Feind in 220 Feldern, sonst ein Ziel (`pickTarget`: Grafschaftsburg der Gegenseite im eigenen Krieg,
+  außerhalb Sitz einer feindlichen Partei, sonst Burg, Stadt, Halle oder Markt zum Plündern; die drei nächsten nach
+  Wegstrecke, höchstens zwei Feldzüge je Partei, jedes Ziel nur einmal), sonst weiter zum nächsten Ort zum Anwerben.
+  Feldschlacht (`fieldBattle`, unter 7 Feldern): Männer × Güte × 0,8–1,25, Verlierer verliert 45–70 %, Sieger 6–16 %
+  × (0,5 + Verhältnis); Kriegsglück +12/−8. Belagerung (`resolveSiege`) nach 2–3 Tagen: Angriff = Männer × Güte (bedacht ×1,1),
+  Verteidigung Grafschaftsburg 100 (Festung 125) + 0,3 × Stärke der verteidigenden Seite im Krieg bzw. +35 außerhalb,
+  Stadt mit Mauer 90, Burg 80, Palisade 60, sonst 40; Erfolg 0,45 + 0,9 × (A − V)/(A + V), 12–85 %. Geplünderte Orte
+  (`G.s.sacked`) sind 25 Tage kein Ziel. Geschlagen: unter 12 Mann, verwundet oder mit 15 % gefangen (12–20 Tage, dann
+  mit 20–35 Mann zurück), sonst Rückzug zum nächsten eigenen Ort. In der Nähe eines Menschen (unter 72 Feldern, ab 105
+  wieder gerechnet) steht das Heer als Gruppe (`spawnGroup` mit bis zu 70 Figuren, `c.per` Männer je Figur, `g.cmd`); die
+  vorderste Figur ist der Heerführer selbst (Name, 2,2 × Leben). `chooseDest` fragt `cmdDest` nach dem nächsten
+  Lagerplatz (`campSpot`), Schlachten zweier Heerführer-Gruppen laufen über `checkFeuds`/`tactics.js`, das Ergebnis meldet
+  `G.onArmyBattle`. Vor einem Ziel in deiner Nähe startet `realSiege` eine echte Belagerung (`G.siege.cmd`, `noTake` beim
+  Plündern), ihr Ende meldet `cmdSiegeOver`. Im Mehrspieler rechnet der Gastgeber; die Gäste bekommen alle 2 s die Lage
+  (`heerfuehrer`-Nachricht, `G.cmdMirror`); übernimmt ein Gast die Partie, baut `initCommanders` die Heerführer aus diesem
+  Abbild. Unterwegs zieht die Gruppe jeweils auf ein freies Feld vor dem nächsten Ort auf ihrer Seite (`approach`), damit
+  sie nicht wegen eines Lagerplatzes jenseits des Flusses einen weiten Umweg macht. `maybeBattle` und `maybeSiege` werden
+  nicht mehr aufgerufen.
+- **Hindernisse beim Tageswechsel (`updateBuildingBlock` in `world.js`):** `W.bcount` zählt je Feld die stehenden Gebäude,
+  `W.dynBlock` merkt sich, was nur die beweglichen Hindernisse sperren (deine Burg, Barone, Mitspieler, Turnierplatz).
+  Wechselt ein Haus zwischen stehend und Ruine/Bauplatz (`setCons` in `dynamics.js`), werden nur seine Felder in
+  `blockStatic` und `block` nachgetragen. Vorher baute `refreshBuildingBlocks` jedes Mal beide Karten (2448² Felder) und
+  alle Gebäude neu auf, mehrmals am Tag: gut 2 s je Tageswechsel, jetzt rund 0,15 s. Ein Test vergleicht nach 20 Tagen
+  die schrittweise gepflegte mit einer neu aufgebauten Karte (keine Abweichung).
+- **Reparaturstellen (`prefetchArt`, `preloadRepairArt`):** Der Bogen `eigenbogen_lose` (Steinquader, Bauholz) steht in der
+  Liste der Bögen, die nie freigegeben werden; vorher fehlte er dort, wurde 1,5 s nach dem Laden wieder freigegeben und beim
+  nächsten Gerüst neu angefordert, und solange lagen gezeichnete Steine da. Sechs Sekunden nach Spielbeginn (und beim Wechsel
+  in den Winter) werden die Schadensbögen der Stadtmauer und der Holzburg vorgeladen; solange die Baustoffe laden, malt
+  `drawPaintedDamage` keine Ersatzsteine.
 - **Verkehr und Steuern (`verkehr.js`):** Gruppen `bauern` und `pilger` (Ochsenkarren `karren`) und Händler entstehen
   über `G.trafficTick` außer Sicht auf Straßen nahe jedem Helden (`g.local`) und verschwinden fern von allen;
   `wegAmbush` setzt ab und zu Wegelagerer neben Reisende. Klick: `G.onTravelerClick` (Ladung kaufen, Almosen, Überfall).
