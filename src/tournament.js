@@ -270,6 +270,8 @@ export function updateTourney(dt) {
   if (!near) { endTour(); return; }
   t.t += dt;
   if (t.cheer > 0) t.cheer -= dt;
+  // Wer aus dem Sattel geworfen wurde, liegt eine Weile im Sand (render.js zeichnet ihn liegend)
+  for (const k of t.knights) if (k.u.downT > 0) { k.u.downT -= dt; k.u.moving = false; k.u.run = false; if (k.u.downT <= 0) k.u.downT = 0; }
   for (const v of t.spectators) updateSpectator(v, t, dt);
   if (t.stage === 'warten') {
     for (const k of t.knights) if (!k.player) idleKnight(k, dt);
@@ -356,6 +358,8 @@ function updateMatch(t, m, dt) {
     const k = Math.min(1, m.t / dur), e = ease(k);
     for (const kn of [m.a, m.b]) {
       const s = laneStart(t, m, kn), u = kn.u;
+      // Der Abgeworfene bleibt, wo er hingefallen ist
+      if (m.unhorsed === kn) { u.moving = false; u.run = false; u.lanceDown = false; continue; }
       u.x = s.x + s.dir * 10.8 * e; u.y = s.y; face(u, s.dir, 0); u.moving = true; u.run = true; u.anim += dt * (0.6 + k);
       u.lanceDown = k > 0.22;
     }
@@ -366,9 +370,18 @@ function updateMatch(t, m, dt) {
       m.pass++; m.hit = false; m.dirA = -m.dirA;
       const a = m.ptsA, b = m.ptsB;
       const decided = m.unhorsed || (m.pass >= 3 && a !== b) || m.pass >= 5;
+      // Erst wenn der Gestürzte sich aufgerappelt hat, ist der Gang vorbei
+      if (m.unhorsed) { m.phase = 'sturz'; m.t = 0; return; }
       if (decided) { endMatch(t, m); return; }
       m.phase = 'wenden'; m.t = 0;
     }
+    return;
+  }
+  if (m.phase === 'sturz') {
+    // Der Sieger trabt am Bahnende aus, der Gestürzte liegt, Knappen laufen herbei
+    const win = m.unhorsed === m.a ? m.b : m.a;
+    win.u.moving = false; win.u.run = false;
+    if (m.unhorsed.u.downT <= 0 || m.t > 8) endMatch(t, m);
     return;
   }
   if (m.phase === 'wenden') {
@@ -404,6 +417,7 @@ function rideTo(u, x, y, dt, v) {
 
 function idleKnight(k, dt) {
   const u = k.u;
+  if (u.downT > 0) return;
   if (k.out) { u.lance = false; }
   const d = Math.hypot(k.tent.x - u.x, k.tent.y - u.y);
   if (d > 0.2) rideRoute(G.tour, u, k.tent.x, k.tent.y, dt, k.out && !u.mounted ? 1.2 : 1.6);
@@ -512,7 +526,10 @@ function splinter(x, y) {
 function unhorse(k, m) {
   const u = k.u;
   m.unhorsed = m.unhorsed || k;
-  u.mounted = false; u.lance = false;
+  u.mounted = false; u.lance = false; u.lanceDown = false;
+  // Er stürzt und bleibt liegen, bis er sich aufrappelt (render.js: liegend gezeichnet)
+  u.downT = 4.5; u.fallT = G.time; u.downDir = -(u.facing || 1);
+  u.moving = false; u.run = false; u.path = null; u.tRoute = null;
   G.fx.push({ kind: 'staub', x: u.x, y: u.y, t: 0, dur: 1.2 });
   G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.player ? '#7a5232' : '#3a2a22', look: k.player ? null : u.lookObj, t: 0, dur: 3 });
   u.y += k === m.a ? -0.7 : 0.7;
@@ -543,7 +560,8 @@ function endMatch(t, m) {
     p.lance = false; p.lanceDown = false; p.mounted = !!p.st.horse;
     p.x = t.lx + rand(-1, 1); p.y = t.ly + 2.4;
   }
-  for (const k of [m.a, m.b]) { if (!k.player) { k.u.lanceDown = false; k.u.mounted = true; } }
+  // Der Abgeworfene geht zu Fuß zu seinem Zelt (sein Pferd ist davongelaufen)
+  for (const k of [m.a, m.b]) { if (!k.player) { k.u.lanceDown = false; k.u.mounted = k !== m.unhorsed; } }
   t.match = null;
   t.pauseT = 4;
   for (const k of [m.a, m.b]) k.u.tRoute = null;

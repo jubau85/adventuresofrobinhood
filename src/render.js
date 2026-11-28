@@ -4884,8 +4884,19 @@ function drawWagon(c, u, x, y) {
     c.fillStyle = u.friendly ? '#7bc15a' : '#d9533f'; c.fillRect(px - w / 2, py, w * Math.max(0, u.hp / u.st.maxHp), 2);
   }
 }
+// Aus dem Sattel geworfen (Turnier): die Figur kippt nach hinten und liegt auf der Seite im Sand
+let drawingDown = false;
 function drawFigure(c, u, x, y) {
   if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
+  if (u.downT > 0 && !drawingDown && !u.dead) {
+    const k = Math.min(1, (G.time - (u.fallT ?? G.time)) / 0.35), up = Math.max(0, 1 - u.downT / 0.6);
+    const ang = (u.downDir || -1) * 1.42 * k * (1 - up);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(x + (u.downDir || -1) * 9 * k * (1 - up), y, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
+    drawingDown = true;
+    c.save(); c.translate(x, y + 2 * k * (1 - up)); c.rotate(ang); c.translate(-x, -y);
+    try { drawFigure(c, u, x, y); } finally { c.restore(); drawingDown = false; }
+    return;
+  }
   const L = unitLook(u);
   const m = u.mounted && u.st.horse;
   c.save();
