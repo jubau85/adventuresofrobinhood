@@ -583,6 +583,9 @@ export function castleDefense() {
   for (const c of G.s.companions) if (c.status === 'garnison') d += (c.st.atk + c.st.def) * 1.5;
   if (isAlly('sachsen')) d += 20;
   if (isAlly('schotten')) d += 15;
+  if (isAlly('kaiser')) d += 10;
+  if (isAlly('welfen')) d += 15;
+  if (isAlly('daenen')) d += 10;
   if (isAlly('iren')) d += 10;
   if (homeGateClosed()) d += 10;
   // Räume im Bergfried (bergfried.js): Brunnen, Wachstube, Vorbau, Wehrgang

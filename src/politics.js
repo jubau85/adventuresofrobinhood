@@ -23,7 +23,7 @@ export function alliesCount() { return FACTION_IDS.filter((f) => isAlly(f)).leng
 
 export function changeRep(f, amount, spread = false) {
   if (!f || !amount) return;
-  const before = G.s.rep[f];
+  const before = G.s.rep[f] ?? 0;
   G.s.rep[f] = clamp(Math.round(before + amount), -100, 100);
   const after = G.s.rep[f];
   const name = FACTIONS[f].short;

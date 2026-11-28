@@ -25,8 +25,12 @@ const ATTACKER = {
   franken: { fr: 'heer_normandie', fl: 'heer_normandie', nd: 'heer_normandie', aq: 'heer_normandie', ok: 'heer_normandie' },
   // Die Barone in Irland greifen nach den Ländern der gälischen Könige
   iren: { ir: 'heer_john' },
+  // Im Reich: Staufer gegen Welfen; die Dänen bedroht der Kaiser
+  kaiser: { de: 'heer_welfen' },
+  welfen: { de: 'heer_kaiser' },
+  daenen: { dk: 'heer_kaiser' },
 };
-export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'] };
+export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] };
 
 // ---------------------------------------------------------------- Schäden und Reparatur
 export function siteBuildings(siteId) { return G.world.buildings.filter((b) => b.site === siteId && b.kind === 'house' && !(b.cons < 1)); }

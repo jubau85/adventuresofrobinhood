@@ -1162,8 +1162,8 @@ export function maintainGroups(initial = false) {
     if (gt.minDay && G.s.day < gt.minDay && !initial) continue;
     if (gt.minDay && initial) continue;
     // Auf der größeren Karte gibt es mehr Gruppen, aber nicht im Verhältnis der Fläche: es bleibt mehr Platz zwischen ihnen.
-    // Mit ganz Frankreich verteilen sie sich auf gut anderthalbmal so viele Orte (Faktor 1,5)
-    const want = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2 * 1.5);
+    // Mit ganz Frankreich, dem Reich und Dänemark verteilen sie sich auf doppelt so viele Orte (Faktor 1,85)
+    const want = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2 * 1.85);
     const have = G.groups.filter((g) => g.type === type && !g.questId).length;
     const n = initial ? want : Math.min(3, want - have);
     for (let k = 0; k < n; k++) spawnGroup(type, { initial });
@@ -1186,6 +1186,8 @@ export function ferryCost(route) {
   if (isAlly('franken') && (french(from) || french(to))) return 0;
   const irish = (s) => s && s.realm === 'ir';
   if (isAlly('iren') && (irish(from) || irish(to))) return 0;
+  const danish = (s) => s && s.realm === 'dk';
+  if (isAlly('daenen') && (danish(from) || danish(to))) return 0;
   const riders = [G.s.player, ...partyMembers()];
   const horses = riders.filter((u) => u.eq && u.eq.pferd).length;
   return Math.round((route.cost * riders.length + horses * Math.ceil(route.cost / 2)) * shireFerryFactor());
@@ -1394,6 +1396,8 @@ export function startBattle(force = null) {
   const site = W.sites.reduce((a, s) => (s.land === land && (!a || Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y)) ? s : a), null);
   // In Schottland und Irland ziehen Richards und Johanns Heere nicht gegeneinander
   if (site && (site.realm === 'sc' || site.realm === 'ir')) return false;
+  // Im Reich und in Dänemark ziehen keine Heere der englischen und französischen Kriege
+  if (site && (site.realm === 'de' || site.realm === 'dk')) return false;
   const french = site && ['fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm);
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort

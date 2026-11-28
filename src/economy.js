@@ -8,7 +8,8 @@ import { cargoCap, bLevel } from './castle.js';
 
 export function siteById(id) { return G.world.sites.find((s) => s.id === id); }
 
-// Fernware (nordsee.js): Nur die Nordseehäfen haben ein wenig davon; im Land ist sie gefragt, je nach Ort
+// Fernware (nordsee.js): Nur die Nordseehäfen haben ein wenig davon; im Land ist sie gefragt, je nach Ort. Ribe und Lübeck,
+// wo sie herkommt (produces), haben viel davon und billig
 export function isNorthPort(site) { return !!site && NORTH_PORTS.includes(site.id); }
 const FERN_F = { stadt: 1.6, burg: 1.45, abtei: 1.45, markt: 1.3, dorf: 1.15, spieler: 1.2 };
 function fernFactor(site, good) {
@@ -20,7 +21,7 @@ function fernFactor(site, good) {
 }
 
 function targetStock(site, good) {
-  if (GOODS[good].fern) return isNorthPort(site) ? 3 : 0;
+  if (GOODS[good].fern) return site.produces.includes(good) ? 40 : isNorthPort(site) ? 3 : 0;
   if (site.produces.includes(good)) return 60;
   if (site.demands.includes(good)) return 8;
   return 24;
@@ -46,7 +47,7 @@ export function ensureTownStock() {
 
 export function price(site, good) {
   const base = GOODS[good].base;
-  const f = GOODS[good].fern ? fernFactor(site, good) : site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
+  const f = GOODS[good].fern ? (site.produces.includes(good) ? 0.7 : fernFactor(site, good)) : site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
   const tgt = targetStock(site, good);
   const s = G.s.towns[site.id].stock[good];
   // Fernware: Der Preis fällt beim Verkauf langsamer (es gibt sie sonst nirgends)
@@ -55,11 +56,11 @@ export function price(site, good) {
 }
 
 export function buyPrice(site, good) {
-  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1)));
+  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1)));
 }
 
 export function sellPrice(site, good) {
-  return Math.max(1, Math.floor(price(site, good) * 0.9 * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1)));
+  return Math.max(1, Math.floor(price(site, good) * 0.9 * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 1.04 : 1)));
 }
 
 export function cargoUsed() {

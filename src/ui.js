@@ -1243,7 +1243,7 @@ function shireCard(id, withSeat = false) {
   </div>`;
 }
 function shiresList() {
-  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10 };
+  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10, de: 11, dk: 12 };
   const ids = Object.keys(SHIRES).filter((id) => G.world.sites.some((s) => s.id === id));
   const seatOf = (id) => G.world.sites.find((s) => s.id === id);
   ids.sort((a, b) => (a === HOME_SHIRE ? -1 : b === HOME_SHIRE ? 1 : 0) || (shireOwner(a) === 'spieler' ? -1 : 0) - (shireOwner(b) === 'spieler' ? -1 : 0) || realmRank[seatOf(a).realm] - realmRank[seatOf(b).realm] || SHIRES[a].name.localeCompare(SHIRES[b].name, 'de'));

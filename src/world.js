@@ -984,6 +984,8 @@ function placeSettlements(W, rng) {
     const near = nearestWalkableTile(W, gx, gy);
     const home = W.landId[near.y * N + near.x];
     const margin = def.clear + 4;
+    // Nur Orte in der Nähe können zu nah sein (siteGap höchstens 26 plus beide Radien, Suchradius bis 60)
+    const nearSites = W.sites.filter((s) => Math.abs(s.tx - gx) < 140 && Math.abs(s.ty - gy) < 140);
     const tryFind = (strict, maxR) => {
       let best = null, bestScore = Infinity, bestR = -1;
       for (let r = 0; r <= maxR; r++) {
@@ -994,7 +996,7 @@ function placeSettlements(W, rng) {
           if (x < margin || y < margin || x >= N - margin || y >= N - margin) continue;
           const i = y * N + x;
           if (W.tiles[i] === T.WATER || W.landId[i] !== home) continue;
-          if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < siteGap(s, def))) continue;
+          if (nearSites.some((s) => Math.hypot(s.tx - x, s.ty - y) < siteGap(s, def))) continue;
           const waterR = def.port ? (def.type === 'burg' || def.type === 'stadt' ? 5 : 4) : def.type === 'lager' ? 3 : def.type === 'stadt' || def.type === 'markt' ? 4 : Math.min(6, Math.max(4, def.clear - 2));
           if (countAround(W, x, y, waterR, T.WATER) > 0) continue;
           let score = Math.hypot(ox, oy);
@@ -1324,8 +1326,13 @@ function footprintFree(W, x, y, wx, wy, margin = 0.4) {
       if (t === T.WATER || t === T.ROAD || t === T.BRIDGE) return false;
     }
   }
-  for (const b of W.buildings) {
-    if (Math.abs(b.x - x) < ((b.wx || 0.6) + wx) / 2 + margin && Math.abs(b.y - y) < ((b.wy || 0.6) + wy) / 2 + margin) return false;
+  const g = buildingGrid(W), R = g.maxHalf + Math.max(wx, wy) / 2 + margin;
+  for (let cx = Math.floor((x - R) / BGRID); cx <= Math.floor((x + R) / BGRID); cx++) for (let cy = Math.floor((y - R) / BGRID); cy <= Math.floor((y + R) / BGRID); cy++) {
+    const c = g.cells.get(cx * 4096 + cy);
+    if (!c) continue;
+    for (const b of c) {
+      if (Math.abs(b.x - x) < ((b.wx || 0.6) + wx) / 2 + margin && Math.abs(b.y - y) < ((b.wy || 0.6) + wy) / 2 + margin) return false;
+    }
   }
   return true;
 }
@@ -1644,20 +1651,45 @@ function genBuildings(W, s, rng) {
       genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral);
       break;
     case 'markt': {
-      // Marktzelte, Pferch und Stände zuerst, damit die Häuser sich darum herum ordnen
-      let tents = 0;
-      // Zelte und Stände nur auf trockenem Land (in Hafenorten reicht das Wasser bis an den Markt)
-      const dry = (x, y, wx, wy) => { for (const [px, py] of [[x - wx / 2, y - wy / 2], [x + wx / 2, y - wy / 2], [x - wx / 2, y + wy / 2 + 0.7], [x + wx / 2, y + wy / 2 + 0.7]]) if (W.tiles[Math.floor(py) * W.N + Math.floor(px)] === T.WATER) return false; return true; };
-      for (let k = 0; k < 5; k++) {
-        const col = rpick(rng, ['#a33b32', '#3d6fa3', '#d6ad4c', '#e8e0cc', '#5b8a3c']);
-        const x = s.x + 3 + k * 1.15, y = s.y - 3.6;
-        if (!clearOfBuildings(W, x, y, 0.9, 0.9, 0.15) || !dry(x, y, 0.9, 0.9)) continue;
-        add({ kind: 'tent', x, y, wx: 0.9, wy: 0.9, color: col, noCost: true });
-        tents++;
+      // Marktplatz neben der Ortsmitte: Zelte im Halbkreis um einen freien Platz, die Stände in der Mitte, dahinter der
+      // Pferch. Der Platz wird gesucht: Kein Zelt, kein Stand und kein Zaun darf einen Weg berühren (sonst bleiben Leute
+      // und Wagen daran hängen, denn die Wegsuche hält Straßen frei, die genaue Kollision aber nicht), und alles steht auf
+      // trockenem Land. Zuerst gesetzt, damit die Häuser sich darum herum ordnen.
+      const offRoad = (x, y, wx, wy, m) => {
+        for (let ty = Math.floor(y - wy / 2 - m); ty <= Math.floor(y + wy / 2 + m); ty++) for (let tx = Math.floor(x - wx / 2 - m); tx <= Math.floor(x + wx / 2 + m); tx++) {
+          const t = W.tiles[ty * W.N + tx];
+          if (t === T.ROAD || t === T.BRIDGE || t === T.WATER) return false;
+        }
+        return true;
+      };
+      const fits = (x, y, wx, wy) => offRoad(x, y, wx, wy, 0.45) && clearOfBuildings(W, x, y, wx, wy, 0.15);
+      // Zelte auf dem Bogen hinter dem Platz (von der Ortsmitte abgewandt), Stände davor, Pferch auf der anderen Seite
+      const layout = (mx, my, away) => {
+        const tents = [];
+        for (let k = 0; k < 5; k++) {
+          const a = away + (k - 2) * 0.5;
+          tents.push([mx + Math.cos(a) * 2.35, my + Math.sin(a) * 2.35]);
+        }
+        return { tents, stalls: [[mx - 0.55, my + 0.1], [mx + 0.6, my - 0.2]] };
+      };
+      let best = null;
+      for (const r of [3.4, 4.4, 5.4, 6.6]) {
+        for (let d = 0; d < 12 && !best; d++) {
+          const dir = (d / 12) * Math.PI * 2, mx = s.x + Math.cos(dir) * r, my = s.y + Math.sin(dir) * r;
+          if (!fits(mx, my, 1.8, 1.8)) continue;
+          const L = layout(mx, my, dir);
+          const ok = L.tents.filter(([x, y]) => fits(x, y, 0.9, 0.9) && offRoad(x, y + 0.35, 0.9, 0.7, 0.2));
+          if (ok.length >= 4) best = { mx, my, dir, tents: ok, stalls: L.stalls };
+        }
+        if (best) break;
       }
-      if (tents >= 3 && clearOfBuildings(W, s.x + 5.3, s.y - 2.2, 5.8, 0.4, 0.1) && dry(s.x + 5.3, s.y - 2.2, 5.8, 0.4)) add({ kind: 'fence', x: s.x + 5.3, y: s.y - 2.2, x1: s.x + 2.4, x2: s.x + 8.2, wx: 5.8, wy: 0.3, noCost: true });
-      for (const [dx, dy, col] of [[1.2, 1.1, '#a33b32'], [-1.3, 0.9, '#d6ad4c']]) {
-        if (clearOfBuildings(W, s.x + dx, s.y + dy, 0.8, 0.6, 0.1) && dry(s.x + dx, s.y + dy, 0.8, 0.6)) add({ kind: 'stall', x: s.x + dx, y: s.y + dy, color: col, noCost: true, wx: 0.8, wy: 0.6 });
+      if (best) {
+        for (const [x, y] of best.tents) add({ kind: 'tent', x, y, wx: 0.9, wy: 0.9, color: rpick(rng, ['#a33b32', '#3d6fa3', '#d6ad4c', '#e8e0cc', '#5b8a3c']), noCost: true });
+        best.stalls.forEach(([x, y], k) => { if (fits(x, y, 0.8, 0.6)) add({ kind: 'stall', x, y, color: k ? '#d6ad4c' : '#a33b32', noCost: true, wx: 0.8, wy: 0.6 }); });
+        // Pferch: ein kurzer Zaun seitlich neben dem Platz, nur wo kein Weg verläuft (der Zugang von der Ortsmitte bleibt frei)
+        const side = best.dir + Math.PI / 2, px = best.mx + Math.cos(side) * 2.9, py = best.my + Math.sin(side) * 2.9;
+        if (offRoad(px, py, 3.0, 0.3, 0.5) && clearOfBuildings(W, px, py, 3.0, 0.3, 0.1)) add({ kind: 'fence', x: px, y: py, x1: px - 1.5, x2: px + 1.5, wx: 3.0, wy: 0.3, noCost: true });
+        s.marketSquare = { x: best.mx, y: best.my };
       }
       smithy();
       ring(9, 7, s.clear - 0.5, (x, y) => house(x, y, { roof: rng() < 0.3 ? 'tile' : 'thatch' }));

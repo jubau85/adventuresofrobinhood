@@ -1,6 +1,7 @@
-// Nordseehandel: Von den Häfen an der Ostküste (und von Brügge) fahren Koggen über die Nordsee nach Bergen in
-// Norwegen, nach Ribe in Dänemark und nach Lübeck an der Ostsee. Die Ziele liegen jenseits der Karte: Man legt ab, die
-// Stunden auf See vergehen, und in der Fremde öffnet sich eine Tafel mit dem Markt des Ortes. Dort gibt es Fernware,
+// Nordseehandel: Von den Häfen an der Ostküste, von Brügge, Bremen, Hamburg, Ribe, Lübeck und Kopenhagen fahren Koggen
+// über die Nordsee nach Bergen in Norwegen. Bergen liegt jenseits der Karte: Man legt ab, die Stunden auf See vergehen,
+// und in der Fremde öffnet sich eine Tafel mit dem Markt des Ortes. (Ribe und Lübeck waren früher ebenfalls Ziele in der
+// Fremde; seit der Karte mit dem Reich und Dänemark sind sie gewöhnliche Häfen mit Fernware auf dem Markt.) Dort gibt es Fernware,
 // die es im Königreich nicht gibt (Stockfisch, Pelze, Walrosszahn, Gerfalken, Bernstein, Wachs, Teer); gefragt sind
 // englische Wolle, Korn, Zinn, Blei und Wein. Zurück geht es in einen beliebigen Nordseehafen.
 // Ohne eigenes Schiff fährt man als Gast auf einer Handelskogge mit (Fahrgeld je Kopf und Pferd) und hat nur das
@@ -248,7 +249,7 @@ export function abroadCheck() {
 
 // ---------------------------------------------------------------- Handelskoggen auf See (nur fürs Auge)
 // Von jedem Nordseehafen führt ein Seeweg (Breitensuche über das Wasser) an den Kartenrand in Richtung Norwegen oder
-// vor die Küste von Ribe und Lübeck (beide liegen seit der Karte mit Frankreich auf der Karte, als Wildnis ohne Ort). Ist der Held in der Nähe eines Hafens, segeln dort Koggen aus und ein. Jeder rechnet das
+// vor die Küste eines Ziels, das auf der Karte liegt (falls OVERSEAS eines bekommt). Ist der Held in der Nähe eines Hafens, segeln dort Koggen aus und ein. Jeder rechnet das
 // für sich (gehört nicht zum Spielstand).
 const LANES = {};          // Hafen → { bergen: [[x, y], ...], ... } oder null
 const COGS = [];
@@ -274,8 +275,7 @@ function seaLanes(site) {
     }
     if (best >= 0 && bd > 3) start = best;
   }
-  // Ziele, die auf der Karte liegen (Ribe in Jütland, Lübeck an der Ostsee): Die Koggen fahren bis zum nächsten
-  // Meeresfeld davor. Bergen liegt jenseits des oberen Kartenrands.
+  // Ziele, die auf der Karte liegen: Die Koggen fahren bis zum nächsten Meeresfeld davor. Bergen liegt jenseits des oberen Kartenrands.
   const inMap = {};
   for (const id of OVERSEAS_IDS) {
     const tg = geoToTile(OVERSEAS[id].lon, OVERSEAS[id].lat), tx = Math.floor(tg.x), ty = Math.floor(tg.y);
@@ -399,4 +399,4 @@ export function ownKoggeSpot() {
 }
 
 // Für Tests
-if (typeof window !== 'undefined') window.__ritterNordsee = { seaLanes, seaCogs, ownKoggeSpot, voyage, sailHome, sailCoast, buyKogge, osBuy, osSell, osMarket, voyageHours, voyageCost, stowAll, unloadAll };
+if (typeof window !== 'undefined') window.__ritterNordsee = { seaLanes, seaCogs, ownKoggeSpot, voyage, sailHome, sailCoast, buyKogge, osBuy, osSell, osMarket, voyageHours, voyageCost, voyageBlock, coastHours, stowAll, unloadAll };

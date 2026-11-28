@@ -52,6 +52,23 @@ export const SHIRES = {
   carcassonne: { name: 'Carcassès', def: 25, text: 'Der doppelte Mauerring der Trencavel (+25 Verteidigung).' },
   foix: { name: 'Tolosan und Foix', goods: { eisen: 5 }, text: 'Toulouse und die Täler der Pyrenäen, mit Eisen aus dem Vicdessos: täglich 5 Eisen.' },
   lesbaux: { name: 'Herrschaft Baux', gold: 15, text: 'Die Herren von Baux erheben Zoll an der Rhône: täglich 15 Gold.' },
+  // Das Reich
+  braunschweig: { name: 'Braunschweig', also: ['lueneburg'], goods: { salz: 4, getreide: 4 }, text: 'Das Erbe des Löwen mit der Salzstadt Lüneburg: täglich 4 Salz und 4 Getreide.' },
+  schwerin: { name: 'Mecklenburg', weight: 0.85, goods: { fleisch: 4, holz: 3 }, text: 'Seen, Wälder und Weiden im Land der Obotriten: täglich Fleisch und Holz.' },
+  brandenburg: { name: 'Mark Brandenburg', goods: { holz: 6 }, text: 'Die Wälder an Havel und Spree, die die Siedler roden: täglich 6 Holz.' },
+  goslar: { name: 'Harz', goods: { silber: 1, blei: 2 }, text: 'Silber und Blei aus dem Rammelsberg: täglich 1 Silber und 2 Blei.' },
+  wartburg: { name: 'Thüringen', goods: { getreide: 6 }, text: 'Das Thüringer Becken mit seinen Kornfeldern: täglich 6 Getreide.' },
+  meissen: { name: 'Mark Meißen', goods: { silber: 1 }, gold: 10, text: 'Das Freiberger Silber: täglich 1 Silber und 10 Gold aus dem Münzrecht.' },
+  trifels: { name: 'Pfalz', ruhm: 1, def: 15, text: 'Die Burg mit dem Reichsschatz: Wer sie hält, hat Ansehen (täglich Ruhm) und eine starke Burg (+15 Verteidigung).' },
+  nuernberg: { name: 'Franken', goods: { eisen: 4 }, text: 'Eisen aus den Gruben der Oberpfalz: täglich 4 Eisen.' },
+  hohenstaufen: { name: 'Schwaben', gold: 15, text: 'Das Herzland der Staufer mit seinen Märkten: täglich 15 Gold.' },
+  duernstein: { name: 'Wachau', goods: { wein: 6 }, text: 'Die Weinberge an der Donau: täglich 6 Wein.' },
+  // Dänemark
+  skanderborg: { name: 'Jütland', goods: { fleisch: 6 }, text: 'Die Ochsen der Halbinsel: täglich 6 Fleisch.' },
+  nyborg: { name: 'Fünen', goods: { getreide: 6 }, text: 'Das Kornland der Inseln: täglich 6 Getreide.' },
+  koebenhavn: { name: 'Seeland', gold: 15, text: 'Der Hering des Sundes und der Zoll der Kaufleute: täglich 15 Gold.' },
+  vordingborg: { name: 'Südseeland', weight: 0.8, def: 15, text: 'Der Ausgangspunkt der Flotten gegen die Wenden (+15 Verteidigung).' },
+  helsingborg: { name: 'Schonen', goods: { salz: 5 }, text: 'Salz für den Schonenmarkt, wenn der Hering kommt: täglich 5 Salz.' },
   // Schottland
   roxburgh: { name: 'Teviotdale', goods: { wolle: 6 }, text: 'Die Schafweiden der Grenzabteien: täglich 6 Wolle.' },
   stirling: { name: 'Stirlingshire', weight: 0.85, def: 20, text: 'Die Brücke über den Forth: Wer sie hält, hält das Reich zusammen (+20 Verteidigung).' },
@@ -70,7 +87,7 @@ const TAX = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 const K = 4;                 // Rastergröße in Kacheln
 // Reichweite in Rastern: in England und Wales bis rund 160 km (auch Devon und Cornwall), auf dem Festland rund
 // 115 km (Flandern, die Bretagne, Lothringen und die Provence bleiben zum Teil eigene Herrschaften)
-const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
+const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
 
 // Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
 function scotland(lon, lat) {

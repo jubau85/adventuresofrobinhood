@@ -14,7 +14,7 @@ export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 7;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448)
+export const SAVE_VERSION = 8;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -86,6 +86,22 @@ export const FACTIONS = {
     name: 'Gälische Könige', short: 'Iren', color: '#b8682c', rivals: ['normannen'],
     desc: 'Die Ó Néill, Ó Conchobair, Ó Briain und Mac Cárthaigh. Sie halten den Westen Irlands gegen Prinz Johns Barone.',
     ally: 'Irische Häfen verlangen keinen Fährlohn, irische Speerträger stärken deine Burg (+10 Verteidigung).',
+  },
+  // Das Reich und Dänemark (seit der Karte mit Deutschland und Dänemark)
+  kaiser: {
+    name: 'Kaiser und Reich', short: 'Kaiserliche', color: '#3d3a36', rivals: ['welfen', 'daenen'],
+    desc: 'Kaiser Heinrich VI. aus dem Haus der Staufer und seine Reichsfürsten. Er hielt König Richard gefangen, bis England ein Königslösegeld zahlte, und greift jetzt nach Sizilien.',
+    ally: 'Auf den Märkten des Reiches kaufst und verkaufst du besser, Reichsritter stärken deine Burg (+10 Verteidigung).',
+  },
+  welfen: {
+    name: 'Welfen', short: 'Welfen', color: '#a8467a', rivals: ['kaiser'],
+    desc: 'Heinrich der Löwe, einst Herzog von Sachsen und Bayern, Schwager König Richards. Der Kaiser hat ihm die Herzogtümer genommen, Braunschweig und Lüneburg sind ihm geblieben.',
+    ally: 'Welfische Ritter stärken deine Burg (+15 Verteidigung).',
+  },
+  daenen: {
+    name: 'Dänische Krone', short: 'Dänen', color: '#8e9aa3', rivals: ['kaiser'],
+    desc: 'König Knut VI., sein Bruder Waldemar und Erzbischof Absalon. Die Dänen beherrschen die Ostsee bis Pommern, und König Philipp hat ihre Prinzessin Ingeborg am Tag nach der Hochzeit verstoßen.',
+    ally: 'Dänische Häfen verlangen keinen Fährlohn, dänische Krieger stärken deine Burg (+10 Verteidigung).',
   },
 };
 export const FACTION_IDS = Object.keys(FACTIONS);
@@ -208,6 +224,12 @@ export const NPC_TYPES = {
   sergent: { cls: 'soldat', name: 'Sergent', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'franken' },
   arbaletrier: { cls: 'soldat', name: 'Arbalétrier', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 3], look: 'franken' },
   chevalier: { cls: 'ritter', name: 'Chevalier', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [2, 4], look: 'franken', sidearm: 'langschwert' },
+  reichsritter: { cls: 'ritter', name: 'Reichsritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
+  reichsknecht: { cls: 'soldat', name: 'Reichsknecht', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'soldat' },
+  welfenritter: { cls: 'ritter', name: 'Welfischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
+  daene: { cls: 'soldat', name: 'Dänischer Krieger', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
+  daene_bogen: { cls: 'soldat', name: 'Dänischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
+  daenen_ritter: { cls: 'ritter', name: 'Dänischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'klepper' }, lv: [2, 3], look: 'sachsen', sidearm: 'langschwert' },
 };
 
 // Gruppen, die auf der Karte unterwegs sind
@@ -279,6 +301,22 @@ export const GROUP_TYPES = {
     gold: [15, 45], itemChance: 0.25, renown: 2, count: 5, spawn: 'patrol', speed: 1.3, realms: ['ir'], siteFaction: 'iren',
     kill: { iren: -14, normannen: 4 },
   },
+  // Das Reich und Dänemark: Streifen um die Burgen ihrer Herren
+  kaiserliche: {
+    name: 'Kaiserliche Streife', nom: 'Eine kaiserliche Streife', acc: 'die kaiserliche Streife', pl: false, faction: 'kaiser', members: [['reichsknecht', 2, 3], ['armbrust', 1, 1], ['reichsritter', 0, 1]],
+    gold: [30, 70], itemChance: 0.35, renown: 3, count: 5, spawn: 'patrol', speed: 1.22, realms: ['de'], siteFaction: 'kaiser',
+    kill: { kaiser: -14, welfen: 5 },
+  },
+  welfenreiter: {
+    name: 'Welfische Reiter', nom: 'Welfische Reiter', acc: 'die welfischen Reiter', pl: true, faction: 'welfen', members: [['welfenritter', 1, 1], ['reichsknecht', 2, 2]],
+    gold: [30, 70], itemChance: 0.35, renown: 3, count: 3, spawn: 'patrol', speed: 1.24, realms: ['de'], siteFaction: 'welfen',
+    kill: { welfen: -14, kaiser: 5 },
+  },
+  daenen: {
+    name: 'Dänische Krieger', nom: 'Dänische Krieger', acc: 'die dänischen Krieger', pl: true, faction: 'daenen', members: [['daene', 2, 3], ['daene_bogen', 0, 1]],
+    gold: [20, 55], itemChance: 0.3, renown: 2, count: 4, spawn: 'patrol', speed: 1.26, realms: ['dk'], siteFaction: 'daenen',
+    kill: { daenen: -14, kaiser: 4 },
+  },
   // Heere für Schlacht-Ereignisse (je 50 Mann, bei wenig Leistung kleiner)
   heer_john: {
     name: 'Prinz Johns Heer', nom: 'Prinz Johns Heer', acc: 'Prinz Johns Heer', pl: false, faction: 'normannen', army: true,
@@ -316,6 +354,24 @@ export const GROUP_TYPES = {
     members: [['thane', 4, 4], ['huskarl', 6, 6], ['freisasse', 18, 18], ['waldmann', 14, 14], ['sachs_bogen', 8, 8]],
     gold: [220, 420], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['ir'],
     kill: { iren: -14, normannen: 10 },
+  },
+  heer_kaiser: {
+    name: 'Das Reichsheer', nom: 'Das Reichsheer', acc: 'das Reichsheer', pl: false, faction: 'kaiser', army: true,
+    members: [['reichsritter', 7, 7], ['reichsknecht', 21, 21], ['armbrust', 12, 12], ['soeldner', 10, 10]],
+    gold: [320, 560], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['de'],
+    kill: { kaiser: -14, welfen: 10 },
+  },
+  heer_welfen: {
+    name: 'Das Heer des Löwen', nom: 'Das Heer des Löwen', acc: 'das Heer des Löwen', pl: false, faction: 'welfen', army: true,
+    members: [['welfenritter', 6, 6], ['reichsknecht', 22, 22], ['armbrust', 10, 10], ['soeldner', 12, 12]],
+    gold: [280, 500], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['de'],
+    kill: { welfen: -14, kaiser: 10 },
+  },
+  heer_daenen: {
+    name: 'Das Heer König Knuts', nom: 'Das Heer König Knuts', acc: 'das Heer König Knuts', pl: false, faction: 'daenen', army: true,
+    members: [['daenen_ritter', 5, 5], ['daene', 25, 25], ['daene_bogen', 14, 14], ['soeldner', 6, 6]],
+    gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['dk'],
+    kill: { daenen: -14, kaiser: 10 },
   },
   // Dein eigenes Aufgebot vor einer Grafschaftsburg (holdings.js); die Männer stellt startOwnSiege zusammen
   heer_spieler: {
@@ -838,6 +894,149 @@ export const SETTLEMENTS = [
     desc: 'Ein Marktflecken zwischen den Weinbergen der Vogesen und dem Rhein, auf Königsgut des Kaisers.' },
   { id: 'odilienberg', name: 'Quelle auf dem Odilienberg', type: 'einsiedelei', feature: 'quelle', faction: 'kirche', clear: 3, realm: 'rh', lon: 7.40, lat: 48.44, produces: [], demands: [],
     desc: 'Auf dem Berg über dem Elsass beten Pilger an der Quelle der heiligen Odilia, die Blinden das Augenlicht wiedergibt.' },
+  // ---------------- Das Reich: Norden (Welfen, Hansestädte im Werden, Erzbischöfe)
+  { id: 'hamburg', name: 'Hamburg', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'de', lon: 9.99, lat: 53.55, port: true, produces: ['bier', 'fleisch', 'salz'], demands: ['wolle', 'getreide', 'wein', 'eisen'],
+    desc: 'Die Stadt an der Elbe brauht Bier für den ganzen Norden. Ihre Kaufleute fahren nach Flandern, London und über Land nach Lübeck.' },
+  { id: 'luebeck', name: 'Lübeck', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'de', lon: 10.69, lat: 53.87, port: true, landmarks: [{ kind: 'kathedrale', name: 'Dom des Löwen', len: 4.0, westTowers: 2 }], produces: ['pelze', 'wachs', 'salz', 'bernstein'], demands: ['wolle', 'zinn', 'blei', 'wein', 'silber'],
+    desc: 'Die junge Stadt der deutschen Kaufleute an der Trave, gegründet von Heinrich dem Löwen. Ihre Koggen fahren bis Gotland und Nowgorod und bringen Pelze, Wachs und Lüneburger Salz.' },
+  { id: 'bremen', name: 'Bremen', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'de', lon: 8.80, lat: 53.08, port: true, produces: ['bier', 'getreide', 'fleisch'], demands: ['wein', 'wolle', 'eisen', 'salz'],
+    desc: 'Die Stadt des Erzbischofs an der Weser. Von hier zogen die Missionare in den Norden, heute ziehen die Kaufleute.' },
+  { id: 'braunschweig', name: 'Braunschweig', type: 'burg', faction: 'welfen', clear: 8, realm: 'de', lon: 10.52, lat: 52.26, castleLevel: 3, produces: ['getreide', 'eisen'], demands: ['wein', 'salz', 'wolle'],
+    desc: 'Die Burg Dankwarderode Heinrichs des Löwen. Vor ihr steht der bronzene Löwe, den er gießen ließ, und Heinrich ist der Schwager König Richards.' },
+  { id: 'lueneburg', name: 'Lüneburg', type: 'markt', faction: 'welfen', clear: 7, realm: 'de', lon: 10.41, lat: 53.25, produces: ['salz'], demands: ['holz', 'getreide', 'wein'],
+    desc: 'Die Salzstadt der Welfen. Die Sole kocht in hunderten Pfannen, und die Wälder der Heide gehen dafür in Rauch auf.' },
+  { id: 'schwerin', name: 'Schwerin', type: 'burg', faction: 'welfen', clear: 7, realm: 'de', lon: 11.41, lat: 53.63, produces: ['fleisch', 'holz'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die Inselburg im See, die Heinrich der Löwe den Obotriten nahm. Die Grafen von Schwerin halten zu ihm.' },
+  { id: 'brandenburg', name: 'Brandenburg', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 12.56, lat: 52.41, produces: ['holz', 'felle'], demands: ['getreide', 'salz', 'wein'],
+    desc: 'Die Burg der Markgrafen an der Havel, an der Grenze zu den Slawen. Siedler aus Flandern und Sachsen roden hier die Wälder.' },
+  { id: 'stettin', name: 'Stettin', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 14.55, lat: 53.43, produces: ['getreide', 'fleisch', 'bernstein'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Handelsplatz der Pommern an der Oder. Seit ein paar Jahren schuldet ihr Herzog dem König von Dänemark die Treue.' },
+  { id: 'magdeburg', name: 'Magdeburg', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 11.63, lat: 52.13, landmarks: [{ kind: 'kathedrale', name: 'Dom von Magdeburg', len: 4.2, westTowers: 2 }], produces: ['getreide', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt Kaiser Ottos an der Elbe, in deren Dom er begraben liegt. Der Erzbischof gebietet bis weit in das Land der Slawen.' },
+  { id: 'halle', name: 'Salinen von Halle', type: 'mine', ore: 'salz', faction: 'kirche', clear: 4, realm: 'de', lon: 11.97, lat: 51.48, produces: ['salz', 'holz'], demands: ['getreide', 'bier', 'fleisch'],
+    desc: 'An der Saale schöpfen die Halloren die Sole aus tiefen Brunnen und sieden sie zu weißem Salz.' },
+  { id: 'goslar', name: 'Goslar', type: 'burg', faction: 'kaiser', clear: 8, realm: 'de', lon: 10.43, lat: 51.91, castleLevel: 3, produces: ['silber', 'blei', 'eisen'], demands: ['getreide', 'wein', 'holz'],
+    desc: 'Die Kaiserpfalz am Fuß des Harzes. Das Silber aus dem Rammelsberg hat die Kaiser reich gemacht.' },
+  { id: 'rammelsberg', name: 'Silbergruben am Rammelsberg', type: 'mine', ore: 'silber', faction: 'kaiser', clear: 4, realm: 'de', lon: 10.40, lat: 51.86, produces: ['silber', 'blei'], demands: ['getreide', 'bier', 'holz'],
+    desc: 'Seit zweihundert Jahren graben die Bergleute hier Silber, Blei und Kupfer aus dem Berg. Ein Ritter fand das Erz, als sein Pferd mit dem Huf scharrte, erzählt man.' },
+  { id: 'hildesheim', name: 'Hildesheim', type: 'abtei', faction: 'kirche', clear: 6, realm: 'de', lon: 9.95, lat: 52.15, produces: ['getreide', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Bischofsstadt mit den bronzenen Türen Bischof Bernwards. Am Dom blüht ein Rosenstock, so alt wie das Bistum.' },
+  { id: 'corvey', name: 'Corvey', type: 'abtei', faction: 'kirche', clear: 6, realm: 'de', lon: 9.41, lat: 51.78, produces: ['wolle', 'getreide'], demands: ['salz', 'eisen', 'wein'],
+    desc: 'Die alte Reichsabtei an der Weser. Ihre Mönche schrieben die Taten der Sachsenkaiser auf.' },
+  { id: 'externsteine', name: 'Externsteine', type: 'einsiedelei', feature: 'steine', faction: 'kirche', clear: 3, realm: 'de', lon: 8.92, lat: 51.87, produces: [], demands: [],
+    desc: 'Fünf gewaltige Felsen ragen aus dem Wald des Teutoburger Landes. Mönche haben eine Kreuzabnahme in den Stein gehauen.' },
+  { id: 'huenengraeber', name: 'Hünengräber an der Hunte', type: 'einsiedelei', feature: 'grab', faction: 'kirche', clear: 3, realm: 'de', lon: 8.43, lat: 52.90, produces: [], demands: [],
+    desc: 'Steinkammern aus Findlingen, so groß, dass nur Riesen sie gebaut haben können, sagen die Bauern.' },
+  { id: 'muenster', name: 'Münster', type: 'abtei', faction: 'kirche', clear: 6, realm: 'de', lon: 7.63, lat: 51.96, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Bischofsstadt im Münsterland, um das Kloster gewachsen, das ihr den Namen gab.' },
+  { id: 'soest', name: 'Soest', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 8.11, lat: 51.57, produces: ['salz', 'getreide'], demands: ['wein', 'wolle', 'eisen'],
+    desc: 'Die reiche Kaufmannsstadt am Hellweg. Ihr Stadtrecht schreiben sich die jungen Städte an der Ostsee ab.' },
+  { id: 'dortmund', name: 'Dortmund', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 7.47, lat: 51.51, produces: ['eisen', 'bier'], demands: ['wolle', 'wein', 'salz'],
+    desc: 'Eine Reichsstadt am Hellweg. Ihre Kaufleute handeln mit London und haben dort ein eigenes Haus.' },
+  // ---------------- Rhein und Mosel
+  { id: 'koeln', name: 'Köln', type: 'stadt', cityR: 16, faction: 'gilde', clear: 9, realm: 'de', lon: 6.96, lat: 50.94, landmarks: [{ kind: 'kathedrale', name: 'Dom mit dem Dreikönigsschrein', len: 4.6, westTowers: 2, central: 'turm' }], produces: ['wein', 'eisen', 'wolle'], demands: ['wolle', 'zinn', 'getreide', 'blei'],
+    desc: 'Die größte Stadt im Reich. Der Erzbischof hütet die Gebeine der Heiligen Drei Könige, und die Kölner Kaufleute haben in London ihre eigene Gildhalle.' },
+  { id: 'aachen', name: 'Aachen', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 6.08, lat: 50.78, landmarks: [{ kind: 'kathedrale', name: 'Pfalzkapelle Karls des Großen', len: 3.4, central: 'turm' }], produces: ['wolle', 'getreide'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Kapelle Karls des Großen, in der die deutschen Könige gekrönt werden. Aus den heißen Quellen steigt Dampf.' },
+  { id: 'drachenfels', name: 'Höhle am Drachenfels', type: 'einsiedelei', feature: 'hoehle', faction: 'kirche', clear: 3, realm: 'de', lon: 7.21, lat: 50.67, produces: [], demands: [],
+    desc: 'Hier über dem Rhein soll Siegfried den Drachen erschlagen und in seinem Blut gebadet haben.' },
+  { id: 'siegerland', name: 'Eisengruben im Siegerland', type: 'mine', ore: 'eisen', faction: 'gilde', clear: 4, realm: 'de', lon: 8.02, lat: 50.87, produces: ['eisen', 'holz'], demands: ['getreide', 'bier', 'salz'],
+    desc: 'In den Bergen an der Sieg rauchen die Rennöfen. Das Eisen geht rheinabwärts bis nach Köln.' },
+  { id: 'trier', name: 'Trier', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 6.64, lat: 49.75, produces: ['wein', 'stein'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Die alte Kaiserstadt der Römer an der Mosel. Das Schwarze Tor steht noch, und der Erzbischof wählt den König mit.' },
+  { id: 'mainz', name: 'Mainz', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'de', lon: 8.27, lat: 50.00, landmarks: [{ kind: 'kathedrale', name: 'Mainzer Dom', len: 4.4, westTowers: 2, central: 'turm' }], produces: ['wein', 'getreide'], demands: ['salz', 'wolle', 'eisen'],
+    desc: 'Die Stadt des Erzbischofs, des ersten Fürsten im Reich. Auf dem großen Hoffest vor zehn Jahren wurden die Söhne des Kaisers zu Rittern geschlagen.' },
+  { id: 'worms', name: 'Worms', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 8.36, lat: 49.63, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Hier schlossen Kaiser und Richard im letzten Sommer den Vertrag über das Lösegeld. Die Spielleute singen von den Nibelungen, die hier Hof hielten.' },
+  { id: 'speyer', name: 'Speyer', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 8.43, lat: 49.32, landmarks: [{ kind: 'kathedrale', name: 'Kaiserdom', len: 4.8, westTowers: 2, central: 'turm' }], produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'holz'],
+    desc: 'Im Kaiserdom liegen die salischen Kaiser begraben. Vor den Fürsten des Reiches verteidigte sich hier König Richard gegen alle Anklagen.' },
+  { id: 'trifels', name: 'Burg Trifels', type: 'burg', faction: 'kaiser', clear: 8, realm: 'de', lon: 7.99, lat: 49.20, castleLevel: 3, produces: ['stein', 'holz'], demands: ['getreide', 'wein', 'fleisch'],
+    desc: 'Die Reichsburg auf dem Felsen im Pfälzerwald. Hier liegen Krone und Reichsschatz, und hier saß König Richard gefangen.' },
+  { id: 'frankfurt', name: 'Frankfurt', type: 'markt', faction: 'gilde', clear: 8, realm: 'de', lon: 8.68, lat: 50.11, produces: ['wein', 'getreide', 'wolle'], demands: ['salz', 'eisen', 'felle'],
+    desc: 'Die Furt der Franken am Main mit einer Kaiserpfalz. Im Herbst kommen Kaufleute von überall zur Messe.' },
+  { id: 'fulda', name: 'Fulda', type: 'abtei', faction: 'kirche', clear: 6, realm: 'de', lon: 9.68, lat: 50.55, produces: ['wolle', 'getreide'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die reiche Abtei am Grab des heiligen Bonifatius, der den Germanen das Evangelium brachte.' },
+  { id: 'spessart', name: 'Lager im Spessart', type: 'lager', faction: 'waldleute', clear: 3, realm: 'de', lon: 9.40, lat: 50.02, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Im dunklen Wald zwischen Main und Kinzig hausen Räuber, Köhler und Leute, die man lieber nicht fragt, woher sie kommen.' },
+  // ---------------- Thüringen, Sachsen, Franken
+  { id: 'wartburg', name: 'Wartburg', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 10.31, lat: 50.97, produces: ['holz', 'fleisch'], demands: ['wein', 'getreide', 'salz'],
+    desc: 'Die Burg der Landgrafen von Thüringen hoch über Eisenach. Landgraf Hermann holt Minnesänger an seinen Hof.' },
+  { id: 'erfurt', name: 'Erfurt', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 11.03, lat: 50.98, produces: ['getreide', 'wolle'], demands: ['salz', 'eisen', 'wein'],
+    desc: 'Die Stadt des Mainzer Erzbischofs in Thüringen. Aus dem Waid der Felder färbt man das Tuch blau.' },
+  { id: 'leipzig', name: 'Leipzig', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 12.37, lat: 51.34, produces: ['getreide', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Ein Markt an der Kreuzung zweier großer Straßen. Der Markgraf hat ihm das Stadtrecht gegeben.' },
+  { id: 'meissen', name: 'Meißen', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 13.47, lat: 51.16, produces: ['silber', 'getreide'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die Burg der Markgrafen auf dem Felsen über der Elbe. Das Silber aus Freiberg hat sie reich gemacht.' },
+  { id: 'freiberg', name: 'Silbergruben von Freiberg', type: 'mine', ore: 'silber', faction: 'kaiser', clear: 4, realm: 'de', lon: 13.34, lat: 50.91, produces: ['silber', 'blei'], demands: ['getreide', 'bier', 'fleisch'],
+    desc: 'Vor fünfundzwanzig Jahren fanden Fuhrleute hier Silbererz im Wagengeleis. Seitdem strömen Bergleute aus dem Harz herbei.' },
+  { id: 'wuerzburg', name: 'Würzburg', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 9.93, lat: 49.79, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Stadt des Bischofs am Main, Herzog von Franken. Hier heiratete Kaiser Friedrich seine Beatrix.' },
+  { id: 'bamberg', name: 'Bamberg', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 10.89, lat: 49.89, landmarks: [{ kind: 'kathedrale', name: 'Bamberger Dom', len: 4.2, westTowers: 2 }], produces: ['getreide', 'bier'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt Kaiser Heinrichs des Heiligen auf sieben Hügeln. Er liegt hier mit seiner Kunigunde begraben.' },
+  { id: 'nuernberg', name: 'Nürnberg', type: 'burg', faction: 'kaiser', clear: 8, realm: 'de', lon: 11.08, lat: 49.45, produces: ['eisen', 'holz'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Kaiserburg auf dem Sandsteinfelsen. Die Burggrafen aus Zollern verwalten sie für den Staufer.' },
+  // ---------------- Schwaben, Bayern, Österreich, Böhmen, Schweiz
+  { id: 'hohenstaufen', name: 'Burg Hohenstaufen', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 9.71, lat: 48.74, produces: ['getreide', 'holz'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die Stammburg der Staufer auf ihrem kegelförmigen Berg. Von hier stammt das Kaiserhaus.' },
+  { id: 'ulm', name: 'Ulm', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 9.99, lat: 48.40, produces: ['wolle', 'getreide'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine staufische Stadt an der Donau. Ihre Weber machen Barchent aus Flachs und Baumwolle.' },
+  { id: 'augsburg', name: 'Augsburg', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'de', lon: 10.90, lat: 48.37, produces: ['wolle', 'eisen'], demands: ['salz', 'wein', 'getreide'],
+    desc: 'Die alte Römerstadt am Lech. Auf dem Lechfeld davor schlug Otto der Große vor über zweihundert Jahren die Ungarn.' },
+  { id: 'muenchen', name: 'München', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 11.58, lat: 48.14, produces: ['salz', 'bier'], demands: ['wein', 'getreide', 'eisen'],
+    desc: 'Heinrich der Löwe hat die Salzbrücke an der Isar hierher verlegt, und der Markt bei den Mönchen wächst schnell.' },
+  { id: 'reichenhall', name: 'Salinen von Reichenhall', type: 'mine', ore: 'salz', faction: 'kirche', clear: 4, realm: 'de', lon: 12.88, lat: 47.72, produces: ['salz', 'holz'], demands: ['getreide', 'wein', 'fleisch'],
+    desc: 'Aus den Quellen am Fuß der Berge kommt die stärkste Sole weit und breit. Säumer tragen das Salz bis nach Böhmen.' },
+  { id: 'salzburg', name: 'Salzburg', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 13.04, lat: 47.80, produces: ['salz', 'felle'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Die Stadt des Erzbischofs unter der Festung Hohensalzburg, reich durch das Salz der Berge.' },
+  { id: 'regensburg', name: 'Regensburg', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'de', lon: 12.10, lat: 49.02, landmarks: [{ kind: 'tower', name: 'Steinerne Brücke' }], produces: ['salz', 'wein', 'felle'], demands: ['wolle', 'eisen', 'getreide'],
+    desc: 'Die reichste Stadt am Donaustrom mit der steinernen Brücke. Ihre Kaufleute handeln bis Kiew und Venedig, und hier sammelte sich das Kreuzheer Kaiser Friedrichs.' },
+  { id: 'passau', name: 'Passau', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 13.46, lat: 48.57, produces: ['salz', 'getreide'], demands: ['wein', 'eisen', 'wolle'],
+    desc: 'Die Bischofsstadt, wo Inn und Ilz in die Donau fließen. Am Hof Bischof Wolfgers singt man das Lied von den Nibelungen.' },
+  { id: 'boehmerwald', name: 'Lager im Böhmerwald', type: 'lager', faction: 'waldleute', clear: 3, realm: 'de', lon: 13.35, lat: 48.95, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Säumer, Schmuggler und Geächtete kennen die Pfade durch den großen Grenzwald.' },
+  { id: 'duernstein', name: 'Dürnstein', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 15.52, lat: 48.39, produces: ['wein', 'stein'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Die Burg der Kuenringer über der Wachau, wo Herzog Leopold König Richard gefangen hielt. Ein Spielmann namens Blondel soll ihn hier mit einem Lied gefunden haben.' },
+  { id: 'wien', name: 'Wien', type: 'stadt', cityR: 13, faction: 'kaiser', clear: 8, realm: 'de', lon: 16.37, lat: 48.21, produces: ['wein', 'getreide', 'silber'], demands: ['salz', 'wolle', 'eisen'],
+    desc: 'Die Stadt des Herzogs Leopold an der Donau. Mit seinem Anteil am englischen Lösegeld baut er eine neue Mauer.' },
+  { id: 'prag', name: 'Prag', type: 'stadt', cityR: 14, faction: 'kaiser', clear: 8, realm: 'de', lon: 14.42, lat: 50.08, landmarks: [{ kind: 'kathedrale', name: 'Veitsdom auf der Burg', len: 4.0, westTowers: 2 }], produces: ['silber', 'getreide', 'felle'], demands: ['salz', 'wein', 'wolle'],
+    desc: 'Die Stadt der böhmischen Herzöge an der Moldau, unter der Burg auf dem Hradschin. Hierher kommen Kaufleute aus allen Ländern.' },
+  { id: 'konstanz', name: 'Konstanz', type: 'abtei', faction: 'kirche', clear: 7, realm: 'de', lon: 9.17, lat: 47.66, produces: ['wein', 'wolle'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Die Bischofsstadt am Bodensee, in der Kaiser Friedrich mit den Städten Italiens Frieden schloss.' },
+  { id: 'freiburg', name: 'Freiburg', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 7.85, lat: 47.99, produces: ['silber', 'wein'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Die Stadt der Herzöge von Zähringen am Rand des Schwarzwalds, reich durch das Silber der Berge.' },
+  { id: 'basel', name: 'Basel', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 7.59, lat: 47.56, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Bischofsstadt am Knie des Rheins, wo die Schiffe aus den Bergen beladen werden.' },
+  { id: 'zuerich', name: 'Zürich', type: 'markt', faction: 'gilde', clear: 7, realm: 'de', lon: 8.54, lat: 47.37, produces: ['wolle', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine Reichsstadt am See. Seidenweber und Fraumünster, und dahinter die Pässe nach Italien.' },
+  { id: 'bern', name: 'Bern', type: 'dorf', faction: 'gilde', clear: 6, realm: 'de', lon: 7.45, lat: 46.95, produces: ['fleisch', 'holz'], demands: ['salz', 'wein', 'getreide'],
+    desc: 'Die neue Stadt der Zähringer in der Schleife der Aare, erst drei Jahre alt. Nach dem ersten Tier, das man hier erlegte, heißt sie Bär.' },
+  // ---------------- Dänemark und Schonen (König Knut VI.)
+  { id: 'ribe', name: 'Ribe', type: 'markt', faction: 'daenen', clear: 7, realm: 'dk', lon: 8.76, lat: 55.33, port: true, landmarks: [{ kind: 'kathedrale', name: 'Dom von Ribe', len: 3.6, westTowers: 1 }], produces: ['bernstein', 'wachs', 'fleisch', 'teer'], demands: ['wolle', 'wein', 'zinn', 'salz', 'eisen'],
+    desc: 'Die älteste Stadt der Dänen, am Fluss hinter dem Wattenmeer. Rinder von der Halbinsel, Bernstein von der Küste und Wachs aus dem Osten wechseln hier den Besitzer.' },
+  { id: 'schleswig', name: 'Schleswig', type: 'markt', faction: 'daenen', clear: 7, realm: 'dk', lon: 9.57, lat: 54.52, port: true, produces: ['fleisch', 'felle', 'bernstein'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt an der Schlei, Erbe des alten Haithabu. Hier treffen sich Friesen, Sachsen und Dänen, und Waldemar, der Bruder des Königs, ist hier Herzog.' },
+  { id: 'jelling', name: 'Runensteine von Jelling', type: 'einsiedelei', feature: 'steine', faction: 'kirche', clear: 3, realm: 'dk', lon: 9.42, lat: 55.75, produces: [], demands: [],
+    desc: 'Zwischen zwei Grabhügeln stehen die Runensteine König Harald Blauzahns, der die Dänen zu Christen machte.' },
+  { id: 'skanderborg', name: 'Skanderborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 9.93, lat: 56.04, produces: ['fleisch', 'holz'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Königsburg am See mitten in Jütland. Von hier jagt der König in den Wäldern.' },
+  { id: 'aarhus', name: 'Aarhus', type: 'dorf', faction: 'gilde', clear: 6, realm: 'dk', lon: 10.21, lat: 56.16, port: true, produces: ['fleisch', 'getreide'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine Bischofsstadt an der Bucht. Fährleute setzen von hier nach Fünen über.' },
+  { id: 'viborg', name: 'Viborg', type: 'abtei', faction: 'kirche', clear: 6, realm: 'dk', lon: 9.40, lat: 56.45, produces: ['fleisch', 'felle'], demands: ['salz', 'wein', 'getreide'],
+    desc: 'Hier tagt das Landesthing der Jüten, das die Könige wählt. Der Dom ist aus Granit gebaut.' },
+  { id: 'odense', name: 'Odense', type: 'abtei', faction: 'kirche', clear: 6, realm: 'dk', lon: 10.39, lat: 55.40, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Am Grab König Knuts des Heiligen auf Fünen beten Pilger aus dem ganzen Norden.' },
+  { id: 'nyborg', name: 'Nyborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 10.79, lat: 55.31, port: true, produces: ['getreide', 'fleisch'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die neue Burg am Großen Belt, die den Übergang nach Seeland bewacht.' },
+  { id: 'roskilde', name: 'Roskilde', type: 'abtei', faction: 'kirche', clear: 7, realm: 'dk', lon: 12.08, lat: 55.64, landmarks: [{ kind: 'kathedrale', name: 'Dom von Roskilde (im Bau)', len: 4.0, westTowers: 2, scaffold: true }], produces: ['getreide', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt der dänischen Könige am Fjord. Bischof Absalon hat einen Dom aus Backstein begonnen, wie man ihn sonst nur in Frankreich sieht.' },
+  { id: 'koebenhavn', name: 'Kopenhagen', type: 'burg', faction: 'daenen', clear: 8, realm: 'dk', lon: 12.57, lat: 55.68, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Absalons Burg auf der Insel vor dem Kaufmannshafen am Sund. Hier wird der Hering des Sundes gesalzen und verschifft.' },
+  { id: 'vordingborg', name: 'Vordingborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 11.91, lat: 55.01, produces: ['fleisch', 'holz'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Burg König Waldemars des Großen, von der aus die Dänen gegen die Wenden an der Ostsee segelten.' },
+  { id: 'lund', name: 'Lund', type: 'abtei', faction: 'kirche', clear: 7, realm: 'dk', lon: 13.19, lat: 55.70, landmarks: [{ kind: 'kathedrale', name: 'Dom von Lund', len: 4.0, westTowers: 2 }], produces: ['getreide', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Sitz des Erzbischofs des ganzen Nordens. Absalon führt hier den Krummstab, und unter dem Dom, so sagt man, steht ein versteinerter Riese.' },
+  { id: 'helsingborg', name: 'Helsingborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 12.70, lat: 56.05, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Die Burg an der engsten Stelle des Sundes, gegenüber von Seeland. Im Herbst kommen die Heringsschwärme, und mit ihnen die Kaufleute aus Lübeck zum Schonenmarkt.' },
   // ---------------- Schottland (König Wilhelm der Löwe; Richard hat den Schotten ihre Freiheit für Silber zurückverkauft)
   { id: 'edinburgh', name: 'Edinburgh', type: 'stadt', cityR: 13, faction: 'schotten', clear: 8, realm: 'sc', lon: -3.19, lat: 55.95, landmarks: [{ kind: 'tower', name: 'Burg auf dem Felsen', grey: true }], produces: ['wolle', 'felle', 'salz'], demands: ['wein', 'getreide', 'eisen', 'holz'],
     desc: 'Die Burg auf dem schwarzen Felsen und darunter die Häuser bis hinab nach Holyrood. Englische Truppen sind erst vor ein paar Jahren abgezogen.' },
@@ -969,23 +1168,25 @@ export const FERRIES = [
   { a: 'marseille', b: 'nizza', cost: 5, hours: 14, ship: 'Galeere' },
   { a: 'nizza', b: 'calvi', cost: 6, hours: 18, ship: 'Galeere' },
   { a: 'marseille', b: 'bonifacio', cost: 9, hours: 30, ship: 'Galeere' },
+  // Das Reich und Dänemark: Koggen nach Hamburg und Ribe, Fähren über die Belte und den Sund, Lübeck nach Seeland
+  { a: 'london', b: 'hamburg', cost: 16, hours: 60, ship: 'Kogge' },
+  { a: 'yarmouth', b: 'ribe', cost: 12, hours: 40, ship: 'Kogge' },
+  { a: 'aarhus', b: 'nyborg', cost: 4, hours: 10, ship: 'Fährboot' },
+  { a: 'nyborg', b: 'koebenhavn', cost: 6, hours: 16, ship: 'Kogge' },
+  { a: 'koebenhavn', b: 'helsingborg', cost: 3, hours: 4, ship: 'Fährboot' },
+  { a: 'luebeck', b: 'koebenhavn', cost: 10, hours: 30, ship: 'Kogge' },
 ];
 
 // ---------------------------------------------------------------- Nordseehandel (nordsee.js)
-// Häfen an der Ostküste und in Flandern, von denen Koggen über die Nordsee fahren. Hier gibt es auch etwas Fernware.
-export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge'];
-// Ziele der Nordseefahrt: Bergen liegt jenseits der Karte, Ribe und Lübeck in Ländern, die die Karte nur als Wildnis zeigt;
-// man erreicht sie mit der Kogge (nordsee.js). sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
+// Häfen an der Ostküste, in Flandern, im Reich und in Dänemark, von denen Koggen über die Nordsee fahren. Hier gibt es
+// auch etwas Fernware; in Ribe und Lübeck, wo sie herkommt, viel und billig.
+export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge', 'bremen', 'hamburg', 'ribe', 'luebeck', 'koebenhavn'];
+// Ziel der Nordseefahrt jenseits der Karte: Bergen (nordsee.js). Ribe und Lübeck sind seit der Karte mit dem Reich und
+// Dänemark gewöhnliche Häfen auf der Karte, mit Bernstein, Wachs, Pelzen und Teer auf dem Markt. sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
 export const OVERSEAS = {
   bergen: { name: 'Bergen', land: 'Norwegen', lon: 5.32, lat: 60.39, detour: 1.15,
     sells: ['stockfisch', 'walrosszahn', 'gerfalke', 'pelze', 'teer'], buys: ['getreide', 'bier', 'wein', 'wolle', 'salz'],
     desc: 'Die Stadt des Königs von Norwegen zwischen sieben Bergen. Auf den Gestellen am Hafen trocknet Stockfisch, und Fänger aus dem Norden bringen Walrosszahn, Pelze und weiße Gerfalken. Korn wächst hier kaum: Getreide, Bier und Wein sind teuer.' },
-  ribe: { name: 'Ribe', land: 'Dänemark', lon: 8.76, lat: 55.33, detour: 1.2,
-    sells: ['bernstein', 'wachs', 'teer', 'fleisch'], buys: ['wolle', 'wein', 'zinn', 'salz', 'eisen'],
-    desc: 'Die älteste Stadt der Dänen, am Fluss hinter dem Wattenmeer. Rinder von der Halbinsel, Bernstein von der Küste und Wachs aus dem Osten wechseln hier den Besitzer. Gefragt sind englische Wolle, Zinn und Wein.' },
-  luebeck: { name: 'Lübeck', land: 'Ostsee', lon: 10.69, lat: 53.87, detour: 1.5,
-    sells: ['pelze', 'wachs', 'bernstein', 'salz', 'eisen'], buys: ['wolle', 'zinn', 'blei', 'wein', 'silber'],
-    desc: 'Die junge Stadt der deutschen Kaufleute an der Trave, hinter Jütland. Ihre Koggen fahren bis Gotland und Nowgorod; sie bringen Pelze, Wachs und Lüneburger Salz und wollen englische Wolle, Zinn und Blei.' },
 };
 // Eine eigene Kogge: Preis, Laderaum, Kosten am Tag (Mannschaft, Hafengeld)
 export const KOGGE = { price: 2000, sell: 1100, hold: 120, upkeep: 5 };
@@ -1015,9 +1216,14 @@ export const REGIONS = [
   { name: 'BURGUND', lon: 4.5, lat: 47.05, size: 1 }, { name: 'CHAMPAGNE', lon: 4.2, lat: 48.75, size: 0.9 }, { name: 'LOTHRINGEN', lon: 6.2, lat: 48.9, size: 0.9 },
   { name: 'ELSASS', lon: 7.45, lat: 48.25, size: 0.8 }, { name: 'DAUPHINÉ', lon: 5.6, lat: 44.9, size: 0.8 }, { name: 'KORSIKA', lon: 9.05, lat: 42.15, size: 0.8 },
   { name: 'NAVARRA', lon: -1.6, lat: 42.7, size: 0.8 }, { name: 'ARAGÓN', lon: 0.2, lat: 41.9, size: 0.9 }, { name: 'KASTILIEN', lon: -4.3, lat: 42.2, size: 0.9 },
-  { name: 'ITALIEN', lon: 10.5, lat: 44.6, size: 1.1 }, { name: 'DAS REICH', lon: 10.0, lat: 50.5, size: 1.3 }, { name: 'DÄNEMARK', lon: 9.2, lat: 56.1, size: 0.9 },
+  { name: 'ITALIEN', lon: 10.5, lat: 44.6, size: 1.1 }, { name: 'DAS REICH', lon: 9.6, lat: 51.2, size: 1.3 }, { name: 'DÄNEMARK', lon: 10.9, lat: 55.55, size: 0.9 },
   { name: 'Biskaya', lon: -3.5, lat: 45.3, size: 1.1, sea: true }, { name: 'Mittelmeer', lon: 5.2, lat: 42.4, size: 1.1, sea: true },
   { name: 'Ligurisches Meer', lon: 8.7, lat: 43.5, size: 0.8, sea: true }, { name: 'Adria', lon: 14.0, lat: 43.6, size: 0.9, sea: true }, { name: 'Ostsee', lon: 14.5, lat: 54.9, size: 0.9, sea: true },
+  { name: 'SACHSEN', lon: 10.3, lat: 52.6, size: 0.9 }, { name: 'WESTFALEN', lon: 7.9, lat: 51.75, size: 0.8 }, { name: 'THÜRINGEN', lon: 11.0, lat: 50.75, size: 0.8 },
+  { name: 'SCHWABEN', lon: 9.4, lat: 48.25, size: 0.9 }, { name: 'BAYERN', lon: 12.2, lat: 48.4, size: 1 }, { name: 'ÖSTERREICH', lon: 15.2, lat: 47.95, size: 0.9 },
+  { name: 'BÖHMEN', lon: 14.3, lat: 49.7, size: 1 }, { name: 'MEISSEN', lon: 13.1, lat: 51.3, size: 0.7 }, { name: 'BRANDENBURG', lon: 13.2, lat: 52.6, size: 0.8 },
+  { name: 'POMMERN', lon: 15.0, lat: 53.75, size: 0.8 }, { name: 'RHEINLAND', lon: 7.2, lat: 50.4, size: 0.8 }, { name: 'SCHONEN', lon: 13.5, lat: 55.85, size: 0.8 },
+  { name: 'JÜTLAND', lon: 9.2, lat: 56.5, size: 0.8 }, { name: 'Kattegat', lon: 11.4, lat: 56.75, size: 0.8, sea: true },
 ];
 
 // Hallen heißen je nach Land anders
@@ -1048,7 +1254,7 @@ export const LOOKS = {
   pilger: { tunic: '#7d6d58', trim: '#3a2c22', hood: '#5e5040' },
 };
 // Livree der Bewaffneten je Partei: kräftig, damit man die Seiten im Gewühl unterscheidet (Waffenrock und Ring am Boden)
-export const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c' };
+export const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c', kaiser: '#2a2826', welfen: '#d0508e', daenen: '#ececec' };
 // Wappenfarben zur Wahl im Startmenü
 export const HERALDRY = [
   { id: 'blau', name: 'Königsblau', color: '#2c4f86' },
