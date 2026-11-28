@@ -13,7 +13,7 @@ import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
 import { HERO3D, FIG3D } from './figuren.js';
-import { graveSlot, graveCount, funeralProps } from './life.js';
+import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
@@ -735,6 +735,9 @@ const SM_P5 = {"sm_stadtmauer_ecke_nw_no":[28.5,44.25,0.3333],"sm_stadtmauer_eck
 // Holzburg-Baukasten (tools/holzburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
 const HB_P5 = {"hb_motte_treppe_so":[86.0,192.0,0.3333],"hb_motte_treppe_so_schaden_1":[86.0,192.0,0.3333],"hb_motte_treppe_so_schaden_1_winter":[86.0,192.0,0.3333],"hb_motte_treppe_so_schaden_2":[86.0,192.0,0.3333],"hb_motte_treppe_so_schaden_2_winter":[86.0,192.0,0.3333],"hb_motte_treppe_so_winter":[86.0,192.0,0.3333],"hb_motte_treppe_sw":[102.0,202.5,0.3333],"hb_motte_treppe_sw_schaden_1":[102.0,202.5,0.3333],"hb_motte_treppe_sw_schaden_1_winter":[102.0,202.5,0.3333],"hb_motte_treppe_sw_schaden_2":[102.0,202.5,0.3333],"hb_motte_treppe_sw_schaden_2_winter":[102.0,202.5,0.3333],"hb_motte_treppe_sw_winter":[102.0,202.5,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_aussen_innen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_no_innen_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen_winter":[18.0,40.0,0.3333],"hb_palisade_x_aussen":[18.0,40.0,0.3333],"hb_palisade_x_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_x_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_x_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_x_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_x_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_x_innen":[18.0,40.0,0.3333],"hb_palisade_x_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_x_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_x_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_x_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_x_innen_winter":[18.0,40.0,0.3333],"hb_palisade_y_aussen":[18.0,40.0,0.3333],"hb_palisade_y_aussen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_y_aussen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_y_aussen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_y_aussen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_y_aussen_winter":[18.0,40.0,0.3333],"hb_palisade_y_innen":[18.0,40.0,0.3333],"hb_palisade_y_innen_schaden_1":[18.0,40.0,0.3333],"hb_palisade_y_innen_schaden_1_winter":[18.0,40.0,0.3333],"hb_palisade_y_innen_schaden_2":[18.0,40.0,0.3333],"hb_palisade_y_innen_schaden_2_winter":[18.0,40.0,0.3333],"hb_palisade_y_innen_winter":[18.0,40.0,0.3333],"hb_palisadentor_x":[47.0,116.75,0.3333],"hb_palisadentor_x_schaden_1":[47.0,116.75,0.3333],"hb_palisadentor_x_schaden_1_winter":[47.0,116.75,0.3333],"hb_palisadentor_x_schaden_2":[47.0,116.75,0.3333],"hb_palisadentor_x_schaden_2_winter":[47.0,116.75,0.3333],"hb_palisadentor_x_winter":[47.0,116.75,0.3333],"hb_palisadentor_y":[50.0,121.5,0.3333],"hb_palisadentor_y_schaden_1":[50.0,121.5,0.3333],"hb_palisadentor_y_schaden_1_winter":[50.0,121.5,0.3333],"hb_palisadentor_y_schaden_2":[50.0,121.5,0.3333],"hb_palisadentor_y_schaden_2_winter":[50.0,121.5,0.3333],"hb_palisadentor_y_winter":[50.0,121.5,0.3333],"hb_palisadenturm":[48.0,137.25,0.3333],"hb_palisadenturm_schaden_1":[48.0,137.25,0.3333],"hb_palisadenturm_schaden_1_winter":[48.0,137.25,0.3333],"hb_palisadenturm_schaden_2":[48.0,137.25,0.3333],"hb_palisadenturm_schaden_2_winter":[48.0,137.25,0.3333],"hb_palisadenturm_winter":[48.0,137.25,0.3333]};
 function hbPick(n) { const w = `hb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `hb_${n}`; if (!P5[id] && HB_P5[id]) P5[id] = HB_P5[id]; return HB_P5[id] && wantArt(id) ? id : null; }
+// Steinburg-Baukasten (tools/steinburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
+const SB_P5 = {"sb_burgmauer_ecke_nw_no_aussen_aussen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_nw_no_innen_innen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_nw_sw_aussen_innen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_nw_sw_innen_aussen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_so_no_aussen_innen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_so_no_innen_aussen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_so_sw_aussen_aussen":[19.5,68.5,0.3333],"sb_burgmauer_ecke_so_sw_innen_innen":[19.5,68.5,0.3333],"sb_burgmauer_x_aussen":[19.5,68.5,0.3333],"sb_burgmauer_x_innen":[19.5,68.5,0.3333],"sb_burgmauer_y_aussen":[19.5,68.5,0.3333],"sb_burgmauer_y_innen":[19.5,68.5,0.3333],"sb_burgtor_x":[35.0,108.25,0.3333],"sb_burgtor_y":[38.5,109.25,0.3333],"sb_burgturm":[37.0,106.25,0.3333],"sb_donjon":[98.0,252.75,0.3333]};
+function sbPick(n) { const w = `sb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null; }
 function smPick(n) { const w = `sm_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null; }
 function thPick(n) { const w = `th_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `th_${n}`; if (!P5[id] && TH_P5[id]) P5[id] = TH_P5[id]; return wantArt(id) ? id : null; }
 // Tribüne: das Bild längs x, Zuschauer auf drei Bankreihen
@@ -1150,6 +1153,22 @@ function drawCemetery(c, s, front) {
 let workSounds = [];
 export function workEmitters() { return workSounds; }
 function emitWork(x, y, kind, speed, phase) { if (workSounds.length < 40) workSounds.push({ x, y, kind, speed, phase }); }
+// Welches Geräusch ein Werkzeug macht: am Amboss klingt der Hammer hell, im Steinbruch und im Stollen schlägt die
+// Hacke auf Fels, die Säge zieht durchs Holz
+function workKind(u, tool) {
+  if (u.workSound) return u.workSound;
+  if (tool === 'hammer' && u.task && u.task.anvil) return 'amboss';
+  if (tool === 'hacke' && u.home && (u.home.type === 'mine' || u.home.camp === 'steinbruch')) return 'stein';
+  return tool;
+}
+const WORK_SOUND = { hammer: 1, axt: 1, hacke: 1, saege: 1 };
+// Abschrecken beim Schmied: einmal je Arbeitsgang zischt es, solange steigt Dampf auf
+const quenched = new Map();
+function smithQuench(key, x, y, seed) {
+  const cyc = smithCycle(seed);
+  if (quenched.get(key) !== cyc) { quenched.set(key, cyc); if (workSounds.length < 40) workSounds.push({ x, y, kind: 'zischen', once: true, vol: 0.85 }); if (quenched.size > 200) quenched.delete(quenched.keys().next().value); }
+  const sp = P(x, y, 5); smokeEmit(sp[0], sp[1], 0.45);
+}
 
 // Trebuchet der Belagerer: Gestell, Schwenkarm, Gegengewicht
 function drawTrebuchet(c, tr) {
@@ -2220,7 +2239,15 @@ const HB_AUSWAHL = {
   'nw+no': [[-1, -1], 'palisade_ecke_nw_no_aussen_aussen', 'palisade_ecke_nw_no_innen_innen'], 'so+sw': [[1, 1], 'palisade_ecke_so_sw_innen_innen', 'palisade_ecke_so_sw_aussen_aussen'],
   'nw+sw': [[-1, 1], 'palisade_ecke_nw_sw_innen_aussen', 'palisade_ecke_nw_sw_aussen_innen'], 'so+no': [[1, -1], 'palisade_ecke_so_no_aussen_innen', 'palisade_ecke_so_no_innen_aussen'],
 };
-function holzRing(site, R) {
+// Steinburg (tools/steinburg.py): dieselbe Auswahlregel mit den Teilen der Ringmauer
+const SB_AUSWAHL = {
+  'nw+so': [[0, 1], 'burgmauer_x_innen', 'burgmauer_x_aussen'], 'no+sw': [[1, 0], 'burgmauer_y_innen', 'burgmauer_y_aussen'],
+  'nw+no': [[-1, -1], 'burgmauer_ecke_nw_no_aussen_aussen', 'burgmauer_ecke_nw_no_innen_innen'], 'so+sw': [[1, 1], 'burgmauer_ecke_so_sw_innen_innen', 'burgmauer_ecke_so_sw_aussen_aussen'],
+  'nw+sw': [[-1, 1], 'burgmauer_ecke_nw_sw_innen_aussen', 'burgmauer_ecke_nw_sw_aussen_innen'], 'so+no': [[1, -1], 'burgmauer_ecke_so_no_aussen_innen', 'burgmauer_ecke_so_no_innen_aussen'],
+};
+const HOLZ_KIT = { sel: HB_AUSWAHL, tower: 'palisadenturm', gx: 'palisadentor_x', gy: 'palisadentor_y', def: 'palisade_x_aussen' };
+const STEIN_KIT = { sel: SB_AUSWAHL, tower: 'burgturm', gx: 'burgtor_x', gy: 'burgtor_y', def: 'burgmauer_x_aussen' };
+function holzRing(site, R, kit = HOLZ_KIT) {
   const W = G.world, N = W.N, tx = Math.floor(site.x), ty = Math.floor(site.y);
   const ring = [];
   for (let k = -R; k <= R; k++) ring.push([tx + k, ty - R], [tx + k, ty + R]);
@@ -2234,9 +2261,9 @@ function holzRing(site, R) {
   return ring.filter(([x, y]) => tileAt(x, y) !== T.WATER).map(([x, y]) => {
     const has = (dx, dy) => set.has((y + dy) * N + x + dx);
     const nb = [has(-1, 0) && 'nw', has(1, 0) && 'so', has(0, -1) && 'no', has(0, 1) && 'sw'].filter(Boolean).join('+');
-    const sel = HB_AUSWAHL[nb], tower = corner(x, y), gate = !tower && gk.has(y * N + x);
-    const base = sel ? (inside(x + sel[0][0], y + sel[0][1]) ? sel[1] : sel[2]) : 'palisade_x_aussen';
-    const name = tower ? 'palisadenturm' : gate ? (nb === 'no+sw' ? 'palisadentor_y' : 'palisadentor_x') : base;
+    const sel = kit.sel[nb], tower = corner(x, y), gate = !tower && gk.has(y * N + x);
+    const base = sel ? (inside(x + sel[0][0], y + sel[0][1]) ? sel[1] : sel[2]) : kit.def;
+    const name = tower ? kit.tower : gate ? (nb === 'no+sw' ? kit.gy : kit.gx) : base;
     return { x: x + 0.5, y: y + 0.5, name, base, gate, tower, along: nb === 'no+sw' ? 'y' : 'x' };
   }).sort((a, b) => Math.atan2(a.y - site.y, a.x - site.x) - Math.atan2(b.y - site.y, b.x - site.x));   // einmal rundherum (für den Bau)
 }
@@ -2255,6 +2282,11 @@ function hbPiece(c, p, stage, col) {
   const sc = hbScale(p);
   if (sc !== 1 && !hbDraw(c, p.base, p.x, p.y, stage, col)) return false;
   return hbDraw(c, p.name, p.x, p.y, stage, col, sc);
+}
+// Ein Teil der Steinburg; Schaden zeigt das Schadensbild, solange es noch nicht geliefert ist, die alten Mauerreste
+function sbPiece(c, p, stage, col) {
+  const id = (stage && sbPick(`${p.name}_schaden_${stage}`)) || sbPick(p.name);
+  return id ? p5(c, id, p.x, p.y, 1, false, col) : false;
 }
 // Geschlossene Torflügel im gemalten Torturm der Holzburg (x: Durchfahrt nach links unten, y: nach rechts unten)
 function drawHolzGateDoors(c, x, y, gate, sc = 1) {
@@ -2338,6 +2370,32 @@ function castlePieces(site, level, bannerCol, R = 4) {
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1.5, cy - 1.5, 62, 30, 0.75); return; }
       if (artPending('hb_motte_treppe_sw')) return;
       if (p5(c, 'burg_holzhalle', cx - 1.2, cy - 1.2, 0.85)) banner(c, cx - 1.2, cy - 1.2, 58, bannerCol);
+    }, 0.2);
+    return parts;
+  }
+
+  if (level === 2 && artKnown('sb_burgmauer_x_aussen')) {
+    // Steinburg nach Rochester: Ringmauer aus dem Baukasten, eckige Türme an den Ecken, Torhaus auf dem Weg, der
+    // Donjon im Hof (3 × 3 Felder, gezeichnet nach seinem unteren Feld, der Mitte der Burg)
+    for (const p of holzRing(site, R, STEIN_KIT)) {
+      add(p.x, p.y, (c) => {
+        const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
+        // Bresche ohne gemaltes Schadensbild: die alten Mauerreste
+        if (st === 2 && !sbPick(`${p.name}_schaden_2`) && !p.tower && !p.gate) { drawWallRuined(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, 30, stone, hit); return; }
+        if (sbPiece(c, p, st, bannerCol)) {
+          if (p.gate && !st && castleGateClosed(site)) drawHolzGateDoors(c, p.x, p.y, p.name === 'burgtor_y' ? 'y' : 'x', 1.05);
+          if (hit && hit.repair && st) drawScaffold(c, p.x, p.y, 1.05, 1.05, p.gate || p.tower ? 52 : 44);
+          return;
+        }
+        if (artPending(`sb_${p.name}`)) return;
+        drawBox(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, p.tower || p.gate ? 46 : 30, stone, 0, 'stone');
+      }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
+    }
+    add(cx, cy, (c) => {
+      const id = sbPick('donjon');
+      if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1, cy - 1, 70, 44, 0.85); return; }
+      if (artPending('sb_donjon')) return;
+      p5(c, 'burg_bergfried', cx - 1.1, cy - 1.1, 1.1, false, bannerCol);
     }, 0.2);
     return parts;
   }
@@ -2701,7 +2759,7 @@ function drawPlot(c, x, y, wx, wy) {
 // Arbeiter an Bauplätzen und in der Burg als 3D-Figur: Handwerker hämmern und hacken mit dem gemalten Werkzeug,
 // Bauern hacken auf dem Feld, Soldaten üben Hiebe, Mönche segnen, Wachen stehen auf dem Turm. Je Stelle eine feste Figur.
 const workerUnits = new Map();
-const WORKER_ROLE = { hammer: 'handwerker', axt: 'handwerker', hacke: 'bauer', schwert: 'soldat' };
+const WORKER_ROLE = { hammer: 'handwerker', axt: 'handwerker', hacke: 'bauer', schwert: 'soldat', saege: 'handwerker' };
 function workerUnit(x, y, tool, phase, o) {
   const key = `${x.toFixed(2)}|${y.toFixed(2)}|${tool}|${o.role || ''}`;
   let u = workerUnits.get(key);
@@ -2712,13 +2770,24 @@ function workerUnit(x, y, tool, phase, o) {
       ? { kind: 'npc', cls: 'soldat', look: 'soldat', eq: { waffe: tool === 'schwert' ? 'kurzschwert' : 'speer', ruestung: 'gambeson', schild: tool === 'schwert' ? 'rundschild' : null } }
       : { kind: 'peasant', role, eq: {}, staff: !!o.staff };
     Object.assign(u, { x, y, id: 7000 + Math.round(phase * 37) % 997, hp: 1, st: { maxHp: 1 }, facing: f, dirX: f > 0 ? 1 : -0.35, dirY: f > 0 ? 0.35 : 1,
-      tunic: o.col, act: o.act || (tool && tool !== 'schwert' ? tool : null), task: o.apron ? { anvil: true } : null, moving: false, worker: true });
+      tunic: o.col, act: o.act || (tool && tool !== 'schwert' ? tool : null), task: o.apron ? { anvil: true } : null, moving: false, worker: true, workSound: o.sound || null });
     workerUnits.set(key, u);
     if (workerUnits.size > 300) workerUnits.delete(workerUnits.keys().next().value);
   }
+  // Der Schmied wechselt zwischen Abschrecken und Pause
+  if (o.smith) u.act = o.act || null;
   return u;
 }
 function drawWorker(c, x, y, tool, phase, o = {}) {
+  // Schmied: hämmert, schreckt das Eisen im Trog ab, macht Pause (life.js)
+  if (o.apron && tool === 'hammer') {
+    const seed = phase * 3.1 + x, st = smithState(seed);
+    if (st !== 'hammer') {
+      if (st === 'quench') smithQuench(`w${x.toFixed(2)}|${y.toFixed(2)}`, x, y, seed);
+      drawWorker(c, x, y, null, phase, { ...o, apron: false, smith: true, role: 'handwerker', act: st === 'quench' ? 'eimer' : (phase > 1 ? 'trinken' : null) });
+      return -1;
+    }
+  }
   const u = workerUnit(x, y, tool, phase, o);
   if (modelFor(u, false)) {
     const t = G.time * (o.speed || 5) + phase;
@@ -2728,7 +2797,7 @@ function drawWorker(c, x, y, tool, phase, o = {}) {
     drawFigure(c, u, px, py);
     return Math.sin(t);
   }
-  if (tool === 'hammer' || tool === 'axt' || tool === 'hacke') emitWork(x, y, tool === 'hammer' && o.apron ? 'amboss' : tool, o.speed || 5, phase);
+  if (WORK_SOUND[tool]) emitWork(x, y, o.sound || (tool === 'hammer' && o.apron ? 'amboss' : tool), o.speed || 5, phase);
   const [px, py] = P(x, y, o.z || 0);
   const t = G.time * (o.speed || 5) + phase;
   const s = Math.sin(t);
@@ -2966,6 +3035,8 @@ function addCastleBuilding(add, id, L, p, s) {
       add(p.x + 0.7, p.y + 0.42, (c) => drawLogs(c, p.x + 0.7, p.y + 0.32, [0, 4, 8, 12][L]));
       add(p.x - 0.1, p.y + 0.8, (c) => { drawBox(c, p.x - 0.1, p.y + 0.8, 0.25, 0.25, 5, '#7a5636'); });
       add(p.x + 0.15, p.y + 0.95, (c) => drawWorker(c, p.x + 0.15, p.y + 0.95, 'axt', 0.7, { col: '#5f7a3a', flip: true, speed: 3.5 }));
+      // Am Sägebock wird das Holz zersägt
+      add(p.x - 0.6, p.y + 1.0, (c) => drawWorker(c, p.x - 0.6, p.y + 1.0, 'saege', 1.9, { col: '#6a5a3a', speed: 2.6 }));
       if (L >= 2) add(p.x + 1.05, p.y + 1.1, (c) => drawWorker(c, p.x + 1.05, p.y + 1.1, 'axt', 2.2, { col: '#7a5a3a', speed: 3 }));
       if (L >= 2) add(p.x - 1.0, p.y + 0.75, (c) => drawProp(c, { prop: 'karren', x: p.x - 1.0, y: p.y + 0.75, v: 0.1 }));
       break;
@@ -2981,9 +3052,9 @@ function addCastleBuilding(add, id, L, p, s) {
         }
       });
       add(p.x + 0.95, p.y + 0.85, (c) => drawStones(c, p.x + 0.95, p.y + 0.85, [0, 4, 8, 12][L]));
-      add(p.x + 0.3, p.y + 0.95, (c) => drawWorker(c, p.x + 0.3, p.y + 0.95, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6 }));
+      add(p.x + 0.3, p.y + 0.95, (c) => drawWorker(c, p.x + 0.3, p.y + 0.95, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6, sound: 'stein' }));
       if (L >= 2) add(p.x + 1.15, p.y - 0.95, (c) => drawCrane(c, p.x + 1.15, p.y - 0.95, 0));
-      if (L >= 2) add(p.x - 0.7, p.y + 0.95, (c) => drawWorker(c, p.x - 0.7, p.y + 0.95, 'hammer', 1.4, { col: '#6e6458', flip: true, speed: 4 }));
+      if (L >= 2) add(p.x - 0.7, p.y + 0.95, (c) => drawWorker(c, p.x - 0.7, p.y + 0.95, 'hammer', 1.4, { col: '#6e6458', flip: true, speed: 4, sound: 'meissel' }));
       if (L === 3) add(p.x - 1.15, p.y - 0.9, (c) => drawCrane(c, p.x - 1.15, p.y - 0.9, 2));
       break;
     }
@@ -3328,11 +3399,13 @@ function addCastleActors(add, id, L, p, dmg) {
       break;
     case 'holzfaeller':
       wk(p.x + 0.15, p.y + 0.95, 'axt', 0.7, { col: '#5f7a3a', flip: true, speed: 3.5 });
+      // Am Sägebock wird das Holz zersägt
+      wk(p.x - 0.6, p.y + 1.0, 'saege', 1.9, { col: '#6a5a3a', speed: 2.6 });
       if (L >= 2) wk(p.x + 1.05, p.y + 1.1, 'axt', 2.2, { col: '#7a5a3a', speed: 3 });
       break;
     case 'steinbruch':
-      wk(p.x + 0.3, p.y + 1.05, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6 });
-      if (L >= 2) wk(p.x - 0.7, p.y + 1.05, 'hammer', 1.4, { col: '#6e6458', flip: true, speed: 4 });
+      wk(p.x + 0.3, p.y + 1.05, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6, sound: 'stein' });
+      if (L >= 2) wk(p.x - 0.7, p.y + 1.05, 'hammer', 1.4, { col: '#6e6458', flip: true, speed: 4, sound: 'meissel' });
       break;
     case 'markt': {
       const spots = cpt ? [[-0.2, 0.55]] : [[-0.65, 0.55], [0.45, 0.8]];
@@ -4888,6 +4961,7 @@ function drawWagon(c, u, x, y) {
 let drawingDown = false;
 function drawFigure(c, u, x, y) {
   if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
+  if (u.quench) smithQuench(`v${u.id}`, u.x, u.y, u.id);
   if (u.downT > 0 && !drawingDown && !u.dead) {
     const k = Math.min(1, (G.time - (u.fallT ?? G.time)) / 0.35), up = Math.max(0, 1 - u.downT / 0.6);
     const ang = (u.downDir || -1) * 1.42 * k * (1 - up);
@@ -5100,7 +5174,7 @@ function modelFor(u, m) {
 
 // Tätigkeit -> Bewegung (die erste, die das Modell hat); Sitzen und Knien sind feste Haltungen
 const ACT3D = {
-  axt: ['hacken', 'haemmern'], hammer: ['haemmern', 'hacken'], hacke: ['haemmern', 'hacken', 'aufheben'], gabel: ['haemmern', 'aufheben'],
+  axt: ['hacken', 'haemmern'], hammer: ['haemmern', 'hacken'], saege: ['haemmern', 'hacken'], hacke: ['haemmern', 'hacken', 'aufheben'], gabel: ['haemmern', 'aufheben'],
   sichel: ['aufheben'], saeen: ['aufheben'], sammeln: ['aufheben'], jaeten: ['jaeten', 'aufheben'], abladen: ['aufheben'],
   schoepfen: ['aufheben'], loeschen: ['aufheben'], eimer: ['aufheben'], verkaufen: ['reden'], reden: ['reden'], kaufen: ['reden'],
   trinken: ['trinken'], sitzen: ['sitzen'], betteln: ['sitzen'], jubeln: ['jubeln', 'springen'], spielen: ['springen', 'jubeln'],
@@ -5260,7 +5334,7 @@ function horse3dFor(u, L) {
 // Kettenrüstung dazu mit Topfhelm und einem Waffenrock in der Wappenfarbe. Waffe, Schild und Werkzeug malt das Spiel
 // an die gerenderten Handpunkte, zu Pferd sitzt die Hüfte auf dem Sattelpunkt.
 const heroK = (M) => FIG3D_H / (M.figur_px || 60);
-const TOOL3D = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'gabel', besen: 'besen' };
+const TOOL3D = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'gabel', besen: 'besen', saege: 'saege' };
 // Umhang in der Wappenfarbe für die Helden der Spieler (du, die Mitspieler, die Vorschau): so erkennt man jeden in jeder
 // Rüstung an seiner Farbe. Er hängt von den Schultern bis zu den Waden (zu Pferd bis zum Sattel) und weht beim Gehen nach
 // hinten. Schaut der Held vom Betrachter weg, liegt er über dem Rücken, sonst hinter dem Körper.
@@ -5414,7 +5488,7 @@ export function figureSnapshot(o) {
 function drawHandGear(c, u, rh, lh, sgn, anim, dir = null) {
   let tool = TOOL3D[u.act];
   c.strokeStyle = OUTLINE; c.lineWidth = 0.9;
-  if (tool === 'hammer' || tool === 'axt' || tool === 'hacke') emitWork(u.x, u.y, tool === 'hammer' && u.task && u.task.anvil ? 'amboss' : tool, ACT_SPEED[u.act] || 1, u.id % 7);
+  if (WORK_SOUND[tool]) emitWork(u.x, u.y, workKind(u, tool), ACT_SPEED[u.act] || 1, u.id % 7);
   // Passendes Werkzeug zur Arbeit (Meshy-Handdinge): Spaten am Grab, Spitzhacke im Stollen, Sense bei der Ernte, Säge am Bau
   if (tool === 'hacke' && u.grave) tool = 'schaufel';
   else if (tool === 'hacke' && u.home && u.home.type === 'mine') tool = 'spitzhacke';
@@ -5552,7 +5626,7 @@ function drawSpriteFigure(c, u, spr) {
 }
 
 // Kleidung, Werkzeug und Last der Bewohner, dazu die Arbeitsbewegung
-const ACT_SPEED = { hacke: 3, sichel: 3.4, axt: 3.6, hammer: 5.5, gabel: 2.6, eimer: 1.6, schoepfen: 1.6, besen: 3.2, verkaufen: 1.4, reden: 1.1, kaufen: 0.8, loeschen: 3.2, saeen: 2.2, sammeln: 2.6, pirschen: 0.6 };
+const ACT_SPEED = { hacke: 3, sichel: 3.4, axt: 3.6, hammer: 5.5, saege: 2.6, gabel: 2.6, eimer: 1.6, schoepfen: 1.6, besen: 3.2, verkaufen: 1.4, reden: 1.1, kaufen: 0.8, loeschen: 3.2, saeen: 2.2, sammeln: 2.6, pirschen: 0.6 };
 function drawVillagerGear(c, u, yb) {
   const t = G.time * (ACT_SPEED[u.act] || 1) + (u.id % 7);
   const s = Math.sin(t), lift = s > 0 ? s : 0;
@@ -5576,8 +5650,8 @@ function drawVillagerGear(c, u, yb) {
     c.beginPath(); c.arc(0, yb - 20, 3.6, Math.PI, Math.PI * 2); c.fill(); c.stroke(); c.fillRect(0.8, yb - 20.2, 1, 3);
   }
   // Werkzeug in der Hand
-  const tool = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'gabel', besen: 'besen' }[u.act];
-  if (tool === 'hammer' || tool === 'axt' || tool === 'hacke') emitWork(u.x, u.y, tool === 'hammer' && u.task && u.task.anvil ? 'amboss' : tool, ACT_SPEED[u.act] || 1, u.id % 7);
+  const tool = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'gabel', besen: 'besen', saege: 'axt' }[u.act];
+  if (WORK_SOUND[tool]) emitWork(u.x, u.y, u.act === 'saege' ? 'saege' : workKind(u, tool), ACT_SPEED[u.act] || 1, u.id % 7);
   if (tool) {
     c.save(); c.translate(2.5, yb - 13); c.rotate(-2.3 + lift * 2.0);
     c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.8;

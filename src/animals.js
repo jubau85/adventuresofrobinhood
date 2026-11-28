@@ -8,6 +8,8 @@ import { isWalkable, tileAt } from './world.js';
 import { rand, randInt } from './rng.js';
 import { addCargo, cargoFree } from './economy.js';
 import { changeRep, isAlly } from './politics.js';
+import { sfxAt } from './audio.js';
+import { hourOf } from './sim.js';
 
 const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3 };
 // Wild im Wald: Hirsch und Reh fliehen, wenn du zu nahe kommst
@@ -201,8 +203,31 @@ function killAnimal(a) {
 }
 
 // Wie Wild auf Störung reagiert: Hirsche fliehen, wenn du zu nahe kommst
+// Tierlaute: Kühe muhen, Schafe blöken, Hühner gackern, und der Hahn kräht (am Morgen viel öfter). Jede Art hat eine
+// eigene Pause, damit es nicht durcheinander lärmt; zu hören ist nur, was in der Nähe der Bildmitte ist.
+const VOICE = { kuh: ['muh', 1 / 45, 5], schaf: ['maeh', 1 / 35, 3.5], huhn: ['gackern', 1 / 40, 4] };
+const voiceT = {};
+function animalVoices(dt) {
+  const p = G.s.player, now = G.time;
+  for (const a of G.animals) {
+    const v = VOICE[a.kind];
+    if (!v || a.dead || Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > 30) continue;
+    // Jeder fünfte „Hahn“ unter den Hühnern kräht, morgens zwischen fünf und acht fast jede Minute
+    let kind = v[0], rate = v[1], gap = v[2];
+    if (a.kind === 'huhn' && a.v < 0.2) {
+      const h = hourOf(), dawn = h >= 5 && h < 8.5;
+      kind = 'kikeriki'; rate = dawn ? 1 / 25 : 1 / 160; gap = 8;
+    }
+    if (Math.random() > rate * dt) continue;
+    if (now - (voiceT[kind] || -99) < gap) continue;
+    voiceT[kind] = now;
+    sfxAt(kind, a.x, a.y, kind === 'kikeriki' ? 0.9 : 0.75, kind === 'kikeriki' ? 32 : 22);
+  }
+}
+
 export function updateAnimals(dt) {
   const p = G.s.player;
+  animalVoices(dt);
   for (const a of G.animals) {
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;

@@ -254,6 +254,17 @@ const near = (list, v) => {
   return best;
 };
 
+// Der Schmied hämmert gut zehn Sekunden, schreckt dann das Eisen im Wassertrog ab (Zischen und Dampf, render.js)
+// und macht eine Pause, bevor er wieder anfängt. seed: damit nicht alle Schmiede im Gleichtakt arbeiten.
+export const SMITH_T = 27;
+export function smithState(seed) {
+  const k = (((G.time + seed * 7.3) % SMITH_T) + SMITH_T) % SMITH_T;
+  return k < 11 ? 'hammer' : k < 13.5 ? 'quench' : 'rest';
+}
+export function smithCycle(seed) { return Math.floor((G.time + seed * 7.3) / SMITH_T); }
+// Holz: hacken oder sägen
+const holzAct = () => (Math.random() < 0.4 ? 'saege' : 'axt');
+
 function goTo(v, spot, act, dur, then = null, speed = 1) {
   const p = freeNear(G.world, spot, 1.2);
   v.task = { kind: 'walk', x: p.x, y: p.y, act, dur, then, t: 0, speed, face: spot.face };
@@ -310,7 +321,9 @@ function chooseTask(v) {
       if (sp.ore) v.task.next = { spot: sp.ore, act: 'abladen', dur: rand(2, 3), carry: 'erz', speed: 0.75, props: { dropAfter: true } };
       return;
     }
-    if (sp.wood.length) { goTo(v, pick(sp.wood), 'axt', rand(10, 18), 'holz'); return; }
+    // Im Steinbruch: Quader aus dem Fels brechen
+    if (s.camp === 'steinbruch') { goTo(v, wander(v, s, 3), 'hacke', rand(14, 26)); return; }
+    if (sp.wood.length) { goTo(v, pick(sp.wood), holzAct(), rand(10, 18), 'holz'); return; }
   }
   // Bettler sitzen den ganzen Tag an ihrem Platz
   if (v.role === 'bettler') {
@@ -394,7 +407,7 @@ function chooseTask(v) {
         return;
       }
       if (v.role === 'baeuerin' && sp.gardens.length) { goTo(v, pick(sp.gardens), 'jaeten', rand(10, 20)); return; }
-      if (sp.wood.length && Math.random() < 0.6) { goTo(v, pick(sp.wood), 'axt', rand(10, 20), 'holz'); return; }
+      if (sp.wood.length && Math.random() < 0.6) { goTo(v, pick(sp.wood), holzAct(), rand(10, 20), 'holz'); return; }
       if (sp.hay.length) { goTo(v, pick(sp.hay), 'gabel', rand(8, 16)); return; }
       goTo(v, wander(v, s, r), 'stehen', rand(4, 10)); return;
     case 'magd':
@@ -404,7 +417,7 @@ function chooseTask(v) {
       goTo(v, house(), 'besen', rand(8, 16)); return;
     case 'handwerker':
       if (sp.anvils.length && Math.random() < 0.65) { goTo(v, pick(sp.anvils), 'hammer', rand(16, 32)); v.task.anvil = true; return; }
-      if (sp.wood.length) { goTo(v, pick(sp.wood), 'axt', rand(10, 20), 'holz'); return; }
+      if (sp.wood.length) { goTo(v, pick(sp.wood), holzAct(), rand(10, 20), 'holz'); return; }
       goTo(v, house(), 'hammer', rand(10, 18)); return;
     case 'haendler':
       if (sp.stalls.length) { const st = sp.stalls[v.stall % sp.stalls.length]; goTo(v, st.back, 'verkaufen', rand(40, 90)); return; }
@@ -438,7 +451,7 @@ function chooseTask(v) {
       if (sp.fire && Math.random() < 0.6) { goTo(v, { x: sp.fire.x + rand(-1, 1), y: sp.fire.y + rand(0.5, 1.2) }, 'sitzen', rand(15, 30)); return; }
       goTo(v, wander(v, s, 4), 'stehen', rand(8, 16)); return;
     case 'holzer':
-      goTo(v, wander(v, s, 3.5), 'axt', rand(12, 22), 'holz'); return;
+      goTo(v, wander(v, s, 3.5), holzAct(), rand(12, 22), 'holz'); return;
     case 'baron':
       // Der Baron bleibt in seinem Hof, mal am Bergfried, mal am Tor
       goTo(v, Math.random() < 0.3 && sp.gate ? sp.gate[1] : wander(v, s, 2.6), Math.random() < 0.3 ? 'reden' : 'stehen', rand(10, 22), null, 0.7); return;
@@ -483,6 +496,12 @@ export function updateVillager(v, dt) {
   }
   // Arbeiten
   v.act = t.act;
+  v.quench = false;
+  if (t.anvil && t.act === 'hammer') {
+    const st = smithState(v.id);
+    v.act = st === 'hammer' ? 'hammer' : st === 'quench' ? 'eimer' : (v.id % 2 ? 'trinken' : null);
+    v.quench = st === 'quench';
+  }
   t.t += dt;
   if (t.act === 'spielen') { v.task = null; return; }
   if (t.t >= t.dur) {

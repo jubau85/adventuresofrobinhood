@@ -279,6 +279,27 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - **Fahrende (`reisende.js`):** Gaukler (Planwagen, spielen auf, Fest auf der Burg über `g.forced`), Postkutsche
   (Nachrichten oder Überfall), Steuereintreiber in der Kutsche. Wagen als gezeichnete Platzhalter (`drawWagon`), im
   Mehrspieler über `wagon` in den Gruppenmeldungen gespiegelt. Ankunft einer Gruppe: `G.onGroupArrive`.
+- **Nordseehandel (`nordsee.js`):** `NORTH_PORTS`, `OVERSEAS` (Bergen, Ribe, Lübeck, jenseits der Karte) und `KOGGE` in
+  `data.js`; Fernware in `GOODS` mit `fern: true` (`LAND_GOODS` ohne sie). Im Königreich liegt Fernware nur in den
+  Nordseehäfen in kleiner Menge, im Land ist sie gefragt (`fernFactor` in `economy.js`, der Preis fällt beim Verkauf
+  langsamer). Fahrt: `voyage(from, to)` lässt die Stunden vergehen (Luftlinie × Umweg ÷ 22 km/h) und öffnet die Tafel
+  „see“ mit dem Markt der Fremde (`G.s.overseas`, erholt sich mit den Tagen); sie lässt sich nicht schließen, bis
+  `sailHome(port)` heimkehrt (`G.s.abroad`). Eigene Kogge `G.s.kogge = { at, hold }`: kein Fahrgeld, Laderaum zählt im
+  Hafen über `G.shipHold` in `buy`/`sell` mit, Küstenfahrt `sailCoast`, Unterhalt in `dailyNordsee`. Seewege für die
+  Handelskoggen vor der Küste per Breitensuche über das Wasser vom Liegeplatz zum Kartenrand (`seaLanes`, nur fürs Bild,
+  nicht im Spielstand).
+- **Verkehr und Steuern (`verkehr.js`):** Gruppen `bauern` und `pilger` (Ochsenkarren `karren`) und Händler entstehen
+  über `G.trafficTick` außer Sicht auf Straßen nahe jedem Helden (`g.local`) und verschwinden fern von allen;
+  `wegAmbush` setzt ab und zu Wegelagerer neben Reisende. Klick: `G.onTravelerClick` (Ladung kaufen, Almosen, Überfall).
+  Die Abgaben an den Vogt laufen als `G.s.taxOwed` auf (castle.js); am dritten Tag jeder Jahreszeit bricht sein
+  Steuereintreiber (`taxRun: 'spieler'`) aus Pontefract auf, dazu bis zu fünf aus anderen normannischen Grafschaften
+  (`taxRun: 'london'`). Etappen über Orte auf halbem Weg (`hopToward`), Truhe `g.chest` als Beute (`G.onGroupDestroyed`).
+- **Kampftempo und Lanzen (`units.js`):** `COMBAT_PACE` halbiert den Schaden je Treffer. Ritter mit Lanze (`lance`) treffen
+  im Ansturm ×2,6, die Lanze kann splittern, dann gilt `sidearm`.
+- **Arbeits- und Tierlaute:** Alle Geräusche sind Synthese in `audio.js` (`SFX`, Tierstimmen über `voice` mit Vibrato und
+  Formantfiltern). Der Schmied folgt `smithState` (life.js): hämmern, abschrecken (`zischen` einmal je Gang über einen
+  `once`-Eintrag in `workSounds`, Dampf), Pause. Säge (`saege`), Fels (`stein`, `meissel`), Tiere in `animals.js`
+  (`animalVoices`, je Art mit Mindestabstand; der Hahn kräht morgens öfter).
 
 ## Ausbauplan
 

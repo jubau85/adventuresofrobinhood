@@ -389,7 +389,81 @@ function tone(out, t, { f = 440, f2 = null, type = 'sine', vol = 0.3, a = 0.002,
   o.start(t); o.stop(t + a + d + 0.05);
 }
 
+// Eine Stimme (Tier): Oszillator mit Tonhöhenverlauf, Vibrato und Zittern, durch zwei Formantfilter
+function voice(out, t, { f = 300, pts = null, dur = 0.6, type = 'sawtooth', vol = 0.2, vib = 0, vibF = 6, trem = 0, tremF = 7, formants = [[700, 4], [1200, 5]], lp = 2600, a = 0.04 }) {
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  // Tonhöhenverlauf: [[Zeitanteil, Frequenz], ...]
+  if (pts) for (const [k, fr] of pts) o.frequency.linearRampToValueAtTime(fr, t + k * dur);
+  if (vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = vibF; lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.1); }
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + a);
+  g.gain.setValueAtTime(vol, t + Math.max(a, dur * 0.7));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let src = o;
+  if (trem) {
+    const tg = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
+    tg.gain.value = 1 - trem; l.frequency.value = tremF; lg.gain.value = trem; l.connect(lg); lg.connect(tg.gain); l.start(t); l.stop(t + dur + 0.1);
+    o.connect(tg); src = tg;
+  }
+  const mix = ac.createGain(); mix.gain.value = 1;
+  for (const [ff, q] of formants) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = ff; b.Q.value = q; src.connect(b); b.connect(mix); }
+  const lpf = ac.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = lp;
+  mix.connect(lpf); lpf.connect(g); g.connect(out);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+
 const SFX = {
+  // Schmied: glühendes Eisen im Wassertrog, Zischen und ein paar Blasen
+  zischen(o, t) {
+    nz(o, t, { type: 'highpass', f: 3200, vol: 0.32, a: 0.02, d: 1.4 });
+    nz(o, t, { f: 5200, f2: 3600, q: 1.2, vol: 0.22, a: 0.03, d: 1.1 });
+    for (let k = 0; k < 7; k++) nz(o, t + 0.25 + Math.random() * 1.1, { f: vary(900, 0.3), q: 6, vol: 0.06, d: 0.03 });
+  },
+  // Holzfäller: Bügelsäge, ein Zug hin und einer zurück (die Zähne als schnelle Folge kleiner Rauschstöße)
+  saege(o, t) {
+    for (const [t0, f0, n] of [[0, 2600, 12], [0.42, 2100, 11]]) {
+      for (let k = 0; k < n; k++) nz(o, t + t0 + k * 0.028, { f: vary(f0 + k * 25, 0.06), q: 2.5, vol: 0.55 + 0.3 * Math.sin((k / n) * Math.PI), d: 0.03 });
+      nz(o, t + t0, { f: f0 * 0.6, q: 1.2, vol: 0.22, a: 0.05, d: 0.3 });
+    }
+  },
+  // Steinbruch: Spitzhacke auf Fels, ein harter heller Schlag und Gesteinsbröckchen
+  stein(o, t) {
+    nz(o, t, { type: 'highpass', f: 3800, vol: 0.3, d: 0.02 });
+    nz(o, t, { f: vary(2100, 0.1), q: 7, vol: 0.55, d: 0.06 });
+    tone(o, t, { f: vary(180), f2: 120, vol: 0.18, d: 0.07 });
+    for (let k = 0; k < 4; k++) nz(o, t + 0.05 + Math.random() * 0.3, { f: vary(2600, 0.3), q: 3, vol: 0.06, d: 0.02 });
+  },
+  // Steinmetz: Meißel auf Stein, heller Klick mit metallischem Nachklang
+  meissel(o, t) {
+    nz(o, t, { f: vary(3000, 0.1), q: 8, vol: 0.45, d: 0.04 });
+    tone(o, t, { f: vary(2900, 0.05), vol: 0.05, d: 0.09 });
+    nz(o, t, { type: 'lowpass', f: 700, vol: 0.18, d: 0.03 });
+  },
+  // Kuh: tiefes, langes Muhen
+  muh(o, t) {
+    const f = vary(118, 0.1);
+    voice(o, t, { f: f * 0.9, pts: [[0.15, f * 1.15], [0.6, f * 1.05], [1, f * 0.78]], dur: vary(1.4, 0.15), vol: 0.32, vib: 2, vibF: 5, formants: [[420, 3], [850, 4], [1500, 6]], lp: 1500, a: 0.12 });
+  },
+  // Schaf: zittriges „Mäh“
+  maeh(o, t) {
+    const f = vary(330, 0.12);
+    voice(o, t, { f, pts: [[0.2, f * 1.08], [1, f * 0.92]], dur: vary(0.75, 0.15), vol: 0.42, trem: 0.55, tremF: vary(7.5, 0.15), formants: [[900, 4], [1700, 5], [2600, 7]], lp: 3200, a: 0.03 });
+  },
+  // Hühner: ein paar kurze Glucker und ein langgezogenes „Gaak“
+  gackern(o, t) {
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) { const f = vary(620, 0.12); voice(o, t + k * vary(0.13, 0.2), { f: f * 1.2, pts: [[1, f * 0.85]], dur: 0.07, type: 'square', vol: 0.26, formants: [[1100, 4], [2200, 5]], lp: 3500, a: 0.008 }); }
+    const f = vary(720, 0.1);
+    voice(o, t + n * 0.14 + 0.05, { f, pts: [[0.3, f * 1.35], [1, f * 1.1]], dur: 0.32, type: 'square', vol: 0.28, formants: [[1300, 4], [2500, 6]], lp: 3800, a: 0.02 });
+  },
+  // Hahn: „Ki-ke-ri-kiii“
+  kikeriki(o, t) {
+    const f = vary(560, 0.06);
+    const syl = [[0, 0.13, f, f * 1.25], [0.17, 0.12, f * 1.15, f * 1.3], [0.33, 0.14, f * 1.3, f * 1.45], [0.52, 0.75, f * 1.5, f * 1.1]];
+    for (const [t0, d, a0, a1] of syl) voice(o, t + t0, { f: a0, pts: [[0.25, a0 * 1.08], [1, a1]], dur: d, type: 'sawtooth', vol: 0.34, vib: t0 > 0.5 ? 14 : 0, vibF: 9, formants: [[1100, 3], [2300, 4], [3400, 6]], lp: 4200, a: 0.015 });
+  },
   // Schmied: Hammer auf Amboss, heller Klang mit unharmonischen Obertönen
   amboss(o, t) {
     const f = vary(980, 0.05);
@@ -564,6 +638,8 @@ export function playWork(list) {
   const prev = lastWorkT; lastWorkT = now;
   let n = 0;
   for (const e of list) {
+    // Einmalige Geräusche (Zischen beim Abschrecken)
+    if (e.once) { sfxAt(e.kind, e.x, e.y, e.vol || 0.9, 20); continue; }
     const a = prev * e.speed + e.phase - Math.PI, b = now * e.speed + e.phase - Math.PI;
     if (Math.floor(b / (Math.PI * 2)) > Math.floor(a / (Math.PI * 2))) { sfxAt(e.kind, e.x, e.y, e.kind === 'amboss' ? 0.7 : 0.95, 20); if (++n >= 6) break; }
   }
