@@ -22,8 +22,8 @@ import { gallowsFor } from './justice.js';
 import { snowLevel, lookSeason, treeSeason, weatherKind, precip } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
-import { baron, baronColor, baronPlots, baronLayout } from './barons.js';
-import { drawCharge, drawKnightPlate } from './heraldry.js';
+import { baron, baronColor, baronPlots, baronLayout, BARONS } from './barons.js';
+import { drawCharge, drawKnightPlate, chargeFit } from './heraldry.js';
 import { drawShires } from './shires.js';
 import { siteColor } from './holdings.js';
 import { tripPos } from './travels.js';
@@ -5254,33 +5254,103 @@ function lodOf(cv, c, k) {
   return src;
 }
 function horseReady(kind) { wantArtPrefix(`pferd3d_${kind}_`); return !!(ART[`pferd3d_${kind}_stehen`] && ART[`pferd3d_${kind}_schritt`] && ART[`pferd3d_${kind}_galopp_maske`]); }
-function horseCell(kind, anim, dir, frame, color) {
-  const key = `${kind}|${anim}|${dir}|${frame}|${color}`;
+
+// ---------------------------------------------------------------- Wappen-Schabracke der Schlachtrösser
+// tools/sprites.py --lage schreibt zu jedem Bild des Rosses ein Lagebild: Für jeden sichtbaren Punkt der Schabracke steht
+// darin, wo er am unverformten Pferd liegt (R von vorn nach hinten, G Höhe, B Seite, je 0 … 1 im Kasten ROSS_LAGE in
+// Metern). Aus dem Wappen des Reiters malt das Spiel einmal ein flaches Tuch in diesem Kasten (Feld in der Wappenfarbe,
+// Wappenbild auf Hinterhand und Schulter, Saum in der Metallfarbe) und legt es Punkt für Punkt auf; Licht und Falten
+// kommen aus der Maske (Grauwert), so folgt das Wappen jeder Falte, Richtung und Gangart.
+const ROSS_LAGE = [[-0.402, -1.236, 0], [0.402, 1.098, 1.999]];
+// Stellen auf dem Tuch in Metern (y von vorn nach hinten, z Höhe): Wappenbild auf der Hinterhand und vorn an der
+// Schulter, darunter der Saum
+const ROSS_TUCH = { bilder: [[0.5, 1.15, 0.42], [-0.48, 1.15, 0.34]], saum: [0.6, 0.67] };
+const tuchCache = new Map();
+function wappenTuch(arms) {
+  const key = `${arms.field}|${arms.metal}|${arms.charge}`;
+  let t = tuchCache.get(key);
+  if (t) return t;
+  const [lo, hi] = ROSS_LAGE, K = 160;
+  const W = Math.round((hi[1] - lo[1]) * K), H = Math.round((hi[2] - lo[2]) * K);
+  const cv = makeCanvas(W, H), g = cv.getContext('2d');
+  const X = (y) => (y - lo[1]) * K, Y = (z) => (hi[2] - z) * K;
+  g.fillStyle = /^#[0-9a-f]{6}$/i.test(arms.field || '') ? arms.field : '#7a2a22'; g.fillRect(0, 0, W, H);
+  g.fillStyle = arms.metal === 'silber' ? '#e2e0d8' : '#d6b040';
+  g.fillRect(0, Y(ROSS_TUCH.saum[1]), W, Y(ROSS_TUCH.saum[0]) - Y(ROSS_TUCH.saum[1]));
+  for (const [y, z, sz] of ROSS_TUCH.bilder) drawCharge(g, arms, X(y), Y(z), sz * K);
+  t = { W, H, d: g.getImageData(0, 0, W, H).data, ready: chargeFit(arms).art };
+  // Solange das gemalte Wappenbild noch lädt, nicht dauerhaft merken
+  if (t.ready) tuchCache.set(key, t);
+  return t;
+}
+// Ross mit Wappen-Schabracke: Maske und Lagebild Punkt für Punkt
+function wappenSchabracke(tg, mask, lage, sx, sy, CW, CH, arms) {
+  const T = wappenTuch(arms);
+  tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+  const md = tg.getImageData(0, 0, CW, CH), m = md.data;
+  const lc = makeCanvas(CW, CH), lg = lc.getContext('2d');
+  lg.drawImage(lage, sx, sy, CW, CH, 0, 0, CW, CH);
+  const l = lg.getImageData(0, 0, CW, CH).data, t = T.d;
+  const f = /^#[0-9a-f]{6}$/i.test(arms.field || '') ? arms.field : '#7a2a22';
+  const fr = parseInt(f.slice(1, 3), 16), fg = parseInt(f.slice(3, 5), 16), fb = parseInt(f.slice(5, 7), 16);
+  for (let i = 0; i < m.length; i += 4) {
+    if (!m[i + 3]) continue;
+    const sh = m[i] / 255;
+    let r = fr, g = fg, b = fb;
+    if (l[i + 3] > 127) {
+      const tx = Math.min(T.W - 1, (l[i] / 255 * T.W) | 0), ty = Math.min(T.H - 1, ((1 - l[i + 1] / 255) * T.H) | 0), k = (ty * T.W + tx) * 4;
+      r = t[k]; g = t[k + 1]; b = t[k + 2];
+    }
+    m[i] = r * sh; m[i + 1] = g * sh; m[i + 2] = b * sh;
+  }
+  tg.putImageData(md, 0, 0);
+  return T.ready;
+}
+// Wappen des Reiters: du und dein Gefolge, die Mitspieler und ihre Leute, die Barone und ihre Heere
+function riderArms(u) {
+  if (u.arms) return u.arms;
+  if (u.kind === 'player' || u.kind === 'companion' || u.kind === 'preview') return (G.s && G.s.arms) || null;
+  const pe = u.peer != null && G.mp && G.mp.peers && G.mp.peers.get(u.peer);
+  if (pe && pe.arms) return pe.arms;
+  const b = u.group && u.group.baron && BARONS[u.group.baron];
+  return (b && b.arms) || null;
+}
+
+function horseCell(kind, anim, dir, frame, color, arms = null) {
+  const lage = kind === 'ross' && arms && arms.charge ? ART[`pferd3d_ross_${anim}_lage`] : null;
+  if (kind === 'ross' && arms && arms.charge && !lage) wantArt(`pferd3d_ross_${anim}_lage`);
+  const key = `${kind}|${anim}|${dir}|${frame}|${color}${lage ? `|${arms.field}|${arms.metal}|${arms.charge}` : ''}`;
   let cv = fig3dCache.get(key);
   if (cv) { fig3dCache.delete(key); fig3dCache.set(key, cv); return cv; }
   const base = ART[`pferd3d_${kind}_${anim}`], mask = ART[`pferd3d_${kind}_${anim}_maske`];
   if (!base || !mask) return null;
   const M = HORSE3D[kind], CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, sx = frame * CW, sy = dir * CH;
   const tmp = makeCanvas(CW, CH), tg = tmp.getContext('2d');
-  tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
-  tg.globalCompositeOperation = 'multiply'; tg.fillStyle = color; tg.fillRect(0, 0, CW, CH);
-  tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+  let keep = true;
+  if (lage) {
+    try { keep = wappenSchabracke(tg, mask, lage, sx, sy, CW, CH, arms); } catch (e) { tg.clearRect(0, 0, CW, CH); keep = false; }
+    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+  } else {
+    tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+    tg.globalCompositeOperation = 'multiply'; tg.fillStyle = color; tg.fillRect(0, 0, CW, CH);
+    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+  }
   cv = makeCanvas(CW, CH);
   const g = cv.getContext('2d');
   g.drawImage(base, sx, sy, CW, CH, 0, 0, CW, CH);
   g.drawImage(tmp, 0, 0);
-  fig3dCache.set(key, cv);
+  if (keep) fig3dCache.set(key, cv);
   while (fig3dCache.size > 600) fig3dCache.delete(fig3dCache.keys().next().value);
   return cv;
 }
 const dirIndex = (dx, dy) => ((Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) % 8) + 8) % 8;
 // Bild und Sattelpunkt eines Pferdes (Ursprung am Boden unter dem Rumpf)
-function horseFrame(kind, anim, dir, phase, color) {
+function horseFrame(kind, anim, dir, phase, color, arms = null) {
   const M = HORSE3D[kind];
   if (!M.bewegungen[anim] || !ART[`pferd3d_${kind}_${anim}`]) anim = 'stehen';
   const A = M.bewegungen[anim];
   const frame = ((Math.floor(phase * A.bilder) % A.bilder) + A.bilder) % A.bilder;
-  const cell = horseCell(kind, anim, dir, frame, color);
+  const cell = horseCell(kind, anim, dir, frame, color, arms);
   if (!cell) return null;
   const k = FIG3D_H / M.figur_px, pts = M.sattel[anim], hd = M.kopf && M.kopf[anim], i = (dir * A.bilder + frame) * 2;
   return {
@@ -5329,7 +5399,7 @@ function horse3dFor(u, L) {
   const { anim, phase } = horseGait(u);
   const color = kind === 'ross' ? (u.tunic || L.tunic || '#7a2a22') : HORSES[u.eq.pferd] || '#7a5232';
   const dir = dirIndex(u.dirX ?? 0, u.dirY ?? 1);
-  const h = horseFrame(kind, anim, dir, phase, color);
+  const h = horseFrame(kind, anim, dir, phase, color, kind === 'ross' ? riderArms(u) : null);
   if (!h) return null;
   const f = u.facing || 1;
   return {
@@ -5439,7 +5509,7 @@ function drawModel3d(c, u, L, m, key) {
     if (horseReady(kind)) {
       const { anim: ha, phase } = horseGait(u);
       const hc = kind === 'ross' ? (u.tunic || L.tunic || playerColor()) : HORSES[u.eq.pferd] || '#7a5232';
-      horse = horseFrame(kind, ha, dir, phase, hc);
+      horse = horseFrame(kind, ha, dir, phase, hc, kind === 'ross' ? riderArms(u) : null);
     }
     if (horse) {
       const hip = pt('Hips') || { x: 0, y: -22 };

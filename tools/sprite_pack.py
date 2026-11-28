@@ -6,6 +6,8 @@
 # Je Bewegung zwei WebP-Bilder (bei --zelle 112 und 224er-Renderings in halber Größe):
 #   <name>_<bewegung>.webp        Körper; die Hauptkleidung (Cyan) in Grau, damit sie sich einfärben lässt
 #   <name>_<bewegung>_maske.webp  wo die Hauptkleidung ist (Deckkraft) und wie hell (Grauwert)
+#   <name>_<bewegung>_lage.webp   nur wenn tools/sprites.py ein Lagebild (--lage) geschrieben hat: verlustfrei, gleicher
+#                                 Ausschnitt, ohne Mitteln verkleinert (die Farbe ist eine Lage auf dem Stoff, kein Bild)
 # Am Ende steht die Beschreibung für render.js (Zelle, Fußpunkt, Bilder, Dauer) als JSON.
 
 import json, os, sys
@@ -93,6 +95,25 @@ for old, info in meta['bewegungen'].items():
     # Ohne umzufärbende Fläche keine Maske (spart Platz)
     if mask[..., 3].max() > 0.05 and 'ohne-maske' not in opt:
         Image.fromarray((mask * 255 + 0.5).astype(np.uint8), 'RGBA').save(os.path.join(dst, f'{name}_{new}_maske.webp'), quality=int(opt.get('maske-qualitaet', 85)), alpha_quality=ALPHA, method=6)
+    # Lagebild (sprites.py --lage): derselbe Ausschnitt, nächster Nachbar statt Mitteln, verlustfrei
+    lp = os.path.join(src, f'{old}_lage.png')
+    if os.path.exists(lp):
+        li = Image.open(lp).convert('RGBA')
+        if (X0, Y0, X1, Y1) != (0, 0, Z, Z):
+            cut = Image.new('RGBA', (cols * (X1 - X0), rows * (Y1 - Y0)))
+            for r in range(rows):
+                for q in range(cols):
+                    cut.paste(li.crop((q * Z + X0, r * Z + Y0, q * Z + X1, r * Z + Y1)), (q * (X1 - X0), r * (Y1 - Y0)))
+            li = cut
+        if (CW, CH) != (X1 - X0, Y1 - Y0): li = li.resize((cols * CW, rows * CH), Image.NEAREST)
+        la = np.asarray(li).copy(); la[la[..., 3] < 128] = 0; la[..., 3] = np.where(la[..., 3] >= 128, 255, 0)
+        # nur wo die Maske etwas einfärbt (spart Platz); ein Rand von zwei Punkten bleibt für das Verkleinern im Spiel
+        if la.shape[:2] == mask.shape[:2]:
+            keep = mask[..., 3] > 0.01
+            for _ in range(2): keep = keep | np.roll(keep, 1, 0) | np.roll(keep, -1, 0) | np.roll(keep, 1, 1) | np.roll(keep, -1, 1)
+            la[~keep] = 0
+        Image.fromarray(la, 'RGBA').save(os.path.join(dst, f'{name}_{new}_lage.webp'), lossless=True, method=6)
+        out['lage'] = True
     out['bewegungen'][new] = {'bilder': info['bilder'], 'schleife': info['schleife'], 'dauer': info['dauer']}
     # Punkte (z. B. Sattel) je Richtung und Bild, in Zellen-Pixeln der kleinen Fassung
     for key, arr in meta.get('punkte', {}).items():

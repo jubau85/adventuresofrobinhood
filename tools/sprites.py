@@ -28,6 +28,12 @@
 #   --schaerfe <a>       nach dem Verkleinern leicht nachschärfen (0 … 1, Standard 0)
 #   --meter <m>          Körpergröße, an der sich der Maßstab misst (Standard: Höhe des Modells); mit --figur
 #                        zusammen bleibt der Maßstab über Modelle hinweg gleich (Mensch 1,75 m = 120 px)
+#   --lage <mat,mat>     zusätzlich je Bewegung <name>_lage.png: wo auf diesen Materialien (z. B. schabracke und das
+#                        Fell, auf das der obere Teil gemalt ist) jeder sichtbare Bildpunkt liegt, als Farbe: die Lage des
+#                        Punktes am unverformten Modell (R = von vorn nach hinten, G = Höhe, B = von rechts nach links,
+#                        je 0 … 1 im gemeinsamen Kasten aller Netze, der in lage.json steht), ohne Kantenglättung; alles
+#                        andere ausgestanzt. Damit legt das Spiel ein Muster (das Wappen des Reiters) faltengetreu auf.
+#   --nur-lage 1         nur die Lagebilder rendern (die Bögen und sprites.json bleiben, wie sie sind)
 #
 # Ausgabe je Bewegung: <name>.png (Zeilen = Richtungen, Spalten = Bilder) und sprites.json mit Zellgröße,
 # Fußpunkt, Bildzahl und Richtungen. Richtung 0 schaut nach links unten (zum Betrachter), jede weitere
@@ -320,6 +326,66 @@ def outline(px):
     a[soft] = (0.16, 0.11, 0.08, 0.92)
     return sharpen(shrink(a)).ravel()
 
+# Lagebild eines Stoffes (--lage): sein Material zeigt die Generated-Koordinaten als Licht, alles andere wird ausgestanzt
+LAGE = opt.get('lage')
+NUR_LAGE = opt.get('nur-lage') == '1'
+if LAGE:
+    LAGE_MATS = set(x for x in LAGE.split(',') if x)
+    # Ruhe-Lage jedes Eckpunkts im Raum der Wurzel (alle Netze im selben Kasten), als Farbattribut „lage“
+    bpy.context.view_layer.update()
+    rinv = root.matrix_world.inverted()
+    meshes = [o for o in sc.objects if o.type == 'MESH']
+    pts = {o.name: [(rinv @ o.matrix_world) @ v.co for v in o.data.vertices] for o in meshes}
+    # Kasten nur über die Netze mit einem der Stoffe (nicht über Sattelknauf und Hilfskörper)
+    allp = [p for o in meshes if any(sl.material and sl.material.name.split('.')[0] in LAGE_MATS for sl in o.material_slots) for p in pts[o.name]] or [p for o in meshes for p in pts[o.name]]
+    lage_lo = Vector((min(p.x for p in allp), min(p.y for p in allp), min(p.z for p in allp)))
+    lage_hi = Vector((max(p.x for p in allp), max(p.y for p in allp), max(p.z for p in allp)))
+    ext = lage_hi - lage_lo
+    for o in meshes:
+        at = o.data.color_attributes.get('lage') or o.data.color_attributes.new(name='lage', type='FLOAT_COLOR', domain='POINT')
+        for i, p in enumerate(pts[o.name]):
+            q = p - lage_lo
+            # R: von vorn (Kopf, −y) nach hinten, G: Höhe, B: von +x nach −x
+            at.data[i].color = (q.y / ext.y, q.z / ext.z, 1 - q.x / ext.x, 1.0)
+    json.dump({'kasten': [list(lage_lo), list(lage_hi)], 'achsen': 'R = y (vorn -> hinten), G = z, B = 1 - x'}, open(os.path.join(out, 'lage.json'), 'w'), indent=1)
+    lm = bpy.data.materials.new('lage_stoff'); lm.use_nodes = True
+    nt = lm.node_tree; nt.nodes.clear()
+    atn = nt.nodes.new('ShaderNodeAttribute'); atn.attribute_name = 'lage'
+    emn = nt.nodes.new('ShaderNodeEmission'); on = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(atn.outputs['Color'], emn.inputs['Color']); emn.inputs['Strength'].default_value = 1.0
+    nt.links.new(emn.outputs['Emission'], on.inputs['Surface'])
+    hm = bpy.data.materials.new('lage_aus'); hm.use_nodes = True
+    nt = hm.node_tree; nt.nodes.clear()
+    hon = nt.nodes.new('ShaderNodeHoldout'); on = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(hon.outputs[0], on.inputs['Surface'])
+    lage_objs = [o for o in sc.objects if o.type == 'MESH']
+    lage_orig = {o.name: [sl.material for sl in o.material_slots] for o in lage_objs}
+    hits = sum(1 for o in lage_objs for m in lage_orig[o.name] if m and m.name.split('.')[0] in LAGE_MATS)
+    print('Lage:', sorted(LAGE_MATS), 'in', hits, 'Materialplätzen, Kasten', [round(v, 3) for v in lage_lo], [round(v, 3) for v in lage_hi], flush=True)
+    def lage_swap(on_):
+        for o in lage_objs:
+            for i, sl in enumerate(o.material_slots):
+                m0 = lage_orig[o.name][i]
+                sl.material = (lm if m0 and m0.name.split('.')[0] in LAGE_MATS else hm) if on_ else m0
+    def lage_render(path):
+        keep = (sc.cycles.samples, sc.cycles.filter_width, sc.cycles.use_denoising, r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth)
+        lage_swap(True)
+        sc.cycles.samples = 1; sc.cycles.filter_width = 0.01; sc.cycles.use_denoising = False
+        r.image_settings.file_format = 'OPEN_EXR'; r.image_settings.color_mode = 'RGBA'; r.image_settings.color_depth = '32'
+        r.filepath = path
+        bpy.ops.render.render(write_still=True)
+        sc.cycles.samples, sc.cycles.filter_width, sc.cycles.use_denoising = keep[0], keep[1], keep[2]
+        r.image_settings.file_format, r.image_settings.color_mode = keep[3], keep[4]
+        if keep[3] != 'OPEN_EXR': r.image_settings.color_depth = keep[5]
+        lage_swap(False)
+        im = bpy.data.images.load(path, check_existing=False)
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(HI, HI, 4)
+        bpy.data.images.remove(im)
+        # ohne Mitteln verkleinern: je Block der mittlere Abtastpunkt; Deckkraft ganz oder gar nicht
+        if SS > 1: a = a.reshape(CELL, SS, CELL, SS, 4)[:, SS // 2, :, SS // 2, :]
+        on_ = a[..., 3] > 0.5
+        a[..., :3] = np.clip(a[..., :3], 0, 1) * on_[..., None]; a[..., 3] = on_
+        return a.ravel()
+
 # Fußpunkt im Bild
 bpy.context.view_layer.update()
 fx, fy, _ = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
@@ -354,6 +420,7 @@ for act in acts:
     dirs = [0] if opt.get('probe') else list(range(DIRS))
     sheet = bpy.data.images.new(f'bogen_{name}', CELL * n, CELL * len(dirs), alpha=True)
     px = [0.0] * (CELL * n * CELL * len(dirs) * 4)
+    lpx = [0.0] * (CELL * n * CELL * len(dirs) * 4) if LAGE else None
     for di, d in enumerate(dirs):
         root.rotation_euler = (0, 0, math.radians(45 * d))
         for fi, f in enumerate(frames):
@@ -372,21 +439,36 @@ for act in acts:
                     key = name if ',' not in opt['punkt'] else f'{name}|{pn}'
                     meta.setdefault('punkte', {}).setdefault(key, []).append([round(px_ * CELL, 1), round((1 - py_) * CELL, 1)])
             if far_leg: hide_far_leg()
-            r.filepath = tmp
-            bpy.ops.render.render(write_still=True)
-            im = bpy.data.images.load(tmp, check_existing=False)
-            src_px = outline(im.pixels[:])
-            bpy.data.images.remove(im)
-            # Zelle in den Bogen kopieren (Blender-Bilder beginnen unten links)
             rows = len(dirs)
-            for y in range(CELL):
-                sy = y * CELL * 4
-                dy = ((rows - 1 - di) * CELL + y) * CELL * n * 4 + fi * CELL * 4
-                px[dy:dy + CELL * 4] = src_px[sy:sy + CELL * 4]
+            if not NUR_LAGE:
+                r.filepath = tmp
+                bpy.ops.render.render(write_still=True)
+                im = bpy.data.images.load(tmp, check_existing=False)
+                src_px = outline(im.pixels[:])
+                bpy.data.images.remove(im)
+                # Zelle in den Bogen kopieren (Blender-Bilder beginnen unten links)
+                for y in range(CELL):
+                    sy = y * CELL * 4
+                    dy = ((rows - 1 - di) * CELL + y) * CELL * n * 4 + fi * CELL * 4
+                    px[dy:dy + CELL * 4] = src_px[sy:sy + CELL * 4]
+            if LAGE:
+                lp = lage_render(os.path.join(out, '_lage.exr'))
+                for y in range(CELL):
+                    sy = y * CELL * 4
+                    dy = ((rows - 1 - di) * CELL + y) * CELL * n * 4 + fi * CELL * 4
+                    lpx[dy:dy + CELL * 4] = lp[sy:sy + CELL * 4]
+    if LAGE:
+        ls = bpy.data.images.new(f'lage_{name}', CELL * n, CELL * len(dirs), alpha=True)
+        ls.colorspace_settings.name = 'Non-Color'
+        ls.pixels[:] = lpx
+        ls.filepath_raw = os.path.join(out, f'{name}_lage.png'); ls.file_format = 'PNG'; ls.save()
+        if os.path.exists(os.path.join(out, '_lage.exr')): os.remove(os.path.join(out, '_lage.exr'))
+        print('Lage', name, flush=True)
+    if NUR_LAGE: continue
     sheet.pixels[:] = px
     sheet.filepath_raw = os.path.join(out, f'{name}.png'); sheet.file_format = 'PNG'; sheet.save()
     meta['bewegungen'][name] = {'bilder': n, 'schleife': walk or 'idle' in name.lower(), 'dauer': round((f1 - f0) / sc.render.fps, 3)}
     print('fertig', name, n, 'Bilder,', len(dirs), 'Richtungen', flush=True)
 if os.path.exists(tmp): os.remove(tmp)
-json.dump(meta, open(mpath, 'w'), indent=1, ensure_ascii=False)
+if not NUR_LAGE: json.dump(meta, open(mpath, 'w'), indent=1, ensure_ascii=False)
 print('Fußpunkt', ANCHOR, 'Hand', hand, 'Höhe', round(HEIGHT, 2))

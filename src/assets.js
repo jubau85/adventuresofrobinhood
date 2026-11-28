@@ -101,6 +101,10 @@ const ART_FILES = {
   pferd3d_ross_schritt_maske: 'assets/pferde/ross_schritt_maske.webp',
   pferd3d_ross_galopp: 'assets/pferde/ross_galopp.webp',
   pferd3d_ross_galopp_maske: 'assets/pferde/ross_galopp_maske.webp',
+  // Lagebilder der Schabracke (Wappen des Reiters, render.js wappenSchabracke)
+  pferd3d_ross_stehen_lage: 'assets/pferde/ross_stehen_lage.webp',
+  pferd3d_ross_schritt_lage: 'assets/pferde/ross_schritt_lage.webp',
+  pferd3d_ross_galopp_lage: 'assets/pferde/ross_galopp_lage.webp',
   // Paket 5: Burgen, Ruinen, Äcker, Schnee
   burg_bergfried: 'assets/burg/bergfried.webp',
   burg_bergfried_gross: 'assets/burg/bergfried_gross.webp',
