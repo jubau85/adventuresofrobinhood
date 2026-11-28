@@ -94,6 +94,7 @@ function newDay() {
   dailyKeep();
   dailyFamily();
   dailyNordsee();
+  if (G.dailyTraffic) G.dailyTraffic();
   dailyHoldings();
   dailyWar();
   dailyBarons();

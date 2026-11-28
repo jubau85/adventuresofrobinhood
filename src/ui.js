@@ -863,7 +863,7 @@ function castleBuild() {
   const st = c.storage;
   return `${conText}
     <div class="summary">
-      <div><span class="label">Tagesbilanz</span><b class="${inc - cost >= 0 ? 'pos' : 'neg'}">${inc - cost >= 0 ? '+' : ''}${inc - cost} Gold</b><span class="muted">${bal.income.map(([n, v]) => `${n} +${v}`).join(', ')}${bal.costs.length ? '; ' + bal.costs.map(([n, v]) => `${n} −${v}`).join(', ') : ''}</span></div>
+      <div><span class="label">Tagesbilanz</span><b class="${inc - cost >= 0 ? 'pos' : 'neg'}">${inc - cost >= 0 ? '+' : ''}${inc - cost} Gold</b><span class="muted">${bal.income.map(([n, v]) => `${n} +${v}`).join(', ')}${bal.costs.length ? '; ' + bal.costs.map(([n, v]) => `${n} −${v}`).join(', ') : ''}${bal.taxDay || G.s.taxOwed ? `. Abgaben an den Vogt: ${bal.taxDay} Gold am Tag werden angeschrieben, offen sind ${Math.round(G.s.taxOwed || 0)} Gold. Sein Steuereintreiber holt sie einmal im Vierteljahr.` : ''}</span></div>
       ${seatSite() ? `<div><span class="label">Grafschaft</span><b>${esc(SHIRES[seatSite().id].name)}</b><span class="muted">${fmt(shireTax(seatSite().id))} Gold Abgaben am Tag. ${esc(SHIRES[seatSite().id].text)}</span></div>`
     : `<div><span class="label">Burgsiedlung</span><b>${villageHouses()} Häuser</b><span class="muted">${G.s.castle.level < 3 ? `Mit der nächsten Burgstufe ziehen weitere Familien nach ${esc(homeName())}.` : `${esc(homeName())} ist ein blühender Ort.`}</span></div>`}
       <div><span class="label">Burglager</span><b>${st.holz || 0} Holz · ${st.stein || 0} Stein · ${st.eisen || 0} Eisen</b><span class="muted">${prodText(bal.prod)} Baustoffe in deiner Ladung zählen mit.</span></div>

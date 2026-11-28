@@ -4811,6 +4811,8 @@ const WAGONS = {
   kutsche: { body: '#5e2620', top: '#2a1a14', trim: '#c9a54a', len: 1.0, w: 0.56, h: 13, chest: true },
   post: { body: '#24442f', top: '#1d1d1b', trim: '#d8b84a', len: 1.0, w: 0.56, h: 14, horn: true },
   gaukler: { body: '#7a522c', top: null, stripes: ['#c8402e', '#ecd9a0'], len: 1.1, w: 0.6, h: 10 },
+  // Bauernkarren: offener Kasten mit Säcken und Fässern (verkehr.js)
+  karren: { body: '#7a5a36', top: null, open: true, load: ['#c9b27a', '#a88c5a', '#6b4a2a'], len: 0.85, w: 0.5, h: 5 },
 };
 function drawWagon(c, u, x, y) {
   const Wg = WAGONS[u.wagon] || WAGONS.kutsche, z = zAt(u.x, u.y);
@@ -4836,7 +4838,15 @@ function drawWagon(c, u, x, y) {
       c.beginPath(); c.ellipse(px, py, alongX ? 3.4 : 2.0, 3.6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     drawBox(c, cx, cy, wx, wy, 2, '#4a3422', z0 - 1);         // Fahrgestell
-    if (Wg.stripes) {
+    if (Wg.open) {
+      // Offener Karren: niedrige Bordwände, darauf Säcke und ein Fass
+      drawBox(c, cx, cy, wx, wy, Wg.h, Wg.body, z0, 'plank');
+      const L = Wg.load;
+      for (let i = 0; i < 3; i++) {
+        const t = (i - 1) * 0.28, sx = alongX ? cx + t * wx : cx, sy = alongX ? cy : cy + t * wy;
+        drawBox(c, sx, sy, alongX ? wx * 0.26 : wx * 0.7, alongX ? wy * 0.7 : wy * 0.26, 4 + (i % 2) * 1.5, L[i % L.length], z0 + Wg.h);
+      }
+    } else if (Wg.stripes) {
       // Planwagen: niedriger Kasten, darüber die gestreifte Plane
       drawBox(c, cx, cy, wx, wy, Wg.h * 0.45, Wg.body, z0, 'plank');
       const k = 5;
@@ -5068,6 +5078,8 @@ function modelFor(u, m) {
   else if (u.female) key = RITTERIN[r] || 'ritterin';
   else if (r === 'kettenruestung' || u.cls === 'ritter') key = 'held_ritter';
   else if (u.cls === 'bandit' || u.cls === 'waldlaeufer' || u.look === 'bandit' || u.look === 'wald') key = r === 'kettenhemd' || r === 'schuppenpanzer' ? SOLDAT[r] : 'jaeger';
+  else if (u.look === 'bauer') key = 'bauer';
+  else if (u.look === 'pilger') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
   else if (u.cls === 'zivil' || u.look === 'haendler' || u.look === 'vogt') key = 'buerger';
   else if (SOLDAT[r]) key = SOLDAT[r];
   else key = u.cls === 'soldat' || u.look === 'soldat' || u.look === 'wache' || u.look === 'franken' || u.look === 'sachsen' ? 'soldat' : 'bauer';

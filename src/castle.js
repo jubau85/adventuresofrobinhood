@@ -609,8 +609,9 @@ export function dailyBalance() {
   const wages = G.s.companions.reduce((a, c) => a + (c.wage || 0), 0);
   if (wages) costs.push(['Sold', wages]);
   costs.push(...holdingCosts());
-  // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft)
-  if (home && !seatSite() && !isAlly('normannen') && !ownsHomeShire()) costs.push(['Abgaben an den Vogt', 5 + lvl * 10]);
+  // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft). Er wird
+  // angeschrieben und einmal im Vierteljahr vom Steuereintreiber geholt (verkehr.js)
+  const taxDay = home && !seatSite() && !isAlly('normannen') && !ownsHomeShire() ? 5 + lvl * 10 : 0;
   // Erträge aller arbeitenden Gebäude zusammen (mehrere Holzfäller liefern mehrfach); vor der Mauer ruht bei
   // einer Belagerung die Arbeit, Abgebranntes liefert nichts
   const season = seasonIndex();
@@ -633,7 +634,7 @@ export function dailyBalance() {
   const avail = foodStock() + prod.getreide + prod.fleisch;
   const short = Math.max(0, need - avail);
   if (short) costs.push(['Zukauf von Nahrung', short * FOOD_PRICE]);
-  return { income, costs, prod, food: { need, avail, short } };
+  return { income, costs, prod, food: { need, avail, short }, taxDay };
 }
 
 // ---------------------------------------------------------------- Tageswechsel
@@ -645,14 +646,13 @@ export function dailyCastle() {
   const fame = shireRenown();
   if (fame) addRenown(fame);
   const costOf = (name) => (bal.costs.find(([n]) => n === name) || [0, 0])[1];
-  const wages = costOf('Sold'), tax = costOf('Abgaben an den Vogt');
+  const wages = costOf('Sold'), tax = bal.taxDay;
   // Lohn der Burgvögte in eroberten Burgen ohne Kastellan
   const stewards = bal.costs.filter(([n]) => n.startsWith('Burgvogt')).reduce((a, [, v]) => a + v, 0);
   if (stewards) G.s.gold = Math.max(0, G.s.gold - stewards);
-  if (tax) {
-    if (G.s.gold >= tax) G.s.gold -= tax;
-    else { G.s.gold = 0; log('Du kannst die Abgaben nicht zahlen. Der Vogt ist verärgert.', 'bad'); changeRep('normannen', -4); }
-  }
+  // Abgaben an den Vogt: angeschrieben, bis sein Steuereintreiber kommt
+  if (tax) G.s.taxOwed = (G.s.taxOwed || 0) + tax;
+  else if (G.s.taxOwed) G.s.taxOwed = 0;
   if (wages) {
     if (G.s.gold >= wages) G.s.gold -= wages;
     else {
@@ -715,7 +715,7 @@ export function dailyCastle() {
   checkRaid();
 
   const parts = [`+${inc} Gold`];
-  if (tax) parts.push(`−${tax} Abgaben`);
+  if (tax) parts.push(`${tax} Abgaben angeschrieben (offen ${G.s.taxOwed})`);
   if (wages) parts.push(`−${wages} Sold`);
   if (stewards) parts.push(`−${stewards} Burgvögte`);
   for (const [k, v] of Object.entries(bal.prod)) if (v) parts.push(`+${v} ${GOODS[k].name}`);

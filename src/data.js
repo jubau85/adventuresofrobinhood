@@ -191,6 +191,10 @@ export const NPC_TYPES = {
   postkutscher: { cls: 'zivil', name: 'Postkutscher', eq: { pferd: 'zelter' }, lv: [1, 1], look: 'post', wagon: 'post' },
   postreiter: { cls: 'soldat', name: 'Postreiter', eq: { waffe: 'kurzschwert', ruestung: 'gambeson', pferd: 'zelter' }, lv: [1, 2], look: 'post' },
   haendler: { cls: 'zivil', name: 'Händler', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'haendler' },
+  // Verkehr auf den Wegen (verkehr.js): Bauern mit dem Karren auf dem Weg zum Markt, Pilger zu Abteien und Kathedralen
+  bauer_karren: { cls: 'zivil', name: 'Bauer mit Karren', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'bauer', wagon: 'karren' },
+  bauer_weg: { cls: 'zivil', name: 'Bauer', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'bauer' },
+  pilger: { cls: 'zivil', name: 'Pilger', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'pilger' },
   wache: { cls: 'soldat', name: 'Söldnerwache', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, lv: [1, 2], look: 'wache' },
   waldmann: { cls: 'waldlaeufer', name: 'Waldmann', eq: { waffe: 'langbogen', ruestung: 'lederwams' }, lv: [1, 3], look: 'wald' },
   huskarl: { cls: 'soldat', name: 'Huskarl', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [2, 3], look: 'sachsen' },
@@ -229,15 +233,28 @@ export const GROUP_TYPES = {
     gold: [40, 90], renown: 0, count: 5, spawn: 'route', speed: 1.3, post: true,
     kill: { gilde: -15, normannen: -6 },
   },
+  // Der Steuereintreiber zieht nicht mehr ständig herum: Einmal im Vierteljahr holt er die Abgaben jeder normannischen
+  // Grafschaft (und deine) und bringt sie in der Geldtruhe nach London (verkehr.js). Die Truhe (g.chest) ist die Beute.
   steuer: {
     name: 'Steuereintreiber', nom: 'Der Steuereintreiber und seine Wache', acc: 'den Steuereintreiber', pl: true, faction: 'normannen', members: [['vogt', 1, 1], ['soldat', 2, 3]],
-    gold: [140, 240], itemChance: 0.2, renown: 3, count: 6, spawn: 'route', speed: 1.12,
+    gold: [60, 120], itemChance: 0.2, renown: 3, count: 0, spawn: 'route', speed: 1.12, tax: true,
     kill: { normannen: -18, sachsen: 8, waldleute: 10 },
   },
   haendler: {
     name: 'Händlerzug', nom: 'Der Händlerzug', acc: 'den Händlerzug', pl: false, faction: 'gilde', members: [['haendler', 1, 1], ['wache', 1, 2]],
-    gold: [50, 110], goods: true, renown: 0, count: 12, spawn: 'route', speed: 1.12,
+    gold: [50, 110], goods: true, renown: 0, count: 18, spawn: 'route', speed: 1.12,
     kill: { gilde: -20, waldleute: 5 },
+  },
+  // Verkehr in der Nähe der Helden (verkehr.js, count 0: nicht über maintainGroups)
+  bauern: {
+    name: 'Bauern auf dem Weg zum Markt', nom: 'Die Bauern', acc: 'die Bauern', pl: true, faction: null, members: [['bauer_karren', 1, 1], ['bauer_weg', 0, 2]],
+    gold: [3, 12], goods: true, renown: 0, count: 0, spawn: 'local', speed: 0.9, talk: true, civil: true,
+    kill: { sachsen: -10, kirche: -5, waldleute: -4 },
+  },
+  pilger: {
+    name: 'Pilger', nom: 'Die Pilger', acc: 'die Pilger', pl: true, faction: null, members: [['pilger', 2, 4]],
+    gold: [4, 16], renown: 0, count: 0, spawn: 'local', speed: 0.85, talk: true, civil: true,
+    kill: { kirche: -15, sachsen: -4 },
   },
   waldleute: {
     name: 'Waldleute', nom: 'Waldleute', acc: 'die Waldleute', pl: true, faction: 'waldleute', members: [['waldmann', 2, 3]],
@@ -826,6 +843,7 @@ export const LOOKS = {
   sachsen: { tunic: '#5b8a3c', trim: '#d8c070' },
   bauer: { tunic: '#9a8461', trim: '#6e5c40' },
   moench: { tunic: '#6a5240', trim: '#3a2c22', hood: '#5c4636' },
+  pilger: { tunic: '#7d6d58', trim: '#3a2c22', hood: '#5e5040' },
 };
 // Livree der Bewaffneten je Partei: kräftig, damit man die Seiten im Gewühl unterscheidet (Waffenrock und Ring am Boden)
 export const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c' };

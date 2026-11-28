@@ -37,6 +37,7 @@ import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBe
 import './pvp.js';
 import './mpwelt.js';
 import './reisende.js';
+import './verkehr.js';
 import { initLobby } from './lobby.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable } from './world.js';
@@ -553,7 +554,7 @@ function clickUnit(u) {
   }
   const gt = GROUP_TYPES[g.type];
   // Fahrende (Gaukler, Postkutsche): erst hingehen, dann reden (reisende.js)
-  if ((gt.entertain || gt.post) && G.onTravelerClick) {
+  if ((gt.entertain || gt.post || gt.talk || gt.tax) && G.onTravelerClick) {
     if (Math.hypot(u.x - p.x, u.y - p.y) > 5) { if (setPlayerPath(u.x, u.y)) G.pendingSite = null; return true; }
     if (G.onTravelerClick(g, u)) return true;
   }

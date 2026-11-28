@@ -590,6 +590,8 @@ function unitDown(t, killer) {
 
 function groupDestroyed(g) {
   const items = g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel');
+  // Geldtruhe des Steuereintreibers, gerettete Reisende (verkehr.js)
+  if (G.onGroupDestroyed) G.onGroupDestroyed(g);
   // Mehrspieler: Den letzten Schlag hat ein Mitspieler geführt, Beute und Ehre gehen an ihn (mpwelt.js)
   if (g.lastKiller && g.lastKiller.team === 'remote' && G.onRemoteVictory) G.onRemoteVictory(g, items);
   else victorySpoils(g.type, items, g.baron, !!g.questId);
@@ -920,6 +922,9 @@ function sitesFor(type) {
   if (type === 'haendler') return S.filter((s) => ['stadt', 'markt', 'dorf', 'abtei', 'halle', 'burg'].includes(s.type));
   if (type === 'gaukler') return S.filter((s) => ['stadt', 'markt', 'dorf', 'halle', 'burg'].includes(s.type));
   if (type === 'post') return S.filter((s) => ['stadt', 'markt', 'abtei', 'burg'].includes(s.type));
+  // Bauern fahren zum Markt, Pilger zu Abteien und Kathedralen (verkehr.js)
+  if (type === 'bauern') return S.filter((s) => s.type === 'markt' || s.type === 'stadt');
+  if (type === 'pilger') return S.filter((s) => s.type === 'abtei' || (s.landmarks || []).some((l) => l.kind === 'kathedrale'));
   if (gt && gt.spawn === 'patrol') return S.filter((s) => s.type !== 'lager' && s.type !== 'spieler' && s !== castleSite() && !s.mpHome && s.type !== 'einsiedelei' && (!gt.realms || gt.realms.includes(s.realm)) && (!gt.siteFaction || s.faction === gt.siteFaction)
     && (!gt.realmFaction || !gt.realmFaction[s.realm] || s.faction === gt.realmFaction[s.realm]));
   return S.filter((s) => s.type !== 'einsiedelei');
@@ -1059,6 +1064,8 @@ function chooseDest(g) {
 export function updateGroups(dt) {
   const p = G.s.player;
   G.pathBudget = 2;
+  // Verkehr auf den Wegen in der Nähe der Helden (verkehr.js)
+  if (G.trafficTick) G.trafficTick(dt);
   G.feudT = (G.feudT || 0) - dt;
   if (G.feudT <= 0) { G.feudT = 0.5; checkFeuds(); }
   const others = !!(G.remoteUnits && G.remoteUnits.length);
@@ -1201,7 +1208,7 @@ export function sail(fromId, toId) {
 // ---------------------------------------------------------------- Fehden zwischen Trupps
 // Rivalisierende Fraktionen gehen aufeinander los, Banden überfallen Händler und Vögte, Streifen jagen Banden.
 const OUTLAWS = { banditen: 1, raubritter: 1 };
-const PREY = { haendler: 1, steuer: 1, patrouille: 1, franzosen: 1, sachsen: 1 };
+const PREY = { haendler: 1, steuer: 1, patrouille: 1, franzosen: 1, sachsen: 1, bauern: 1, pilger: 1 };
 
 function groupsFeud(a, b) {
   if (a === b || a.questId || b.questId || a.defender || b.defender || a.siege || b.siege) return false;

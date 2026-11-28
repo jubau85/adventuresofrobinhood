@@ -1,0 +1,307 @@
+// Verkehr auf den Wegen und die Steuern des Vogts.
+// - In der Nähe jedes Helden ist etwas los: Bauern fahren mit dem Karren zum Markt, Pilger ziehen zu Abteien und
+//   Kathedralen, Händlerzüge kommen vorbei. Diese Gruppen entstehen außer Sicht auf einer Straße und verschwinden
+//   wieder, wenn kein Held in der Nähe ist (der Gastgeber rechnet sie für alle, wie die übrigen Gruppen).
+// - Ab und zu lauern Wegelagerer ihnen auf. Wer die Reisenden rettet, bekommt Dank, Ansehen und ein wenig Ruhm.
+// - Der Steuereintreiber kommt nicht mehr täglich: Die Abgaben an den Vogt werden angeschrieben (castle.js), und
+//   einmal im Vierteljahr kommt sein Steuereintreiber mit Wache und Geldtruhe vor das Tor. Danach bringt er die Truhe
+//   nach London, ebenso die Steuereintreiber der übrigen normannischen Grafschaften. Wer sie überfällt, hat die Truhe.
+import { G, log, homeName } from './state.js';
+import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T } from './data.js';
+import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
+import { siteById, cargoFree, addCargo } from './economy.js';
+import { landAt } from './world.js';
+import { changeRep, addRenown, isAlly } from './politics.js';
+import { castleSite } from './castle.js';
+import { SHIRES, HOME_SHIRE, shireOwner, shireTax, ownsHomeShire } from './shires.js';
+import { ringR } from './plots.js';
+import { confirmDialog } from './ui.js';
+
+const verkehrGast = () => !!(G.mp && G.mp.role === 'guest');
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+
+// ---------------------------------------------------------------- Verkehr in der Nähe der Helden
+const LOCAL_WANT = 7;              // so viele Reisegruppen je Held im Umkreis
+const LOCAL_R = 95;                // Umkreis, in dem sie gezählt werden
+const LOCAL_TYPES = [['bauern', 0.5], ['pilger', 0.2], ['haendler', 0.3]];
+let tickT = 0, ambushT = 70;
+
+// Wo die Helden sind (du und, beim Gastgeber, die Helden der Mitspieler)
+function heroSpots() {
+  const out = [];
+  const p = G.s.player;
+  if (p && !p.dead && !G.s.abroad) out.push(p);
+  for (const o of G.remoteUnits || []) if (!o.dead && o.rk === 'held') out.push(o);
+  return out;
+}
+
+// Ein Straßenfeld außer Sicht, aber nicht zu weit weg, auf derselben Landmasse
+function roadSpot(h) {
+  const W = G.world, N = W.N, land = landAt(W, h.x, h.y);
+  for (let k = 0; k < 120; k++) {
+    const a = Math.random() * Math.PI * 2, r = rnd(34, 70);
+    const x = Math.floor(h.x + Math.cos(a) * r), y = Math.floor(h.y + Math.sin(a) * r);
+    if (x < 3 || y < 3 || x >= N - 3 || y >= N - 3) continue;
+    const i = y * N + x;
+    if (W.tiles[i] !== T.ROAD || W.landId[i] !== land) continue;
+    if (humanDist(x + 0.5, y + 0.5) < 30) continue;
+    return { x: x + 0.5, y: y + 0.5 };
+  }
+  return null;
+}
+
+function spawnLocal(h) {
+  const pos = roadSpot(h);
+  if (!pos) return null;
+  let r = Math.random(), type = 'bauern';
+  for (const [t, w] of LOCAL_TYPES) { if (r < w) { type = t; break; } r -= w; }
+  const g = spawnGroup(type, { pos });
+  if (!g) return null;
+  g.local = true;
+  g.wait = rnd(0, 1.5);
+  if (type === 'bauern') {
+    // Was auf dem Karren liegt: was die Gegend erzeugt
+    const near = G.world.sites.filter((s) => s.produces && Math.hypot(s.x - pos.x, s.y - pos.y) < 60);
+    const prod = near.flatMap((s) => s.produces).filter((x) => LAND_GOODS.includes(x) && GOODS[x].base <= 20);
+    g.load = { good: prod.length ? pickOne(prod) : pickOne(['getreide', 'wolle', 'fleisch', 'bier']), n: Math.round(rnd(5, 12)) };
+  }
+  return g;
+}
+
+function trafficTick(dt) {
+  if (!G.started || verkehrGast() || !G.world) return;
+  tickT -= dt; ambushT -= dt;
+  if (tickT > 0) return;
+  tickT = 2.5;
+  const heroes = heroSpots();
+  // Wer weit weg von allen Helden ist (oder angekommen und außer Sicht), verschwindet
+  for (const g of [...G.groups]) {
+    if (!g.local || g.engaged || g.feud || !g.members.length) continue;
+    const d = humanDist(g.x, g.y);
+    if (d > 115 || (g.arrived && d > 26)) removeGroup(g);
+  }
+  // Fehlende Reisende ergänzen, höchstens eine Gruppe je Held und Runde
+  for (const h of heroes) {
+    const have = G.groups.filter((g) => g.local && g.members.length && Math.hypot(g.x - h.x, g.y - h.y) < LOCAL_R).length;
+    if (have < LOCAL_WANT) spawnLocal(h);
+  }
+  // Ab und zu: Wegelagerer lauern Reisenden in der Nähe auf
+  if (ambushT <= 0) {
+    ambushT = rnd(80, 160);
+    if (Math.random() < 0.6) wegAmbush();
+  }
+}
+G.trafficTick = trafficTick;
+
+function wegAmbush() {
+  const victims = G.groups.filter((g) => g.local && !g.feud && !g.engaged && g.members.length && (g.type === 'bauern' || g.type === 'pilger' || g.type === 'haendler')
+    && humanDist(g.x, g.y) > 16 && humanDist(g.x, g.y) < 42);
+  if (!victims.length) return;
+  const v = pickOne(victims);
+  const b = spawnGroup('banditen', { near: { x: v.x, y: v.y, r: 6, rMin: 3 } });
+  if (!b) return;
+  b.ambushOf = v.id;
+  b.wait = 0;
+  b.path = null;
+}
+
+// ---------------------------------------------------------------- Ankunft und Ende einer Gruppe
+const prevArrive = G.onGroupArrive;
+G.onGroupArrive = (g) => {
+  if (g.taxRun) { taxArrive(g); return; }
+  if (g.local) {
+    g.arrived = true;
+    // Angekommen: ins Tor und weg, wenn niemand hinsieht; sonst bleiben sie eine Weile stehen
+    if (humanDist(g.x, g.y) > 26) removeGroup(g);
+    else g.wait = rnd(10, 25);
+    return;
+  }
+  if (prevArrive) prevArrive(g);
+};
+
+G.onGroupDestroyed = (g) => {
+  // Die Geldtruhe des Steuereintreibers
+  if (g.chest && !(g.lastKiller && g.lastKiller.team === 'remote')) {
+    G.s.gold += g.chest;
+    G.s.taxLoot = (G.s.taxLoot || 0) + g.chest;
+    log(`In der Geldtruhe des Steuereintreibers liegen ${g.chest} Gold${g.chestFrom ? ` aus ${g.chestFrom}` : ''}! Prinz Johns Vogt wird toben.`, 'gold');
+  }
+  // Wegelagerer, die gerade Reisende überfielen: Die Reisenden danken dir
+  const victim = g.feud && g.feud.members && g.feud.members.length ? g.feud : g.ambushOf ? G.groups.find((o) => o.id === g.ambushOf && o.members.length) : null;
+  if (victim && GROUP_TYPES[victim.type] && (GROUP_TYPES[victim.type].civil || victim.type === 'haendler')) thank(victim);
+};
+
+function thank(v) {
+  if (v.thanked) return;
+  v.thanked = true;
+  if (v.type === 'bauern') {
+    changeRep('sachsen', 3); addRenown(1);
+    const l = v.load, n = l ? Math.min(Math.ceil(l.n / 2), cargoFree()) : 0;
+    if (n > 0) addCargo(l.good, n);
+    log(`Die Bauern danken dir für die Rettung${n ? ` und schenken dir ${n} ${GOODS[l.good].name} von ihrem Karren` : ''}. Die Sachsen reden gut von dir (Ansehen +3, Ruhm +1).`, 'good');
+  } else if (v.type === 'pilger') {
+    changeRep('kirche', 4); addRenown(1);
+    log('Die Pilger segnen dich und beten an ihrem Ziel für deine Seele. Die Kirche hört davon (Ansehen +4, Ruhm +1).', 'good');
+  } else {
+    changeRep('gilde', 4); addRenown(1); G.s.gold += 25;
+    log('Der Händler dankt dir mit 25 Gold für die Rettung seines Zuges. Die Gilde hört davon (Ansehen +4, Ruhm +1).', 'good');
+  }
+}
+
+// ---------------------------------------------------------------- Reden mit Reisenden (Klick, main.js)
+const BUY_K = 0.8;
+const prevClick = G.onTravelerClick;
+G.onTravelerClick = (g, u) => {
+  const gt = GROUP_TYPES[g.type];
+  if (!gt || g.engaged) return prevClick ? prevClick(g, u) : false;
+  const rob = { label: gt.tax ? 'Überfallen' : 'Ausrauben', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } };
+  const conseq = gt.kill ? Object.entries(gt.kill).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ') : '';
+  const dest = g.destSite && siteById(g.destSite);
+  if (g.type === 'bauern') {
+    const l = g.load;
+    if (!l || l.n <= 0) {
+      confirmDialog(`Bauern auf dem Weg${dest ? ` nach ${dest.name}` : ' zum Markt'}. Ihr Karren ist leer.`, 'Gute Reise', null, null, { label: 'Ausrauben', fn: rob.fn });
+      return true;
+    }
+    const each = Math.max(1, Math.round(GOODS[l.good].base * BUY_K)), n = Math.min(l.n, cargoFree()), cost = each * n;
+    confirmDialog(`Bauern mit einem Karren voll ${GOODS[l.good].name} (${l.n}) auf dem Weg${dest ? ` nach ${dest.name}` : ' zum Markt'}. Sie verkaufen dir die Ladung gleich hier, zum Hofpreis von ${each} Gold das Stück.${conseq ? ` Ein Überfall: ${conseq}.` : ''}`,
+      n > 0 ? `${n} kaufen (${cost} Gold)` : 'Kein Platz', () => {
+        if (n <= 0) { log('Du hast keinen Platz mehr für Ladung.', 'bad'); return; }
+        if (G.s.gold < cost) { log(`Das kostet ${cost} Gold. So viel hast du nicht.`, 'bad'); return; }
+        G.s.gold -= cost; addCargo(l.good, n); l.n -= n;
+        log(`Du kaufst den Bauern ${n} ${GOODS[l.good].name} für ${cost} Gold ab.`, 'good');
+      }, null, rob);
+    return true;
+  }
+  if (g.type === 'pilger') {
+    confirmDialog(`Pilger mit Stab und Muschel auf dem Weg${dest ? ` nach ${dest.name}` : ''}. Sie bitten um ein Almosen und versprechen, für dich zu beten.${conseq ? ` Ein Überfall: ${conseq}.` : ''}`,
+      'Almosen (5 Gold)', () => {
+        if (G.s.gold < 5) { log('Du hast keine fünf Münzen.', 'bad'); return; }
+        G.s.gold -= 5;
+        if (!g.alms) { g.alms = true; changeRep('kirche', 1); log('Die Pilger danken dir und beten für dich (Ansehen bei der Kirche +1).', 'good'); }
+        else log('Die Pilger danken dir noch einmal.');
+      }, null, rob);
+    return true;
+  }
+  if (gt.tax) {
+    const chest = g.chest || 0;
+    confirmDialog(`${g.taxRun === 'london' ? `Der Steuereintreiber des Vogts auf dem Weg nach London${g.chestFrom ? `, mit den Abgaben aus ${g.chestFrom}` : ''}` : 'Der Steuereintreiber des Vogts mit seiner Wache'}. ${chest ? `Die Geldtruhe auf seiner Kutsche ist schwer: gut ${Math.round(chest / 50) * 50} Gold.` : 'Seine Truhe ist noch leer.'}${conseq ? ` Ein Überfall: ${conseq}.` : ''}`,
+      'Ziehen lassen', null, null, rob);
+    return true;
+  }
+  return prevClick ? prevClick(g, u) : false;
+};
+
+// ---------------------------------------------------------------- Steuern
+// Wann im Vierteljahr der Steuereintreiber aufbricht (am dritten Tag jeder Jahreszeit)
+const TAX_DAY = 3;
+function london() { return siteById('london'); }
+
+// Eine Etappe in Richtung des Ziels: direkt, wenn es nah genug ist, sonst ein Ort auf halbem Weg
+function hopToward(g, target) {
+  const d = Math.hypot(target.x - g.x, target.y - g.y);
+  if (d < 140) return target;
+  const land = landAt(G.world, g.x, g.y);
+  let best = null, bs = Infinity;
+  for (const s of G.world.sites) {
+    if (s.land !== land || s.type === 'einsiedelei' || s.type === 'lager') continue;
+    const ds = Math.hypot(s.x - g.x, s.y - g.y);
+    if (ds < 40 || ds > 130) continue;
+    const rest = Math.hypot(target.x - s.x, target.y - s.y);
+    if (rest < bs) { bs = rest; best = s; }
+  }
+  return best && bs < d ? best : target;
+}
+function sendTo(g, target) {
+  const hop = hopToward(g, target);
+  g.forced = { x: hop.x + rnd(-1, 1), y: hop.y + (hop === target && target.gateY ? 0 : rnd(-1, 1)) };
+  g.path = null; g.wait = 0;
+}
+
+// Ein Steuereintreiber bricht auf: vom Sitz der Grafschaft zu dir (taxRun 'spieler') oder gleich nach London
+function sendCollector(seat, run, chest, from) {
+  const L = london();
+  if (!seat || !L || seat.land !== L.land) return null;
+  const big = chest > 500;
+  const g = spawnGroup('steuer', { pos: { x: seat.x + rnd(-1, 1), y: seat.y + rnd(2, 4) }, scale: big ? 1.6 : 1 });
+  if (!g) return null;
+  g.taxRun = run; g.chest = chest; g.chestFrom = from;
+  if (run === 'spieler') {
+    const home = castleSite();
+    g.taxTarget = { x: home.x + 0.5, y: home.y + (ringR() || 4) + 2.5 };
+    sendTo(g, g.taxTarget);
+  } else sendTo(g, L);
+  return g;
+}
+
+function taxArrive(g) {
+  const L = london();
+  if (g.taxRun === 'spieler') {
+    const t = g.taxTarget;
+    if (t && Math.hypot(g.x - t.x, g.y - t.y) > 6) { sendTo(g, t); return; }
+    collectFromPlayer(g);
+    return;
+  }
+  if (L && Math.hypot(g.x - L.x, g.y - L.y) > 10) { sendTo(g, L); return; }
+  // In London: die Truhe ist abgeliefert
+  removeGroup(g);
+}
+
+// Vor deinem Tor: zahlen oder verweigern
+function collectFromPlayer(g) {
+  const owed = Math.round(G.s.taxOwed || 0);
+  const leave = () => { g.taxRun = 'london'; g.taxTarget = null; g.chestFrom = g.chestFrom || 'dem West Riding'; sendTo(g, london()); };
+  if (owed <= 0) { leave(); return; }
+  const pay = () => {
+    const paid = Math.min(owed, G.s.gold);
+    G.s.gold -= paid; G.s.taxOwed = owed - paid; g.chest += paid;
+    if (paid < owed) { changeRep('normannen', -4); log(`Der Steuereintreiber nimmt, was da ist: ${paid} von ${owed} Gold. Der Rest bleibt angeschrieben, und der Vogt ist verärgert.`, 'bad'); }
+    else log(`Du zahlst dem Steuereintreiber ${paid} Gold Abgaben für das Vierteljahr. Er zieht mit seiner Truhe weiter nach London.`);
+    leave();
+  };
+  const refuse = () => {
+    changeRep('normannen', -10); changeRep('sachsen', 3); changeRep('waldleute', 2);
+    G.s.taxOwed = Math.round(owed * 1.25);
+    log(`Du schickst den Steuereintreiber mit leeren Händen weg. Der Vogt wird das nicht vergessen (Normannen −10), aber die Sachsen erzählen es sich gern. Angeschrieben bleiben jetzt ${G.s.taxOwed} Gold.`, 'bad');
+    leave();
+  };
+  const p = G.s.player, home = castleSite();
+  const present = home && Math.hypot(p.x - home.x, p.y - home.y) < 40 && !G.s.abroad;
+  if (!present) {
+    // Du bist nicht da: dein Verwalter zahlt aus der Truhe der Burg
+    const paid = Math.min(owed, G.s.gold);
+    G.s.gold -= paid; G.s.taxOwed = owed - paid; g.chest += paid;
+    if (paid < owed) changeRep('normannen', -4);
+    log(`Der Steuereintreiber des Vogts war in ${homeName()}. Dein Verwalter hat ${paid} Gold gezahlt${paid < owed ? `, ${owed - paid} Gold bleiben angeschrieben` : ''}. Er zieht mit der Truhe nach London: gut ${Math.round(g.chest / 50) * 50} Gold.`, paid < owed ? 'bad' : '');
+    leave();
+    return;
+  }
+  confirmDialog(`Der Steuereintreiber des Vogts steht mit seiner Wache vor dem Tor von ${homeName()} und verlangt die Abgaben für das Vierteljahr: ${owed} Gold. Danach bringt er seine Truhe nach London.`,
+    `Zahlen (${owed} Gold)`, pay, null, { label: 'Verweigern', fn: refuse });
+}
+
+// Jeden Tag: am Steuertag brechen die Steuereintreiber auf
+function dailyTaxes() {
+  if (verkehrGast()) return;
+  const dayIn = ((G.s.day - 1) % DAYS_PER_SEASON) + 1;
+  if (dayIn !== TAX_DAY) return;
+  const home = castleSite();
+  const L = london();
+  if (!L) return;
+  // Zu dir: solange der Vogt in Pontefract sitzt und Abgaben angeschrieben sind
+  const vogt = siteById(HOME_SHIRE);
+  if (home && G.s.taxOwed > 0 && vogt && !ownsHomeShire() && !isAlly('normannen')) {
+    const g = sendCollector(vogt, 'spieler', Math.round(shireTax(HOME_SHIRE) * DAYS_PER_SEASON * 0.5), SHIRES[HOME_SHIRE].name);
+    if (g) log(`Der Steuereintreiber des Vogts ist von ${vogt.name} aufgebrochen. In ein paar Tagen steht er vor dem Tor von ${homeName()} und will ${Math.round(G.s.taxOwed)} Gold.`);
+  }
+  // Die übrigen normannischen Grafschaften schicken ihre Abgaben nach London
+  const seats = Object.keys(SHIRES).filter((id) => id !== HOME_SHIRE && id !== 'london' && shireOwner(id) === 'normannen')
+    .map((id) => siteById(id)).filter((s) => s && s.land === L.land && Math.hypot(s.x - L.x, s.y - L.y) > 50);
+  for (let k = seats.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [seats[k], seats[j]] = [seats[j], seats[k]]; }
+  for (const s of seats.slice(0, 5)) sendCollector(s, 'london', Math.round(shireTax(s.id) * DAYS_PER_SEASON * 0.9), SHIRES[s.id].name);
+}
+G.dailyTraffic = dailyTaxes;
+
+// Für Tests
+if (typeof window !== 'undefined') window.__ritterVerkehr = { trafficTick, spawnLocal, ambush: wegAmbush, dailyTaxes, sendCollector, collectFromPlayer, heroSpots };
