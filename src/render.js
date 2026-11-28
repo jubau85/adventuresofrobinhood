@@ -3,6 +3,7 @@
 
 import { G, homeName, playerColor } from './state.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
+import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
@@ -1640,8 +1641,9 @@ function drawShip(c, b) {
   const kn = Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 'kogge_x' : 'kogge_x_2') : (uy > 0 ? 'kogge_y' : 'kogge_y_2'), kid = thPick(kn);
   if (kid) {
     const [wx, wy] = P(b.x, b.y, 0);
-    c.fillStyle = 'rgba(235,245,250,0.3)'; c.beginPath(); c.ellipse(wx, wy + 2, 34, 9, 0, 0, Math.PI * 2); c.fill();
-    if (p5(c, kid, b.x, b.y, 0.62, false, '#a8382c', bob)) { if (b.color) shipFlag(c, kid, b, bob); return; }
+    const k = b.sc || 1;
+    c.fillStyle = 'rgba(235,245,250,0.3)'; c.beginPath(); c.ellipse(wx, wy + 2, 34 * k, 9 * k, 0, 0, Math.PI * 2); c.fill();
+    if (p5(c, kid, b.x, b.y, 0.62 * k, false, '#a8382c', bob)) { if (b.color) shipFlag(c, kid, b, bob); return; }
   }
   const at = (a, w, z) => P(b.x + ux * a + vx * w, b.y + uy * a + vy * w, z + bob);
   // Wellen am Rumpf
@@ -4029,7 +4031,7 @@ function getPatchNoise() {
 function isRoadish(W, i, j) {
   if (i < 0 || j < 0 || i >= W.N || j >= W.N) return false;
   const t = W.tiles[j * W.N + i];
-  return t === T.ROAD || t === T.BRIDGE;
+  return t === T.ROAD || (t === T.BRIDGE && !(W.ford && W.ford[j * W.N + i]));
 }
 
 function tileColor(t, pal, hv) {
@@ -4335,7 +4337,8 @@ let roadNetW = null, roadNetCache = null;
 function roadNet(W) {
   if (roadNetW === W) return roadNetCache;
   const N = W.N, tl = W.tiles;
-  const road = (i, j) => i >= 0 && j >= 0 && i < N && j < N && (tl[j * N + i] === T.ROAD || tl[j * N + i] === T.BRIDGE);
+  const ford = W.ford || new Uint8Array(0);
+  const road = (i, j) => i >= 0 && j >= 0 && i < N && j < N && (tl[j * N + i] === T.ROAD || (tl[j * N + i] === T.BRIDGE && !ford[j * N + i]));
   const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const nbs = (i, j) => D4.filter(([dx, dy]) => road(i + dx, j + dy)).map(([dx, dy]) => [i + dx, j + dy]);
   const free = (i, j) => road(i, j) && tl[j * N + i] === T.ROAD && nbs(i, j).length === 2;
@@ -4545,7 +4548,7 @@ function pierAt(W, i, j) {
     for (const s of W.sites) {
       if (!s.quay || !s.dock) continue;
       const qx = Math.floor(s.quay.x), qy = Math.floor(s.quay.y);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W.tiles[(qy + dy) * W.N + qx + dx] === T.BRIDGE) pierMap.m.set((qy + dy) * W.N + qx + dx, dx ? 'x' : 'y');
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W.tiles[(qy + dy) * W.N + qx + dx] === T.BRIDGE && !(W.ford && W.ford[(qy + dy) * W.N + qx + dx])) pierMap.m.set((qy + dy) * W.N + qx + dx, dx ? 'x' : 'y');
     }
   }
   return pierMap.m.get(j * W.N + i) || null;
@@ -4725,8 +4728,59 @@ function renderChunk(cx, cy, cs = 1) {
   texBatch = null;
   for (let j = y0; j < y0 + CHUNK; j++) for (let i = x0; i < x0 + CHUNK; i++) drawTile(c, W, i, j, ox, oy, pal, season, noise, 2);
   drawRoads(c, W, x0, y0, ox, oy, pal, season);
+  drawFords(c, W, x0, y0, ox, oy, season);
   drawQuays(c, W, x0, y0, ox, oy);
   return { cvs, x: -ox, y: -oy, s: cs, w: cvs.width / cs, h: cvs.height / cs };
+}
+
+// Furten (world.js, placeFords): flaches, helles Wasser über einer Kiesbank, zwei Reihen Trittsteine von Ufer zu Ufer und
+// ein paar Wellen, wo das Wasser über die Steine läuft. Im Winter liegt Eis am Rand.
+function drawFords(c, W, x0, y0, ox, oy, season) {
+  if (!W.fords || !W.fords.length) return;
+  const list = W.fords.filter((f) => f.x > x0 - 8 && f.x < x0 + CHUNK + 8 && f.y > y0 - 8 && f.y < y0 + CHUNK + 8);
+  if (!list.length) return;
+  const N = W.N, M = W.M, vh = W.vh;
+  c.save();
+  // Nur die Furtfelder dieses Chunks: Die Nachbarn malen ihren Teil selbst, und aufs Ufer kommt nichts
+  c.beginPath();
+  let any = false;
+  for (let j = y0; j < y0 + CHUNK; j++) for (let i = x0; i < x0 + CHUNK; i++) {
+    if (!W.ford[j * N + i]) continue;
+    any = true;
+    const sx = isoX(i, j) + ox, sy = isoY(i, j) + oy, h = vh[j * M + i];
+    c.moveTo(sx, sy - h - 0.6); c.lineTo(sx + HW + 0.6, sy + HH - vh[j * M + i + 1]); c.lineTo(sx, sy + 2 * HH - vh[(j + 1) * M + i + 1] + 0.6); c.lineTo(sx - HW - 0.6, sy + HH - vh[(j + 1) * M + i]); c.closePath();
+  }
+  if (!any) { c.restore(); return; }
+  c.clip();
+  const P0 = (x, y) => [isoX(x, y) + ox, isoY(x, y) + oy];
+  for (const f of list) {
+    const L = Math.hypot(f.ax - f.bx, f.ay - f.by), dx = (f.ax - f.bx) / L, dy = (f.ay - f.by) / L;
+    // Kiesbank: ein heller Streifen quer durch den Fluss
+    const band = (w, col) => {
+      const q = [P0(f.bx + f.ux * w, f.by + f.uy * w), P0(f.ax + f.ux * w, f.ay + f.uy * w), P0(f.ax - f.ux * w, f.ay - f.uy * w), P0(f.bx - f.ux * w, f.by - f.uy * w)];
+      c.fillStyle = col; c.beginPath(); c.moveTo(q[0][0], q[0][1]); for (let k = 1; k < 4; k++) c.lineTo(q[k][0], q[k][1]); c.closePath(); c.fill();
+    };
+    band(1.05, season === 3 ? 'rgba(214,226,232,0.22)' : 'rgba(176,160,112,0.16)');
+    band(0.62, season === 3 ? 'rgba(232,240,244,0.3)' : 'rgba(196,178,128,0.26)');
+    const r = mulberry32(Math.floor(f.x * 131 + f.y * 17));
+    for (let s = 0.35; s < L - 0.3; s += 0.4) {
+      for (const side of [-0.3, 0.3]) {
+        const o = side + (r() - 0.5) * 0.14, t = s + (r() - 0.5) * 0.12;
+        const [sx, sy] = P0(f.bx + dx * t + f.ux * o, f.by + dy * t + f.uy * o);
+        const rr = 2 + r() * 1.5;
+        c.fillStyle = 'rgba(40,52,58,0.35)'; c.beginPath(); c.ellipse(sx + 0.6, sy + 1, rr * 1.35, rr * 0.7, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = season === 3 ? '#c9cdd0' : '#86827a'; c.beginPath(); c.ellipse(sx, sy, rr * 1.3, rr * 0.72, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = season === 3 ? '#eef2f4' : '#aba79c'; c.beginPath(); c.ellipse(sx - 0.5, sy - 0.6, rr * 0.75, rr * 0.4, 0, 0, Math.PI * 2); c.fill();
+      }
+      // Wellen flussab hinter den Steinen
+      if (r() < 0.6) {
+        const [wx, wy] = P0(f.bx + dx * s + f.ux * 0.75, f.by + dy * s + f.uy * 0.75);
+        c.strokeStyle = 'rgba(240,248,252,0.55)'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(wx - 3, wy); c.quadraticCurveTo(wx, wy - 1.5, wx + 3, wy); c.stroke();
+      }
+    }
+  }
+  c.restore();
 }
 
 // Je näher die Kamera, desto feiner werden die Kacheln gerendert (Speicher bleibt begrenzt)
@@ -6499,6 +6553,9 @@ export function render() {
   // Handelskoggen auf See und deine eigene Kogge am Liegeplatz (nordsee.js)
   updateSeaCogs(dt);
   for (const k of seaCogs()) if (k.x != null && inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => { c.globalAlpha = Math.max(0, k.alpha); drawShip(c, k); c.globalAlpha = 1; } });
+  // Flusskähne auf den großen Flüssen (fluss.js)
+  updateRiverBarges(dt);
+  for (const k of riverBarges()) if (k.alpha > 0.02 && inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => { c.globalAlpha = Math.max(0, k.alpha); drawShip(c, k); c.globalAlpha = 1; } });
   const ownK = ownKoggeSpot();
   if (ownK && inView(ownK.x, ownK.y)) objs.push({ d: ownK.x + ownK.y, z: 0, f: (c) => drawShip(c, { ...ownK, color: playerColor() }) });
   if (G.siege) {
@@ -6731,6 +6788,15 @@ export function drawMap(c, w, h, opts = {}) {
   c.drawImage(minimapBase, v.dx - v.ox * v.s, v.dy - v.oy * v.s, N * v.s, N * v.s);
   c.imageSmoothingEnabled = true;
   if (big) { drawMapDecor(c, v); drawShires(c, v); drawCampaigns(c, v); }
+  // Furten: ein kurzer heller Strich quer über den Fluss (ab einer gewissen Vergrößerung)
+  if (big && v.s > 0.9 && W.fords) {
+    c.strokeStyle = 'rgba(224,206,150,0.95)'; c.lineWidth = Math.max(1.5, v.s * 0.8); c.lineCap = 'round';
+    for (const f of W.fords) {
+      const a = miniPos(f.ax, f.ay, v), b = miniPos(f.bx, f.by, v);
+      if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > w || Math.max(a.y, b.y) < 0 || Math.min(a.y, b.y) > h) continue;
+      c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+    }
+  }
   for (const g of G.groups) {
     if (g.army && g.cmd && !g.siege) continue;
     if (g.army) {

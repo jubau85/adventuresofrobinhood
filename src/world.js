@@ -2,7 +2,7 @@
 // Alles ist deterministisch aus dem Seed, daher muss nur der Seed gespeichert werden.
 
 import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP } from './data.js';
-import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS } from './geo.js';
+import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
 
 // ---------------------------------------------------------------- A*
@@ -437,6 +437,8 @@ export function setTempObstacles(W, key, rects) {
   if (W.blockStatic) setPlayerWalls(W, !!W.playerWalls);
 }
 
+// Liegt hier eine Furt? (flaches Wasser: begehbar, aber langsam)
+export function fordAt(W, x, y) { return !!(W.ford && W.ford[Math.floor(y) * W.N + Math.floor(x)]); }
 export function isBlockedTile(W, x, y) {
   const i = Math.floor(y) * W.N + Math.floor(x);
   return !!W.block[i];
@@ -552,6 +554,8 @@ export function generateWorld(seed, opts = {}) {
   addShores(W);
   buildRoads(W);
   placeDocks(W);
+  placeFords(W);
+  buildRiverRoutes(W);
   for (const s of W.sites) addFields(W, s, rng);
   addFarms(W, rng);
   // Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
@@ -799,11 +803,16 @@ function addInfluence(N, field, list) {
   }
 }
 
-// Flüsse und Seen als Wasserbänder entlang der Linienzüge, mit leichten Mäandern
+// Flüsse und Seen als Wasserbänder entlang der Linienzüge, mit leichten Mäandern. Die großen, schiffbaren Flüsse
+// (SHIP_RIVERS) werden ab dem Oberlauf doppelt so breit. Die Mittellinie jedes Flusses (mit Breite und Anteil des Laufs)
+// kommt nach W.riverLines: für Furten, Flusskähne und Flussschiffe.
 function carveRivers(W, nR) {
   const N = W.N;
+  W.riverLines = [];
   RIVERS.forEach((r, ri) => {
     const P = toTilePts(r.pts);
+    const ship = !r.lake && SHIP_RIVERS.has(r.name);
+    const line = r.lake ? null : { name: r.name, ship, pts: [] };
     let L = 0;
     for (let k = 0; k + 1 < P.length; k++) L += Math.hypot(P[k + 1].x - P[k].x, P[k + 1].y - P[k].y);
     let acc = 0;
@@ -814,7 +823,8 @@ function carveRivers(W, nR) {
       const steps = Math.ceil(len / 0.3);
       for (let st = 0; st <= steps; st++) {
         const t = st / steps, dd = acc + t * len, f = dd / L;
-        const w = (r.w[0] + (r.w[1] - r.w[0]) * f) * (r.lake ? GEO_SCALE : 1 + (GEO_SCALE - 1) * 0.35);
+        const wide = ship ? 1 + Math.min(1, Math.max(0, (f - 0.08) / 0.3)) : 1;
+        const w = (r.w[0] + (r.w[1] - r.w[0]) * f) * (r.lake ? GEO_SCALE : 1 + (GEO_SCALE - 1) * 0.35) * wide;
         const amp = r.lake ? 0.3 : 1.3 * GEO_SCALE * Math.min(1, dd / 6, (L - dd) / 6);
         const off = (nR(dd * 0.09 / GEO_SCALE, ri * 7.3) - 0.5) * 2 * amp;
         const cx = p.x + (q.x - p.x) * t + nx * off, cy = p.y + (q.y - p.y) * t + ny * off;
@@ -822,10 +832,99 @@ function carveRivers(W, nR) {
           if (x < 0 || y < 0 || x >= N || y >= N) continue;
           if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= w) W.tiles[y * N + x] = T.WATER;
         }
+        if (line && st % 3 === 0) line.pts.push([cx, cy, w, f]);
       }
       acc += len;
     }
+    if (line && line.pts.length > 4) W.riverLines.push(line);
   });
+}
+
+// ---------------------------------------------------------------- Furten
+// An schmalen Stellen der Flüsse, fern von Brücken und Orten, führt hier und da eine Furt hindurch: flaches Wasser mit
+// Trittsteinen, begehbar, aber langsam. Eine Furt ist ein Brückenfeld mit W.ford (so zählt sie als Flussbett und als
+// begehbar); die Wegsuche zahlt dort mehr, damit eine nahe Brücke vorgezogen wird. Eigener Zufall: Furten verschieben
+// nichts am Rest der Welt.
+const FORD_MAX_W = 5.5;
+function placeFords(W) {
+  const N = W.N, rng = mulberry32((W.seed ^ 0x5f0d) >>> 0);
+  W.ford = new Uint8Array(N * N);
+  W.fords = [];
+  const water = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); return X >= 0 && Y >= 0 && X < N && Y < N && W.tiles[Y * N + X] === T.WATER && !W.sea[Y * N + X]; };
+  const landOk = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); if (X < 1 || Y < 1 || X >= N - 1 || Y >= N - 1) return false; const t = W.tiles[Y * N + X]; return t !== T.WATER && t !== T.BRIDGE && !W.sea[Y * N + X]; };
+  const bridgeNear = (x, y, r) => {
+    for (let Y = Math.max(0, Math.floor(y - r)); Y <= Math.min(N - 1, Math.floor(y + r)); Y++) for (let X = Math.max(0, Math.floor(x - r)); X <= Math.min(N - 1, Math.floor(x + r)); X++) if (W.tiles[Y * N + X] === T.BRIDGE && !W.ford[Y * N + X]) return true;
+    return false;
+  };
+  for (const line of W.riverLines) {
+    const pts = line.pts;
+    let next = 30 + rng() * 60;
+    let run = 0;
+    for (let k = 2; k < pts.length - 2; k++) {
+      run += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      if (run < next) continue;
+      const [cx, cy, w] = pts[k];
+      if (w > FORD_MAX_W / 2 + 0.6 || !water(cx, cy)) continue;
+      // Quer zum Fluss bis ans Ufer auf beiden Seiten
+      const tx = pts[k + 2][0] - pts[k - 2][0], ty = pts[k + 2][1] - pts[k - 2][1], tl = Math.hypot(tx, ty) || 1;
+      const ux = tx / tl, uy = ty / tl, nx = -uy, ny = ux;
+      const scan = (sg) => { for (let d = 0.5; d <= 8; d += 0.5) if (!water(cx + nx * d * sg, cy + ny * d * sg)) return d; return null; };
+      const a = scan(1), b = scan(-1);
+      if (a === null || b === null || a + b > FORD_MAX_W) continue;
+      const ax = cx + nx * (a + 0.7), ay = cy + ny * (a + 0.7), bx = cx - nx * (b + 0.7), by = cy - ny * (b + 0.7);
+      if (!landOk(ax, ay) || !landOk(bx, by)) continue;
+      if (W.sites.some((s) => Math.hypot(s.x - cx, s.y - cy) < (s.clear || 7) + 10)) continue;
+      if (W.fords.some((f) => Math.hypot(f.x - cx, f.y - cy) < 45) || bridgeNear(cx, cy, 22)) continue;
+      // Die Furt: zwei Felder breit von Ufer zu Ufer
+      const L = Math.hypot(ax - bx, ay - by);
+      for (let s = 0; s <= L; s += 0.2) {
+        const px = bx + ((ax - bx) * s) / L, py = by + ((ay - by) * s) / L;
+        for (const o of [-0.5, 0, 0.5]) {
+          const X = Math.floor(px + ux * o), Y = Math.floor(py + uy * o), i = Y * N + X;
+          if (X < 0 || Y < 0 || X >= N || Y >= N || W.tiles[i] !== T.WATER || W.sea[i]) continue;
+          W.tiles[i] = T.BRIDGE; W.ford[i] = 1; W.extraCost[i] += 2.5;
+        }
+      }
+      W.fords.push({ x: cx, y: cy, ax, ay, bx, by, ux, uy, river: line.name });
+      run = 0; next = 60 + rng() * 50;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Flussschiffe
+// Auf den großen Flüssen fahren Kähne zwischen den Städten, Märkten und Burgen am Ufer: Je zwei benachbarte Orte am
+// schiffbaren Lauf (ab einem Fünftel des Flusses, ohne Furt dazwischen) sind verbunden. Fahrzeit und Fahrgeld nach der
+// Strecke auf dem Fluss. Die Strecke selbst (Indizes der Mittellinie) brauchen die Kähne, die man fahren sieht.
+function buildRiverRoutes(W) {
+  W.riverRoutes = [];
+  const TOWN = { stadt: 1, markt: 1, burg: 1, abtei: 1 };
+  for (const line of W.riverLines) {
+    if (!line.ship) continue;
+    const pts = line.pts, on = [];
+    for (const s of W.sites) {
+      if (!TOWN[s.type]) continue;
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < pts.length; k++) {
+        if (pts[k][3] < 0.2) continue;
+        const d = Math.hypot(pts[k][0] - s.x, pts[k][1] - s.y) - pts[k][2];
+        if (d < bd) { bd = d; best = k; }
+      }
+      if (best >= 0 && bd < (s.clear || 7) + 6) on.push({ s, k: best });
+    }
+    on.sort((p, q) => p.k - q.k);
+    for (let i = 0; i + 1 < on.length; i++) {
+      const A = on[i], B = on[i + 1];
+      if (B.k - A.k < 25) continue;
+      let len = 0, ford = false;
+      for (let k = A.k + 1; k <= B.k; k++) {
+        len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        const X = Math.floor(pts[k][0]), Y = Math.floor(pts[k][1]);
+        if (W.ford[Y * W.N + X]) ford = true;
+      }
+      if (ford) continue;
+      W.riverRoutes.push({ a: A.s.id, b: B.s.id, river: line.name, ka: A.k, kb: B.k, cost: Math.max(2, Math.round(len / 45)), hours: Math.max(2, Math.round((len * 0.8) / 7)), ship: 'Flusskahn' });
+    }
+  }
 }
 
 // Zusammenhängende Landmassen nummerieren (Flüsse zählen zum Land)

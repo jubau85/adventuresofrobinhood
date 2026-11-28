@@ -567,13 +567,17 @@ export function rumor(site) {
 
 // Hafen: Überfahrten mit Preis und Dauer. Der Hafen liegt vor den Mauern und ist immer offen.
 function harbourActions(site) {
-  const routes = site.port ? ferryRoutes(site.id) : [];
+  // Übers Meer nur von Häfen; Flussschiffe legen an jeder Stadt, jedem Markt und jeder Burg am großen Fluss an
+  const routes = ferryRoutes(site.id).filter((r) => r.river || site.port);
   const north = isNorthPort(site);
   if (!routes.length && !north) return '';
-  return `${routes.length ? '<h3>Hafen</h3>' : ''}${routes.map((r) => {
+  const sea = routes.filter((r) => !r.river), river = routes.filter((r) => r.river);
+  const row = (r) => {
     const to = siteById(r.to), cost = ferryCost(r);
-    return `<div class="action"><div><b>${esc(r.ship)} nach ${esc(to.name)}</b><p>${r.hours} Stunden auf See, mit Gefolge und Pferden. ${cost ? `Fährlohn ${fmt(cost)} Gold.` : 'Für Freunde der Krone Frankreichs kostenlos.'}</p></div><button class="btn" data-act="sail" data-to="${r.to}" ${G.s.gold < cost ? 'disabled' : ''}>Ablegen</button></div>`;
-  }).join('')}${north ? northHarbour(site) : ''}`;
+    const how = r.river ? `${r.hours} Stunden ${r.to === r.b ? 'flussab' : 'flussauf'} auf ${['Rhein', 'Main', 'Po', 'Ebro', 'Shannon', 'Severn', 'Trent'].includes(r.river) ? 'dem' : 'der'} ${esc(r.river)}, mit Gefolge und Pferden. ${cost ? `Fahrgeld ${fmt(cost)} Gold.` : 'Kein Fahrgeld.'}` : `${r.hours} Stunden auf See, mit Gefolge und Pferden. ${cost ? `Fährlohn ${fmt(cost)} Gold.` : 'Für Freunde der Krone Frankreichs kostenlos.'}`;
+    return `<div class="action"><div><b>${esc(r.ship)} nach ${esc(to.name)}</b><p>${how}</p></div><button class="btn" data-act="sail" data-to="${r.to}" ${G.s.gold < cost ? 'disabled' : ''}>Ablegen</button></div>`;
+  };
+  return `${sea.length ? `<h3>Hafen</h3>${sea.map(row).join('')}` : ''}${river.length ? `<h3>Anlegestelle</h3><p class="hint">Flusskähne bringen Reisende, Ware und Pferde den Fluss hinauf und hinab.</p>${river.map(row).join('')}` : ''}${north ? northHarbour(site) : ''}`;
 }
 
 // Nordseehandel (nordsee.js): Fahrten in die Fremde, die eigene Kogge und ihr Laderaum

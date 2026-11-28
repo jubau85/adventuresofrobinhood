@@ -330,6 +330,22 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Abbild. Unterwegs zieht die Gruppe jeweils auf ein freies Feld vor dem nächsten Ort auf ihrer Seite (`approach`), damit
   sie nicht wegen eines Lagerplatzes jenseits des Flusses einen weiten Umweg macht. `maybeBattle` und `maybeSiege` werden
   nicht mehr aufgerufen.
+- **Flüsse, Furten, Flussschiffe (`carveRivers`, `placeFords`, `buildRiverRoutes` in `world.js`, `fluss.js`):** Flüsse in
+  `SHIP_RIVERS` (`geo.js`) bekommen ab 8 % ihres Laufs bis 38 % einen Breitenfaktor von 1 auf 2. `carveRivers` legt für jeden
+  Fluss die Mittellinie mit Breite und Anteil des Laufs nach `W.riverLines` (jeder dritte Schritt, rund 0,9 Felder Abstand).
+  `placeFords` (eigener Zufall, nach `placeDocks`) sucht alle 60–110 Felder Flusslänge eine Stelle mit höchstens 5,5 Feldern
+  Wasser quer zum Fluss, Ufer auf beiden Seiten, kein Ort näher als sein Radius + 10, keine Brücke in 22 und keine Furt in
+  45 Feldern; die Felder dazwischen (zwei breit) werden `T.BRIDGE` mit `W.ford = 1` und +2,5 Wegkosten (`extraCost`).
+  Brückenfelder gelten überall als Flussbett und begehbar; Straßennetz, Brückendeck und Stege (`isRoadish`, `roadNet`,
+  `pierAt`) lassen Furten aus, `drawFords` malt Kiesbank, Trittsteine und Wellen, die große Karte einen hellen Strich.
+  Durch die Furt geht man mit 40 % der Geschwindigkeit (`unitSpeed`, Gruppen). `buildRiverRoutes` verbindet je zwei
+  benachbarte Städte, Märkte, Burgen oder Abteien am schiffbaren Lauf (ab 20 %, höchstens Radius + 6 vom Ufer, mindestens
+  25 Punkte auseinander, keine Furt dazwischen): `W.riverRoutes = [{ a, b, river, ka, kb, cost, hours, ship: 'Flusskahn' }]`,
+  Fahrgeld Strecke / 45 (mindestens 2), Stunden Strecke × 0,8 km / 7 km/h. `ferryRoutes` liefert Fähren und Flussschiffe,
+  `harbourActions` zeigt die Flussschiffe als „Anlegestelle“ an jedem Ort mit Verbindung. `fluss.js`: Kähne (Koggenbild,
+  Maßstab 0,72) entstehen 34–85 Felder vom Helden auf dem schiffbaren Lauf, höchstens drei je Fluss, flussab 1,05–1,35,
+  flussauf 0,6–0,85 Felder je Sekunde, wenden vor einer Furt, sind unter Brücken fast unsichtbar und verschwinden ab
+  110 Feldern. Wird ein Spielstand geladen und der Held steht nicht auf begehbarem Boden, kommt er aufs nächste freie Feld.
 - **Hindernisse beim Tageswechsel (`updateBuildingBlock` in `world.js`):** `W.bcount` zählt je Feld die stehenden Gebäude,
   `W.dynBlock` merkt sich, was nur die beweglichen Hindernisse sperren (deine Burg, Barone, Mitspieler, Turnierplatz).
   Wechselt ein Haus zwischen stehend und Ruine/Bauplatz (`setCons` in `dynamics.js`), werden nur seine Felder in

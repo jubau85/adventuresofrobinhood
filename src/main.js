@@ -41,7 +41,7 @@ import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
 import { introWanted, startIntro } from './intro.js';
-import { nearestWalkable } from './world.js';
+import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
 import { giveAlms } from './life.js';
 import { rescueCondemned, updateJustice, canRescue, gallowsFor } from './justice.js';
@@ -188,6 +188,15 @@ function startWorld() {
   }
   migrateSeat();
   refreshCastleBlock();
+  // Spielstand aus einer Version mit anderem Gelände (etwa breiteren Flüssen): Steht der Held im Wasser oder in einer
+  // Mauer, kommt er aufs nächste freie Feld, das Gefolge mit ihm
+  {
+    const p = G.s.player;
+    if (p && !isWalkable(G.world, p.x, p.y)) {
+      const q = nearestWalkable(G.world, Math.floor(p.x), Math.floor(p.y), 14);
+      if (q) { p.x = q.x + 0.5; p.y = q.y + 0.5; p.path = null; for (const c of (G.s.companions || []).filter((m) => m.status === 'party')) { c.x = p.x; c.y = p.y; c.path = null; } }
+    }
+  }
   // Die Barone: im neuen Spiel (oder einem Spielstand ohne sie) ihre Burgen anlegen, sonst Burgstufen übertragen
   if (!G.s.barons) initBarons(); else applyBarons();
   applyDamage();
@@ -1066,4 +1075,4 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
-window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, initCommanders, dailyCommanders, refreshBuildingBlocks, step: (dt) => { G.time += dt; step(dt); } };
+window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); } };

@@ -208,6 +208,8 @@ export const ISLANDS = [
 ];
 
 // Flüsse von der Quelle zur Mündung, Breite als Radius in Kacheln (Quelle, Mündung)
+// Schiffbare große Flüsse: ab dem Oberlauf doppelt so breit, mit Flusskähnen und Flussschiffen zwischen ihren Städten
+export const SHIP_RIVERS = new Set(['Themse', 'Severn', 'Trent', 'Ouse', 'Seine', 'Loire', 'Garonne', 'Dordogne', 'Rhône', 'Saône', 'Maas', 'Schelde', 'Rhein', 'Mosel', 'Main', 'Elbe', 'Weser', 'Oder', 'Donau', 'Po', 'Shannon', 'Ebro']);
 export const RIVERS = [
   { name: 'Themse', w: [0.8, 1.35], pts: [[-2.03, 51.69], [-1.69, 51.69], [-1.45, 51.71], [-1.25, 51.75], [-1.28, 51.67], [-1.12, 51.6], [-0.97, 51.47], [-0.9, 51.54], [-0.72, 51.52], [-0.6, 51.48], [-0.51, 51.43], [-0.31, 51.41], [-0.3, 51.46], [-0.1, 51.5], [0.0, 51.49], [0.18, 51.47], [0.37, 51.465], [0.52, 51.47]] },
   { name: 'Severn', w: [0.8, 1.3], pts: [[-3.73, 52.49], [-3.54, 52.45], [-3.31, 52.51], [-3.15, 52.66], [-2.98, 52.72], [-2.75, 52.71], [-2.48, 52.63], [-2.42, 52.53], [-2.31, 52.38], [-2.22, 52.19], [-2.16, 51.99], [-2.25, 51.87], [-2.4, 51.77]] },
