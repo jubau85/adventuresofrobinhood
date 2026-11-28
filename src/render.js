@@ -4835,7 +4835,7 @@ function drawWeapon(c, u, by) {
   const wg = WEAPON_GEG[u.eq.waffe];
   if (wg) {
     // Bogen senkrecht (Bauch nach vorn), Armbrust waagerecht, Speer schräg vor, Hiebwaffen holen aus und schlagen zu
-    const ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? -0.9 + sw * 0.9 : -1.2 + sw * 2.0;
+    const ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? (sw > 0 ? -0.16 : -0.9) : -1.2 + sw * 2.0;
     if (drawGeg(c, wg[0], ang, wg[1])) { c.restore(); return; }
   }
   switch (it.kind) {
