@@ -20,9 +20,9 @@ import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
 
 // Welches Heer zieht gegen welche Fraktion, je nach Landesteil
 const ATTACKER = {
-  normannen: { en: 'heer_richard', wa: 'heer_richard', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp', ir: 'heer_iren' },
+  normannen: { en: 'heer_richard', wa: 'heer_richard', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp', aq: 'heer_philipp', ok: 'heer_philipp', ir: 'heer_iren' },
   sachsen: { en: 'heer_john', wa: 'heer_john' },
-  franken: { fr: 'heer_normandie', fl: 'heer_normandie', nd: 'heer_normandie' },
+  franken: { fr: 'heer_normandie', fl: 'heer_normandie', nd: 'heer_normandie', aq: 'heer_normandie', ok: 'heer_normandie' },
   // Die Barone in Irland greifen nach den Ländern der gälischen Könige
   iren: { ir: 'heer_john' },
 };

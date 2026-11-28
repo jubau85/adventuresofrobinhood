@@ -336,8 +336,8 @@ export function grantHolding(s) {
 // ---------------------------------------------------------------- Gegenangriffe
 // Welches Heer die früheren Herren schicken
 const COUNTER = {
-  normannen: { en: 'heer_john', wa: 'heer_john', nd: 'heer_normandie', fr: 'heer_normandie', fl: 'heer_normandie', ir: 'heer_john', sc: 'heer_john' },
-  franken: { en: 'heer_philipp', wa: 'heer_philipp', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp' },
+  normannen: { en: 'heer_john', wa: 'heer_john', nd: 'heer_normandie', fr: 'heer_normandie', fl: 'heer_normandie', aq: 'heer_normandie', ok: 'heer_normandie', ir: 'heer_john', sc: 'heer_john' },
+  franken: { en: 'heer_philipp', wa: 'heer_philipp', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp', aq: 'heer_philipp', ok: 'heer_philipp' },
   sachsen: { en: 'heer_richard', wa: 'heer_richard' },
   schotten: { sc: 'heer_schotten', en: 'heer_schotten' },
   iren: { ir: 'heer_iren' },

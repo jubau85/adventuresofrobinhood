@@ -681,7 +681,7 @@ export function lobbyView() {
   };
 }
 // Was die Lobby über eine Grafschaft weiß, bevor es eine Welt gibt: Name, Burg, Reich, Vorzug, heutiger Herr
-const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern' };
+const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien', ok: 'Toulouse und Provence', rh: 'Reichsland', ko: 'Korsika' };
 export function lobbySeatInfo(seat) {
   const sh = SHIRES[seat], site = SETTLEMENTS.find((x) => x.id === seat) || {};
   return { name: sh ? sh.name : seat, castle: site.name || seat, realm: REALM_NAME[site.realm] || 'Anderswo', text: sh ? sh.text : '', lord: site.faction && FACTIONS[site.faction] ? FACTIONS[site.faction].name : 'niemand' };

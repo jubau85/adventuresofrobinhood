@@ -2,7 +2,7 @@
 // Alles ist deterministisch aus dem Seed, daher muss nur der Seed gespeichert werden.
 
 import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP } from './data.js';
-import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, ISLANDS, RIVERS, UPLANDS, FORESTS } from './geo.js';
+import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
 
 // ---------------------------------------------------------------- A*
@@ -553,6 +553,7 @@ export function generateWorld(seed, opts = {}) {
   addWallRuinObjs(W);
   addFieldObjs(W);
   buildStaticWalls(W);
+  delete W._bgrid;
   return W;
 }
 
@@ -594,6 +595,8 @@ function placeCamps(W) {
     const forest = countAround(W, x, y, 3, T.FOREST);
     if (forest < 6 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
     if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 9)) continue;
+    // Nicht in der Wildnis der Nachbarländer am Kartenrand: höchstens gut 90 km vom nächsten Ort
+    if (!W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
     if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 7)) continue;
     if (W.camps.some((c) => Math.hypot(c.tx - x, c.ty - y) < 22)) continue;
     let kind = CAMP_KINDS[Math.floor(rng() * CAMP_KINDS.length)];
@@ -622,6 +625,7 @@ function placeCamps(W) {
     if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
     if (countAround(W, x, y, 3, T.HILLS) < 7 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
     if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 8)) continue;
+    if (!W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
     if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 7)) continue;
     if (W.camps.some((c) => Math.hypot(c.tx - x, c.ty - y) < 18)) continue;
     const c = { id: `feuer${W.camps.length}`, type: 'lagerfeuer', camp: quarry.kind, roles: quarry.roles, name: quarry.name, tx: x, ty: y, x: x + 0.5, y: y + 0.5, clear: 2, land: W.landId[i] };
@@ -687,7 +691,7 @@ const toTilePts = (pts) => pts.map(([lon, lat]) => geoToTile(lon, lat));
 // Umrisse zeilenweise rastern (gerade-ungerade-Regel), 1 = Land
 function rasterLand(N) {
   const out = new Uint8Array(N * N);
-  const polys = [COAST_GB, COAST_IRELAND, COAST_CONTINENT, ...ISLANDS].map(toTilePts);
+  const polys = [COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ...ISLANDS].map(toTilePts);
   const xs = [];
   for (const P of polys) {
     for (let j = 0; j < N; j++) {
@@ -1259,6 +1263,22 @@ function markCost(W, b) {
   }
 }
 
+// Raster der Gebäude für freeSpot (8 × 8 Felder je Zelle). Während der Erzeugung wächst die Liste nur; wird sie ersetzt
+// oder kürzer, entsteht das Raster neu. Ohne Raster prüfte jeder Platz alle Gebäude der Welt (mit Frankreich über 12 000).
+const BGRID = 8;
+function buildingGrid(W) {
+  let g = W._bgrid;
+  if (!g || g.list !== W.buildings || g.n > W.buildings.length) g = W._bgrid = { list: W.buildings, n: 0, cells: new Map(), maxHalf: 0 };
+  for (; g.n < W.buildings.length; g.n++) {
+    const b = W.buildings[g.n];
+    const k = Math.floor(b.x / BGRID) * 4096 + Math.floor(b.y / BGRID);
+    let c = g.cells.get(k);
+    if (!c) g.cells.set(k, (c = []));
+    c.push(b);
+    g.maxHalf = Math.max(g.maxHalf, (b.wx || 0) / 2 + 0.9, (b.wy || 0) / 2 + 0.9);
+  }
+  return g;
+}
 function freeSpot(W, x, y, minGap) {
   const N = W.N;
   const i = Math.floor(y) * N + Math.floor(x);
@@ -1266,9 +1286,14 @@ function freeSpot(W, x, y, minGap) {
   const t = W.tiles[i];
   if (t === T.WATER || t === T.ROAD || t === T.BRIDGE || t === T.FIELD) return false;
   if (solidNear(W, x, y, Math.min(0.95, minGap), Math.min(0.95, minGap))) return false;
-  for (const b of W.buildings) {
-    const gx = Math.max(minGap, (b.wx || 0) / 2 + 0.9), gy = Math.max(minGap, (b.wy || 0) / 2 + 0.9);
-    if (Math.abs(b.x - x) < gx && Math.abs(b.y - y) < gy) return false;
+  const g = buildingGrid(W), R = Math.max(minGap, g.maxHalf);
+  for (let cx = Math.floor((x - R) / BGRID); cx <= Math.floor((x + R) / BGRID); cx++) for (let cy = Math.floor((y - R) / BGRID); cy <= Math.floor((y + R) / BGRID); cy++) {
+    const c = g.cells.get(cx * 4096 + cy);
+    if (!c) continue;
+    for (const b of c) {
+      const gx = Math.max(minGap, (b.wx || 0) / 2 + 0.9), gy = Math.max(minGap, (b.wy || 0) / 2 + 0.9);
+      if (Math.abs(b.x - x) < gx && Math.abs(b.y - y) < gy) return false;
+    }
   }
   return true;
 }
@@ -1781,10 +1806,11 @@ function addFarms(W, rng) {
     const x = 10 + Math.floor(rng() * (N - 20)), y = 10 + Math.floor(rng() * (N - 20));
     const i = y * N + x;
     if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
-    if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 7)) continue;
-    if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 10)) continue;
+    // Die billigen Prüfungen zuerst (Straße in der Nähe), die Vergleiche mit allen Orten und Höfen zuletzt
     if (countAround(W, x, y, 3, T.WATER) || countAround(W, x, y, 1, T.ROAD) || countAround(W, x, y, 2, T.HILLS) > 3) continue;
     if (!roadNear(x, y, 6)) continue;
+    if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 7)) continue;
+    if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 10)) continue;
     W.farms.push({ id: `hof${W.farms.length}`, type: 'hof', name: 'Gehöft', tx: x, ty: y, x: x + 0.5, y: y + 0.5, clear: 3, land: W.landId[i] });
   }
   // Ackerstreifen neben jedem Hof

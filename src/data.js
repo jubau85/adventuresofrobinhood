@@ -2,24 +2,27 @@
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
-export const MAP = 1536;         // Kartengröße in Kacheln (eine Kachel gut 800 m)
+export const MAP = 2448;         // Kartengröße in Kacheln (eine Kachel gut 800 m)
 // Maßstab gegenüber der Karte mit 512 Kacheln: Reichweiten zwischen Orten wachsen mit MAP_K, Anzahlen mit der Fläche.
 // Seit Schottland und Irland dazugekommen sind, ist die Karte größer, der Maßstab der Kacheln aber derselbe: MAP_K bleibt 2,
-// die Landfläche ist um rund die Hälfte gewachsen.
-export const MAP_K = 2, MAP_AREA = MAP_K * MAP_K * 1.5;
+// die Landfläche ist um rund die Hälfte gewachsen, mit ganz Frankreich noch einmal auf das Doppelte (MAP_AREA begrenzt
+// die Wegsuche über weite Strecken).
+export const MAP_K = 2, MAP_AREA = MAP_K * MAP_K * 3;
 export const CHUNK = 8;          // Kacheln pro Render-Chunk
 export const HMAX = 52;          // größte Geländehöhe in Pixeln
 export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 6;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln)
+export const SAVE_VERSION = 7;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448)
 
-// Die Karte bildet England, Wales, Schottland, Irland und Nordfrankreich ab. Kachel x zeigt nach Osten, y nach Süden.
+// Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
+// Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
 // Eine Kachel entspricht gut 800 m. Längengrade sind mit cos(51,5°) gestaucht. Gegenüber der Karte mit 1024 Kacheln liegt
 // alles um 416 Kacheln weiter östlich und 512 weiter südlich (westlicher und nördlicher Rand für Irland und Schottland).
-const LAT_N = 59.0, LAT_S = 47.9;
-const D_LAT = (LAT_N - LAT_S) / MAP, D_LON = D_LAT / 0.6225;
+// Die Karte mit Frankreich wuchs nach Süden und Osten bei gleichem Maßstab: Britannien liegt auf denselben Kacheln.
+const LAT_N = 59.0;
+const D_LAT = 11.1 / 1536, D_LON = D_LAT / 0.6225;
 export const GEO = { lonW: -6.4 - 416 * D_LON, latN: LAT_N, dLat: D_LAT, dLon: D_LON };
 export const KM_PER_TILE = GEO.dLat * 111.2;
 
@@ -219,7 +222,7 @@ export const GROUP_TYPES = {
   },
   patrouille: {
     name: 'Normannische Patrouille', nom: 'Eine normannische Patrouille', acc: 'die normannische Patrouille', pl: false, faction: 'normannen', members: [['soldat', 2, 3], ['armbrust', 1, 1]],
-    gold: [25, 50], itemChance: 0.3, renown: 2, count: 10, spawn: 'patrol', realms: ['en', 'nd', 'wa', 'ir'], realmFaction: { ir: 'normannen' }, speed: 1.24,
+    gold: [25, 50], itemChance: 0.3, renown: 2, count: 10, spawn: 'patrol', realms: ['en', 'nd', 'wa', 'ir', 'aq'], realmFaction: { ir: 'normannen', aq: 'normannen' }, speed: 1.24,
     kill: { normannen: -12, sachsen: 4, waldleute: 4 },
   },
   // Fahrende: Gaukler ziehen von Ort zu Ort und spielen auf, die Postkutsche bringt Briefe und Nachrichten (reisende.js)
@@ -293,13 +296,13 @@ export const GROUP_TYPES = {
   heer_philipp: {
     name: 'König Philipps Heer', nom: 'König Philipps Heer', acc: 'König Philipps Heer', pl: false, faction: 'franken', army: true,
     members: [['chevalier', 6, 6], ['sergent', 22, 22], ['arbaletrier', 14, 14], ['soeldner', 8, 8]],
-    gold: [320, 560], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['fr', 'fl', 'nd'],
+    gold: [320, 560], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['fr', 'fl', 'nd', 'aq', 'ok'],
     kill: { franken: -14, normannen: 12 },
   },
   heer_normandie: {
     name: 'Das normannische Aufgebot', nom: 'Das normannische Aufgebot', acc: 'das normannische Aufgebot', pl: false, faction: 'normannen', army: true,
     members: [['ritter_n', 6, 6], ['soldat', 20, 20], ['armbrust', 12, 12], ['soeldner', 12, 12]],
-    gold: [300, 520], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['fr', 'fl', 'nd'],
+    gold: [300, 520], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['fr', 'fl', 'nd', 'aq', 'ok'],
     kill: { normannen: -14, franken: 12 },
   },
   heer_schotten: {
@@ -326,7 +329,7 @@ export const GROUP_TYPES = {
   },
   franzosen: {
     name: 'Französische Streife', nom: 'Eine französische Streife', acc: 'die französische Streife', pl: false, faction: 'franken', members: [['sergent', 2, 3], ['arbaletrier', 1, 1], ['chevalier', 0, 1]],
-    gold: [30, 70], itemChance: 0.35, renown: 3, count: 7, spawn: 'patrol', speed: 1.22, realms: ['fr', 'fl', 'nd'],
+    gold: [30, 70], itemChance: 0.35, renown: 3, count: 7, spawn: 'patrol', speed: 1.22, realms: ['fr', 'fl', 'nd', 'aq', 'ok'], realmFaction: { aq: 'franken', ok: 'franken' },
     kill: { franken: -14, normannen: 6 },
   },
 };
@@ -658,6 +661,183 @@ export const SETTLEMENTS = [
     desc: 'Königspfalz am großen Forst. König Philipp jagt hier, wenn er nicht gerade Krieg führt.' },
   { id: 'provins', name: 'Provins', type: 'markt', faction: 'gilde', clear: 7, realm: 'fr', lon: 3.30, lat: 48.56, landmarks: [{ kind: 'tuchhalle', name: 'Messehalle von Provins' }], produces: ['wolle', 'wein', 'salz'], demands: ['felle', 'fleisch', 'eisen'],
     desc: 'Eine der Messestädte der Champagne. Kaufleute aus Italien und Flandern treffen sich hier unter dem Schutz des Grafen.' },
+  // ---------------- Normandie: die Grenze an der Avre
+  { id: 'verneuil', name: 'Verneuil', type: 'burg', faction: 'normannen', clear: 7, realm: 'nd', lon: 0.93, lat: 48.74, produces: ['getreide', 'eisen'], demands: ['wein', 'salz', 'fleisch'],
+    desc: 'Die Grenzfeste an der Avre. Im Mai lag König Philipp mit seinem Heer davor und zog ab, als Richard heranrückte.' },
+  // ---------------- Krondomäne, Loire, Berry, Burgund, Auvergne (Krone Frankreichs und ihre Vasallen)
+  { id: 'orleans', name: 'Orléans', type: 'stadt', cityR: 13, faction: 'franken', clear: 8, realm: 'fr', lon: 1.90, lat: 47.90, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Sainte-Croix', len: 4.0, westTowers: 2, central: 'turm' }], produces: ['wein', 'getreide', 'holz'], demands: ['wolle', 'salz', 'eisen', 'fleisch'],
+    desc: 'Die Königsstadt an der großen Biegung der Loire. Den Wein des Orléanais verlädt man hier auf Kähne nach Paris.' },
+  { id: 'blois', name: 'Blois', type: 'burg', faction: 'franken', clear: 7, realm: 'fr', lon: 1.33, lat: 47.59, produces: ['wein', 'holz'], demands: ['getreide', 'eisen', 'salz'],
+    desc: 'Die Burg der Grafen von Blois über der Loire. Graf Ludwig kam vom Kreuzzug zurück und hält zu König Philipp.' },
+  { id: 'freteval', name: 'Fréteval', type: 'burg', faction: 'franken', clear: 7, realm: 'fr', lon: 1.21, lat: 47.88, produces: ['getreide', 'holz'], demands: ['wein', 'eisen', 'fleisch'],
+    desc: 'Ein Rundturm über dem Loir an der Straße nach Vendôme. Hier zieht König Philipps Tross mit Kriegskasse und Urkunden entlang.' },
+  { id: 'bourges', name: 'Bourges', type: 'stadt', cityR: 12, faction: 'franken', clear: 8, realm: 'fr', lon: 2.40, lat: 47.08, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-Étienne', len: 4.4, westTowers: 2, scaffold: true }], produces: ['wolle', 'getreide', 'eisen'], demands: ['wein', 'salz', 'fleisch'],
+    desc: 'Die Hauptstadt des Berry gehört seit hundert Jahren der Krone. Der Erzbischof will eine Kathedrale bauen, größer als alle im Norden.' },
+  { id: 'issoudun', name: 'Issoudun', type: 'burg', faction: 'franken', clear: 7, realm: 'fr', lon: 1.99, lat: 46.95, produces: ['getreide', 'wolle'], demands: ['wein', 'eisen', 'salz'],
+    desc: 'Der weiße Turm von Issoudun ist der Zankapfel zwischen Richard und Philipp. Wer ihn hält, hält das Berry.' },
+  { id: 'bourbon', name: 'Bourbon', type: 'burg', faction: 'franken', clear: 7, realm: 'fr', lon: 3.06, lat: 46.58, produces: ['fleisch', 'holz'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die Burg der Herren von Bourbon, treuer Vasallen des Königs. Unten im Ort sprudeln warme Quellen.' },
+  { id: 'nevers', name: 'Nevers', type: 'markt', faction: 'gilde', clear: 7, realm: 'fr', lon: 3.16, lat: 46.99, produces: ['eisen', 'holz'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Grafenstadt an der Mündung der Nièvre in die Loire. In den Wäldern ringsum schmelzen Köhler und Schmiede Eisen.' },
+  { id: 'auxerre', name: 'Auxerre', type: 'markt', faction: 'gilde', clear: 7, realm: 'fr', lon: 3.57, lat: 47.80, produces: ['wein', 'holz'], demands: ['salz', 'wolle', 'fleisch'],
+    desc: 'Die Weinstadt an der Yonne. Ihre Fässer schwimmen auf dem Fluss bis nach Paris.' },
+  { id: 'vezelay', name: 'Vézelay', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 3.75, lat: 47.47, landmarks: [{ kind: 'kathedrale', name: 'Basilika der heiligen Magdalena', len: 4.0, central: 'turm' }], produces: ['wein', 'wolle'], demands: ['salz', 'getreide', 'holz'],
+    desc: 'Die Basilika auf dem Hügel hütet die Gebeine Maria Magdalenas. Vor vier Jahren brachen hier Richard und Philipp gemeinsam zum Kreuzzug auf.' },
+  { id: 'sens', name: 'Sens', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 3.28, lat: 48.20, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale von Sens', len: 4.2, westTowers: 2 }], produces: ['wein', 'getreide'], demands: ['salz', 'holz', 'eisen'],
+    desc: 'Sitz des Erzbischofs, in dessen Schutz Thomas Becket im Exil lebte. Die Kathedrale ist die erste im neuen, hohen Stil.' },
+  { id: 'clairvaux', name: 'Clairvaux', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 4.78, lat: 48.15, produces: ['wolle', 'eisen'], demands: ['salz', 'wein', 'getreide'],
+    desc: 'Die Abtei des heiligen Bernhard im Tal der Aube. Ihre Mönche betreiben Schmelzöfen und Schmieden in der ganzen Gegend.' },
+  { id: 'dijon', name: 'Dijon', type: 'burg', faction: 'franken', clear: 8, realm: 'fr', lon: 5.04, lat: 47.32, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Burg der Herzöge von Burgund. Herzog Odo hat sein Erbe eben angetreten; sein Vater starb vor Akkon.' },
+  { id: 'citeaux', name: 'Cîteaux', type: 'abtei', faction: 'kirche', clear: 6, realm: 'fr', lon: 5.10, lat: 47.13, produces: ['wein', 'wolle'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Das Mutterkloster der Zisterzienser, im Sumpf gegründet. Die weißen Mönche roden, pflanzen Reben und schweigen.' },
+  { id: 'cluny', name: 'Cluny', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 4.66, lat: 46.43, landmarks: [{ kind: 'kathedrale', name: 'Abteikirche von Cluny', len: 5.0, westTowers: 2, central: 'turm' }], produces: ['wein', 'wolle', 'getreide'], demands: ['salz', 'eisen', 'holz'],
+    desc: 'Die größte Kirche der Christenheit. Der Abt von Cluny gebietet über tausend Klöster.' },
+  { id: 'clermont', name: 'Clermont', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'fr', lon: 3.08, lat: 45.78, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale von Clermont', len: 3.8, westTowers: 2 }], produces: ['wolle', 'felle', 'getreide'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Hier rief Papst Urban vor hundert Jahren zum ersten Kreuzzug. Über der Stadt erhebt sich der Puy de Dôme.' },
+  { id: 'lepuy', name: 'Le Puy', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 3.88, lat: 45.04, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale auf dem Felsen', len: 3.6, central: 'turm', rock: true }], produces: ['wolle', 'felle'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Der Wallfahrtsort der schwarzen Madonna. Von hier ziehen die Pilger über die Berge nach Santiago.' },
+  { id: 'aurillac', name: 'Aurillac', type: 'abtei', faction: 'kirche', clear: 6, realm: 'fr', lon: 2.44, lat: 44.93, produces: ['fleisch', 'felle', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Abtei des heiligen Gerald am Fuß des Cantal. Hier lernte der gelehrte Gerbert, der später Papst wurde.' },
+  { id: 'beauvais', name: 'Beauvais', type: 'abtei', faction: 'kirche', clear: 7, realm: 'fr', lon: 2.08, lat: 49.43, produces: ['wolle', 'getreide'], demands: ['salz', 'eisen', 'wein'],
+    desc: 'Bischof Philipp von Dreux zieht selbst in den Krieg. Weil ein Geistlicher kein Blut vergießen darf, schlägt er mit einer Keule zu.' },
+  // ---------------- Bretagne
+  { id: 'nantes', name: 'Nantes', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'fr', lon: -1.55, lat: 47.22, port: true, produces: ['salz', 'wein', 'getreide'], demands: ['wolle', 'eisen', 'holz'],
+    desc: 'Die Herzogsstadt an der Loiremündung. Hier lädt man das Salz der Bucht von Bourgneuf auf Schiffe nach England und Flandern.' },
+  { id: 'vannes', name: 'Vannes', type: 'markt', faction: 'gilde', clear: 7, realm: 'fr', lon: -2.76, lat: 47.66, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Die alte Stadt am Golf von Morbihan, wo einst die Veneter mit ihren Schiffen Caesar trotzten.' },
+  { id: 'quimper', name: 'Quimper', type: 'abtei', faction: 'kirche', clear: 6, realm: 'fr', lon: -4.10, lat: 48.00, produces: ['fleisch', 'wolle'], demands: ['wein', 'salz', 'eisen'],
+    desc: 'Die Bischofsstadt der Cornouaille. Man spricht Bretonisch, und die Spielleute singen von König Gradlon und der versunkenen Stadt Ys.' },
+  { id: 'brest', name: 'Brest', type: 'dorf', faction: 'gilde', clear: 6, realm: 'fr', lon: -4.49, lat: 48.39, port: true, produces: ['fleisch', 'salz'], demands: ['getreide', 'wein', 'holz'],
+    desc: 'Ein Hafen mit Burg am Ende der Welt, im Land Léon. Die Strandräuber der Küste holen sich, was die Stürme bringen.' },
+  { id: 'fougeres', name: 'Fougères', type: 'burg', faction: 'franken', clear: 7, realm: 'fr', lon: -1.20, lat: 48.35, produces: ['holz', 'eisen'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Grenzburg der Bretagne im Sumpftal des Nançon. Ihre Herren haben sich schon mehrmals gegen die Plantagenets erhoben.' },
+  { id: 'stmalo', name: 'Saint-Malo', type: 'dorf', faction: 'gilde', clear: 6, realm: 'fr', lon: -2.00, lat: 48.64, port: true, produces: ['fleisch', 'salz'], demands: ['getreide', 'wein', 'holz'],
+    desc: 'Das Inselstädtchen des Bischofs auf dem Felsen vor der Rance. Seine Seeleute fahren bis nach Irland.' },
+  { id: 'carnac', name: 'Steinreihen von Carnac', type: 'einsiedelei', feature: 'steine', faction: 'kirche', clear: 3, realm: 'fr', lon: -3.08, lat: 47.60, produces: [], demands: [],
+    desc: 'Tausende Steine stehen hier in langen Reihen. Man sagt, es sei ein heidnisches Heer, das der heilige Cornelius in Stein verwandelt hat.' },
+  // ---------------- Anjou, Maine, Touraine, Poitou, Aquitanien und Gascogne (König Richards Erbe)
+  { id: 'lemans', name: 'Le Mans', type: 'stadt', cityR: 12, faction: 'normannen', clear: 8, realm: 'aq', lon: 0.20, lat: 48.00, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-Julien', len: 4.0, westTowers: 2, central: 'turm' }], produces: ['wolle', 'getreide', 'eisen'], demands: ['wein', 'salz', 'holz'],
+    desc: 'Die Hauptstadt des Maine und Geburtsort König Heinrichs. Sie brannte, als Richard und Philipp den alten König von hier vertrieben.' },
+  { id: 'angers', name: 'Angers', type: 'burg', faction: 'normannen', clear: 8, realm: 'aq', lon: -0.55, lat: 47.47, castleLevel: 3, produces: ['wein', 'stein', 'getreide'], demands: ['eisen', 'salz', 'wolle'],
+    desc: 'Die Stammburg der Grafen von Anjou, nach denen die Könige Englands Angeviner heißen. Aus dem Schiefer ringsum deckt man die Dächer.' },
+  { id: 'fontevraud', name: 'Abtei Fontevraud', type: 'abtei', faction: 'kirche', clear: 7, realm: 'aq', lon: 0.05, lat: 47.18, landmarks: [{ kind: 'kathedrale', name: 'Abteikirche von Fontevraud', len: 3.8, central: 'turm' }], produces: ['wein', 'getreide'], demands: ['salz', 'holz', 'eisen'],
+    desc: 'Hier liegt König Heinrich begraben, und die alte Königin Eleonore hat sich hierher zurückgezogen. Eine Äbtissin gebietet über Nonnen und Mönche.' },
+  { id: 'chinon', name: 'Chinon', type: 'burg', faction: 'normannen', clear: 7, realm: 'aq', lon: 0.24, lat: 47.17, castleLevel: 3, produces: ['wein', 'holz'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Die Lieblingsburg der Plantagenets hoch über der Vienne. Hier starb König Heinrich, und hier liegt der Schatz des Reiches.' },
+  { id: 'tours', name: 'Tours', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'aq', lon: 0.69, lat: 47.39, landmarks: [{ kind: 'kathedrale', name: 'Basilika des heiligen Martin', len: 4.4, westTowers: 2, central: 'turm' }], produces: ['wein', 'wolle', 'salz'], demands: ['getreide', 'eisen', 'holz', 'fleisch'],
+    desc: 'Die Stadt des heiligen Martin, zu dessen Grab Pilger aus ganz Europa kommen. Ihre Münze, der Turnose, gilt überall.' },
+  { id: 'loches', name: 'Loches', type: 'burg', faction: 'franken', clear: 7, realm: 'aq', lon: 0.99, lat: 47.13, castleLevel: 3, produces: ['stein', 'holz'], demands: ['getreide', 'wein', 'fleisch'],
+    desc: 'Der gewaltige Donjon über der Indre. König Philipp hat ihn sich genommen, während Richard gefangen saß, und Richard schwört, ihn zurückzuholen.' },
+  { id: 'poitiers', name: 'Poitiers', type: 'stadt', cityR: 13, faction: 'normannen', clear: 8, realm: 'aq', lon: 0.34, lat: 46.58, landmarks: [{ kind: 'kathedrale', name: 'Notre-Dame-la-Grande', len: 3.8, westTowers: 2 }], produces: ['wein', 'getreide', 'wolle'], demands: ['salz', 'eisen', 'holz'],
+    desc: 'Die Hauptstadt des Poitou und Hof der Königin Eleonore. Troubadoure sangen hier von der höfischen Liebe.' },
+  { id: 'niort', name: 'Niort', type: 'burg', faction: 'normannen', clear: 7, realm: 'aq', lon: -0.46, lat: 46.32, castleLevel: 3, produces: ['felle', 'wolle'], demands: ['wein', 'getreide', 'salz'],
+    desc: 'König Heinrich und Richard bauten über der Sèvre einen doppelten Donjon. Die Gerber der Stadt verarbeiten die Felle des Poitou.' },
+  { id: 'melle', name: 'Silbergruben von Melle', type: 'mine', ore: 'silber', faction: 'normannen', clear: 4, realm: 'aq', lon: -0.14, lat: 46.22, produces: ['silber', 'blei'], demands: ['getreide', 'wein', 'holz'],
+    desc: 'Die alten Silberstollen, aus deren Erz schon die Karolinger ihre Pfennige schlugen.' },
+  { id: 'larochelle', name: 'La Rochelle', type: 'markt', faction: 'gilde', clear: 7, realm: 'aq', lon: -1.15, lat: 46.16, port: true, landmarks: [{ kind: 'tower', name: 'Hafenturm' }], produces: ['salz', 'wein'], demands: ['wolle', 'getreide', 'holz', 'eisen'],
+    desc: 'Der junge Hafen des Poitou. Weinschiffe nach England und Flandern laufen hier aus, und die Templer haben ein großes Haus.' },
+  { id: 'taillebourg', name: 'Taillebourg', type: 'burg', faction: 'franken', clear: 7, realm: 'aq', lon: -0.64, lat: 45.84, produces: ['wein', 'salz'], demands: ['eisen', 'getreide', 'fleisch'],
+    desc: 'Die Felsenburg der Herren von Rancon an der Charente. Richard nahm sie vor fünfzehn Jahren im Sturm, doch ihre Herren sind ihm nicht grün.' },
+  { id: 'angouleme', name: 'Angoulême', type: 'burg', faction: 'franken', clear: 7, realm: 'aq', lon: 0.15, lat: 45.65, produces: ['getreide', 'wein', 'eisen'], demands: ['salz', 'wolle', 'fleisch'],
+    desc: 'Die Grafen Taillefer von Angoulême haben sich oft gegen Richard erhoben und schielen nach Paris.' },
+  { id: 'limoges', name: 'Limoges', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'aq', lon: 1.26, lat: 45.83, landmarks: [{ kind: 'kathedrale', name: 'Abtei Saint-Martial', len: 4.0, central: 'turm' }], produces: ['wolle', 'felle', 'holz'], demands: ['wein', 'salz', 'getreide', 'silber'],
+    desc: 'Die Stadt des heiligen Martial, berühmt für ihre Goldschmiede und ihr blaues Email. Der Vizegraf ist ein unruhiger Vasall Richards.' },
+  { id: 'perigueux', name: 'Périgueux', type: 'markt', faction: 'gilde', clear: 7, realm: 'aq', lon: 0.72, lat: 45.18, produces: ['eisen', 'holz', 'wein'], demands: ['salz', 'getreide', 'wolle'],
+    desc: 'Die Stadt mit der Kirche der fünf Kuppeln. In den Wäldern des Périgord schmelzen Köhler Eisen.' },
+  { id: 'rocamadour', name: 'Heiligtum von Rocamadour', type: 'einsiedelei', feature: 'hoehle', faction: 'kirche', clear: 3, realm: 'aq', lon: 1.62, lat: 44.80, produces: [], demands: [],
+    desc: 'Kapellen und Pilgerherbergen kleben am Felsen über der Alzou. Hier fand man den unversehrten Leib des heiligen Amadour.' },
+  { id: 'cahors', name: 'Cahors', type: 'markt', faction: 'gilde', clear: 7, realm: 'aq', lon: 1.44, lat: 44.45, produces: ['wein', 'wolle'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Richard nahm die Stadt am Lot vor sechs Jahren dem Grafen von Toulouse. Die Geldwechsler von Cahors leihen bis nach London.' },
+  { id: 'blaye', name: 'Blaye', type: 'burg', faction: 'normannen', clear: 7, realm: 'aq', lon: -0.66, lat: 45.13, produces: ['wein', 'salz'], demands: ['getreide', 'eisen', 'wolle'],
+    desc: 'Die Burg über der Gironde gehörte Jaufré Rudel, dem Troubadour, der eine ferne Prinzessin in Tripolis liebte und in ihren Armen starb.' },
+  { id: 'bordeaux', name: 'Bordeaux', type: 'stadt', cityR: 15, faction: 'normannen', clear: 8, realm: 'aq', lon: -0.57, lat: 44.84, port: true, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-André', len: 4.2, westTowers: 2 }], produces: ['wein', 'salz', 'holz'], demands: ['wolle', 'getreide', 'zinn', 'eisen', 'fleisch'],
+    desc: 'Die Hauptstadt der Gascogne an der Garonne. Jedes Jahr segeln von hier die Weinflotten nach England.' },
+  { id: 'agen', name: 'Agen', type: 'markt', faction: 'gilde', clear: 7, realm: 'aq', lon: 0.62, lat: 44.20, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Marktstadt an der Garonne zwischen Bordeaux und Toulouse. Um das Agenais streiten Richard und der Graf von Toulouse.' },
+  { id: 'bayonne', name: 'Bayonne', type: 'markt', faction: 'gilde', clear: 7, realm: 'aq', lon: -1.47, lat: 43.49, port: true, produces: ['fleisch', 'salz', 'holz'], demands: ['getreide', 'wein', 'wolle'],
+    desc: 'Basken und Gascogner treiben hier Handel. Ihre Walfänger jagen draußen in der Biskaya den großen Fisch.' },
+  { id: 'dax', name: 'Dax', type: 'dorf', faction: 'gilde', clear: 6, realm: 'aq', lon: -1.05, lat: 43.71, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Das Städtchen der heißen Quellen am Adour. Kranke kommen von weit her, um im warmen Schlamm zu baden.' },
+  { id: 'stjean', name: 'Saint-Jean-Pied-de-Port', type: 'dorf', faction: 'normannen', clear: 6, realm: 'aq', lon: -1.24, lat: 43.16, produces: ['fleisch', 'felle'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Das letzte Städtchen vor dem Pass von Roncesvalles, wo Roland fiel. Die Pilger rasten hier vor dem Weg über die Berge nach Santiago.' },
+  { id: 'routiers', name: 'Lager der Routiers im Limousin', type: 'lager', faction: 'waldleute', clear: 3, realm: 'aq', lon: 1.60, lat: 45.45, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'wein'],
+    desc: 'Söldner ohne Herrn hausen hier im Wald und plündern, wen sie können. Man nennt sie Brabanzonen oder Cottereaux.' },
+  { id: 'landes', name: 'Lager in den Landes', type: 'lager', faction: 'waldleute', clear: 3, realm: 'aq', lon: -0.90, lat: 44.30, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'wein'],
+    desc: 'Harzsammler und Geächtete leben versteckt in den endlosen Kiefernwäldern der Landes.' },
+  // ---------------- Toulouse, Languedoc, Roussillon, Provence
+  { id: 'toulouse', name: 'Toulouse', type: 'stadt', cityR: 16, faction: 'franken', clear: 9, realm: 'ok', lon: 1.44, lat: 43.60, landmarks: [{ kind: 'kathedrale', name: 'Basilika Saint-Sernin', len: 4.6, central: 'turm' }], produces: ['getreide', 'wein', 'wolle'], demands: ['salz', 'eisen', 'holz', 'felle', 'silber'],
+    desc: 'Die Stadt des Grafen Raimund, Herrn des halben Südens. Die Konsuln sind stolz und reich, und die Prediger der „guten Christen“ finden viele Zuhörer.' },
+  { id: 'carcassonne', name: 'Carcassonne', type: 'burg', faction: 'franken', clear: 8, realm: 'ok', lon: 2.35, lat: 43.21, castleLevel: 3, produces: ['wolle', 'wein', 'stein'], demands: ['getreide', 'eisen', 'salz'],
+    desc: 'Die Stadt mit dem doppelten Mauerring der Vizegrafen Trencavel. Sie schützen die Katharer, zum Ärger des Papstes.' },
+  { id: 'beziers', name: 'Béziers', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 3.22, lat: 43.34, produces: ['wein', 'getreide'], demands: ['salz', 'wolle', 'eisen'],
+    desc: 'Die Weinstadt auf dem Hügel über dem Orb. Vor bald dreißig Jahren erschlugen die Bürger ihren Vizegrafen in der Kirche.' },
+  { id: 'narbonne', name: 'Narbonne', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 3.00, lat: 43.18, produces: ['salz', 'wein'], demands: ['getreide', 'wolle', 'eisen'],
+    desc: 'Die alte Römerstadt der Vizegräfin Ermengarde, die seit fünfzig Jahren klug regiert und Troubadoure an ihrem Hof hält.' },
+  { id: 'albi', name: 'Albi', type: 'abtei', faction: 'kirche', clear: 6, realm: 'ok', lon: 2.15, lat: 43.93, produces: ['wein', 'wolle'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Die Bischofsstadt am Tarn gab den Ketzern ihren Namen: Albigenser nennt man im Norden die „guten Christen“.' },
+  { id: 'foix', name: 'Foix', type: 'burg', faction: 'franken', clear: 7, realm: 'ok', lon: 1.61, lat: 42.97, produces: ['eisen', 'felle'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Felsenburg der Grafen von Foix am Fuß der Pyrenäen. Der Graf duldet die Prediger der Katharer in seinem Land.' },
+  { id: 'rancie', name: 'Eisengruben von Rancié', type: 'mine', ore: 'eisen', faction: 'franken', clear: 4, realm: 'ok', lon: 1.45, lat: 42.80, produces: ['eisen'], demands: ['getreide', 'wein', 'salz'],
+    desc: 'Die Bergleute des Vicdessos graben das beste Eisen der Pyrenäen aus dem Berg.' },
+  { id: 'montpellier', name: 'Montpellier', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'ok', lon: 3.88, lat: 43.61, produces: ['salz', 'wein'], demands: ['wolle', 'getreide', 'eisen', 'felle'],
+    desc: 'Die Stadt der Herren Wilhelm wächst schnell. Ärzte lehren hier die Heilkunst der Araber und Juden.' },
+  { id: 'nimes', name: 'Nîmes', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 4.36, lat: 43.84, produces: ['wolle', 'wein'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'In der alten römischen Arena wohnen heute die Ritter der Stadt, ein ganzes Dorf in einem steinernen Rund.' },
+  { id: 'perpignan', name: 'Perpignan', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 2.90, lat: 42.70, produces: ['wein', 'wolle', 'salz'], demands: ['eisen', 'getreide', 'holz'],
+    desc: 'Der Hauptort des Roussillon gehört dem König von Aragón. Katalanische Kaufleute bringen Waren übers Meer.' },
+  { id: 'arles', name: 'Arles', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'ok', lon: 4.63, lat: 43.68, landmarks: [{ kind: 'kathedrale', name: 'Saint-Trophime', len: 3.8, central: 'turm' }], produces: ['salz', 'wolle', 'getreide'], demands: ['wein', 'eisen', 'holz'],
+    desc: 'Die alte Römerstadt an der Rhône. Vor sechzehn Jahren ließ sich Kaiser Friedrich hier zum König von Arelat krönen.' },
+  { id: 'lesbaux', name: 'Les Baux', type: 'burg', faction: 'franken', clear: 7, realm: 'ok', lon: 4.80, lat: 43.74, produces: ['stein', 'wein'], demands: ['getreide', 'eisen', 'salz'],
+    desc: 'Das Adlernest der Herren von Baux auf einem kahlen Felsen. Sie führen den Stern der Heiligen Drei Könige im Wappen und beugen sich keinem Grafen.' },
+  { id: 'avignon', name: 'Avignon', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 4.81, lat: 43.95, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die junge Brücke des heiligen Bénézet überspannt hier die Rhône, die einzige zwischen Lyon und dem Meer.' },
+  { id: 'marseille', name: 'Marseille', type: 'stadt', cityR: 14, faction: 'gilde', clear: 8, realm: 'ok', lon: 5.37, lat: 43.30, port: true, produces: ['salz', 'wein'], demands: ['wolle', 'getreide', 'holz', 'felle', 'zinn'],
+    desc: 'Der alte Hafen der Griechen. Vor vier Jahren sammelte sich hier Richards Kreuzfahrerflotte; heute laden die Schiffe für Akkon und Alexandria.' },
+  { id: 'saintebaume', name: 'Grotte der Sainte-Baume', type: 'einsiedelei', feature: 'hoehle', faction: 'kirche', clear: 3, realm: 'ok', lon: 5.75, lat: 43.33, produces: [], demands: [],
+    desc: 'In dieser Höhle hoch im Kalkfelsen soll Maria Magdalena dreißig Jahre lang gebüßt haben.' },
+  { id: 'vaucluse', name: 'Quelle von Vaucluse', type: 'einsiedelei', feature: 'quelle', faction: 'kirche', clear: 3, realm: 'ok', lon: 5.13, lat: 43.92, produces: [], demands: [],
+    desc: 'Unter einer Felswand bricht ein ganzer Fluss aus der Erde, tiefer, als je ein Seil gereicht hat.' },
+  { id: 'frejus', name: 'Fréjus', type: 'dorf', faction: 'gilde', clear: 6, realm: 'ok', lon: 6.74, lat: 43.43, port: true, produces: ['fleisch', 'holz', 'salz'], demands: ['getreide', 'wein', 'eisen'],
+    desc: 'Die alte Römerstadt verlandet: Der Hafen, in dem einst Kriegsgaleeren lagen, ist heute ein Sumpf.' },
+  { id: 'nizza', name: 'Nizza', type: 'markt', faction: 'gilde', clear: 7, realm: 'ok', lon: 7.27, lat: 43.70, port: true, produces: ['salz', 'wein', 'fleisch'], demands: ['getreide', 'wolle', 'eisen'],
+    desc: 'Ein Hafen der Grafen der Provence zwischen den Bergen und dem Meer. Galeeren aus Genua und Pisa legen hier an.' },
+  { id: 'conques', name: 'Abtei Conques', type: 'abtei', faction: 'kirche', clear: 6, realm: 'ok', lon: 2.40, lat: 44.60, landmarks: [{ kind: 'kathedrale', name: 'Abteikirche Sainte-Foy', len: 3.6, westTowers: 2, central: 'turm' }], produces: ['wolle', 'felle'], demands: ['getreide', 'salz', 'wein'],
+    desc: 'Im engen Tal hütet die Abtei den goldenen Schrein der heiligen Fides. Die Pilger nach Santiago machen hier Rast.' },
+  { id: 'cevennen', name: 'Lager in den Cevennen', type: 'lager', faction: 'waldleute', clear: 3, realm: 'ok', lon: 3.75, lat: 44.20, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'wein'],
+    desc: 'In den Kastanienwäldern der Cevennen verstecken sich Geächtete, Schmuggler und Ketzer auf der Flucht.' },
+  // ---------------- Korsika (die Pisaner beherrschen die Insel, Genua neidet sie ihnen)
+  { id: 'mariana', name: 'Mariana', type: 'abtei', faction: 'kirche', clear: 6, realm: 'ko', lon: 9.45, lat: 42.55, landmarks: [{ kind: 'kathedrale', name: 'La Canonica', len: 3.4 }], produces: ['wein', 'fleisch'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Die Kathedrale der Pisaner in der Ebene am Golo, gebaut aus den Steinen einer alten Römerstadt.' },
+  { id: 'calvi', name: 'Calvi', type: 'dorf', faction: 'gilde', clear: 6, realm: 'ko', lon: 8.76, lat: 42.55, port: true, produces: ['fleisch', 'felle'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Ein kleiner Hafen an der Westküste. Hirten bringen Käse und Felle aus den Bergen herunter.' },
+  { id: 'bonifacio', name: 'Bonifacio', type: 'dorf', faction: 'gilde', clear: 6, realm: 'ko', lon: 9.16, lat: 41.40, port: true, produces: ['fleisch', 'salz'], demands: ['getreide', 'wein', 'holz'],
+    desc: 'Ein Felsennest über der Meerenge nach Sardinien. Die Genuesen hätten es gern, die Pisaner wollen es behalten.' },
+  // ---------------- Reichsland: Lyon, Dauphiné, Freigrafschaft, Lothringen, Elsass (Kaiser Heinrich VI.)
+  { id: 'lyon', name: 'Lyon', type: 'stadt', cityR: 15, faction: 'gilde', clear: 9, realm: 'rh', lon: 4.83, lat: 45.76, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-Jean (im Bau)', len: 4.2, westTowers: 2, scaffold: true, unfinished: true }], produces: ['wein', 'wolle', 'getreide'], demands: ['salz', 'eisen', 'felle', 'holz'],
+    desc: 'Die Stadt an Rhône und Saône gehört dem Erzbischof und, auf dem Pergament, dem Kaiser. Die Anhänger des Kaufmanns Waldes predigen hier Armut, ohne Erlaubnis der Kirche.' },
+  { id: 'vienne', name: 'Vienne', type: 'abtei', faction: 'kirche', clear: 6, realm: 'rh', lon: 4.87, lat: 45.52, produces: ['wein', 'getreide'], demands: ['salz', 'eisen', 'holz'],
+    desc: 'Der Erzbischof von Vienne nennt sich Primas der Primasse. Mitten in der Stadt steht ein Tempel aus der Römerzeit.' },
+  { id: 'grenoble', name: 'Grenoble', type: 'markt', faction: 'gilde', clear: 7, realm: 'rh', lon: 5.72, lat: 45.19, produces: ['holz', 'felle', 'eisen'], demands: ['salz', 'wein', 'getreide'],
+    desc: 'Die Stadt des Dauphins zwischen den Bergen an der Isère. Im Sommer ziehen die Hirten mit ihren Herden in die Alpen.' },
+  { id: 'chartreuse', name: 'Große Kartause', type: 'einsiedelei', feature: 'eibe', faction: 'kirche', clear: 3, realm: 'rh', lon: 5.80, lat: 45.34, produces: [], demands: [],
+    desc: 'In der Wildnis der Berge lebt jeder Kartäuser für sich in seiner Zelle und schweigt. Der heilige Bruno gründete sie vor hundert Jahren.' },
+  { id: 'besancon', name: 'Besançon', type: 'abtei', faction: 'kirche', clear: 7, realm: 'rh', lon: 6.02, lat: 47.24, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-Jean', len: 3.8, central: 'turm' }], produces: ['salz', 'holz', 'wolle'], demands: ['wein', 'getreide', 'eisen'],
+    desc: 'Der Erzbischof herrscht in der Schleife des Doubs. Hier hielt Kaiser Friedrich Hof, und die Salzsieder von Salins füllen seine Kasse.' },
+  { id: 'salins', name: 'Salinen von Salins', type: 'mine', ore: 'salz', faction: 'gilde', clear: 4, realm: 'rh', lon: 5.88, lat: 46.94, produces: ['salz', 'holz'], demands: ['getreide', 'wein', 'fleisch'],
+    desc: 'Aus tiefen Brunnen schöpfen die Sieder Sole und kochen sie über Holzfeuern zu Salz. Ganze Wälder gehen dafür in Rauch auf.' },
+  { id: 'metz', name: 'Metz', type: 'stadt', cityR: 13, faction: 'gilde', clear: 8, realm: 'rh', lon: 6.18, lat: 49.12, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale Saint-Étienne', len: 4.0, westTowers: 2 }], produces: ['wein', 'salz', 'getreide'], demands: ['wolle', 'eisen', 'holz'],
+    desc: 'Die reiche Bischofsstadt an der Mosel regieren in Wahrheit ihre Schöffen. Das Salz kommt aus den Quellen an der Seille.' },
+  { id: 'verdun', name: 'Verdun', type: 'abtei', faction: 'kirche', clear: 6, realm: 'rh', lon: 5.38, lat: 49.16, produces: ['getreide', 'holz'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Bischofsstadt an der Maas, in der vor dreihundertfünfzig Jahren das Reich Karls des Großen geteilt wurde.' },
+  { id: 'nancy', name: 'Nancy', type: 'markt', faction: 'gilde', clear: 7, realm: 'rh', lon: 6.18, lat: 48.69, produces: ['salz', 'holz'], demands: ['wein', 'getreide', 'eisen'],
+    desc: 'Die junge Residenz der Herzöge von Lothringen, zwischen Wäldern und Salzquellen.' },
+  { id: 'strassburg', name: 'Straßburg', type: 'stadt', cityR: 14, faction: 'gilde', clear: 8, realm: 'rh', lon: 7.75, lat: 48.58, landmarks: [{ kind: 'kathedrale', name: 'Münster (im Bau)', len: 4.4, westTowers: 2, scaffold: true, unfinished: true }], produces: ['wein', 'getreide', 'holz'], demands: ['salz', 'wolle', 'eisen', 'felle'],
+    desc: 'Die Stadt des Bischofs am Rhein. Nach dem großen Brand baut man ein neues Münster, und die Weine des Elsass gehen rheinabwärts bis nach Köln.' },
+  { id: 'colmar', name: 'Colmar', type: 'markt', faction: 'gilde', clear: 7, realm: 'rh', lon: 7.36, lat: 48.08, produces: ['wein'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Ein Marktflecken zwischen den Weinbergen der Vogesen und dem Rhein, auf Königsgut des Kaisers.' },
+  { id: 'odilienberg', name: 'Quelle auf dem Odilienberg', type: 'einsiedelei', feature: 'quelle', faction: 'kirche', clear: 3, realm: 'rh', lon: 7.40, lat: 48.44, produces: [], demands: [],
+    desc: 'Auf dem Berg über dem Elsass beten Pilger an der Quelle der heiligen Odilia, die Blinden das Augenlicht wiedergibt.' },
   // ---------------- Schottland (König Wilhelm der Löwe; Richard hat den Schotten ihre Freiheit für Silber zurückverkauft)
   { id: 'edinburgh', name: 'Edinburgh', type: 'stadt', cityR: 13, faction: 'schotten', clear: 8, realm: 'sc', lon: -3.19, lat: 55.95, landmarks: [{ kind: 'tower', name: 'Burg auf dem Felsen', grey: true }], produces: ['wolle', 'felle', 'salz'], demands: ['wein', 'getreide', 'eisen', 'holz'],
     desc: 'Die Burg auf dem schwarzen Felsen und darunter die Häuser bis hinab nach Holyrood. Englische Truppen sind erst vor ein paar Jahren abgezogen.' },
@@ -777,12 +957,25 @@ export const FERRIES = [
   { a: 'pembroke', b: 'waterford', cost: 7, hours: 14, ship: 'Kogge' },
   { a: 'bristol', b: 'dublin', cost: 10, hours: 30, ship: 'Weinschiff' },
   { a: 'carrickfergus', b: 'ayr', cost: 5, hours: 9, ship: 'Galeere' },
+  // Westfrankreich: Weinschiffe nach England, Küstensegler entlang der Biskaya
+  { a: 'bristol', b: 'bordeaux', cost: 14, hours: 70, ship: 'Weinschiff' },
+  { a: 'portsmouth', b: 'larochelle', cost: 12, hours: 55, ship: 'Kogge' },
+  { a: 'barfleur', b: 'stmalo', cost: 4, hours: 10, ship: 'Küstensegler' },
+  { a: 'pembroke', b: 'brest', cost: 10, hours: 32, ship: 'Kogge' },
+  { a: 'nantes', b: 'larochelle', cost: 5, hours: 14, ship: 'Küstensegler' },
+  { a: 'larochelle', b: 'bordeaux', cost: 5, hours: 16, ship: 'Küstensegler' },
+  { a: 'bordeaux', b: 'bayonne', cost: 6, hours: 20, ship: 'Küstensegler' },
+  // Mittelmeer und Korsika
+  { a: 'marseille', b: 'nizza', cost: 5, hours: 14, ship: 'Galeere' },
+  { a: 'nizza', b: 'calvi', cost: 6, hours: 18, ship: 'Galeere' },
+  { a: 'marseille', b: 'bonifacio', cost: 9, hours: 30, ship: 'Galeere' },
 ];
 
 // ---------------------------------------------------------------- Nordseehandel (nordsee.js)
 // Häfen an der Ostküste und in Flandern, von denen Koggen über die Nordsee fahren. Hier gibt es auch etwas Fernware.
 export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge'];
-// Ziele jenseits der Karte. sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
+// Ziele der Nordseefahrt: Bergen liegt jenseits der Karte, Ribe und Lübeck in Ländern, die die Karte nur als Wildnis zeigt;
+// man erreicht sie mit der Kogge (nordsee.js). sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
 export const OVERSEAS = {
   bergen: { name: 'Bergen', land: 'Norwegen', lon: 5.32, lat: 60.39, detour: 1.15,
     sells: ['stockfisch', 'walrosszahn', 'gerfalke', 'pelze', 'teer'], buys: ['getreide', 'bier', 'wein', 'wolle', 'salz'],
@@ -816,6 +1009,15 @@ export const REGIONS = [
   { name: 'Atlantik', lon: -10.2, lat: 55.6, size: 1.1, sea: true }, { name: 'Nordsee', lon: -0.8, lat: 57.2, size: 1.1, sea: true },
   { name: 'Ärmelkanal', lon: -2.3, lat: 50.05, size: 0.9, sea: true }, { name: 'Nordsee', lon: 2.6, lat: 53.6, size: 1.1, sea: true },
   { name: 'Irische See', lon: -5.0, lat: 53.75, size: 0.9, sea: true }, { name: 'Atlantik', lon: -5.6, lat: 49.2, size: 0.9, sea: true },
+  { name: 'ANJOU', lon: -0.25, lat: 47.6, size: 0.9 }, { name: 'POITOU', lon: -0.2, lat: 46.45, size: 0.9 }, { name: 'AQUITANIEN', lon: 0.4, lat: 45.35, size: 1.1 },
+  { name: 'GASCOGNE', lon: -0.4, lat: 43.85, size: 0.9 }, { name: 'TOULOUSE', lon: 1.9, lat: 43.85, size: 1 }, { name: 'LANGUEDOC', lon: 3.3, lat: 43.6, size: 0.8 },
+  { name: 'PROVENCE', lon: 5.9, lat: 43.75, size: 1 }, { name: 'AUVERGNE', lon: 2.9, lat: 45.35, size: 0.9 }, { name: 'BERRY', lon: 2.1, lat: 46.85, size: 0.8 },
+  { name: 'BURGUND', lon: 4.5, lat: 47.05, size: 1 }, { name: 'CHAMPAGNE', lon: 4.2, lat: 48.75, size: 0.9 }, { name: 'LOTHRINGEN', lon: 6.2, lat: 48.9, size: 0.9 },
+  { name: 'ELSASS', lon: 7.45, lat: 48.25, size: 0.8 }, { name: 'DAUPHINÉ', lon: 5.6, lat: 44.9, size: 0.8 }, { name: 'KORSIKA', lon: 9.05, lat: 42.15, size: 0.8 },
+  { name: 'NAVARRA', lon: -1.6, lat: 42.7, size: 0.8 }, { name: 'ARAGÓN', lon: 0.2, lat: 41.9, size: 0.9 }, { name: 'KASTILIEN', lon: -4.3, lat: 42.2, size: 0.9 },
+  { name: 'ITALIEN', lon: 10.5, lat: 44.6, size: 1.1 }, { name: 'DAS REICH', lon: 10.0, lat: 50.5, size: 1.3 }, { name: 'DÄNEMARK', lon: 9.2, lat: 56.1, size: 0.9 },
+  { name: 'Biskaya', lon: -3.5, lat: 45.3, size: 1.1, sea: true }, { name: 'Mittelmeer', lon: 5.2, lat: 42.4, size: 1.1, sea: true },
+  { name: 'Ligurisches Meer', lon: 8.7, lat: 43.5, size: 0.8, sea: true }, { name: 'Adria', lon: 14.0, lat: 43.6, size: 0.9, sea: true }, { name: 'Ostsee', lon: 14.5, lat: 54.9, size: 0.9, sea: true },
 ];
 
 // Hallen heißen je nach Land anders

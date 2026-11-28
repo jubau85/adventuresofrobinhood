@@ -590,7 +590,7 @@ function baronResolveMarch(id, say) {
   // Verteidigung: Burg, Partei, Kriegsglück; eine Burg in Baronshand verteidigt deren Heer
   // Eine Grafschaftsburg verteidigen ihre Besatzung und, im Krieg, die Stärke ihrer Seite
   let Dv = (t.castleLevel >= 3 ? 80 : 60) * rand(0.85, 1.2);
-  const th = t.realm === 'nd' || t.realm === 'fr' ? 'normandie' : t.realm === 'en' || t.realm === 'wa' ? 'england' : null;
+  const th = t.realm === 'nd' || t.realm === 'fr' || t.realm === 'aq' ? 'normandie' : t.realm === 'en' || t.realm === 'wa' ? 'england' : null;
   if (th && FACTIONS[owner]) { const defSide = Object.entries({ richard: th === 'normandie' ? 'normannen' : 'sachsen', john: 'normannen', philipp: 'franken' }).find(([sd, f]) => f === owner && (th === 'normandie' ? sd !== 'john' : sd !== 'philipp')); if (defSide) Dv += sideStrength(th, defSide[0]) * 0.25; }
   if (isBaronOwner(owner)) Dv = baronDefense(ownerBaron(owner)) * 0.9 * rand(0.8, 1.2);
   const won = Math.random() < Math.max(0.08, Math.min(0.75, 0.32 + ((A - Dv) / (A + Dv)) * 0.8));
@@ -649,7 +649,7 @@ function baronReconsiderSide(id, say) {
   const b = baron(id), def = BARONS[id];
   if (b.vassal) { const a = G.s.war && G.s.war.allegiance; if (a && b.side !== a) b.side = a; return; }
   const s = baronSite(id);
-  const th = s.realm === 'nd' || s.realm === 'fr' ? 'normandie' : 'england';
+  const th = s.realm === 'nd' || s.realm === 'fr' || s.realm === 'aq' ? 'normandie' : 'england';
   const sides = th === 'normandie' ? ['richard', 'philipp'] : ['richard', 'john'];
   const st = sides.map((sd) => sideStrength(th, sd));
   const best = st[0] >= st[1] ? sides[0] : sides[1];
@@ -687,7 +687,7 @@ export function sideStrengthBonus(th, side) {
   for (const id of BARON_IDS) {
     const b = baron(id), s = baronSite(id);
     if (!b || b.gone || b.side !== side || !s) continue;
-    const bth = s.realm === 'nd' || s.realm === 'fr' ? 'normandie' : 'england';
+    const bth = s.realm === 'nd' || s.realm === 'fr' || s.realm === 'aq' ? 'normandie' : 'england';
     // Barone aus Schottland und Irland schicken ihre Männer nach England
     if (bth !== th) continue;
     add += Math.round(baronStrength(id) * 0.12);

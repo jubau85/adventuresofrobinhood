@@ -9,8 +9,8 @@ import { changeRep, addRenown, isHostileFaction } from './politics.js';
 import { partyMembers } from './units.js';
 
 // ---------------------------------------------------------------- Gruben
-export const MINE_YIELD = { eisen: 3, blei: 3, zinn: 2, silber: 1 };
-const LEASE = { eisen: 420, blei: 360, zinn: 400, silber: 650 };
+export const MINE_YIELD = { eisen: 3, blei: 3, zinn: 2, silber: 1, salz: 4 };
+const LEASE = { eisen: 420, blei: 360, zinn: 400, silber: 650, salz: 380 };
 
 export function leaseCost(s) { return LEASE[s.ore] || 420; }
 export function ownsShare(s) { return !!(G.s.mines && G.s.mines[s.id]); }

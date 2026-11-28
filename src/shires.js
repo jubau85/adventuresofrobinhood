@@ -32,6 +32,26 @@ export const SHIRES = {
   evreux: { name: 'Grafschaft Évreux', goods: { getreide: 8 }, text: 'Die Kornkammer an der Eure: täglich 8 Getreide.' },
   gisors: { name: 'Vexin', def: 25, text: 'Die umkämpfte Grenzfeste zwischen Normandie und Frankreich (+25 Verteidigung).' },
   compiegne: { name: 'Île-de-France', weight: 0.72, goods: { holz: 8 }, text: 'Die Krondomäne um Paris mit dem königlichen Forst von Compiègne: täglich 8 Holz.' },
+  verneuil: { name: 'Perche-Grenze', weight: 0.8, def: 15, text: 'Die Grenzmark an der Avre, wo die Normandie an Frankreich stößt (+15 Verteidigung).' },
+  // Frankreich: Krone und Vasallen
+  blois: { name: 'Blésois', goods: { holz: 6 }, text: 'Die Forste von Blois und Russy: täglich 6 Holz.' },
+  freteval: { name: 'Vendômois', weight: 0.85, goods: { getreide: 6 }, text: 'Kornland am Loir: täglich 6 Getreide.' },
+  issoudun: { name: 'Berry', goods: { wolle: 6 }, text: 'Die Schafweiden der Champagne berrichonne: täglich 6 Wolle.' },
+  bourbon: { name: 'Bourbonnais', goods: { fleisch: 4, holz: 3 }, text: 'Weiden und Wälder zwischen Allier und Cher: täglich Fleisch und Holz.' },
+  dijon: { name: 'Herzogtum Burgund', goods: { wein: 8 }, text: 'Die Weinberge der Côte: täglich 8 Wein.' },
+  fougeres: { name: 'Bretonische Mark', def: 20, text: 'Die Grenzburgen gegen die Normandie und Maine (+20 Verteidigung).' },
+  // Anjou, Touraine, Poitou, Aquitanien
+  angers: { name: 'Anjou und Maine', also: ['lemans'], goods: { wein: 4, stein: 4 }, text: 'Schiefer und Wein an der Loire, Wolle aus dem Maine: täglich 4 Wein und 4 Stein.' },
+  chinon: { name: 'Touraine', gold: 20, text: 'Der Garten des Reiches zwischen Loire und Vienne. Zölle der Flussschiffer: täglich 20 Gold.' },
+  loches: { name: 'Lochois', weight: 0.8, def: 25, text: 'Ein Donjon, der drei Belagerungen getrotzt hat (+25 Verteidigung).' },
+  niort: { name: 'Poitou', also: ['poitiers'], goods: { felle: 3, wolle: 3 }, text: 'Weiden und Gerbereien an der Sèvre: täglich Felle und Wolle.' },
+  taillebourg: { name: 'Saintonge', goods: { salz: 6 }, text: 'Die Salzgärten von Brouage und Marennes: täglich 6 Salz.' },
+  angouleme: { name: 'Angoumois', goods: { getreide: 6 }, text: 'Kornland an der Charente: täglich 6 Getreide.' },
+  blaye: { name: 'Bordelais', goods: { wein: 8 }, text: 'Die Weinflotte nach England beginnt hier: täglich 8 Wein.' },
+  // Der Süden
+  carcassonne: { name: 'Carcassès', def: 25, text: 'Der doppelte Mauerring der Trencavel (+25 Verteidigung).' },
+  foix: { name: 'Tolosan und Foix', goods: { eisen: 5 }, text: 'Toulouse und die Täler der Pyrenäen, mit Eisen aus dem Vicdessos: täglich 5 Eisen.' },
+  lesbaux: { name: 'Herrschaft Baux', gold: 15, text: 'Die Herren von Baux erheben Zoll an der Rhône: täglich 15 Gold.' },
   // Schottland
   roxburgh: { name: 'Teviotdale', goods: { wolle: 6 }, text: 'Die Schafweiden der Grenzabteien: täglich 6 Wolle.' },
   stirling: { name: 'Stirlingshire', weight: 0.85, def: 20, text: 'Die Brücke über den Forth: Wer sie hält, hält das Reich zusammen (+20 Verteidigung).' },
@@ -49,8 +69,8 @@ const TAX = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 
 const K = 4;                 // Rastergröße in Kacheln
 // Reichweite in Rastern: in England und Wales bis rund 160 km (auch Devon und Cornwall), auf dem Festland rund
-// 115 km (Flandern und die Bretagne bleiben eigene Herrschaften)
-const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
+// 115 km (Flandern, die Bretagne, Lothringen und die Provence bleiben zum Teil eigene Herrschaften)
+const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
 
 // Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
 function scotland(lon, lat) {

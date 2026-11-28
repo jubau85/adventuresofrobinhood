@@ -1,6 +1,7 @@
 // Kriegskarte (Phase 5). Zwei Kriege laufen, ob du hinsiehst oder nicht:
 //   England: Richards Getreue (die Sachsen) gegen Prinz Johns Barone (die Normannen).
-//   Normandie: das normannische Aufgebot, das Richard die Treue hält, gegen König Philipp von Frankreich.
+//   Frankreich: das normannische Aufgebot, das Richard die Treue hält, gegen König Philipp, von der Normandie bis an
+//   die Charente.
 // Jede Partei schickt Heere gegen die Grafschaften der Gegenseite. Fällt die Burg, wechselt die Grafschaft den Herrn.
 // In deiner Nähe wird daraus eine echte Belagerung, sonst entscheiden Stärke, Kriegsglück und Mauern. Feldschlachten
 // und deine Hilfe verschieben das Kriegsglück. Schwörst du einer Seite den Treueid, zählen deine Grafschaften für
@@ -27,8 +28,10 @@ export const THEATERS = {
     base: { richard: 85, john: 55 }, lead: { richard: 0.6, john: 0.4 },
   },
   normandie: {
-    // Ziel sind die vier Burgen der Normandie bis an die Grenze im Vexin; Compiègne bleibt Philipps Krondomäne
-    name: 'Normandie', realms: ['nd', 'fr'], goal: ['caen', 'falaise', 'evreux', 'gisors'],
+    // Der Krieg auf dem Festland: Normandie, Loiretal und Aquitanien. Ziel sind die Burgen der Normandie bis an die Grenze
+    // im Vexin und die Burgen der Touraine, die Philipp genommen hat oder bedroht (Chinon mit dem Schatz, Loches).
+    // Compiègne bleibt Philipps Krondomäne. Der Süden (Toulouse, Provence) und das Reichsland führen keinen Krieg mit.
+    name: 'Frankreich', realms: ['nd', 'fr', 'aq'], goal: ['caen', 'falaise', 'evreux', 'gisors', 'chinon', 'loches'],
     sides: { richard: 'normannen', philipp: 'franken' },
     names: { richard: 'das normannische Aufgebot', philipp: 'König Philipp' },
     armies: { richard: 'heer_normandie', philipp: 'heer_philipp' },
@@ -239,8 +242,8 @@ const END_TEXT = {
     john: 'Prinz Johann hält alle Burgen Englands. Richards Getreue sind zerstreut, und Johann lässt sich in London als Herr des Reiches feiern.',
   },
   normandie: {
-    richard: 'Die Normandie ist zurückgewonnen! Von Caen bis Gisors weht das Banner des Herzogs, Philipp ist hinter den Vexin zurückgeworfen.',
-    philipp: 'Die Normandie ist an Frankreich gefallen. König Philipp hält Caen, Falaise und Évreux, und Rouen öffnet ihm die Tore.',
+    richard: 'Die Normandie und die Touraine sind zurückgewonnen! Von Caen bis Gisors und in Chinon und Loches weht das Banner des Herzogs, Philipp ist hinter den Vexin zurückgeworfen.',
+    philipp: 'Die Normandie und die Touraine sind an Frankreich gefallen. König Philipp hält Caen, Falaise, Évreux und Chinon mit dem Schatz der Plantagenets, und Rouen öffnet ihm die Tore.',
   },
 };
 // Ein Kriegsschauplatz gilt als entschieden, wenn eine Seite alle Burgen des Ziels hält. Der Stand zu Spielbeginn

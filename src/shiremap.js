@@ -3,15 +3,15 @@
 // grob so geschnitten wie im Spiel (shires.js: Ausbreitung über Land vom Sitz aus, Schottland getrennt, begrenzte
 // Reichweite). Vergebene Grafschaften tragen Farbe, Wappen und Namen ihres Spielers; ein Klick wählt eine freie.
 
-import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, ISLANDS, RIVERS, UPLANDS } from './geo.js';
+import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS } from './geo.js';
 import { MAP, GEO, GEO_SCALE, SETTLEMENTS, geoToTile } from './data.js';
 import { SHIRES } from './shires.js';
 import { drawArms } from './heraldry.js';
 
-const LM_N = 192, LM_CELL = MAP / LM_N;                  // Raster: 8 Kacheln je Zelle
-const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144 };   // Reichweite in Kacheln
-const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 48.45]];
-const LM_CITIES = ['london', 'york', 'paris', 'dublin', 'edinburgh'];
+const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
+const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144, aq: 144, ok: 144 };   // Reichweite in Kacheln
+const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 47.9], ['ANJOU', -0.2, 47.55], ['AQUITANIEN', 0.2, 45.4], ['TOULOUSE', 2.0, 43.75], ['PROVENCE', 5.9, 43.65], ['BURGUND', 4.6, 47.0]];
+const LM_CITIES = ['london', 'york', 'paris', 'dublin', 'edinburgh', 'bordeaux', 'toulouse', 'marseille', 'lyon'];
 let LM = null;
 
 const lmTile = ([lon, lat]) => geoToTile(lon, lat);
@@ -20,7 +20,7 @@ const lmSite = (id) => SETTLEMENTS.find((s) => s.id === id);
 // Land im Raster: 1 Großbritannien, 5 Schottland (nördlich von 55,74°), 2 Irland, 3 Festland, 6+ kleine Inseln
 function lmLand() {
   const land = new Uint8Array(LM_N * LM_N);
-  const polys = [[COAST_GB, 1], [COAST_IRELAND, 2], [COAST_CONTINENT, 3], ...ISLANDS.map((p, k) => [p, 6 + k])];
+  const polys = [[COAST_GB, 1], [COAST_IRELAND, 2], [COAST_CONTINENT, 3], [COAST_SCANDINAVIA, 4], ...ISLANDS.map((p, k) => [p, 6 + k])];
   const xs = [];
   for (const [poly, key] of polys) {
     const P = poly.map((q) => { const t = lmTile(q); return { x: t.x / LM_CELL, y: t.y / LM_CELL }; });
@@ -45,7 +45,7 @@ function lmBuild() {
   const seats = ids.map((id) => {
     const s = lmSite(id), t = lmTile([s.lon, s.lat]);
     const i = Math.min(N - 1, Math.floor(t.x / LM_CELL)), j = Math.min(N - 1, Math.floor(t.y / LM_CELL));
-    const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : s.realm === 'nd' || s.realm === 'fr' || s.realm === 'fl' ? 3 : 1);
+    const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : ['nd', 'fr', 'fl', 'aq', 'ok', 'rh'].includes(s.realm) ? 3 : 1);
     return { id, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160) / LM_CELL };
   });
   const heap = [];
@@ -122,7 +122,7 @@ export function drawLobbyMap(cv, st) {
   if (!LM.off) { LM.off = document.createElement('canvas'); LM.off.width = N; LM.off.height = N; }
   LM.off.getContext('2d').putImageData(img, 0, 0);
   const coast = new Path2D();
-  for (const poly of [COAST_GB, COAST_IRELAND, COAST_CONTINENT, ...ISLANDS]) {
+  for (const poly of [COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ...ISLANDS]) {
     poly.forEach((q, n) => { const t = lmTile(q); if (n) coast.lineTo(X(t.x), Y(t.y)); else coast.moveTo(X(t.x), Y(t.y)); });
     coast.closePath();
   }

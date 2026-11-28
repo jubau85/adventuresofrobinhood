@@ -915,6 +915,10 @@ function farFromSites(x, y, d) {
   return G.world.sites.every((s) => Math.hypot(s.x - x, s.y - y) > d);
 }
 
+function nearSomeSite(x, y, d) {
+  return G.world.sites.some((s) => Math.abs(s.x - x) < d && Math.abs(s.y - y) < d && Math.hypot(s.x - x, s.y - y) < d);
+}
+
 // Landmassen, auf denen es Orte gibt (Irland bleibt unbewohnt)
 function settledLand(x, y) {
   const l = landAt(G.world, x, y);
@@ -925,7 +929,7 @@ function sitesFor(type) {
   const S = G.world.sites;
   const gt = GROUP_TYPES[type];
   // Prinz Johns Steuereintreiber: in England, Wales, der Normandie und im normannischen Irland
-  if (type === 'steuer') return S.filter((s) => s.realm !== 'fr' && s.realm !== 'fl' && s.realm !== 'sc' && (s.faction === 'normannen' || (s.realm !== 'ir' && (s.type === 'dorf' || s.type === 'halle'))));
+  if (type === 'steuer') return S.filter((s) => ['en', 'wa', 'nd', 'ir'].includes(s.realm) && (s.faction === 'normannen' || (s.realm !== 'ir' && (s.type === 'dorf' || s.type === 'halle'))));
   if (type === 'haendler') return S.filter((s) => ['stadt', 'markt', 'dorf', 'abtei', 'halle', 'burg'].includes(s.type));
   if (type === 'gaukler') return S.filter((s) => ['stadt', 'markt', 'dorf', 'halle', 'burg'].includes(s.type));
   if (type === 'post') return S.filter((s) => ['stadt', 'markt', 'abtei', 'burg'].includes(s.type));
@@ -958,7 +962,8 @@ function findSpawnPos(type, opts) {
   const minP = opts.initial ? 18 : 30;
   switch (gt.spawn) {
     case 'wild':
-      return randomTile((t, x, y) => (t === T.FOREST || t === T.HILLS) && farFromSites(x, y, 12) && farFromPlayer(x, y, minP) && settledLand(x, y), 800);
+      // Nicht in der Wildnis der Nachbarländer am Kartenrand (Reich, Italien, Spanien): höchstens gut 90 km vom nächsten Ort
+      return randomTile((t, x, y) => (t === T.FOREST || t === T.HILLS) && farFromPlayer(x, y, minP) && settledLand(x, y) && farFromSites(x, y, 12) && nearSomeSite(x, y, 110), 1200);
     case 'forest': {
       const camp = pick(G.world.sites.filter((s) => s.type === 'lager'));
       return tileNear(camp, 55, (t, x, y) => t === T.FOREST && farFromPlayer(x, y, minP));
@@ -1156,8 +1161,9 @@ export function maintainGroups(initial = false) {
   for (const [type, gt] of Object.entries(GROUP_TYPES)) {
     if (gt.minDay && G.s.day < gt.minDay && !initial) continue;
     if (gt.minDay && initial) continue;
-    // Auf der größeren Karte gibt es mehr Gruppen, aber nicht im Verhältnis der Fläche: es bleibt mehr Platz zwischen ihnen
-    const want = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2);
+    // Auf der größeren Karte gibt es mehr Gruppen, aber nicht im Verhältnis der Fläche: es bleibt mehr Platz zwischen ihnen.
+    // Mit ganz Frankreich verteilen sie sich auf gut anderthalbmal so viele Orte (Faktor 1,5)
+    const want = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2 * 1.5);
     const have = G.groups.filter((g) => g.type === type && !g.questId).length;
     const n = initial ? want : Math.min(3, want - have);
     for (let k = 0; k < n; k++) spawnGroup(type, { initial });
@@ -1176,7 +1182,7 @@ export function ferryRoutes(siteId) {
 
 export function ferryCost(route) {
   const from = siteById(route.a), to = siteById(route.b);
-  const french = (s) => s && (s.realm === 'fr' || s.realm === 'fl');
+  const french = (s) => s && (s.realm === 'fr' || s.realm === 'fl' || s.realm === 'ok');
   if (isAlly('franken') && (french(from) || french(to))) return 0;
   const irish = (s) => s && s.realm === 'ir';
   if (isAlly('iren') && (irish(from) || irish(to))) return 0;
@@ -1388,7 +1394,7 @@ export function startBattle(force = null) {
   const site = W.sites.reduce((a, s) => (s.land === land && (!a || Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y)) ? s : a), null);
   // In Schottland und Irland ziehen Richards und Johanns Heere nicht gegeneinander
   if (site && (site.realm === 'sc' || site.realm === 'ir')) return false;
-  const french = site && (site.realm === 'fr' || site.realm === 'fl' || site.realm === 'nd');
+  const french = site && ['fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm);
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort
   for (let k = 0; k < 160; k++) {

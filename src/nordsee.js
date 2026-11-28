@@ -247,8 +247,8 @@ export function abroadCheck() {
 }
 
 // ---------------------------------------------------------------- Handelskoggen auf See (nur fürs Auge)
-// Von jedem Nordseehafen führt ein Seeweg (Breitensuche über das Wasser) an den Kartenrand in Richtung Norwegen,
-// Dänemark oder Lübeck. Ist der Held in der Nähe eines Hafens, segeln dort Koggen aus und ein. Jeder rechnet das
+// Von jedem Nordseehafen führt ein Seeweg (Breitensuche über das Wasser) an den Kartenrand in Richtung Norwegen oder
+// vor die Küste von Ribe und Lübeck (beide liegen seit der Karte mit Frankreich auf der Karte, als Wildnis ohne Ort). Ist der Held in der Nähe eines Hafens, segeln dort Koggen aus und ein. Jeder rechnet das
 // für sich (gehört nicht zum Spielstand).
 const LANES = {};          // Hafen → { bergen: [[x, y], ...], ... } oder null
 const COGS = [];
@@ -274,6 +274,20 @@ function seaLanes(site) {
     }
     if (best >= 0 && bd > 3) start = best;
   }
+  // Ziele, die auf der Karte liegen (Ribe in Jütland, Lübeck an der Ostsee): Die Koggen fahren bis zum nächsten
+  // Meeresfeld davor. Bergen liegt jenseits des oberen Kartenrands.
+  const inMap = {};
+  for (const id of OVERSEAS_IDS) {
+    const tg = geoToTile(OVERSEAS[id].lon, OVERSEAS[id].lat), tx = Math.floor(tg.x), ty = Math.floor(tg.y);
+    if (tx < 2 || ty < 2 || tx >= N - 2 || ty >= N - 2) continue;
+    let best = -1, bd = Infinity;
+    for (let y = ty - 40; y <= ty + 40; y++) for (let x = tx - 40; x <= tx + 40; x++) {
+      if (x < 0 || y < 0 || x >= N || y >= N || !W.sea[y * N + x] || W.tiles[y * N + x] !== T.WATER) continue;
+      const d = Math.hypot(x - tx, y - ty);
+      if (d < bd) { bd = d; best = y * N + x; }
+    }
+    if (best >= 0) inMap[id] = best;
+  }
   let head = 0, tail = 0;
   dist[start] = 0; q[tail++] = start;
   const exits = [];
@@ -294,7 +308,9 @@ function seaLanes(site) {
   for (const id of OVERSEAS_IDS) {
     const o = OVERSEAS[id], tg = geoToTile(o.lon, o.lat);
     let best = -1, bs = Infinity;
-    for (const e of exits) { const ex = e % N, ey = (e - ex) / N, sc = dist[e] + Math.hypot(tg.x - ex, tg.y - ey); if (sc < bs) { bs = sc; best = e; } }
+    if (inMap[id] != null && dist[inMap[id]] >= 0) best = inMap[id];
+    else for (const e of exits) { const ex = e % N, ey = (e - ex) / N, sc = dist[e] + Math.hypot(tg.x - ex, tg.y - ey); if (sc < bs) { bs = sc; best = e; } }
+    if (best < 0) continue;
     // Rückwärts von der Ausfahrt zum Liegeplatz: immer zum Nachbarn mit kleinerem Abstand
     const path = [];
     let i = best;

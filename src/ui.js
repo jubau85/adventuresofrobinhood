@@ -1163,7 +1163,7 @@ function questsPanel() {
     <h3>Dein Ziel</h3>
     <p>Mach ${esc(homeName())} zur Festung und gewinne zwei Fraktionen als Verbündete. Dann kennt man deinen Namen von York bis Paris.</p>
     <div class="chips"><span class="chip ${G.s.castle.level >= 3 ? 'ok' : ''}">Burg: ${esc(levelName())} (${G.s.castle.level}/3)</span><span class="chip ${alliesCount() >= 2 ? 'ok' : ''}">Verbündete ${alliesCount()}/2</span><span class="chip">Ruhm ${fmt(G.s.renown)}</span><span class="chip">${G.s.stats.quests} Aufträge erfüllt</span></div>
-    <p>Das große Ziel: ${allegiance() === 'john' ? 'ganz England für Prinz Johann, mit mindestens zwei Grafschaften in deiner Hand' : 'ein geeintes England unter König Richard und die zurückgewonnene Normandie'}. Den Stand zeigt die Karte unter „Krieg“.</p>
+    <p>Das große Ziel: ${allegiance() === 'john' ? 'ganz England für Prinz Johann, mit mindestens zwei Grafschaften in deiner Hand' : 'ein geeintes England unter König Richard, dazu die zurückgewonnene Normandie und die Touraine'}. Den Stand zeigt die Karte unter „Krieg“.</p>
     <div class="chips">${allegiance() ? `<span class="chip ok">Treueid: ${esc(ALLEGIANCE[allegiance()].name)}</span>` : '<span class="chip">Noch kein Treueid</span>'}${(allegiance() === 'john' ? [['england', 'john']] : [['england', 'richard'], ['normandie', 'richard']]).map(([th, sd]) => { const g = goalProgress(th, sd); return `<span class="chip ${g.have === g.of ? 'ok' : ''}">${esc(THEATERS[th].name)}: ${g.have}/${g.of}</span>`; }).join('')}</div>
   </div>`;
   const list = G.s.quests.map((q) => {
@@ -1243,7 +1243,7 @@ function shireCard(id, withSeat = false) {
   </div>`;
 }
 function shiresList() {
-  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6 };
+  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10 };
   const ids = Object.keys(SHIRES).filter((id) => G.world.sites.some((s) => s.id === id));
   const seatOf = (id) => G.world.sites.find((s) => s.id === id);
   ids.sort((a, b) => (a === HOME_SHIRE ? -1 : b === HOME_SHIRE ? 1 : 0) || (shireOwner(a) === 'spieler' ? -1 : 0) - (shireOwner(b) === 'spieler' ? -1 : 0) || realmRank[seatOf(a).realm] - realmRank[seatOf(b).realm] || SHIRES[a].name.localeCompare(SHIRES[b].name, 'de'));
@@ -1350,11 +1350,11 @@ function warView() {
       return `<div class="action"><div><b>${esc(GROUP_TYPES[c.army].nom)}</b><p>zieht gegen ${esc(t.name)} (${esc(shireName(c.target))}), Ankunft Tag ${c.arrive}. ${dirText(G.s.player, t)}.</p></div><button class="btn sm" data-act="wargo" data-s="${t.id}">Hinreisen</button></div>`;
     }).join('');
     const end = warEnded(th);
-    const goal = th === 'england' ? 'Ziel: alle Grafschaften Englands und Wales' : 'Ziel: Caen, Falaise, Évreux und Gisors';
+    const goal = th === 'england' ? 'Ziel: alle Grafschaften Englands und Wales' : 'Ziel: Caen, Falaise, Évreux, Gisors, Chinon und Loches';
     return `<article class="theater"><header><h3>${esc(T.name)}</h3><span class="muted">${esc(goal)}</span></header>
       ${bar}${rows}
       <p class="seats">${seats}</p>
-      ${end ? `<p class="goal">Entschieden: ${esc(sideTitle(th, end))} ${th === 'england' ? 'hält ganz England' : 'hält die Normandie'}. Verliert die Seite eine Burg, geht der Krieg weiter.</p>` : ''}
+      ${end ? `<p class="goal">Entschieden: ${esc(sideTitle(th, end))} ${th === 'england' ? 'hält ganz England' : 'hält die Normandie und die Touraine'}. Verliert die Seite eine Burg, geht der Krieg weiter.</p>` : ''}
       ${camps || '<p class="muted">Gerade ist hier kein Heer unterwegs.</p>'}
     </article>`;
   }).join('');
@@ -1418,7 +1418,7 @@ function mapPanel() {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
   if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `Sieben Herren ringen um Macht und Land, du bist einer davon. Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
-  if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und die Normandie', sub: 'Die Parteien erobern einander die Grafschaften. Auf der Karte zeigen Pfeile die Heere, die gerade ausgezogen sind.', tabs: mapTabs(), body: warView() };
+  if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Auf der Karte zeigen Pfeile die Heere, die gerade ausgezogen sind.', tabs: mapTabs(), body: warView() };
   return {
     title: 'England und Frankreich', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Pfeile: Heere im Krieg.', tabs: mapTabs(),
     body: `<div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte von England und Frankreich"></canvas>
@@ -1622,7 +1622,7 @@ function helpPanel() {
         <li><b>Burgen erobern:</b> Vor jeder Grafschaftsburg kannst du ein <b>Aufgebot</b> zusammenrufen (ab Ruhm 15): 12, 20 oder 30 Söldner mit Trebuchet, dazu dein Gefolge und Männer deiner Verbündeten, wenn sie mit den Herren der Burg verfeindet sind. Im Feldlager gibst du das Zeichen zum Sturm. Fällt die Burg, gehören dir Burg und Grafschaft, und die überlebenden Söldner bleiben als Besatzung. Zuerst wohl <b>Pontefract</b>: Dann gehört dir das West Riding, und der Vogt verlangt nichts mehr.</li>
         <li><b>Eroberte Burgen halten:</b> Setz einen Gefolgsmann als <b>Kastellan</b> ein (sonst führt ein gedungener Burgvogt die Burg, schlechter und gegen Lohn) und gib ihm eine Vorgabe: <i>Ausgewogen</i>, <i>Burg ausbauen</i> (Graben, Wehrgang, Torhaus, zuletzt ein Donjon, der die Burg zur Festung macht), <i>Holz erzeugen</i> (Fuhren nach Hause) oder <i>Verteidigung</i> (bis 30 Mann). Die früheren Herren greifen von Zeit zu Zeit an, und ihre Heere werden stärker. Bist du in der Nähe, kommt es zur Belagerung, bei der du hilfst; sonst entscheiden Mauern, Besatzung und Kastellan. Fällt die Burg, ist die Grafschaft fort, und der Kastellan schlägt sich verwundet heim.</li>
         <li><b>Gefährten auf Reisen</b> (Gefolge, Reiter „Reisen &amp; Handel“, oder „Jemanden schicken“ bei einem Auftrag): Gefährten aus Gefolge oder Garnison bringen Briefe und Lieferungen, stellen mit bis zu zwei Begleitern eine Bande oder fahren als <b>Händler</b>: Fracht aus dem Burglager an einem Ort verkaufen, dort mit allem Geld einkaufen, das Eingekaufte heimbringen oder an einem zweiten Ort verkaufen. Mit „Wiederholen“ wird daraus eine <b>feste Route</b>. Unterwegs lauern Wegelagerer; die Tafel nennt Dauer, Zehrgeld, Gefahr und Aussicht. Erledigte Aufträge bringen Gold und Ansehen, aber nur den halben Ruhm. Alle kehren in die Garnison zurück; auf der Karte siehst du, wo sie gerade sind.</li>
-        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in der Normandie das normannische Aufgebot gegen König Philipp. Heere ziehen gegen die Burgen der Gegenseite (Pfeile auf der Karte); fällt eine, wechselt die Grafschaft den Herrn. In deiner Nähe wird belagert, sonst entscheiden Stärke, Kriegsglück und Mauern. Gewonnene Feldschlachten bringen Kriegsglück. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie, oder ganz England für Johann.</li>
+        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in Frankreich (Normandie, Loiretal, Aquitanien) das normannische Aufgebot gegen König Philipp. Heere ziehen gegen die Burgen der Gegenseite (Pfeile auf der Karte); fällt eine, wechselt die Grafschaft den Herrn. In deiner Nähe wird belagert, sonst entscheiden Stärke, Kriegsglück und Mauern. Gewonnene Feldschlachten bringen Kriegsglück. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie mit Chinon und Loches, oder ganz England für Johann.</li>
         <li>Die Welt baut ständig: Auf Bauplätzen wachsen neue Häuser, anderswo brennt eines ab oder wird abgerissen und neu errichtet. Bricht in deiner Nähe ein <b>Feuer</b> aus, laufen alle mit Eimern herbei. Du kannst den <b>Wiederaufbau stiften</b>.</li>
         <li>Wer einen Ort <b>überfällt</b>, plündert Gold und Waren, doch danach liegt der Ort darnieder: Lange wird dort nichts gebaut, die Leute haben Angst, und wer Bewohner erschlägt, macht es schlimmer. Mit <b>Sühne</b> lässt sich das wiedergutmachen.</li>
         <li>Herolde kündigen <b>Turniere</b> an. Mit Pferd und Startgeld reitest du mit: Senke die Lanze (Leertaste oder Klick), wenn die Marke im goldenen Feld steht. Der Sieger gewinnt Gold und viel Ruhm.</li>
@@ -1640,8 +1640,8 @@ function victoryPanel() {
   if (v && v.th) {
     const T = THEATERS[v.th];
     return {
-      title: v.th === 'england' ? (v.side === 'richard' ? 'Ein geeintes England' : 'England unter Johann') : 'Die Normandie', tabs: [],
-      body: `<div class="victory"><p class="lede">${v.th === 'england' ? (v.side === 'richard' ? 'Keine Burg in England hält mehr zu Prinz Johann. König Richard reitet in Westminster ein, und als er an dir vorbeikommt, zügelt er sein Pferd und nennt dich beim Namen.' : 'Ganz England gehorcht Prinz Johann, und du sitzt an seiner Tafel. Die Getreuen des Königs sind zerstreut, ihre Burgen gehören seinen Baronen und dir.') : 'Von Caen bis Gisors weht wieder das Banner des Herzogs der Normandie. König Philipp ist hinter den Vexin zurückgeworfen, und in Rouen läuten die Glocken für die Sieger.'}</p>
+      title: v.th === 'england' ? (v.side === 'richard' ? 'Ein geeintes England' : 'England unter Johann') : 'Die Normandie und die Touraine', tabs: [],
+      body: `<div class="victory"><p class="lede">${v.th === 'england' ? (v.side === 'richard' ? 'Keine Burg in England hält mehr zu Prinz Johann. König Richard reitet in Westminster ein, und als er an dir vorbeikommt, zügelt er sein Pferd und nennt dich beim Namen.' : 'Ganz England gehorcht Prinz Johann, und du sitzt an seiner Tafel. Die Getreuen des Königs sind zerstreut, ihre Burgen gehören seinen Baronen und dir.') : 'Von Caen bis Gisors und von Chinon bis Loches weht wieder das Banner des Herzogs der Normandie. König Philipp ist hinter den Vexin zurückgeworfen, und in Rouen läuten die Glocken für die Sieger.'}</p>
         <p>${esc(T.name)} ist entschieden. Du hast in ${G.s.day} Tagen ${fmt(G.s.renown)} Ruhm gesammelt und hältst ${Object.keys(SHIRES).filter((id) => shireOwner(id) === 'spieler').length} Grafschaften.</p>
         <button class="btn primary" data-act="resume">Weiterregieren</button></div>`,
     };
