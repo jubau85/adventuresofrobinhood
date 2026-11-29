@@ -2,19 +2,24 @@
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
-export const MAP = 3064;         // Kartengröße in Kacheln (eine Kachel gut 800 m); Ostrand 24,3° Ost (Livland, Makedonien), Südrand 36,9° Nord (Andalusien, Sizilien)
+// Maßstab: Felder je 800 m. Seit 0.8.15 ist die Karte doppelt so groß bei gleichen Orten: ein Feld ist gut 400 m,
+// die Wege zwischen den Orten sind doppelt so lang, Orte, Häuser, Figuren und Flüsse so groß wie vorher.
+export const MAP_S = 2;
+export const MAP = 6128;         // Kartengröße in Kacheln (eine Kachel gut 400 m); Ostrand 24,3° Ost (Livland, Makedonien), Südrand 36,9° Nord (Andalusien, Sizilien)
 // Maßstab gegenüber der Karte mit 512 Kacheln: Reichweiten zwischen Orten wachsen mit MAP_K, Anzahlen mit der Fläche.
 // Seit Schottland und Irland dazugekommen sind, ist die Karte größer, der Maßstab der Kacheln aber derselbe: MAP_K bleibt 2,
 // die Landfläche ist um rund die Hälfte gewachsen, mit ganz Frankreich noch einmal auf das Doppelte (MAP_AREA begrenzt
 // die Wegsuche über weite Strecken).
-export const MAP_K = 2, MAP_AREA = MAP_K * MAP_K * 3;
+// Mit der doppelten Karte (MAP_S) verdoppeln sich die Reichweiten (MAP_K 4); Höfe, Lager und Hügel gibt es doppelt so viele
+// wie vorher (MAP_AREA 24), auf der vierfachen Fläche also weniger dicht: Zwischen den Orten ist mehr Raum.
+export const MAP_K = 2 * MAP_S, MAP_AREA = 12 * MAP_S;
 export const CHUNK = 8;          // Kacheln pro Render-Chunk
 export const HMAX = 52;          // größte Geländehöhe in Pixeln
 export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 8;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark
+export const SAVE_VERSION = 9;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -23,8 +28,9 @@ export const SAVE_VERSION = 8;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland
 // Die Karte mit Frankreich wuchs nach Süden und Osten bei gleichem Maßstab: Britannien liegt auf denselben Kacheln.
 // Mit Spanien, Italien, Ungarn und Skandinavien wuchs sie noch einmal nach Süden und Osten (3064 Kacheln).
 const LAT_N = 59.0;
-const D_LAT = 11.1 / 1536, D_LON = D_LAT / 0.6225;
-export const GEO = { lonW: -6.4 - 416 * D_LON, latN: LAT_N, dLat: D_LAT, dLon: D_LON };
+const D_LAT0 = 11.1 / 1536, D_LAT = D_LAT0 / MAP_S, D_LON = D_LAT / 0.6225;
+// Der West- und der Nordrand liegen fest (416 Felder des alten Maßstabs westlich von 6,4° West)
+export const GEO = { lonW: -6.4 - 416 * (D_LAT0 / 0.6225), latN: LAT_N, dLat: D_LAT, dLon: D_LON };
 export const KM_PER_TILE = GEO.dLat * 111.2;
 
 // Richtung nach der echten Himmelsrichtung (Kachel x = Osten, y = Süden), Entfernung in Meilen
@@ -38,7 +44,7 @@ export function dirText(from, to) {
   return `${Math.round((d * KM_PER_TILE) / 1.609)} Meilen Richtung ${name}`;
 }
 // Maßstab gegenüber der ersten Fassung (320 Kacheln für England): Reichweiten in geo.js sind darauf bezogen
-export const GEO_SCALE = 3.2;
+export const GEO_SCALE = 3.2 * MAP_S;
 export function geoToTile(lon, lat) { return { x: (lon - GEO.lonW) / GEO.dLon, y: (GEO.latN - lat) / GEO.dLat }; }
 
 export const T = { WATER: 0, GRASS: 1, FOREST: 2, HILLS: 3, ROAD: 4, FIELD: 5, BRIDGE: 6, SAND: 7 };

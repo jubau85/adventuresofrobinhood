@@ -7,7 +7,7 @@ import { FACTIONS, T, CHUNK, MAP_K } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { makeUnit, rebuildUnits, partyMembers, faceDir } from './units.js';
 import { isoX, isoY } from './iso.js';
-import { isWalkable, landAt, setTempObstacles } from './world.js';
+import { isWalkable, landAt, setTempObstacles, chunkObjs } from './world.js';
 import { gallowsFor } from './justice.js';
 import { hourOf, passHours } from './sim.js';
 import { changeRep, addRenown } from './politics.js';
@@ -136,7 +136,7 @@ export function findLists(s) {
     // Bäume, Büsche und Felsen im Kern: möglichst keine
     let n = 0;
     for (let cy = Math.floor((ly - 5) / CHUNK); cy <= Math.floor((ly + 4) / CHUNK); cy++) for (let cx = Math.floor((lx - 11) / CHUNK); cx <= Math.floor((lx + 11) / CHUNK); cx++) {
-      const list = cx >= 0 && cy >= 0 && cx < CN && cy < CN ? W.chunkObjs[cy * CN + cx] : null;
+      const list = cx >= 0 && cy >= 0 && cx < CN && cy < CN ? chunkObjs(W, cy * CN + cx) : null;
       if (list) for (const o of list) if (core.some((q) => o.x > q.x0 && o.x < q.x1 && o.y > q.y0 && o.y < q.y1)) n++;
     }
     const score = n * 1.2 + (hi - lo) * 0.15 + r * 0.14;

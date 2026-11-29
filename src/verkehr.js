@@ -10,7 +10,7 @@
 //   normannische Aufgebot, Paris, Trifels, Braunschweig, Roskilde, Krakau, Posen, Edinburgh, Limerick ...). Wer sie
 //   überfällt, hat die Truhe.
 import { G, log, homeName } from './state.js';
-import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T } from './data.js';
+import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T, MAP_S } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
 import { siteById, cargoFree, addCargo } from './economy.js';
 import { landAt } from './world.js';
@@ -353,7 +353,7 @@ function dailyTaxes() {
   const spots = heroSpots(), near = (s) => spots.reduce((a, h) => Math.min(a, Math.hypot(h.x - s.x, h.y - s.y)), 1e9) * (0.7 + Math.random() * 0.6);
   const plan = Object.keys(TAX_CAPITALS).map((f) => {
     const seats = Object.keys(SHIRES).filter((id) => id !== HOME_SHIRE && shireOwner(id) === f).map((id) => siteById(id))
-      .filter((s) => { const c = s && capitalFor(f, s); return c && c.id !== s.id && Math.hypot(s.x - c.x, s.y - c.y) > 50; })
+      .filter((s) => { const c = s && capitalFor(f, s); return c && c.id !== s.id && Math.hypot(s.x - c.x, s.y - c.y) > 50 * MAP_S; })
       .map((s) => ({ s, d: near(s) })).sort((a, b) => a.d - b.d);
     return { f, seats, d: seats.length ? seats[0].d : 1e9 };
   }).filter((q) => q.seats.length).sort((a, b) => a.d - b.d);

@@ -511,3 +511,28 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   ohne Begehbarkeitsprüfung auf: Ein Simulationsschritt kostet so 6,6 ms statt 14,9 ms (vor den neuen Ländern 8,6 ms).
   Spielstart im Browser rund 18 s, JS-Speicher rund 820 MB. Die Politik-Tafel sortiert die Parteien nach Entfernung und
   klappt ferne ein.
+- **Doppelter Maßstab (0.8.15):** MAP 6128, ein Feld gut 400 m (MAP_S = 2 in data.js; D_LAT halbiert, West- und Nordrand
+  fest). Orte stehen an denselben Längen und Breiten, also doppelt so weit auseinander; Ortsgrößen, Häuser, Figuren,
+  Flussbreiten (Seen wachsen mit), Sicht- und Kampfweiten bleiben. Mit dem Maßstab wachsen: MAP_K (4) für alle
+  Reichweiten zwischen Orten, GEO_SCALE (6,4) für Küstenverwirbelung, Bergland, Wälder und Mäander, die Grenzen und
+  Jagdweiten der Heerführer, die Reichweiten der Grafschaften (shires.js, shiremap.js), die Zielweiten der Streifen und
+  Reisenden, der Mindestabstand der Barone zu Menschen. Höfe, Lager und Hügel gibt es doppelt so viele (MAP_AREA 24),
+  auf der vierfachen Fläche also halb so dicht. SAVE_VERSION 9.
+  Speicher und Rechenzeit bei vierfacher Feldzahl (37,5 Mio. Felder): Bäume, Büsche, Felsen, Schilf, Äcker und
+  Mauerreste werden je Kartenstück erst beim Bedarf erzeugt (world.js chunkObjs, eigener Zufall je Stück, Puffer der
+  zuletzt benutzten 6000 Stücke) statt 1,9 Mio. Objekte vorab. Die Wegsuche (astar) arbeitet in einem Ausschnitt von
+  2048 × 2048 Feldern um Start und Ziel; weitere Wege führen über das Straßennetz (longPath: zum nächsten Ort am Netz,
+  Dijkstra über W.roadPaths, vom Ort nahe dem Ziel weiter). Seewege der Koggen auf einem Raster von 2 × 2 Feldern,
+  Übersichtskarte mit einem Bildpunkt je 2 × 2 Feldern, Licht an den Kachelecken erst beim Zeichnen (ein Byte je Ecke).
+  Erhebung nach der Erzeugung in Hundertsteln (Uint8), Zusatzkosten der Wegsuche in halben Schritten (Uint8),
+  Landmassen-Nummern in einem Byte; Bau- und Wasser-Eckmasken werden nach der Erzeugung verworfen. Die Erzeugung
+  rechnet weiträumiges Rauschen und die Einflussfelder von Bergland und Wald auf groben Rastern (coarseGrid,
+  influenceGrid), den Abstand zum Meer in zwei Durchgängen, Meer und Landmassen mit zeilenweiser Flutfüllung, Kuppen
+  nur im Hügelland und die Uferabflachung nur nahe am Ufer; Straßen suchen mit hMul 0,6. Erzeugung so rund 26 s statt
+  53 s. Zur Laufzeit ziehen Gruppen fern von allen Helden (über 150 Felder) ohne Feldsuche geradeaus, solange die
+  Linie über Land führt, und suchen ihren Weg erst beim Näherkommen; der Fehdevergleich prüft nur benachbarte
+  Rasterzellen. Die Erzeugung läuft als Generator in Abschnitten (worldSteps): Neues Spiel, Fortsetzen und das Eröffnen
+  einer Mehrspielerpartie rufen prepareWorld auf, das nach jedem Abschnitt die Seite freigibt und die Ladeleiste füllt
+  (Küsten, Gebirge, Flüsse, Städte, Straßen …); generateWorld holt die fertige Welt dann nur ab. Gäste und das Laden aus
+  dem Menü erzeugen weiter in einem Zug. Spielstart im Browser rund 28 s (JS-Speicher rund 1 GB), ein
+  Simulationsschritt rund 9,5 ms.

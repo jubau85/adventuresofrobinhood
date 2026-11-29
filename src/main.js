@@ -1,12 +1,12 @@
 // Einstieg: Spielstart, Hauptschleife, Eingabe, Kamera.
 
 import { G, log, homeName, versionText } from './state.js';
-import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY } from './data.js';
+import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY, SAVE_VERSION } from './data.js';
 import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } from './heraldry.js';
 import { drawTitleArt } from './titleart.js';
 import { loadArt, artProgress } from './assets.js';
 import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork } from './audio.js';
-import { generateWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
+import { generateWorld, prepareWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
 import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd } from './animals.js';
 import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
@@ -57,7 +57,7 @@ let viewCanvas, mini;
 function newGame(opts) {
   const { name, color, female, arms, difficulty, seat } = opts;
   const start = startCastleKind(opts.start);
-  const seed = (Math.random() * 2147483647) | 0;
+  const seed = opts.seed ?? ((Math.random() * 2147483647) | 0);
   G.world = generateWorld(seed, { mp: !!seat, seats: Object.keys(SHIRES) });
   prepareSeatLayouts();
   G.nextId = 1;
@@ -296,7 +296,11 @@ function buildSetupForm() {
     desktopRelay,
     showLoading: (t) => { startAudio(); showLoading(t); },
     hideLoading: () => { byId('loading').hidden = true; },
-    startHost: (o) => { startAudio(); showLoading('Die Welt wird erschaffen …'); setTimeout(() => { newGame(o); mpLobbyBegin(); hostNote(); }, 50); },
+    startHost: (o) => {
+      startAudio(); showLoading('Die Welt wird erschaffen …');
+      const seed = (Math.random() * 2147483647) | 0;
+      buildWorldThen(seed, !!o.seat, () => { newGame({ ...o, seed }); mpLobbyBegin(); hostNote(); });
+    },
     startGuest: (d, o) => { startAudio(); startGuest(d, o); },
   });
   byId('setup-form').addEventListener('submit', (e) => {
@@ -307,7 +311,8 @@ function buildSetupForm() {
     const diff = (document.querySelector('input[name="schwierigkeit"]:checked') || {}).value || 'leicht';
     // Erst die Ladetafel zeigen, dann die Welt erzeugen (das dauert einige Sekunden)
     showLoading('Die Welt wird erschaffen …');
-    setTimeout(() => newGame({ name, castleName, color: titleColor, female: titleFemale, arms: titleArms(), difficulty: DIFFICULTY[diff] ? diff : 'leicht', start: startPick() }), 50);
+    const seed = (Math.random() * 2147483647) | 0;
+    buildWorldThen(seed, false, () => newGame({ name, castleName, color: titleColor, female: titleFemale, arms: titleArms(), difficulty: DIFFICULTY[diff] ? diff : 'leicht', start: startPick(), seed }));
   });
 }
 
@@ -826,7 +831,12 @@ function bindInput() {
     if (inCombat()) attackNearest(); else interactHere();
   });
   for (const b of document.querySelectorAll('[data-tool]')) b.addEventListener('click', () => tool(b.dataset.tool));
-  byId('btn-continue').addEventListener('click', () => { startAudio(); showLoading('Die Welt wird erschaffen …'); setTimeout(() => { if (!loadGame()) byId('loading').hidden = true; }, 50); });
+  byId('btn-continue').addEventListener('click', () => {
+    startAudio(); showLoading('Die Welt wird erschaffen …');
+    const data = readSave(), done = () => { if (!loadGame()) byId('loading').hidden = true; };
+    if (data && data.v === SAVE_VERSION && data.s) buildWorldThen(data.s.seed, !!data.s.mpWorld, done);
+    else setTimeout(done, 50);
+  });
   byId('btn-music-title').addEventListener('click', () => { toggleMusic(); startAudio(); });
   byId('btn-story').addEventListener('click', () => { startAudio(); startIntro({ storyOnly: true }); });
   // Browser erlauben Ton erst nach der ersten Eingabe
@@ -1018,6 +1028,12 @@ function drawTitleBackground() {
 
 // Erst zeigen, wenn die Bilder der Umgebung geladen sind: Hinter der Tafel zeichnet das Spiel schon und fordert dabei an,
 // was es braucht (Burgbögen, Figuren). Freigegeben wird, wenn alles Angeforderte da ist, spätestens nach 12 Sekunden.
+// Die Welt in Abschnitten erzeugen (world.js prepareWorld), dabei die Ladeleiste füllen, dann weiter
+function buildWorldThen(seed, mp, then) {
+  const el = byId('loading'), bar = el.querySelector('.loading-bar span'), txt = el.querySelector('p');
+  prepareWorld(seed, { mp, seats: Object.keys(SHIRES) }, (f, label) => { bar.style.width = `${Math.round(f * 100)}%`; txt.textContent = `Die Welt wird erschaffen … ${label}`; })
+    .then(then, (e) => { console.error(e); then(); });
+}
 function showLoading(text) {
   const el = byId('loading');
   el.querySelector('p').textContent = text;

@@ -13,7 +13,7 @@
 // Heerführer), rueckzug (geschlagen, zieht heim), gefangen (gefangen oder verwundet, kommt später wieder)
 
 import { G, log } from './state.js';
-import { FACTIONS, GROUP_TYPES, FERRIES, DAY_LEN, dirText } from './data.js';
+import { FACTIONS, GROUP_TYPES, FERRIES, DAY_LEN, dirText, MAP_S } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { SHIRES, shireOwner, shireName } from './shires.js';
 import { siteById } from './economy.js';
@@ -68,7 +68,7 @@ export const HOSTS = {
   },
   schotten: {
     army: 'heer_schotten', faction: 'schotten', th: null, title: 'Die Heerführer König Wilhelms',
-    realms: ['sc', 'en'], home: ['sc'], border: { en: 220 }, plunder: ['en'], rec: 1.1, qual: 0.95,
+    realms: ['sc', 'en'], home: ['sc'], border: { en: 220 * MAP_S }, plunder: ['en'], rec: 1.1, qual: 0.95,
     leaders: [
       { id: 'carrick', name: 'Duncan von Carrick', trait: 'kuehn', text: 'Ein Graf aus dem Südwesten, halb Gäle, halb Normanne, und immer bereit zum Krieg.' },
       { id: 'angus', name: 'Gilchrist von Angus', trait: 'raeuber', text: 'Ein alter Graf König Wilhelms, der lieber in Northumberland Vieh treibt als daheim Gericht hält.' },
@@ -86,7 +86,7 @@ export const HOSTS = {
   },
   kaiser: {
     army: 'heer_kaiser', faction: 'kaiser', th: null, title: 'Die Heerführer des Kaisers',
-    realms: ['de', 'rh', 'it', 'si'], home: ['de', 'rh', 'it'], border: { si: 260 }, rec: 1.2, qual: 1.1,
+    realms: ['de', 'rh', 'it', 'si'], home: ['de', 'rh', 'it'], border: { si: 260 * MAP_S }, rec: 1.2, qual: 1.1,
     leaders: [
       { id: 'kalden', name: 'Heinrich von Kalden', trait: 'kuehn', text: 'Der Marschall des Kaisers, ein harter Reiterführer.' },
       { id: 'annweiler', name: 'Markward von Annweiler', trait: 'bedacht', text: 'Truchsess des Reiches und Herr über die Reichsburgen in der Pfalz.' },
@@ -104,7 +104,7 @@ export const HOSTS = {
   },
   daenen: {
     army: 'heer_daenen', faction: 'daenen', th: null, title: 'Die Heerführer König Knuts',
-    realms: ['dk', 'de', 'se', 'no'], home: ['dk'], border: { de: 240, se: 160, no: 160 }, rec: 1.3, qual: 1,
+    realms: ['dk', 'de', 'se', 'no'], home: ['dk'], border: { de: 240 * MAP_S, se: 160 * MAP_S, no: 160 * MAP_S }, rec: 1.3, qual: 1,
     leaders: [
       { id: 'waldemar', name: 'Herzog Waldemar', trait: 'kuehn', text: 'Der junge Herzog von Schleswig, Bruder König Knuts.' },
       { id: 'absalon', name: 'Absalon von Lund', trait: 'bedacht', text: 'Der Erzbischof, der mit dem Schwert so gut umgeht wie mit dem Kreuz.' },
@@ -114,7 +114,7 @@ export const HOSTS = {
   // Polen: das Krakauer Seniorat gegen Mieszko den Alten; die Pruzzen plündern beide
   kleinpolen: {
     army: 'heer_kleinpolen', faction: 'kleinpolen', th: null, title: 'Die Krakauer Herren',
-    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 * MAP_S }, plunder: ['pr'], rec: 1.1, qual: 1,
     leaders: [
       { id: 'mikolaj', name: 'Wojewode Mikołaj', acc: 'den Wojewoden Mikołaj', dat: 'dem Wojewoden Mikołaj', trait: 'bedacht', text: 'Der Wojewode von Krakau, der mit dem Bischof für Kasimirs Sohn spricht. Er will keinen Mieszko auf dem Wawel sehen.' },
       { id: 'goworek', name: 'Goworek von Sandomierz', trait: 'kuehn', text: 'Der Wojewode von Sandomierz, ein harter Reiterführer, der als Erster in die Schlacht reitet.' },
@@ -123,7 +123,7 @@ export const HOSTS = {
   },
   grosspolen: {
     army: 'heer_grosspolen', faction: 'grosspolen', th: null, title: 'Mieszko der Alte und seine Söhne',
-    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 * MAP_S }, plunder: ['pr'], rec: 1.1, qual: 1,
     leaders: [
       { id: 'mieszko', name: 'Mieszko der Alte', acc: 'Mieszko den Alten', dat: 'Mieszko dem Alten', trait: 'bedacht', text: 'Der greise Herzog von Großpolen, der schon einmal auf dem Wawel saß und es wieder will.' },
       { id: 'boleslaw', name: 'Bolesław von Kujawien', trait: 'kuehn', text: 'Mieszkos Sohn, Herr von Kujawien, ungeduldig und tapfer.' },
@@ -132,7 +132,7 @@ export const HOSTS = {
   },
   balten: {
     army: 'heer_balten', faction: 'balten', th: null, title: 'Die Häuptlinge der Pruzzen',
-    realms: ['pr', 'pl'], home: ['pr'], border: { pl: 170 }, plunder: ['pl'], rec: 1.2, qual: 0.9,
+    realms: ['pr', 'pl'], home: ['pr'], border: { pl: 170 * MAP_S }, plunder: ['pl'], rec: 1.2, qual: 0.9,
     leaders: [
       { id: 'glande', name: 'Glande', trait: 'kuehn', text: 'Ein Häuptling der Samländer, der Bernstein gegen Schwerter tauscht und die Schwerter gegen Masowien trägt.' },
       { id: 'auktume', name: 'Auktume', trait: 'raeuber', text: 'Ein Kriegsherr der Pomesanier, dessen Leute jedes Frühjahr über die Weichsel setzen.' },
@@ -160,7 +160,7 @@ export const HOSTS = {
   },
   schweden: {
     army: 'heer_schweden', faction: 'schweden', th: null, title: 'Die Heerführer König Knuts von Schweden',
-    realms: ['se', 'dk'], home: ['se'], border: { dk: 160 }, rec: 1.1, qual: 1,
+    realms: ['se', 'dk'], home: ['se'], border: { dk: 160 * MAP_S }, rec: 1.1, qual: 1,
     leaders: [
       { id: 'knut_eriksson', name: 'König Knut Eriksson', acc: 'König Knut Eriksson', dat: 'König Knut Eriksson', trait: 'bedacht', text: 'Der König der Schweden, der seinen Vater rächte und das Reich seit zwanzig Jahren zusammenhält.' },
       { id: 'birger', name: 'Jarl Birger Brosa', acc: 'Jarl Birger Brosa', dat: 'Jarl Birger Brosa', trait: 'kuehn', text: 'Der Jarl der Schweden, Herr der Leidung, die bis an die Küsten der Esten fährt.' },
@@ -169,7 +169,7 @@ export const HOSTS = {
   },
   norweger: {
     army: 'heer_norweger', faction: 'norweger', th: null, title: 'Die Heerführer König Sverres',
-    realms: ['no', 'se', 'dk'], home: ['no'], border: { se: 160, dk: 160 }, rec: 1.2, qual: 1,
+    realms: ['no', 'se', 'dk'], home: ['no'], border: { se: 160 * MAP_S, dk: 160 * MAP_S }, rec: 1.2, qual: 1,
     leaders: [
       { id: 'sverre', name: 'König Sverre', trait: 'bedacht', text: 'Der gebannte König, ein Meister der List, der keine Schlacht verloren hat, die er schlagen wollte.' },
       { id: 'hakon_galen', name: 'Håkon Galen', trait: 'kuehn', text: 'Sverres Neffe, ein wilder Kämpfer, den man den Verrückten nennt.' },
@@ -178,7 +178,7 @@ export const HOSTS = {
   },
   babenberger: {
     army: 'heer_babenberger', faction: 'babenberger', th: null, title: 'Die Heerführer Herzog Leopolds',
-    realms: ['at', 'hu'], home: ['at'], border: { hu: 170 }, rec: 1.2, qual: 1.05,
+    realms: ['at', 'hu'], home: ['at'], border: { hu: 170 * MAP_S }, rec: 1.2, qual: 1.05,
     leaders: [
       { id: 'leopold', name: 'Herzog Leopold', trait: 'bedacht', text: 'Der Herzog von Österreich und Steier, der König Richard gefangen nahm und dafür im Kirchenbann steht.' },
       { id: 'friedrich_oe', name: 'Friedrich von Österreich', trait: 'kuehn', text: 'Leopolds älterer Sohn und Erbe, der es kaum erwarten kann, ein Heer zu führen.' },
@@ -187,7 +187,7 @@ export const HOSTS = {
   },
   ungarn: {
     army: 'heer_ungarn', faction: 'ungarn', th: null, title: 'Die Heerführer König Bélas',
-    realms: ['hu', 'at'], home: ['hu'], border: { at: 170 }, rec: 1.3, qual: 1,
+    realms: ['hu', 'at'], home: ['hu'], border: { at: 170 * MAP_S }, rec: 1.3, qual: 1,
     leaders: [
       { id: 'bela', name: 'König Béla', trait: 'bedacht', text: 'Der König von Ungarn und Kroatien, in Byzanz erzogen und reicher als jeder Fürst des Westens.' },
       { id: 'emmerich', name: 'Prinz Emmerich', trait: 'kuehn', text: 'Der gekrönte Sohn Bélas, ein ungestümer Reiter, der den Thron schon trägt, aber noch nicht hat.' },
@@ -205,7 +205,7 @@ export const HOSTS = {
   },
   savoyen: {
     army: 'heer_savoyen', faction: 'savoyen', th: null, title: 'Die Heerführer des Grafen von Savoyen',
-    realms: ['ch', 'it'], home: ['ch'], border: { it: 140 }, rec: 1.1, qual: 1,
+    realms: ['ch', 'it'], home: ['ch'], border: { it: 140 * MAP_S }, rec: 1.1, qual: 1,
     leaders: [
       { id: 'thomas', name: 'Graf Thomas', trait: 'kuehn', text: 'Der junge Graf von Savoyen, kaum mündig, der die Waadt den Zähringern abringen will.' },
       { id: 'montferrat', name: 'Bonifatius von Montferrat', trait: 'bedacht', text: 'Der Markgraf von Montferrat, Vormund des jungen Grafen und ein erfahrener Feldherr.' },
@@ -223,7 +223,7 @@ export const HOSTS = {
   },
   venedig: {
     army: 'heer_venedig', faction: 'venedig', th: null, title: 'Die Heerführer der Serenissima',
-    realms: ['it', 'hu'], home: ['it'], border: { hu: 200 }, rec: 1.2, qual: 1,
+    realms: ['it', 'hu'], home: ['it'], border: { hu: 200 * MAP_S }, rec: 1.2, qual: 1,
     leaders: [
       { id: 'dandolo', name: 'Doge Enrico Dandolo', trait: 'bedacht', text: 'Der greise, fast blinde Doge, der klüger rechnet als alle Kaufleute Venedigs zusammen.' },
       { id: 'ranieri', name: 'Ranieri Dandolo', trait: 'kuehn', text: 'Der Sohn des Dogen, der die Galeeren gegen Zara führt.' },
@@ -232,7 +232,7 @@ export const HOSTS = {
   },
   sizilien: {
     army: 'heer_sizilien', faction: 'sizilien', th: null, title: 'Die Heerführer König Tankreds',
-    realms: ['si', 'it'], home: ['si'], border: { it: 160 }, rec: 1.2, qual: 1,
+    realms: ['si', 'it'], home: ['si'], border: { it: 160 * MAP_S }, rec: 1.2, qual: 1,
     leaders: [
       { id: 'tankred', name: 'König Tankred', trait: 'bedacht', text: 'Der König von Sizilien, klein von Gestalt und groß an Mut, der Neapel gegen den Kaiser gehalten hat.' },
       { id: 'acerra', name: 'Richard von Acerra', trait: 'kuehn', text: 'Der Schwager Tankreds, Graf von Acerra und Verteidiger Neapels.' },
@@ -241,7 +241,7 @@ export const HOSTS = {
   },
   kastilien: {
     army: 'heer_kastilien', faction: 'kastilien', th: null, title: 'Die Heerführer König Alfons’ von Kastilien',
-    realms: ['ka', 'le', 'na', 'an'], home: ['ka'], border: { le: 170, na: 160, an: 220 }, rec: 1.2, qual: 1.05,
+    realms: ['ka', 'le', 'na', 'an'], home: ['ka'], border: { le: 170 * MAP_S, na: 160 * MAP_S, an: 220 * MAP_S }, rec: 1.2, qual: 1.05,
     leaders: [
       { id: 'alfons_ka', name: 'König Alfons von Kastilien', trait: 'kuehn', text: 'Alfons VIII., der Eroberer von Cuenca, der die Almohaden in einer großen Schlacht schlagen will.' },
       { id: 'haro', name: 'Diego López de Haro', trait: 'raeuber', text: 'Der Herr von Biskaya und Fahnenträger des Königs, stolz, reich und launisch.' },
@@ -250,7 +250,7 @@ export const HOSTS = {
   },
   leon: {
     army: 'heer_leon', faction: 'leon', th: null, title: 'Die Heerführer König Alfons’ von León',
-    realms: ['le', 'ka', 'pt'], home: ['le'], border: { ka: 170, pt: 170 }, rec: 1.1, qual: 1,
+    realms: ['le', 'ka', 'pt'], home: ['le'], border: { ka: 170 * MAP_S, pt: 170 * MAP_S }, rec: 1.1, qual: 1,
     leaders: [
       { id: 'alfons_le', name: 'König Alfons von León', trait: 'kuehn', text: 'Alfons IX., jung und zornig, der die Demütigung durch seinen kastilischen Vetter nicht vergisst.' },
       { id: 'castro', name: 'Pedro Fernández de Castro', trait: 'raeuber', text: 'Der Kastilier im Exil, Feind der Lara und Haro, der sein Schwert jedem leiht, der gegen Kastilien zieht.' },
@@ -259,7 +259,7 @@ export const HOSTS = {
   },
   aragon: {
     army: 'heer_aragon', faction: 'aragon', th: null, title: 'Die Heerführer König Alfons’ von Aragón',
-    realms: ['ar', 'na', 'an'], home: ['ar'], border: { na: 160, an: 200 }, rec: 1.2, qual: 1,
+    realms: ['ar', 'na', 'an'], home: ['ar'], border: { na: 160 * MAP_S, an: 200 * MAP_S }, rec: 1.2, qual: 1,
     leaders: [
       { id: 'alfons_ar', name: 'König Alfons von Aragón', trait: 'bedacht', text: 'Alfons der Keusche, König und Troubadour, Herr von Aragón, Katalonien und der Provence.' },
       { id: 'pedro_ar', name: 'Infant Peter', acc: 'den Infanten Peter', dat: 'dem Infanten Peter', trait: 'kuehn', text: 'Der Thronfolger, ein großer, kühner Ritter, der sich auf Turnieren und in Schlachten gleichermaßen hervortut.' },
@@ -268,7 +268,7 @@ export const HOSTS = {
   },
   navarra: {
     army: 'heer_navarra', faction: 'navarra', th: null, title: 'Die Heerführer von Navarra',
-    realms: ['na', 'ka', 'ar'], home: ['na'], border: { ka: 150, ar: 150 }, rec: 1.1, qual: 1,
+    realms: ['na', 'ka', 'ar'], home: ['na'], border: { ka: 150 * MAP_S, ar: 150 * MAP_S }, rec: 1.1, qual: 1,
     leaders: [
       { id: 'sancho_starke', name: 'Sancho der Starke', trait: 'kuehn', text: 'Der Thronerbe Navarras, ein Riese, so groß, dass sein Schwert für andere ein Zweihänder wäre.' },
       { id: 'sancho_weise', name: 'Sancho der Weise', trait: 'bedacht', text: 'Der alte König von Navarra, der sein kleines Reich seit vierzig Jahren mit Verstand zusammenhält.' },
@@ -277,7 +277,7 @@ export const HOSTS = {
   },
   portugal: {
     army: 'heer_portugal', faction: 'portugal', th: null, title: 'Die Heerführer König Sanchos von Portugal',
-    realms: ['pt', 'le', 'an'], home: ['pt'], border: { le: 160, an: 200 }, rec: 1.1, qual: 1,
+    realms: ['pt', 'le', 'an'], home: ['pt'], border: { le: 160 * MAP_S, an: 200 * MAP_S }, rec: 1.1, qual: 1,
     leaders: [
       { id: 'sancho_pt', name: 'König Sancho von Portugal', trait: 'bedacht', text: 'Sancho I., der Städtegründer, der das Land zwischen Mondego und Tejo besiedelt.' },
       { id: 'gualdim', name: 'Gualdim Pais', trait: 'kuehn', text: 'Der greise Meister der Templer, Erbauer der Burg Tomar, der schon in Jerusalem gefochten hat.' },
@@ -286,7 +286,7 @@ export const HOSTS = {
   },
   almohaden: {
     army: 'heer_almohaden', faction: 'almohaden', th: null, title: 'Die Heerführer des Kalifen',
-    realms: ['an', 'ka', 'pt', 'ar'], home: ['an'], border: { ka: 220, pt: 220, ar: 180 }, rec: 1.3, qual: 1,
+    realms: ['an', 'ka', 'pt', 'ar'], home: ['an'], border: { ka: 220 * MAP_S, pt: 220 * MAP_S, ar: 180 * MAP_S }, rec: 1.3, qual: 1,
     leaders: [
       { id: 'mansur', name: 'Kalif al-Mansur', trait: 'bedacht', text: 'Abu Yusuf Yaqub, der Siegreiche, Herr von Marrakesch und Sevilla, der Moscheen baut und Heere sammelt.' },
       { id: 'abu_yahya', name: 'Abu Yahya', trait: 'kuehn', text: 'Ein Scheich der Hintata aus dem Haus des Abu Hafs, der die Vorhut des Kalifen führt.' },
@@ -373,7 +373,7 @@ function graph(h) {
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
     const A = nodes[i], B = nodes[j];
     if (A.land !== B.land) continue;
-    if (Math.hypot(A.x - B.x, A.y - B.y) < 100) add(A, B, false);
+    if (Math.hypot(A.x - B.x, A.y - B.y) < 100 * MAP_S) add(A, B, false);
   }
   for (const f of FERRIES) if (adj.has(f.a) && adj.has(f.b)) add(siteById(f.a), siteById(f.b), true);
   gr = { W, adj, nodes, ids: new Set(nodes.map((s) => s.id)) };
@@ -499,7 +499,7 @@ function placeHost(h, H) {
   {
     let cand = homeSites(H).filter((s) => graph(h).ids.has(s.id) && CMD_RECRUIT[s.type]);
     if (!cand.length) return;
-    const far = cand.filter((s) => Math.hypot(s.x - p.x, s.y - p.y) > 140);
+    const far = cand.filter((s) => Math.hypot(s.x - p.x, s.y - p.y) > 140 * MAP_S);
     if (far.length >= 3) cand = far;
     const big = cand.filter((s) => s.type === 'burg' || s.type === 'stadt');
     const picks = [pick(big.length ? big : cand)];
@@ -1079,16 +1079,16 @@ function plan(c) {
   const hurt = (c.wounded || 0) > G.s.day;
   // Feinde, die auf einem Weg dieser Partei zu erreichen sind
   const P0 = paths(c.host, hereNode(c));
-  const reach = (e) => { const n = siteById(hereNodeAt(c.host, e.x, e.y)); return !!n && P0.dist.has(n.id) && Math.hypot(n.x - e.x, n.y - e.y) < 50; };
+  const reach = (e) => { const n = siteById(hereNodeAt(c.host, e.x, e.y)); return !!n && P0.dist.has(n.id) && Math.hypot(n.x - e.x, n.y - e.y) < 50 * MAP_S; };
   const foes = commanders().filter((e) => active(e) && cmdHostile(c, e) && !onSea(e) && reach(e));
   const dist = (e) => Math.hypot(e.x - c.x, e.y - c.y);
   // Entsatz: Ein Feind belagert einen Ort der eigenen Seite in der Nähe
   const chasing = (e) => commanders().filter((o) => o.host === c.host && o.st === 'jagd' && o.hunt === e.id).length;
-  const relief = foes.filter((e) => e.st === 'belagerung' && dist(e) < 260 && c.men >= e.men * 0.7 && chasing(e) < 2).sort((a, b) => dist(a) - dist(b))[0];
+  const relief = foes.filter((e) => e.st === 'belagerung' && dist(e) < 260 * MAP_S && c.men >= e.men * 0.7 && chasing(e) < 2).sort((a, b) => dist(a) - dist(b))[0];
   if (relief && c.men >= 50 && !hurt) { hunt(c, relief, 'eilt'); return; }
   if (c.men >= c.want && !hurt) {
     // Einen schwächeren Feind in der Nähe stellen
-    const prey = foes.filter((e) => dist(e) < 220 && e.men <= c.men * tr.hunt && chasing(e) < 1).sort((a, b) => dist(a) - dist(b))[0];
+    const prey = foes.filter((e) => dist(e) < 220 * MAP_S && e.men <= c.men * tr.hunt && chasing(e) < 1).sort((a, b) => dist(a) - dist(b))[0];
     if (prey && (LEADER[c.id].trait === 'kuehn' || Math.random() < 0.5)) { hunt(c, prey, 'zieht'); return; }
     const camp = commanders().filter((o) => o.host === c.host && (o.st === 'zug' || o.st === 'belagerung')).length;
     if (camp < 2) {
@@ -1105,7 +1105,7 @@ function plan(c) {
   // Weiterziehen und anwerben: Der Heerführer bleibt ein, zwei Tage an einem Ort und zieht dann zum nächsten
   if (c.at && (c.stay || 0) > G.s.day) return;
   const P = paths(c.host, hereNode(c));
-  const cand = graph(c.host).nodes.filter((s) => recruitRate(H, s) && s.id !== c.at && (P.dist.get(s.id) ?? Infinity) < 260 && G.s.day - ((c.seen || {})[s.id] ?? -99) > 5);
+  const cand = graph(c.host).nodes.filter((s) => recruitRate(H, s) && s.id !== c.at && (P.dist.get(s.id) ?? Infinity) < 260 * MAP_S && G.s.day - ((c.seen || {})[s.id] ?? -99) > 5);
   if (!cand.length) { c.stay = G.s.day + 1; return; }
   cand.sort((a, b) => P.dist.get(a.id) / (CMD_RECRUIT[a.type][1] * recruitRate(H, a)) - P.dist.get(b.id) / (CMD_RECRUIT[b.type][1] * recruitRate(H, b)));
   const s = pick(cand.slice(0, 3));
@@ -1128,7 +1128,7 @@ function routeLen(c) {
 // Alles kommt in die Kriegsnachrichten; laut wird es, wenn es in deiner Nähe geschieht oder dich betrifft
 function cmdNews(c, text, kind = 'info', at = null, force = false) {
   const p = G.s.player;
-  const near = force || (at ? Math.hypot(at.x - p.x, at.y - p.y) < 200 : false);
+  const near = force || (at ? Math.hypot(at.x - p.x, at.y - p.y) < 200 * MAP_S : false);
   warLog(`Kriegsnachricht: ${text}`, kind, near);
 }
 export function statusText(c) {

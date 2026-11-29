@@ -7,7 +7,7 @@ import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
-import { groundZ, tileAt, PAL_GATE } from './world.js';
+import { groundZ, tileAt, PAL_GATE, chunkObjs } from './world.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout } from './castle.js';
 import { ringR, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
@@ -4058,22 +4058,27 @@ function tileColor(t, pal, hv) {
 function slopeLight(dhdx, dhdy) { return 1 + Math.max(-0.32, Math.min(0.2, (dhdx - dhdy) / 34)); }
 // Licht an jeder Kachelecke aus den Höhen ringsum (geglättetes Gefälle wie ein Sobel-Filter). Zwischen den Ecken
 // verläuft das Licht, so wirken Hügel rund statt kantig.
+// Erst beim Zeichnen je Ecke berechnet und in einem Byte je Ecke gemerkt (0 = noch nicht berechnet): Auf der großen
+// Karte wäre ein Feld für alle Ecken 150 MB groß.
 let vlightOf = null, vlight = null;
 function vertexLight(W) {
-  if (vlightOf === W.vh) return vlight;
-  const M = W.M, vh = W.vh, L = new Float32Array(M * M);
-  const h = (x, y) => vh[Math.max(0, Math.min(M - 1, y)) * M + Math.max(0, Math.min(M - 1, x))];
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+  if (vlightOf !== W.vh) { vlightOf = W.vh; vlight = new Uint8Array(W.M * W.M); }
+  return vlight;
+}
+function vertexLightAt(W, L, k) {
+  let q = L[k];
+  if (!q) {
+    const M = W.M, vh = W.vh, x = k % M, y = (k / M) | 0;
+    const h = (xx, yy) => vh[Math.max(0, Math.min(M - 1, yy)) * M + Math.max(0, Math.min(M - 1, xx))];
     let dx = 0, dy = 0;
-    for (let k = -1; k <= 1; k++) {
-      const w = k ? 1 : 2;
-      dx += w * (h(x + 1, y + k) - h(x - 1, y + k));
-      dy += w * (h(x + k, y + 1) - h(x + k, y - 1));
+    for (let kk = -1; kk <= 1; kk++) {
+      const w = kk ? 1 : 2;
+      dx += w * (h(x + 1, y + kk) - h(x - 1, y + kk));
+      dy += w * (h(x + kk, y + 1) - h(x + kk, y - 1));
     }
-    L[y * M + x] = slopeLight(dx / 8, dy / 8);
+    q = L[k] = Math.max(1, Math.min(255, Math.round((slopeLight(dx / 8, dy / 8) - 0.6) * 400) + 1));
   }
-  vlightOf = vh; vlight = L;
-  return L;
+  return (q - 1) / 400 + 0.6;
 }
 // Verlauf über ein Dreieck, dessen Wert an den drei Ecken v0..v2 liegt: ein Wert, der im Dreieck linear verläuft,
 // ist genau ein linearer Verlauf der Leinwand. stops(lo, hi) liefert die Farbhalte von lo (0) bis hi (1).
@@ -4169,10 +4174,10 @@ function groundTex(W, t, look, i, j) {
   if (t === T.SAND) {
     // Küste: Sand, Kies oder Klippen (hoch über dem Meer, an Kreideküsten weiß)
     const coast = W.sea[k - 1] || W.sea[k + 1] || W.sea[k - N] || W.sea[k + N];
-    if (coast && W.elev[k] > 0.5) return chalkAt(i, j) ? 'klippe_kreide' : 'klippe';
+    if (coast && W.elev[k] > 50) return chalkAt(i, j) ? 'klippe_kreide' : 'klippe';
     return hash2(i >> 2, j >> 2, 611) < 0.3 ? 'kies' : 'sand';
   }
-  if (t === T.HILLS && W.elev[k] > 0.78) return look === 3 ? 'fels_winter' : 'fels';
+  if (t === T.HILLS && W.elev[k] > 78) return look === 3 ? 'fels_winter' : 'fels';
   if ((t === T.GRASS || t === T.FOREST) && nearCamp(W, i, j)) return look === 3 ? TEX[3][t] : 'schlamm';
   return (TEX[look] || TEX[1])[t] || null;
 }
@@ -4209,7 +4214,7 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
   const varF = isWater ? 0.97 + pn * 0.06 : 0.9 + pn * 0.16 + (h1 - 0.5) * 0.04;
   // Licht an den vier Ecken; dazwischen verläuft es weich (Wasser bleibt flach)
   const VL = isWater ? null : vertexLight(W);
-  const lT = VL ? VL[j * M + i] : 1, lR = VL ? VL[j * M + i + 1] : 1, lB = VL ? VL[(j + 1) * M + i + 1] : 1, lL = VL ? VL[(j + 1) * M + i] : 1;
+  const lT = VL ? vertexLightAt(W, VL, j * M + i) : 1, lR = VL ? vertexLightAt(W, VL, j * M + i + 1) : 1, lB = VL ? vertexLightAt(W, VL, (j + 1) * M + i + 1) : 1, lL = VL ? vertexLightAt(W, VL, (j + 1) * M + i) : 1;
   const baseOf = (f) => shade(base, varF * f);
   // Gemalter Boden: Textur auf die Raute legen, Hangschatten und Jahreszeit leicht darüber
   const texId = groundTex(W, t, season, i, j);
@@ -6604,7 +6609,7 @@ export function render() {
     if (g && inView(g.x, g.y)) gallows.push(g);
   }
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-    for (const o of W.chunkObjs[cy * CN + cx]) {
+    for (const o of chunkObjs(W, cy * CN + cx)) {
       const ix = isoX(o.x, o.y);
       if (ix < isoL || ix > isoR) continue;
       if (listsCore && Math.abs(o.x - lists.lx) < 11 && Math.abs(o.y - lists.ly) < 5 && listsCore.some((q) => o.x > q.x0 && o.x < q.x1 && o.y > q.y0 && o.y < q.y1)) continue;
@@ -6809,19 +6814,24 @@ const MINI_COL = [
 ];
 
 const ICE_MINI = [198, 216, 226];
+// Auf der großen Karte ein Bildpunkt je 2 × 2 Felder (sonst wäre das Bild 6128 Punkte breit, gut 150 MB)
 function buildMinimap() {
-  const W = G.world, N = W.N, M = W.M;
-  const cv = makeCanvas(N, N);
+  const W = G.world, N = W.N, M = W.M, S = N > 4000 ? 2 : 1, n = Math.ceil(N / S);
+  const cv = makeCanvas(n, n);
   const g = cv.getContext('2d');
-  const img = g.createImageData(N, N);
+  const img = g.createImageData(n, n);
   const cols = MINI_COL[lookSeason()].map((hx) => { const n = parseInt(hx.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; });
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = j * N + i, t = W.tiles[k];
+  for (let jj = 0; jj < n; jj++) for (let ii = 0; ii < n; ii++) {
+    const i = Math.min(N - 1, ii * S), j = Math.min(N - 1, jj * S);
+    // Wasser schlägt durch, damit schmale Flüsse auf der halben Auflösung nicht verschwinden
+    let k = j * N + i;
+    if (S > 1) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) { const kk = Math.min(N - 1, j + dy) * N + Math.min(N - 1, i + dx); if (W.tiles[kk] === T.WATER && !W.sea[kk]) { k = kk; break; } }
+    const t = W.tiles[k];
     let f = 1;
     if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
     else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * M + i] - W.vh[(j + 1) * M + i + 1]) / 14));
     // Zugefrorene Flüsse und Seen hell wie Eis
-    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : cols[t], o = k * 4;
+    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : cols[t], o = (jj * n + ii) * 4;
     img.data[o] = Math.min(255, col[0] * f); img.data[o + 1] = Math.min(255, col[1] * f); img.data[o + 2] = Math.min(255, col[2] * f); img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);

@@ -1,7 +1,7 @@
 // Weltgenerator: Küsten, Flüsse, Bergland, Siedlungen, Straßen, Häfen, Felder, Bäume, Gebäude.
 // Alles ist deterministisch aus dem Seed, daher muss nur der Seed gespeichert werden.
 
-import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP } from './data.js';
+import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP, MAP_S } from './data.js';
 import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
 
@@ -42,21 +42,33 @@ export class MinHeap {
 }
 
 const DIRS8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+// Die Suche läuft in einem Ausschnitt von höchstens ASTAR_WIN × ASTAR_WIN Feldern um Start und Ziel: Die Puffer wachsen
+// nicht mit der Karte. Weitere Wege führen über das Straßennetz (longPath).
+export const ASTAR_WIN = 2048;
 let bufN = 0, bufG = null, bufPar = null, bufSeen = null, bufClosed = null, bufStamp = 0;
 
-function ensureBuffers(N) {
-  if (bufN === N) return;
-  bufN = N;
-  bufG = new Float32Array(N * N);
-  bufPar = new Int32Array(N * N);
-  bufSeen = new Uint32Array(N * N);
-  bufClosed = new Uint32Array(N * N);
+function ensureBuffers(n) {
+  if (bufN === n) return;
+  bufN = n;
+  bufG = new Float32Array(n * n);
+  bufPar = new Int32Array(n * n);
+  bufSeen = new Uint32Array(n * n);
+  bufClosed = new Uint32Array(n * n);
   bufStamp = 0;
 }
+// Liegen Start und Ziel zusammen in einem Suchausschnitt?
+export function inAstarWindow(N, sx, sy, tx, ty) { const w = Math.min(N, ASTAR_WIN); return Math.abs(tx - sx) < w - 64 && Math.abs(ty - sy) < w - 64; }
 
 // Liefert eine Liste von Kachelindizes (Start bis Ziel) oder null.
 export function astar(N, sx, sy, tx, ty, costAt, opts = {}) {
-  ensureBuffers(N);
+  const Wn = Math.min(N, ASTAR_WIN);
+  if (!inAstarWindow(N, sx, sy, tx, ty)) return null;
+  ensureBuffers(Wn);
+  // Ausschnitt um die Mitte zwischen Start und Ziel
+  const x0 = Math.max(0, Math.min(N - Wn, Math.round((sx + tx) / 2 - Wn / 2)));
+  const y0 = Math.max(0, Math.min(N - Wn, Math.round((sy + ty) / 2 - Wn / 2)));
+  const x1 = x0 + Wn, y1 = y0 + Wn;
+  const L = (x, y) => (y - y0) * Wn + (x - x0);
   const diag = opts.diag !== false;
   const maxIter = opts.maxIter || 60000;
   const hMul = opts.hMul ?? 1;
@@ -67,32 +79,33 @@ export function astar(N, sx, sy, tx, ty, costAt, opts = {}) {
     const dx = Math.abs(x - tx), dy = Math.abs(y - ty);
     return (diag ? Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) : dx + dy) * hMul;
   };
-  bufG[start] = 0; bufSeen[start] = st; bufPar[start] = -1;
+  const ls = L(sx, sy);
+  bufG[ls] = 0; bufSeen[ls] = st; bufPar[ls] = -1;
   heap.push(hfun(sx, sy), start);
   const nd = diag ? 8 : 4;
   let iter = 0;
   while (heap.size && iter++ < maxIter) {
     const cur = heap.pop();
+    const cx = cur % N, cy = (cur / N) | 0, lc = L(cx, cy);
     if (cur === goal) {
       const out = [];
-      for (let c = cur; c !== -1; c = bufPar[c]) out.push(c);
+      for (let c = lc; c !== -1; c = bufPar[c]) out.push((y0 + ((c / Wn) | 0)) * N + x0 + (c % Wn));
       return out.reverse();
     }
-    if (bufClosed[cur] === st) continue;
-    bufClosed[cur] = st;
-    const cx = cur % N, cy = (cur / N) | 0;
+    if (bufClosed[lc] === st) continue;
+    bufClosed[lc] = st;
     for (let d = 0; d < nd; d++) {
       const dx = DIRS8[d][0], dy = DIRS8[d][1];
       const nx = cx + dx, ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-      const ni = ny * N + nx;
-      if (bufClosed[ni] === st) continue;
+      if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1) continue;
+      const ni = ny * N + nx, ln = L(nx, ny);
+      if (bufClosed[ln] === st) continue;
       const c = costAt(ni);
       if (c >= 1e8) continue;
       if (dx && dy && (costAt(cy * N + nx) >= 1e8 || costAt(ny * N + cx) >= 1e8)) continue;
-      const ng = bufG[cur] + c * DIRS8[d][2];
-      if (bufSeen[ni] !== st || ng < bufG[ni]) {
-        bufSeen[ni] = st; bufG[ni] = ng; bufPar[ni] = cur;
+      const ng = bufG[lc] + c * DIRS8[d][2];
+      if (bufSeen[ln] !== st || ng < bufG[ln]) {
+        bufSeen[ln] = st; bufG[ln] = ng; bufPar[ln] = lc;
         heap.push(ng + hfun(nx, ny), ni);
       }
     }
@@ -484,25 +497,77 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
   }
   if (sx === gx && sy === gy) return [{ x: tx, y: ty }];
   if (W.landId[sy * N + sx] !== W.landId[gy * N + gx]) return null;
+  // Weiter als ein Suchausschnitt: über das Straßennetz
+  if (!inAstarWindow(N, sx, sy, gx, gy)) return longPath(W, sx, sy, gx, gy, tx, ty);
   const tiles = W.tiles, extra = W.extraCost, block = W.block;
   const far = Math.hypot(gx - sx, gy - sy);
   const hMul = far > 140 ? 0.95 : far > 70 ? 0.8 : 0.6;
   // Übers Eis geht es langsam und vorsichtig, aber es geht
   const ice = !!W.frozen, sea = W.sea;
-  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : ice && tiles[i] === T.WATER && !sea[i] ? 2.2 : TERRAIN_COST[tiles[i]] + extra[i]), { hMul, maxIter });
+  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : ice && tiles[i] === T.WATER && !sea[i] ? 2.2 : TERRAIN_COST[tiles[i]] + extra[i] * 0.5), { hMul, maxIter });
   if (!idx) return null;
-  const pts = [];
-  let pdx = 0, pdy = 0;
+  const pts = idxToPoints(N, idx);
+  if (pts.length) pts[pts.length - 1] = { x: tx, y: ty };
+  return pts;
+}
+// Kachelindizes → Wegpunkte; gerade Stücke werden zu einem Punkt zusammengefasst
+function idxToPoints(N, idx, pts = []) {
+  let pdx = 0, pdy = 0, fresh = true;
   for (let k = 1; k < idx.length; k++) {
     const i = idx[k], x = i % N, y = (i / N) | 0;
     const px = idx[k - 1] % N, py = (idx[k - 1] / N) | 0;
     const dx = x - px, dy = y - py;
-    // gleiche Richtung -> vorherigen Punkt ersetzen
-    if (pts.length && dx === pdx && dy === pdy) pts[pts.length - 1] = { x: x + 0.5, y: y + 0.5 };
+    if (!fresh && pts.length && dx === pdx && dy === pdy) pts[pts.length - 1] = { x: x + 0.5, y: y + 0.5 };
     else pts.push({ x: x + 0.5, y: y + 0.5 });
-    pdx = dx; pdy = dy;
+    pdx = dx; pdy = dy; fresh = false;
   }
-  if (pts.length) pts[pts.length - 1] = { x: tx, y: ty };
+  return pts;
+}
+// Lange Wege (weiter als ein Suchausschnitt): zum nächsten Ort am Straßennetz, über die Straßen (kürzester Weg zwischen
+// den Orten) zum Ort nahe dem Ziel und von dort zum Ziel
+function roadGraph(W) {
+  if (W._roadGraph) return W._roadGraph;
+  const adj = new Map();
+  (W.roadPaths || []).forEach((r, k) => {
+    for (const [u, v] of [[r.a, r.b], [r.b, r.a]]) { if (!adj.has(u)) adj.set(u, []); adj.get(u).push({ to: v, k, w: r.idx.length }); }
+  });
+  return (W._roadGraph = adj);
+}
+function longPath(W, sx, sy, gx, gy, tx, ty) {
+  const N = W.N, land = W.landId[sy * N + sx], adj = roadGraph(W);
+  const byId = new Map(W.sites.map((s) => [s.id, s]));
+  const near = (x, y) => W.sites.filter((s) => adj.has(s.id) && W.landId[s.ty * N + s.tx] === land)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 4);
+  // Erster Abschnitt: vom Start zu einem nahen Ort am Netz
+  let A = null, head = null;
+  for (const s of near(sx, sy)) { const rp = roadPoint(s); head = findPath(W, sx + 0.5, sy + 0.5, rp.x + 0.5, rp.y + 0.5, 120000); if (head) { A = s; break; } }
+  if (!A) return null;
+  let B = null, tail = null;
+  for (const s of near(gx, gy)) { const rp = roadPoint(s); tail = findPath(W, rp.x + 0.5, rp.y + 0.5, tx, ty, 120000); if (tail) { B = s; break; } }
+  if (!B) return null;
+  // Kürzeste Folge von Straßen zwischen A und B (Dijkstra über die Orte)
+  const dist = new Map([[A.id, 0]]), via = new Map(), done = new Set();
+  while (true) {
+    let u = null, du = Infinity;
+    for (const [id, d] of dist) if (!done.has(id) && d < du) { u = id; du = d; }
+    if (u === null) return null;
+    if (u === B.id) break;
+    done.add(u);
+    for (const e of adj.get(u) || []) {
+      const nd = du + e.w;
+      if (nd < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, nd); via.set(e.to, { from: u, k: e.k }); }
+    }
+  }
+  const legs = [];
+  for (let v = B.id; v !== A.id; v = via.get(v).from) legs.push({ to: v, ...via.get(v) });
+  legs.reverse();
+  const pts = head.slice();
+  for (const l of legs) {
+    const r = W.roadPaths[l.k], idx = r.a === l.from ? r.idx : r.idx.slice().reverse();
+    idxToPoints(N, idx, pts);
+  }
+  for (const q of tail) pts.push(q);
+  if (!byId.has(B.id) || !pts.length) return null;
   return pts;
 }
 
@@ -511,65 +576,103 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
 // erzeugen sie gleich. opts.seats: die Burgen, auf denen ein Mensch sitzen kann. Um sie ist Platz für Bauplätze wie
 // um Ashcombe und die Burgen der Barone (plotSeat).
 let GEN_MP = false, GEN_SEATS = new Set();
+// Die Erzeugung läuft als Generator in Abschnitten: generateWorld rechnet alles auf einmal; prepareWorld gibt die Seite
+// nach jedem Abschnitt frei (Ladeleiste, Eingaben) und legt die fertige Welt bereit, die generateWorld dann nur abholt.
+let PREPARED = null;
+function worldKey(seed, opts) { return `${seed}|${opts.mp ? 1 : 0}|${(opts.seats || []).length}`; }
 export function generateWorld(seed, opts = {}) {
+  if (PREPARED && PREPARED.key === worldKey(seed, opts)) { const W = PREPARED.W; PREPARED = null; return W; }
+  const it = worldSteps(seed, opts);
+  let r;
+  while (!(r = it.next()).done);
+  return r.value;
+}
+export function prepareWorld(seed, opts = {}, onStep = null) {
+  PREPARED = null;
+  return new Promise((resolve, reject) => {
+    const it = worldSteps(seed, opts);
+    const step = () => {
+      try {
+        const r = it.next();
+        if (r.done) { PREPARED = { key: worldKey(seed, opts), W: r.value }; resolve(); return; }
+        if (onStep) onStep(r.value[0], r.value[1]);
+        setTimeout(step, 0);
+      } catch (e) { reject(e); }
+    };
+    setTimeout(step, 0);
+  });
+}
+function* worldSteps(seed, opts) {
   GEN_MP = !!opts.mp;
   GEN_SEATS = new Set(GEN_MP ? opts.seats || [] : []);
   const N = MAP;
   const rng = mulberry32(seed);
   const tiles = new Uint8Array(N * N);
   const elev = new Float32Array(N * N);
-  const extraCost = new Float32Array(N * N);
+  // Zusatzkosten der Wegsuche (Furten, Gebäude), in halben Schritten gespeichert
+  const extraCost = new Uint8Array(N * N);
   const nE = makeNoise(seed * 7 + 1), nM = makeNoise(seed * 13 + 5), nR = makeNoise(seed * 3 + 11);
   const nW = makeNoise(seed * 17 + 23), nW2 = makeNoise(seed * 19 + 29);
   const K = GEO_SCALE;
 
   // Küste: gerasterte Umrisse, leicht verwirbelt
+  // Weiträumiges Rauschen (Küstenverwirbelung, Höhen, Waldflecken) wird auf groben Rastern berechnet und dazwischen
+  // linear verlaufen: Auf der großen Karte spart das den Großteil der Rechenzeit, ohne dass man es sieht
   const poly = rasterLand(N);
   const land = new Uint8Array(N * N);
+  const warpX = coarseGrid(N, 8, (x, y) => (fbm(nW, x / (9 * K), y / (9 * K), 3) - 0.5) * 5.5 * K);
+  const warpY = coarseGrid(N, 8, (x, y) => (fbm(nW, x / (9 * K) + 71, y / (9 * K) + 37, 3) - 0.5) * 5.5 * K);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const wx = x + (fbm(nW, x / (9 * K), y / (9 * K), 3) - 0.5) * 5.5 * K + (nW2(x / 2.5, y / 2.5) - 0.5) * 1.3;
-    const wy = y + (fbm(nW, x / (9 * K) + 71, y / (9 * K) + 37, 3) - 0.5) * 5.5 * K + (nW2(x / 2.5 + 13, y / 2.5 + 7) - 0.5) * 1.3;
+    const wx = x + sampleGrid(warpX, x, y) + (nW2(x / 2.5, y / 2.5) - 0.5) * 1.3;
+    const wy = y + sampleGrid(warpY, x, y) + (nW2(x / 2.5 + 13, y / 2.5 + 7) - 0.5) * 1.3;
     const sx = Math.max(0, Math.min(N - 1, Math.floor(wx))), sy = Math.max(0, Math.min(N - 1, Math.floor(wy)));
     land[y * N + x] = poly[sy * N + sx];
   }
   smoothLand(land, N);
+  yield [0.08, 'Küsten'];
   const sea = findSea(land, N);
   // Eingeschlossene Tümpel aus der Verwirbelung werden Land
   for (let i = 0; i < N * N; i++) if (!land[i] && !sea[i]) land[i] = 1;
-  const dSea = distanceField(N, (i) => sea[i] === 1);
+  const dSea = seaDistance(N, sea, Math.ceil(10 * K));
 
+  yield [0.14, 'Gebirge und Wälder'];
   // Gelände: Höhe aus Bergland und Rauschen, Wald aus Waldgebieten und Rauschen
-  const upl = new Float32Array(N * N), wood = new Float32Array(N * N);
-  addInfluence(N, upl, UPLANDS);
-  addInfluence(N, wood, FORESTS);
+  const upl = influenceGrid(N, 2, UPLANDS), wood = influenceGrid(N, 2, FORESTS);
+  const roughG = coarseGrid(N, 2, (x, y) => 0.85 + (fbm(nE, x / 6 + 40, y / 6 + 40, 3) - 0.5) * 0.9);
+  const eG = coarseGrid(N, 8, (x, y) => (fbm(nE, x / (20 * K), y / (20 * K), 4) - 0.5) * 0.2);
+  const mG = coarseGrid(N, 4, (x, y) => fbm(nM, x / (13 * Math.sqrt(K)) + 50, y / (13 * Math.sqrt(K)) + 50, 4));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x;
     if (sea[i]) { tiles[i] = T.WATER; elev[i] = 0.25; continue; }
-    const rough = 0.85 + (fbm(nE, x / 6 + 40, y / 6 + 40, 3) - 0.5) * 0.9;
-    const e = 0.42 + (fbm(nE, x / (20 * K), y / (20 * K), 4) - 0.5) * 0.2 + Math.min(1, dSea[i] / (10 * K)) * 0.06 + upl[i] * rough;
+    const e = 0.42 + sampleGrid(eG, x, y) + Math.min(1, dSea[i] / (10 * K)) * 0.06 + sampleGrid(upl, x, y) * sampleGrid(roughG, x, y);
     elev[i] = e;
-    const m = fbm(nM, x / (13 * Math.sqrt(K)) + 50, y / (13 * Math.sqrt(K)) + 50, 4) + wood[i];
+    const m = sampleGrid(mG, x, y) + sampleGrid(wood, x, y);
     tiles[i] = e > 0.665 ? T.HILLS : m > 0.62 ? T.FOREST : T.GRASS;
   }
 
-  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], chunkObjs: [], CN: N / CHUNK, roads: [], solid: new Uint8Array(N * N) };
+  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N) };
+  yield [0.3, 'Flüsse'];
   carveRivers(W, nR);
   W.landId = labelLand(W);
-
+  yield [0.36, 'Städte und Burgen'];
   placeSettlements(W, rng);
   for (const s of W.sites) clearAround(W, s);
   addShores(W);
+  yield [0.42, 'Straßen'];
   buildRoads(W);
+  yield [0.62, 'Häfen und Furten'];
   placeDocks(W);
   placeFords(W);
   buildRiverRoutes(W);
   for (const s of W.sites) addFields(W, s, rng);
   addFarms(W, rng);
+  yield [0.68, 'Häuser'];
   // Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
   for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
   for (const f of W.farms) genFarm(W, f, rng);
   placePois(W, rng);
   for (const s of W.sites) placeCemetery(W, s);
+  yield [0.76, 'Höfe und Lager'];
   pruneLockedHouses(W);
   // Feste Nummer je Gebäude: Schäden werden darüber gespeichert
   W.buildings.forEach((b, i) => { b.idx = i; });
@@ -577,12 +680,18 @@ export function generateWorld(seed, opts = {}) {
   scaleBuildings(W);
   placeCamps(W);
   placeWayside(W);
+  yield [0.84, 'Hügel und Täler'];
   computeHeights(W);
   flattenSites(W);
-  placeTrees(W, rng);
-  addWallRuinObjs(W);
-  addFieldObjs(W);
+  yield [0.96, 'Bäume'];
+  prepareChunkObjs(W);
   buildStaticWalls(W);
+  // Die Erhebung braucht nach der Erzeugung nur noch Hundertstel: ein Byte je Feld statt vier
+  const e8 = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) e8[i] = Math.max(0, Math.min(255, Math.round(elev[i] * 100)));
+  W.elev = e8;
+  // Nur für die Erzeugung gebraucht
+  delete W.solid; delete W.vwater;
   delete W._bgrid;
   return W;
 }
@@ -753,36 +862,65 @@ function smoothLand(land, N) {
   }
 }
 
+// Grobes Raster: Werte alle `step` Felder, dazwischen bilinear (für weiträumiges Rauschen und Einflussfelder)
+function coarseGrid(N, step, fn) {
+  const n = Math.ceil(N / step) + 2, g = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) g[j * n + i] = fn(i * step, j * step);
+  return { g, n, step };
+}
+function sampleGrid(G, x, y) {
+  const fx = x / G.step, fy = y / G.step, i = fx | 0, j = fy | 0, tx = fx - i, ty = fy - j, n = G.n, k = j * n + i, g = G.g;
+  const a = g[k], b = g[k + 1], c = g[k + n], d = g[k + n + 1];
+  return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+}
+// Zeilenweise Flutfüllung (4er-Nachbarschaft) ab (sx, sy): alle Felder, für die open(i) gilt, werden mit set(i) markiert.
+// open muss nach set falsch sein. Kommt mit einem kleinen Stapel aus, auch auf riesigen Flächen.
+function spanFill(N, sx, sy, open, set) {
+  const st = [sx, sy];
+  while (st.length) {
+    const y = st.pop(), x = st.pop(), row = y * N;
+    if (!open(row + x)) continue;
+    let l = x, r = x;
+    while (l > 0 && open(row + l - 1)) l--;
+    while (r < N - 1 && open(row + r + 1)) r++;
+    for (let k = l; k <= r; k++) set(row + k);
+    for (const ny of [y - 1, y + 1]) {
+      if (ny < 0 || ny >= N) continue;
+      const nr = ny * N;
+      let run = false;
+      for (let k = l; k <= r; k++) {
+        const o = open(nr + k);
+        if (o && !run) st.push(k, ny);
+        run = o;
+      }
+    }
+  }
+}
 // Meer: Wasser, das mit dem Kartenrand verbunden ist
 function findSea(land, N) {
   const sea = new Uint8Array(N * N);
-  const q = [];
-  for (let k = 0; k < N; k++) for (const i of [k, (N - 1) * N + k, k * N, k * N + N - 1]) if (!land[i] && !sea[i]) { sea[i] = 1; q.push(i); }
-  for (let h = 0; h < q.length; h++) {
-    const i = q[h], x = i % N, y = (i / N) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-      const ni = ny * N + nx;
-      if (!land[ni] && !sea[ni]) { sea[ni] = 1; q.push(ni); }
-    }
-  }
+  const open = (i) => !land[i] && !sea[i], set = (i) => { sea[i] = 1; };
+  for (let k = 0; k < N; k++) for (const i of [k, (N - 1) * N + k, k * N, k * N + N - 1]) if (open(i)) spanFill(N, i % N, (i / N) | 0, open, set);
   return sea;
 }
 
-// Abstand (in Kacheln, 4er-Nachbarschaft) zu den Feldern, für die src(i) gilt
-function distanceField(N, src) {
-  const d = new Int16Array(N * N).fill(-1);
-  const q = [];
-  for (let i = 0; i < N * N; i++) if (src(i)) { d[i] = 0; q.push(i); }
-  for (let h = 0; h < q.length; h++) {
-    const i = q[h], x = i % N, y = (i / N) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-      const ni = ny * N + nx;
-      if (d[ni] < 0) { d[ni] = d[i] + 1; q.push(ni); }
-    }
+// Abstand (Kacheln, 4er-Nachbarschaft) zum Meer, höchstens cap: zwei Durchgänge über die Karte statt einer Warteschlange
+function seaDistance(N, sea, cap) {
+  const d = new Uint8Array(N * N), C = Math.min(255, cap);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x;
+    if (sea[i]) { d[i] = 0; continue; }
+    let v = C;
+    if (x > 0) v = Math.min(v, d[i - 1] + 1);
+    if (y > 0) v = Math.min(v, d[i - N] + 1);
+    d[i] = v;
+  }
+  for (let y = N - 1; y >= 0; y--) for (let x = N - 1; x >= 0; x--) {
+    const i = y * N + x;
+    let v = d[i];
+    if (x < N - 1) v = Math.min(v, d[i + 1] + 1);
+    if (y < N - 1) v = Math.min(v, d[i + N] + 1);
+    d[i] = v;
   }
   return d;
 }
@@ -794,20 +932,23 @@ function segDist(px, py, p, q) {
   return Math.hypot(px - p.x - t * dx, py - p.y - t * dy);
 }
 
-// Einfluss von Linienzügen mit glockenförmigem Abfall aufaddieren
-function addInfluence(N, field, list) {
+// Einfluss von Linienzügen mit glockenförmigem Abfall aufaddieren, auf einem groben Raster (alle `step` Felder)
+function influenceGrid(N, step, list) {
+  const n = Math.ceil(N / step) + 2, field = new Float32Array(n * n);
   for (const f of list) {
     const r = f.r * GEO_SCALE;
     const P = toTilePts(f.pts), R = r * 2.6;
-    const x0 = Math.max(0, Math.floor(Math.min(...P.map((p) => p.x)) - R)), x1 = Math.min(N - 1, Math.ceil(Math.max(...P.map((p) => p.x)) + R));
-    const y0 = Math.max(0, Math.floor(Math.min(...P.map((p) => p.y)) - R)), y1 = Math.min(N - 1, Math.ceil(Math.max(...P.map((p) => p.y)) + R));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const x0 = Math.max(0, Math.floor((Math.min(...P.map((p) => p.x)) - R) / step)), x1 = Math.min(n - 1, Math.ceil((Math.max(...P.map((p) => p.x)) + R) / step));
+    const y0 = Math.max(0, Math.floor((Math.min(...P.map((p) => p.y)) - R) / step)), y1 = Math.min(n - 1, Math.ceil((Math.max(...P.map((p) => p.y)) + R) / step));
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+      const x = i * step, y = j * step;
       let d = Infinity;
       if (P.length === 1) d = Math.hypot(x + 0.5 - P[0].x, y + 0.5 - P[0].y);
       else for (let k = 0; k + 1 < P.length; k++) d = Math.min(d, segDist(x + 0.5, y + 0.5, P[k], P[k + 1]));
-      if (d < R) field[y * N + x] += f.a * Math.exp(-(d * d) / (r * r));
+      if (d < R) field[j * n + i] += f.a * Math.exp(-(d * d) / (r * r));
     }
   }
+  return { g: field, n, step };
 }
 
 // Flüsse und Seen als Wasserbänder entlang der Linienzüge, mit leichten Mäandern. Die großen, schiffbaren Flüsse
@@ -831,7 +972,7 @@ function carveRivers(W, nR) {
       for (let st = 0; st <= steps; st++) {
         const t = st / steps, dd = acc + t * len, f = dd / L;
         const wide = ship ? 1 + Math.min(1, Math.max(0, (f - 0.08) / 0.3)) : 1;
-        const w = (r.w[0] + (r.w[1] - r.w[0]) * f) * (r.lake ? GEO_SCALE : 1 + (GEO_SCALE - 1) * 0.35) * wide;
+        const w = (r.w[0] + (r.w[1] - r.w[0]) * f) * (r.lake ? GEO_SCALE : 1 + (GEO_SCALE / MAP_S - 1) * 0.35) * wide;   // Flüsse so breit wie beim alten Maßstab, Seen wachsen mit
         const amp = r.lake ? 0.3 : 1.3 * GEO_SCALE * Math.min(1, dd / 6, (L - dd) / 6);
         const off = (nR(dd * 0.09 / GEO_SCALE, ri * 7.3) - 0.5) * 2 * amp;
         const cx = p.x + (q.x - p.x) * t + nx * off, cy = p.y + (q.y - p.y) * t + ny * off;
@@ -889,7 +1030,7 @@ function placeFords(W) {
         for (const o of [-0.5, 0, 0.5]) {
           const X = Math.floor(px + ux * o), Y = Math.floor(py + uy * o), i = Y * N + X;
           if (X < 0 || Y < 0 || X >= N || Y >= N || W.tiles[i] !== T.WATER || W.sea[i]) continue;
-          W.tiles[i] = T.BRIDGE; W.ford[i] = 1; W.extraCost[i] += 2.5;
+          W.tiles[i] = T.BRIDGE; W.ford[i] = 1; W.extraCost[i] += 5;
         }
       }
       W.fords.push({ x: cx, y: cy, ax, ay, bx, by, ux, uy, river: line.name });
@@ -936,22 +1077,15 @@ function buildRiverRoutes(W) {
 
 // Zusammenhängende Landmassen nummerieren (Flüsse zählen zum Land)
 function labelLand(W) {
-  const N = W.N, id = new Int16Array(N * N);
+  // Ein Byte je Feld: Die Karte hat keine 80 Landmassen (sehr kleine Inseln jenseits der 255. teilen sich eine Nummer)
+  const N = W.N, id = new Uint8Array(N * N), sea = W.sea;
   let next = 0;
+  let tag = 0;
+  const open = (i) => !sea[i] && !id[i], set = (i) => { id[i] = tag; };
   for (let s = 0; s < N * N; s++) {
-    if (W.sea[s] || id[s]) continue;
-    next++;
-    const q = [s];
-    id[s] = next;
-    for (let h = 0; h < q.length; h++) {
-      const i = q[h], x = i % N, y = (i / N) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-        const ni = ny * N + nx;
-        if (!W.sea[ni] && !id[ni]) { id[ni] = next; q.push(ni); }
-      }
-    }
+    if (!open(s)) continue;
+    next++; tag = Math.min(255, next);
+    spanFill(N, s % N, (s / N) | 0, open, set);
   }
   return id;
 }
@@ -976,7 +1110,7 @@ function computeHeights(W) {
     const t = Math.max(0, Math.min(1, (e - 0.36) / 0.42));
     // Grundform plus Kuppen und Rücken im Hügelland
     const hill = Math.max(0, Math.min(1, (e - 0.52) / 0.16));
-    const bumps = (fbm(nD, x / 5.5, y / 5.5, 3) - 0.5) * 58 * hill;
+    const bumps = hill > 0 ? (fbm(nD, x / 5.5, y / 5.5, 3) - 0.5) * 58 * hill : 0;
     vh[k] = Math.min(HMAX + 16, Math.max(1, Math.pow(t, 1.4) * HMAX * 0.8 + bumps + 2 + (hash2(x, y, 4242) - 0.5) * 0.8));
   }
   // Kleine Hügel im Flachland: sanfte Kuppen abseits von Orten, Höfen und Gebäuden
@@ -1013,22 +1147,32 @@ function computeHeights(W) {
     }
   }
   W.knolls = knolls;
-  // Ufer abflachen: je näher am Wasser, desto niedriger (keine senkrechten Uferwände)
-  const dist = new Int16Array(M * M).fill(-1);
-  const queue = [];
-  for (let k = 0; k < M * M; k++) if (vwater[k]) { dist[k] = 0; queue.push(k); }
-  for (let qi = 0; qi < queue.length; qi++) {
-    const k = queue[qi], x = k % M, y = (k / M) | 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= M || ny >= M) continue;
-      const nk = ny * M + nx;
-      if (dist[nk] >= 0) continue;
-      dist[nk] = dist[k] + 1;
-      queue.push(nk);
-    }
+  // Ufer abflachen: je näher am Wasser, desto niedriger (keine senkrechten Uferwände). Ab 7 Ecken Abstand ist die
+  // Höhe ohnehin nicht mehr begrenzt: Die Suche beginnt nur an Wasserecken am Ufer und hört dort auf.
+  const DMAX = 7, dist = new Uint8Array(M * M).fill(255);
+  let queue = [];
+  for (let k = 0; k < M * M; k++) {
+    if (!vwater[k]) continue;
+    dist[k] = 0;
+    const x = k % M, y = (k / M) | 0;
+    if ((x > 0 && !vwater[k - 1]) || (x < M - 1 && !vwater[k + 1]) || (y > 0 && !vwater[k - M]) || (y < M - 1 && !vwater[k + M])) queue.push(k);
   }
-  for (let k = 0; k < M * M; k++) if (dist[k] > 0) vh[k] = Math.min(vh[k], 3 + dist[k] * 11);
+  for (let dd = 1; dd <= DMAX && queue.length; dd++) {
+    const next = [];
+    for (const k of queue) {
+      const x = k % M, y = (k / M) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= M || ny >= M) continue;
+        const nk = ny * M + nx;
+        if (dist[nk] !== 255) continue;
+        dist[nk] = dd;
+        next.push(nk);
+        vh[nk] = Math.min(vh[nk], 3 + dd * 11);
+      }
+    }
+    queue = next;
+  }
   W.M = M; W.vh = vh; W.vwater = vwater;
 }
 
@@ -1289,10 +1433,11 @@ function buildRoads(W) {
   edges.sort((p, q) => p.d - q.d);
   for (const e of edges) {
     const pa = roadPoint(e.a), pb = roadPoint(e.b);
-    const idx = astar(N, pa.x, pa.y, pb.x, pb.y, roadCost, { diag: false, maxIter: 600000, hMul: 0.45 });
+    const idx = astar(N, pa.x, pa.y, pb.x, pb.y, roadCost, { diag: false, maxIter: 600000 * MAP_S, hMul: 0.6 });
     if (!idx) continue;
     paveRoad(W, idx);
     W.roads.push([e.a.id, e.b.id]);
+    W.roadPaths.push({ a: e.a.id, b: e.b.id, idx: Int32Array.from(idx) });
   }
   // Zufahrt durch das Tor bis in den Hof
   for (const s of W.sites) {
@@ -1408,7 +1553,7 @@ function markCost(W, b) {
   const x0 = Math.floor(b.x - b.wx / 2 + 0.1), x1 = Math.floor(b.x + b.wx / 2 - 0.1);
   const y0 = Math.floor(b.y - b.wy / 2 + 0.1), y1 = Math.floor(b.y + b.wy / 2 - 0.1);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    if (x >= 0 && y >= 0 && x < N && y < N) W.extraCost[y * N + x] = 12;
+    if (x >= 0 && y >= 0 && x < N && y < N) W.extraCost[y * N + x] = 24;
   }
 }
 
@@ -2075,26 +2220,14 @@ function placePois(W, rng) {
 
 // Äcker: je Feld die Saat in Reihen als Objekt (render.js wählt das Bild nach Jahreszeit). Die Reihen laufen in
 // Blöcken von 4 × 4 Feldern gleich, damit ein Acker einheitlich aussieht.
-function addFieldObjs(W) {
+// Bäume, Büsche, Felsen, Schilf, Äcker und Mauerreste je Kartenstück (CHUNK × CHUNK Felder). Sie werden erst erzeugt,
+// wenn jemand das Stück braucht (Zeichnen, Holzsammler, Turnierplatz), mit eigenem Zufall je Stück: So sieht jedes Stück
+// bei jedem Aufruf und bei allen Mitspielern gleich aus, ohne dass Millionen Objekte für die ganze Welt im Speicher liegen.
+// Zuletzt benutzte Stücke bleiben zwischengespeichert.
+const CHUNK_CACHE_MAX = 6000;
+function prepareChunkObjs(W) {
   const N = W.N;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (W.tiles[j * N + i] !== T.FIELD) continue;
-    const ci = Math.floor(j / CHUNK) * W.CN + Math.floor(i / CHUNK);
-    W.chunkObjs[ci].push({ kind: 'feld', x: i + 0.5, y: j + 0.5, ori: hash2(i >> 2, j >> 2, 515) < 0.5 ? 'x' : 'y', v: hash2(i, j, 516), s: 1 });
-  }
-}
-
-function addWallRuinObjs(W) {
-  for (const r of W.wallRuins) {
-    const ci = Math.floor(r.y / CHUNK) * W.CN + Math.floor(r.x / CHUNK);
-    W.chunkObjs[ci].push({ kind: 'mauer', x: r.x, y: r.y, dir: r.dir, h: r.h, tower: r.tower, v: 0, s: 1 });
-  }
-}
-
-function placeTrees(W, rng) {
-  const N = W.N, CN = W.CN;
-  for (let k = 0; k < CN * CN; k++) W.chunkObjs.push([]);
-  // Sperrmaske statt Schleifen über alle Orte und Gebäude
+  // Sperrmaske: 2 = Ortskern (nichts), 1 = neben Gebäuden (auf Gras nichts)
   const keep = new Uint8Array(N * N);
   const mark = (cx, cy, r) => {
     for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
@@ -2111,9 +2244,31 @@ function placeTrees(W, rng) {
     }
   }
   for (const r of W.wallRuins) mark(r.x, r.y, 0.9);
+  W.treeKeep = keep;
+  W.ruinsAt = new Map();
+  for (const r of W.wallRuins) {
+    const ci = Math.floor(r.y / CHUNK) * W.CN + Math.floor(r.x / CHUNK);
+    if (!W.ruinsAt.has(ci)) W.ruinsAt.set(ci, []);
+    W.ruinsAt.get(ci).push(r);
+  }
+  W.chunkCache = new Map();
+}
+export function chunkObjs(W, ci) {
+  const C = W.chunkCache;
+  let list = C.get(ci);
+  if (list) { C.delete(ci); C.set(ci, list); return list; }
+  list = genChunkObjs(W, ci);
+  C.set(ci, list);
+  if (C.size > CHUNK_CACHE_MAX) C.delete(C.keys().next().value);
+  return list;
+}
+function genChunkObjs(W, ci) {
+  const N = W.N, CN = W.CN, keep = W.treeKeep, out = [];
+  const cx0 = (ci % CN) * CHUNK, cy0 = Math.floor(ci / CN) * CHUNK;
+  const rng = mulberry32((W.seed ^ Math.imul(ci + 1, 0x9E3779B1)) >>> 0);
   const nearSite = (x, y) => keep[Math.floor(y) * N + Math.floor(x)] === 2;
   const nearBuilding = (x, y) => keep[Math.floor(y) * N + Math.floor(x)] >= 1;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+  for (let y = cy0; y < cy0 + CHUNK; y++) for (let x = cx0; x < cx0 + CHUNK; x++) {
     const t = W.tiles[y * N + x];
     let n = 0, kind = 'laub';
     if (t === T.FOREST) { n = rng() < 0.55 ? 2 : 1; if (rng() < 0.22) kind = 'mix'; }
@@ -2125,27 +2280,32 @@ function placeTrees(W, rng) {
       if (nearSite(ox, oy)) continue;
       if (t === T.GRASS && nearBuilding(ox, oy)) continue;
       let kk = kind === 'mix' ? (k === 0 ? 'busch' : 'laub') : kind;
-      if (kk === 'laub' && (W.elev[y * N + x] > 0.56 || rng() < 0.3)) kk = 'nadel';
-      const ci = Math.floor(oy / CHUNK) * CN + Math.floor(ox / CHUNK);
-      W.chunkObjs[ci].push({ kind: kk, x: ox, y: oy, v: Math.floor(rng() * 3), s: 0.8 + rng() * 0.45 });
+      if (kk === 'laub' && (W.elev[y * N + x] > 56 || rng() < 0.3)) kk = 'nadel';
+      out.push({ kind: kk, x: ox, y: oy, v: Math.floor(rng() * 3), s: 0.8 + rng() * 0.45 });
     }
     // Schilf an Fluss- und Seeufern, im Wald hier und da ein umgestürzter Stamm oder ein Baumstumpf
-    // (eigener Zufall je Feld, damit der übrige Aufbau der Welt gleich bleibt)
     const hx = hash2(x, y, 517);
     let extra = null;
     if ((t === T.GRASS || t === T.SAND) && hx < 0.4) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const j = (y + dy) * N + x + dx;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const j = ny * N + nx;
         if (W.tiles[j] === T.WATER && !W.sea[j]) { extra = { kind: 'schilf', x: x + 0.5 + dx * 0.25, y: y + 0.5 + dy * 0.25 }; break; }
       }
     } else if (t === T.FOREST && hx < 0.022) extra = { kind: 'stamm', x: x + 0.5, y: y + 0.5 };
     else if (t === T.GRASS && hash2(x, y, 522) < 0.03) extra = { kind: 'blumen', x: x + 0.2 + hash2(x, y, 523) * 0.6, y: y + 0.2 + hash2(x, y, 524) * 0.6 };
     else if (t === T.FOREST && hx < 0.045) extra = { kind: 'stumpf', x: x + 0.3 + hash2(x, y, 518) * 0.4, y: y + 0.3 + hash2(x, y, 519) * 0.4 };
     if (extra && !nearSite(extra.x, extra.y) && !nearBuilding(extra.x, extra.y)) {
-      const ci = Math.floor(extra.y / CHUNK) * CN + Math.floor(extra.x / CHUNK);
-      W.chunkObjs[ci].push({ ...extra, v: Math.floor(hash2(x, y, 520) * 2), s: 0.85 + hash2(x, y, 521) * 0.3 });
+      out.push({ ...extra, v: Math.floor(hash2(x, y, 520) * 2), s: 0.85 + hash2(x, y, 521) * 0.3 });
     }
   }
+  for (const r of W.ruinsAt.get(ci) || []) out.push({ kind: 'mauer', x: r.x, y: r.y, dir: r.dir, h: r.h, tower: r.tower, v: 0, s: 1 });
+  for (let y = cy0; y < cy0 + CHUNK; y++) for (let x = cx0; x < cx0 + CHUNK; x++) {
+    if (W.tiles[y * N + x] !== T.FIELD) continue;
+    out.push({ kind: 'feld', x: x + 0.5, y: y + 0.5, ori: hash2(x >> 2, y >> 2, 515) < 0.5 ? 'x' : 'y', v: hash2(x, y, 516), s: 1 });
+  }
+  return out;
 }
 // Für Tests
 if (typeof window !== 'undefined') window.__ritterW = { isWalkable, findPath, iceAt };

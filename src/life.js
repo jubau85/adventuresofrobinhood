@@ -6,7 +6,7 @@ import { G, homeName, log } from './state.js';
 import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
 import { T, PEASANT_TUNICS, HAIR, GOODS, FACTIONS } from './data.js';
-import { isWalkable, doorOf, freeNear } from './world.js';
+import { isWalkable, doorOf, freeNear, chunkObjs } from './world.js';
 import { rand, pick } from './rng.js';
 import { makeUnit, placeNear, chaseTo, rebuildUnits, faceDir } from './units.js';
 import { hourOf, seasonIndex } from './sim.js';
@@ -138,7 +138,7 @@ export function siteSpots(s) {
   const CN = W.CN, CH = N / CN, TR = R + 12;
   for (let cy = Math.max(0, Math.floor((s.y - TR) / CH)); cy <= Math.min(CN - 1, Math.floor((s.y + TR) / CH)); cy++) {
     for (let cx = Math.max(0, Math.floor((s.x - TR) / CH)); cx <= Math.min(CN - 1, Math.floor((s.x + TR) / CH)); cx++) {
-      for (const o of W.chunkObjs[cy * CN + cx]) {
+      for (const o of chunkObjs(W, cy * CN + cx)) {
         if (o.kind !== 'laub' && o.kind !== 'nadel') continue;
         const d = Math.hypot(o.x - s.x, o.y - s.y), spot = { x: o.x + 0.35, y: o.y + 0.45 };
         if (!isWalkable(W, spot.x, spot.y)) continue;

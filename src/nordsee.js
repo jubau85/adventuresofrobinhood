@@ -253,35 +253,50 @@ export function abroadCheck() {
 // für sich (gehört nicht zum Spielstand).
 const LANES = {};          // Hafen → { bergen: [[x, y], ...], ... } oder null
 const COGS = [];
-let laneDist = null, laneQ = null;
+let laneDist = null, laneQ = null, laneView = null;
+// Auf großen Karten sucht die Breitensuche auf einem Raster von 2 × 2 Feldern (Wasser, wenn die Feldmitte Wasser ist):
+// Die Puffer bleiben so groß wie vorher, die Seewege werden auf Feldkoordinaten zurückgerechnet
+function laneWorld() {
+  const W0 = G.world, C = W0.N > 4000 ? 2 : 1;
+  if (C === 1) return { W: W0, C };
+  if (laneView && laneView.src === W0) return { W: laneView, C };
+  const n = Math.ceil(W0.N / C), tiles = new Uint8Array(n * n), sea = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = Math.min(W0.N - 1, y * C + 1) * W0.N + Math.min(W0.N - 1, x * C + 1);
+    tiles[y * n + x] = W0.tiles[i]; sea[y * n + x] = W0.sea[i];
+  }
+  laneView = { src: W0, N: n, tiles, sea };
+  return { W: laneView, C };
+}
 function seaLanes(site) {
   if (site.id in LANES) return LANES[site.id];
-  const W = G.world, N = W.N;
+  const { W, C } = laneWorld(), N = W.N;
   LANES[site.id] = null;
   if (!site.dock) return null;
+  const R = (v) => Math.max(1, Math.round(v / C));
   if (!laneDist) { laneDist = new Int32Array(N * N); laneQ = new Int32Array(N * N); }
   const dist = laneDist, q = laneQ;
   dist.fill(-1);
   const wet = (i) => W.tiles[i] === T.WATER || W.tiles[i] === T.BRIDGE;
-  let start = Math.floor(site.dock.y) * N + Math.floor(site.dock.x);
+  let start = Math.floor(site.dock.y / C) * N + Math.floor(site.dock.x / C);
   // Liegt der Hafen an einem Fluss ohne Ausfahrt, beginnt der Seeweg am nächsten Meeresfeld
   if (!W.sea[start]) {
     let best = -1, bd = Infinity;
-    const dx0 = Math.floor(site.dock.x), dy0 = Math.floor(site.dock.y);
-    for (let y = dy0 - 30; y <= dy0 + 30; y++) for (let x = dx0 - 30; x <= dx0 + 30; x++) {
+    const dx0 = Math.floor(site.dock.x / C), dy0 = Math.floor(site.dock.y / C);
+    for (let y = dy0 - R(30); y <= dy0 + R(30); y++) for (let x = dx0 - R(30); x <= dx0 + R(30); x++) {
       if (x < 0 || y < 0 || x >= N || y >= N || !W.sea[y * N + x] || W.tiles[y * N + x] !== T.WATER) continue;
       const d = Math.hypot(x - dx0, y - dy0);
       if (d < bd) { bd = d; best = y * N + x; }
     }
-    if (best >= 0 && bd > 3) start = best;
+    if (best >= 0 && bd > 3 / C) start = best;
   }
   // Ziele, die auf der Karte liegen: Die Koggen fahren bis zum nächsten Meeresfeld davor. Bergen liegt jenseits des oberen Kartenrands.
   const inMap = {};
   for (const id of OVERSEAS_IDS) {
-    const tg = geoToTile(OVERSEAS[id].lon, OVERSEAS[id].lat), tx = Math.floor(tg.x), ty = Math.floor(tg.y);
+    const tg = geoToTile(OVERSEAS[id].lon, OVERSEAS[id].lat), tx = Math.floor(tg.x / C), ty = Math.floor(tg.y / C);
     if (tx < 2 || ty < 2 || tx >= N - 2 || ty >= N - 2) continue;
     let best = -1, bd = Infinity;
-    for (let y = ty - 40; y <= ty + 40; y++) for (let x = tx - 40; x <= tx + 40; x++) {
+    for (let y = ty - R(40); y <= ty + R(40); y++) for (let x = tx - R(40); x <= tx + R(40); x++) {
       if (x < 0 || y < 0 || x >= N || y >= N || !W.sea[y * N + x] || W.tiles[y * N + x] !== T.WATER) continue;
       const d = Math.hypot(x - tx, y - ty);
       if (d < bd) { bd = d; best = y * N + x; }
@@ -300,7 +315,7 @@ function seaLanes(site) {
     if (local) {
       if (dist[i] > dist[far] && W.sea[i]) far = i;
       if (dist[i] > dist[farAny]) farAny = i;
-      if (dist[i] >= LOCAL_LANE) continue;
+      if (dist[i] >= R(LOCAL_LANE)) continue;
     } else if (x >= N - 2 || y <= 1) { exits.push(i); continue; }
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
@@ -316,7 +331,7 @@ function seaLanes(site) {
     let i = best;
     while (i !== start) {
       const x = i % N, y = (i - x) / N;
-      path.push([x + 0.5, y + 0.5]);
+      path.push([(x + 0.5) * C, (y + 0.5) * C]);
       let nb = -1;
       for (let dy = -1; dy <= 1 && nb < 0; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy;
@@ -328,21 +343,21 @@ function seaLanes(site) {
       i = nb;
     }
     path.reverse();
-    return path.filter((_, k) => k >= 5 && (k % 4 === 0 || k === path.length - 1));
+    return path.filter((_, k) => k >= R(5) && (k % R(4) === 0 || k === path.length - 1));
   };
   if (local) {
     // Zwei Ziele auf See: das fernste erreichte Meeresfeld und ein zweites, weit genug von ihm entfernt
     const out = {};
     // Liegt das Meer zu weit weg (Flusshafen), fahren die Schiffe den Fluss hinab und verschwinden dort
-    if (dist[far] < 25) far = farAny;
-    if (dist[far] < 25) { LANES[site.id] = null; return null; }
+    if (dist[far] < R(25)) far = farAny;
+    if (dist[far] < R(25)) { LANES[site.id] = null; return null; }
     const fx = far % N, fy = (far - fx) / N;
     let second = -1;
     for (let h = 0; h < tail; h++) {
       const i = q[h];
       if ((W.sea[far] && !W.sea[i]) || dist[i] < dist[far] * 0.8) continue;
       const x = i % N, y = (i - x) / N;
-      if (Math.hypot(x - fx, y - fy) > 30 && (second < 0 || dist[i] > dist[second])) second = i;
+      if (Math.hypot(x - fx, y - fy) > R(30) && (second < 0 || dist[i] > dist[second])) second = i;
     }
     const a1 = trace(far);
     if (a1.length > 3) out.see1 = a1;
@@ -356,14 +371,14 @@ function seaLanes(site) {
     const o = OVERSEAS[id], tg = geoToTile(o.lon, o.lat);
     let best = -1, bs = Infinity;
     if (inMap[id] != null && dist[inMap[id]] >= 0) best = inMap[id];
-    else for (const e of exits) { const ex = e % N, ey = (e - ex) / N, sc = dist[e] + Math.hypot(tg.x - ex, tg.y - ey); if (sc < bs) { bs = sc; best = e; } }
+    else for (const e of exits) { const ex = e % N, ey = (e - ex) / N, sc = dist[e] + Math.hypot(tg.x / C - ex, tg.y / C - ey); if (sc < bs) { bs = sc; best = e; } }
     if (best < 0) continue;
     // Rückwärts von der Ausfahrt zum Liegeplatz: immer zum Nachbarn mit kleinerem Abstand
     const path = [];
     let i = best;
     while (i !== start) {
       const x = i % N, y = (i - x) / N;
-      path.push([x + 0.5, y + 0.5]);
+      path.push([(x + 0.5) * C, (y + 0.5) * C]);
       let nb = -1;
       for (let dy = -1; dy <= 1 && nb < 0; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy;
@@ -376,7 +391,7 @@ function seaLanes(site) {
     }
     path.reverse();
     // Jeden vierten Punkt, die ersten paar Felder am Liegeplatz auslassen (dort liegt schon ein Schiff)
-    const pts = path.filter((_, k) => k >= 5 && (k % 4 === 0 || k === path.length - 1));
+    const pts = path.filter((_, k) => k >= R(5) && (k % R(4) === 0 || k === path.length - 1));
     if (pts.length > 3) out[id] = pts;
   }
   LANES[site.id] = Object.keys(out).length ? out : null;

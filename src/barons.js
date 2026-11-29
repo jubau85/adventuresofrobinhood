@@ -9,7 +9,7 @@
 // Ein Baron sitzt in einer Burg (Ort mit type 'burg' und baron: id). Ihre Burgstufe ist die des Barons.
 
 import { G, log, homeName } from './state.js';
-import { BUILDINGS, GOODS, FACTIONS, GROUP_TYPES, MAP_K, DAYS_PER_SEASON } from './data.js';
+import { BUILDINGS, GOODS, FACTIONS, GROUP_TYPES, MAP_K, DAYS_PER_SEASON, MAP_S } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { SHIRES, shireOwner, claimShire, shireName, isHumanOwner } from './shires.js';
 import { OUTER_ONLY, STACKABLE, plotLayout } from './plots.js';
@@ -262,7 +262,7 @@ function placeMpBarons(ids) {
     // Erst weit entfernt von allen anderen suchen; nur wenn nichts frei ist, den Abstand verkleinern
     let site = null;
     for (let tries = 0; tries < 12; tries++) {
-      site = cand.find((s) => !chosen.includes(s) && chosen.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= minD) && hs.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= Math.min(110, minD)));
+      site = cand.find((s) => !chosen.includes(s) && chosen.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= minD) && hs.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= Math.min(110 * MAP_S, minD)));
       if (site) break;
       minD *= 0.8;
     }

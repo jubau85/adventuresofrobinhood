@@ -4,12 +4,12 @@
 // Reichweite). Vergebene Grafschaften tragen Farbe, Wappen und Namen ihres Spielers; ein Klick wählt eine freie.
 
 import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS } from './geo.js';
-import { MAP, GEO, GEO_SCALE, SETTLEMENTS, geoToTile } from './data.js';
+import { MAP, GEO, GEO_SCALE, SETTLEMENTS, geoToTile, MAP_S } from './data.js';
 import { SHIRES } from './shires.js';
 import { drawArms } from './heraldry.js';
 
 const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
-const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144, aq: 144, ok: 144, de: 144, dk: 144, pl: 144, se: 176, no: 176, hu: 160, ka: 160, le: 160, an: 160 };   // Reichweite in Kacheln
+const LM_REACH = { en: 200 * MAP_S, wa: 200 * MAP_S, sc: 200 * MAP_S, ir: 200 * MAP_S, nd: 144 * MAP_S, fr: 144 * MAP_S, fl: 144 * MAP_S, aq: 144 * MAP_S, ok: 144 * MAP_S, de: 144 * MAP_S, dk: 144 * MAP_S, pl: 144 * MAP_S, se: 176 * MAP_S, no: 176 * MAP_S, hu: 160 * MAP_S, ka: 160 * MAP_S, le: 160 * MAP_S, an: 160 * MAP_S };   // Reichweite in Kacheln
 const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 47.9], ['ANJOU', -0.2, 47.55], ['AQUITANIEN', 0.2, 45.4], ['TOULOUSE', 2.0, 43.75], ['PROVENCE', 5.9, 43.65], ['BURGUND', 4.6, 47.0], ['DAS REICH', 10.0, 51.3], ['BAYERN', 12.0, 48.4], ['DÄNEMARK', 10.0, 55.9],
   ['POLEN', 19.0, 52.0], ['NIEDERLANDE', 5.4, 52.0], ['SCHWEDEN', 14.8, 57.8], ['NORWEGEN', 8.0, 58.75], ['ÖSTERREICH', 14.8, 47.8], ['HOCHBURGUND', 7.4, 46.75], ['UNGARN', 19.6, 47.0],
   ['ITALIEN', 11.2, 44.3], ['SIZILIEN', 15.6, 40.0], ['KASTILIEN', -3.6, 40.8], ['LEÓN', -5.9, 42.2], ['ARAGÓN', -0.4, 41.6], ['NAVARRA', -1.7, 42.75], ['PORTUGAL', -8.2, 39.9], ['AL-ANDALUS', -4.6, 37.6]];
@@ -50,7 +50,7 @@ function lmBuild() {
     const s = lmSite(id), t = lmTile([s.lon, s.lat]);
     const i = Math.min(N - 1, Math.floor(t.x / LM_CELL)), j = Math.min(N - 1, Math.floor(t.y / LM_CELL));
     const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : ['nd', 'fr', 'fl', 'aq', 'ok', 'rh', 'de', 'dk', 'pl', 'pr', 'nl', 'se', 'no', 'at', 'ch', 'hu', 'it', 'si', 'ka', 'le', 'ar', 'na', 'pt', 'an'].includes(s.realm) ? 3 : 1);
-    return { id, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160) / LM_CELL };
+    return { id, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160 * MAP_S) / LM_CELL };
   });
   const heap = [];
   const push = (c, v, k, o) => { heap.push([c, v, k, o]); let n = heap.length - 1; while (n > 0) { const p = (n - 1) >> 1; if (heap[p][0] <= heap[n][0]) break; [heap[p], heap[n]] = [heap[n], heap[p]]; n = p; } };

@@ -5,7 +5,7 @@
 // zwei Burgen. Erst wer Pontefract zurückerobert, beherrscht das West Riding.
 
 import { G, log, homeName, playerColor } from './state.js';
-import { FACTIONS, GEO, DAYS_PER_SEASON } from './data.js';
+import { FACTIONS, GEO, DAYS_PER_SEASON, MAP_S } from './data.js';
 import { landAt } from './world.js';
 import { BARONS, isBaronOwner, ownerBaron, baronColor } from './barons.js';
 
@@ -175,8 +175,8 @@ const TAX = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 const K = 4;                 // Rastergröße in Kacheln
 // Reichweite in Rastern: in England und Wales bis rund 160 km (auch Devon und Cornwall), auf dem Festland rund
 // 115 km (Flandern, die Bretagne, Lothringen und die Provence bleiben zum Teil eigene Herrschaften)
-const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10, pl: 36 * 10,
-  se: 44 * 10, no: 44 * 10, hu: 40 * 10, ka: 40 * 10, le: 40 * 10, an: 40 * 10 };
+const SHIRE_REACH = { en: 50 * 10 * MAP_S, wa: 50 * 10 * MAP_S, nd: 36 * 10 * MAP_S, fr: 36 * 10 * MAP_S, aq: 36 * 10 * MAP_S, ok: 36 * 10 * MAP_S, de: 36 * 10 * MAP_S, dk: 36 * 10 * MAP_S, sc: 50 * 10 * MAP_S, ir: 50 * 10 * MAP_S, pl: 36 * 10 * MAP_S,
+  se: 44 * 10 * MAP_S, no: 44 * 10 * MAP_S, hu: 40 * 10 * MAP_S, ka: 40 * 10 * MAP_S, le: 40 * 10 * MAP_S, an: 40 * 10 * MAP_S };
 
 // Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
 function scotland(lon, lat) {
@@ -217,7 +217,7 @@ export function buildShires(W) {
   // Schritte je Sitz: Ein Gewicht unter 1 macht die Grafschaft größer (das West Riding reicht bis York)
   const steps = seats.map((s) => { const f = SHIRES[s.id].weight || 1; return [Math.round(10 * f), Math.round(14 * f)]; });
   // Die Reichweite bleibt dieselbe Strecke, auch wenn das Gewicht die Schritte verbilligt
-  const reach = seats.map((s) => Math.round((SHIRE_REACH[s.realm] || 360) * (SHIRES[s.id].weight || 1)));
+  const reach = seats.map((s) => Math.round((SHIRE_REACH[s.realm] || 360 * MAP_S) * (SHIRES[s.id].weight || 1)));
   const maxReach = Math.max(...reach);
   const nb = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]];
   for (let c = 0; c <= maxReach; c++) {
@@ -232,7 +232,7 @@ export function buildShires(W) {
         if (ni < 0 || nj < 0 || ni >= S || nj >= S) continue;
         const u = nj * S + ni, nc = c + steps[k - 1][diag];
         // Ein weiterer Ausgangspunkt (York) nimmt nur sein Umland, rund 30 km
-        if (nc > reach[k - 1] || (orig[v] && nc > 90) || land[u] !== home || nc >= cost[u]) continue;
+        if (nc > reach[k - 1] || (orig[v] && nc > 90 * MAP_S) || land[u] !== home || nc >= cost[u]) continue;
         cost[u] = nc; grid[u] = k; orig[u] = orig[v]; push(nc, u, k);
       }
     }

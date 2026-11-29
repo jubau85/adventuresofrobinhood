@@ -4,7 +4,7 @@ import { G, uid, log, homeName, playerColor } from './state.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
-  LIVERY, MAP_K, MAP_AREA,
+  LIVERY, MAP_K, MAP_AREA, MAP_S,
 } from './data.js';
 import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt } from './world.js';
 import { isoX, isoY } from './iso.js';
@@ -310,7 +310,7 @@ function followPath(u, dt, mult = 1) {
 
 export function setPlayerPath(x, y) {
   const p = G.s.player;
-  const path = findPath(G.world, p.x, p.y, x, y, 450000 * MAP_AREA);
+  const path = findPath(G.world, p.x, p.y, x, y, 3000000);
   p.path = path; p.pathI = 0;
   return !!path;
 }
@@ -1079,22 +1079,41 @@ function chooseDest(g) {
       if (isWalkable(W, x, y)) dest = { x, y };
     }
   } else if (gt.spawn === 'patrol') {
-    const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 10, 120));
+    const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 10, 120 * MAP_S));
     if (s) dest = { x: s.x + rand(-2, 2), y: s.y + rand(-2, 2) };
   } else if (g.forced) {
     // Ein fester Auftrag (Gaukler auf dem Weg zu deiner Burg, reisende.js)
     dest = g.forced;
   } else {
-    const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 20, 150));
+    const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 20, 150 * MAP_S));
     if (s) { dest = { x: s.x + rand(-1, 1), y: s.y + rand(-1, 1) }; g.destSite = s.id; }
   }
   if (!dest) { g.wait = 3; return; }
+  // Fern von allen Helden: geradeaus zum Ziel, wenn die Linie über Land führt (keine Feldsuche). Den echten Weg sucht
+  // die Gruppe erst, wenn ein Held näher kommt.
+  g.dest = dest;
+  if (!g.cmd && !g.army && humanDist(g.x, g.y) > ROUGH_PATH && humanDist(dest.x, dest.y) > ROUGH_PATH && landLine(W, g.x, g.y, dest.x, dest.y)) {
+    g.path = [{ x: dest.x, y: dest.y }]; g.pathI = 0; g.rough = true;
+    return;
+  }
+  g.rough = false;
   g.path = findPath(W, g.x, g.y, dest.x, dest.y, g.cmd ? 150000 : 90000);
   g.pathI = 0;
   if (!g.path) { g.wait = rand(3, 6); if (g.cmd) cmdNoPath(g); }
   else if (g.cmd) { const c = cmdOfGroup(g); if (c) c.noPath = 0; cmdPathCheck(g, dest); }
 }
 
+// Ab dieser Entfernung zu allen Helden ziehen Gruppen ohne Feldsuche (siehe chooseDest)
+const ROUGH_PATH = 150;
+// Führt die gerade Linie nur über begehbares Land (Brücken, Furten, Eis eingeschlossen)?
+function landLine(W, x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d);
+  for (let k = 0; k <= n; k++) {
+    const x = x0 + ((x1 - x0) * k) / (n || 1), y = y0 + ((y1 - y0) * k) / (n || 1);
+    if (!isWalkable(W, x, y)) return false;
+  }
+  return true;
+}
 export function updateGroups(dt) {
   const p = G.s.player;
   G.pathBudget = 2;
@@ -1153,6 +1172,13 @@ export function updateGroups(dt) {
       if (g.wait > 0) { g.wait -= dt; continue; }
       if (G.pathBudget > 0) { G.pathBudget--; chooseDest(g); }
       continue;
+    }
+    if (g.rough && humanDist(g.x, g.y) < ROUGH_PATH - 30 && g.dest) {
+      if (G.pathBudget <= 0) continue;
+      G.pathBudget--;
+      g.rough = false;
+      g.path = findPath(G.world, g.x, g.y, g.dest.x, g.dest.y, 90000); g.pathI = 0;
+      if (!g.path) { g.wait = rand(2, 4); continue; }
     }
     const target = g.path[g.pathI];
     if (g.army) {
@@ -1285,15 +1311,31 @@ function strength(g) {
 
 export function nearPlayer(g, d) { const p = G.s.player; return Math.hypot(g.x - p.x, g.y - p.y) < d; }
 
+// Nur Gruppen in benachbarten Rasterzellen (32 Felder, mehr als die größte Reichweite) werden verglichen, nicht jede mit
+// jeder: Auf der großen Karte sind es weit über tausend Gruppen
+const FEUD_CELL = 32;
 function checkFeuds() {
-  const gs = G.groups;
+  // Eine Kopie: Wird unterwegs eine Gruppe aufgelöst (removeGroup leert ihre Mitglieder), verschiebt sich nichts
+  const gs = G.groups.slice();
   const p = G.s.player;
+  const free = (g) => g.members.length && !g.mirror && !g.feud && !g.engaged && !((g.peace || 0) > G.time);
+  const grid = new Map();
+  gs.forEach((g, i) => {
+    if (!free(g)) return;
+    const k = Math.floor(g.x / FEUD_CELL) * 4096 + Math.floor(g.y / FEUD_CELL);
+    let l = grid.get(k);
+    if (!l) grid.set(k, (l = []));
+    l.push(i);
+  });
   for (let i = 0; i < gs.length; i++) {
     const a = gs[i];
-    if (!a.members.length || a.mirror || a.feud || a.engaged || (a.peace || 0) > G.time) continue;
-    for (let j = i + 1; j < gs.length; j++) {
+    if (!free(a)) continue;
+    const cx = Math.floor(a.x / FEUD_CELL), cy = Math.floor(a.y / FEUD_CELL), cand = [];
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const l = grid.get((cx + ox) * 4096 + cy + oy); if (l) for (const j of l) if (j > i) cand.push(j); }
+    cand.sort((q, r) => q - r);
+    for (const j of cand) {
       const b = gs[j];
-      if (!b.members.length || b.mirror || b.feud || b.engaged || (b.peace || 0) > G.time) continue;
+      if (!free(b)) continue;
       // Verfeindete sehen sich von weitem: Heere stellen sich schon auf Bogenschussweite mal drei auf
       const both = a.army && b.army, range = both ? DEPLOY_DIST : a.army || b.army ? 12 : 9;
       if (Math.abs(a.x - b.x) > range || Math.abs(a.y - b.y) > range || Math.hypot(a.x - b.x, a.y - b.y) > range) continue;
