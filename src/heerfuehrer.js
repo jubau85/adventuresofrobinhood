@@ -128,12 +128,12 @@ for (const [h, H] of Object.entries(HOSTS)) for (const l of H.leaders) LEADER[l.
 export function leaderDef(id) { return LEADER[id] || null; }
 
 export const MEN_MAX = 200;
-const SPEED = 0.36;              // Felder je Sekunde Spielzeit fern vom Spieler (rund 85 Felder am Tag)
-const SEA_SPEED = 0.55;          // auf der Fähre
+const CMD_SPEED = 0.36;              // Felder je Sekunde Spielzeit fern vom Spieler (rund 85 Felder am Tag)
+const CMD_SEA_SPEED = 0.55;          // auf der Fähre
 const MAT_IN = 72, MAT_OUT = 105; // ab hier steht das Heer leibhaftig im Land, ab hier wieder nur gerechnet
 const BATTLE_R = 7;              // so nah müssen zwei feindliche Heere sein, damit es zur Schlacht kommt
-const RECRUIT = { stadt: [10, 16], burg: [7, 12], halle: [6, 10], markt: [4, 7], dorf: [2, 4] };
-const REMOTE = { einsiedelei: 1, mine: 1, lager: 1 };
+const CMD_RECRUIT = { stadt: [10, 16], burg: [7, 12], halle: [6, 10], markt: [4, 7], dorf: [2, 4] };
+const CMD_REMOTE = { einsiedelei: 1, mine: 1, lager: 1 };
 const RAID_TYPES = { burg: 1, stadt: 1, halle: 1, markt: 1 };
 
 // ---------------------------------------------------------------- Zugriff
@@ -147,23 +147,23 @@ export function commander(id) { return heer()[id] || (G.cmdMirror || []).find((c
 export function cmdName(c) { const l = c && LEADER[c.id]; return l ? l.name : ''; }
 export function hostOf(c) { return HOSTS[c.host]; }
 export function enemyHosts(h) { return ENEMIES[h] || []; }
-export function hostile(a, b) { return (ENEMIES[a.host] || []).includes(b.host); }
+export function cmdHostile(a, b) { return (ENEMIES[a.host] || []).includes(b.host); }
 const MAT = new Map();           // Heerführer → seine Gruppe, solange das Heer leibhaftig im Land steht
 // Spieluhr in Sekunden (läuft auch, wenn Zeit ohne Bilder vergeht: Rast, Schlaf, Reise)
 let passOff = 0;
 const clock = () => (G.s ? G.s.day * DAY_LEN + G.s.time : 0) + passOff;
 export function cmdGroup(id) { return MAT.get(id) || null; }
 const active = (c) => c.st !== 'gefangen';
-const isGuest = () => !!(G.mp && G.mp.role === 'guest');
+const cmdIsGuest = () => !!(G.mp && G.mp.role === 'guest');
 
 function enemyFactions(H) { return [...new Set((ENEMIES[Object.keys(HOSTS).find((k) => HOSTS[k] === H)] || []).map((e) => HOSTS[e].faction))]; }
 function enemySide(H) { return H.th ? Object.keys(THEATERS[H.th].sides).find((k) => k !== H.side) : null; }
 
 // ---------------------------------------------------------------- Wege: Straßen, Nachbarorte und Fähren
 const GRAPH = {};
-function homeSites(H) { return G.world.sites.filter((s) => H.home.includes(s.realm) && s.faction === H.faction && !REMOTE[s.type]); }
+function homeSites(H) { return G.world.sites.filter((s) => H.home.includes(s.realm) && s.faction === H.faction && !CMD_REMOTE[s.type]); }
 function allowedSite(H, s, homes) {
-  if (!H.realms.includes(s.realm) || REMOTE[s.type] || s.type === 'spieler') return false;
+  if (!H.realms.includes(s.realm) || CMD_REMOTE[s.type] || s.type === 'spieler') return false;
   const lim = H.border && H.border[s.realm];
   if (lim && !homes.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < lim)) return false;
   return true;
@@ -283,7 +283,7 @@ export function initCommanders() {
   for (const k of Object.keys(GRAPH)) delete GRAPH[k];
   CAMP.clear();
   MAT.clear();
-  if (isGuest()) return;
+  if (cmdIsGuest()) return;
   if (G.s.heer) { for (const c of Object.values(G.s.heer)) if (!HOSTS[c.host]) delete G.s.heer[c.id]; return; }
   // Ein Gast übernimmt die Partie: Die Heerführer stehen, wo der Gastgeber sie zuletzt gemeldet hat
   if (G.cmdMirror && G.cmdMirror.length) {
@@ -300,7 +300,7 @@ export function initCommanders() {
   G.s.heer = {};
   for (const [h, H] of Object.entries(HOSTS)) {
     // Drei Orte der Partei, weit auseinander und nicht gleich neben dir
-    let cand = homeSites(H).filter((s) => graph(h).ids.has(s.id) && RECRUIT[s.type]);
+    let cand = homeSites(H).filter((s) => graph(h).ids.has(s.id) && CMD_RECRUIT[s.type]);
     if (!cand.length) continue;
     const far = cand.filter((s) => Math.hypot(s.x - p.x, s.y - p.y) > 140);
     if (far.length >= 3) cand = far;
@@ -336,7 +336,7 @@ function hookMp() {
 }
 export function updateCommanders(dt) {
   hookMp();
-  if (!G.s || !G.s.heer || isGuest() || !G.world) return;
+  if (!G.s || !G.s.heer || cmdIsGuest() || !G.world) return;
   const list = Object.values(G.s.heer);
   for (const c of list) {
     const g = MAT.get(c.id);
@@ -359,7 +359,7 @@ export function updateCommanders(dt) {
 
 // Zeit verstreicht ohne Bilder (Rast, Schlaf, Reise): Die Heere ziehen in Schritten weiter
 export function passCommanders(sec) {
-  if (!G.s || !G.s.heer || isGuest() || !G.world || sec <= 0) return;
+  if (!G.s || !G.s.heer || cmdIsGuest() || !G.world || sec <= 0) return;
   const list = Object.values(G.s.heer);
   for (const c of list) { const g = MAT.get(c.id); if (g && !busyGroup(g)) dematerialize(c, g); }
   for (let t = 0; t < sec; t += 6) {
@@ -376,18 +376,18 @@ function moveAbstract(c, dt) {
     // Auf den letzten Meilen geradewegs auf den Feind zu
     const e = commander(c.hunt);
     if (e && active(e)) {
-      const d = Math.hypot(e.x - c.x, e.y - c.y), v = SPEED * dt;
+      const d = Math.hypot(e.x - c.x, e.y - c.y), v = CMD_SPEED * dt;
       if (d > 2 && d < 60) { c.x += ((e.x - c.x) / d) * Math.min(v, d); c.y += ((e.y - c.y) / d) * Math.min(v, d); }
     }
     return;
   }
-  if (!c.route || !c.route.length) return;
+  if (!c.route || !c.route.length) { c.sea = null; return; }
   let left = dt;
   while (left > 0 && c.route.length) {
     const n = siteById(c.route[0]);
     if (!n) { c.route.shift(); continue; }
     const sea = c.sea && c.sea === c.route[0];
-    const v = sea ? SEA_SPEED : SPEED;
+    const v = sea ? CMD_SEA_SPEED : CMD_SPEED;
     const d = Math.hypot(n.x - c.x, n.y - c.y);
     if (d <= v * left) {
       c.x = n.x; c.y = n.y; left -= d / v;
@@ -395,12 +395,15 @@ function moveAbstract(c, dt) {
       c.sea = c.route.length && isSeaLeg(c.host, c.last, c.route[0]) ? c.route[0] : null;
     } else { c.x += ((n.x - c.x) / d) * v * left; c.y += ((n.y - c.y) / d) * v * left; left = 0; }
   }
-  if (!c.route.length) arrive(c);
+  if (!c.route.length) cmdArrive(c);
 }
+// Auf der Fähre ist nur, wer gerade das Seestück seines Weges fährt. (Wird der Weg verworfen, bleibt c.sea womöglich
+// stehen; ohne diese Prüfung erschiene der Heerführer nie wieder und könnte auch nicht mehr angegriffen werden.)
+function onSea(c) { return !!c.sea && !!c.route && c.route[0] === c.sea; }
 function isSeaLeg(h, a, b) { const e = (graph(h).adj.get(a) || []).find((q) => q.to === b); return !!(e && e.sea); }
 
 // Ankunft am Ende des Weges
-function arrive(c) {
+function cmdArrive(c) {
   const node = c.last || hereNode(c);
   c.route = null; c.sea = null;
   if (c.st === 'zug' && c.tgt) {
@@ -432,7 +435,7 @@ function materialize(list) {
       if (!busyGroup(g) && humanDist(g.x, g.y) > MAT_OUT) dematerialize(c, g);
       continue;
     }
-    if (!active(c) || c.st === 'belagerung' || c.sea || (c.noMat || 0) > clock()) continue;
+    if (!active(c) || c.st === 'belagerung' || onSea(c) || (c.noMat || 0) > clock()) continue;
     if (c.noMatNode) { if (c.route && c.route[0] === c.noMatNode) continue; c.noMatNode = null; }
     if (humanDist(c.x, c.y) > MAT_IN) continue;
     spawnFor(c);
@@ -493,7 +496,7 @@ function syncGroup(c, g) {
     const m2 = g.members.find((m) => m.mounted) || g.members[0];
     makeLead(m2, c);
     if (c.st === 'zug' || c.st === 'jagd') { c.st = 'werben'; c.tgt = null; c.hunt = null; c.route = null; }
-    news(c, `${cmdName(c)} ist verwundet. Sein Heer lagert, bis er wieder reiten kann.`, 'info', g);
+    cmdNews(c, `${cmdName(c)} ist verwundet. Sein Heer lagert, bis er wieder reiten kann.`, 'info', g);
   }
   // Am nächsten Ort des Weges angekommen
   if (c.route && c.route.length) {
@@ -502,10 +505,10 @@ function syncGroup(c, g) {
       if (nearSite(n, g.x, g.y)) {
         c.last = c.route.shift();
         g.path = null; g.wait = Math.min(g.wait || 0, 1);
-        if (!c.route.length) arrive(c);
+        if (!c.route.length) cmdArrive(c);
       }
     }
-  } else if (c.st === 'zug' && c.tgt) arrive(c);
+  } else if (c.st === 'zug' && c.tgt) cmdArrive(c);
   return true;
 }
 // Wohin die Gruppe als Nächstes zieht (units.js, chooseDest)
@@ -545,11 +548,11 @@ function encounters(list) {
     if (!active(a)) continue;
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j];
-      if (!active(b) || !hostile(a, b)) continue;
+      if (!active(b) || !cmdHostile(a, b)) continue;
       if (Math.abs(a.x - b.x) > BATTLE_R || Math.abs(a.y - b.y) > BATTLE_R || Math.hypot(a.x - b.x, a.y - b.y) > BATTLE_R) continue;
       // Vor deinen Augen wird es eine echte Schlacht (units.js/tactics.js)
       if (MAT.has(a.id) || MAT.has(b.id) || humanDist((a.x + b.x) / 2, (a.y + b.y) / 2) < MAT_OUT) continue;
-      if ((a.peace || 0) > clock() || (b.peace || 0) > clock() || a.sea || b.sea) continue;
+      if ((a.peace || 0) > clock() || (b.peace || 0) > clock() || onSea(a) || onSea(b)) continue;
       fieldBattle(a, b);
     }
   }
@@ -562,7 +565,7 @@ function encounters(list) {
 }
 function placeName(x, y) {
   let best = null, bd = Infinity;
-  for (const s of G.world.sites) { if (REMOTE[s.type]) continue; const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } }
+  for (const s of G.world.sites) { if (CMD_REMOTE[s.type]) continue; const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } }
   return best ? best.name : 'unbekanntem Ort';
 }
 // Feldschlacht fern von allen Menschen: Mannstärke, Güte der Truppe und Kriegsglück
@@ -574,7 +577,7 @@ function fieldBattle(a, b) {
   const lw = Math.round(win.men * rand(0.06, 0.16) * (0.5 + ratio)), ll = Math.round(lose.men * rand(0.45, 0.7));
   win.men = Math.max(1, win.men - lw); lose.men = Math.max(0, lose.men - ll);
   const at = placeName((a.x + b.x) / 2, (a.y + b.y) / 2);
-  news(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose)}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose)} sind gefallen oder versprengt.`, 'info', win);
+  cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose)}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose)} sind gefallen oder versprengt.`, 'info', win);
   battleMorale(win, lose);
   won(win);
   beaten(lose, win, lose.men);
@@ -603,7 +606,7 @@ function beaten(c, by, men) {
     c.hurt = false;
     // Steht das Heer vor dir, ziehen die Reste heim (ohne Weg bleiben sie stehen, bis du fort bist)
     if (home) { const P = paths(c.host, hereNode(c)); c.route = routeFrom(P, hereNode(c), home.id); }
-    news(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by)}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
+    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by)}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
     return;
   }
   c.st = 'rueckzug';
@@ -629,9 +632,9 @@ G.onArmyBattle = (wg, lg, removed) => {
     const g = MAT.get(l.id);
     if (removed && g) { g.cmdGone = true; MAT.delete(l.id); }
     const men = removed ? Math.round(l.men * rand(0.1, 0.25)) : g ? Math.round(g.members.length * (l.per || 1)) : l.men;
-    if (w) news(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l)}.`, 'info', w);
+    if (w) cmdNews(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l)}.`, 'info', w);
     beaten(l, w, men);
-  } else if (w && lg) news(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
+  } else if (w && lg) cmdNews(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
 };
 export function cmdOfGroup(g) { return g && g.cmd ? heer()[g.cmd] || null : null; }
 G.cmdNameOf = cmdName;
@@ -639,7 +642,7 @@ G.cmdNameOf = cmdName;
 // ---------------------------------------------------------------- Belagerung
 // Was ein Heer an einem Ort tun kann: 'seat' (Grafschaftsburg einnehmen), 'pluender' (Stadt oder Burg plündern), null
 export function targetKind(H, s) {
-  if (!s || isHomeBase(s) || s.mpHome || s.type === 'spieler' || REMOTE[s.type]) return null;
+  if (!s || isHomeBase(s) || s.mpHome || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
   if ((G.s.sacked && (G.s.sacked[s.id] || 0) > G.s.day)) return null;
   const foes = enemyFactions(H);
   if (SHIRES[s.id] && s.type === 'burg') {
@@ -676,7 +679,7 @@ function beginSiege(c, s) {
   if (g) dematerialize(c, g);
   c.x = s.x + rand(-4, 4); c.y = s.y + rand(-4, 4);
   const mine = isHeld(s);
-  news(c, `${cmdName(c)} belagert ${s.name}${SHIRES[s.id] ? ` (${shireName(s.id)})` : ''} mit ${c.men} Mann.`, mine ? 'bad' : 'info', s, mine);
+  cmdNews(c, `${cmdName(c)} belagert ${s.name}${SHIRES[s.id] ? ` (${shireName(s.id)})` : ''} mit ${c.men} Mann.`, mine ? 'bad' : 'info', s, mine);
 }
 // Vor deinen Augen: echte Belagerung mit Lager, Trebuchet und Sturm (siege.js)
 function realSiege(c, s) {
@@ -750,7 +753,7 @@ function resolveSiege(c) {
     if (!c.at) { const o = nearestOwn(c); if (!o || !setRoute(c, o.id)) c.at = null; }
   } else {
     if (H.th && kind === 'seat') { const foe = enemySide(H); w.morale[H.side] = (w.morale[H.side] || 0) - 6; w.morale[foe] = (w.morale[foe] || 0) + 4; }
-    news(c, `Vor ${s.name} ist ${cmdName(c)} gescheitert und zieht mit ${c.men} Mann ab.`, isHeld(s) ? 'good' : 'info', s, isHeld(s));
+    cmdNews(c, `Vor ${s.name} ist ${cmdName(c)} gescheitert und zieht mit ${c.men} Mann ab.`, isHeld(s) ? 'good' : 'info', s, isHeld(s));
     c.st = 'rueckzug'; c.tgt = null;
     const o = nearestOwn(c, true);
     if (!o || !setRoute(c, o.id)) c.st = 'werben';
@@ -766,12 +769,12 @@ function sack(s, c, real) {
     const pd = G.s.pendingDead || (G.s.pendingDead = {});
     if (s.cemetery) pd[s.id] = (pd[s.id] || 0) + randInt(3, 9);
   }
-  news(c, `${cmdName(c)} hat ${s.name} geplündert.`, 'info', s);
+  cmdNews(c, `${cmdName(c)} hat ${s.name} geplündert.`, 'info', s);
 }
 
 // ---------------------------------------------------------------- Jeden Tag
 function recruitRate(H, s) {
-  const r = RECRUIT[s.type];
+  const r = CMD_RECRUIT[s.type];
   if (!r || !H.home.includes(s.realm)) return 0;
   if (s.faction === H.faction) return 1;
   // In den Städten und Märkten der Gilde lassen sich Söldner anwerben
@@ -779,7 +782,7 @@ function recruitRate(H, s) {
   return 0;
 }
 export function dailyCommanders() {
-  if (!G.s || isGuest()) return;
+  if (!G.s || cmdIsGuest()) return;
   if (!G.s.heer) initCommanders();
   const list = Object.values(G.s.heer);
   for (const c of list) {
@@ -790,14 +793,14 @@ export function dailyCommanders() {
       const home = siteById(c.home), s = home && recruitRate(H, home) ? home : pick(graph(c.host).nodes.filter((q) => recruitRate(H, q))) || home;
       if (!s) { c.until = G.s.day + 1; continue; }
       c.st = 'werben'; c.men = randInt(20, 35); c.at = s.id; c.x = s.x; c.y = s.y; c.route = null; c.stay = G.s.day + 2;
-      news(c, `${cmdName(c)} ist ${c.why === 'gefangen' ? 'gegen Lösegeld frei' : 'genesen'} und sammelt in ${s.name} wieder Männer.`, 'info', s);
+      cmdNews(c, `${cmdName(c)} ist ${c.why === 'gefangen' ? 'gegen Lösegeld frei' : 'genesen'} und sammelt in ${s.name} wieder Männer.`, 'info', s);
       continue;
     }
     // Männer anwerben: am Ort voll, unterwegs ein paar Freiwillige
     const here = c.at && siteById(c.at);
     if (here && c.st === 'werben') {
       const k = recruitRate(H, here);
-      if (k) { const r = RECRUIT[here.type]; c.men = Math.min(MEN_MAX, c.men + Math.round(randInt(r[0], r[1]) * k * (H.rec || 1))); }
+      if (k) { const r = CMD_RECRUIT[here.type]; c.men = Math.min(MEN_MAX, c.men + Math.round(randInt(r[0], r[1]) * k * (H.rec || 1))); }
     } else if (c.st !== 'belagerung') c.men = Math.min(MEN_MAX, c.men + randInt(0, 2));
     const g = MAT.get(c.id);
     if (g) c.per = c.men / Math.max(1, g.members.length);
@@ -805,7 +808,7 @@ export function dailyCommanders() {
     if (c.st === 'zug') { const s = siteById(c.tgt); if (!s || !targetKind(H, s)) { c.st = 'werben'; c.tgt = null; c.route = null; } continue; }
     if (c.st === 'jagd') {
       const e = commander(c.hunt);
-      if (!e || !active(e) || G.s.day >= c.until || e.sea) { c.st = 'werben'; c.hunt = null; c.route = null; continue; }
+      if (!e || !active(e) || G.s.day >= c.until || onSea(e)) { c.st = 'werben'; c.hunt = null; c.route = null; continue; }
       const en = hereNodeAt(c.host, e.x, e.y);
       if (en) setRoute(c, en);
       continue;
@@ -828,7 +831,7 @@ function plan(c) {
   // Feinde, die auf einem Weg dieser Partei zu erreichen sind
   const P0 = paths(c.host, hereNode(c));
   const reach = (e) => { const n = siteById(hereNodeAt(c.host, e.x, e.y)); return !!n && P0.dist.has(n.id) && Math.hypot(n.x - e.x, n.y - e.y) < 50; };
-  const foes = commanders().filter((e) => active(e) && hostile(c, e) && !e.sea && reach(e));
+  const foes = commanders().filter((e) => active(e) && cmdHostile(c, e) && !onSea(e) && reach(e));
   const dist = (e) => Math.hypot(e.x - c.x, e.y - c.y);
   // Entsatz: Ein Feind belagert einen Ort der eigenen Seite in der Nähe
   const chasing = (e) => commanders().filter((o) => o.host === c.host && o.st === 'jagd' && o.hunt === e.id).length;
@@ -845,7 +848,7 @@ function plan(c) {
         c.st = 'zug'; c.tgt = t.s.id; assignRoute(c, hereNode(c), t.route);
         const mine = isHeld(t.s);
         const days = Math.max(1, Math.round(routeLen(c) / 85));
-        news(c, `${cmdName(c)} zieht mit ${c.men} Mann gegen ${t.s.name}${SHIRES[t.s.id] ? ` (${shireName(t.s.id)})` : ''}${t.kind === 'pluender' ? ', um zu plündern' : ''}. Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, mine ? 'bad' : 'info', t.s, mine);
+        cmdNews(c, `${cmdName(c)} zieht mit ${c.men} Mann gegen ${t.s.name}${SHIRES[t.s.id] ? ` (${shireName(t.s.id)})` : ''}${t.kind === 'pluender' ? ', um zu plündern' : ''}. Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, mine ? 'bad' : 'info', t.s, mine);
         return;
       }
     }
@@ -855,7 +858,7 @@ function plan(c) {
   const P = paths(c.host, hereNode(c));
   const cand = graph(c.host).nodes.filter((s) => recruitRate(H, s) && s.id !== c.at && (P.dist.get(s.id) ?? Infinity) < 260 && G.s.day - ((c.seen || {})[s.id] ?? -99) > 5);
   if (!cand.length) { c.stay = G.s.day + 1; return; }
-  cand.sort((a, b) => P.dist.get(a.id) / (RECRUIT[a.type][1] * recruitRate(H, a)) - P.dist.get(b.id) / (RECRUIT[b.type][1] * recruitRate(H, b)));
+  cand.sort((a, b) => P.dist.get(a.id) / (CMD_RECRUIT[a.type][1] * recruitRate(H, a)) - P.dist.get(b.id) / (CMD_RECRUIT[b.type][1] * recruitRate(H, b)));
   const s = pick(cand.slice(0, 3));
   const from = hereNode(c), r = routeFrom(P, from, s.id);
   if (r) { assignRoute(c, from, r); c.stay = 0; }
@@ -864,7 +867,7 @@ function hunt(c, e, verb) {
   const en = hereNodeAt(c.host, e.x, e.y);
   if (!en || !setRoute(c, en)) return;
   c.st = 'jagd'; c.hunt = e.id; c.until = G.s.day + 4;
-  news(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e)} (${e.men} Mann).`, 'info', c);
+  cmdNews(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e)} (${e.men} Mann).`, 'info', c);
 }
 function routeLen(c) {
   let l = 0, x = c.x, y = c.y;
@@ -874,7 +877,7 @@ function routeLen(c) {
 
 // ---------------------------------------------------------------- Nachrichten und Anzeige
 // Alles kommt in die Kriegsnachrichten; laut wird es, wenn es in deiner Nähe geschieht oder dich betrifft
-function news(c, text, kind = 'info', at = null, force = false) {
+function cmdNews(c, text, kind = 'info', at = null, force = false) {
   const p = G.s.player;
   const near = force || (at ? Math.hypot(at.x - p.x, at.y - p.y) < 200 : false);
   warLog(`Kriegsnachricht: ${text}`, kind, near);

@@ -5,22 +5,21 @@
 
 import { G } from './state.js';
 import { T } from './data.js';
+import { tileAt, fordAt } from './world.js';
 
 const BARGES = [];
-let timer = 0;
+let bargeT = 0;
 const SPACING = 0.9;      // Abstand der Punkte der Mittellinie in Feldern (carveRivers: jeder dritte Schritt zu 0,3)
 export function riverBarges() { return BARGES; }
 
 function navigable(line, k) { const q = line.pts[k]; return !!q && q[3] >= 0.2; }
-function tileAt(W, x, y) { const X = Math.floor(x), Y = Math.floor(y); return X < 0 || Y < 0 || X >= W.N || Y >= W.N ? T.WATER : W.tiles[Y * W.N + X]; }
-const fordAt = (W, x, y) => !!(W.ford && W.ford[Math.floor(y) * W.N + Math.floor(x)]);
 
 export function updateRiverBarges(dt) {
   const W = G.world, p = G.s && G.s.player;
   if (!W || !p || !W.riverLines) return;
-  timer -= dt;
-  if (timer <= 0) {
-    timer = 2.5;
+  bargeT -= dt;
+  if (bargeT <= 0) {
+    bargeT = 2.5;
     for (let k = BARGES.length - 1; k >= 0; k--) if (Math.hypot(BARGES[k].x - p.x, BARGES[k].y - p.y) > 110) BARGES.splice(k, 1);
     for (const line of W.riverLines) {
       if (!line.ship) continue;

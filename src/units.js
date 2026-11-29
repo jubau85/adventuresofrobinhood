@@ -24,7 +24,7 @@ import { sfxAt } from './audio.js';
 import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tactics.js';
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
-import { cmdDest, cmdNoPath, cmdPathCheck, hostile as cmdHostile, cmdOfGroup } from './heerfuehrer.js';
+import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
