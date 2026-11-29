@@ -729,8 +729,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = 'd10c5cc97c';
-window.__aktVersion = '0.8.9';
+window.__aktBuild = 'e7ef6647d0';
+window.__aktVersion = '0.8.10';
 (function () {
 'use strict';
 
@@ -5204,7 +5204,9 @@ const REMOTE = { mine: 1, einsiedelei: 1 };
 const REMOTE_GAP = 17;
 function placeSettlements(W, rng) {
   const N = W.N;
-  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler') : SETTLEMENTS;
+  // Mehrspieler: keine Heimburg Ashcombe und keine festen Baronsburgen; die Barone bekommen zu Beginn zufällige freie
+  // Grafschaftsburgen (barons.js, placeMpBarons)
+  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler' && !d.baron) : SETTLEMENTS;
   const order = defs.filter((d) => !REMOTE[d.type]).concat(defs.filter((d) => REMOTE[d.type]));
   for (const def0 of order) {
     const def = { ...def0, clear: siteRadius(def0) };
@@ -13846,7 +13848,26 @@ function war() {
   w.ended = w.ended || {};
   return w;
 }
-function allegiance() { return war().allegiance || null; }
+// Dein Treueid und deine Heerfolge gehören dir allein (G.s.oath, G.s.support). Im Mehrspieler ist der Kriegsstand
+// gemeinsam (der Gastgeber rechnet ihn): Dort stehen die Eide der Menschen je Platz in war().oaths ('p:<Grafschaft>' →
+// { side, bonus, help }), die der Gastgeber aus ihren Meldungen nachführt (mp.js). So zählen ihre Grafschaften, ihr Ruhm
+// und ihre Heerfolge für ihre Seite, und keiner kann über den gemeinsamen Stand mehreren Herren schwören.
+function allegiance() { return (G.s && G.s.oath) || null; }
+function ownOathKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : null; }
+function humanOaths() { return war().oaths || {}; }
+// Was ein Mensch dem Gastgeber über seinen Eid meldet
+function oathReport() {
+  const a = allegiance(), sup = supportActive();
+  return a ? { side: a, bonus: Math.min(30, Math.round((G.s.renown || 0) / 8)), help: sup ? { side: sup.side, until: sup.until, add: sup.add } : null } : null;
+}
+// Ältere Spielstände: Eid und Heerfolge standen im Kriegsstand (nicht beim Gast: dort ist es der Stand des Gastgebers)
+function migrateOath() {
+  const s = G.s, w = s && s.war;
+  if (!w || (G.mp && G.mp.role === 'guest')) return;
+  if (s.oath === undefined && w.allegiance) s.oath = w.allegiance;
+  if (s.support === undefined && w.support) s.support = w.support;
+  delete w.allegiance; delete w.support;
+}
 function warLog(text, kind = 'info', loud = true) {
   const w = war();
   w.log.push({ day: G.s.day, text });
@@ -13860,6 +13881,8 @@ function theaterSeats(th) { return G.world.sites.filter((s) => SHIRES[s.id] && T
 // Wem eine Grafschaft im Krieg zählt: der Partei ihres Herrn; deine nur der Seite, der du die Treue geschworen hast
 function sideOfOwner(th, owner) {
   if (owner === 'spieler') { const a = allegiance(); return a && THEATERS[th].sides[a] ? a : null; }
+  // Grafschaften der Mitspieler zählen für die Seite, der sie geschworen haben
+  if (typeof owner === 'string' && owner.startsWith('p:')) { const h = humanOaths()[owner]; return h && THEATERS[th].sides[h.side] ? h.side : null; }
   // Grafschaften eines Barons zählen für die Seite, der er die Treue geschworen hat
   if (isBaronOwner(owner)) { const b = baron(ownerBaron(owner)); return b && b.side && THEATERS[th].sides[b.side] ? b.side : null; }
   return Object.keys(THEATERS[th].sides).find((k) => THEATERS[th].sides[k] === owner) || null;
@@ -13867,7 +13890,9 @@ function sideOfOwner(th, owner) {
 function sideOfSeat(th, s) { return sideOfOwner(th, shireOwner(s.id)); }
 function sideName(th, side) { return THEATERS[th].names[side]; }
 function sideTitle(th, side) { const n = sideName(th, side); return n[0].toUpperCase() + n.slice(1); }
-function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => (T.goal ? T.goal.includes(s.id) : true)); }
+// Die Burg, auf der ein Baron sitzt (Mehrspieler: eine Grafschaftsburg), zählt nicht zum Kriegsziel: Die Heerführer
+// belagern sie nicht, sie ist sein eigenes Lehen
+function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => !s.baron && (T.goal ? T.goal.includes(s.id) : true)); }
 function sideColor(th, side) { return FACTIONS[THEATERS[th].sides[side]].color; }
 function enemyOf(th, side) { return Object.keys(THEATERS[th].sides).find((k) => k !== side); }
 
@@ -13876,8 +13901,16 @@ function sideStrength(th, side) {
   const T = THEATERS[th], w = war();
   const seats = theaterSeats(th).filter((s) => sideOfSeat(th, s) === side).length;
   let st = T.base[side] + seats * 3 + (w.morale[side] || 0);
-  if (w.support && w.support.side === side && w.support.until >= G.s.day) st += w.support.add;
+  const sup = supportActive();
+  if (sup && sup.side === side) st += sup.add;
   if (allegiance() === side) st += Math.min(30, Math.round(G.s.renown / 8));
+  // Ruhm und Heerfolge der Mitspieler, die dieser Seite geschworen haben
+  const mine = ownOathKey();
+  for (const [k, h] of Object.entries(humanOaths())) {
+    if (k === mine || !h) continue;
+    if (h.side === side) st += Math.max(0, Math.min(30, h.bonus | 0));
+    if (h.help && h.help.side === side && h.help.until >= G.s.day) st += Math.max(0, Math.min(20, h.help.add | 0));
+  }
   st += sideStrengthBonus(th, side);
   // Die Heere der Heerführer dieser Seite (je 12 Mann ein Punkt)
   st += sideCommanderStrength(th, side);
@@ -13889,7 +13922,7 @@ function sideStrength(th, side) {
 // Das Heer ist vor der Burg: in deiner Nähe eine echte Belagerung, sonst nach Stärke ausgewürfelt
 function resolveCampaign(c) {
   const s = siteById(c.target), th = c.th, T = THEATERS[th];
-  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome) return;
+  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome || s.baron) return;
   const p = G.s.player;
   if (!G.siege && !G.battle && Math.hypot(s.x - p.x, s.y - p.y) < 100 * MAP_K && startSiege(s, c.army, Math.min(0.8, 0.45 + G.s.day * 0.01))) {
     warLog(`${GROUP_TYPES[c.army].nom} schlägt vor ${s.name} das Lager auf. Die Belagerung beginnt, ganz in deiner Nähe.`, 'bad', false);
@@ -13917,7 +13950,7 @@ function resolveCampaign(c) {
 
 // Eine Burg wechselt im Krieg den Herrn. Deine eigene verlierst du an den Sieger.
 function takeSeat(s, faction, how) {
-  if (isHomeBase(s) || s.mpHome) return;
+  if (isHomeBase(s) || s.mpHome || s.baron) return;
   if (isHeld(s)) { loseHolding(s, `Kriegsnachricht: ${how}! Deine Burg ${s.name} ist verloren, die Grafschaft ${shireName(s.id)} fällt an die ${FACTIONS[faction].short}.`, faction); checkEnds(); return; }
   if (s.faction === faction) return;
   (G.s.siteFaction || (G.s.siteFaction = {}))[s.id] = faction;
@@ -13956,22 +13989,25 @@ function armyVictory(g) {
 
 // ---------------------------------------------------------------- Deine Rolle
 function swearTo(side) {
-  const w = war(), old = w.allegiance;
+  const old = allegiance();
   if (!ALLEGIANCE[side] || old === side) return false;
   if (old) {
     addRenown(-20);
     for (const [f, v] of Object.entries(ALLEGIANCE[old].rep)) if (v > 0) changeRep(f, -30);
     log(`Du brichst deinen Eid gegenüber ${ALLEGIANCE[old].name}. Eidbrecher sieht man nicht gern.`, 'bad');
   }
-  w.allegiance = side;
+  G.s.oath = side;
+  // Wer den Eid bricht, dessen Heerfolge für die alte Seite endet
+  if (G.s.support && G.s.support.side !== side) G.s.support = null;
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) changeRep(f, v);
+  if (G.onOath) G.onOath(side);
   warLog(`Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`, 'gold');
   G.shireTint = null;
   checkEnds();
   return true;
 }
 function supportCost() { return SUPPORT.cost; }
-function supportActive() { const s = war().support; return s && s.until >= G.s.day ? s : null; }
+function supportActive() { const s = G.s && G.s.support; return s && s.until >= G.s.day ? s : null; }
 // Heerfolge: Söldner für deine Seite, eine Woche lang stärker
 function sendSupport() {
   const side = allegiance();
@@ -13979,7 +14015,8 @@ function sendSupport() {
   if (supportActive()) { log('Deine Männer stehen schon im Feld.', 'bad'); return false; }
   if (G.s.gold < SUPPORT.cost) { log('Nicht genug Gold.', 'bad'); return false; }
   G.s.gold -= SUPPORT.cost;
-  war().support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
+  G.s.support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
+  if (G.onOath) G.onOath(side);
   addRenown(3);
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) if (v > 0) changeRep(f, 3);
   warLog(`Du schickst ${ALLEGIANCE[side].name} Söldner und Gold: Eine Woche lang kämpft seine Seite stärker (+${SUPPORT.add}).`, 'good');
@@ -14030,14 +14067,14 @@ function checkEnds() {
 }
 function warEnded(th) { return war().ended[th] || null; }
 // Beim Start und nach dem Laden: Ausgangslage merken (zählt nicht als Sieg)
-function initWar() { war(); checkEnds(); }
+function initWar() { war(); migrateOath(); checkEnds(); }
 
 // ---------------------------------------------------------------- Tageswechsel
 function dailyWar() {
   const w = war();
   // Kriegsglück verblasst langsam
   for (const k of Object.keys(w.morale)) { w.morale[k] = Math.round(w.morale[k] * 0.9); if (!w.morale[k]) delete w.morale[k]; }
-  if (w.support && w.support.until < G.s.day) w.support = null;
+  if (G.s.support && G.s.support.until < G.s.day) G.s.support = null;
   // Heere, die angekommen sind
   for (const c of [...w.campaigns]) {
     if (G.s.day < c.arrive) continue;
@@ -14738,7 +14775,7 @@ G.cmdNameOf = cmdName;
 // ---------------------------------------------------------------- Belagerung
 // Was ein Heer an einem Ort tun kann: 'seat' (Grafschaftsburg einnehmen), 'pluender' (Stadt oder Burg plündern), null
 function targetKind(H, s) {
-  if (!s || isHomeBase(s) || s.mpHome || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
+  if (!s || isHomeBase(s) || s.mpHome || s.baron || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
   if ((G.s.sacked && (G.s.sacked[s.id] || 0) > G.s.day)) return null;
   const foes = enemyFactions(H);
   if (SHIRES[s.id] && s.type === 'burg') {
@@ -15080,8 +15117,41 @@ const BARONS = {
     side: null, trait: 'rebell', female: false,
     desc: 'Ein gälischer Herr in den Mittellanden. Er nimmt den Normannen ab, was sie den Iren genommen haben.',
   },
+  // Sechs weitere Barone nur für den Mehrspieler (bis zu zwölf): Dort sitzen alle Barone auf zufälligen freien
+  // Grafschaftsburgen, Name und Herkunft richten sich nach dem Land (mpPersona). Diese Angaben gelten nur als Vorgabe.
+  konrad: {
+    name: 'Konrad von Hohenwart', short: 'Konrad', seat: null, region: 'Das Reich', color: '#c06a2b', arms: { field: '#c06a2b', metal: 'silber', charge: 'adler' },
+    side: null, trait: 'kriegsherr', female: false, mpOnly: true,
+    desc: 'Ein Ministeriale des Kaisers, der lieber Männer anwirbt als Felder bestellt.',
+  },
+  ermengarde: {
+    name: 'Ermengarde de Saint-Clair', short: 'Ermengarde', seat: null, region: 'Frankreich', color: '#2f7a78', arms: { field: '#2f7a78', metal: 'gold', charge: 'lilie' },
+    side: null, trait: 'kaufmann', female: true, mpOnly: true,
+    desc: 'Eine Witwe, die das Erbe ihres Mannes mit Tuch und Wein vermehrt hat.',
+  },
+  esbern: {
+    name: 'Esbern von Skarholm', short: 'Esbern', seat: null, region: 'Dänemark', color: '#8e8e3a', arms: { field: '#8e8e3a', metal: 'silber', charge: 'schwerter' },
+    side: null, trait: 'wendehals', female: false, mpOnly: true,
+    desc: 'Ein Gefolgsmann, der jedem König dient, der gerade gewinnt.',
+  },
+  dobieslaw: {
+    name: 'Dobiesław von Rudnik', short: 'Dobiesław', seat: null, region: 'Polen', color: '#5d6fa8', arms: { field: '#5d6fa8', metal: 'gold', charge: 'stern' },
+    side: null, trait: 'baumeister', female: false, mpOnly: true,
+    desc: 'Ein Kastellan, der aus Holz Stein machen will, Burg um Burg.',
+  },
+  richenza: {
+    name: 'Richenza von Eschenau', short: 'Richenza', seat: null, region: 'Das Reich', color: '#9a6a9a', arms: { field: '#9a6a9a', metal: 'silber', charge: 'rose' },
+    side: null, trait: 'frommer', female: true, mpOnly: true,
+    desc: 'Eine fromme Herrin, die Klöster stiftet und ihr Wort hält.',
+  },
+  thibaut: {
+    name: 'Thibaut le Noir', short: 'Thibaut', seat: null, region: 'Frankreich', color: '#7a3b2a', arms: { field: '#7a3b2a', metal: 'gold', charge: 'loewe' },
+    side: null, trait: 'rebell', female: false, mpOnly: true,
+    desc: 'Ein trotziger Herr, der sich von keinem König etwas sagen lässt.',
+  },
 };
 const BARON_IDS = Object.keys(BARONS);
+const MP_BARON_MAX = BARON_IDS.length;
 const BARON_TRAIT = {
   kriegsherr: { name: 'Kriegsherr', build: 0.8, baronRecruit: 1.6, quest: 0.8, trade: 0.7, war: 1.6, faction: null },
   kaufmann: { name: 'Kaufmann', build: 1.0, baronRecruit: 0.8, quest: 0.9, trade: 1.8, war: 0.6, faction: 'gilde' },
@@ -15096,6 +15166,11 @@ const SIDE_NAME = { richard: 'König Richard', john: 'Prinz Johann', philipp: 'K
 const BARON_SIDE_FACTION = { richard: 'sachsen', john: 'normannen', philipp: 'franken' };
 
 // Heere und Handelszüge der Barone in ihren Farben (Gruppen auf der Karte)
+function baronGroupNames(id) {
+  const b = BARONS[id], h = GROUP_TYPES[`heer_${id}`], z = GROUP_TYPES[`zug_${id}`];
+  if (h) Object.assign(h, { name: `Das Heer von ${b.name}`, nom: `Das Heer von ${b.name}`, acc: `das Heer von ${b.name}` });
+  if (z) Object.assign(z, { name: `Handelszug von ${b.short}`, nom: `Der Handelszug von ${b.name}`, acc: `den Handelszug von ${b.name}` });
+}
 for (const [id, b] of Object.entries(BARONS)) {
   GROUP_TYPES[`heer_${id}`] = {
     name: `Das Heer von ${b.name}`, nom: `Das Heer von ${b.name}`, acc: `das Heer von ${b.name}`, pl: false, faction: null, baron: id, livery: b.color, army: true,
@@ -15132,20 +15207,137 @@ function baronBLevel(id, bid) { return baronPlots(id).reduce((a, p) => (p && p.i
 function baronBSum(id, bid, table) { return baronPlots(id).reduce((a, p) => a + (p && p.id === bid ? table[p.lv] : 0), 0); }
 
 // Neues Spiel: Burgen und Kassen je nach Schwierigkeit
+// Im Mehrspieler legt der Gastgeber zu Beginn fest, wie viele Barone es gibt (G.s.baronCount, Lobby); sie sitzen dann
+// auf zufälligen freien Grafschaftsburgen, gut über die Karte verteilt.
 function initBarons() {
   const D = difficulty();
   G.s.barons = {};
-  for (const [id, def] of Object.entries(BARONS)) {
-    const b = G.s.barons[id] = {
+  const mp = !!G.s.mpWorld;
+  const n = mp ? Math.max(0, Math.min(MP_BARON_MAX, G.s.baronCount == null ? 6 : G.s.baronCount | 0)) : 0;
+  const ids = mp ? shuffled(BARON_IDS).slice(0, n) : BARON_IDS.filter((id) => !BARONS[id].mpOnly);
+  for (const id of ids) {
+    const def = BARONS[id];
+    G.s.barons[id] = {
       gold: D.gold + randInt(0, 120), men: D.men + randInt(0, 6), level: D.start, plots: null, con: null,
       renown: D.start >= 2 ? 30 : 8, side: def.side, rel: baronStartRel(id), ally: false, feud: false, vassal: false,
       quests: 0, trades: 0, wins: 0, losses: 0, lastGift: -9, lastAct: 0, march: null, feudSince: null, lastRaid: -99, tribute: 0, log: [],
     };
-    const plots = baronPlots(id), lay = baronLayout(id);
+  }
+  if (mp) placeMpBarons(ids);
+  applyBaronSeats();
+  for (const id of Object.keys(G.s.barons)) {
+    const def = BARONS[id], plots = baronPlots(id), lay = baronLayout(id);
     const want = baronStartBuilds(def.trait).slice(0, D.builds);
     for (const bid of want) { const i = baronFreePlot(id, bid, lay, plots); if (i >= 0) plots[i] = { id: bid, lv: D.start >= 2 && Math.random() < 0.5 ? 2 : 1 }; }
   }
   applyBarons();
+}
+function shuffled(a) { const o = [...a]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; }
+
+// ---------------------------------------------------------------- Mehrspieler: Barone auf zufälligen Burgen
+const REALM_LABEL = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'der Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien',
+  ok: 'Toulouse und der Provence', rh: 'dem Reichsland im Westen', ko: 'Korsika', de: 'dem Reich', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen' };
+const REALM_REGION = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien',
+  ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark', pl: 'Polen', pr: 'Prußen' };
+// Vornamen nach Land; wie der Name gebildet wird (de/von/ap/Ó)
+const NAME_POOLS = {
+  en: { m: ['Hugh', 'Geoffrey', 'Roger', 'Walter', 'Ralph', 'Gilbert', 'Robert', 'Bertram'], f: ['Matilda', 'Isabel', 'Nicola', 'Joan'], how: 'de' },
+  wa: { m: ['Gwilym', 'Rhodri', 'Owain', 'Madog', 'Cadwgan', 'Iorwerth'], f: ['Gwenllian', 'Angharad', 'Nest'], how: 'ap', fathers: ['Rhys', 'Cadell', 'Gruffudd', 'Meilyr', 'Einion'] },
+  sc: { m: ['Malcolm', 'Duncan', 'Alasdair', 'Fergus', 'Gillebrigte'], f: ['Bethóc', 'Mairead', 'Ete'], how: 'von' },
+  ir: { m: ['Fergal', 'Donnchad', 'Ruaidrí', 'Cathal', 'Tadhg'], f: ['Gormlaith', 'Órlaith', 'Derbforgaill'], how: 'clan', clans: ['Duibhne', 'Conchobair', 'Briain', 'Néill', 'Cerbaill'] },
+  fr: { m: ['Raoul', 'Thibaut', 'Guillaume', 'Aimery', 'Bertrand', 'Enguerrand', 'Hugues', 'Amaury'], f: ['Aliénor', 'Mathilde', 'Ermengarde', 'Béatrix'], how: 'de' },
+  de: { m: ['Konrad', 'Dietrich', 'Ekkehard', 'Otto', 'Gerhard', 'Burchard', 'Hermann', 'Wolfger'], f: ['Adelheid', 'Gertrud', 'Kunigunde', 'Richenza'], how: 'von' },
+  dk: { m: ['Esbern', 'Sune', 'Peder', 'Toke', 'Ebbe', 'Asser'], f: ['Ingrid', 'Cecilie', 'Margrete'], how: 'von' },
+  pl: { m: ['Dobiesław', 'Żyrosław', 'Sieciech', 'Wszebor', 'Jaksa', 'Bogusław'], f: ['Dobrosława', 'Judyta', 'Wierzchosława'], how: 'von' },
+  pr: { m: ['Skurdo', 'Nalub', 'Tirsko', 'Kantegerd', 'Warpode'], f: ['Gaila', 'Jaunute'], how: 'von' },
+};
+const POOL_OF = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', fr: 'fr', fl: 'fr', aq: 'fr', ok: 'fr', ko: 'fr', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr' };
+const TRAIT_TEXT = {
+  kriegsherr: ['Ein harter Herr, der lieber Männer anwirbt als Felder bestellt. Er zählt seine Feinde wie andere ihre Schafe.', 'Eine harte Herrin, die lieber Männer anwirbt als Felder bestellt. Sie zählt ihre Feinde wie andere ihre Schafe.'],
+  kaufmann: ['Er sieht zuerst auf sein Silber. Seine Handelszüge kennt man auf allen Straßen.', 'Sie sieht zuerst auf ihr Silber. Ihre Handelszüge kennt man auf allen Straßen.'],
+  wendehals: ['Er dient immer dem, der gerade gewinnt, und hört jedem Boten zu, solange es sich lohnt.', 'Sie dient immer dem, der gerade gewinnt, und hört jedem Boten zu, solange es sich lohnt.'],
+  baumeister: ['Er baut Mauern lieber als Freundschaften. Um seine Burg stehen immer Gerüste.', 'Sie baut Mauern lieber als Freundschaften. Um ihre Burg stehen immer Gerüste.'],
+  frommer: ['Ein Kreuzfahrer, zurück aus Akkon. Er stiftet Kapellen und hält sein Wort.', 'Eine fromme Herrin, die Kapellen stiftet und ihr Wort hält.'],
+  rebell: ['Ein trotziger Herr, der sich von keinem König etwas sagen lässt und nimmt, was er kriegen kann.', 'Eine trotzige Herrin, die sich von keinem König etwas sagen lässt und nimmt, was sie kriegen kann.'],
+};
+function mpPersona(id, site, used) {
+  const def = BARONS[id], P = NAME_POOLS[POOL_OF[site.realm] || 'de'] || NAME_POOLS.de;
+  const female = Math.random() < 0.2 && P.f.length > 0;
+  const list = (female ? P.f : P.m).filter((n) => !used.has(n));
+  const first = list.length ? pick(list) : pick(female ? P.f : P.m);
+  used.add(first);
+  // „Burg Trifels“ → „von Trifels“; „Burg auf dem Felsen“ → „von der Burg auf dem Felsen“
+  const bare = site.name.replace(/^(Burg|Schloss|Castell|Château|Castle) /, '');
+  const place = /^[a-zäöü]/.test(bare) ? null : bare;
+  let name;
+  if (P.how === 'ap') name = `${first} ${female ? 'ferch' : 'ap'} ${pick(P.fathers)}`;
+  else if (P.how === 'clan') name = `${first} ${female ? 'Ní' : 'Ó'} ${pick(P.clans)}`;
+  else if (!place) name = `${first} ${P.how === 'de' ? 'de' : 'von der'} ${site.name}`;
+  else name = P === NAME_POOLS.fr && /^[AEIOUYÉÈÊÂÎÔ]/.test(place) ? `${first} d'${place}` : `${first} ${P.how} ${place}`;
+  // Im Krieg (war.js): In England für Richard oder Johann, in Frankreich für Richard oder Philipp, sonst für sich
+  const th = ['en', 'wa'].includes(site.realm) ? ['richard', 'john'] : ['nd', 'fr', 'aq'].includes(site.realm) ? ['richard', 'philipp'] : null;
+  const side = th && def.trait !== 'rebell' && Math.random() < 0.7 ? pick(th) : null;
+  const desc = `${TRAIT_TEXT[def.trait][female ? 1 : 0]} ${female ? 'Sie' : 'Er'} sitzt auf ${site.name} in ${REALM_LABEL[site.realm] || 'fernen Landen'}.`;
+  return { name, short: first, region: REALM_REGION[site.realm] || 'Anderswo', female, desc, side };
+}
+// Freie Grafschaftsburgen: keinem Menschen versprochen (auch nicht in der Lobby), möglichst weit voneinander
+function placeMpBarons(ids) {
+  const W = G.world, mp = G.mp;
+  const humans = new Set([G.s.seat, mp && mp.seat, ...(mp && mp.peers ? [...mp.peers.values()].map((p) => p.seat) : []), ...Object.keys((mp && mp.seats) || {})].filter(Boolean));
+  const st = G.s.shires || {};
+  const taken = new Set(Object.values(G.s.barons).map((b) => b.seat).filter(Boolean));
+  const cand = shuffled(Object.keys(SHIRES).map((k) => W.sites.find((s) => s.id === k)).filter((s) => s && s.type === 'burg' && !humans.has(s.id) && !taken.has(s.id)
+    && !(st[s.id] && typeof st[s.id].owner === 'string' && (st[s.id].owner === 'spieler' || st[s.id].owner.startsWith('p:') || st[s.id].owner.startsWith('b:')))));
+  const hs = [...humans].map((k) => W.sites.find((s) => s.id === k)).filter(Boolean);
+  const chosen = Object.values(G.s.barons).map((b) => b.seat && W.sites.find((s) => s.id === b.seat)).filter(Boolean);
+  const used = new Set();
+  let minD = W.N * 0.22;
+  for (const id of ids) {
+    const b = G.s.barons[id];
+    if (b.seat) continue;
+    // Erst weit entfernt von allen anderen suchen; nur wenn nichts frei ist, den Abstand verkleinern
+    let site = null;
+    for (let tries = 0; tries < 12; tries++) {
+      site = cand.find((s) => !chosen.includes(s) && chosen.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= minD) && hs.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= Math.min(110, minD)));
+      if (site) break;
+      minD *= 0.8;
+    }
+    if (!site) site = cand.find((s) => !chosen.includes(s)) || null;
+    if (!site) { delete G.s.barons[id]; continue; }
+    chosen.push(site);
+    const per = mpPersona(id, site, used);
+    b.seat = site.id; b.persona = per; b.side = per.side;
+    b.rel = { richard: 10, john: -5, philipp: -10 }[per.side] ?? 0;
+    claimShire(site.id, `b:${id}`, true);
+  }
+}
+// Spielstand aus der Zeit vor der Verteilung (Mehrspieler-Welt ohne eigene Baronsburgen): jetzt verteilen
+function ensureMpBaronSeats() {
+  if (!G.s.mpWorld || !G.s.barons || (G.mp && G.mp.role === 'guest')) return;
+  const ids = Object.keys(G.s.barons).filter((id) => !G.s.barons[id].seat);
+  if (ids.length) placeMpBarons(ids);
+}
+// Wer wo sitzt (Mehrspieler: b.seat) und wie er heißt (b.persona); in der Einzelspielerwelt gelten die festen Angaben
+const BARON_ORIG = {};
+function applyBaronSeats() {
+  const W = G.world;
+  if (!W) return false;
+  const mp = !!(G.s && G.s.mpWorld), all = (G.s && G.s.barons) || {};
+  let moved = false;
+  for (const id of BARON_IDS) {
+    const def = BARONS[id];
+    if (!BARON_ORIG[id]) BARON_ORIG[id] = { name: def.name, short: def.short, region: def.region, desc: def.desc, female: def.female };
+    const per = mp && all[id] && all[id].persona;
+    Object.assign(def, per ? { name: String(per.name), short: String(per.short), region: String(per.region), desc: String(per.desc), female: !!per.female } : BARON_ORIG[id]);
+    baronGroupNames(id);
+    if (!mp) continue;
+    const want = all[id] && all[id].seat;
+    for (const s of W.sites) {
+      if (s.baron === id && s.id !== want) { delete s.baron; delete s.baronName; moved = true; }
+      else if (want && s.id === want && s.baron !== id) { s.baron = id; moved = true; }
+    }
+  }
+  return moved;
 }
 function baronStartRel(id) {
   const def = BARONS[id];
@@ -15167,8 +15359,9 @@ function baronFreePlot(id, bid, lay, plots) {
 // Nach Laden oder neuem Spiel: Burgstufe auf die Orte übertragen, Hindernisse eintragen
 function applyBarons() {
   if (!G.s.barons) return;
+  ensureMpBaronSeats();
   const rects = [];
-  let keep = false;
+  let keep = applyBaronSeats();
   for (const id of BARON_IDS) {
     const s = baronSite(id), b = baron(id);
     if (!s || !b) continue;
@@ -15339,10 +15532,12 @@ function baronConquered(id) {
   b.gold -= ransom; G.s.gold += ransom;
   b.feud = false; b.march = null; b.vassal = true; b.ally = true; b.rel = 20;
   b.men = Math.max(4, Math.floor(b.men * 0.3)); b.losses++;
-  const a = G.s.war && G.s.war.allegiance;
+  const a = allegiance();
   if (a) b.side = a;
   addRenown(30);
-  for (const sid of baronShires(id)) claimShire(sid, 'spieler');
+  // Seine Grafschaften gehen an dich; die seines eigenen Sitzes (Mehrspieler) behält er als dein Vasall
+  const home = baronSite(id);
+  for (const sid of baronShires(id)) if (!home || sid !== home.id) claimShire(sid, 'spieler');
   log(`${baronSite(id).name} ist gefallen! ${def.name} beugt das Knie: Er zahlt ${ransom} Gold Lösegeld, wird dein Vasall und gibt dir seine Grafschaften. Jeden Tag zahlt er dir Tribut.`, 'gold');
   if (G.familyFree) G.familyFree(id, 'seine Burg ist gefallen');
   applyBarons();
@@ -15657,8 +15852,10 @@ function baronFeudRaid(id, t, A, men) {
 // Seite wechseln: der Wendehals geht zur stärkeren Seite, andere bleiben, solange es nicht ganz schlecht steht
 function baronReconsiderSide(id, say) {
   const b = baron(id), def = BARONS[id];
-  if (b.vassal) { const a = G.s.war && G.s.war.allegiance; if (a && b.side !== a) b.side = a; return; }
+  if (b.vassal) { const a = allegiance(); if (a && b.side !== a) b.side = a; return; }
   const s = baronSite(id);
+  // Barone fern der Kriegsschauplätze (Mehrspieler: das Reich, Dänemark, Polen ...) kämpfen für sich
+  if (G.s.mpWorld && !['en', 'wa', 'sc', 'ir', 'nd', 'fr', 'aq'].includes(s.realm)) return;
   const th = s.realm === 'nd' || s.realm === 'fr' || s.realm === 'aq' ? 'normandie' : 'england';
   const sides = th === 'normandie' ? ['richard', 'philipp'] : ['richard', 'john'];
   const st = sides.map((sd) => sideStrength(th, sd));
@@ -16085,6 +16282,7 @@ function openTransport({ kind = 'kanal', room = 'burg', url = '', id = netId() }
 
 
 
+
 // Was zur gemeinsamen Welt gehört; alles andere im Spielstand gehört dem einzelnen Spieler
 const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'damage', 'blight', 'abandoned', 'slain', 'raided',
   'graves', 'pendingDead', 'deadDay', 'freedAt', 'cons', 'worldSig', 'barons', 'baronLog', 'war', 'shires', 'walls', 'siteLevel',
@@ -16188,9 +16386,9 @@ function mpUpdate(dt) {
   stallCredit(mp, now);
   for (const k of Object.keys(mp.t)) mp.t[k] += dt;
   if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; mp.tr.broadcast('held', heroState()); }
-  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut() }); }
+  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport() }); }
   if (mp.role === 'host') {
-    if (mp.t.hello === 0) storeCastle(mp.seat, castleOut());
+    if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); }
     if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
     if (mp.t.world >= WORLD_EVERY) { mp.t.world = 0; sendWorld(mp, false); }
     if (mp.t.market >= MARKET_EVERY) { mp.t.market = 0; sendMarkets(mp, false); }
@@ -16241,7 +16439,7 @@ function onMessage(mp, env) {
   const p = peer(mp, from);
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
-    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) storeCastle(p.seat, d.burg); } break;
+    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); } } break;
     case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
     case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
     case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
@@ -16349,6 +16547,24 @@ function storeCastle(seat, b) {
   all[seat] = clean;
   if (seat !== G.s.seat) applyPeerCastles();
 }
+
+// Gastgeber: der Treueid eines Menschen (sein Platz) im gemeinsamen Kriegsstand (war.js, humanOaths). Jeder hat genau
+// einen Eid; wer keinem mehr schwört, verschwindet aus der Liste.
+function storeOath(seat, e) {
+  if (!seat || !SHIRES[seat]) return;
+  const w = war(), all = w.oaths || (w.oaths = {}), k = `p:${seat}`;
+  let clean = null;
+  if (e && typeof e === 'object' && ALLEGIANCE[e.side]) {
+    const h = e.help && typeof e.help === 'object' && ALLEGIANCE[e.help.side] ? { side: e.help.side, until: e.help.until | 0, add: Math.max(0, Math.min(20, e.help.add | 0)) } : null;
+    clean = { side: e.side, bonus: Math.max(0, Math.min(30, e.bonus | 0)), help: h };
+  }
+  if (JSON.stringify(all[k] || null) === JSON.stringify(clean)) return;
+  if (clean) all[k] = clean; else delete all[k];
+  G.shireTint = null;
+  mpWorldSoon();
+}
+// Gleich nach dem Schwur melden (nicht erst mit dem nächsten Gruß)
+G.onOath = () => { const mp = G.mp; if (!mp) return; if (mp.role === 'host') storeOath(mp.seat, oathReport()); else mp.t.hello = HELLO_EVERY; };
 
 function applyWorld(w) {
   const s = G.s, mp = G.mp, before = { barons: JSON.stringify(s.barons || null), damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };
@@ -16572,12 +16788,15 @@ function takeProfile(mp, forId, f, old) {
   return np;
 }
 
+// Wie viele Barone die Partie hat (0 bis 12, barons.js MP_BARON_MAX); Vorgabe 6
+const LOBBY_BARONS = [0, 2, 4, 6, 8, 10, 12];
+function lobbyBarons(n) { const v = Number(n); return Number.isFinite(v) ? Math.max(0, Math.min(12, Math.round(v))) : 6; }
 function mpLobbyHost(opts, profile, ev = {}) {
   const mp = newSession('host', opts);
   mp.phase = 'lobby'; mp.ev = ev;
   mp.profile = { ...profile, ...cleanProfile(profile, profile) };
   mp.seat = freeSeat(mp, mp.id, profile.seat);
-  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', chat: [] };
+  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', barone: lobbyBarons(profile.barone), chat: [] };
   mp.lan = opts.lan || null;
   G.mp = mp;
   lobbyChanged(mp);
@@ -16613,6 +16832,7 @@ function mpLobbyChoose(patch) {
   }
   if (patch.difficulty && ['leicht', 'mittel', 'schwer'].includes(patch.difficulty)) mp.lobby.difficulty = patch.difficulty;
   if (patch.start && START_CASTLES[patch.start]) mp.lobby.start = patch.start;
+  if (patch.barone != null) mp.lobby.barone = lobbyBarons(patch.barone);
   if (patch.seat && freeSeat(mp, mp.id, patch.seat) === patch.seat) mp.seat = patch.seat;
   if (patch.profile) mp.profile = { ...mp.profile, ...takeProfile(mp, mp.id, patch.profile, mp.profile) };
   lobbyChanged(mp);
@@ -16622,8 +16842,8 @@ function mpLobbyChoose(patch) {
 function mpLobbyStart() {
   const mp = G.mp;
   if (!mp || mp.role !== 'host' || mp.phase !== 'lobby') return null;
-  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start });
-  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, seat: mp.seat, profile: { ...mp.profile } };
+  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone });
+  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, seat: mp.seat, profile: { ...mp.profile } };
 }
 function mpLobbyBegin() {
   const mp = G.mp;
@@ -16657,7 +16877,7 @@ function lobbyChat(mp, name, text) {
 function lobbyState(mp) {
   const players = [{ id: mp.id, ...me(), seat: mp.seat, ready: true, host: true }];
   for (const p of mp.peers.values()) players.push({ id: p.id, name: p.name, color: p.color, arms: p.arms, female: p.female, seat: p.seat, ready: !!p.ready, host: false });
-  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, players, lan: mp.lan || null };
+  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, players, lan: mp.lan || null };
 }
 
 function lobbyChanged(mp) {
@@ -16739,14 +16959,14 @@ function lobbyView() {
   const others = st.players.filter((p) => p.id !== mp.id);
   const seatBy = new Map(others.map((p) => [p.seat, p.name])), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
-    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', players: st.players, me: mine,
+    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', barone: lobbyBarons(st.barone), players: st.players, me: mine,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),
     allReady: st.players.every((p) => p.ready), chat: mp.lobby.chat,
   };
 }
 // Was die Lobby über eine Grafschaft weiß, bevor es eine Welt gibt: Name, Burg, Reich, Vorzug, heutiger Herr
-const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien', ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark' };
+const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien', ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark', pl: 'Polen', pr: 'Prußen und Baltikum' };
 function lobbySeatInfo(seat) {
   const sh = SHIRES[seat], site = SETTLEMENTS.find((x) => x.id === seat) || {};
   return { name: sh ? sh.name : seat, castle: site.name || seat, realm: REALM_NAME[site.realm] || 'Anderswo', text: sh ? sh.text : '', lord: site.faction && FACTIONS[site.faction] ? FACTIONS[site.faction].name : 'niemand' };
@@ -28638,7 +28858,15 @@ const WAREN_BILD = {
 function wareIcon(g) { return WAREN_BILD[g] ? `<img class="ware-bild" src="${WAREN_BILD[g]}" alt="" loading="lazy">` : '<span class="ware-bild"></span>'; }
 
 // ---------------------------------------------------------------- Barone (barons.js)
-// Rangliste aller sieben Herren (die Barone und du), dazu ihre Nachrichten
+// Wie viele Herren um das Land ringen: die Barone und du (im Mehrspieler legt der Gastgeber die Zahl der Barone fest)
+const ZAHL = ['Kein', 'Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf', 'Dreizehn'];
+function baronCountText() {
+  const n = BARON_IDS.filter((id) => baron(id)).length;
+  if (!n) return 'In dieser Partie gibt es keine Barone.';
+  if (G.mp) return `${ZAHL[n] || n} ${n === 1 ? 'Baron ringt' : 'Barone ringen'} mit euch um Macht und Land.`;
+  return `${ZAHL[n + 1] || n + 1} Herren ringen um Macht und Land, du bist einer davon.`;
+}
+// Rangliste aller Herren (die Barone und du), dazu ihre Nachrichten
 function playerRankRow() {
   const plots = castlePlots().reduce((a, p) => a + (p ? p.lv : 0), 0);
   const shires = Object.values(G.s.shires || {}).filter((v) => v.owner === 'spieler').length;
@@ -28760,6 +28988,15 @@ function warView() {
     oath = `<p>Noch hast du niemandem die Treue geschworen. Ohne Eid zählen deine Grafschaften für keine Seite, und keine Seite kann ohne sie ganz England einen.</p>
       ${Object.entries(ALLEGIANCE).map(([k, al]) => `<div class="action"><div><b>Treueid: ${esc(al.name)}</b><p>${esc(al.text)} Ansehen: ${Object.entries(al.rep).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ')}.</p></div><button class="btn primary" data-act="warswear" data-side="${k}">Schwören</button></div>`).join('')}`;
   }
+  // Mehrspieler: wem die anderen Menschen geschworen haben (jeder nur einem Herrn)
+  if (G.mp) {
+    const mine = G.mp.seat ? `p:${G.mp.seat}` : null;
+    const others = Object.entries(humanOaths()).filter(([k, h]) => k !== mine && h && ALLEGIANCE[h.side]).map(([k, h]) => {
+      const info = G.mpSeatInfo ? G.mpSeatInfo(k.slice(2)) : null;
+      return `<li>${esc(info ? info.name : k.slice(2))} hat ${esc(ALLEGIANCE[h.side].name)} den Treueid geschworen${h.side === a ? ' (wie du)' : ''}.</li>`;
+    }).join('');
+    oath += others ? `<ul class="warnews">${others}</ul>` : '<p class="muted">Von deinen Mitspielern hat noch keiner einen Treueid geschworen.</p>';
+  }
   const news = w.log.slice(-10).reverse().map((e) => `<li><span class="muted">Tag ${e.day}</span> ${esc(e.text.replace(/^Kriegsnachricht: /, ''))}</li>`).join('');
   return `<div class="theaters">${theaters}</div>
     <h3>Deine Rolle</h3>${oath}
@@ -28809,7 +29046,7 @@ function mapPanel() {
   if (G.ui.tab === 'grafschaften') {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
-  if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `Sieben Herren ringen um Macht und Land, du bist einer davon. Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
+  if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `${baronCountText()} Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
   if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
     title: 'Die Karte des Abendlandes', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
@@ -31007,6 +31244,7 @@ function lobbyMapSeatPos(cv, id) {
 
 let lbHooks = null, lbStep = 'wahl', lbStatus = '', lbProfile = null, lbSig = '', lbSigArms = '', lbNameT = null, lbHover = null, lbMapReq = 0, lbLanOn = false, lbLanGames = [];
 const LOBBY_DIFF = [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']];
+function baronNote(n) { return n ? `${n === 1 ? 'Ein Baron sitzt' : `${n} Barone sitzen`} zu Beginn auf zufälligen freien Grafschaftsburgen, über die ganze Karte verteilt.` : 'Keine Barone: Nur ihr und die großen Parteien teilt euch das Land.'; }
 const isDesktop = () => !!(window.ritterDesktop && window.ritterDesktop.relay);
 
 function initLobby(h) {
@@ -31197,8 +31435,9 @@ function renderLobbyParts() {
   // Schwierigkeit und Anfangsburg stellt der Gastgeber für alle ein
   set('lb-diff', v.role === 'host'
     ? `<div class="lb-field">Schwierigkeit der Barone <div class="seg">${LOBBY_DIFF.map(([k, n]) => `<button type="button" class="btn sm${v.difficulty === k ? ' primary' : ''}" data-lb="diff" data-v="${k}">${n}</button>`).join('')}</div></div>
-      <div class="lb-field">Burg zu Beginn <div class="seg">${START_IDS.map((k) => `<button type="button" class="btn sm${v.start === k ? ' primary' : ''}" data-lb="burgstart" data-v="${k}">${esc(START_CASTLES[k].name)}</button>`).join('')}</div><p class="lb-sub">${esc(sc.text)}</p></div>`
-    : `<p class="lb-note">Schwierigkeit der Barone: <b>${esc(diffName)}</b> · Burg zu Beginn: <b>${esc(sc.name)}</b></p><p class="lb-sub">${esc(sc.text)}</p>`);
+      <div class="lb-field">Burg zu Beginn <div class="seg">${START_IDS.map((k) => `<button type="button" class="btn sm${v.start === k ? ' primary' : ''}" data-lb="burgstart" data-v="${k}">${esc(START_CASTLES[k].name)}</button>`).join('')}</div><p class="lb-sub">${esc(sc.text)}</p></div>
+      <div class="lb-field">Barone <div class="seg">${LOBBY_BARONS.map((n) => `<button type="button" class="btn sm${v.barone === n ? ' primary' : ''}" data-lb="barone" data-v="${n}">${n ? n : 'keine'}</button>`).join('')}</div><p class="lb-sub">${esc(baronNote(v.barone))}</p></div>`
+    : `<p class="lb-note">Schwierigkeit der Barone: <b>${esc(diffName)}</b> · Burg zu Beginn: <b>${esc(sc.name)}</b> · Barone: <b>${v.barone ? v.barone : 'keine'}</b></p><p class="lb-sub">${esc(sc.text)} ${esc(baronNote(v.barone))}</p>`);
   // Spieler
   set('lb-players', v.players.map((p) => {
     const st = v.seats.find((x) => x.id === p.seat);
@@ -31274,11 +31513,12 @@ function onLobbyClick(e) {
   else if (act === 'charge') mpLobbyChoose({ profile: { arms: { charge: b.dataset.v } } });
   else if (act === 'diff') mpLobbyChoose({ difficulty: b.dataset.v });
   else if (act === 'burgstart') mpLobbyChoose({ start: b.dataset.v });
+  else if (act === 'barone') mpLobbyChoose({ barone: Number(b.dataset.v) });
   else if (act === 'start') {
     const r = mpLobbyStart();
     if (!r) return;
     closeLobby();
-    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat });
+    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, barone: r.barone, seat: r.seat });
   } else if (act === 'leave') { mpLobbyLeave(); lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }
@@ -31474,7 +31714,7 @@ function newGame(opts) {
     x: at.x, y: at.y,
   });
   G.s = {
-    seed, castleName, color, seat: seat || null, mpWorld: !!seat, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
+    seed, castleName, color, seat: seat || null, mpWorld: !!seat, baronCount: seat ? (opts.barone == null ? 6 : opts.barone) : undefined, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
@@ -32479,7 +32719,7 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
-window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); } };
+window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); } };
 
 })();
 </script>
