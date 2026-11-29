@@ -729,8 +729,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = '8972cc973a';
-window.__aktVersion = '0.8.8';
+window.__aktBuild = 'd10c5cc97c';
+window.__aktVersion = '0.8.9';
 (function () {
 'use strict';
 
@@ -739,7 +739,7 @@ window.__aktVersion = '0.8.8';
 
 const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 const TH = 32;            // Kachelhöhe
-const MAP = 2448;         // Kartengröße in Kacheln (eine Kachel gut 800 m)
+const MAP = 2928;         // Kartengröße in Kacheln (eine Kachel gut 800 m); Ostrand 22,8° Ost (Polen, Kurland), Südrand 37,8° Nord
 // Maßstab gegenüber der Karte mit 512 Kacheln: Reichweiten zwischen Orten wachsen mit MAP_K, Anzahlen mit der Fläche.
 // Seit Schottland und Irland dazugekommen sind, ist die Karte größer, der Maßstab der Kacheln aber derselbe: MAP_K bleibt 2,
 // die Landfläche ist um rund die Hälfte gewachsen, mit ganz Frankreich noch einmal auf das Doppelte (MAP_AREA begrenzt
@@ -839,6 +839,22 @@ const FACTIONS = {
     name: 'Dänische Krone', short: 'Dänen', color: '#8e9aa3', rivals: ['kaiser'],
     desc: 'König Knut VI., sein Bruder Waldemar und Erzbischof Absalon. Die Dänen beherrschen die Ostsee bis Pommern, und König Philipp hat ihre Prinzessin Ingeborg am Tag nach der Hochzeit verstoßen.',
     ally: 'Dänische Häfen verlangen keinen Fährlohn, dänische Krieger stärken deine Burg (+10 Verteidigung).',
+  },
+  // Polen und das Baltikum (seit der Karte mit Polen)
+  kleinpolen: {
+    name: 'Seniorat Krakau', short: 'Krakauer', color: '#8f1d3c', rivals: ['grosspolen', 'balten'],
+    desc: 'Kasimir der Gerechte hält als Seniorherzog Krakau, Sandomierz und Masowien. Er ist krank, sein Sohn Leszek ist ein Kind, und die Herren von Krakau wollen keinen anderen Herzog als ihn.',
+    ally: 'Krakauer Ritter stärken deine Burg (+10 Verteidigung), und auf den Märkten Polens kaufst du Salz und Blei billiger.',
+  },
+  grosspolen: {
+    name: 'Großpolen und Schlesien', short: 'Großpolen', color: '#5c4630', rivals: ['kleinpolen', 'balten'],
+    desc: 'Mieszko der Alte aus Gnesen und Posen war schon einmal Seniorherzog, bis die Krakauer ihn vertrieben. Mit seinen Söhnen und den schlesischen Vettern wartet er auf seine Stunde.',
+    ally: 'Großpolnische Krieger stärken deine Burg (+10 Verteidigung).',
+  },
+  balten: {
+    name: 'Pruzzen und Kuren', short: 'Balten', color: '#4f6b5a', rivals: ['kleinpolen', 'grosspolen', 'daenen'],
+    desc: 'Die heidnischen Stämme an der Bernsteinküste, in den Sümpfen Masurens und an den Dünen Kurlands. Sie verehren ihre Götter in heiligen Hainen und dulden weder Mönch noch Herzog.',
+    ally: 'Die Bernsteinsammler verkaufen dir Bernstein und Wachs billiger, und kein Pruzze überfällt dich.',
   },
 };
 const FACTION_IDS = Object.keys(FACTIONS);
@@ -967,6 +983,13 @@ const NPC_TYPES = {
   daene: { cls: 'soldat', name: 'Dänischer Krieger', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
   daene_bogen: { cls: 'soldat', name: 'Dänischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
   daenen_ritter: { cls: 'ritter', name: 'Dänischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'klepper' }, lv: [2, 3], look: 'sachsen', sidearm: 'langschwert' },
+  // Polen und Balten
+  polen_ritter: { cls: 'ritter', name: 'Polnischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
+  woj: { cls: 'soldat', name: 'Polnischer Krieger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
+  polen_bogen: { cls: 'soldat', name: 'Polnischer Bogenschütze', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
+  pruzze: { cls: 'soldat', name: 'Pruzzischer Krieger', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'wald' },
+  pruzze_bogen: { cls: 'waldlaeufer', name: 'Pruzzischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'wald' },
+  pruzze_reiter: { cls: 'ritter', name: 'Pruzzischer Reiter', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'klepper' }, lv: [1, 3], look: 'wald' },
 };
 
 // Gruppen, die auf der Karte unterwegs sind
@@ -1054,6 +1077,22 @@ const GROUP_TYPES = {
     gold: [20, 55], itemChance: 0.3, renown: 2, count: 4, spawn: 'patrol', speed: 1.26, realms: ['dk'], siteFaction: 'daenen',
     kill: { daenen: -14, kaiser: 4 },
   },
+  // Polen und das Baltikum
+  krakauer: {
+    name: 'Krakauer Streife', nom: 'Eine Krakauer Streife', acc: 'die Krakauer Streife', pl: false, faction: 'kleinpolen', members: [['woj', 2, 3], ['polen_bogen', 1, 1], ['polen_ritter', 0, 1]],
+    gold: [25, 60], itemChance: 0.3, renown: 3, count: 4, spawn: 'patrol', speed: 1.22, realms: ['pl'], siteFaction: 'kleinpolen',
+    kill: { kleinpolen: -14, grosspolen: 5 },
+  },
+  grosspolnische: {
+    name: 'Großpolnische Reiter', nom: 'Großpolnische Reiter', acc: 'die großpolnischen Reiter', pl: true, faction: 'grosspolen', members: [['polen_ritter', 1, 1], ['woj', 2, 2]],
+    gold: [25, 60], itemChance: 0.3, renown: 3, count: 4, spawn: 'patrol', speed: 1.24, realms: ['pl'], siteFaction: 'grosspolen',
+    kill: { grosspolen: -14, kleinpolen: 5 },
+  },
+  pruzzen: {
+    name: 'Pruzzische Krieger', nom: 'Pruzzische Krieger', acc: 'die pruzzischen Krieger', pl: true, faction: 'balten', members: [['pruzze', 2, 3], ['pruzze_bogen', 1, 2]],
+    gold: [15, 45], itemChance: 0.25, renown: 3, count: 4, spawn: 'patrol', speed: 1.28, realms: ['pr'], siteFaction: 'balten',
+    kill: { balten: -14, kleinpolen: 4, grosspolen: 4 },
+  },
   // Heere für Schlacht-Ereignisse (je 50 Mann, bei wenig Leistung kleiner)
   heer_john: {
     name: 'Prinz Johns Heer', nom: 'Prinz Johns Heer', acc: 'Prinz Johns Heer', pl: false, faction: 'normannen', army: true,
@@ -1109,6 +1148,24 @@ const GROUP_TYPES = {
     members: [['daenen_ritter', 5, 5], ['daene', 25, 25], ['daene_bogen', 14, 14], ['soeldner', 6, 6]],
     gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['dk'],
     kill: { daenen: -14, kaiser: 10 },
+  },
+  heer_kleinpolen: {
+    name: 'Das Krakauer Heer', nom: 'Das Krakauer Heer', acc: 'das Krakauer Heer', pl: false, faction: 'kleinpolen', army: true,
+    members: [['polen_ritter', 7, 7], ['woj', 22, 22], ['polen_bogen', 13, 13], ['soeldner', 8, 8]],
+    gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['pl'],
+    kill: { kleinpolen: -14, grosspolen: 10 },
+  },
+  heer_grosspolen: {
+    name: 'Das Heer Mieszkos des Alten', nom: 'Das Heer Mieszkos des Alten', acc: 'das Heer Mieszkos des Alten', pl: false, faction: 'grosspolen', army: true,
+    members: [['polen_ritter', 6, 6], ['woj', 24, 24], ['polen_bogen', 12, 12], ['soeldner', 8, 8]],
+    gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['pl'],
+    kill: { grosspolen: -14, kleinpolen: 10 },
+  },
+  heer_balten: {
+    name: 'Das Aufgebot der Pruzzen', nom: 'Das Aufgebot der Pruzzen', acc: 'das Aufgebot der Pruzzen', pl: false, faction: 'balten', army: true,
+    members: [['pruzze_reiter', 6, 6], ['pruzze', 28, 28], ['pruzze_bogen', 16, 16]],
+    gold: [180, 380], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.1, realms: ['pr'],
+    kill: { balten: -14, kleinpolen: 10, grosspolen: 10 },
   },
   // Dein eigenes Aufgebot vor einer Grafschaftsburg (holdings.js); die Männer stellt startOwnSiege zusammen
   heer_spieler: {
@@ -1774,6 +1831,98 @@ const SETTLEMENTS = [
     desc: 'Der Sitz des Erzbischofs des ganzen Nordens. Absalon führt hier den Krummstab, und unter dem Dom, so sagt man, steht ein versteinerter Riese.' },
   { id: 'helsingborg', name: 'Helsingborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 12.70, lat: 56.05, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
     desc: 'Die Burg an der engsten Stelle des Sundes, gegenüber von Seeland. Im Herbst kommen die Heringsschwärme, und mit ihnen die Kaufleute aus Lübeck zum Schonenmarkt.' },
+  // ---------------- Kleinpolen und Masowien (Seniorat Krakau, Kasimir der Gerechte)
+  { id: 'krakau', name: 'Krakau', type: 'stadt', cityR: 13, faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 19.94, lat: 50.06, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale auf dem Wawel', len: 4.0, westTowers: 2 }], produces: ['salz', 'blei', 'getreide', 'wachs'], demands: ['wein', 'wolle', 'eisen'],
+    desc: 'Die Stadt unter dem Wawel an der Weichsel, Sitz des Seniorherzogs. Kasimir der Gerechte hat hier Mönche, Kaufleute und Schreiber versammelt, und Meister Vinzenz schreibt die Chronik der Polen.' },
+  { id: 'wieliczka', name: 'Salzquellen von Wieliczka', type: 'mine', ore: 'salz', faction: 'kleinpolen', clear: 4, realm: 'pl', lon: 20.06, lat: 49.98, produces: ['salz', 'holz'], demands: ['getreide', 'bier', 'fleisch'],
+    desc: 'Seit alters sieden die Leute hier die Sole aus den Brunnen. Der Herzog nimmt den Salzzehnt, und manche graben schon tiefer nach dem grauen Steinsalz.' },
+  { id: 'olkusz', name: 'Bleigruben bei Olkusz', type: 'mine', ore: 'blei', faction: 'kleinpolen', clear: 4, realm: 'pl', lon: 19.54, lat: 50.28, produces: ['blei', 'silber'], demands: ['getreide', 'bier', 'holz'],
+    desc: 'In den Hügeln nördlich von Krakau graben Bergleute nach Bleiglanz, in dem auch ein wenig Silber steckt.' },
+  { id: 'jedrzejow', name: 'Abtei Jędrzejów', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 20.30, lat: 50.64, produces: ['getreide', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Das erste Kloster der Zisterzienser in Polen, gestiftet vom Erzbischof Jan Gryfita. Die Mönche roden den Wald und legen Fischteiche an.' },
+  { id: 'wislica', name: 'Wiślica', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 20.68, lat: 50.35, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Ein alter Burgort an der Nida. Herzog Kasimir hat hier eine steinerne Stiftskirche bauen lassen.' },
+  { id: 'sandomierz', name: 'Sandomierz', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 21.75, lat: 50.68, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Burg auf dem Hügel über der Weichsel, Erbe Kasimirs, bevor er Krakau gewann. An den Hängen wächst sogar ein wenig Wein.' },
+  { id: 'lublin', name: 'Lublin', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 22.57, lat: 51.25, produces: ['getreide', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine Grenzburg im Osten, gegen die Ruthenen und die Jatwinger. Hier treffen sich die Händler, die nach Kiew ziehen.' },
+  { id: 'sulejow', name: 'Abtei Sulejów', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 19.88, lat: 51.36, produces: ['getreide', 'stein'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Kasimir der Gerechte hat die Zisterzienser an die Pilica gerufen. Ihre Kirche bauen sie aus hellem Sandstein.' },
+  { id: 'leczyca', name: 'Łęczyca', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 19.20, lat: 52.06, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg in den Sümpfen an der Bzura. Hier haben die Fürsten Polens vor fünfzehn Jahren getagt und Kasimirs Sohn zum Erben bestimmt.' },
+  { id: 'czersk', name: 'Czersk', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 21.24, lat: 51.96, produces: ['holz', 'fleisch'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Eine Burg im Süden Masowiens über dem Tal der Weichsel, mitten in Wäldern.' },
+  { id: 'plock', name: 'Płock', type: 'burg', faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 19.70, lat: 52.55, produces: ['getreide', 'felle', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Hauptburg Masowiens auf dem Hochufer der Weichsel, mit dem Dom des Bischofs. Von Norden her kommen die Pruzzen auf Raubzüge.' },
+  { id: 'wizna', name: 'Wizna', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 22.38, lat: 53.20, produces: ['holz', 'felle'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Die äußerste Burg Masowiens am Narew, gegen die Jatwinger und die Pruzzen. Hinter ihr beginnt die große Wildnis.' },
+  { id: 'wloclawek', name: 'Włocławek', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 19.07, lat: 52.65, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Sitz des Bischofs von Kujawien an der Weichsel. Die Flößer halten hier, bevor sie nach Danzig weiterfahren.' },
+  { id: 'wildnis', name: 'Lager in der Großen Wildnis', type: 'lager', faction: 'waldleute', clear: 3, realm: 'pl', lon: 21.65, lat: 53.45, produces: ['felle', 'wachs', 'holz'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Zeidler, Biberjäger und Flüchtige leben im Grenzwald, den weder Herzog noch Pruzzen beherrschen.' },
+  { id: 'beskiden', name: 'Lager in den Beskiden', type: 'lager', faction: 'waldleute', clear: 3, realm: 'pl', lon: 19.55, lat: 49.62, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Hirten, Köhler und Räuber in den Bergen an der Grenze nach Ungarn.' },
+  // ---------------- Pommerellen und die Weichselmündung
+  { id: 'danzig', name: 'Danzig', type: 'burg', faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 18.65, lat: 54.35, port: true, produces: ['bernstein', 'wachs', 'pelze', 'getreide'], demands: ['wolle', 'wein', 'salz', 'eisen'],
+    desc: 'Die Burg der Herzöge von Pommerellen an der Mündung der Weichsel. Fürst Sambor holt Kaufleute aus Lübeck und Mönche aus Dänemark ins Land.' },
+  { id: 'oliva', name: 'Abtei Oliva', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 18.56, lat: 54.41, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Vor wenigen Jahren hat Fürst Sambor Zisterzienser aus Kolbatz an den Strand gerufen. Ihre Kirche steht noch in Holz.' },
+  { id: 'stolp', name: 'Stolp', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 17.03, lat: 54.46, produces: ['fleisch', 'stockfisch'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Ein Burgort an der Stolpe nahe der Küste. Hier halten die Fischer ihren Markt.' },
+  // ---------------- Großpolen und Kujawien (Mieszko der Alte)
+  { id: 'gnesen', name: 'Gnesen', type: 'abtei', faction: 'kirche', clear: 7, realm: 'pl', lon: 17.60, lat: 52.53, landmarks: [{ kind: 'kathedrale', name: 'Dom mit der Bronzetür', len: 4.0, westTowers: 2 }], produces: ['getreide', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die erste Hauptstadt der Polen und Sitz des Erzbischofs. Im Dom liegt der heilige Adalbert, und seine Bronzetür erzählt sein Leben und seinen Tod bei den Pruzzen.' },
+  { id: 'posen', name: 'Posen', type: 'burg', faction: 'grosspolen', clear: 8, realm: 'pl', lon: 16.93, lat: 52.41, produces: ['getreide', 'fleisch', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Dominsel in der Warthe mit Burg und ältestem Dom der Polen. Hier sitzt Mieszko der Alte und zählt die Jahre, die Kasimir ihm noch lässt.' },
+  { id: 'kalisch', name: 'Kalisch', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.09, lat: 51.76, produces: ['getreide', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine alte Burg an der Prosna, schon den Römern als Calisia bekannt. Mieszko der Alte hat hier eine Stiftskirche gebaut.' },
+  { id: 'kruschwitz', name: 'Kruschwitz', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.33, lat: 52.68, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg am Goplosee in Kujawien, wo nach der Sage Fürst Popiel von den Mäusen gefressen wurde. Hier herrscht Mieszkos Sohn Bolesław.' },
+  { id: 'lad', name: 'Abtei Ląd', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 17.88, lat: 52.20, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Zisterzienser vom Rhein haben sich an der Warthe niedergelassen. Sie predigen Deutsch und beten Latein.' },
+  { id: 'sieradz', name: 'Sieradz', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 18.73, lat: 51.60, produces: ['getreide', 'fleisch'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Ein Burgort an der oberen Warthe zwischen Großpolen und Krakau, wo die Händler beider Herzöge sich begegnen.' },
+  { id: 'santok', name: 'Santok', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 15.40, lat: 52.74, produces: ['holz', 'fleisch'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Der Schlüssel zum Reich der Polen, wo die Netze in die Warthe fließt. Gegen die Pommern und die Markgrafen von Brandenburg gebaut.' },
+  // ---------------- Schlesien (die schlesischen Piasten)
+  { id: 'breslau', name: 'Breslau', type: 'stadt', cityR: 12, faction: 'grosspolen', clear: 8, realm: 'pl', lon: 17.04, lat: 51.11, landmarks: [{ kind: 'kathedrale', name: 'Dom auf der Dominsel', len: 3.8, westTowers: 2 }], produces: ['getreide', 'wolle', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt an den Inseln der Oder, Sitz Herzog Bolesławs des Langen, der lange im Reich gelebt hat. Wallonen und Deutsche siedeln am Markt.' },
+  { id: 'leubus', name: 'Abtei Leubus', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 16.53, lat: 51.27, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Mönche aus Pforta an der Saale hat Herzog Bolesław an die Oder geholt. Sie rufen deutsche Bauern ins Land.' },
+  { id: 'glogau', name: 'Glogau', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 16.08, lat: 51.66, produces: ['getreide', 'holz'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg an der Oder, die einst einem Heer Kaiser Heinrichs widerstand, als die Glogauer ihre eigenen Kinder an die Mauern banden.' },
+  { id: 'liegnitz', name: 'Liegnitz', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 16.16, lat: 51.21, produces: ['getreide', 'silber'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Ein Burgort an der Katzbach. In den Bergen dahinter waschen Leute Gold aus den Bächen.' },
+  { id: 'zobten', name: 'Der heilige Berg Zobten', type: 'einsiedelei', feature: 'steine', faction: 'kirche', clear: 3, realm: 'pl', lon: 16.71, lat: 50.86, produces: [], demands: [],
+    desc: 'Auf dem Gipfel, der über der Ebene steht, stehen alte Steinfiguren aus heidnischer Zeit. Augustiner haben dort ein Kloster begonnen.' },
+  { id: 'oppeln', name: 'Oppeln', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 17.93, lat: 50.67, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg auf der Insel in der Oder, im Osten Schlesiens.' },
+  { id: 'ratibor', name: 'Ratibor', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.20, lat: 50.09, produces: ['getreide', 'holz'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Sitz Herzog Mieszkos, den man Kropfbein nennt, an der oberen Oder, wo der Weg nach Mähren beginnt.' },
+  // ---------------- Pruzzen, Kuren und die Bernsteinküste
+  { id: 'tuwangste', name: 'Tuwangste', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 20.50, lat: 54.70, produces: ['bernstein', 'felle', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgwall der Samländer am Pregel. Die Krieger hier tragen Bernstein, und Fremde lassen sie nur zum Handeln an den Fluss.' },
+  { id: 'bernsteinkueste', name: 'Bernsteinstrand', type: 'lager', faction: 'balten', clear: 3, realm: 'pr', lon: 20.05, lat: 54.88, produces: ['bernstein', 'wachs', 'felle'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Nach den Herbststürmen holen die Samländer mit Keschern den Bernstein aus der Brandung. Die Kaufleute zahlen ihn mit Gold auf.' },
+  { id: 'romowe', name: 'Romowe', type: 'einsiedelei', feature: 'eibe', faction: 'kirche', clear: 3, realm: 'pr', lon: 21.15, lat: 54.35, produces: [], demands: [],
+    desc: 'Der heilige Hain der Pruzzen mit der alten Eiche, in der ihre Götter wohnen. Kein Christ darf ihn betreten, und doch erzählen die Mönche von einem weisen Mann, der dort lebt.' },
+  { id: 'pomesanien', name: 'Burgwall in Pomesanien', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 19.40, lat: 53.80, produces: ['fleisch', 'felle', 'holz'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgwall der Pomesanier östlich der Weichsel. Von hier ziehen sie über den Fluss ins Kulmerland.' },
+  { id: 'galinden', name: 'Burgwall der Galinder', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 21.25, lat: 53.88, produces: ['felle', 'wachs', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Zwischen den Seen Masurens hausen die Galinder. Ihre Raubzüge reichen bis Płock.' },
+  { id: 'sudauen', name: 'Burgwall der Sudauer', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 22.55, lat: 54.15, produces: ['felle', 'pelze', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Die Jatwinger, die die Pruzzen Sudauer nennen, sind die wildesten unter den Stämmen. Erst vor zwei Jahren zog Kasimir gegen sie.' },
+  { id: 'apuole', name: 'Apuolė', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 21.60, lat: 56.25, produces: ['felle', 'bernstein', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Die große Burg der Kuren. Ihre Seeräuber fahren bis nach Schweden und Dänemark.' },
+  { id: 'kurland', name: 'Fischer der Kurischen Nehrung', type: 'lager', faction: 'balten', clear: 3, realm: 'pr', lon: 21.05, lat: 55.55, produces: ['stockfisch', 'bernstein', 'felle'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Auf den wandernden Dünen zwischen Haff und Meer leben Fischer und Bernsteinsammler.' },
+  { id: 'medvegalis', name: 'Medvėgalis', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 22.45, lat: 55.60, produces: ['pelze', 'felle', 'wachs'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgberg der Schamaiten in den Wäldern. Weiter im Osten herrschen die Fürsten der Litauer.' },
+  // ---------------- Gotland und Mähren
+  { id: 'visby', name: 'Visby', type: 'markt', faction: 'gilde', clear: 7, realm: 'pr', lon: 18.30, lat: 57.64, port: true, produces: ['pelze', 'wachs', 'stockfisch', 'teer'], demands: ['wolle', 'wein', 'salz', 'getreide'],
+    desc: 'Der Handelsplatz der Gotländer, wo sich die Kaufleute aus Lübeck mit den Russen aus Nowgorod treffen. Hier gibt es Pelze aus dem fernen Osten.' },
+  { id: 'olmuetz', name: 'Olmütz', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 17.25, lat: 49.59, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Burg der mährischen Fürsten an der March, mit dem Bischofssitz. Die Straße von Prag nach Krakau führt hier vorbei.' },
   // ---------------- Schottland (König Wilhelm der Löwe; Richard hat den Schotten ihre Freiheit für Silber zurückverkauft)
   { id: 'edinburgh', name: 'Edinburgh', type: 'stadt', cityR: 13, faction: 'schotten', clear: 8, realm: 'sc', lon: -3.19, lat: 55.95, landmarks: [{ kind: 'tower', name: 'Burg auf dem Felsen', grey: true }], produces: ['wolle', 'felle', 'salz'], demands: ['wein', 'getreide', 'eisen', 'holz'],
     desc: 'Die Burg auf dem schwarzen Felsen und darunter die Häuser bis hinab nach Holyrood. Englische Truppen sind erst vor ein paar Jahren abgezogen.' },
@@ -1912,12 +2061,16 @@ const FERRIES = [
   { a: 'nyborg', b: 'koebenhavn', cost: 6, hours: 16, ship: 'Kogge' },
   { a: 'koebenhavn', b: 'helsingborg', cost: 3, hours: 4, ship: 'Fährboot' },
   { a: 'luebeck', b: 'koebenhavn', cost: 10, hours: 30, ship: 'Kogge' },
+  // Ostsee: Danzig, Gotland und Lübeck
+  { a: 'danzig', b: 'luebeck', cost: 12, hours: 40, ship: 'Kogge' },
+  { a: 'danzig', b: 'visby', cost: 8, hours: 26, ship: 'Kogge' },
+  { a: 'visby', b: 'luebeck', cost: 12, hours: 44, ship: 'Kogge' },
 ];
 
 // ---------------------------------------------------------------- Nordseehandel (nordsee.js)
 // Häfen an der Ostküste, in Flandern, im Reich und in Dänemark, von denen Koggen über die Nordsee fahren. Hier gibt es
 // auch etwas Fernware; in Ribe und Lübeck, wo sie herkommt, viel und billig.
-const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge', 'bremen', 'hamburg', 'ribe', 'luebeck', 'koebenhavn'];
+const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge', 'bremen', 'hamburg', 'ribe', 'luebeck', 'koebenhavn', 'danzig', 'visby'];
 // Ziel der Nordseefahrt jenseits der Karte: Bergen (nordsee.js). Ribe und Lübeck sind seit der Karte mit dem Reich und
 // Dänemark gewöhnliche Häfen auf der Karte, mit Bernstein, Wachs, Pelzen und Teer auf dem Markt. sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
 const OVERSEAS = {
@@ -1961,10 +2114,19 @@ const REGIONS = [
   { name: 'BÖHMEN', lon: 14.3, lat: 49.7, size: 1 }, { name: 'MEISSEN', lon: 13.1, lat: 51.3, size: 0.7 }, { name: 'BRANDENBURG', lon: 13.2, lat: 52.6, size: 0.8 },
   { name: 'POMMERN', lon: 15.0, lat: 53.75, size: 0.8 }, { name: 'RHEINLAND', lon: 7.2, lat: 50.4, size: 0.8 }, { name: 'SCHONEN', lon: 13.5, lat: 55.85, size: 0.8 },
   { name: 'JÜTLAND', lon: 9.2, lat: 56.5, size: 0.8 }, { name: 'Kattegat', lon: 11.4, lat: 56.75, size: 0.8, sea: true },
+  { name: 'POLEN', lon: 19.0, lat: 51.9, size: 1.3 }, { name: 'KLEINPOLEN', lon: 20.9, lat: 50.4, size: 0.8 }, { name: 'MASOWIEN', lon: 20.9, lat: 52.6, size: 0.8 },
+  { name: 'GROSSPOLEN', lon: 17.2, lat: 52.15, size: 0.8 }, { name: 'SCHLESIEN', lon: 16.8, lat: 50.95, size: 0.8 }, { name: 'POMMERELLEN', lon: 18.0, lat: 54.05, size: 0.7 },
+  { name: 'PREUSSEN', lon: 20.6, lat: 54.15, size: 0.9 }, { name: 'KURLAND', lon: 21.9, lat: 56.95, size: 0.8 }, { name: 'LITAUEN', lon: 22.3, lat: 55.25, size: 0.8 },
+  { name: 'MÄHREN', lon: 17.0, lat: 49.35, size: 0.8 }, { name: 'UNGARN', lon: 19.6, lat: 47.1, size: 1.2 }, { name: 'KROATIEN', lon: 15.9, lat: 45.45, size: 0.9 },
+  { name: 'BOSNIEN', lon: 17.9, lat: 44.2, size: 0.8 }, { name: 'SERBIEN', lon: 21.0, lat: 43.7, size: 0.9 }, { name: 'ALBANIEN', lon: 20.1, lat: 41.1, size: 0.8 },
+  { name: 'GRIECHENLAND', lon: 21.7, lat: 39.3, size: 0.9 }, { name: 'APULIEN', lon: 16.4, lat: 40.95, size: 0.8 }, { name: 'KALABRIEN', lon: 16.3, lat: 39.0, size: 0.8 },
+  { name: 'SIZILIEN', lon: 14.1, lat: 37.95, size: 0.8 }, { name: 'SARDINIEN', lon: 9.0, lat: 40.0, size: 0.8 }, { name: 'VALENCIA', lon: -0.9, lat: 39.4, size: 0.8 },
+  { name: 'Ostsee', lon: 19.3, lat: 56.0, size: 1, sea: true }, { name: 'Ionisches Meer', lon: 18.6, lat: 38.6, size: 0.9, sea: true },
+  { name: 'Tyrrhenisches Meer', lon: 12.2, lat: 39.6, size: 0.9, sea: true }, { name: 'Adria', lon: 17.6, lat: 42.2, size: 0.8, sea: true },
 ];
 
 // Hallen heißen je nach Land anders
-const HALL_NAME = { en: 'Sächsische Halle', wa: 'Walisische Fürstenhalle', sc: 'Halle eines Clanherrn', ir: 'Halle eines irischen Königs' };
+const HALL_NAME = { en: 'Sächsische Halle', wa: 'Walisische Fürstenhalle', sc: 'Halle eines Clanherrn', ir: 'Halle eines irischen Königs', pr: 'Burgwall der Balten' };
 function siteTypeName(s) { return s.baron ? 'Burg eines Barons' : s.type === 'halle' && HALL_NAME[s.realm] ? HALL_NAME[s.realm] : TYPE_NAME[s.type]; }
 const TYPE_NAME = {
   spieler: 'Dein Burgstall', stadt: 'Stadt', markt: 'Marktflecken', halle: 'Sächsische Halle', burg: 'Burg',
@@ -1991,7 +2153,7 @@ const LOOKS = {
   pilger: { tunic: '#7d6d58', trim: '#3a2c22', hood: '#5e5040' },
 };
 // Livree der Bewaffneten je Partei: kräftig, damit man die Seiten im Gewühl unterscheidet (Waffenrock und Ring am Boden)
-const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c', kaiser: '#2a2826', welfen: '#d0508e', daenen: '#ececec' };
+const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c', kaiser: '#2a2826', welfen: '#d0508e', daenen: '#ececec', kleinpolen: '#b0234a', grosspolen: '#7a5a36', balten: '#6f8f6a' };
 // Wappenfarben zur Wahl im Startmenü
 const HERALDRY = [
   { id: 'blau', name: 'Königsblau', color: '#2c4f86' },
@@ -2121,9 +2283,22 @@ const COAST_CONTINENT = [
   [9.45, 54.82], [9.75, 54.85], [10.0, 54.72], [9.85, 54.47], [10.15, 54.45], [10.15, 54.35], [10.7, 54.33], [11.05, 54.38],
   [10.95, 54.25], [10.8, 54.1], [10.87, 53.96], [11.2, 54.0], [11.45, 53.9], [11.6, 54.08], [12.08, 54.18], [12.5, 54.43],
   [12.8, 54.44], [13.1, 54.3], [13.4, 54.12], [13.75, 54.08], [14.0, 54.0], [14.25, 53.92], [14.45, 53.93], [14.8, 54.03],
-  [15.2, 54.12], [15.58, 54.18], [16.07, 54.28], [17.6, 54.42],
-  // außerhalb der Karte im Osten bis zur Adria
-  [17.6, 43.3],
+  [15.2, 54.12], [15.58, 54.18], [16.07, 54.28],
+  // Hinterpommern, Pommerellen, Danziger Bucht, Frische Nehrung, Samland, Kurische Nehrung, Kurland bis Kap Kolka
+  [16.4, 54.43], [16.85, 54.6], [17.25, 54.72], [17.6, 54.77], [18.0, 54.83], [18.33, 54.84], [18.42, 54.72], [18.55, 54.52],
+  [18.6, 54.43], [18.68, 54.38], [18.95, 54.36], [19.3, 54.4], [19.65, 54.47], [19.9, 54.6], [19.95, 54.66], [19.92, 54.85],
+  [19.97, 54.96], [20.3, 54.95], [20.5, 54.96], [20.8, 55.15], [21.0, 55.4], [21.1, 55.7], [21.07, 55.95], [21.05, 56.2],
+  [21.0, 56.5], [21.05, 56.8], [21.2, 57.0], [21.4, 57.2], [21.55, 57.4], [21.85, 57.55], [22.2, 57.65], [22.6, 57.76],
+  // Rigaer Bucht und der ganze Osten liegen jenseits des Kartenrands
+  [22.85, 57.55], [23.2, 57.3], [23.4, 57.0], [23.4, 40.7],
+  // Thermaischer Golf am Kartenrand, Thessalien, dann südlich der Karte um den Peloponnes
+  [22.95, 40.63], [22.65, 40.52], [22.6, 40.3], [22.65, 40.0], [22.85, 39.85], [23.4, 39.8], [23.4, 37.4], [21.3, 37.4],
+  [21.12, 37.93], [21.36, 38.17], [21.73, 38.25], [21.85, 38.32], [22.08, 38.25], [22.5, 38.08], [22.9, 37.95],
+  // Golf von Korinth, Nordufer, Ätolien, Epirus, Albanien, Montenegro, Süddalmatien
+  [22.95, 38.03], [22.75, 38.15], [22.45, 38.38], [22.0, 38.38], [21.83, 38.39], [21.77, 38.33], [21.45, 38.32], [21.1, 38.5],
+  [20.95, 38.75], [20.75, 38.95], [20.5, 39.2], [20.27, 39.5], [20.0, 39.7], [20.0, 39.87], [19.6, 40.1], [19.4, 40.3],
+  [19.3, 40.42], [19.35, 40.7], [19.4, 41.0], [19.45, 41.31], [19.55, 41.5], [19.5, 41.75], [19.45, 41.88], [19.2, 41.93],
+  [19.08, 42.1], [18.85, 42.28], [18.7, 42.42], [18.45, 42.48], [18.1, 42.64], [17.75, 42.8], [17.43, 43.05],
   // Dalmatien, Kvarner, Istrien, Venedig, die Adriaküste Italiens
   [17.19, 43.35], [16.8, 43.42], [16.44, 43.5], [16.07, 43.52], [15.9, 43.73], [15.78, 43.76], [15.5, 43.91], [15.23, 44.12],
   [15.18, 44.24], [15.08, 44.53], [14.9, 44.99], [14.69, 45.17], [14.44, 45.33], [14.3, 45.34], [14.2, 45.13], [14.1, 44.98],
@@ -2131,9 +2306,14 @@ const COAST_CONTINENT = [
   [13.38, 45.68], [13.13, 45.66], [12.88, 45.6], [12.65, 45.5], [12.4, 45.42], [12.3, 45.22], [12.45, 45.05], [12.55, 44.95],
   [12.3, 44.78], [12.25, 44.6], [12.3, 44.42], [12.35, 44.26], [12.57, 44.06], [12.9, 43.92], [13.22, 43.72], [13.52, 43.62],
   [13.62, 43.55], [13.67, 43.43], [13.73, 43.3], [13.89, 42.95], [13.97, 42.75], [14.22, 42.47], [14.41, 42.35], [14.72, 42.12],
-  [15.0, 42.0], [15.3, 41.92], [15.6, 41.93], [16.0, 41.95], [16.2, 41.88], [16.0, 41.6], [15.92, 41.63], [16.4, 41.2],
-  // außerhalb der Karte im Süden quer durch Italien
-  [16.4, 40.8], [13.1, 40.8], [13.05, 41.22], [12.62, 41.45],
+  [15.0, 42.0], [15.3, 41.92], [15.6, 41.93], [16.0, 41.95], [16.2, 41.88], [16.0, 41.6], [15.92, 41.63],
+  // Apulien, Salento, Golf von Tarent, Kalabrien, die Tyrrhenische Küste bis Gaeta
+  [16.28, 41.32], [16.55, 41.23], [16.87, 41.13], [17.3, 40.95], [17.6, 40.78], [17.95, 40.64], [18.25, 40.45], [18.49, 40.15],
+  [18.37, 39.8], [18.08, 39.95], [17.99, 40.06], [17.75, 40.3], [17.23, 40.47], [16.82, 40.36], [16.6, 40.05], [16.5, 39.75],
+  [16.8, 39.58], [17.05, 39.4], [17.13, 39.08], [17.1, 38.9], [16.75, 38.8], [16.55, 38.69], [16.4, 38.45], [16.26, 38.24],
+  [16.06, 37.92], [15.7, 37.93], [15.65, 38.1], [15.71, 38.25], [15.85, 38.45], [15.9, 38.68], [16.17, 38.73], [16.1, 39.0],
+  [16.04, 39.36], [15.85, 39.65], [15.79, 39.81], [15.63, 40.07], [15.27, 40.03], [14.99, 40.35], [14.76, 40.67], [14.6, 40.63],
+  [14.33, 40.58], [14.48, 40.7], [14.25, 40.84], [14.08, 40.8], [13.9, 41.05], [13.57, 41.21], [13.05, 41.22], [12.62, 41.45],
   // Tyrrhenisches Meer, Toskana, Ligurien
   [12.25, 41.75], [11.85, 42.05], [11.7, 42.22], [11.25, 42.38], [11.1, 42.38], [11.15, 42.46], [11.13, 42.55], [10.98, 42.7],
   [10.75, 42.8], [10.5, 42.93], [10.53, 43.1], [10.5, 43.3], [10.3, 43.55], [10.27, 43.68], [10.24, 43.87], [10.04, 44.03],
@@ -2146,8 +2326,11 @@ const COAST_CONTINENT = [
   [4.08, 43.56], [3.93, 43.52], [3.7, 43.4], [3.47, 43.29], [3.3, 43.24], [3.17, 43.15], [3.1, 43.08], [3.05, 42.9],
   [3.04, 42.7], [3.05, 42.55], [3.13, 42.48], [3.17, 42.42], [3.32, 42.32], [3.18, 42.26], [3.12, 42.15], [3.2, 42.05],
   [3.22, 41.95], [3.05, 41.78], [2.75, 41.65], [2.4, 41.5], [2.1, 41.3], [1.6, 41.18],
-  // außerhalb der Karte im Süden quer durch Spanien
-  [1.0, 40.8], [-9.6, 40.8],
+  // Ebrodelta, Valencia, Alicante; südlich der Karte nach Westen; Portugal von Sines bis Porto
+  [0.87, 40.7], [0.6, 40.55], [0.4, 40.36], [0.15, 40.1], [0.0, 39.97], [-0.27, 39.68], [-0.33, 39.47], [-0.24, 39.17],
+  [-0.16, 38.97], [0.1, 38.84], [0.23, 38.73], [-0.05, 38.6], [-0.13, 38.53], [-0.48, 38.34], [-0.56, 38.19], [-0.68, 37.97],
+  [-0.8, 37.6], [-0.9, 37.3], [-8.85, 37.3], [-8.87, 37.95], [-8.75, 38.3], [-9.21, 38.42], [-9.1, 38.6], [-9.2, 38.69],
+  [-9.5, 38.78], [-9.42, 39.1], [-9.38, 39.36], [-9.07, 39.6], [-8.87, 40.15], [-8.75, 40.64], [-8.67, 41.15],
   // Galicien, Asturien, Kantabrien, Baskenland
   [-8.9, 41.4], [-8.88, 41.9], [-8.85, 42.12], [-8.9, 42.35], [-9.05, 42.55], [-9.05, 42.75], [-9.27, 42.88], [-9.2, 43.1],
   [-9.0, 43.2], [-8.6, 43.3], [-8.4, 43.37], [-8.25, 43.48], [-8.05, 43.65], [-7.87, 43.77], [-7.68, 43.79], [-7.3, 43.6],
@@ -2172,7 +2355,7 @@ const COAST_SCANDINAVIA = [
   [12.25, 57.1], [12.48, 56.9], [12.85, 56.67], [12.75, 56.43], [12.45, 56.3], [12.7, 56.04], [12.83, 55.87], [12.98, 55.6],
   [12.82, 55.4], [13.15, 55.37], [13.82, 55.43], [14.07, 55.39], [14.36, 55.55], [14.3, 55.92], [14.6, 56.0], [14.86, 56.17],
   [15.28, 56.2], [15.59, 56.16], [16.0, 56.25], [16.4, 56.6], [16.6, 57.1], [16.65, 57.6], [16.8, 58.1], [16.9, 58.6],
-  [17.6, 59.6],
+  [17.05, 58.75], [17.3, 58.78], [17.6, 58.9], [18.0, 59.03], [18.3, 59.15], [18.7, 59.3], [19.0, 59.6],
 ];
 
 const ISLANDS = [
@@ -2221,11 +2404,31 @@ const ISLANDS = [
   [[13.1, 54.6], [13.4, 54.68], [13.65, 54.55], [13.6, 54.3], [13.3, 54.24], [13.1, 54.35]], // Rügen
   [[14.7, 55.3], [15.15, 55.15], [15.1, 54.98], [14.7, 55.08]], // Bornholm
   [[16.4, 56.2], [16.5, 56.55], [16.75, 56.95], [17.1, 57.35], [17.0, 57.05], [16.65, 56.5], [16.45, 56.2]], // Öland
+  // Ostsee: Gotland, Ösel und Dagö
+  [[18.1, 57.45], [18.3, 57.9], [18.8, 57.95], [19.15, 57.95], [18.95, 57.6], [18.75, 57.25], [18.25, 56.9], [18.1, 57.15]], // Gotland
+  [[21.85, 58.3], [22.1, 58.6], [22.7, 58.6], [23.3, 58.45], [23.0, 58.2], [22.3, 57.92], [22.0, 58.1]], // Ösel
+  [[22.0, 59.0], [22.5, 59.1], [23.0, 58.95], [22.7, 58.75], [22.25, 58.75]], // Dagö
+  // Mittelmeer: Sardinien, Nordsizilien, Balearen
+  [[9.2, 41.25], [9.5, 41.1], [9.65, 40.9], [9.8, 40.6], [9.72, 40.25], [9.68, 39.95], [9.6, 39.6], [9.55, 39.2], [9.1, 39.2], [8.85, 38.88],
+    [8.55, 38.95], [8.4, 39.1], [8.45, 39.4], [8.4, 39.75], [8.5, 40.1], [8.4, 40.55], [8.15, 40.6], [8.25, 40.9], [8.6, 40.85], [8.85, 41.05], [9.0, 41.1]], // Sardinien
+  [[12.45, 38.05], [12.8, 38.2], [13.1, 38.15], [13.35, 38.15], [13.7, 38.0], [14.05, 38.03], [14.5, 38.05], [14.95, 38.15], [15.25, 38.25],
+    [15.55, 38.28], [15.65, 38.25], [15.5, 38.0], [15.35, 37.85], [15.2, 37.4], [15.0, 37.0], [12.4, 37.0]], // Sizilien (der Norden)
+  [[2.35, 39.6], [2.6, 39.55], [2.75, 39.95], [3.15, 39.93], [3.48, 39.7], [3.25, 39.35], [3.0, 39.3], [2.73, 39.52], [2.5, 39.48]], // Mallorca
+  [[3.8, 40.0], [4.1, 40.08], [4.32, 39.85], [3.9, 39.92]], // Menorca
+  [[1.22, 38.95], [1.38, 39.1], [1.6, 39.05], [1.55, 38.88], [1.4, 38.85]], // Ibiza
+  // Dalmatien und Ionisches Meer
+  [[16.4, 43.4], [16.9, 43.33], [16.85, 43.25], [16.45, 43.3]], // Brač
+  [[16.4, 43.2], [17.2, 43.14], [17.15, 43.09], [16.5, 43.14]], // Hvar
+  [[16.65, 42.98], [17.2, 42.94], [17.15, 42.9], [16.7, 42.93]], // Korčula
+  [[19.65, 39.8], [19.95, 39.78], [19.95, 39.45], [20.12, 39.38], [19.9, 39.5], [19.75, 39.65]], // Korfu
+  [[20.35, 38.3], [20.6, 38.5], [20.7, 38.3], [20.8, 38.1], [20.55, 38.15], [20.4, 38.15]], // Kefalonia
+  [[20.6, 38.85], [20.75, 38.8], [20.72, 38.6], [20.6, 38.65]], // Lefkas
+  [[20.65, 37.9], [20.85, 37.85], [20.95, 37.7], [20.75, 37.65]], // Zakynthos
 ];
 
 // Flüsse von der Quelle zur Mündung, Breite als Radius in Kacheln (Quelle, Mündung)
 // Schiffbare große Flüsse: ab dem Oberlauf doppelt so breit, mit Flusskähnen und Flussschiffen zwischen ihren Städten
-const SHIP_RIVERS = new Set(['Themse', 'Severn', 'Trent', 'Ouse', 'Seine', 'Loire', 'Garonne', 'Dordogne', 'Rhône', 'Saône', 'Maas', 'Schelde', 'Rhein', 'Mosel', 'Main', 'Elbe', 'Weser', 'Oder', 'Donau', 'Po', 'Shannon', 'Ebro']);
+const SHIP_RIVERS = new Set(['Themse', 'Severn', 'Trent', 'Ouse', 'Seine', 'Loire', 'Garonne', 'Dordogne', 'Rhône', 'Saône', 'Maas', 'Schelde', 'Rhein', 'Mosel', 'Main', 'Elbe', 'Weser', 'Oder', 'Donau', 'Po', 'Shannon', 'Ebro', 'Weichsel', 'Memel']);
 const RIVERS = [
   { name: 'Themse', w: [0.8, 1.35], pts: [[-2.03, 51.69], [-1.69, 51.69], [-1.45, 51.71], [-1.25, 51.75], [-1.28, 51.67], [-1.12, 51.6], [-0.97, 51.47], [-0.9, 51.54], [-0.72, 51.52], [-0.6, 51.48], [-0.51, 51.43], [-0.31, 51.41], [-0.3, 51.46], [-0.1, 51.5], [0.0, 51.49], [0.18, 51.47], [0.37, 51.465], [0.52, 51.47]] },
   { name: 'Severn', w: [0.8, 1.3], pts: [[-3.73, 52.49], [-3.54, 52.45], [-3.31, 52.51], [-3.15, 52.66], [-2.98, 52.72], [-2.75, 52.71], [-2.48, 52.63], [-2.42, 52.53], [-2.31, 52.38], [-2.22, 52.19], [-2.16, 51.99], [-2.25, 51.87], [-2.4, 51.77]] },
@@ -2321,8 +2524,26 @@ const RIVERS = [
   { name: 'Elbe', w: [0.85, 1.5], pts: [[15.54, 50.78], [15.8, 50.2], [15.77, 50.04], [15.2, 50.03], [14.47, 50.35], [14.04, 50.66], [13.74, 51.05], [13.47, 51.16], [13.0, 51.56], [12.65, 51.86], [12.25, 51.84], [11.63, 52.13], [11.97, 52.54], [11.75, 53.0], [11.0, 53.25], [10.57, 53.37], [9.99, 53.55], [9.4, 53.75]] },
   { name: 'Weser', w: [0.8, 1.2], pts: [[9.65, 51.42], [9.36, 52.1], [8.92, 52.29], [9.2, 52.64], [8.8, 53.08], [8.58, 53.5]] },
   { name: 'Ems', w: [0.8, 1.0], pts: [[8.6, 51.8], [7.9, 52.0], [7.44, 52.28], [7.3, 52.69], [7.3, 53.1], [7.2, 53.35]] },
-  { name: 'Oder', w: [0.85, 1.3], pts: [[17.3, 51.0], [16.08, 51.66], [15.2, 52.0], [14.55, 52.35], [14.3, 52.8], [14.55, 53.43], [14.3, 53.85]] },
-  { name: 'Donau', w: [0.85, 1.4], pts: [[8.5, 47.95], [9.2, 48.08], [9.99, 48.4], [10.8, 48.7], [11.43, 48.77], [12.1, 49.02], [12.8, 48.8], [13.46, 48.57], [14.29, 48.3], [15.0, 48.2], [15.6, 48.41], [16.37, 48.21], [17.3, 48.1]] },
+  { name: 'Oder', w: [0.85, 1.3], pts: [[17.55, 49.62], [18.0, 49.85], [18.27, 49.84], [18.2, 50.09], [17.93, 50.67], [17.47, 50.86], [17.04, 51.11], [16.08, 51.66], [15.2, 52.0], [14.55, 52.35], [14.3, 52.8], [14.55, 53.43], [14.3, 53.85]] },
+  { name: 'Donau', w: [0.85, 1.4], pts: [[8.5, 47.95], [9.2, 48.08], [9.99, 48.4], [10.8, 48.7], [11.43, 48.77], [12.1, 49.02], [12.8, 48.8], [13.46, 48.57], [14.29, 48.3], [15.0, 48.2], [15.6, 48.41], [16.37, 48.21], [17.1, 48.14], [17.63, 47.69], [18.1, 47.75], [18.74, 47.8], [18.97, 47.79], [19.13, 47.72], [19.05, 47.5], [18.93, 46.96], [18.86, 46.63], [18.68, 45.99], [19.0, 45.35], [19.85, 45.25], [20.46, 44.82], [20.93, 44.66], [21.63, 44.65], [22.1, 44.6], [22.5, 44.62], [23.0, 44.55]] },
+  // Polen, Preußen und Litauen
+  { name: 'Weichsel', w: [0.85, 1.45], pts: [[19.0, 49.6], [19.2, 50.04], [19.94, 50.05], [20.5, 50.2], [21.1, 50.4], [21.75, 50.68], [21.85, 51.0], [21.95, 51.4], [21.4, 51.95], [21.02, 52.24], [20.7, 52.42], [20.3, 52.45], [19.7, 52.55], [19.07, 52.65], [18.6, 53.01], [18.42, 53.35], [18.75, 53.49], [18.8, 53.8], [18.78, 54.09], [18.95, 54.36]] },
+  { name: 'Warthe', w: [0.8, 1.1], pts: [[19.4, 50.62], [19.12, 50.81], [18.85, 51.2], [18.73, 51.6], [18.64, 52.0], [18.25, 52.22], [17.6, 52.2], [17.2, 52.3], [16.93, 52.41], [16.4, 52.55], [15.8, 52.7], [15.23, 52.73], [14.65, 52.59]] },
+  { name: 'Netze', w: [0.8, 0.95], pts: [[18.35, 52.55], [18.1, 52.9], [17.95, 53.08], [17.4, 53.03], [16.9, 53.0], [16.4, 52.95], [15.95, 52.9], [15.4, 52.74]] },
+  { name: 'Bug', w: [0.85, 1.1], pts: [[23.3, 52.1], [22.66, 52.4], [22.2, 52.55], [21.6, 52.62], [21.06, 52.52], [20.72, 52.43]] },
+  { name: 'Narew', w: [0.8, 1.0], pts: [[22.8, 53.2], [22.07, 53.18], [21.57, 53.08], [21.3, 52.85], [21.08, 52.7], [21.06, 52.52]] },
+  { name: 'Pilica', w: [0.8, 0.9], pts: [[19.6, 50.5], [19.75, 50.95], [19.88, 51.36], [20.3, 51.5], [20.8, 51.65], [21.18, 51.78], [21.3, 51.85]] },
+  { name: 'San', w: [0.8, 0.95], pts: [[22.7, 49.2], [22.2, 49.56], [22.6, 49.78], [22.68, 50.02], [22.3, 50.3], [21.85, 50.65]] },
+  { name: 'Dunajec', w: [0.8, 0.9], pts: [[19.95, 49.3], [20.03, 49.48], [20.4, 49.45], [20.7, 49.62], [20.85, 49.85], [20.99, 50.03], [20.95, 50.25]] },
+  { name: 'Memel', w: [0.85, 1.25], pts: [[23.5, 54.6], [22.76, 55.08], [22.3, 55.1], [21.88, 55.08], [21.5, 55.2], [21.3, 55.3]] },
+  { name: 'Pregel', w: [0.8, 0.95], pts: [[22.3, 54.63], [21.8, 54.63], [21.2, 54.6], [20.8, 54.68], [20.5, 54.7], [20.35, 54.68]] },
+  // Ungarn, Mähren und der Balkan
+  { name: 'Theiß', w: [0.85, 1.2], pts: [[23.2, 48.0], [22.4, 48.25], [21.8, 48.2], [21.4, 48.12], [21.0, 47.8], [20.5, 47.5], [20.2, 47.18], [20.15, 46.71], [20.15, 46.25], [20.1, 45.7], [20.3, 45.2]] },
+  { name: 'Drau', w: [0.8, 1.1], pts: [[13.0, 46.75], [13.85, 46.61], [14.6, 46.62], [15.65, 46.55], [16.34, 46.31], [17.0, 45.95], [17.7, 45.75], [18.69, 45.55], [18.93, 45.53]] },
+  { name: 'Save', w: [0.8, 1.2], pts: [[14.1, 46.35], [14.5, 46.05], [15.2, 45.95], [15.98, 45.8], [16.37, 45.48], [17.0, 45.25], [18.0, 45.15], [19.0, 44.9], [19.6, 44.85], [20.45, 44.82]] },
+  { name: 'Morava', w: [0.8, 0.95], pts: [[21.9, 43.3], [21.6, 43.6], [21.4, 43.9], [21.2, 44.3], [20.93, 44.66]] },
+  { name: 'Waag', w: [0.8, 0.9], pts: [[19.6, 49.05], [19.2, 49.15], [18.74, 49.22], [18.04, 48.9], [17.8, 48.4], [18.12, 47.76]] },
+  { name: 'March', w: [0.8, 0.95], pts: [[16.9, 49.9], [17.25, 49.6], [17.15, 49.2], [16.95, 48.7], [16.95, 48.15]] },
   // Italien und Spanien
   { name: 'Po', w: [0.85, 1.4], pts: [[7.1, 44.7], [7.69, 45.07], [8.45, 45.13], [9.16, 45.12], [9.69, 45.05], [10.02, 45.13], [10.8, 45.0], [11.6, 44.95], [12.0, 44.95], [12.45, 44.95]] },
   { name: 'Arno', w: [0.8, 1.0], pts: [[11.7, 43.85], [11.25, 43.77], [10.95, 43.72], [10.4, 43.72], [10.27, 43.68]] },
@@ -2337,6 +2558,17 @@ const RIVERS = [
   { name: 'Havel', w: [0.8, 0.9], pts: [[13.2, 53.1], [13.2, 52.6], [12.9, 52.4], [12.56, 52.41], [12.2, 52.6], [12.0, 52.9]] },
   { name: 'Trave', w: [0.8, 1.0], pts: [[10.3, 53.95], [10.55, 53.88], [10.69, 53.87], [10.8, 53.92], [10.87, 53.96]] },
   { name: 'Schlei', w: [0.8, 1.0], pts: [[9.57, 54.52], [9.75, 54.58], [9.9, 54.64], [10.0, 54.69]] },
+  // Haffe an der Ostsee, Masuren, Kujawien, Ungarn und der Balkan
+  { name: 'Frisches Haff', w: [1.35, 1.35], lake: true, pts: [[19.3, 54.33], [19.7, 54.43], [20.0, 54.55], [20.25, 54.66]] },
+  { name: 'Kurisches Haff', w: [3.2, 1.0], lake: true, pts: [[20.6, 54.97], [20.95, 55.07], [21.15, 55.27], [21.2, 55.5], [21.12, 55.66]] },
+  { name: 'Spirdingsee', w: [1.0, 1.0], lake: true, pts: [[21.6, 53.72], [21.8, 53.78]] },
+  { name: 'Mauersee', w: [0.7, 0.7], lake: true, pts: [[21.75, 54.0], [21.8, 54.17]] },
+  { name: 'Goplosee', w: [0.45, 0.45], lake: true, pts: [[18.32, 52.55], [18.4, 52.75]] },
+  { name: 'Plattensee', w: [1.3, 1.3], lake: true, pts: [[17.25, 46.72], [17.6, 46.82], [17.9, 46.95], [18.12, 47.05]] },
+  { name: 'Neusiedler See', w: [0.9, 0.9], lake: true, pts: [[16.72, 47.95], [16.78, 47.72]] },
+  { name: 'Skutarisee', w: [1.2, 1.2], lake: true, pts: [[19.15, 42.35], [19.35, 42.15]] },
+  { name: 'Ohridsee', w: [1.0, 1.0], lake: true, pts: [[20.75, 41.15], [20.72, 40.92]] },
+  { name: 'Prespasee', w: [0.9, 0.9], lake: true, pts: [[21.0, 40.95], [21.05, 40.75]] },
   // Seen in den Alpen, im Reich und in Schweden; Strandseen am Mittelmeer
   { name: 'Genfersee', w: [1.2, 1.2], lake: true, pts: [[6.18, 46.25], [6.5, 46.43], [6.85, 46.42]] },
   { name: 'Bodensee', w: [1.3, 1.3], lake: true, pts: [[8.95, 47.75], [9.25, 47.65], [9.5, 47.55], [9.65, 47.5]] },
@@ -2480,6 +2712,21 @@ const UPLANDS = [
   { r: 7, a: 0.38, pts: [[12.8, 49.1], [13.7, 48.75]] }, // Böhmerwald
   { r: 6, a: 0.4, pts: [[15.6, 50.75], [16.5, 50.5]] }, // Riesengebirge und Sudeten
   { r: 10, a: 0.14, pts: [[14.5, 49.5]] }, // Böhmen
+  // Polen, Karpaten, Ungarn und der Balkan
+  { r: 7, a: 0.4, pts: [[16.5, 50.5], [17.2, 50.2]] }, // Glatzer Bergland und Altvater
+  { r: 9, a: 0.5, pts: [[17.6, 48.7], [18.4, 49.35], [19.3, 49.5], [20.2, 49.35], [21.2, 49.45], [22.2, 49.2], [23.0, 48.8]] }, // Beskiden und Karpaten
+  { r: 5, a: 0.75, pts: [[19.7, 49.22], [20.25, 49.18]] }, // Tatra
+  { r: 6, a: 0.3, pts: [[20.6, 50.85], [21.2, 50.9]] }, // Heiligkreuzgebirge
+  { r: 9, a: 0.18, pts: [[19.6, 50.4]] }, // Krakau-Tschenstochauer Jura
+  { r: 9, a: 0.45, pts: [[19.0, 48.5], [20.3, 48.15], [21.3, 48.4]] }, // Slowakisches Erzgebirge und Matra
+  { r: 5, a: 0.25, pts: [[17.8, 47.2]] }, // Bakony
+  { r: 11, a: 0.55, pts: [[15.5, 45.2], [16.3, 44.5], [17.3, 43.9], [18.4, 43.3], [19.3, 42.7], [20.0, 42.3]] }, // Dinarisches Gebirge
+  { r: 10, a: 0.5, pts: [[20.9, 41.5], [21.0, 40.6], [21.2, 39.7], [21.5, 39.0]] }, // Pindos
+  { r: 8, a: 0.35, pts: [[22.3, 43.4], [21.8, 42.6]] }, // Serbische Berge
+  { r: 9, a: 0.45, pts: [[14.0, 41.9], [14.9, 41.2], [15.6, 40.5], [16.0, 39.8], [16.4, 39.2], [16.0, 38.3]] }, // Südlicher Apennin, Sila, Aspromonte
+  { r: 6, a: 0.45, pts: [[9.3, 40.0]] }, // Gennargentu
+  { r: 6, a: 0.35, pts: [[14.3, 37.9]] }, // Madonie und Nebroden
+  { r: 8, a: 0.3, pts: [[-0.8, 38.8]] }, // Bergland von Valencia
   // Skandinavien
   { r: 9, a: 0.5, pts: [[6.5, 58.8], [8.0, 58.9], [9.0, 59.0]] }, // Südnorwegen
   { r: 9, a: 0.18, pts: [[14.5, 57.3]] }, // Småland
@@ -2575,6 +2822,16 @@ const FORESTS = [
   { r: 8, a: 0.35, pts: [[13.3, 48.9]] }, // Böhmerwald
   { r: 6, a: -0.1, pts: [[10.0, 53.1]] }, // Lüneburger Heide
   { r: 12, a: 0.3, pts: [[14.5, 57.2]] }, // Småland
+  // Polen, Preußen, Litauen
+  { r: 10, a: 0.35, pts: [[21.4, 53.6], [22.4, 53.9]] }, // Große Wildnis zwischen Masowien und Preußen
+  { r: 8, a: 0.3, pts: [[22.6, 52.75]] }, // Urwald am Bug
+  { r: 9, a: 0.3, pts: [[22.3, 55.4]] }, // Wälder Schamaitens
+  { r: 7, a: 0.3, pts: [[17.3, 53.7]] }, // Tucheler Heide
+  { r: 6, a: 0.25, pts: [[18.1, 50.6]] }, // Oberschlesische Wälder
+  { r: 6, a: 0.25, pts: [[20.4, 52.33]] }, // Kampinoser Heide
+  { r: 9, a: 0.35, pts: [[19.5, 49.5], [21.5, 49.4]] }, // Karpatenwald
+  { r: 8, a: 0.3, pts: [[17.8, 45.3]] }, // Slawonische Eichenwälder
+  { r: 6, a: 0.25, pts: [[17.8, 47.2]] }, // Bakony
   { r: 8, a: 0.25, pts: [[8.0, 58.8]] }, // Südnorwegen
 ];
 
@@ -7401,7 +7658,7 @@ function startBattle(force = null) {
   // In Schottland und Irland ziehen Richards und Johanns Heere nicht gegeneinander
   if (site && (site.realm === 'sc' || site.realm === 'ir')) return false;
   // Im Reich und in Dänemark ziehen keine Heere der englischen und französischen Kriege
-  if (site && (site.realm === 'de' || site.realm === 'dk')) return false;
+  if (site && (site.realm === 'de' || site.realm === 'dk' || site.realm === 'pl' || site.realm === 'pr')) return false;
   const french = site && ['fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm);
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort
@@ -7898,6 +8155,22 @@ const SHIRES = {
   koebenhavn: { name: 'Seeland', gold: 15, text: 'Der Hering des Sundes und der Zoll der Kaufleute: täglich 15 Gold.' },
   vordingborg: { name: 'Südseeland', weight: 0.8, def: 15, text: 'Der Ausgangspunkt der Flotten gegen die Wenden (+15 Verteidigung).' },
   helsingborg: { name: 'Schonen', goods: { salz: 5 }, text: 'Salz für den Schonenmarkt, wenn der Hering kommt: täglich 5 Salz.' },
+  // Polen und Mähren
+  sandomierz: { name: 'Sandomierz', goods: { getreide: 6 }, text: 'Die fruchtbaren Lössböden an der Weichsel: täglich 6 Getreide.' },
+  lublin: { name: 'Land Lublin', weight: 0.9, def: 15, text: 'Die Grenzmark gegen Ruthenen und Jatwinger (+15 Verteidigung).' },
+  czersk: { name: 'Südmasowien', goods: { holz: 5 }, text: 'Die Wälder an der Weichsel: täglich 5 Holz.' },
+  plock: { name: 'Masowien', goods: { wachs: 1 }, gold: 8, text: 'Honig und Wachs der Zeidler: täglich 1 Wachs und 8 Gold.' },
+  leczyca: { name: 'Łęczyca', goods: { fleisch: 5 }, text: 'Die Weiden in den Sümpfen der Bzura: täglich 5 Fleisch.' },
+  wizna: { name: 'Nordmasowien', weight: 0.85, def: 15, text: 'Die Grenze zur großen Wildnis (+15 Verteidigung).' },
+  danzig: { name: 'Pommerellen', goods: { bernstein: 1 }, gold: 10, text: 'Bernstein und der Zoll der Weichselflößer: täglich 1 Bernstein und 10 Gold.' },
+  posen: { name: 'Großpolen', goods: { getreide: 6 }, text: 'Die weiten Kornfelder um die Warthe: täglich 6 Getreide.' },
+  kalisch: { name: 'Kalisch', gold: 12, text: 'Der Markt an der Bernsteinstraße: täglich 12 Gold.' },
+  kruschwitz: { name: 'Kujawien', goods: { salz: 3, getreide: 3 }, text: 'Salzquellen und Korn: täglich 3 Salz und 3 Getreide.' },
+  santok: { name: 'Lebuser Land', weight: 0.85, def: 15, text: 'Die Grenzburg gegen Pommern und die Mark (+15 Verteidigung).' },
+  glogau: { name: 'Niederschlesien', goods: { getreide: 4 }, gold: 6, text: 'Korn und Zoll an der Oder: täglich 4 Getreide und 6 Gold.' },
+  oppeln: { name: 'Oppeln', goods: { holz: 3, fleisch: 3 }, text: 'Wälder und Weiden an der oberen Oder: täglich 3 Holz und 3 Fleisch.' },
+  ratibor: { name: 'Ratibor', goods: { eisen: 3 }, text: 'Raseneisen aus den Sümpfen: täglich 3 Eisen.' },
+  olmuetz: { name: 'Mähren', goods: { wein: 3, getreide: 3 }, text: 'Die fruchtbare Hanna und die Weinberge an der March: täglich 3 Wein und 3 Getreide.' },
   // Schottland
   roxburgh: { name: 'Teviotdale', goods: { wolle: 6 }, text: 'Die Schafweiden der Grenzabteien: täglich 6 Wolle.' },
   stirling: { name: 'Stirlingshire', weight: 0.85, def: 20, text: 'Die Brücke über den Forth: Wer sie hält, hält das Reich zusammen (+20 Verteidigung).' },
@@ -7916,7 +8189,7 @@ const TAX = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 const K = 4;                 // Rastergröße in Kacheln
 // Reichweite in Rastern: in England und Wales bis rund 160 km (auch Devon und Cornwall), auf dem Festland rund
 // 115 km (Flandern, die Bretagne, Lothringen und die Provence bleiben zum Teil eigene Herrschaften)
-const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
+const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10, pl: 36 * 10 };
 
 // Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
 function scotland(lon, lat) {
@@ -9286,8 +9559,10 @@ const ATTACKER = {
   kaiser: { de: 'heer_welfen' },
   welfen: { de: 'heer_kaiser' },
   daenen: { dk: 'heer_kaiser' },
+  kleinpolen: { pl: 'heer_grosspolen' },
+  grosspolen: { pl: 'heer_kleinpolen' },
 };
-const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] };
+const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] , kleinpolen: ['woj', 'polen_bogen'], grosspolen: ['woj', 'polen_bogen'], balten: ['pruzze', 'pruzze_bogen'] };
 
 // ---------------------------------------------------------------- Schäden und Reparatur
 function siteBuildings(siteId) { return G.world.buildings.filter((b) => b.site === siteId && b.kind === 'house' && !(b.cons < 1)); }
@@ -9407,6 +9682,13 @@ function startSiege(target = null, armyType = null, scale = null, opts = {}) {
       if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > (target.clear || 7) + 12) from = { x, y };
     }
     if (from) path = findPath(W, from.x, from.y, camp.x, camp.y, 80000);
+    // Liegt der Anmarschpunkt jenseits eines Flusses, wäre der Weg ein weiter Umweg über die nächste Brücke: andere Seite
+    // versuchen (beim letzten Versuch wird jeder Weg genommen)
+    if (path && tries < 7) {
+      let l = 0, px = from.x, py = from.y;
+      for (const q of path) { l += Math.hypot(q.x - px, q.y - py); px = q.x; py = q.y; }
+      if (l > Math.hypot(camp.x - from.x, camp.y - from.y) * 2 + 12) path = null;
+    }
   }
   if (!path) return false;
   const sz = scale ?? ((G.fpsAvg || 60) >= 40 ? 0.8 : 0.6);
@@ -11560,7 +11842,10 @@ function price(site, good) {
 }
 
 function buyPrice(site, good) {
-  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1)));
+  // Verbündete Krakauer: Salz und Blei in Polen billiger; verbündete Balten: Bernstein und Wachs bei ihnen billiger
+  const pl = site.realm === 'pl' && (good === 'salz' || good === 'blei') && isAlly('kleinpolen') ? 0.85 : 1;
+  const pr = site.realm === 'pr' && (good === 'bernstein' || good === 'wachs') && isAlly('balten') ? 0.85 : 1;
+  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr));
 }
 
 function sellPrice(site, good) {
@@ -12494,6 +12779,8 @@ function castleDefense() {
   if (isAlly('kaiser')) d += 10;
   if (isAlly('welfen')) d += 15;
   if (isAlly('daenen')) d += 10;
+  if (isAlly('kleinpolen')) d += 10;
+  if (isAlly('grosspolen')) d += 10;
   if (isAlly('iren')) d += 10;
   if (homeGateClosed()) d += 10;
   // Räume im Bergfried (bergfried.js): Brunnen, Wachstube, Vorbau, Wehrgang
@@ -13033,6 +13320,9 @@ const COUNTER = {
   kaiser: { de: 'heer_kaiser' },
   welfen: { de: 'heer_welfen' },
   daenen: { dk: 'heer_daenen' },
+  kleinpolen: { pl: 'heer_kleinpolen' },
+  grosspolen: { pl: 'heer_grosspolen' },
+  balten: { pr: 'heer_balten', pl: 'heer_balten' },
 };
 // Angriffsstärke der früheren Herren: wächst mit der Zeit, also muss die Burg mitwachsen
 function counterStrength() { return 45 + G.s.day * 2; }
@@ -13807,7 +14097,7 @@ const HOSTS = {
     leaders: [
       { id: 'wulfstan', name: 'Wulfstan von Haldene', trait: 'kuehn', text: 'Ein Thane aus dem Norden, der die Vögte Prinz Johanns lieber heute als morgen aus dem Land jagen will.' },
       { id: 'godwin', name: 'Godwin Leofricson', trait: 'bedacht', text: 'Ein alter Huskarl, der jede Furt und jeden Waldweg zwischen Trent und Themse kennt.' },
-      { id: 'eadmer', name: 'Eadmer der Graue', trait: 'raeuber', text: 'Führt Freisassen und Bogenschützen aus den Wäldern. Seine Männer leben von dem, was sie den Normannen abnehmen.' },
+      { id: 'eadmer', name: 'Eadmer der Graue', acc: 'Eadmer den Grauen', dat: 'Eadmer dem Grauen', trait: 'raeuber', text: 'Führt Freisassen und Bogenschützen aus den Wäldern. Seine Männer leben von dem, was sie den Normannen abnehmen.' },
     ],
   },
   john: {
@@ -13868,7 +14158,7 @@ const HOSTS = {
     army: 'heer_welfen', faction: 'welfen', th: null, title: 'Die Söhne des Löwen',
     realms: ['de'], home: ['de'], rec: 1.1, qual: 1,
     leaders: [
-      { id: 'pfalzgraf', name: 'Heinrich der Pfalzgraf', trait: 'bedacht', text: 'Der älteste Sohn Heinrichs des Löwen und Erbe von Braunschweig.' },
+      { id: 'pfalzgraf', name: 'Heinrich der Pfalzgraf', acc: 'Heinrich den Pfalzgrafen', dat: 'Heinrich dem Pfalzgrafen', trait: 'bedacht', text: 'Der älteste Sohn Heinrichs des Löwen und Erbe von Braunschweig.' },
       { id: 'otto', name: 'Otto von Braunschweig', trait: 'kuehn', text: 'Der zweite Sohn des Löwen, am Hof König Richards erzogen und begierig nach Ruhm.' },
       { id: 'blankenburg', name: 'Jordan von Blankenburg', trait: 'raeuber', text: 'Der Truchsess des Löwen, der die Grenzlande zur Mark bewacht.' },
     ],
@@ -13882,12 +14172,41 @@ const HOSTS = {
       { id: 'esbern', name: 'Esbern Snare', trait: 'raeuber', text: 'Absalons Bruder, ein Seekrieger, der die wendische Küste das Fürchten gelehrt hat.' },
     ],
   },
+  // Polen: das Krakauer Seniorat gegen Mieszko den Alten; die Pruzzen plündern beide
+  kleinpolen: {
+    army: 'heer_kleinpolen', faction: 'kleinpolen', th: null, title: 'Die Krakauer Herren',
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'mikolaj', name: 'Wojewode Mikołaj', acc: 'den Wojewoden Mikołaj', dat: 'dem Wojewoden Mikołaj', trait: 'bedacht', text: 'Der Wojewode von Krakau, der mit dem Bischof für Kasimirs Sohn spricht. Er will keinen Mieszko auf dem Wawel sehen.' },
+      { id: 'goworek', name: 'Goworek von Sandomierz', trait: 'kuehn', text: 'Der Wojewode von Sandomierz, ein harter Reiterführer, der als Erster in die Schlacht reitet.' },
+      { id: 'pakoslaw', name: 'Pakosław Awdaniec', trait: 'raeuber', text: 'Ein Krakauer Herr aus altem Geschlecht, der seine Leute lieber im Land der Feinde verpflegt.' },
+    ],
+  },
+  grosspolen: {
+    army: 'heer_grosspolen', faction: 'grosspolen', th: null, title: 'Mieszko der Alte und seine Söhne',
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'mieszko', name: 'Mieszko der Alte', acc: 'Mieszko den Alten', dat: 'Mieszko dem Alten', trait: 'bedacht', text: 'Der greise Herzog von Großpolen, der schon einmal auf dem Wawel saß und es wieder will.' },
+      { id: 'boleslaw', name: 'Bolesław von Kujawien', trait: 'kuehn', text: 'Mieszkos Sohn, Herr von Kujawien, ungeduldig und tapfer.' },
+      { id: 'kropfbein', name: 'Mieszko Kropfbein', trait: 'raeuber', text: 'Der Herzog von Ratibor aus dem schlesischen Zweig, der die Gelegenheit sucht, sein Land zu mehren.' },
+    ],
+  },
+  balten: {
+    army: 'heer_balten', faction: 'balten', th: null, title: 'Die Häuptlinge der Pruzzen',
+    realms: ['pr', 'pl'], home: ['pr'], border: { pl: 170 }, plunder: ['pl'], rec: 1.2, qual: 0.9,
+    leaders: [
+      { id: 'glande', name: 'Glande', trait: 'kuehn', text: 'Ein Häuptling der Samländer, der Bernstein gegen Schwerter tauscht und die Schwerter gegen Masowien trägt.' },
+      { id: 'auktume', name: 'Auktume', trait: 'raeuber', text: 'Ein Kriegsherr der Pomesanier, dessen Leute jedes Frühjahr über die Weichsel setzen.' },
+      { id: 'diwane', name: 'Diwane', trait: 'bedacht', text: 'Ein Ältester der Galinder, der die Pfade durch die Sümpfe kennt und nie eine offene Schlacht sucht.' },
+    ],
+  },
 };
 const HOST_IDS = Object.keys(HOSTS);
 // Wer gegen wen kämpft (Heerführer stellen einander und belagern die Orte der Gegenseite)
 const ENEMIES = {
   richard: ['john'], john: ['richard', 'schotten', 'iren'], normandie: ['philipp'], philipp: ['normandie'],
   schotten: ['john'], iren: ['john'], kaiser: ['welfen', 'daenen'], welfen: ['kaiser'], daenen: ['kaiser'],
+  kleinpolen: ['grosspolen', 'balten'], grosspolen: ['kleinpolen', 'balten'], balten: ['kleinpolen', 'grosspolen'],
 };
 const TRAITS = {
   kuehn: { name: 'kühn', want: [100, 140], hunt: 1.35 },
@@ -13915,7 +14234,8 @@ function commanders() {
   return Object.values(heer());
 }
 function commander(id) { return heer()[id] || (G.cmdMirror || []).find((c) => c.id === id) || null; }
-function cmdName(c) { const l = c && LEADER[c.id]; return l ? l.name : ''; }
+// Name im Werfall, Wenfall (acc) oder Wemfall (dat): „schlägt Mieszko den Alten“, „Mann von Mieszko dem Alten“
+function cmdName(c, kasus = 'nom') { const l = c && LEADER[c.id]; return l ? l[kasus] || l.name : ''; }
 function hostOf(c) { return HOSTS[c.host]; }
 function enemyHosts(h) { return ENEMIES[h] || []; }
 function cmdHostile(a, b) { return (ENEMIES[a.host] || []).includes(b.host); }
@@ -14269,11 +14589,16 @@ function syncGroup(c, g) {
     if (c.st === 'zug' || c.st === 'jagd') { c.st = 'werben'; c.tgt = null; c.hunt = null; c.route = null; }
     cmdNews(c, `${cmdName(c)} ist verwundet. Sein Heer lagert, bis er wieder reiten kann.`, 'info', g);
   }
-  // Am nächsten Ort des Weges angekommen
+  // Am nächsten Ort des Weges angekommen. Vor dem Ziel eines Feldzugs reicht es, vor der Stadt zu stehen: Den Lagerplatz
+  // sucht sich die Belagerung selbst (sonst kann ein Umweg um Mauer oder Fluss das Heer hin und her schicken).
   if (c.route && c.route.length) {
     const n = siteById(c.route[0]);
+    // Hängt die Gruppe zu lange an einem Wegstück fest, zieht das Heer dieses Stück gerechnet weiter
+    if (c.legNode !== c.route[0]) { c.legNode = c.route[0]; c.legT = clock(); }
+    else if (clock() - (c.legT || 0) > 150 && !busyGroup(g)) { c.noMatNode = c.route[0]; dematerialize(c, g); return false; }
+    const goal = c.route.length === 1 && c.st === 'zug';
     if (n) {
-      if (nearSite(n, g.x, g.y)) {
+      if (nearSite(n, g.x, g.y) || (goal && Math.hypot(n.x - g.x, n.y - g.y) < (n.clear || 7) + 22)) {
         c.last = c.route.shift();
         g.path = null; g.wait = Math.min(g.wait || 0, 1);
         if (!c.route.length) cmdArrive(c);
@@ -14348,7 +14673,7 @@ function fieldBattle(a, b) {
   const lw = Math.round(win.men * rand(0.06, 0.16) * (0.5 + ratio)), ll = Math.round(lose.men * rand(0.45, 0.7));
   win.men = Math.max(1, win.men - lw); lose.men = Math.max(0, lose.men - ll);
   const at = placeName((a.x + b.x) / 2, (a.y + b.y) / 2);
-  cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose)}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose)} sind gefallen oder versprengt.`, 'info', win);
+  cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose, 'acc')}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose, 'dat')} sind gefallen oder versprengt.`, 'info', win);
   battleMorale(win, lose);
   won(win);
   beaten(lose, win, lose.men);
@@ -14377,7 +14702,7 @@ function beaten(c, by, men) {
     c.hurt = false;
     // Steht das Heer vor dir, ziehen die Reste heim (ohne Weg bleiben sie stehen, bis du fort bist)
     if (home) { const P = paths(c.host, hereNode(c)); c.route = routeFrom(P, hereNode(c), home.id); }
-    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by)}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
+    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by, 'dat')}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
     return;
   }
   c.st = 'rueckzug';
@@ -14403,7 +14728,7 @@ G.onArmyBattle = (wg, lg, removed) => {
     const g = MAT.get(l.id);
     if (removed && g) { g.cmdGone = true; MAT.delete(l.id); }
     const men = removed ? Math.round(l.men * rand(0.1, 0.25)) : g ? Math.round(g.members.length * (l.per || 1)) : l.men;
-    if (w) cmdNews(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l)}.`, 'info', w);
+    if (w) cmdNews(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l, 'acc')}.`, 'info', w);
     beaten(l, w, men);
   } else if (w && lg) cmdNews(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
 };
@@ -14638,7 +14963,7 @@ function hunt(c, e, verb) {
   const en = hereNodeAt(c.host, e.x, e.y);
   if (!en || !setRoute(c, en)) return;
   c.st = 'jagd'; c.hunt = e.id; c.until = G.s.day + 4;
-  cmdNews(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e)} (${e.men} Mann).`, 'info', c);
+  cmdNews(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e, 'acc')} (${e.men} Mann).`, 'info', c);
 }
 function routeLen(c) {
   let l = 0, x = c.x, y = c.y;
@@ -14659,7 +14984,7 @@ function statusText(c) {
     case 'werben': return c.route && c.route.length ? `Zieht nach ${s(c.route[c.route.length - 1])} und wirbt unterwegs Männer an` : c.at ? `Wirbt in ${s(c.at)} Männer an` : 'Wirbt Männer an';
     case 'zug': return `Zieht gegen ${s(c.tgt)}`;
     case 'belagerung': return `Belagert ${s(c.tgt)}`;
-    case 'jagd': { const e = commander(c.hunt); return e ? `Stellt ${cmdName(e)}` : 'Sucht den Feind'; }
+    case 'jagd': { const e = commander(c.hunt); return e ? `Stellt ${cmdName(e, 'acc')}` : 'Sucht den Feind'; }
     case 'rueckzug': return 'Geschlagen auf dem Rückzug';
     case 'gefangen': return `${c.why === 'verwundet' ? 'Verwundet' : 'In Gefangenschaft'} bis etwa Tag ${c.until}`;
     default: return '';
@@ -28423,7 +28748,7 @@ function warView() {
       ${end ? `<p class="goal">Entschieden: ${esc(sideTitle(th, end))} ${th === 'england' ? 'hält ganz England' : 'hält die Normandie und die Touraine'}. Verliert die Seite eine Burg, geht der Krieg weiter.</p>` : ''}
       ${camps || '<p class="muted">Gerade ist hier kein Heer unterwegs.</p>'}
     </article>`;
-  }).join('') + `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich und Dänemark</span></header>
+  }).join('') + `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich, Dänemark, Polen und das Baltikum</span></header>
       ${cmdRows(HOST_IDS.filter((h) => !HOSTS[h].th))}</article>`;
   let oath;
   if (a) {
@@ -28487,7 +28812,7 @@ function mapPanel() {
   if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `Sieben Herren ringen um Macht und Land, du bist einer davon. Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
   if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
-    title: 'England und Frankreich', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
+    title: 'Die Karte des Abendlandes', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
     body: `<div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte von England und Frankreich"></canvas>
       <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" aria-label="Hineinzoomen">+</button><button class="btn sm" data-act="mapzoom" data-d="-1" aria-label="Herauszoomen">−</button><button class="btn sm" data-act="mapzoom" data-d="home" aria-label="Zu dir springen">◎</button></div></div></div>
       <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p>${eventList()}`,
@@ -28689,7 +29014,7 @@ function helpPanel() {
         <li><b>Burgen erobern:</b> Vor jeder Grafschaftsburg kannst du ein <b>Aufgebot</b> zusammenrufen (ab Ruhm 15): 12, 20 oder 30 Söldner mit Trebuchet, dazu dein Gefolge und Männer deiner Verbündeten, wenn sie mit den Herren der Burg verfeindet sind. Im Feldlager gibst du das Zeichen zum Sturm. Fällt die Burg, gehören dir Burg und Grafschaft, und die überlebenden Söldner bleiben als Besatzung. Zuerst wohl <b>Pontefract</b>: Dann gehört dir das West Riding, und der Vogt verlangt nichts mehr.</li>
         <li><b>Eroberte Burgen halten:</b> Setz einen Gefolgsmann als <b>Kastellan</b> ein (sonst führt ein gedungener Burgvogt die Burg, schlechter und gegen Lohn) und gib ihm eine Vorgabe: <i>Ausgewogen</i>, <i>Burg ausbauen</i> (Graben, Wehrgang, Torhaus, zuletzt ein Donjon, der die Burg zur Festung macht), <i>Holz erzeugen</i> (Fuhren nach Hause) oder <i>Verteidigung</i> (bis 30 Mann). Die früheren Herren greifen von Zeit zu Zeit an, und ihre Heere werden stärker. Bist du in der Nähe, kommt es zur Belagerung, bei der du hilfst; sonst entscheiden Mauern, Besatzung und Kastellan. Fällt die Burg, ist die Grafschaft fort, und der Kastellan schlägt sich verwundet heim.</li>
         <li><b>Gefährten auf Reisen</b> (Gefolge, Reiter „Reisen &amp; Handel“, oder „Jemanden schicken“ bei einem Auftrag): Gefährten aus Gefolge oder Garnison bringen Briefe und Lieferungen, stellen mit bis zu zwei Begleitern eine Bande oder fahren als <b>Händler</b>: Fracht aus dem Burglager an einem Ort verkaufen, dort mit allem Geld einkaufen, das Eingekaufte heimbringen oder an einem zweiten Ort verkaufen. Mit „Wiederholen“ wird daraus eine <b>feste Route</b>. Unterwegs lauern Wegelagerer; die Tafel nennt Dauer, Zehrgeld, Gefahr und Aussicht. Erledigte Aufträge bringen Gold und Ansehen, aber nur den halben Ruhm. Alle kehren in die Garnison zurück; auf der Karte siehst du, wo sie gerade sind.</li>
-        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in Frankreich (Normandie, Loiretal, Aquitanien) das normannische Aufgebot gegen König Philipp. Jede Kriegspartei hat drei bekannte <b>Heerführer</b> (Fähnchen auf der Karte, Liste im Reiter „Krieg“). Sie ziehen von Ort zu Ort, werben bis zu 200 Mann an, stellen feindliche Heerführer zur Feldschlacht und belagern Burgen und Städte der Gegenseite; fällt eine Grafschaftsburg, wechselt die Grafschaft den Herrn. In deiner Nähe stehen die Heere leibhaftig im Land, und es wird wirklich gekämpft und belagert, sonst entscheiden Mannstärke, Kriegsglück und Mauern. Fällt ein Heerführer im Kampf, ist er für einige Tage aus dem Spiel. Gewonnene Feldschlachten bringen Kriegsglück. Auch Schotten, Iren, Kaiser, Welfen und Dänen haben ihre Heerführer. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie mit Chinon und Loches, oder ganz England für Johann.</li>
+        <li><b>Der Krieg</b> (Karte, Reiter „Krieg“): In England kämpfen Richards Getreue gegen Prinz Johns Barone, in Frankreich (Normandie, Loiretal, Aquitanien) das normannische Aufgebot gegen König Philipp. Jede Kriegspartei hat drei bekannte <b>Heerführer</b> (Fähnchen auf der Karte, Liste im Reiter „Krieg“). Sie ziehen von Ort zu Ort, werben bis zu 200 Mann an, stellen feindliche Heerführer zur Feldschlacht und belagern Burgen und Städte der Gegenseite; fällt eine Grafschaftsburg, wechselt die Grafschaft den Herrn. In deiner Nähe stehen die Heere leibhaftig im Land, und es wird wirklich gekämpft und belagert, sonst entscheiden Mannstärke, Kriegsglück und Mauern. Fällt ein Heerführer im Kampf, ist er für einige Tage aus dem Spiel. Gewonnene Feldschlachten bringen Kriegsglück. Auch Schotten, Iren, Kaiser, Welfen, Dänen, die beiden polnischen Parteien und die Pruzzen haben ihre Heerführer. Schwör einer Seite den <b>Treueid</b>: Dann zählen deine Grafschaften für sie, ihre Feinde ziehen auch gegen dich, und mit <b>Heerfolge</b> stärkst du sie eine Woche lang. Ziel: ein geeintes England unter Richard und die zurückgewonnene Normandie mit Chinon und Loches, oder ganz England für Johann.</li>
         <li>Die Welt baut ständig: Auf Bauplätzen wachsen neue Häuser, anderswo brennt eines ab oder wird abgerissen und neu errichtet. Bricht in deiner Nähe ein <b>Feuer</b> aus, laufen alle mit Eimern herbei. Du kannst den <b>Wiederaufbau stiften</b>.</li>
         <li>Wer einen Ort <b>überfällt</b>, plündert Gold und Waren, doch danach liegt der Ort darnieder: Lange wird dort nichts gebaut, die Leute haben Angst, und wer Bewohner erschlägt, macht es schlimmer. Mit <b>Sühne</b> lässt sich das wiedergutmachen.</li>
         <li>Herolde kündigen <b>Turniere</b> an. Mit Pferd und Startgeld reitest du mit: Senke die Lanze (Leertaste oder Klick), wenn die Marke im goldenen Feld steht. Der Sieger gewinnt Gold und viel Ruhm.</li>
@@ -30450,7 +30775,7 @@ function ivBar(T, n, t) {
 
 
 const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
-const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144, aq: 144, ok: 144, de: 144, dk: 144 };   // Reichweite in Kacheln
+const LM_REACH = { en: 200, wa: 200, sc: 200, ir: 200, nd: 144, fr: 144, fl: 144, aq: 144, ok: 144, de: 144, dk: 144, pl: 144 };   // Reichweite in Kacheln
 const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 47.9], ['ANJOU', -0.2, 47.55], ['AQUITANIEN', 0.2, 45.4], ['TOULOUSE', 2.0, 43.75], ['PROVENCE', 5.9, 43.65], ['BURGUND', 4.6, 47.0], ['DAS REICH', 10.0, 51.3], ['BAYERN', 12.0, 48.4], ['DÄNEMARK', 10.0, 55.9]];
 const LM_MAX_ASPECT = 1.33;                                  // Ausschnitt höchstens 1,33-mal so hoch wie breit
 const LM_CITIES = ['london', 'york', 'paris', 'dublin', 'edinburgh', 'bordeaux', 'toulouse', 'marseille', 'lyon', 'koeln', 'luebeck', 'wien', 'prag'];
@@ -30487,7 +30812,7 @@ function lmBuild() {
   const seats = ids.map((id) => {
     const s = lmSite(id), t = lmTile([s.lon, s.lat]);
     const i = Math.min(N - 1, Math.floor(t.x / LM_CELL)), j = Math.min(N - 1, Math.floor(t.y / LM_CELL));
-    const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : ['nd', 'fr', 'fl', 'aq', 'ok', 'rh', 'de', 'dk'].includes(s.realm) ? 3 : 1);
+    const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : ['nd', 'fr', 'fl', 'aq', 'ok', 'rh', 'de', 'dk', 'pl', 'pr'].includes(s.realm) ? 3 : 1);
     return { id, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160) / LM_CELL };
   });
   const heap = [];
@@ -31150,7 +31475,7 @@ function newGame(opts) {
   });
   G.s = {
     seed, castleName, color, seat: seat || null, mpWorld: !!seat, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
-    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0 },
+    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
     castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 20, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
@@ -31212,7 +31537,7 @@ function startGuest(d, who) {
     eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'holzschild', pferd: 'klepper' }, x: spot.x, y: spot.y,
   });
   G.s = {
-    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0 },
+    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
     gold: 300, renown: 0, buff: null, cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
     castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 20, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
