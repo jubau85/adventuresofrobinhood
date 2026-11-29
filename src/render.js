@@ -3791,11 +3791,8 @@ function buildPlayerCastle() {
     const where = p.inner ? 'im Hof' : 'vor der Mauer';
     const signAt = { x: p.x - p.size / 2 + 0.1, y: p.y + p.size / 2 - 0.1 };
     if (!b && !building) {
-      // Abgesteckter Platz: Pflöcke, Schnur und Wimpel (gemalt), sonst gestrichelt
-      const ab = eigenPick(p.size < 3 ? 'absteckung_hof' : 'absteckung');
-      if (ab) add(p.x - 0.5, p.y - 0.5, (c) => p5(c, ab, p.x, p.y, 1, false, playerColor()));
-      else add(p.x - 0.5, p.y - 0.5, (c) => drawPlot(c, p.x, p.y, p.size * 0.86, p.size * 0.86));
-      add(signAt.x, signAt.y, (c) => drawSign(c, signAt.x, signAt.y, 'hacke', true));
+      // Freier Platz: nur das Bauschild in der Mitte (ohne Pflöcke und Schnur)
+      add(p.x, p.y, (c) => drawSign(c, p.x, p.y, 'hacke', true));
       castleAnchors.push({ id: 'plot', plot: i, castle: true, x: p.x, y: p.y, h: 18, label: `Freier Bauplatz ${where}` });
       return;
     }
