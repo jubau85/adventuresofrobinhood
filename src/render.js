@@ -1208,8 +1208,15 @@ function smithQuench(key, x, y, seed) {
   const sp = P(x, y, 5); smokeEmit(sp[0], sp[1], 0.45);
 }
 
-// Trebuchet der Belagerer: Gestell, Schwenkarm, Gegengewicht
-function drawTrebuchet(c, tr) {
+// Trebuchet der Belagerer: Gestell, Schwenkarm, Gegengewicht. Gemalt (Meshy-Modell, tools/wagen.py) zielt sie auf den
+// Ort: Bild 0 gespannt, 1–4 Wurf (eine halbe Sekunde), 5–11 Ausschwingen und Zurückwinden
+function drawTrebuchet(c, tr, site) {
+  if (WAGEN_SP.blide) {
+    const since = G.time - tr.fired, n = WAGEN_SP.blide.bilder;
+    const f = since < 0 || since >= 3 ? 0 : since < 0.5 ? 1 + Math.min(3, Math.floor((since / 0.5) * 4)) : Math.min(n - 1, 5 + Math.floor(((since - 0.5) / 2.5) * (n - 5)));
+    const dir = site ? dirIndex(site.x - tr.x, site.y - tr.y) : 0;
+    if (drawWagenSprite(c, 'blide', dir, f, tr.x, tr.y, zAt(tr.x, tr.y))) return;
+  }
   const [bx, by] = P(tr.x, tr.y);
   c.strokeStyle = '#5a3e26'; c.lineWidth = 3;
   c.beginPath(); c.moveTo(bx - 14, by); c.lineTo(bx - 2, by - 36); c.lineTo(bx + 10, by); c.moveTo(bx - 6, by + 4); c.lineTo(bx - 2, by - 36); c.lineTo(bx + 4, by + 4); c.stroke();
@@ -5027,14 +5034,48 @@ const WAGONS = {
   // Handelskarren der Händler: höhere Bordwände, Kisten, Tuchballen und Fässer, hinten eine Plane über der Ware
   handel: { body: '#6a4a2c', top: null, trade: true, load: ['#8a6a44', '#d8ccb0', '#5a3a22', '#7a3b2a', '#a8915e', '#3f5a7a'], cover: '#bfb08a', len: 1.05, w: 0.58, h: 6 },
 };
+// Gemalte Wagen und die Blide aus den Meshy-Modellen (tools/wagen.py): Zelle, Fußpunkt (Bildpixel) und Maßstab
+// (Spielpixel je Bildpixel) je Bogen; Zeilen = Richtung (dirIndex), Spalten = Bild
+const WAGEN_SP = /*WAGEN_SP*/{"kutsche":{"b":172,"h":177,"k":0.33333,"fuss":[86.0,139.7],"bilder":4},"post":{"b":194,"h":189,"k":0.33333,"fuss":[97.0,146.7],"bilder":4},"gaukler":{"b":180,"h":177,"k":0.33333,"fuss":[90.0,140.7],"bilder":4},"karren":{"b":218,"h":172,"k":0.33333,"fuss":[109.0,134.7],"bilder":4},"handel":{"b":197,"h":215,"k":0.33333,"fuss":[98.0,169.7],"bilder":4},"blide":{"b":285,"h":279,"k":0.66667,"fuss":[142.5,226.6],"bilder":12}}/*WAGEN_SP_ENDE*/;
+const wagenCells = new Map();
+function wagenCell(name, dir, f) {
+  const M = WAGEN_SP[name], im = M && wantArt(`wagen_${name}`);
+  if (!im) return null;
+  const key = `${name}|${dir}|${f}`;
+  let cv = wagenCells.get(key);
+  if (!cv) { cv = makeCanvas(M.b, M.h); cv.getContext('2d').drawImage(im, f * M.b, dir * M.h, M.b, M.h, 0, 0, M.b, M.h); wagenCells.set(key, cv); }
+  return cv;
+}
+// Die Bögen sind in Figureneinheiten gerendert (1,8 m = FIG3D_H); Wagen im Maßstab ihrer Pferde (FIG · 1,14), die Blide wie die Figuren
+const WAGEN_MASS = (name) => (name === 'blide' ? FIG : FIG * 1.14);
+function drawWagenSprite(c, name, dir, f, x, y, z) {
+  const M = WAGEN_SP[name], cv = M && wagenCell(name, dir, f);
+  if (!cv) return false;
+  const [px, py] = P(x, y, z), s = M.k * WAGEN_MASS(name);
+  c.drawImage(lodOf(cv, c, s), px - M.fuss[0] * s, py - M.fuss[1] * s, M.b * s, M.h * s);
+  return true;
+}
+// Räder drehen sich mit dem Weg: Radius 0,5 m, im Maßstab der Pferde gut 3,8 m je Kachel; ein Bogen zeigt eine
+// Zwölftelumdrehung (0,26 m Weg) in vier Bildern
+const RAD_SCHRITT = 0.069;
+function wagenFrame(u, n) {
+  const d = u._wx === undefined ? 0 : Math.min(1, Math.hypot(u.x - u._wx, u.y - u._wy));
+  u._wx = u.x; u._wy = u.y;
+  u._wd = ((u._wd || 0) + d) % 69;
+  return Math.floor((u._wd % RAD_SCHRITT) / RAD_SCHRITT * n) % n;
+}
 function drawWagon(c, u, x, y) {
   const Wg = WAGONS[u.wagon] || WAGONS.kutsche, z = zAt(u.x, u.y);
   const dx = u.dirX ?? 0, dy = u.dirY ?? 1, n = Math.hypot(dx, dy) || 1, fx = dx / n, fy = dy / n;
   const alongX = Math.abs(fx) >= Math.abs(fy);
-  const cx = u.x - fx * 0.5, cy = u.y - fy * 0.5;             // Wagenkasten hinter dem Pferd
+  // Wagenkasten hinter dem Pferd; beim gemalten Wagen reicht die Deichsel bis an die Schultern des Pferdes
+  const sprite = WAGEN_SP[u.wagon] && wantArt(`wagen_${u.wagon}`) ? u.wagon : null, wf = sprite ? wagenFrame(u, WAGEN_SP[sprite].bilder) : 0;
+  const back = sprite ? 0.42 : 0.5, cx = u.x - fx * back, cy = u.y - fy * back;
   const wx = alongX ? Wg.len : Wg.w, wy = alongX ? Wg.w : Wg.len, z0 = z + 4;
   const coach = () => {
     drawShadow(c, cx, cy, wx, wy, 10, 0.18);
+    // Gemaltes Modell, sobald der Bogen geladen ist; bis dahin der gezeichnete Wagen
+    if (sprite && drawWagenSprite(c, sprite, dirIndex(fx, fy), wf, cx, cy, z)) return;
     // Deichsel: zwei Stangen vom Kasten nach vorn zum Pferd
     c.strokeStyle = '#4a3422'; c.lineWidth = 1.2; c.beginPath();
     for (const s of [-0.16, 0.16]) {
@@ -6586,7 +6627,7 @@ export function render() {
     const sg = G.siege;
     if (sg.stage !== 'anmarsch') {
       for (const t of sg.tents) if (inView(t.x, t.y)) objs.push({ d: t.x + t.y, z: zAt(t.x, t.y), f: (c) => drawTent(c, { x: t.x, y: t.y, wx: 0.9, wy: 0.9, color: armyColor(sg.army) }) });
-      if (inView(sg.tre.x, sg.tre.y)) objs.push({ d: sg.tre.x + sg.tre.y, z: zAt(sg.tre.x, sg.tre.y), f: (c) => drawTrebuchet(c, sg.tre) });
+      if (inView(sg.tre.x, sg.tre.y)) objs.push({ d: sg.tre.x + sg.tre.y, z: zAt(sg.tre.x, sg.tre.y), f: (c) => drawTrebuchet(c, sg.tre, sg.site) });
     }
     for (const sh of sg.shots) objs.push({ d: 1e6, z: 0, f: (c) => drawSiegeShot(c, sh) });
   }

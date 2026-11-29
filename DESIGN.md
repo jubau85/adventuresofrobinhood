@@ -480,4 +480,15 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Turniere (tournament.js, knightsFor): sechs Ritter aus der Gegend (Vorname nach Land, Name nach Orten im Umkreis von
   160 Feldern), zwei fahrende Ritter aus der Fremde.
 - Händler der Händlerzüge fahren mit dem Handelskarren (render.js, WAGONS.handel).
+- Wagen und Blide (tools/meshy_wagen.py, tools/wagen.py): Meshy (Text zu 3D, meshy-6, je Teil Form und Bemalung,
+  8 Teile, etwa 240 Credits): fünf Wagenkästen, ein Rad, Gestell und Wurfarm der Blide. Meshy setzt die Räder trotz
+  „ohne Räder“ an den Kasten; wagen.py schneidet sie heraus (Zylinder um die Achse, nur außen und unter dem Boden) und
+  setzt vier Meshy-Räder ein, die sich drehen (4 Bilder = eine Zwölftelumdrehung, Radius 0,5 m). Die Blide: Gestell
+  4,5 m hoch, Arm am Drehpunkt eingehängt (Stützbein entfernt), 12 Bilder (gespannt, Wurf, Ausschwingen, Zurückwinden).
+  Kamera wie tools/sprites.py (30° von oben, 45° gedreht, 8 Richtungen), 16,68 Figureneinheiten je Meter (wie
+  FIG3D_H), Wagen dreifach, Blide doppelt so groß gerendert; tools/wagen_zuschnitt.py schneidet die Zellen auf die
+  gemeinsame Hülle zu (Blide zusätzlich auf drei Viertel) und schreibt assets/wagen/*.webp. render.js: WAGEN_SP
+  (Zellmaße, Fußpunkt, Maßstab), gezeichnet im Maßstab der Pferde (FIG · 1,14), die Blide wie die Figuren (FIG);
+  Rad-Bild nach dem gefahrenen Weg (eine Zwölftelumdrehung je 0,069 Felder), Blide-Bild nach der Zeit seit dem Wurf,
+  Richtung zum belagerten Ort. Bis der Bogen geladen ist, bleibt der gezeichnete Wagen.
 
