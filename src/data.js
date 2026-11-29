@@ -316,12 +316,12 @@ export const CLASSES = {
 export const TROOPS = {
   aufgebot: {
     name: 'Bauernaufgebot', one: 'Bauer', pl: 'Bauern', where: ['dorf', 'markt', 'halle'], cls: 'bauer', eq: { waffe: 'speer', schild: 'holzschild' }, look: 'bauer',
-    cost: 10, wage: 1, lv: [1, 2], stock: [5, 10],
+    cost: 10, wage: 1, lv: [1, 2], stock: [5, 10], up: { to: 'speerknecht', rank: 1 },
     desc: 'Bauern mit Speer und kleinem Holzschild. Billig und zahlreich, aber schnell entmutigt.',
   },
   dorfbogner: {
     name: 'Dorfbogner', one: 'Bogner', where: ['dorf', 'markt', 'halle'], cls: 'schuetze', eq: { waffe: 'kurzbogen' }, look: 'bauer',
-    cost: 18, wage: 2, lv: [1, 2], stock: [1, 4],
+    cost: 18, wage: 2, lv: [1, 2], stock: [1, 4], up: { to: 'armbruster', rank: 1 },
     desc: 'Jäger und Hirten mit dem Kurzbogen, ohne Rüstung. Gegen Schilde richten sie wenig aus.',
   },
   langbogner: {
@@ -331,17 +331,17 @@ export const TROOPS = {
   },
   axtkaempfer: {
     name: 'Axtkämpfer', one: 'Axtkämpfer', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['dk', 'no', 'se', 'sc', 'ir'], cls: 'soldat', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, look: 'sachsen',
-    cost: 50, wage: 3, lv: [2, 3], stock: [2, 5],
+    cost: 50, wage: 3, lv: [2, 3], stock: [2, 5], up: { to: 'sergeant', rank: 2 },
     desc: 'Männer des Nordens mit der langen Axt: Im Keil schlagen sie Lücken in jede Reihe.',
   },
   speerknecht: {
     name: 'Speerknechte', one: 'Speerknecht', where: ['stadt', 'markt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild' }, look: 'soldat',
-    cost: 45, wage: 3, lv: [1, 3], stock: [3, 8],
+    cost: 45, wage: 3, lv: [1, 3], stock: [3, 8], up: { to: 'sergeant', rank: 2 },
     desc: 'Söldner mit Speer und großem Langschild: das Rückgrat jedes Schildwalls, gut gegen Reiter.',
   },
   schwertknecht: {
     name: 'Schwertknechte', one: 'Schwertknecht', where: ['stadt'], cls: 'reisiger', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'rundschild' }, look: 'soldat',
-    cost: 60, wage: 4, lv: [2, 3], stock: [2, 6],
+    cost: 60, wage: 4, lv: [2, 3], stock: [2, 6], up: { to: 'sergeant', rank: 2 },
     desc: 'Erfahrene Söldner mit Schwert und Rundschild. Stark im Handgemenge und im Keil.',
   },
   armbruster: {
@@ -361,7 +361,7 @@ export const TROOPS = {
   },
   sergeant: {
     name: 'Berittene Sergeanten', one: 'Sergeant', where: ['burg'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, look: 'soldat',
-    cost: 170, wage: 8, lv: [2, 3], stock: [0, 2], chance: 0.7,
+    cost: 170, wage: 8, lv: [2, 3], stock: [0, 2], chance: 0.7, up: { to: 'ritter', rank: 3, cost: 600 },
     desc: 'Reiter ohne Ritterwürde. Schnell an der Flanke und gut gegen Schützen.',
   },
   ritter: {
@@ -371,6 +371,25 @@ export const TROOPS = {
   },
 };
 export const TROOP_IDS = Object.keys(TROOPS);
+
+// Ränge der Truppen nach Erfahrung (banner.js): jeder Rang eine Stufe mehr, mehr Mut im Banner. Mit Exerzieren allein wird
+// niemand mehr als „erprobt“; Veteran wird man nur in der Schlacht.
+export const RANKS = [
+  { name: 'Rekrut', xp: 0, mark: '' },
+  { name: 'Erprobt', xp: 30, mark: '›' },
+  { name: 'Veteran', xp: 90, mark: '»' },
+  { name: 'Kerntruppe', xp: 200, mark: '★' },
+];
+// Ansehen eines Banners nach Schlachten und Siegen
+export const BANNER_RANKS = [
+  { name: 'neu', xp: 0 },
+  { name: 'erprobt', xp: 60 },
+  { name: 'bewährt', xp: 160 },
+  { name: 'berühmt', xp: 360 },
+];
+// Beinamen, die sich Veteranen im Feld verdienen
+export const VET_EPITHETS = ['der Narbige', 'Eisenfaust', 'der Standhafte', 'Schildbrecher', 'der Graue', 'Einauge', 'der Unbeugsame',
+  'Bärentatze', 'der Rote', 'Hammerfaust', 'der Treue', 'Speerbrecher', 'der Schweiger', 'Wolfsherz', 'der Lange', 'Steinhaut'];
 
 // Formationen eines Banners (banner.js). col, row: Abstand nebeneinander und zwischen den Reihen; speed: Marschtempo;
 // atk, def: Angriff und Schutz; block: wie gut die Schilde decken; arrows: Schaden durch Pfeile; dodge: Pfeile, die
@@ -598,6 +617,10 @@ export const GROUP_TYPES = {
   probe: {
     name: 'Das fremde Heer', nom: 'Das fremde Heer', acc: 'das fremde Heer', pl: false, faction: null, army: true, hostile: true,
     members: [['soldat', 1, 1]], gold: [0, 0], count: 0, spawn: 'army', speed: 1, livery: '#8a2a24',
+  },
+  probe_freund: {
+    name: 'Die Freunde', nom: 'Die Freunde', acc: 'die Freunde', pl: true, faction: null, army: true,
+    members: [['soldat', 1, 1]], gold: [0, 0], count: 0, spawn: 'army', speed: 1, livery: '#3a6a9a',
   },
   heer_richard: {
     name: 'Das Heer der Getreuen König Richards', nom: 'Das Heer der Getreuen', acc: 'das Heer der Getreuen', pl: false, faction: 'sachsen', army: true,

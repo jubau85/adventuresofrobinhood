@@ -25,7 +25,7 @@ import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tac
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
-import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopGone, bannerAbort } from './banner.js';
+import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
@@ -265,7 +265,10 @@ export function chaseTo(u, tx, ty, dt, stop, mult = 1) {
   if (Math.hypot(tx - u.x, ty - u.y) < 1.2 || lineClear(u.x, u.y, tx, ty)) { u.chase = null; return moveToward(u, tx, ty, dt, stop, mult); }
   const c = u.chase;
   if (!c || G.time - c.t > 1.5 || Math.hypot(c.tx - tx, c.ty - ty) > 2) {
-    u.chase = { path: findPath(G.world, u.x, u.y, tx, ty, 8000), i: 0, t: G.time, tx, ty };
+    // Höchstens ein paar Wegsuchen je Bild: In großen Schlachten gehen die übrigen so lange geradewegs
+    if ((G.chaseBudget ?? 1) <= 0) return moveToward(u, tx, ty, dt, stop, mult);
+    G.chaseBudget = (G.chaseBudget ?? 1) - 1;
+    u.chase = { path: findPath(G.world, u.x, u.y, tx, ty, G.combatants && G.combatants.length > 120 ? 2500 : 8000), i: 0, t: G.time + Math.random() * 0.5, tx, ty };
   }
   const ch = u.chase;
   if (!ch.path || ch.i >= ch.path.length) return moveToward(u, tx, ty, dt, stop, mult);
@@ -344,8 +347,36 @@ export function isEnemy(a, b) {
   return !!(gb && gb !== ga && (ga.feud === gb || gb.feud === ga));
 }
 
+// Raster der Kämpfenden (in jedem Bild neu, ab 80 Figuren): In großen Schlachten sucht jeder nur in seiner Umgebung
+const CGRID = 4;
+function buildCombatGrid() {
+  const list = G.combatants;
+  if (!list || list.length < 80) { G.cgrid = null; return; }
+  const m = new Map();
+  for (const o of list) {
+    const k = Math.floor(o.x / CGRID) * 8192 + Math.floor(o.y / CGRID);
+    const l = m.get(k);
+    if (l) l.push(o); else m.set(k, [o]);
+  }
+  G.cgrid = m;
+}
 export function nearestEnemy(u, radius, from = u) {
   let best = null, bd = radius;
+  const grid = G.cgrid;
+  if (grid && radius <= 26) {
+    const x0 = Math.floor((from.x - radius) / CGRID), x1 = Math.floor((from.x + radius) / CGRID);
+    const y0 = Math.floor((from.y - radius) / CGRID), y1 = Math.floor((from.y + radius) / CGRID);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      const l = grid.get(cx * 8192 + cy);
+      if (!l) continue;
+      for (const o of l) {
+        if (o === u || o.dead) continue;
+        const d = Math.hypot(o.x - from.x, o.y - from.y);
+        if (d < bd && isEnemy(u, o)) { bd = d; best = o; }
+      }
+    }
+    return best;
+  }
   for (const o of G.combatants || G.units) {
     if (o === u || !isEnemy(u, o)) continue;
     const d = Math.hypot(o.x - from.x, o.y - from.y);
@@ -592,7 +623,7 @@ function unitDown(t, killer) {
   if (t.kind === 'player') { if (G.onHeroDown && G.onHeroDown(killer)) return; playerDefeated(); return; }
   // Im Banner: Moral, Führer, Gefangennahme (banner.js); ein Mann deiner Truppen verlässt das Heer
   const caught = t.bnr && G.bb ? bannerDown(t, killer) : false;
-  if (t.kind === 'soldat') troopGone(t);
+  if (t.kind === 'soldat') troopDown(t);
   if (t.kind === 'companion' && G.onCompanionDown && G.onCompanionDown(t, killer)) return;
   if (t.cmdLead && killer && G.onCmdLeadDown) G.onCmdLeadDown(t, killer);
   if (t.kind === 'companion') {
@@ -669,8 +700,8 @@ export function victorySpoils(type, items, baronId = null, quest = false) {
 
 function playerDefeated() {
   const p = G.s.player;
-  // Mitten in der Bannerschlacht: Sie ist verloren
-  if (G.bb) bannerAbort(1);
+  // Mitten in der Bannerschlacht: Der Herr ist gefallen, die Banner kämpfen ohne ihn weiter (banner.js)
+  if (G.bb) bannerHeroDown();
   const lost = Math.floor(G.s.gold * 0.2);
   G.s.gold -= lost;
   for (const k of Object.keys(G.s.cargo)) G.s.cargo[k] = Math.floor(G.s.cargo[k] / 2);
@@ -713,10 +744,12 @@ function formationSlot(k) {
 // ---------------------------------------------------------------- Aktualisierung
 export function updateUnits(dt) {
   const p = G.s.player;
+  G.chaseBudget = G.combatants && G.combatants.length > 120 ? 5 : 14;
   // Alle, die gerade kämpfen können: nur sie kommen als Gegner in Frage
   G.combatants = G.units.filter((o) => !o.dead && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
   // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
   if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
+  buildCombatGrid();
   // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zehntausend
   // Figuren, und die Prüfung für jede in jedem Bild kostete mehr als alles andere
   const heroes = [p];
@@ -926,10 +959,13 @@ function updateGroupMember(m, g, k, dt) {
 function separate() {
   const p = G.s.player;
   const list = G.units.filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
+  // Raster aus Feldern: Jeder prüft nur die Nachbarn in seinem und den angrenzenden Feldern
+  const cells = new Map();
+  list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 8192 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });
   for (let i = 0; i < list.length; i++) {
-    const a = list[i];
-    for (let j = i + 1; j < list.length; j++) {
-      const b = list[j];
+    const a = list[i], cx = Math.floor(a.x), cy = Math.floor(a.y), near = [];
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const l = cells.get((cx + ox) * 8192 + cy + oy); if (l) for (const o of l) if (o._si > i) near.push(o); }
+    for (const b of near) {
       const dx = b.x - a.x, dy = b.y - a.y;
       if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) continue;
       const d = Math.hypot(dx, dy) || 0.01;
@@ -1091,6 +1127,13 @@ function chooseDest(g) {
   const W = G.world;
   let dest = null;
   if (g.defender) { g.wait = 99999; return; }
+  // Unterwegs zu einer Bannerschlacht (banner.js): geradewegs dorthin
+  const march = bannerMarchDest(g);
+  if (march) {
+    g.path = findPath(W, g.x, g.y, march.x, march.y, 200000); g.pathI = 0;
+    if (!g.path) { g.bbMarch = null; g.wait = rand(2, 4); }
+    return;
+  }
   if (g.army && g.siege && !g.siegeDone && G.siege && G.siege.army === g) {
     dest = G.siege.stage === 'anmarsch' ? G.siege.camp : null;
     if (!dest) { g.wait = 99999; return; }
@@ -1149,7 +1192,8 @@ function landLine(W, x0, y0, x1, y1) {
 }
 export function updateGroups(dt) {
   const p = G.s.player;
-  G.pathBudget = 2;
+  // In einer großen Bannerschlacht suchen die übrigen Gruppen der Welt seltener neue Wege
+  G.pathBudget = G.bb && G.combatants && G.combatants.length > 120 ? 1 : 2;
   // Verkehr auf den Wegen in der Nähe der Helden (verkehr.js)
   if (G.trafficTick) G.trafficTick(dt);
   G.feudT = (G.feudT || 0) - dt;
@@ -1165,6 +1209,12 @@ export function updateGroups(dt) {
     g._lx = g.x; g._ly = g.y;
     // In der Bannerschlacht führen die Banner (banner.js)
     if (g.bb) { const l = g.members[0]; g.x = l.x; g.y = l.y; continue; }
+    // Wer nicht mitkämpft, meidet das Schlachtfeld: Händler, Karren und Pilger bleiben stehen und warten ab, bis es vorbei
+    // ist (und suchen solange keine neuen Wege)
+    if (G.bb && G.bb.center && !g.bbMarch && !g.engaged && !g.feud && Math.hypot(g.x - G.bb.center.x, g.y - G.bb.center.y) < 70) {
+      g.path = null; g.wait = Math.max(g.wait || 0, 3);
+      continue;
+    }
     const gt = GROUP_TYPES[g.type];
     const lead = g.members[0];
     if (g.army) updateArmy(g, p);
@@ -1327,7 +1377,7 @@ export function sail(fromId, toId) {
 const OUTLAWS = { banditen: 1, raubritter: 1 };
 const PREY = { haendler: 1, steuer: 1, patrouille: 1, franzosen: 1, sachsen: 1, bauern: 1, pilger: 1 };
 
-function groupsFeud(a, b) {
+export function groupsFeud(a, b) {
   if (a === b || a.questId || b.questId || a.defender || b.defender || a.siege || b.siege) return false;
   if (OUTLAWS[a.type] || OUTLAWS[b.type]) {
     if (OUTLAWS[a.type] && OUTLAWS[b.type]) return false;
@@ -1354,7 +1404,8 @@ function checkFeuds() {
   // Eine Kopie: Wird unterwegs eine Gruppe aufgelöst (removeGroup leert ihre Mitglieder), verschiebt sich nichts
   const gs = G.groups.slice();
   const p = G.s.player;
-  const free = (g) => g.members.length && !g.mirror && !g.feud && !g.engaged && !g.bb && !((g.peace || 0) > G.time);
+  const c = G.bb && G.bb.center;
+  const free = (g) => g.members.length && !g.mirror && !g.feud && !g.engaged && !g.bb && !g.bbMarch && !((g.peace || 0) > G.time) && !(c && Math.hypot(g.x - c.x, g.y - c.y) < 70);
   const grid = new Map();
   gs.forEach((g, i) => {
     if (!free(g)) return;

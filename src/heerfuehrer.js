@@ -616,8 +616,13 @@ function cmdArrive(c) {
 }
 
 // ---------------------------------------------------------------- Leibhaftig im Land
-function visCap() { return (G.fpsAvg || 60) >= 40 ? 70 : 45; }
-function busyGroup(g) { return !!(g.engaged || g.feud || g.tac || g.siege || (g.foe && g.foe.members && g.foe.members.length)); }
+// Figuren eines leibhaftigen Heeres: führst du selbst ein Heer (banner.js), stehen bis zu 200 im Feld, damit Schlachten
+// Banner gegen Banner in voller Größe ausgefochten werden; sonst 70 (bei schwacher Bildrate 45)
+function visCap() {
+  const f = G.fpsAvg || 60, own = (G.s && G.s.troops ? G.s.troops.filter((u) => !u.dead).length : 0);
+  return f >= 40 ? 70 + Math.min(130, own) : f >= 28 ? 70 : 45;
+}
+function busyGroup(g) { return !!(g.engaged || g.feud || g.tac || g.siege || g.bb || g.bbMarch || (g.foe && g.foe.members && g.foe.members.length)); }
 function matPos(c) {
   const W = G.world;
   if (c.at) { const s = siteById(c.at); if (s) return campSpot(s); }

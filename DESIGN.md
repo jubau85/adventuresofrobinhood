@@ -481,6 +481,46 @@ Spieler führt nur sein eigenes; die übrigen führen Gefährten, die nach Plan 
   - 12 Speerknechte halten unter dem Beschuss von 10 Armbrustern: Keil bricht nach 76 s, lockere Ordnung nach gut
     zwei Minuten, Schildwall erst nach knapp fünf Minuten.
 
+## Erfahrung, Bannerträger, Verstärkung und Verrat (0.8.17)
+
+Ausbau der Bannerschlacht nach dem Gespräch über das 12. Jahrhundert (Lehnsaufgebot, Söldner, Waffenverordnung 1181,
+Standartenschlacht 1138, Legnano 1176, Arsuf 1191, Hastings 1066).
+
+- **Heergröße**: bis 10 Banner (`BN_BANNERS`) zu 24 Mann. Führer: Gefährten oder Veteranen als Hauptmann
+  (`lead: 'capt'`, `capt`: Kennung). Heerführer stehen leibhaftig mit 70 + eigene Truppen (bis 200) Figuren im Feld
+  (`visCap` in heerfuehrer.js), wenn die Bildrate reicht.
+- **Ausrüstung**: Truppen bringen ihre eigene mit (`TROOPS[...].eq`). Beförderung (`TROOPS[...].up`, `promoteTroops`):
+  Ausrüstung aus der Truhe, sonst halber Händlerpreis; Ritterschlag 600 Gold. Gestellte Stücke (`u.issued`) kommen beim
+  Entlassen zurück, nach einem Sieg zur Hälfte von den Gefallenen.
+- **Ränge** (`RANKS`): Erfahrung 30, 90, 200; je Rang eine Stufe, Treffer ±4 % je Rang, Mut im Banner. Erfahrung: 12 je
+  Schlacht, 12 für den Sieg, 6 für den Bannerträger, 5 je Niedergestreckten (12 bei Rittern), 8 fürs Aufheben, 15 fürs
+  Erbeuten eines Banners. Exerzieren auf der Burg: 8 (mal 1 + Unterkunft/2) bis höchstens 50. Veteranen bekommen Namen
+  (`NAMES_M` + `VET_EPITHETS`). Verwundet statt tot: 35 %, mit Feldgeistlichem im Banner 45 %, drei bis sechs Tage.
+- **Waffenbrüder**: Anteil der Männer mit mindestens einer Schlacht im Banner; senkt den nötigen Zusammenhalt für die
+  Formation (`cohNeed` 0,5 bis 0,32) und gibt bis +8 Mut.
+- **Banner** (`G.s.banners`: xp, honors, bearer, battles, wins): Ruf (`BANNER_RANKS` 60, 160, 360) +4 Mut je Stufe,
+  Ehren +2 je Ehre (höchstens +10). Ehren für Siege ab 12 Feinden oder gegen einen Heerführer, erbeutete Fahnen.
+- **Bannerträger**: zweite Reihe Mitte. Fällt er: −15 Moral, Formation wirkungslos, Befehle an dein Banner kommen nicht an;
+  nach 3 s hebt es einer der Seinen auf (+6), stehen dort nur Feinde, ist es verloren (−20, Moral höchstens 60, Ruf −25 %).
+- **Führer**: Fall −20; ein Heerführer −12 für sein ganzes Heer. Gerücht vom Tod des Helden bei weniger als 35 %
+  Lebenskraft (zur Hälfte, höchstens alle 45 s): −10 für deine Banner, keine Erholung, bis du dich zeigst (C: +18) oder
+  40 s vergehen. Fällt der Held: −30, sein Banner kämpft als Gefolgsbanner weiter.
+- **Charakter wächst**: Sieg +0,05 Kühnheit, Flucht −0,06; eigenmächtig und gesiegt +0,04 Ruhmsucht, eigenmächtig und
+  verloren +0,06 Gehorsam; gespeichert mit dem Gefährten (`pers`).
+- **Verstärkung** (`bnReinforce`, jede Sekunde): Gruppen bis 110 Felder vom Schlachtfeld entscheiden einmal, ob sie
+  kommen (Feinde 70 %, Heerführer 85 %; Freunde 35 % + Ansehen), ziehen mit Wegsuche heran (`bbMarch`) und greifen auf
+  32 Felder ein, mit vorrückenden Bannern. Seite: feindlich zu dir, gleiche Partei wie dein Gegner, in Fehde mit ihm,
+  verbündet.
+- **Seitenwechsel** (`bnTurncoats`, alle 5 s): Treue unter 0,4 (Verbündete nach Ansehen, Feinde nach Gewogenheit ihrer
+  Partei; Heerführer 0,9, Banden 1), wenn die eigene Seite unter 70 % der Stärke der anderen liegt: Wahrscheinlichkeit
+  0,45 − Treue. Danach Ansehen −15 (Verrat an dir) oder +10 (zu dir übergelaufen).
+- **Umstehende**: Gruppen bis 70 Felder vom Schlachtfeld warten ab (keine Wegsuche, keine Fehden), kein neuer Verkehr,
+  Dorfbewohner bis 60 Felder verkriechen sich.
+- **Leistung**: Raster für die Feindsuche (ab 80 Kämpfenden), neue Gegner nur alle 0,15 bis 0,25 s, Wegsuchen beim
+  Verfolgen höchstens 5 je Bild (2500 Schritte) in großen Schlachten, Auseinanderschieben über ein Feldraster, weniger
+  Wegsuchen der übrigen Welt. 240 gegen 200 Mann: ein Rechenschritt rund 11 bis 15 ms im Testrechner (ohne Schlacht
+  rund 9,5 ms).
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

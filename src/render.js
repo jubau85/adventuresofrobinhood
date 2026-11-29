@@ -6526,7 +6526,16 @@ function drawBannerFlags(ctx, z) {
   for (const f of list) {
     const sp = toScreen(f.x, f.y);
     if (sp.x < -60 || sp.y < -80 || sp.x > w + 60 || sp.y > h + 80) continue;
-    const k = Math.max(0.7, Math.min(1.5, z)), top = sp.y - 64 * k, base = sp.y - 22 * k, x = sp.x + 7 * k;
+    const k = Math.max(0.7, Math.min(1.5, z));
+    if (f.down) {
+      // Gefallenes Banner: Stange und Tuch liegen am Boden
+      ctx.save(); ctx.translate(sp.x, sp.y - 2 * k); ctx.rotate(-0.25);
+      ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 2 * k; ctx.beginPath(); ctx.moveTo(-18 * k, 0); ctx.lineTo(16 * k, 0); ctx.stroke();
+      ctx.fillStyle = (f.arms && f.arms.field) || f.color || '#7a2a24'; ctx.fillRect(4 * k, -1 * k, 14 * k, 8 * k);
+      ctx.restore();
+      continue;
+    }
+    const top = sp.y - 64 * k, base = sp.y - 22 * k, x = sp.x + 7 * k;
     const lean = f.flee ? 0.35 : 0;
     ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 2 * k;
     ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x + lean * 30 * k, top); ctx.stroke();

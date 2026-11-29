@@ -15,7 +15,7 @@ import { SHIRES, ownedShires, shireGoods, shireDef, shireRenown, ownsHomeShire, 
 import { holdingIncome, holdingCosts, holdingGoods } from './holdings.js';
 import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, plotLayout } from './plots.js';
 import { artKnown } from './assets.js';
-import { troopWages, payTroopWages } from './banner.js';
+import { troopWages, payTroopWages, dailyTroops } from './banner.js';
 
 // Deine Heimburg: Ashcombe, im Mehrspieler die Burg deiner Grafschaft (G.s.seat). Beide sind dieselbe Burg mit
 // Bauplätzen, Bergfried, Burgart, Lager, Rittersaal, Pacht, Marktgeld und Überfällen. Die Grafschaftsburg steht schon als
@@ -679,6 +679,7 @@ export function dailyCastle() {
     }
   }
   payTroopWages();
+  dailyTroops();
   for (const [k, v] of Object.entries(bal.prod)) if (v) G.s.castle.storage[k] = (G.s.castle.storage[k] || 0) + v;
 
   // Verpflegung aus dem Burglager: erst Getreide, dann Fleisch, der Rest wird zugekauft

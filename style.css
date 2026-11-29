@@ -129,16 +129,20 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #battlebar button.on { background: var(--gold-deep); color: #1a1008; border-color: var(--gold); }
 #battlebar kbd { color: var(--gold); margin-right: 4px; font-size: 11px; }
 #battlebar button.on kbd { color: #1a1008; }
+#battlebar button.warnbtn { background: #c0402a; border-color: #ffb070; color: #fff4e0; }
+#battlebar .warn { color: #ff9a80; }
 #battlebar .blabel { font-family: var(--font-head); color: var(--gold); margin-right: 4px; }
 #battlebar .sep { width: 8px; }
 #battlebar .muted { opacity: 0.75; margin-left: 6px; }
 #battlebar .bchip {
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 7px; border-radius: 4px; font-size: 12px;
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 6px; border-radius: 4px; font-size: 11px; max-width: 100%;
   background: rgba(50, 34, 20, 0.85); position: relative; border: 1px solid transparent;
 }
 #battlebar .bchip.side1 { background: rgba(74, 26, 18, 0.88); }
 #battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
 #battlebar .bchip.flee { opacity: 0.5; }
+#battlebar .bchip em { color: var(--gold); font-style: normal; }
+#battlebar .brow + .brow { max-height: 120px; overflow-y: auto; }
 #battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }
 #battlebar .mor i { display: block; height: 100%; }
 @media (max-width: 1100px) { #battlebar { max-width: calc(100% - 24px); top: auto; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); font-size: 12px; } }

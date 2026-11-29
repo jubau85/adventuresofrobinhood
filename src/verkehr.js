@@ -84,7 +84,8 @@ function trafficTick(dt) {
     const d = humanDist(g.x, g.y);
     if (d > 115 || (g.arrived && d > 26)) removeGroup(g);
   }
-  // Fehlende Reisende ergänzen, höchstens eine Gruppe je Held und Runde
+  // Fehlende Reisende ergänzen, höchstens eine Gruppe je Held und Runde; während einer Schlacht kommt niemand des Weges
+  if (G.bb) return;
   for (const h of heroes) {
     const have = G.groups.filter((g) => g.local && g.members.length && Math.hypot(g.x - h.x, g.y - h.y) < LOCAL_R).length;
     if (have < LOCAL_WANT) spawnLocal(h);

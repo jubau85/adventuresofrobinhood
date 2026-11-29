@@ -40,7 +40,7 @@ import './mpwelt.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel } from './banner.js';
+import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -763,6 +763,7 @@ function onKey(e) {
     case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
+    case 'c': if (!G.bb) return; bannerShow(); break;
     case 't': toggleFast(); break;
     case 'l': toggleMusic(); break;
     case 'k': toggleSfx(); break;

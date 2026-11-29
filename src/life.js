@@ -469,6 +469,13 @@ export function updateVillager(v, dt) {
     return;
   }
   if (v.funeral || v.spectator || v.execution) return;
+  // Tobt in der Nähe eine Schlacht, verkriechen sich alle in ihren Häusern, bis sie vorbei ist (banner.js)
+  const bc = G.bb && G.bb.center;
+  if (bc && Math.abs(v.x - bc.x) + Math.abs(v.y - bc.y) < 60) {
+    if (!v.inside) { v.hidden = true; v.inside = true; v.task = null; v.act = null; v.carry = null; }
+    v.hideUntil = G.time + 20;
+    return;
+  }
   const h = hourOf(), ph = phase(h);
   if (ph === 'nacht') {
     if (v.home && v.home.type === 'lagerfeuer') { campNight(v, dt); return; }

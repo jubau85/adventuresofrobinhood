@@ -15,6 +15,8 @@ function unitData(u) {
     id: u.id, kind: u.kind, name: u.name, cls: u.cls, level: u.level, xp: u.xp, eq: { ...u.eq },
     hp: Math.round(u.hp), x: u.x, y: u.y, mounted: u.mounted, status: u.status, woundedDays: u.woundedDays, captive: u.captive || null,
     wage: u.wage, cost: u.cost, look: u.look, npcType: u.npcType, female: u.female, tunic: u.tunic, hair: u.hair, seat: u.seat,
+    // Charakter eines Gefährten (banner.js): wächst mit seinen Schlachten
+    pers: u.pers || null,
   };
 }
 
@@ -46,7 +48,7 @@ export function deserialize(json) {
   prepareSeatLayouts();
   G.nextId = 1;
   s.player = makeUnit(s.player);
-  s.companions = s.companions.map((c) => makeUnit(c));
+  s.companions = s.companions.map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; return u; });
   s.castle.recruits = (s.castle.recruits || []).map((c) => makeUnit(c));
   s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;

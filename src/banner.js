@@ -21,20 +21,22 @@
 // langsam (BN_PACE), und mit Q hält die Zeit an (Befehle gehen trotzdem), mit X läuft sie in Zeitlupe.
 
 import { G, log, playerColor } from './state.js';
-import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T } from './data.js';
+import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T, RANKS, BANNER_RANKS, VET_EPITHETS, NAMES_M, dirText } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward,
-  nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats,
+  nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud,
 } from './units.js';
+import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
 import { endTactics } from './tactics.js';
-import { addRenown } from './politics.js';
+import { addRenown, changeRep, isAlly } from './politics.js';
 import { siegeStatus } from './siege.js';
 import { cmdOfGroup, leaderDef } from './heerfuehrer.js';
 import { BARONS } from './barons.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
+export const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
 const BN_PACE = 0.36;             // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
 const BN_CD = 1.25;               // und zwischen zwei Hieben vergeht etwas mehr Zeit als im Handgemenge
 const BN_THINK = 0.6;             // so oft entscheidet ein Bannerführer neu (Sekunden)
@@ -60,32 +62,51 @@ export function bannerList() {
   return s.banners;
 }
 export function troopList() { return G.s.troops || (G.s.troops = []); }
+// Einsatzbereit (Verwundete liegen im Tross und zählen nicht)
 export function troopsOf(bid) { return troopList().filter((u) => u.banner === bid && !u.dead); }
+// Alle Männer eines Banners, auch die Verwundeten
+export function troopsAll(bid) { return troopList().filter((u) => u.banner === bid && (!u.dead || u.wounded)); }
 export function bannerById(id) { return bannerList().find((b) => b.id === Number(id)) || null; }
+// Führer: du, ein Gefährte oder ein Hauptmann aus den eigenen Reihen (capt: Kennung des Veteranen)
 export function bannerLeader(b) {
   if (b.lead === 'held') return G.s.player;
   if (b.chief) return null;
+  if (b.lead === 'capt') return troopList().find((u) => u.id === b.capt && !u.dead) || null;
   return G.s.companions.find((c) => c.id === b.lead && c.status === 'party') || null;
 }
 export function bannerName(b) {
   if (b.lead === 'held') return 'Dein Banner';
   if (b.chief) return `Banner von ${b.chief.name}`;
-  const l = G.s.companions.find((c) => c.id === b.lead);
+  const l = b.lead === 'capt' ? troopList().find((u) => u.id === b.capt) : G.s.companions.find((c) => c.id === b.lead);
   return l ? `Banner von ${l.name}` : 'Banner ohne Führer';
+}
+// Rang eines Mannes nach Erfahrung, Rang eines Banners nach seinen Schlachten
+export function troopRank(u) { const x = u.xp || 0; let r = 0; for (let i = 1; i < RANKS.length; i++) if (x >= RANKS[i].xp) r = i; return r; }
+export function bannerRank(sb) { const x = (sb && sb.xp) || 0; let r = 0; for (let i = 1; i < BANNER_RANKS.length; i++) if (x >= BANNER_RANKS[i].xp) r = i; return r; }
+// Waffenbrüder: Anteil der Männer, die schon eine Schlacht in diesem Banner geschlagen haben
+export function bannerBond(bid) {
+  const l = troopsOf(bid);
+  return l.length ? l.filter((u) => (u.bnBattles || 0) >= 1).length / l.length : 0;
 }
 // Sold aller Truppen am Tag
 export function troopWages() { return troopList().reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0); }
 
 // Für den Spielstand (save.js): Truppen ohne Laufzeitdaten, Leihtruppen der Probeschlacht bleiben weg
 export function troopSaveData(unitData) {
-  return troopList().filter((u) => !u.probe && !u.dead).map((u) => ({ ...unitData(u), tt: u.tt, banner: u.banner }));
+  return troopList().filter((u) => !u.probe && (!u.dead || u.wounded)).map((u) => ({
+    ...unitData(u), tt: u.tt, banner: u.banner, wounded: u.wounded || 0, vname: !!u.vname, issued: u.issued || null, bnBattles: u.bnBattles || 0, kills: u.kills || 0, deeds: u.deeds || 0,
+  }));
 }
-export function bannerSaveData() { return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, form: b.form, plan: b.plan })); }
+export function bannerSaveData() {
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0 }));
+}
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
     const u = makeUnit({ ...d, kind: 'soldat' });
     troopDress(u, d.tt);
     u.banner = d.banner || 1;
+    u.xp = d.xp || 0; u.vname = !!d.vname; u.issued = d.issued || null; u.bnBattles = d.bnBattles || 0; u.kills = d.kills || 0; u.deeds = d.deeds || 0;
+    if (d.wounded) { u.wounded = d.wounded; u.dead = true; }
     return u;
   });
 }
@@ -99,12 +120,12 @@ function troopDress(u, id) {
 // ---------------------------------------------------------------- Charakter
 function persRoll(id, n) {
   let x = (Math.imul(id + 17, 2654435761) + n * 40503) >>> 0;
-  x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0; x ^= x >>> 16;
+  x = (x ^ (x >>> 15)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; x = (x ^ (x >>> 13)) >>> 0; x = Math.imul(x, 3266489917) >>> 0; x = (x ^ (x >>> 16)) >>> 0;
   return (x % 1000) / 1000;
 }
 export function persOf(u) {
   if (!u) return { ruhm: 0.4, mut: 0.5, zucht: 0.7 };
-  if (u.pers) return u.pers;
+  if (u.pers && u.pers.ruhm >= 0 && u.pers.mut >= 0 && u.pers.zucht >= 0) return u.pers;
   const id = Number(u.id) || 1;
   // Ruhmsucht und Gehorsam hängen etwas gegeneinander: wer nach Ruhm giert, hört schlechter auf Befehle
   const ruhm = persRoll(id, 1), mut = persRoll(id, 2), zucht = clamp(persRoll(id, 3) * 0.8 + (1 - ruhm) * 0.25, 0, 1);
@@ -168,7 +189,7 @@ function troopBlock(id, site) {
   if (t.rep && site.faction && (G.s.rep[site.faction] || 0) < t.rep) return `Ritter dienen dir erst, wenn du bei den ${FACTIONS[site.faction].short} mindestens ${t.rep} Ansehen hast.`;
   return null;
 }
-export function bannerRoom(bid) { return BN_MAX - troopsOf(bid).length; }
+export function bannerRoom(bid) { return BN_MAX - troopsAll(bid).length; }
 
 export function makeTroop(id, opts = {}) {
   const t = TROOPS[id];
@@ -211,15 +232,33 @@ export function freeCaptains() {
   const used = new Set(bannerList().map((b) => b.lead));
   return partyMembers().filter((c) => !used.has(c.id));
 }
+// Veteranen, die als Hauptmann ein eigenes Banner führen könnten (aus den eigenen Reihen aufgestiegen)
+export function freeVeterans() {
+  const capts = new Set(bannerList().filter((b) => b.lead === 'capt').map((b) => b.capt));
+  const l = troopList().filter((u) => !u.dead && !u.probe && !u.priest && troopRank(u) >= 2 && !capts.has(u.id)).sort((a, b) => (b.xp || 0) - (a.xp || 0));
+  for (const u of l) vetName(u);
+  return l;
+}
+// cid: Kennung eines Gefährten oder 'u' + Kennung eines Veteranen
 export function newBanner(cid) {
-  const c = freeCaptains().find((u) => u.id === Number(cid));
-  if (!c) { log('Nur ein Gefährte aus deinem Gefolge kann ein Banner führen.', 'bad'); return null; }
+  if (bannerList().filter((b) => !b.probe).length >= BN_BANNERS) { log(`Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen.`, 'bad'); return null; }
   const id = Math.max(1, ...bannerList().map((b) => b.id)) + 1;
-  const p = persOf(c);
+  let b;
+  if (String(cid).startsWith('u')) {
+    const v = freeVeterans().find((u) => u.id === Number(String(cid).slice(1)));
+    if (!v) { log('Nur ein Veteran kann Hauptmann werden.', 'bad'); return null; }
+    b = { id, lead: 'capt', capt: v.id, form: 'linie', plan: v.st.ranged ? 'halten' : v.st.horse ? 'rechts' : 'mitte', xp: 0, honors: [] };
+    bannerList().push(b);
+    v.banner = id; v.bnBattles = 0;
+    log(`${v.name} steigt aus den Reihen auf und führt als Hauptmann ein eigenes Banner. Charakter: ${persText(persOf(v))}.`, 'good');
+    return b;
+  }
+  const c = freeCaptains().find((u) => u.id === Number(cid));
+  if (!c) { log('Nur ein Gefährte aus deinem Gefolge oder ein Veteran kann ein Banner führen.', 'bad'); return null; }
   const plan = c.st.ranged ? 'halten' : c.st.horse ? 'rechts' : 'mitte';
-  const b = { id, lead: c.id, form: 'linie', plan };
+  b = { id, lead: c.id, form: 'linie', plan, xp: 0, honors: [] };
   bannerList().push(b);
-  log(`${c.name} führt jetzt ein eigenes Banner. Charakter: ${persText(p)}.`, 'good');
+  log(`${c.name} führt jetzt ein eigenes Banner. Charakter: ${persText(persOf(c))}.`, 'good');
   return b;
 }
 export function disbandBanner(bid) {
@@ -227,8 +266,8 @@ export function disbandBanner(bid) {
   if (!b || b.lead === 'held') return;
   const own = bannerList()[0];
   let moved = 0, gone = 0;
-  for (const u of troopsOf(b.id)) {
-    if (bannerRoom(own.id) > 0) { u.banner = own.id; moved++; } else { troopGone(u); gone++; }
+  for (const u of troopsAll(b.id)) {
+    if (bannerRoom(own.id) > 0) { u.banner = own.id; u.bnBattles = 0; moved++; } else { troopDismiss(u); gone++; }
   }
   G.s.banners = bannerList().filter((x) => x !== b);
   log(`${bannerName(b)} ist aufgelöst.${moved ? ` ${moved} Mann gehen zu deinem Banner.` : ''}${gone ? ` ${gone} Mann gehen heim, weil dein Banner voll ist.` : ''}`);
@@ -243,14 +282,15 @@ export function moveTroops(bid, tt, n, to) {
   let k = 0;
   for (const u of troopsOf(list[i].id).filter((x) => x.tt === tt)) {
     if (k >= n || bannerRoom(dest.id) <= 0) break;
-    u.banner = dest.id; k++;
+    if (u.id === list[i].capt || (list[i].bearer === u.id)) continue;
+    u.banner = dest.id; u.bnBattles = 0; k++;
   }
   if (k) log(`${k === 1 ? `Ein ${TROOPS[tt].one} geht` : `${k} ${TROOPS[tt].pl || TROOPS[tt].name} gehen`} zu ${dest.lead === 'held' ? 'deinem Banner' : bannerName(dest).replace('Banner von', 'dem Banner von')}.`);
   else log(`${bannerName(dest)} ist voll.`, 'bad');
 }
 export function dismissTroops(bid, tt, n) {
   let k = 0;
-  for (const u of troopsOf(Number(bid)).filter((x) => x.tt === tt)) { if (k >= n) break; troopGone(u); k++; }
+  for (const u of troopsOf(Number(bid)).filter((x) => x.tt === tt)) { if (k >= n) break; troopDismiss(u); k++; }
   if (k) { log(`${k === 1 ? `Ein ${TROOPS[tt].one} ist` : `${k} ${TROOPS[tt].pl || TROOPS[tt].name} sind`} entlassen und ${k === 1 ? 'geht' : 'gehen'} heim.`); rebuildUnits(); }
 }
 export function setBannerPlan(bid, plan) { const b = bannerById(bid); if (b && PLANS[plan]) b.plan = plan; const r = G.bb && G.bb.banners.find((x) => x.sid === Number(bid)); if (r) { r.plan = plan; r.committed = plan === 'sturm'; } }
@@ -261,6 +301,116 @@ export function troopGone(u) {
   const L = troopList(), i = L.indexOf(u);
   if (i >= 0) L.splice(i, 1);
   u.dead = true;
+  // Führte er ein Banner als Hauptmann, bleibt es ohne Führer; trug er das Banner, trägt es ein anderer
+  for (const b of bannerList()) { if (b.lead === 'capt' && b.capt === u.id) b.capt = null; if (b.bearer === u.id) b.bearer = null; }
+}
+// Entlassen: Was du ihm gestellt hast, gibt er zurück
+function troopDismiss(u) {
+  if (u.issued && u.issued.length) for (const id of u.issued) if (ITEMS[id]) G.s.inventory.push(id);
+  troopGone(u);
+}
+
+// ---------------------------------------------------------------- Bannerträger
+// Der Bannerträger ist ein Ehrenamt: Im Lärm der Schlacht richtet sich jeder nach dem Banner. Fällt es, wanken die
+// Reihen; wird es erbeutet, ist die Ordnung dahin. Wer es trägt, bestimmst du; sonst der Erfahrenste im Banner.
+export function bannerBearer(sb) {
+  const l = troopsOf(sb.id).filter((u) => !u.priest && !(sb.lead === 'capt' && sb.capt === u.id));
+  let u = l.find((x) => x.id === sb.bearer);
+  if (!u) {
+    u = l.slice().sort((a, b) => (a.st.ranged ? 1 : 0) - (b.st.ranged ? 1 : 0) || (b.xp || 0) - (a.xp || 0) || b.level - a.level)[0] || null;
+    if (u) sb.bearer = u.id;
+  }
+  return u;
+}
+export function setBearer(bid, uid) {
+  const sb = bannerById(bid), u = troopsOf(Number(bid)).find((x) => x.id === Number(uid));
+  if (!sb || !u) return;
+  sb.bearer = u.id;
+  log(`${u.vname ? u.name : `Ein ${TROOPS[u.tt].one}`} trägt jetzt ${sb.lead === 'held' ? 'dein Banner' : bannerName(sb).replace('Banner von', 'das Banner von')}. Eine große Ehre.`, 'good');
+}
+
+// ---------------------------------------------------------------- Erfahrung
+// Erfahrung für einen Mann; beim Aufstieg eine Stufe mehr, als Veteran ein Name, den man sich merkt
+export function troopGain(u, xp, quiet = false) {
+  if (!u || u.kind !== 'soldat' || u.probe) return;
+  const r0 = troopRank(u);
+  u.xp = (u.xp || 0) + xp;
+  const r1 = troopRank(u);
+  if (r1 <= r0) return;
+  const k = u.hp / u.st.maxHp;
+  u.level = Math.min(10, (u.level || 1) + (r1 - r0));
+  computeStats(u); u.hp = Math.max(1, Math.round(k * u.st.maxHp));
+  if (r1 >= 2 && !u.vname) {
+    const was = TROOPS[u.tt].one;
+    vetName(u);
+    if (!quiet) log(`Ein ${was} hat sich in vielen Kämpfen bewährt. Man nennt ihn jetzt ${u.name}.`, 'good');
+  } else if (!quiet && r1 === 3) log(`${u.name} gehört jetzt zur Kerntruppe deines Heeres.`, 'good');
+}
+function vetName(u) { if (!u.vname) { u.name = `${pick(NAMES_M)} ${pick(VET_EPITHETS)}`; u.vname = true; } }
+// Beförderung: aus dem Bauern wird ein Speerknecht, aus dem Speerknecht ein Sergeant, aus dem Sergeant (Kerntruppe) ein
+// Ritter. Die neue Ausrüstung stellst du; sie gehört dir und kommt zurück, wenn er geht.
+export function promoteInfo(u) {
+  const up = TROOPS[u.tt] && TROOPS[u.tt].up;
+  if (!up) return null;
+  const to = TROOPS[up.to], have = new Set(Object.values(u.eq).filter(Boolean));
+  const gear = Object.values(to.eq).filter((id) => id && !have.has(id));
+  // Was in deiner Truhe liegt, gibst du aus; den Rest lässt du schmieden und kaufen, zum halben Händlerpreis
+  const chest = (G.s.inventory || []).slice(), fromChest = [];
+  let buy = 0;
+  for (const id of gear) { const i = chest.indexOf(id); if (i >= 0) { chest.splice(i, 1); fromChest.push(id); } else buy += ITEMS[id] ? Math.round(ITEMS[id].price * 0.5) : 0; }
+  const cost = up.cost || Math.max(10, buy);
+  return { to: up.to, rank: up.rank, gear, fromChest, cost, ready: troopRank(u) >= up.rank, knight: up.to === 'ritter' };
+}
+export function promoteTroops(bid, tt, n) {
+  let k = 0, spent = 0;
+  const names = [];
+  for (const u of troopsOf(Number(bid)).filter((x) => x.tt === tt)) {
+    if (k >= n) break;
+    const pi = promoteInfo(u);
+    if (!pi || !pi.ready) continue;
+    if (G.s.gold < pi.cost) { if (!k) log('Nicht genug Gold für die Ausrüstung.', 'bad'); break; }
+    G.s.gold -= pi.cost; spent += pi.cost;
+    for (const id of pi.fromChest) { const i = G.s.inventory.indexOf(id); if (i >= 0) G.s.inventory.splice(i, 1); }
+    const k0 = u.hp / u.st.maxHp, t = TROOPS[pi.to];
+    u.issued = (u.issued || []).concat(pi.gear);
+    u.tt = pi.to; u.eq = { ...t.eq }; u.cls = t.cls; u.look = t.look; u.wage = t.wage;
+    if (t.sidearm) u.sidearm = t.sidearm;
+    if (pi.knight) { vetName(u); u.level = Math.max(u.level, 5); u.name = `Herr ${u.name}`; names.push(u.name); }
+    computeStats(u); u.mounted = !!u.st.horse; u.hp = Math.max(1, Math.round(k0 * u.st.maxHp));
+    k++;
+  }
+  if (!k) return 0;
+  const t = TROOPS[tt], to = TROOPS[t.up.to];
+  if (names.length) log(`Du schlägst ${names.join(' und ')} zum Ritter. Fortan reitet ${names.length > 1 ? 'jeder' : 'er'} mit Lanze, Wappenschild und Schlachtross. Kosten ${spent} Gold.`, 'gold');
+  else log(`${k === 1 ? `Ein ${t.one} wird` : `${k} ${t.pl || t.name} werden`} befördert: ${k === 1 ? to.one : to.pl || to.name}. Die Ausrüstung stellst du aus deiner Truhe und für ${spent} Gold aus der Schmiede.`, 'good');
+  rebuildUnits();
+  return k;
+}
+// Exerzieren auf der eigenen Burg: acht Stunden Drill bringen Erfahrung, aber höchstens bis „erprobt“
+export function drillTroops(atHome, kaserne) {
+  const p = G.s.player, L = troopList().filter((u) => !u.dead && !u.probe && Math.hypot(u.x - p.x, u.y - p.y) < 30);
+  if (!atHome) { log('Exerzieren geht nur auf deiner Burg.', 'bad'); return 0; }
+  if (!L.length) { log('Hier sind keine Truppen zum Exerzieren.', 'bad'); return 0; }
+  if (G.s.drillDay === G.s.day) { log('Heute haben deine Leute schon exerziert.', 'bad'); return 0; }
+  G.s.drillDay = G.s.day;
+  const cap = RANKS[1].xp + 20, gain = Math.round(8 * (1 + kaserne * 0.5));
+  let n = 0;
+  for (const u of L) { if ((u.xp || 0) >= cap) continue; troopGain(u, Math.min(gain, cap - (u.xp || 0)), true); n++; }
+  log(n ? `Deine Leute exerzieren acht Stunden: Reihen schließen, Schildwall, Keil, Schwenken. ${n} Mann lernen dazu.` : 'Deine Leute können nichts mehr lernen, was man auf dem Hof lernen kann. Den Rest lehrt nur die Schlacht.', n ? 'good' : 'info');
+  return n;
+}
+// Jeden Tag (castle.js): Verwundete im Tross genesen
+export function dailyTroops() {
+  let back = 0;
+  for (const u of troopList()) {
+    if (!u.wounded) continue;
+    u.wounded--;
+    if (u.wounded > 0) continue;
+    u.wounded = 0; u.dead = false; u.hp = Math.round(u.st.maxHp * 0.7);
+    placeNear(u, G.s.player.x, G.s.player.y, 2.5);
+    back++;
+  }
+  if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.`, 'good'); rebuildUnits(); }
 }
 // Führt ein Gefährte kein Gefolge mehr an (Garnison, verwundet, entlassen), bleibt sein Banner ohne Führer
 export function bannerLeaderOk(b) { return b.lead === 'held' || b.chief || !!bannerLeader(b); }
@@ -366,9 +516,11 @@ function bnSpeeds(b) {
 // Schilde, dahinter das übrige Fußvolk, die Schützen und ganz hinten der Geistliche.
 function bnLayout(b) {
   const F = FORMS[b.form];
-  const list = b.members.filter((m) => !m.dead);
+  const bearer = b.flag === 'oben' && b.bearer && !b.bearer.dead && b.members.includes(b.bearer) && b.bearer !== b.lead ? b.bearer : null;
+  let list = b.members.filter((m) => !m.dead && m !== bearer);
   const rank = (m) => (m === b.lead ? -100 : m.priest ? 100 : m.st.ranged ? 50 : -(m.st.block || 0) * 40 - (m.st.armorDef || 0));
   list.sort((a, c) => rank(a) - rank(c));
+  if (bearer) list.push(bearer);
   const n = list.length, horse = b.role === 'reiter' ? 1.4 : 1, pts = [];
   if (b.form === 'keil') {
     for (let r = 0; pts.length < n; r++) for (let j = 0; j <= 2 * r && pts.length < n; j++) pts.push({ l: (j - r) * F.col * horse, f: -r * F.row * horse });
@@ -381,6 +533,13 @@ function bnLayout(b) {
     }
   }
   pts.sort((p, q) => q.f - p.f || Math.abs(p.l) - Math.abs(q.l));
+  // Der Bannerträger steht in der zweiten Reihe in der Mitte: gut zu sehen, nicht als Erster im Getümmel
+  if (bearer) {
+    list.pop();
+    let idx = pts.findIndex((q) => q.f < pts[0].f - 0.05);
+    if (idx < 0) idx = Math.min(1, n - 1);
+    list = list.slice(0, idx).concat([bearer], list.slice(idx));
+  }
   // Dein Banner steht hinter dir: Du bist die Spitze
   const back = b.key === 'eigen' ? 1.1 : 0;
   let hw = 0, dp = 0;
@@ -395,10 +554,17 @@ function bnSlotPos(b, m) {
   return m._bs || { x: b.ax, y: b.ay };
 }
 
+// Mut zu Beginn: Führer, Güte und Rang der Leute, Segen, Ritter, Bauern; dazu Waffenbrüder (wer schon zusammen gekämpft
+// hat), der Ruf des Banners und seine Siegesehren
 function bnMoraleStart(b) {
-  let lv = 0, n = 0, peas = 0, kn = 0;
-  for (const m of b.members) { n++; lv += m.level || 1; if (m.cls === 'bauer') peas++; if (m.cls === 'ritter') kn++; }
+  let lv = 0, n = 0, peas = 0, kn = 0, rk = 0, bond = 0;
+  for (const m of b.members) {
+    n++; lv += m.level || 1; if (m.cls === 'bauer') peas++; if (m.cls === 'ritter') kn++;
+    if (m.kind === 'soldat') { rk += troopRank(m); if ((m.bnBattles || 0) >= 1) bond++; }
+  }
   let mo = 52 + (b.lvl || 1) * 3 + (n ? (lv / n) * 2.5 : 0) + (b.priest ? 15 : 0) + (kn > n * 0.4 ? 8 : 0) - (peas > n * 0.5 ? 10 : 0);
+  if (n) mo += (rk / n) * 4 + (bond / n) * 8;
+  if (b.sb) mo += bannerRank(b.sb) * 4 + Math.min(10, (b.sb.honors || []).length * 2);
   if (b.key === 'eigen') mo += 5;
   return clamp(Math.round(mo), 30, 100);
 }
@@ -410,19 +576,28 @@ function bnMake(bb, o) {
     mode: o.mode || 'stellung', plan: o.plan || 'mitte', pers: o.pers || { ruhm: 0.5, mut: 0.5, zucht: 0.6 }, lvl: o.lvl || 1,
     group: o.group || null, ax: 0, ay: 0, fx: 1, fy: 0, vx: 0, vy: 0, hx: 0, hy: 0, coh: 1, err: 0, thinkT: Math.random() * BN_THINK,
     state: 'bereit', tgt: null, said: {}, hitT: -99, arrowT: -99, fightT: 0, committed: false, selfWill: false, gone: false,
+    sb: o.sb || null, group: o.group || null, flag: 'oben', bearer: null, kills: 0,
   };
   b.priest = b.members.some((m) => m.priest);
   b.role = bnRoleOf(b.members);
   b.start = b.members.length;
+  b.startIds = new Set(b.members.map((m) => m.id));
   for (const m of b.members) { m.bnr = b; m.tgt = null; m._bs = null; m.inForm = false; }
   if (!b.lead || !b.members.includes(b.lead)) {
     const best = b.members.filter((m) => !m.priest).sort((p, q) => (q.cmdLead ? 99 : 0) - (p.cmdLead ? 99 : 0) || q.level - p.level)[0];
     if (!(b.key === 'eigen')) b.lead = best || b.members[0];
   }
+  // Der Bannerträger: dein bestimmter Mann, sonst der Erfahrenste neben dem Führer
+  const bt = o.bearer && b.members.includes(o.bearer) ? o.bearer : b.members.filter((m) => m !== b.lead && !m.priest && !m.st.ranged).sort((p, q) => (q.xp || 0) - (p.xp || 0) || q.level - p.level)[0];
+  b.bearer = bt || b.members.find((m) => m !== b.lead && !m.priest) || b.lead || null;
+  b.bearerId = b.bearer ? b.bearer.id : null;
   const c = bnCenter(b.members);
   if (c) { b.ax = c.x; b.ay = c.y; }
   if (o.form === 'schildwall' && bnShieldShare(b) < 0.5) b.form = 'linie';
   b.morale = b.mstart = bnMoraleStart(b);
+  let rk = 0, bond = 0, n = 0;
+  for (const m of b.members) if (m.kind === 'soldat') { n++; rk += troopRank(m); if ((m.bnBattles || 0) >= 1) bond++; }
+  b.cohNeed = n ? clamp(0.5 - (bond / n) * 0.1 - (rk / n) * 0.03, 0.32, 0.5) : 0.5;
   bnLayout(b);
   bb.banners.push(b);
   return b;
@@ -449,7 +624,8 @@ function bnTakeGroup(bb, g, side) {
   g.bb = bb; g.path = null;
   bb.groups.push({ g, side, startN: g.members.length });
   if (side === 1) engageGroup(g, 'ich');
-  const gt = GROUP_TYPES[g.type], cmd = cmdOfGroup(g), short = cmd && G.cmdNameOf ? G.cmdNameOf(cmd) : gt.name;
+  const gt = GROUP_TYPES[g.type], cmd = cmdOfGroup(g), short = g.label || (cmd && G.cmdNameOf ? G.cmdNameOf(cmd) : gt.name);
+  if (g.bbLoyal == null) g.bbLoyal = bnLoyalty(g, side);
   const by = { fuss: [], schuetze: [], reiter: [] };
   for (const m of g.members) by[m.st.ranged ? 'schuetze' : m.st.horse ? 'reiter' : 'fuss'].push(m);
   const cap = { fuss: 20, schuetze: 18, reiter: 14 }, pers = bnFoePers(g), color = bnGroupColor(g);
@@ -509,15 +685,16 @@ export function startBannerBattle(foes, opts = {}) {
     if (!men.length) continue;
     const own = sb.lead === 'held', lead = bannerLeader(sb);
     const members = men.slice();
-    if (lead && !own && !lead.dead) members.unshift(lead);
+    if (lead && !own && !lead.dead && !members.includes(lead)) members.unshift(lead);
     const pers = own ? { ruhm: 0.4, mut: 0.6, zucht: 1 } : lead ? persOf(lead) : sb.chief ? sb.chief.pers : { ruhm: 0.3, mut: 0.4, zucht: 0.6 };
     bnMake(bb, {
       side: 0, key: own ? 'eigen' : 'gefolge', sid: sb.id, name: bannerName(sb), leadName: own ? 'Du' : lead ? lead.name : sb.chief ? sb.chief.name : 'Der Bannerträger',
       color: playerColor(), arms: G.s.arms || null, lead: own ? p : lead, members, pers, lvl: own ? p.level : lead ? lead.level : sb.chief ? sb.chief.level : 1,
-      form: sb.form || 'linie', plan: sb.plan || 'mitte', mode: own ? 'folgen' : 'stellung', order: 'folgen',
+      form: sb.form || 'linie', plan: sb.plan || 'mitte', mode: own ? 'folgen' : 'stellung', order: 'folgen', sb: sb.probe ? null : sb, bearer: bannerBearer(sb),
     });
   }
   for (const g of foes) bnTakeGroup(bb, g, 1);
+  for (const g of opts.allies || []) bnTakeGroup(bb, g, 0);
   // Wer gerade mit dem Gegner im Kampf lag und dir nicht feind ist, kämpft an deiner Seite
   for (const g of foes) { const f = g.feud; if (f && !bb.groups.some((x) => x.g === f) && !groupHostile(f) && !f.mirror && f.members.length) bnTakeGroup(bb, f, 0); }
   if (!bb.banners.some((b) => b.side === 0) || !bb.banners.some((b) => b.side === 1)) { bnRelease(bb); G.bb = null; return false; }
@@ -588,6 +765,12 @@ export function updateBannerBattle(dt) {
   }
   bb.checkT -= dt;
   if (bb.checkT <= 0) { bb.checkT = 0.5; bnTick(bb); }
+  if (!G.bb) return;
+  // Verstärkung: Heere in der Nähe ziehen heran und greifen ein; Wankelmütige wechseln die Seiten
+  bb.reinfT = (bb.reinfT ?? 1) - dt;
+  if (bb.reinfT <= 0) { bb.reinfT = 1; bnReinforce(bb); }
+  bb.switchT = (bb.switchT ?? 5) - dt;
+  if (bb.switchT <= 0) { bb.switchT = 5; bnTurncoats(bb); }
   // Neue Feinde, die sich der Schlacht anschließen
   bb.joinT -= dt;
   if (bb.joinT <= 0) {
@@ -603,11 +786,155 @@ export function updateBannerBattle(dt) {
   }
 }
 
+// Ein gefallenes Banner: Nach ein paar Augenblicken hebt es einer der Seinen auf; stehen dort nur Feinde, ist es erbeutet
+function bnFlagTick(b, bb) {
+  if (b.flag !== 'unten' || !b.flagAt) return;
+  const at = b.flagAt;
+  const near = (list, r) => list.filter((m) => !m.dead && Math.hypot(m.x - at.x, m.y - at.y) < r);
+  const own = near(b.members.filter((m) => !m.priest), 3);
+  const foes = bb.banners.filter((o) => o.side !== b.side && !o.gone).flatMap((o) => near(o.members, 2.2).map((m) => ({ m, o })));
+  if (own.length && (!foes.length || bb.t - at.t > 6) && bb.t - at.t > 3 && b.state !== 'flucht') {
+    const u = own.sort((p, q) => (q.xp || 0) - (p.xp || 0))[0];
+    b.flag = 'oben'; b.bearer = u; b.flagAt = null; b.morale = Math.min(100, b.morale + 6); b.dirty = true;
+    if (b.sb && u.kind === 'soldat') { b.sb.bearer = u.id; troopGain(u, 8); u.deeds = (u.deeds || 0) + 1; }
+    bnSay(b, `auf${Math.floor(bb.t / 10)}`, `${u.vname || u.kind === 'companion' ? u.name : 'Einer der Seinen'} hebt ${b.key === 'eigen' ? 'dein Banner' : `das Banner (${b.name})`} wieder auf!`, b.side === 0 ? 'good' : 'bad');
+    return;
+  }
+  if (foes.length && !own.length && bb.t - at.t > 2) {
+    b.flag = 'verloren'; b.flagAt = null; b.morale -= 20; b.mstart = Math.min(b.mstart, 60);
+    const cap = foes[0].o;
+    (cap.trophies || (cap.trophies = [])).push(b.name);
+    if (foes[0].m.kind === 'soldat') { troopGain(foes[0].m, 15); foes[0].m.deeds = (foes[0].m.deeds || 0) + 1; }
+    for (const o of bb.banners) if (o.side === b.side && o !== b && !o.gone && bnDist(o, b) < 20) o.morale -= 5;
+    bnSay(b, 'verloren', b.side === 0 ? `${b.key === 'eigen' ? 'Dein Banner' : `Das Banner (${b.name})`} ist verloren! Der Feind schwenkt es als Beute.` : `Deine Leute erbeuten das Banner: ${b.name}!`, b.side === 0 ? 'bad' : 'gold');
+  }
+}
+
+// ---------------------------------------------------------------- Verstärkung und Seitenwechsel
+// Auf derselben großen Karte: Ein Heer in der Nähe hört von der Schlacht, zieht in Echtzeit heran und fällt dort ein, wo es
+// ankommt, oft in Flanke oder Rücken. Wer wankelmütig ist (wenig Treue zu seiner Seite), wechselt mitten in der Schlacht die
+// Seiten, wenn es für seine Seite schlecht steht.
+const REINF_R = 110;
+export function bannerCenter() {
+  const bb = G.bb;
+  if (!bb) return null;
+  return bnCenter(bb.banners.filter((b) => !b.gone).flatMap((b) => b.members));
+}
+function bnSideFor(g, bb) {
+  if (g.bbSide != null) return g.bbSide;
+  if (groupHostile(g)) return 1;
+  const foes = bb.groups.filter((x) => x.side === 1).map((x) => x.g), friends = bb.groups.filter((x) => x.side === 0).map((x) => x.g);
+  const rep = g.faction ? G.s.rep[g.faction] || 0 : 0;
+  // Gleiche Partei wie dein Gegner und dir nicht gewogen: Sie kommen ihren Leuten zu Hilfe
+  if (g.faction && rep < 25 && foes.some((f) => f.faction === g.faction)) return 1;
+  if (foes.some((f) => groupsFeud(g, f)) && rep >= 0) return 0;
+  if (g.faction && isAlly(g.faction)) return 0;
+  if (friends.some((f) => f.faction && f.faction === g.faction)) return 0;
+  return null;
+}
+// Treue zur eigenen Seite (0 bis 1): Heerführer und Banden stehen fest; Verbündete nach deinem Ansehen bei ihnen; Feinde,
+// deren Partei dir eigentlich gewogen ist, sind leicht zum Überlaufen zu bewegen
+function bnLoyalty(g, side) {
+  if (g.cmd) return 0.9;
+  if (g.type === 'banditen' || g.type === 'raubritter') return 1;
+  const rep = g.faction ? G.s.rep[g.faction] || 0 : 0;
+  if (side === 0) return clamp(0.3 + rep / 100 + (isAlly(g.faction) ? 0.25 : 0), 0.1, 0.95);
+  return clamp(0.9 - Math.max(0, rep) / 70, 0.1, 0.95);
+}
+function bnGroupName(g) { const gt = GROUP_TYPES[g.type], c = cmdOfGroup(g); return g.label || (c && G.cmdNameOf ? G.cmdNameOf(c) : gt.nom); }
+function bnReinforce(bb) {
+  const c = bannerCenter();
+  if (!c) return;
+  const p = G.s.player;
+  for (const g of G.groups) {
+    if (g.bb || g.mirror || g.defender || g.siege || g.questId || g.members.length < 5) continue;
+    // Unterwegs: Angekommen, greift das Heer ein
+    if (g.bbMarch === bb) {
+      const near = bb.banners.some((b) => !b.gone && Math.hypot(b.ax - g.x, b.ay - g.y) < 32);
+      if (near) bnJoin(bb, g, g.bbSide);
+      continue;
+    }
+    if (g.bbSeen === bb || g.bbMarch) continue;
+    const d = Math.hypot(g.x - c.x, g.y - c.y);
+    if (d > REINF_R) continue;
+    g.bbSeen = bb;
+    const side = bnSideFor(g, bb);
+    if (side == null) continue;
+    const rep = g.faction ? G.s.rep[g.faction] || 0 : 0;
+    const chance = side === 1 ? (g.cmd ? 0.85 : 0.7) : 0.35 + clamp(rep / 150, 0, 0.4) + (g.cmd ? 0.2 : 0);
+    if (Math.random() > chance) continue;
+    if (d < 32) { bnJoin(bb, g, side); continue; }
+    const path = findPath(G.world, g.x, g.y, c.x, c.y, 200000);
+    if (!path) continue;
+    g.bbMarch = bb; g.bbSide = side; g.path = path; g.pathI = 0; g.wait = 0; g.rough = false;
+    if (g.bbLoyal == null) g.bbLoyal = bnLoyalty(g, side);
+    log(side === 1 ? `Kundschafter melden: ${bnGroupName(g)} zieht zur Schlacht heran, ${dirText(p, g)}!` : `${bnGroupName(g)} hört vom Kampf und eilt dir zu Hilfe, ${dirText(p, g)}.`, side === 1 ? 'bad' : 'good');
+  }
+}
+function bnJoin(bb, g, side) {
+  g.bbMarch = null;
+  const n0 = bb.banners.length;
+  bnTakeGroup(bb, g, side);
+  if (side === 0) { g.engaged = false; g.foes = null; }
+  for (const b of bb.banners.slice(n0)) { b.mode = b.role === 'reiter' ? 'sturm' : 'vorruecken'; b.committed = true; b.deployT = 0; }
+  const ref = bannerCenter() || g;
+  log(`${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'greifen' : 'greift'} in die Schlacht ein${side === 0 ? ' – an deiner Seite!' : '!'} (${dirText(ref, g).replace(/^\d+ Meilen /, '')})`, side === 0 ? 'gold' : 'bad');
+}
+function bnSidePower(bb, side) { return bb.banners.filter((b) => b.side === side && bnActive(b)).reduce((a, b) => a + b.members.length * (0.5 + b.morale / 100), 0); }
+function bnTurncoats(bb) {
+  for (const entry of bb.groups) {
+    const g = entry.g;
+    if (g.bbSwitched || g.probe && g.bbLoyal == null || !g.members.length) continue;
+    const loyal = g.bbLoyal ?? 1;
+    if (loyal >= 0.4) continue;
+    const mine = bb.banners.filter((b) => b.group === g && !b.gone);
+    if (!mine.length || mine.some((b) => b.state === 'flucht')) continue;
+    const ratio = bnSidePower(bb, entry.side) / Math.max(1, bnSidePower(bb, 1 - entry.side));
+    if (ratio > 0.7 || Math.random() > 0.45 - loyal) continue;
+    // Seitenwechsel
+    const to = 1 - entry.side;
+    entry.side = to; g.bbSwitched = to === 0 ? 'zu dir' : 'zum feind';
+    for (const b of mine) { b.side = to; b.key = to === 1 ? 'feind' : 'freund'; b.tgt = null; b.committed = true; b.mode = 'vorruecken'; b.state = 'bereit'; for (const m of b.members) m.tgt = null; }
+    if (to === 1) { g.provoked = true; engageGroup(g, 'ich'); } else { g.engaged = false; g.foes = null; g.provoked = false; }
+    for (const o of bb.banners) {
+      if (o.gone || mine.includes(o)) continue;
+      if (o.side === to) o.morale = Math.min(100, o.morale + 6);
+      else if (bnDist(o, mine[0]) < 30) o.morale -= 8;
+    }
+    log(to === 1 ? `Verrat! ${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'wechseln' : 'wechselt'} mitten in der Schlacht die Seiten und ${GROUP_TYPES[g.type].pl ? 'fallen' : 'fällt'} über deine Leute her!` : `${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'laufen' : 'läuft'} mitten in der Schlacht zu dir über!`, to === 1 ? 'bad' : 'gold');
+  }
+}
+// Unterwegs zur Schlacht (units.js, chooseDest): wohin
+export function bannerMarchDest(g) { return g.bbMarch && g.bbMarch === G.bb ? bannerCenter() : null; }
+// Für die Schlachtleiste: wer im Anmarsch ist
+function bnMarching() {
+  const bb = G.bb, c = bannerCenter();
+  if (!bb || !c) return [];
+  return G.groups.filter((g) => g.bbMarch === bb).map((g) => {
+    const d = Math.hypot(g.x - c.x, g.y - c.y), sp = (GROUP_TYPES[g.type].speed || 1) * WALK * 0.9;
+    return { name: bnGroupName(g), side: g.bbSide, men: g.members.length, eta: Math.round(Math.max(0, d - 30) / sp), color: bnGroupColor(g) };
+  });
+}
+
 // Alle halbe Sekunde: Zusammenhalt, Moral, Flucht und Sammeln, Ende der Schlacht
 function bnTick(bb) {
   const p = G.s.player;
+  // Mitte des Schlachtfelds: Händler, Bauern und Reisende meiden es (units.js, life.js, verkehr.js)
+  bb.center = bannerCenter();
+  // Das Gerücht, der Herr sei gefallen (wie bei Hastings 1066): Steht es schlecht um dich, rufen es bald alle. Zeig dich
+  // mit C, dann fassen sie wieder Mut; sonst verfliegt es von selbst erst nach einer Weile.
+  if (!bb.rumor && !p.dead && p.hp < p.st.maxHp * 0.35 && bb.t - (bb.rumorT ?? -99) > 45 && bb.banners.some((b) => b.side === 0 && b.state === 'kampf')) {
+    bb.rumorT = bb.t;
+    if (Math.random() < 0.5) {
+      bb.rumor = 'geruecht';
+      for (const b of bb.banners) if (b.side === 0 && !b.gone && (b.key === 'eigen' || b.key === 'gefolge')) b.morale -= 10;
+      log('Ein Ruf geht durch die Reihen: „Der Herr ist gefallen!“ Zeig dich (C), sonst wanken sie.', 'bad');
+    }
+  }
+  if (bb.rumor === 'geruecht' && bb.t - bb.rumorT > 40) { bb.rumor = null; log('Das Gerücht verfliegt: Man hat dich im Getümmel gesehen.'); }
   for (const b of bb.banners) {
     if (b.gone) continue;
+    bnFlagTick(b, bb);
     let err = 0, ok = 0, n = 0;
     for (const m of b.members) { if (m.priest) continue; const s = bnSlotPos(b, m), d = Math.hypot(s.x - m.x, s.y - m.y); err += Math.min(d, 6); n++; if (d < 1.7 || (m.tgt && d < FORMS[b.form].leash + 2)) ok++; }
     b.err = n ? err / n : 0; b.coh = n ? ok / n : 1;
@@ -618,13 +945,13 @@ function bnTick(bb) {
       const canLead = b.key === 'eigen' ? hero : b.lead && !b.lead.dead && b.members.includes(b.lead);
       if (canLead && b.safeT > (hero ? 3 : 6)) {
         b.state = 'bereit'; b.morale = Math.max(b.morale, 32); b.mode = b.key === 'eigen' ? b.order === 'halten' ? 'halten' : 'folgen' : 'halten'; b.hx = b.ax; b.hy = b.ay; b.dirty = true;
-        bnSay(b, `sammeln${Math.floor(bb.t / 30)}`, `${b.key === 'eigen' ? 'Dein Banner sammelt sich wieder um dich.' : `${b.leadName} sammelt ${b.key === 'gefolge' ? 'sein Banner' : 'die Seinen'} wieder.`}`, b.side === 0 ? 'good' : 'bad');
+        bnSay(b, `sammeln${Math.floor(bb.t / 30)}`, b.key === 'eigen' ? 'Dein Banner sammelt sich wieder um dich.' : `${bnWho(b)} sammelt sich wieder.`, b.side === 0 ? 'good' : 'bad');
       }
       continue;
     }
     // Erholung, wenn eine Weile nichts trifft; der Herr in der ersten Reihe und der Segen stärken
-    const quiet = bb.t - b.hitT > 6;
-    if (quiet) b.morale = Math.min(b.mstart, b.morale + 1.2);
+    const quiet = bb.t - b.hitT > 6, rumor = bb.rumor && b.side === 0;
+    if (quiet && !rumor) b.morale = Math.min(b.mstart, b.morale + 1.2);
     if (b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 6) b.morale = Math.min(b.mstart + 10, b.morale + 0.35);
     if (b.priest) b.morale = Math.min(b.mstart + 10, b.morale + 0.25);
     if (b.morale < 35) bnSay(b, `wankt${Math.floor(bb.t / 25)}`, `${bnWho(b)} wankt!`, b.side === 0 ? 'bad' : 'good');
@@ -700,7 +1027,8 @@ function bnSetForm(b, f, own = false) {
   if (b.key !== 'eigen' && b.formSaid !== f && G.bb) {
     b.formSaid = f;
     const p = G.s.player;
-    if (Math.hypot(b.ax - p.x, b.ay - p.y) < 45 && (G.bb.t - (b.formSayT || -99) > 12)) { b.formSayT = G.bb.t; log(`${bnWho(b)} bildet ${f === 'schildwall' ? 'einen Schildwall' : f === 'keil' ? 'einen Keil' : f === 'locker' ? 'eine lockere Ordnung' : 'eine Linie'}.`); }
+    // Höchstens eine solche Meldung alle paar Sekunden, sonst geht im großen Heer alles andere unter
+    if (Math.hypot(b.ax - p.x, b.ay - p.y) < 45 && G.bb.t - (b.formSayT || -99) > 12 && G.bb.t - (G.bb.formLogT ?? -99) > (b.side === 0 ? 3 : 8)) { b.formSayT = G.bb.t; G.bb.formLogT = G.bb.t; log(`${bnWho(b)} bildet ${f === 'schildwall' ? 'einen Schildwall' : f === 'keil' ? 'einen Keil' : f === 'locker' ? 'eine lockere Ordnung' : 'eine Linie'}.`); }
   }
 }
 // Dein Plan für ein Gefolgsbanner: Platz neben, vor oder hinter deinem Banner
@@ -933,7 +1261,9 @@ export function updateBannerMember(m, dt) {
     bnHold(m, b, s, ds, dt); return;
   }
   if (m.st.ranged) {
-    const close = nearestEnemy(m, 1.8);
+    m.closeT = (m.closeT ?? Math.random() * 0.2) - dt;
+    if (m.closeT <= 0) { m.closeT = 0.2; m.close = nearestEnemy(m, 1.8); }
+    const close = m.close && !m.close.dead && Math.hypot(m.close.x - m.x, m.close.y - m.y) < 2 ? m.close : null;
     if (close && !close.st.ranged) { bnStrike(m, close, dt); return; }
     m.pickT = (m.pickT || 0) - dt;
     let t = bnKeep(m, m.st.range + 0.3);
@@ -952,7 +1282,10 @@ export function updateBannerMember(m, dt) {
   if (b.mode === 'flanke' || b.mode === 'rueckzug') leash = 1.2;
   let t = bnKeep(m, m.st.range + leash + 1.2);
   if (t && Math.hypot(t.x - s.x, t.y - s.y) > leash + m.st.range + 0.6) { t = null; m.tgt = null; }
-  if (!t) {
+  // Nach einem neuen Gegner sieht sich jeder nur ein paar Mal in der Sekunde um (in großen Schlachten spart das viel)
+  m.scanT = (m.scanT ?? Math.random() * 0.2) - dt;
+  if (!t && m.scanT <= 0) {
+    m.scanT = 0.15 + Math.random() * 0.1;
     // Ruhmsüchtige Führer suchen sich die Ritter des Gegners, um sie gefangen zu nehmen
     if (b.pers.ruhm > 0.6 && b.side === 0 && (m === b.lead || m.cls === 'ritter')) t = bnFindKnight(m, s, leash + 3);
     if (!t) { const e = nearestEnemy(m, leash + m.st.range + 0.8, s); if (e) t = e; }
@@ -1029,11 +1362,16 @@ export function bannerHit(a, t, face, ranged, charge) {
   if (!bb) return null;
   const ba = a.bnr && !a.bnr.gone ? a.bnr : null, bt = t.bnr && !t.bnr.gone ? t.bnr : null;
   if (!ba && !bt) return null;
-  const Fa = ba && a.inForm && ba.coh >= 0.5 && ba.state !== 'flucht' ? FORMS[ba.form] : null;
-  const Ft = bt && t.inForm && bt.coh >= 0.5 && bt.state !== 'flucht' ? FORMS[bt.form] : null;
+  // Die Formation hält nur, solange die Reihen stehen und das Banner zu sehen ist (Waffenbrüder und Veteranen halten
+  // auch etwas lockerer zusammen)
+  const Fa = ba && a.inForm && ba.coh >= (ba.cohNeed || 0.5) && ba.state !== 'flucht' && ba.flag === 'oben' ? FORMS[ba.form] : null;
+  const Ft = bt && t.inForm && bt.coh >= (bt.cohNeed || 0.5) && bt.state !== 'flucht' && bt.flag === 'oben' ? FORMS[bt.form] : null;
   let mul = BN_PACE, blockMul = 1, dodge = 0, counter = false;
   if (ba) mul *= 1 + (ba.lvl || 1) * 0.02;
   if (bt) mul /= 1 + (bt.lvl || 1) * 0.015;
+  // Rang des Einzelnen: Veteranen treffen besser und decken sich besser
+  if (a.kind === 'soldat') mul *= 1 + troopRank(a) * 0.04;
+  if (t.kind === 'soldat') mul /= 1 + troopRank(t) * 0.04;
   if (Fa) mul *= Fa.atk;
   if (ba && ba.morale < 35) mul *= 0.88;
   if (bt && bt.morale < 35) mul *= 1.12;
@@ -1087,17 +1425,38 @@ export function bannerDown(t, killer) {
     const r = killer.kind === 'player' || killer.kind === 'companion' ? 0.35 : kb && kb.side === 0 ? 0.1 + kb.pers.ruhm * 0.45 : 0;
     if (Math.random() < r) caught = true;
   }
+  // Erfahrung für den, der ihn niederstreckt; Gefangene zählen als Tat
+  if (killer && killer.kind === 'soldat') {
+    killer.kills = (killer.kills || 0) + 1;
+    if (caught) killer.deeds = (killer.deeds || 0) + 1;
+    troopGain(killer, t.cls === 'ritter' || t.cmdLead ? 12 : 5);
+  }
+  if (killer && killer.bnr) killer.bnr.kills = (killer.bnr.kills || 0) + 1;
   b.members = b.members.filter((m) => m !== t);
   if (!caught) bb.fallen[b.side]++;
   b.morale -= (48 / Math.max(6, b.start)) * (b.priest ? 0.75 : 1);
   b.dirty = true;
   if (t === b.lead) {
     b.morale -= 20;
-    const next = b.members.filter((m) => !m.priest).sort((p, q) => q.level - p.level)[0] || null;
-    const who = t.kind === 'companion' ? `${t.name} ist schwer verwundet` : b.leadFell ? (b.key === 'eigen' ? 'Der Bannerträger deines Banners ist gefallen' : `${b.name}: Der Bannerträger ist gefallen`) : `${b.leadName} ist gefallen`;
-    bnSay(b, `fuehrer${t.id}`, `${who}!${next ? ' Ein anderer hebt das Banner auf, doch die Reihen wanken.' : ''}`, b.side === 0 ? 'bad' : 'good');
-    b.lead = next; b.leadFell = true;
-    if (b.key !== 'eigen') { b.leadName = 'Der Bannerträger'; b.lvl = Math.max(1, Math.round((b.lvl || 1) * 0.5)); }
+    const next = b.members.filter((m) => !m.priest && m !== b.bearer).sort((p, q) => q.level - p.level)[0] || null;
+    const foeKey = b.key === 'feind' || b.key === 'freund';
+    const who = t.kind === 'companion' ? `${t.name} ist schwer verwundet` : foeKey ? `${b.name}: ${b.leadFell ? 'Der Unterführer' : t.cmdLead ? t.name : 'Der Hauptmann'} ist gefallen` : `${b.leadFell ? `Der Unterführer (${b.name})` : b.leadName} ist gefallen`;
+    b.leadFell = true;
+    bnSay(b, `fuehrer${t.id}`, `${who}! Die Reihen wanken.${next ? ' Ein Unterführer übernimmt.' : ''}`, b.side === 0 ? 'bad' : 'good');
+    b.lead = next;
+    if (b.key !== 'eigen') { b.leadName = 'Der Unterführer'; b.lvl = Math.max(1, Math.round((b.lvl || 1) * 0.5)); }
+    // Fällt ein Heerführer, geht der Ruf durch sein ganzes Heer
+    if (t.cmdLead && b.group) {
+      for (const o of bb.banners) if (o.group === b.group && o !== b && !o.gone) o.morale -= 12;
+      bnSay(b, 'heerfuehrer', `Ein Ruf geht durch das feindliche Heer: ${t.name} ist gefallen!`, 'good');
+    }
+  }
+  // Das Banner fällt: Im Lärm richtet sich jeder nach ihm, jetzt sieht es keiner mehr
+  if (t === b.bearer && b.flag === 'oben') {
+    b.flag = 'unten'; b.flagAt = { x: t.x, y: t.y, t: bb.t };
+    b.morale -= 15;
+    bnSay(b, `fahne${Math.floor(bb.t / 20)}`, b.key === 'eigen' ? 'Dein Banner ist gefallen! Im Lärm sieht niemand mehr, wohin es geht.' : `Das Banner fällt: ${b.name}!`, b.side === 0 ? 'bad' : 'good');
+    b.bearer = null;
   }
   if (caught) {
     const kn = t.cls === 'ritter';
@@ -1105,9 +1464,22 @@ export function bannerDown(t, killer) {
     const who = killer.kind === 'player' ? 'Du nimmst' : `${killer.bnr && killer.bnr.key === 'gefolge' ? killer.bnr.leadName : killer.name} nimmt`;
     log(`${who} ${t.name} gefangen!`, 'good');
   }
-  if (t.kind === 'soldat') troopGone(t);
   t.bnr = null;
   return caught;
+}
+
+// Einer deiner Männer geht zu Boden (units.js, unitDown): oft nur verwundet, dann liegt er ein paar Tage im Tross
+export function troopDown(t) {
+  if (!t || t.kind !== 'soldat') return;
+  const healer = troopList().some((u) => u.priest && !u.dead && u.banner === t.banner);
+  if (!t.probe && Math.random() < 0.35 + (healer ? 0.1 : 0)) {
+    t.wounded = randInt(3, 6);
+    if (G.bb) G.bb.wounded = (G.bb.wounded || 0) + 1;
+    return;
+  }
+  if (t.vname) log(`${t.name} ist gefallen.`, 'bad');
+  if (G.bb && t.issued && t.issued.length) (G.bb.lostGear || (G.bb.lostGear = [])).push(...t.issued);
+  troopGone(t);
 }
 
 // ---------------------------------------------------------------- Schlacht: Ende
@@ -1124,8 +1496,9 @@ function bnEnd(bb, win) {
   const lost = bb.fallen[0], slain = bb.fallen[1];
   let ransom = 0;
   if (win === 0 && !bb.probe) for (const q of bb.prisoners) ransom += q.ransom;
+  for (const g of G.groups.slice()) if (g.bbMarch === bb && g.probe) removeGroup(g);
   for (const { g, side, startN } of bb.groups) {
-    if (bb.probe && side === 1) { removeGroup(g); continue; }
+    if (bb.probe && (side === 1 || g.probe)) { removeGroup(g); continue; }
     if (side === 1) {
       if (win !== 1) {
         g.engaged = false; g.foes = null; g.path = null; g.wait = rand(4, 8); g.peace = G.time + 120;
@@ -1134,9 +1507,14 @@ function bnEnd(bb, win) {
     } else { g.feud = null; g.path = null; g.wait = rand(3, 6); g.peace = G.time + 30; }
   }
   if (win === 1) G.s.safeTime = 12;
-  // Wer überlebt, wird erfahrener
-  if (win === 0) for (const u of troopList()) if (!u.dead && !u.probe && Math.random() < 0.3 && u.level < 6) { u.level++; const h = u.hp / u.st.maxHp; computeStats(u); u.hp = Math.max(1, Math.round(h * u.st.maxHp)); }
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
+  bnExperience(bb, win);
+  // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
+  for (const { g } of bb.groups) {
+    if (!g.bbSwitched || !g.faction || bb.probe) continue;
+    if (g.bbSwitched === 'zu dir') changeRep(g.faction, 10); else changeRep(g.faction, -15);
+  }
+  for (const g of G.groups) if (g.bbMarch === bb) { g.bbMarch = null; g.path = null; g.wait = rand(2, 5); }
   const pr = bb.prisoners.length;
   const head = win === 0 ? 'Sieg! Das Feld gehört dir.' : win === 1 ? 'Die Schlacht ist verloren. Deine Banner fliehen.' : 'Die Heere trennen sich ohne Entscheidung.';
   log(`${head} Gefallen: ${lost} der Deinen, ${slain} Feinde${pr ? `, ${pr} Gefangene${win === 0 && !bb.probe ? ` (Lösegeld ${ransom} Gold)` : ''}` : ''}.`, win === 0 ? 'gold' : 'bad');
@@ -1149,8 +1527,97 @@ function bnEnd(bb, win) {
   for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40) placeNear(u, p.x, p.y, 2.5); }
   rebuildUnits();
 }
-// Fällt der Held mitten in der Schlacht, ist sie verloren (units.js, playerDefeated)
+// Erfahrung nach der Schlacht: jeder Mann, der dabei war, das Banner selbst (Ruf, Siegesehren, erbeutete Fahnen), die
+// Gefährten (ihr Charakter wächst mit dem, was sie erleben); eingesammelte Ausrüstung der Gefallenen
+function bnExperience(bb, win) {
+  if (bb.probe) return;
+  const c = bnCenter(bb.banners.flatMap((b) => b.members)) || G.s.player;
+  const site = G.world.sites.reduce((a, q) => (!a || Math.hypot(q.x - c.x, q.y - c.y) < Math.hypot(a.x - c.x, a.y - c.y) ? q : a), null);
+  const cmdG = bb.groups.find(({ g, side }) => side === 1 && g.cmd);
+  const cc = cmdG ? cmdOfGroup(cmdG.g) : null, cmdN = cc && G.cmdNameOf ? G.cmdNameOf(cc) : null;
+  let ups = 0, vets = 0;
+  for (const b of bb.banners) {
+    if (b.side !== 0 || (b.key !== 'eigen' && b.key !== 'gefolge')) continue;
+    for (const u of troopList()) {
+      if (u.probe || !b.startIds.has(u.id) || (u.dead && !u.wounded)) continue;
+      const r0 = troopRank(u);
+      troopGain(u, 12 + (win === 0 ? 12 : 0) + (b.bearerId === u.id ? 6 : 0), true);
+      u.bnBattles = (u.bnBattles || 0) + 1;
+      if (troopRank(u) > r0) { ups++; if (troopRank(u) >= 2 && r0 < 2) vets++; }
+    }
+    const sb = b.sb;
+    if (sb) {
+      sb.battles = (sb.battles || 0) + 1;
+      const r0 = bannerRank(sb);
+      sb.xp = (sb.xp || 0) + 15 + (win === 0 ? 25 : 0) + Math.min(30, Math.round((b.kills || 0) / 2));
+      sb.honors = sb.honors || [];
+      if (win === 0) {
+        sb.wins = (sb.wins || 0) + 1;
+        if ((slainOf(bb) >= 12 || cmdN) && (b.kills || 0) >= 2 && site) {
+          const h = `Sieg bei ${site.name}${cmdN ? ` über ${cmdN}` : ''}`;
+          if (!sb.honors.includes(h)) sb.honors.push(h);
+        }
+      }
+      for (const tr of b.trophies || []) sb.honors.push(`Fahne erbeutet: ${tr}`);
+      if (b.flag === 'verloren') { sb.xp = Math.round(sb.xp * 0.75); log(`Die Schande eines verlorenen Banners: ${b.key === 'eigen' ? 'Dein Banner' : b.name} muss neu genäht werden und verliert an Ruf.`, 'bad'); }
+      if (sb.honors.length > 8) sb.honors.splice(0, sb.honors.length - 8);
+      if (bannerRank(sb) > r0) log(`${b.key === 'eigen' ? 'Dein Banner' : b.name} gilt jetzt als ${BANNER_RANKS[bannerRank(sb)].name}. Wer darunter kämpft, hält länger stand.`, 'good');
+    }
+    // Der Bannerführer wächst mit seinen Schlachten
+    const cpn = b.key === 'gefolge' && b.sb && typeof b.sb.lead === 'number' ? G.s.companions.find((x) => x.id === b.sb.lead) : null;
+    if (cpn) {
+      const P = persOf(cpn), before = persText(P);
+      if (win === 0) P.mut = clamp(P.mut + 0.05, 0, 1);
+      if (b.state === 'flucht') P.mut = clamp(P.mut - 0.06, 0, 1);
+      if (b.selfWill) { if (win === 0) P.ruhm = clamp(P.ruhm + 0.04, 0, 1); else P.zucht = clamp(P.zucht + 0.06, 0, 1); }
+      if (bb.prisoners.length && b.pers.ruhm > 0.5) P.ruhm = clamp(P.ruhm + 0.03, 0, 1);
+      for (const k of ['ruhm', 'mut', 'zucht']) P[k] = Math.round(P[k] * 100) / 100;
+      const after = persText(P);
+      if (after !== before) log(`${cpn.name} hat sich in der Schlacht verändert: jetzt ${after}.`, 'info');
+    }
+  }
+  if (ups) log(`Erfahrung: ${ups} Mann steigen im Rang${vets ? `, ${vets} davon sind jetzt Veteranen mit eigenem Namen` : ''}.`, 'good');
+  // Was du den Gefallenen gestellt hast, sammeln deine Leute zum Teil wieder ein
+  if (win === 0 && bb.lostGear && bb.lostGear.length) {
+    const back = bb.lostGear.filter(() => Math.random() < 0.5);
+    for (const id of back) G.s.inventory.push(id);
+    if (back.length) log(`Vom Schlachtfeld holst du gestellte Ausrüstung zurück: ${back.map((id) => ITEMS[id].name).join(', ')}.`);
+  }
+}
+function slainOf(bb) { return bb.fallen[1] + bb.prisoners.length; }
+// Fällt der Held mitten in der Schlacht (units.js, playerDefeated): Der Ruf geht durch alle Reihen, die Banner kämpfen
+// ohne ihn weiter. Er selbst wird vom Feld getragen; fern von ihm wird die Schlacht dann ausgefochten.
+export function bannerHeroDown() {
+  const bb = G.bb;
+  if (!bb) return;
+  bb.rumor = 'tot'; bb.rumorT = bb.t;
+  for (const b of bb.banners) {
+    if (b.side !== 0 || b.gone) continue;
+    b.morale -= 30;
+    if (b.key === 'eigen') { b.key = 'gefolge'; b.plan = 'halten'; b.leadName = 'Dein Bannerträger'; b.committed = false; b.mode = 'halten'; b.hx = b.ax; b.hy = b.ay; }
+  }
+  log('Der Herr ist gefallen! Der Ruf geht durch alle Reihen, deine Banner wanken.', 'bad');
+}
+// Wirst du gefangen (gefangen.js): Die Schlacht ist verloren
 export function bannerAbort(win = 1) { if (G.bb) bnEnd(G.bb, win); }
+// Taste C: Du zeigst dich (Helm ab!). Geht das Gerücht, du seist gefallen, fassen die Reihen wieder Mut; sonst sammeln
+// sich die Banner in deiner Nähe um dich.
+export function bannerShow() {
+  const bb = G.bb, p = G.s.player;
+  if (!bb || p.dead) return;
+  if (bb.t - (bb.showT ?? -99) < 20) { log('Deine Leute haben dich eben erst gesehen. Noch einmal geht es gleich.', 'bad'); return; }
+  bb.showT = bb.t;
+  const near = (r) => bb.banners.filter((b) => b.side === 0 && !b.gone && (b.key === 'eigen' || b.key === 'gefolge') && Math.hypot(b.ax - p.x, b.ay - p.y) < r);
+  if (bb.rumor === 'geruecht') {
+    for (const b of near(40)) { b.morale = Math.min(100, b.morale + 18); if (b.state === 'flucht' && b.morale > 25) { b.state = 'bereit'; b.safeT = 0; b.mode = b.key === 'eigen' ? 'folgen' : 'halten'; b.hx = b.ax; b.hy = b.ay; b.dirty = true; } }
+    bb.rumor = null;
+    log('Du reißt dir den Helm vom Kopf: „Seht her, ich lebe!“ Die Reihen fassen wieder Mut.', 'gold');
+    return;
+  }
+  const l = near(14);
+  for (const b of l) b.morale = Math.min(100, b.morale + 6);
+  log(l.length ? '„Zu mir! Sammelt euch um mein Banner!“ Die Banner in deiner Nähe fassen Mut.' : 'Kein Banner ist nah genug, um dich zu hören.', l.length ? 'good' : 'info');
+}
 
 // ---------------------------------------------------------------- Bedienung (main.js, ui.js)
 function ownBanner() { return G.bb ? G.bb.banners.find((b) => b.key === 'eigen' && !b.gone) || null : null; }
@@ -1158,6 +1625,8 @@ function ownBanner() { return G.bb ? G.bb.banners.find((b) => b.key === 'eigen' 
 export function bannerOrder(o) {
   const b = ownBanner();
   if (!b) return;
+  // Im Lärm hört keiner Befehle; man richtet sich nach dem Banner. Liegt es am Boden, kommt kein Befehl an.
+  if (b.flag !== 'oben') { log(b.flag === 'unten' ? 'Dein Banner liegt am Boden: Im Lärm sieht niemand, was du willst. Erst wenn es wieder steht, folgen sie.' : 'Dein Banner ist verloren: Deine Leute sehen nicht mehr, wohin es geht.', 'bad'); return; }
   b.order = o;
   if (o === 'halten') { b.hx = b.ax; b.hy = b.ay; }
   b.mode = o === 'halten' ? 'halten' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
@@ -1168,6 +1637,7 @@ export function bannerForm(f) {
   const b = ownBanner(), sb = bannerList()[0];
   if (FORMS[f] && sb) sb.form = f;
   if (!b) return;
+  if (b.flag !== 'oben') { log('Ohne Banner sieht niemand dein Zeichen, die Formation zu wechseln.', 'bad'); return; }
   if (f === 'schildwall' && bnShieldShare(b) < 0.5) { log('Zu wenige Schilde für einen Schildwall: Mindestens die Hälfte deines Fußvolks braucht einen.', 'bad'); return; }
   bnSetForm(b, f, true);
   if (b.mode === 'vorruecken' && f === 'keil') b.mode = 'sturm';
@@ -1199,9 +1669,9 @@ export function bannerHud() {
     id: b.id, side: b.side, key: b.key, name: b.key === 'eigen' ? 'Dein Banner' : b.name, lead: b.leadName, men: b.members.length, start: b.start,
     morale: Math.max(0, Math.round(b.morale)), form: FORMS[b.form].name, formId: b.form, plan: b.plan, coh: b.coh,
     state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.state === 'kampf' ? 'kämpft' : MODE_TEXT[b.mode] || '',
-    pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.order,
+    pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.order, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
   });
-  return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length };
+  return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null };
 }
 
 // Fahnen über den Bannern (render.js): im Marsch über deinen Truppen, in der Schlacht über allen Bannern
@@ -1209,18 +1679,20 @@ export function bannerFlags() {
   const out = [];
   if (G.bb) {
     for (const b of G.bb.banners) {
-      if (b.gone) continue;
-      let u = b.lead && !b.lead.dead && (b.members.includes(b.lead) || b.lead === G.s.player) ? b.lead : b.members.find((m) => !m.priest) || b.members[0];
-      if (b.key === 'eigen') u = b.members.find((m) => !m.priest && !m.st.ranged) || b.members[0];
+      if (b.gone || b.flag === 'verloren') continue;
+      const label = b.key === 'eigen' ? '' : b.key === 'gefolge' ? b.leadName : '';
+      // Gefallen: Das Tuch liegt am Boden, bis es einer aufhebt
+      if (b.flag === 'unten' && b.flagAt) { out.push({ x: b.flagAt.x, y: b.flagAt.y, color: b.color, arms: b.arms, side: b.side, morale: b.morale / 100, down: true, label }); continue; }
+      const u = b.bearer && !b.bearer.dead ? b.bearer : null;
       if (!u) continue;
-      out.push({ x: u.x, y: u.y, color: b.color, arms: b.arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label: b.key === 'eigen' ? '' : b.key === 'gefolge' ? b.leadName : '' });
+      out.push({ x: u.x, y: u.y, color: b.color, arms: b.arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label });
     }
     return out;
   }
   const L = troopList();
   if (!L.length) return out;
   for (const sb of bannerList()) {
-    const u = L.find((m) => m.banner === sb.id && !m.dead && !m.priest);
+    const u = sb.probe ? L.find((m) => m.banner === sb.id && !m.dead && !m.priest) : bannerBearer(sb);
     if (!u) continue;
     const lead = sb.lead === 'held' ? null : bannerLeader(sb);
     out.push({ x: u.x, y: u.y, color: playerColor(), arms: G.s.arms || null, side: 0, morale: null, own: sb.lead === 'held', label: lead ? lead.name : sb.chief ? sb.chief.name : '' });
@@ -1231,6 +1703,14 @@ export function bannerFlags() {
 // ---------------------------------------------------------------- Probeschlacht
 // Zum Ausprobieren: Leihtruppen in drei Bannern (deins, ein ruhmsüchtiger Hauptmann mit Rittern, ein besonnener mit
 // Aufgebot, Bognern und Geistlichem) gegen ein fremdes Heer. kind: gemischt, reiter, schildwall
+// Ein begehbarer Fleck nahe (x, y)
+function bnFreeNear(x, y) {
+  for (let r = 0; r < 12; r++) for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (isWalkable(G.world, px, py) && tileAt(G.world, px, py) !== T.FOREST) return { x: px, y: py };
+  }
+  return null;
+}
 // Offenes Land im Abstand rmin bis rmax von (x0, y0), mit freier Linie dorthin
 function bnOpenSpot(x0, y0, rmin, rmax, land) {
   const W = G.world;
@@ -1318,8 +1798,35 @@ export function probeBattle(kind = 'gemischt') {
   g.provoked = true; g.probe = true; g.probePers = PROBE_PERS[kind] || PROBE_PERS.gemischt;
   rebuildUnits();
   engageGroup(g, 'ich');
-  log(`Probeschlacht: ${g.members.length} Mann ziehen heran (${{ gemischt: 'Fußvolk, Armbruster und Ritter', reiter: 'vor allem Reiter', schildwall: 'Speerträger mit Langschild und Armbruster' }[kind] || ''}). An deiner Seite: Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern rechts, Hauptmann Odo (besonnen, gehorsam) mit dem Aufgebot links.`, 'gold');
-  return startBannerBattle([g], { probe: true });
+  log(`Probeschlacht: ${g.members.length} Mann ziehen heran (${{ gemischt: 'Fußvolk, Armbruster und Ritter', reiter: 'vor allem Reiter', schildwall: 'Speerträger mit Langschild und Armbruster', entsatz: 'Fußvolk, Armbruster und Ritter; weitere Heere sind unterwegs' }[kind] || ''}). An deiner Seite: Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern rechts, Hauptmann Odo (besonnen, gehorsam) mit dem Aufgebot links.`, 'gold');
+  if (kind !== 'entsatz') return startBannerBattle([g], { probe: true });
+  // Entsatz: Graf Hugos Söldner stehen schon an deiner Seite, sind aber käuflich; ein feindliches Heer zieht dir in die
+  // Flanke, ein befreundetes kommt von der anderen Seite und fällt dem Feind in die seine
+  const dx = spot.x - p.x, dy = spot.y - p.y, dl = Math.hypot(dx, dy) || 1, fx = dx / dl, fy = dy / dl, lx = -fy, ly = fx;
+  const mk = (type, at, list2, opt) => {
+    const q = bnFreeNear(at.x, at.y);
+    if (!q) return null;
+    const units = list2.flatMap(([nt, n]) => Array.from({ length: n }, () => makeNpc(nt, q.x + rand(-2, 2), q.y + rand(-2, 2), 0)));
+    const h = spawnGroup(type, { pos: q, membersUnits: units });
+    if (!h) return null;
+    Object.assign(h, opt, { probe: true });
+    for (const m of h.members) { m.mounted = !!m.st.horse; m.tunic = opt.color; m.livery = opt.color; }
+    return h;
+  };
+  const hugo = mk('probe_freund', { x: p.x + lx * 9 - fx * 2, y: p.y + ly * 9 - fy * 2 }, [['soeldner', 8], ['armbrust', 4]], { label: 'Graf Hugos Söldner', bbLoyal: 0.12, bbSide: 0, color: '#c08a2a' });
+  if (!startBannerBattle([g], { probe: true, allies: hugo ? [hugo] : [] })) return false;
+  const bb = G.bb;
+  const foe2 = mk('probe', { x: p.x + lx * 52 + fx * 8, y: p.y + ly * 52 + fy * 8 }, [['soldat', 8], ['ritter_n', 4]], { label: 'Das zweite fremde Heer', bbSide: 1, provoked: true, probePers: { ruhm: 0.6, mut: 0.7, zucht: 0.6 }, color: '#8a2a24' });
+  const friend = mk('probe_freund', { x: p.x - lx * 64 + fx * 16, y: p.y - ly * 64 + fy * 16 }, [['soldat', 16], ['ritter_n', 8], ['armbrust', 6]], { label: 'Die Getreuen des Grafen Alan', bbLoyal: 0.9, bbSide: 0, color: '#3a6a9a' });
+  const c = bannerCenter() || p;
+  for (const h of [foe2, friend]) {
+    if (!h) continue;
+    h.path = findPath(W, h.x, h.y, c.x, c.y, 200000); h.pathI = 0; h.wait = 0;
+    if (h.path) h.bbMarch = bb;
+  }
+  rebuildUnits();
+  log(`Kundschafter melden: Das zweite fremde Heer zieht heran, ${foe2 ? dirText(p, foe2) : 'irgendwo'}. Die Getreuen des Grafen Alan kommen dir zu Hilfe, ${friend ? dirText(p, friend) : 'irgendwo'}. Graf Hugos Söldner stehen an deiner Seite, doch man sagt, sie seien käuflich.`, 'gold');
+  return true;
 }
 
 // Musterstück einer Truppe für die Anzeige (Werte, Ausrüstung), ohne es ins Heer zu stellen
