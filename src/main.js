@@ -74,7 +74,7 @@ function newGame(opts) {
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 20, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     towns: {}, quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     player,
   };
@@ -135,7 +135,7 @@ function startGuest(d, who) {
   G.s = {
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
     gold: 300, renown: 0, buff: null, cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 20, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     ...w,
     seat: d.seat, mpWorld: true, castleName: site.name,

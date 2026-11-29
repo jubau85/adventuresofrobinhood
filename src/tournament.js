@@ -22,6 +22,38 @@ const KNIGHT_NAMES = [
   'Sir Godric Eisenhand', 'Sir Enguerrand de Sancerre', 'Der Schwarze Ritter', 'Der Ritter mit dem Falken', 'Sir Hamelin of Lewes',
   'Sir Bertran de Born', 'Sir Robert Lackland', 'Sir Fulk le Brun', 'Sir Osric of Whitby', 'Sir Amaury de Craon',
 ];
+// Ritter aus der Gegend: Vornamen nach Land, benannt nach Burgen und Orten in der Nähe des Turnierplatzes; dazu zwei
+// fahrende Ritter aus der Fremde (KNIGHT_NAMES)
+const LOCAL_KNIGHTS = {
+  en: { m: ['Baldwin', 'Gilbert', 'Thurstan', 'Hugh', 'Alard', 'Hamelin', 'Osric', 'Walter', 'Roger', 'Geoffrey', 'Ralph', 'William', 'Ranulf', 'Simon'], how: 'of' },
+  wa: { m: ['Rhys', 'Owain', 'Madog', 'Cadwgan', 'Gruffudd', 'Iorwerth', 'Einion'], how: 'ap', fathers: ['Rhys', 'Cadell', 'Meilyr', 'Hywel', 'Gruffudd'] },
+  sc: { m: ['Alan', 'Duncan', 'Fergus', 'Malcolm', 'Walter', 'Gilbert', 'Patrick', 'David'], how: 'of' },
+  ir: { m: ['Hugh', 'Walter', 'Meiler', 'Theobald', 'Domnall', 'Tadhg', 'Conchobar'], how: 'of' },
+  fr: { m: ['Aymer', 'Raoul', 'Walerand', 'Odo', 'Ivo', 'Enguerrand', 'Amaury', 'Fulk', 'Thibaut', 'Guillaume', 'Hugues', 'Bertrand', 'Gautier', 'Renaud'], how: 'de' },
+  fl: { m: ['Arnulf', 'Baldwin', 'Diederik', 'Gerard', 'Willem', 'Hendrik', 'Gillis'], how: 'van' },
+  de: { m: ['Konrad', 'Dietrich', 'Ekkehard', 'Otto', 'Gerhard', 'Burchard', 'Hermann', 'Wolfram', 'Heinrich', 'Ulrich', 'Albrecht', 'Hartmann'], how: 'von' },
+  dk: { m: ['Esbern', 'Sune', 'Peder', 'Toke', 'Ebbe', 'Asser', 'Knud', 'Niels', 'Erland'], how: 'von' },
+  pl: { m: ['Dobiesław', 'Żyrosław', 'Sieciech', 'Wszebor', 'Jaksa', 'Bogusław', 'Mściwój', 'Piotr', 'Sulisław'], how: 'von' },
+};
+const KNIGHT_REGION = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pl' };
+function knightsFor(site, n = 8) {
+  const P = LOCAL_KNIGHTS[KNIGHT_REGION[site.realm]] || LOCAL_KNIGHTS.en;
+  const places = G.world.sites.filter((s) => s !== site && ['burg', 'stadt', 'markt', 'dorf', 'halle', 'abtei'].includes(s.type) && KNIGHT_REGION[s.realm] === KNIGHT_REGION[site.realm]
+    && Math.hypot(s.x - site.x, s.y - site.y) < 160 * MAP_K).sort(() => Math.random() - 0.5);
+  const firsts = P.m.slice().sort(() => Math.random() - 0.5), out = [];
+  const local = Math.min(n - 2, places.length, firsts.length);
+  for (let i = 0; i < local; i++) {
+    const place = places[i].name.replace(/^(Burg|Schloss|Castell|Château|Castle|Abtei|Kloster) /, ''), first = firsts[i];
+    if (/^[a-zäöü]/.test(place)) { out.push(P.how === 'of' ? `Sir ${first} of ${places[i].name}` : `${first} ${P.how === 'de' ? 'de' : 'von der'} ${places[i].name}`); continue; }
+    if (P.how === 'of') out.push(`Sir ${first} of ${place}`);
+    else if (P.how === 'ap') out.push(`${first} ap ${pick(P.fathers)}`);
+    else if (P.how === 'de') out.push(/^[AEIOUYÉÈÊÂÎÔ]/.test(place) ? `${first} d'${place}` : `${first} de ${place}`);
+    else out.push(`${first} ${P.how} ${place}`);
+  }
+  // Fahrende Ritter aus der Fremde füllen auf
+  for (const g of KNIGHT_NAMES.slice().sort(() => Math.random() - 0.5)) { if (out.length >= n) break; if (!out.includes(g)) out.push(g); }
+  return out;
+}
 const KNIGHT_COLS = ['#9a2f2a', '#2c4f86', '#3f6b2f', '#5e2f6e', '#a8791f', '#2b2a2e', '#1f6a6a', '#b34a1a', '#6a6a6a', '#8a2a5a', '#c9a227', '#3a3a7a'];
 const HOST_TYPES = { stadt: 1, burg: 1, markt: 1 };
 const PASS_T = 5.2;           // Sekunden je Durchgang (gemessener Galopp, nicht gehetzt)
@@ -126,7 +158,7 @@ function announce() {
     if (!lists) continue;
     const day = G.s.day + randInt(3, 5);
     const big = s.type === 'stadt' ? 1.5 : s.type === 'burg' ? 1.2 : 1;
-    const names = KNIGHT_NAMES.slice().sort(() => Math.random() - 0.5).slice(0, 8);
+    const names = knightsFor(s, 8);
     const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
     G.s.tourney = {
       site: s.id, day, lx: lists.lx, ly: lists.ly, prize: Math.round(randInt(140, 220) * big / 10) * 10, fee: Math.round(randInt(20, 35) * big),
@@ -150,7 +182,7 @@ export function cheatTourney() {
     const lists = findLists(s);
     if (!lists) continue;
     if (G.tour) endTour();
-    const names = KNIGHT_NAMES.slice().sort(() => Math.random() - 0.5).slice(0, 8);
+    const names = knightsFor(s, 8);
     const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
     G.s.tourney = {
       site: s.id, day: G.s.day, lx: lists.lx, ly: lists.ly, prize: 200, fee: 25,
@@ -634,3 +666,4 @@ export function tourneyLayout() {
   if (!tr || G.s.day < tr.day - 1 || G.s.day > tr.day) return null;
   return { lx: tr.lx, ly: tr.ly, knights: tr.knights, building: G.s.day < tr.day, host: G.world.sites.find((s) => s.id === tr.site) };
 }
+if (typeof window !== 'undefined') window.__ritterTurnier = { knightsFor };

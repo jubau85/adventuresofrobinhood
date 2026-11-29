@@ -575,7 +575,8 @@ export function castleBonusAt(x, y) {
 export function foodNeed() { return 1 + G.s.companions.length; }
 export function foodStock() { return FOOD_GOODS.reduce((a, g) => a + (G.s.castle.storage[g] || 0), 0); }
 
-const FIELD_SEASON = [0.5, 1, 1.5, 0];
+// Getreide gibt es nur zur Ernte im Herbst, dafür dreimal so viel (übers Jahr wie vorher)
+export const FIELD_SEASON = [0, 0, 3, 0];
 
 // ---------------------------------------------------------------- Werte
 export function castleDefense() {

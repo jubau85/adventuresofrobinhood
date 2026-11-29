@@ -564,25 +564,115 @@ function huntShot(v, t) {
 }
 
 // ---------------------------------------------------------------- Sprüche
+// Was die Leute sagen: überall Gültiges je Rolle, dazu (LOCAL_SAYINGS) was man nur in ihrem Land sagt: Gruß, Herren,
+// Pilgerziele, Sorgen und Gerüchte. Dazu ein paar Sätze zur Jahreszeit (Ernte, Eis).
 const SAYINGS = {
   bauer: ['Gott segne die Ernte.', 'Der Vogt will schon wieder mehr.', 'Regen wär gut für die Saat.', 'Mein Rücken, mein Rücken …'],
   baeuerin: ['Die Hühner legen kaum.', 'Wer hat schon wieder das Tor offen gelassen?', 'Kohl, nichts als Kohl.'],
-  magd: ['Das Wasser ist eiskalt heute.', 'Noch drei Eimer, dann ist Feierabend.', 'Habt Ihr schon gehört? Der König ist frei!'],
+  magd: ['Das Wasser ist eiskalt heute.', 'Noch drei Eimer, dann ist Feierabend.', 'Der Brunnen ist schon wieder fast leer.'],
   handwerker: ['Ein gutes Hufeisen braucht seine Zeit.', 'Eisen ist teuer geworden.', 'Gleich fertig, Herr!'],
-  buerger: ['Die Preise, die Preise!', 'In London soll es eine steinerne Brücke geben.', 'Man sagt, die Franzosen rüsten.'],
+  buerger: ['Die Preise, die Preise!', 'Die Zölle fressen uns noch auf.', 'Wer zahlt, schafft an.'],
   moench: ['Pax vobiscum.', 'Ora et labora.', 'Der Herr sieht alles.'],
   kind: ['Fang mich doch!', 'Du bist dran!', 'Ich bin ein Ritter!'],
   wache: ['Halt! Ach, Ihr seid es.', 'Alles ruhig.', 'Wer da?'],
   hirte: ['Brav, brav.', 'Ein Lamm fehlt mir.', 'Der Wolf war wieder da.'],
-  waldmann: ['Pst. Nicht so laut.', 'Der Sheriff soll kommen.', 'Wildbret schmeckt am besten, wenn es dem König gehört.'],
+  waldmann: ['Pst. Nicht so laut.', 'Die Förster des Herrn sind unterwegs.', 'Wildbret schmeckt am besten, wenn es dem Herrn gehört.'],
   holzer: ['Holz! Achtung!', 'Gutes Eichenholz.'],
   bergmann: ['Glück auf!', 'Die Ader wird dünner.', 'Da unten hört man das Wasser rauschen.', 'Der Vogt will schon wieder seinen Zehnten.'],
   einsiedler: ['Der Wald hört alles, mein Sohn.', 'Gottes Wege sind verschlungen wie Wurzeln.', 'Hier war schon lange vor den Kirchen ein heiliger Ort.', 'Setz dich. Du hast einen weiten Weg hinter dir.'],
-  reisender: ['Nach London sind es noch drei Tage.', 'Die Straßen sind unsicher geworden.', 'Ein Becher Wein am Feuer, mehr braucht es nicht.'],
-  pilger: ['Wir ziehen nach Canterbury, zum Grab des Märtyrers.', 'Gott schütze alle Pilger.', 'Meine Füße, meine Füße …'],
+  reisender: ['Die Straßen sind unsicher geworden.', 'Ein Becher Wein am Feuer, mehr braucht es nicht.', 'Noch zwei Tage bis zur nächsten Stadt.'],
+  pilger: ['Gott schütze alle Pilger.', 'Meine Füße, meine Füße …', 'Wer für die Seinen betet, wird erhört.'],
   jaeger: ['Pst! Da drüben im Unterholz …', 'Ein Hirsch, so groß wie ein Pferd, sag ich Euch.', 'Der Förster darf mich nicht sehen.'],
   fischer: ['Heute beißen sie gut.', 'Hecht zum Abendessen!', 'Ruhig, sonst verscheucht Ihr die Fische.'],
 };
+// Landstriche nach dem Reich des Ortes
+const REALM_GROUP = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'nd', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr' };
+// greet: Gruß an dich (mit {t} = Herr/Herrin); all: für jeden; sonst je Rolle
+const LOCAL_SAYINGS = {
+  en: {
+    greet: ['Gott zum Gruße, {t}.', 'Gut Tag, {t}!', 'Seid gegrüßt, {t}. Kommt Ihr vom Kreuzzug?'],
+    all: ['Habt Ihr gehört? König Richard ist frei!', 'Prinz Johann presst uns aus bis aufs Hemd.', 'Die Normannen reden, als wären wir Vieh.', 'Man sagt, die Franzosen rüsten.'],
+    buerger: ['In London soll es eine steinerne Brücke geben.', 'Die Wolle geht übers Meer nach Flandern, das Gold kommt nie zurück.'],
+    waldmann: ['Der Sheriff soll kommen.', 'Im Sherwood gibt es mehr Freie als in der Stadt.'],
+    pilger: ['Wir ziehen nach Canterbury, zum Grab des Märtyrers.', 'In Walsingham soll ein Wunder geschehen sein.'],
+    reisender: ['Nach London sind es noch drei Tage.', 'Auf der Straße nach York lauern sie wieder.'],
+  },
+  wa: {
+    greet: ['Bore da, {t}!', 'Gott mit Euch, {t}. Ihr seid nicht von hier, oder?'],
+    all: ['Die Marcher-Barone nehmen sich, was ihnen nicht gehört.', 'In den Bergen sind wir frei, im Tal zahlen wir.', 'Die Barden singen wieder vom alten Arthur.'],
+    pilger: ['Zweimal nach St Davids ist so gut wie einmal nach Rom.'],
+    hirte: ['Die Schafe gehören dem Berg, nicht dem Normannen.'],
+  },
+  sc: {
+    greet: ['Guid day, {t}!', 'Gott zum Gruß, {t}. Weit weg von daheim?'],
+    all: ['König Wilhelm hat sich die Freiheit von England teuer gekauft.', 'In den Highlands fragt keiner nach dem König.', 'Der Winter wird lang, der Torf ist knapp.'],
+    pilger: ['Wir pilgern nach St Andrews, zum Apostel.'],
+    fischer: ['Der Lachs zieht wieder den Fluss hinauf!'],
+  },
+  ir: {
+    greet: ['Dia dhuit, {t}!', 'Gott und Maria mit Euch, {t}.'],
+    all: ['Die Normannen bauen Burgen, wo früher unsere Höfe standen.', 'Prinz Johann nennt sich Herr von Irland. Ha!', 'Der Ua Briain lässt sich nichts gefallen.'],
+    pilger: ['Wir steigen auf den heiligen Berg des Patrick.', 'In Armagh beten sie Tag und Nacht.'],
+    moench: ['Unsere Mönche schrieben schon Bücher, als die Sachsen noch Götzen anbeteten.'],
+  },
+  nd: {
+    greet: ['Dieu vous garde, {t}!', 'Gott zum Gruße, {t}.'],
+    all: ['Unser Herzog ist König in England, aber sein Herz schlägt hier.', 'König Philipp will die Normandie, Burg um Burg.', 'In Rouen sagt man, Richard baut eine neue Burg über der Seine.'],
+    pilger: ['Wir ziehen zum Mont-Saint-Michel, bevor die Flut kommt.'],
+    buerger: ['Der Wein aus Anjou wird jedes Jahr teurer.'],
+  },
+  fr: {
+    greet: ['Dieu vous garde, {t}!', 'Bonjour, {t}! Ihr seht müde aus.'],
+    all: ['König Philipp vergisst nichts und vergibt nichts.', 'Auf den Messen der Champagne bekommt man alles, was die Welt hat.', 'Die Engländer sollen nur kommen.'],
+    pilger: ['Wir pilgern nach Saint-Denis, zum heiligen Dionysius.', 'In Chartres steht die schönste Kirche der Christenheit.', 'Von hier ist es weit bis Santiago, aber wir gehen.'],
+    buerger: ['In Paris bauen sie eine Kirche bis in den Himmel.'],
+  },
+  fl: {
+    greet: ['Goedendag, {t}!', 'Gott zum Gruße, {t}.'],
+    all: ['Ohne englische Wolle stehen unsere Webstühle still.', 'Der Graf hält zu Frankreich, die Weber zu England.', 'Das Meer nimmt uns jedes Jahr ein Stück Land.'],
+    buerger: ['Das beste Tuch der Welt, aus Ypern und Gent!'],
+  },
+  de: {
+    greet: ['Grüß Gott, {t}!', 'Gott zum Gruße, {t}. Woher des Weges?'],
+    all: ['Der Kaiser zieht nach Sizilien, und wir zahlen dafür.', 'Die Welfen geben Braunschweig nicht her.', 'Der Herr hat einen Landfrieden beschworen, sagt man.', 'Den englischen König hielt der Kaiser auf dem Trifels gefangen.'],
+    pilger: ['Wir pilgern nach Köln zu den Heiligen Drei Königen.', 'In Aachen zeigt man die Windeln des Herrn.'],
+    buerger: ['Die Hanse zahlt gut, aber sie will alles.', 'Zoll am Rhein, Zoll am Main, Zoll an jeder Brücke!'],
+    bergmann: ['Im Harz bei Goslar liegt das Silber gleich unter dem Rasen, sagt man.'],
+  },
+  dk: {
+    greet: ['Guds fred, {t}!', 'Gott zum Gruße, {t}.'],
+    all: ['König Knut zahlt dem Kaiser nichts, und das ist gut so.', 'Die Wenden plündern wieder die Küsten.', 'Bald kommt der Hering in den Sund, dann sind wir reich.'],
+    fischer: ['So viel Hering, man könnt übers Wasser gehen!'],
+    pilger: ['Wir pilgern nach Roskilde zu den Gräbern der Könige.'],
+  },
+  pl: {
+    greet: ['Szczęść Boże, {t}!', 'Gott zum Gruße, {t}. Ihr kommt von weit her.'],
+    all: ['Wer in Krakau sitzt, ist Herr über alle Herzöge.', 'Mieszko der Alte will Krakau zurück, das gibt wieder Krieg.', 'Die Pruzzen haben wieder ein Dorf an der Weichsel überfallen.', 'In Wieliczka holen sie das Salz aus der Erde.'],
+    pilger: ['Wir pilgern nach Gnesen zum heiligen Adalbert.'],
+    buerger: ['Das Salz aus Krakau geht bis nach Ungarn.'],
+  },
+  pr: {
+    greet: ['Sei gegrüßt, Fremder.', 'Die Götter mit dir, {t}.'],
+    all: ['Im heiligen Hain darf kein Fremder Holz schlagen.', 'Der Bernstein bringt mehr als Felle.', 'Die Polen wollen uns taufen, mit dem Schwert.'],
+  },
+};
+const SEASON_LINES = [
+  ['Endlich Frühling! Die Saat muss in die Erde.', 'Bis zur Ernte müssen die Vorräte reichen.'],
+  ['Das Korn steht gut dieses Jahr.', 'Was für eine Hitze!'],
+  ['Die Ernte muss rein, bevor es regnet!', 'Jede Hand wird auf dem Feld gebraucht.', 'Gott sei Dank, die Scheunen werden voll.'],
+  ['Kalt ist es, bitterkalt.', 'Das Holz reicht nicht bis zum Frühjahr.'],
+];
+function localLine(v) {
+  const g = REALM_GROUP[v.home && v.home.realm], L = g && LOCAL_SAYINGS[g];
+  // Zur Jahreszeit (und auf dem Eis)
+  if (Math.random() < 0.12) {
+    if (G.world && G.world.frozen && Math.random() < 0.5) return pick(['Der Fluss ist zugefroren, jetzt kommt man trockenen Fußes hinüber.', 'Auf dem Eis spielen die Kinder, Gott behüte sie.']);
+    return pick(SEASON_LINES[seasonIndex()]);
+  }
+  if (!L || Math.random() < 0.45) return null;
+  const pool = [...(L[v.role] || []), ...(L.all || [])];
+  return pool.length ? pick(pool) : null;
+}
 
 function sayFor(v) {
   const s = v.home;
@@ -619,11 +709,13 @@ function sayFor(v) {
   const title = p.female ? 'Herrin' : 'Herr';
   if (Math.hypot(v.x - p.x, v.y - p.y) < 3.5 && Math.random() < 0.5) {
     const rep = s.faction ? G.s.rep[s.faction] : 0;
-    if (rep >= 30) return pick([`Gott zum Gruße, ${title}!`, `Man spricht gut von Euch, ${title}.`, `Seht, der Ritter von ${homeName()}!`]);
+    // Gegrüßt wird, wie man es dort tut
+    const L = LOCAL_SAYINGS[REALM_GROUP[s.realm]], hello = L && L.greet ? pick(L.greet).replace('{t}', title) : `Gott zum Gruße, ${title}.`;
+    if (rep >= 30) return pick([hello, `Man spricht gut von Euch, ${title}.`, `Seht, der Ritter von ${homeName()}!`]);
     if (rep <= -20) return pick(['Der da bringt nur Ärger.', 'Haltet die Hühner fest.', 'Geht weiter, Fremder.']);
-    return pick([`Gott zum Gruße, ${title}.`, 'Ein schöner Tag, nicht wahr?', `Kommt Ihr von weit her, ${title}?`]);
+    return pick([hello, 'Ein schöner Tag, nicht wahr?', `Kommt Ihr von weit her, ${title}?`]);
   }
-  return pick(SAYINGS[v.role] || ['…']);
+  return localLine(v) || pick(SAYINGS[v.role] || ['…']);
 }
 
 // Gelegentlich sagt jemand in deiner Nähe etwas, höchstens drei gleichzeitig

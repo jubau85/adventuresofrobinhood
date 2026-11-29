@@ -120,7 +120,7 @@ function newDay() {
   if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();
   const now = seasonIndex();
   if (now !== before) {
-    log(`Der ${SEASONS[now]}${now === 0 ? ` des Jahres ${yearOf()}` : ''} beginnt.`, 'gold');
+    log(`Der ${SEASONS[now]}${now === 0 ? ` des Jahres ${yearOf()}` : ''} beginnt.${now === 2 ? ' Erntezeit: Jetzt wird das Korn eingebracht. Leg Vorräte an, bis zum nächsten Herbst wächst nichts nach.' : ''}`, 'gold');
     if (G.onSeason) G.onSeason();
   }
   if (!G.s.flags.victory && !G.s.mpWorld && G.s.castle.level >= 3 && alliesCount() >= 2) {

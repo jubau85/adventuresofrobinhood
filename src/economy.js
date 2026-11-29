@@ -1,7 +1,7 @@
 // Märkte, Preise, Ladung, Ausrüstungshandel.
 
 import { G, log } from './state.js';
-import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS } from './data.js';
+import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS, DAYS_PER_SEASON } from './data.js';
 import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
 import { cargoCap, bLevel } from './castle.js';
@@ -132,11 +132,16 @@ export function sellStored(site, good, n, keep = 0) {
 }
 
 export function dailyEconomy() {
+  const season = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
   for (const s of G.world.sites) {
     const town = G.s.towns[s.id];
     for (const g of GOOD_IDS) {
       const tgt = targetStock(s, g);
-      town.stock[g] = Math.round(town.stock[g] + (tgt - town.stock[g]) * 0.18 + (s.produces.includes(g) ? 2 : 0));
+      // Getreide kommt nur zur Ernte im Herbst auf den Markt: danach ist es billig, im Frühjahr knapp
+      const grain = g === 'getreide';
+      const made = s.produces.includes(g) ? (grain ? (season === 2 ? 8 : 0) : 2) : 0;
+      const pull = grain ? (season === 2 ? 0.3 : 0.05) : 0.18;
+      town.stock[g] = Math.round(town.stock[g] + (tgt - town.stock[g]) * pull + made - (grain && season !== 2 && town.stock[g] > 4 ? 1 : 0));
       if (town.stock[g] < 0) town.stock[g] = 0;
     }
   }

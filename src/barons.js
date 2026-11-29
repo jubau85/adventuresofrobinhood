@@ -9,7 +9,7 @@
 // Ein Baron sitzt in einer Burg (Ort mit type 'burg' und baron: id). Ihre Burgstufe ist die des Barons.
 
 import { G, log, homeName } from './state.js';
-import { BUILDINGS, GOODS, FACTIONS, GROUP_TYPES, MAP_K } from './data.js';
+import { BUILDINGS, GOODS, FACTIONS, GROUP_TYPES, MAP_K, DAYS_PER_SEASON } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { SHIRES, shireOwner, claimShire, shireName, isHumanOwner } from './shires.js';
 import { OUTER_ONLY, STACKABLE, plotLayout } from './plots.js';
@@ -349,7 +349,9 @@ export function baronIncome(id) {
   const b = baron(id), tr = BARON_TRAIT[BARONS[id].trait];
   let g = 22 + b.level * 18;
   g += baronBSum(id, 'markt', [0, 15, 35, 60]) * (tr.trade > 1.2 ? 1.25 : 1);
-  g += baronBSum(id, 'felder', [0, 8, 14, 22]) + baronBSum(id, 'holzfaeller', [0, 6, 11, 16]) + baronBSum(id, 'steinbruch', [0, 8, 14, 22]);
+  // Korn verkauft der Baron nach der Ernte im Herbst (übers Jahr wie vorher)
+  const harvest = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4) === 2 ? 4 : 0;
+  g += baronBSum(id, 'felder', [0, 8, 14, 22]) * harvest + baronBSum(id, 'holzfaeller', [0, 6, 11, 16]) + baronBSum(id, 'steinbruch', [0, 8, 14, 22]);
   g += baronBSum(id, 'schafzucht', [0, 8, 15, 24]) + baronBSum(id, 'schmiede', [0, 4, 8, 12]);
   for (const sid of baronShires(id)) { const sh = SHIRES[sid]; g += 25 + (sh.gold || 0) + Object.entries(sh.goods || {}).reduce((a, [k, v]) => a + v * GOODS[k].base * 0.6, 0); }
   return Math.round(g * difficulty().inc);

@@ -510,9 +510,9 @@ export const BUILDINGS = {
   felder: {
     name: 'Felder', desc: 'Äcker rund um die Burg. Sie ernähren dich, dein Gefolge und die Garnison.', levels: [
       null,
-      { cost: { gold: 90, holz: 10 }, days: 1, eff: '+6 Getreide am Tag (im Frühling weniger, im Herbst mehr, im Winter nichts)' },
-      { cost: { gold: 260, holz: 25 }, days: 1, eff: '+12 Getreide am Tag, eine Zehntscheune' },
-      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: '+18 Getreide am Tag, Windmühle: +10 Gold Mahlgeld' },
+      { cost: { gold: 90, holz: 10 }, days: 1, eff: 'Zur Ernte im Herbst +18 Getreide am Tag (sonst wächst es noch); leg Vorräte für das Jahr an' },
+      { cost: { gold: 260, holz: 25 }, days: 1, eff: 'Zur Ernte im Herbst +36 Getreide am Tag, eine Zehntscheune' },
+      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: 'Zur Ernte im Herbst +54 Getreide am Tag, Windmühle: +10 Gold Mahlgeld' },
     ],
   },
   schafzucht: {

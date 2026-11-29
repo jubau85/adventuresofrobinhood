@@ -5,7 +5,7 @@
 // zwei Burgen. Erst wer Pontefract zurückerobert, beherrscht das West Riding.
 
 import { G, log, homeName, playerColor } from './state.js';
-import { FACTIONS, GEO } from './data.js';
+import { FACTIONS, GEO, DAYS_PER_SEASON } from './data.js';
 import { landAt } from './world.js';
 import { BARONS, isBaronOwner, ownerBaron, baronColor } from './barons.js';
 
@@ -228,11 +228,18 @@ export function shireTax(id) {
 }
 // Für die Tagesabrechnung der Burg
 export function shireIncome() { return ownedShires().map((id) => [`Abgaben ${SHIRES[id].name}`, shireTax(id)]); }
+// Getreide aus den Grafschaften kommt nur zur Ernte im Herbst, dann viermal so viel (übers Jahr wie vorher)
+const GRAIN_SEASON = [0, 0, 4, 0];
 export function shireGoods() {
-  const out = {};
-  for (const id of ownedShires()) for (const [g, n] of Object.entries(SHIRES[id].goods || {})) out[g] = (out[g] || 0) + n;
+  const out = {}, se = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
+  for (const id of ownedShires()) for (const [g, n] of Object.entries(SHIRES[id].goods || {})) {
+    const k = g === 'getreide' ? GRAIN_SEASON[se] : 1;
+    if (k) out[g] = (out[g] || 0) + n * k;
+  }
   return out;
 }
+// Die Texte nennen die Ernte im Herbst („täglich 8 Getreide“ → „täglich 32 Getreide zur Ernte im Herbst“)
+for (const sh of Object.values(SHIRES)) if (sh.goods && sh.goods.getreide && sh.text) sh.text = sh.text.replace(/(\d+) Getreide/, (m, n) => `${Number(n) * 4} Getreide zur Ernte im Herbst`);
 export function shireDef() { return ownedShires().reduce((a, id) => a + (SHIRES[id].def || 0), 0); }
 export function shireRenown() { return ownedShires().reduce((a, id) => a + (SHIRES[id].ruhm || 0), 0); }
 export function shireFerryFactor() { return ownedShires().reduce((a, id) => Math.min(a, SHIRES[id].faehre ?? 1), 1); }

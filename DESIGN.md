@@ -465,3 +465,19 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Treueid nach Land (war.js, OATH_BY_REALM), Heerfolge abseits der Kriegsschauplätze: 40 Mann für die Heerführer des
   Herrn (reinforceHost). Steuereintreiber je Partei (verkehr.js, TAX_CAPITALS). Keine Ziele im Mehrspieler.
 
+## Jahreslauf und Land (0.8.12)
+- Schnee und Bilder: Ändert sich das Aussehen (lookSeason, treeSeason), baut render.js Burgen, Häuser und Palisaden neu
+  (castleDirty, staticDirty, partCache). Vorher nur beim Wechsel der Jahreszeit: Lag am ersten Frühlingstag noch Schnee,
+  blieben die Winterbilder stehen.
+- Eis (weather.js): G.s.ice wächst im Winter (nachts 1,6 %, tags 0,8 % je Stunde, bei Schnee 1,8 %), Regen −3 %, im
+  Frühling −3 %, sonst sofort weg. Ab 0,5 trägt es (W.frozen): world.js lässt Wasser, das nicht Meer ist, begehen
+  (Wegkosten 2,2, Tempo 0,6), Kähne und Flussfahrten ruhen, Bild 'eis' (aus wasser_winter). Beim Tauwetter gehen alle
+  ans nächste Ufer. Im Mehrspieler gehört 'ice' zur gemeinsamen Welt.
+- Ernte: Felder der Burg ×3 nur im Herbst (FIELD_SEASON 0/0/3/0), Getreide der Grafschaften ×4 nur im Herbst, Kornerlös der
+  Barone ×4 im Herbst; Märkte: Korn kommt nur im Herbst (+8 am Tag), sonst sinkt der Vorrat langsam. Startvorrat 40 Getreide.
+- Lokale Sprüche (life.js, LOCAL_SAYINGS): Gruß, Herren, Pilgerziele und Sorgen je Landstrich (en, wa, sc, ir, nd, fr, fl,
+  de, dk, pl, pr); 12 % Sätze zur Jahreszeit oder zum Eis; sonst die allgemeinen Sätze je Rolle.
+- Turniere (tournament.js, knightsFor): sechs Ritter aus der Gegend (Vorname nach Land, Name nach Orten im Umkreis von
+  160 Feldern), zwei fahrende Ritter aus der Fremde.
+- Händler der Händlerzüge fahren mit dem Handelskarren (render.js, WAGONS.handel).
+
