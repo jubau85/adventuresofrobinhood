@@ -23,6 +23,7 @@ import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer
 import { initBarons, applyBarons, dailyBarons, DIFFICULTY, barons, declareFeud, changeBaronRel, baronConquered, BARONS } from './barons.js';
 import { endSiegeNow } from './siege.js';
 import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } from './wirtschaft.js';
+import { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally } from './reliquien.js';
 import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
@@ -1118,4 +1119,5 @@ window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
+window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
 window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

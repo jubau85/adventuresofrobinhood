@@ -37,6 +37,7 @@ import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef } from './heerfuehrer.js';
 import { BARONS } from './barons.js';
+import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages } from './reliquien.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
 export const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
@@ -92,7 +93,7 @@ export function bannerBond(bid) {
   return l.length ? l.filter((u) => (u.bnBattles || 0) >= 1).length / l.length : 0;
 }
 // Sold aller Truppen am Tag
-export function troopWages() { return troopList().reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0); }
+export function troopWages() { return troopList().reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0) + extrasWages(); }
 
 // Für den Spielstand (save.js): Truppen ohne Laufzeitdaten, Leihtruppen der Probeschlacht bleiben weg
 export function troopSaveData(unitData) {
@@ -101,7 +102,7 @@ export function troopSaveData(unitData) {
   }));
 }
 export function bannerSaveData() {
-  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0 }));
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, slots: b.slots || null }));
 }
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
@@ -639,6 +640,9 @@ function bnMoraleStart(b) {
   if (n) mo += (rk / n) * 4 + (bond / n) * 8;
   if (b.sb) mo += bannerRank(b.sb) * 4 + Math.min(10, (b.sb.honors || []).length * 2);
   if (b.key === 'eigen') mo += 5;
+  // Zubehör (Reliquie, Prachtbanner, Hornbläser), Feldkaplan, Vorzeichen und Hunger (reliquien.js)
+  if (b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge')) mo += extrasMorale(b.sb, true);
+  else if (b.side === 1) mo -= enemyDread();
   return clamp(Math.round(mo), 30, 100);
 }
 
@@ -1035,6 +1039,11 @@ function bnTick(bb) {
     if (b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 6) b.morale = Math.min(b.mstart + 10, b.morale + 0.35);
     if (b.priest) b.morale = Math.min(b.mstart + 10, b.morale + 0.25);
     if (b.morale < 35) bnSay(b, `wankt${Math.floor(bb.t / 25)}`, `${bnWho(b)} wankt!`, b.side === 0 ? 'bad' : 'good');
+    // Einmal in der Schlacht: Der Schrein wird hochgehalten
+    if (b.morale < 25 && b.side === 0 && !b.rallied && canRally(b.sb)) {
+      b.rallied = true; b.morale += 20;
+      bnSay(b, 'reliquie', `${bnWho(b)}: Der Schrein mit der Reliquie wird hochgehalten, die Wankenden fassen wieder Mut!`, 'good');
+    }
     if (b.morale < 18) bnRout(b, bb);
   }
   // Ende: eine Seite hat kein Banner mehr im Feld
@@ -1534,7 +1543,7 @@ export function bannerDown(t, killer) {
   // Das Banner fällt: Im Lärm richtet sich jeder nach ihm, jetzt sieht es keiner mehr
   if (t === b.bearer && b.flag === 'oben') {
     b.flag = 'unten'; b.flagAt = { x: t.x, y: t.y, t: bb.t };
-    b.morale -= 15;
+    b.morale -= 15 * flagLossMul(b.sb);
     bnSay(b, `fahne${Math.floor(bb.t / 20)}`, b.key === 'eigen' ? 'Dein Banner ist gefallen! Im Lärm sieht niemand mehr, wohin es geht.' : `Das Banner fällt: ${b.name}!`, b.side === 0 ? 'bad' : 'good');
     b.bearer = null;
   }
@@ -1552,8 +1561,8 @@ export function bannerDown(t, killer) {
 export function troopDown(t) {
   if (!t || t.kind !== 'soldat') return;
   const healer = troopList().some((u) => u.priest && !u.dead && u.banner === t.banner);
-  if (!t.probe && Math.random() < 0.35 + (healer ? 0.1 : 0)) {
-    t.wounded = randInt(3, 6);
+  if (!t.probe && Math.random() < 0.35 + (healer ? 0.1 : 0) + woundBonus(t.banner)) {
+    t.wounded = Math.max(1, randInt(3, 6) - woundDaysCut(t.banner));
     if (G.bb) G.bb.wounded = (G.bb.wounded || 0) + 1;
     return;
   }
@@ -1591,6 +1600,8 @@ function bnEnd(bb, win) {
   if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
+  // Zubehör aufgeriebener Banner ist meist verloren; Fälschungen fliegen auf; Beute im Tross des Heerführers
+  if (!bb.probe) afterBattle(bb.banners.filter((b) => b.side === 0 && b.sb && !b.sb.probe).map((b) => ({ sb: b.sb, gone: b.gone, fled: b.state === 'flucht' })), win, bb.groups.some(({ g, side }) => side === 1 && g.cmd));
   // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
   for (const { g } of bb.groups) {
     if (!g.bbSwitched || !g.faction || bb.probe) continue;

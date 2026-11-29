@@ -536,8 +536,8 @@ und Entsatzheere hatten Zeit zu kommen (Rochester 1215, Château Gaillard 1203/0
   - Vorräte der Verteidiger: deine Burg aus dem Lager (Besatzung + Burgsiedlung essen), sonst 5 bis 26 Tage je Ort und
     Jahreszeit. Wasser: Brunnen (Brunnenschacht im Bergfried, Festung; andere Burgen 70 %, Städte 85 %) oder Zisterne
     7 bis 10 Tage, Regen füllt nach. Kein Zukauf, solange deine Burg eingeschlossen ist.
-  - Angreifer: Brot 8 bis 12 Tage, Futtersuche wird mit jedem Tag weniger, im Winter kaum; dein Aufgebot kostet 0,8 Gold
-    je Mann und Tag. Ohne Brot −7 Moral und 3 % Fahnenflucht am Tag.
+  - Angreifer: Brot 8 bis 12 Tage, Futtersuche wird mit jedem Tag weniger, im Winter kaum; dein Aufgebot isst (seit 0.8.19)
+    je acht Mann eine Ration aus deiner Ladung, was fehlt, verkaufen Marketender für 5 Gold. Ohne Brot −7 Moral und 3 % Fahnenflucht am Tag.
   - Seuche: in der Burg ab Tag 8, mit Hunger und Durst schneller; im Lager ab Tag 5 (Ruhr), im Sommer schneller.
   - Moral beider Seiten; Verteidiger bei 3 → Übergabe gegen freien Abzug; Angreifer bei 8, unter 30 % der Männer oder
     nach 45 Tagen → Abzug.
@@ -570,6 +570,60 @@ und Entsatzheere hatten Zeit zu kommen (Rochester 1215, Château Gaillard 1203/0
 - **Fern**: Betrifft dich die Belagerung (deine Burg, deine Seite, du führst), läuft sie Tag für Tag weiter, mit Boten
   alle zwei Tage; sonst rechnet der Heerführer sie weiter (`G.cmdSiegeHandback`, 6 bis 12 Tage) oder sie wird gleich
   ausgewürfelt. Spielstand-Version 10.
+
+## Wirtschaft, Messen und Zölle (0.8.19)
+
+Ziel: Waren dort, wo sie im Hochmittelalter herkamen, ein Jahr mit Ernte und Vorsorge, und Preise, die aus Vorräten
+entstehen. Einfach gehalten: nichts verdirbt, Handel zwischen Orten läuft ohne sichtbare Karren.
+
+- **Waren** (`GOODS` in data.js, 42 Stück, `cat`: nahrung, rohstoff, ware, luxus): Fernwaren (`fern`) aus dem Norden
+  kommen nur über die Nordseefahrt. `FOOD_GOODS` (Brot, Fleisch, Hering, Stockfisch) sättigen; Getreide nicht.
+- **Was ein Ort hat** (`siteEco` in wirtschaft.js, im Ort zwischengespeichert): Rohstoffe aus `produces`, aus dem
+  Landesteil (`REGION_RAW`, je Ort nach Namen gewürfelt) und aus besonderen Orten (`SPECIAL`: Lüneburger Salz, Xàtiva-
+  Papier, Venedigs Glas und Gewürze …); Menge je Ortsart (`RAW_RATE`). Werkstätten (`RECIPES`: Bäcker, Brauer, Gerber,
+  Weber, Hammerwerk, Skriptorium …) nach Ortsart, Landesteil oder festen Orten. Verbrauch je Ortsart (`CONSUME`).
+- **Jeden Tag** (`dailyWirtschaft`): Rohstoffe × Jahreszeit (`SEASON_F`: Getreide und Wein nur im Herbst, viermal so
+  viel; Wolle im Frühjahr und Sommer; Hering im Herbst), dann die Werkstätten (sie lassen 35 % des Rohstoffs übrig und
+  hören auf, wenn das Ergebnis doppelt so hoch wie der Sollvorrat ist), dann Verbrauch, Obergrenze 4 × Soll. Danach
+  gleicht sich der Vorrat entlang des Handelsnetzes (`tradeNet`: 4 Nachbarn zu Land bis 220 Felder, 3 Häfen bis 700)
+  aus: zu Land 12 %, zur See 9 % (im Winter 3 %), höchstens 8 je Ware und Weg. Belagerte, geplünderte und von Seuche
+  befallene Orte handeln nicht. Etwa 40 ms je Tag.
+- **Preise** (economy.js): Grundpreis × 0,7, wenn die Ware hier entsteht; Knappheit unter dem Soll bis × 2,4, Überfluss
+  bis × 0,45. Messen (`FAIRS`): Champagne (Troyes, Provins), Schonische Märkte, St. Giles; eine halbe Jahreszeit lang,
+  mehr Ware und bessere Preise (`fairPriceF`, kaufen × 0,85, verkaufen × 1,12).
+- **Brot**: Die Burgküche backt am Tag 6 Getreide (+4/8/16 mit dem Ausbau der Felder) zu je 3 Broten
+  (`bakeCap`, `BREAD_PER_GRAIN` in castle.js). Eingeschlossen kann man nichts zukaufen.
+- **Zölle** (`tollStations`): 48 Tore vor ummauerten Städten, 80 Brückenzölle bei Städten und Märkten; Schlagbaum,
+  Hütte, zwei Wachen. 4 % (Tor) oder 5 % (Brücke) vom Grundwert der Ladung, einmal am Tag je Stelle, frei im eigenen
+  Land und bei Verbündeten; ohne Gold nehmen die Wachen Ware.
+- **Spitzenausrüstung** (`ITEM_NEEDS`): Ritterschwert, Kriegshammer, Eibenbogen, Kettenhemd, Wappenschild brauchen
+  Stahl, Leder, Holz, Leinen, Tuch oder Farbstoff am Ort (bei dir: Lager und Ladung); der Kauf verbraucht sie.
+
+## Bannerzubehör, Reliquien, Aberglaube und Verpflegung (0.8.19)
+
+In reliquien.js. Einfach gehalten: drei Plätze je Banner, ein Kaplan fürs Heer, Rationen statt Speisezettel.
+
+- **Zubehör** (`EXTRAS`, Pool `G.s.extras`, Plätze `b.slots` mit drei uid): Wundarzt (150 Gold, 3 Sold; Stadt, Abtei)
+  +20 % Verwundete statt Tote und 2 Tage schneller; Hornbläser (90, 2; Burg, Stadt) halbiert den Mutverlust beim Fall
+  des Banners, +3 Mut; Prachtbanner (160 Gold, 1 Seide und 2 Tuch vom Markt der Stadt) +6 Mut, Feinde −2 je Stück
+  (höchstens −8, `enemyDread`); Reliquie +7 bis +16 Mut (gefälscht unerkannt +2) und einmal je Schlacht +20 Mut, wenn
+  das Banner unter 25 fällt (`canRally`). Feldkaplan (200, 3; Abtei; `G.s.kaplan`) +4 Mut für alle Banner, halbiert böse
+  Vorzeichen. Der Sold der Leute zählt zum Truppensold.
+- **Reliquien** (`RELICS`): je Abtei und Jahr eine (`relicOffer`), Preis 240 + 45 × Kraft (−20 % ab Kirchenansehen 20),
+  geschenkt ab 40. Gefälscht 25 % (10 % ab Ansehen 20); nach jeder Schlacht fliegt eine Fälschung zur Hälfte auf. Nach
+  einem Sieg über einen Heerführer liegt zu 25 % ein Schrein im Tross. In der Burgkapelle (`G.s.chapelRelic`):
+  Opfergeld Kraft × (1 + Kapellenstufe) / 3 am Tag, alle vier Tage Ruhm +1.
+- **Verluste** (`afterBattle` in bnEnd): aufgeriebenes Banner verliert jedes Stück zu 70 %, ein geflohenes bei einer
+  Niederlage zu 35 %. Verlorene Reliquie: Kirche −8, Ruhm −5.
+- **Aberglaube**: Vorzeichen (`OMENS`, 5 % am Tag: Komet −6, Sonnenfinsternis −8, Blutregen −5, Störche +4, Regenbogen
+  +5, 3 bis 5 Tage), Unglückstage 3, 11 und 19 des Jahres (−5). Wochentage ab Tag 1 = Montag; Gottesfriede Donnerstag
+  bis Sonntag: Wer eine Partei angreift (`provokeGroup`), verliert einmal am Tag 3 Ansehen bei der Kirche.
+- **Verpflegung** (`dailySupply`, nach dem Essen der Burg): Wer in der Garnison oder bis 40 Felder an der Burg steht,
+  isst aus dem Burglager (sonst Zukauf zu 3 Gold); im Feld je 8 Mann eine Ration aus der Ladung, sonst Kauf am nächsten
+  Markt bis 40 Felder (4 Gold). Fehlt es, `G.s.troopHunger` +1: −6 Mut je Tag (höchstens −15), vom zweiten Tag an läuft
+  jeden Tag ein Achtel davon. Der Tross trägt je drei Mann im Feld eine Ladung mehr (`trossCap`). Vor einer eigenen
+  Belagerung isst das Aufgebot ebenso, Marketender zu 5 Gold. Spielstand-Version bleibt 10 (neue Felder haben
+  Vorgaben); die Garnison eines Banners wird jetzt mitgespeichert.
 
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),

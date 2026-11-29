@@ -7,7 +7,8 @@
 // die Bewohner wieder auf, und die Toten werden begraben.
 
 import { G, log, homeName, playerColor } from './state.js';
-import { GROUP_TYPES, FACTIONS, GOODS, T, dirText, MAP_K, DAY_LEN } from './data.js';
+import { GROUP_TYPES, FACTIONS, GOODS, T, dirText, MAP_K, DAY_LEN, FOOD_PRICE } from './data.js';
+import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
 import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
@@ -933,11 +934,14 @@ export function dailySiege() {
   if (!sg || sg.mirror || !sg.L || sg.stage === 'anmarsch' || !alive(sg.army)) return;
   if (sg.army.bb) return;
   const L = sg.L, s = sg.site;
-  // Dein Aufgebot will essen: Verpflegung aus der Kriegskasse
+  // Dein Aufgebot will essen: Rationen aus deiner Ladung (je acht Mann eine), was fehlt, verkaufen Marketender teurer
   if (sg.lead) {
-    const cost = Math.ceil(sg.army.members.length * 0.8);
-    if (G.s.gold >= cost) { G.s.gold -= cost; L.aFood = Math.min(14, L.aFood + 1); }
-    else log(`Kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
+    const need = rationsNeeded(sg.army.members.length), got = takeRations(need), rest = need - got, cost = rest * (FOOD_PRICE + 2);
+    if (G.s.gold >= cost) {
+      G.s.gold -= cost; L.aFood = Math.min(14, L.aFood + 1);
+      if (rest && !L.sutler) { L.sutler = true; log(`Die Rationen in deiner Ladung sind aufgezehrt. Marketender verkaufen deinem Aufgebot vor ${s.name} Brot, ${rest} Rationen für ${cost} Gold am Tag.`, 'info'); }
+      if (!rest) L.sutler = false;
+    } else log(`Keine Rationen und kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
   }
   // Wer nicht selbst eingeschlossen ist, schickt Boten um Hilfe (die Seite des Ortes, solange kein Ring ums Lager geht)
   if (!isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {

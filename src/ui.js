@@ -42,6 +42,7 @@ import { tourneyAt, canJoin, joinTourney } from './tournament.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
+import { EXTRAS, extrasPool, extraById, extraName, freeExtras, assignExtra, clearSlot, setChapelRelic, dismissExtra, extraOffers, buyExtra, relicOffer, buyRelic, supplyState, chapelPilgrims, WEEKDAYS, weekday, isTruceDay, isUnluckyDay, MEN_PER_RATION } from './reliquien.js';
 import {
   holdingOf, isHeld, isOwnSite, heldSites, ORDERS, ORDER_IDS, WORKS, castellanOf, holdingEff, worksDone, nextWork, holdingDefense, holdingIncome,
   setHoldingOrder, appointCastellan, recallCastellan, repairCostHolding, repairHolding, RECRUIT, recruitHolding, workCost, payWork,
@@ -165,9 +166,51 @@ function troopView(site) {
   }).join('');
   const home = G.ui.panel === 'castle';
   const drill = home ? `<div class="action"><div><b>Exerzieren</b><p>Acht Stunden Drill auf dem Hof: Reihen schließen, Schildwall, Keil. Rekruten werden „erprobt“, mehr lehrt nur die Schlacht. Mit ausgebauter Unterkunft lernen sie schneller. Einmal am Tag.</p></div><button class="btn" data-act="drill" ${G.s.drillDay === G.s.day ? 'disabled' : ''}>Exerzieren</button></div>` : '';
-  return `${drill}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold (mit Verpflegung) und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Die Leute füllen sich jede Woche neu auf.</p>
+  return `${drill}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Essen müssen sie auch: im Feld je acht Mann eine Ration am Tag aus deiner Ladung. Die Leute füllen sich jede Woche neu auf.</p>
     <p class="meta">Gold <b>${fmt(G.s.gold)}</b> · Sold aller Truppen <b>${fmt(troopWages())}</b> am Tag · Werben für <select data-field="bn.to">${opts}</select></p>
-    <div class="rgrid">${cards}</div>`;
+    <div class="rgrid">${cards}</div>${extrasShop(site)}`;
+}
+// Zubehör für die Banner (reliquien.js): Wundarzt, Hornbläser, Prachtbanner, Feldkaplan, Reliquien der Abteien
+function extrasShop(site) {
+  if (!site || site.type === 'spieler') return '';
+  const offers = extraOffers(site), rel = relicOffer(site);
+  if (!offers.length && !rel) return '';
+  const friend = ((G.s.rep && G.s.rep.kirche) || 0) >= 20;
+  const cards = offers.map((o) => `<div class="action"><div><b>${esc(o.name)}</b><p>${esc(o.text)}${o.wage ? ` Sold ${o.wage} Gold am Tag.` : ''}${o.goods ? ` Gemacht aus ${esc(Object.entries(o.goods).map(([g, n]) => `${n} ${GOODS[g].name}`).join(' und '))} vom Markt hier.` : ''}</p>${o.why ? `<p class="warn">${esc(o.why)}</p>` : ''}</div><button class="btn" data-act="xbuy" data-k="${o.kind}" ${o.why ? 'disabled' : ''}>${fmt(o.cost)} Gold</button></div>`).join('');
+  const relic = rel ? `<div class="action"><div><b>Reliquie: ${esc(rel.name)}</b><p>Die Mönche zeigen einen Schrein. Im Banner: Mut +${rel.power}, und einmal in der Schlacht sammelt er die Wankenden. In deiner Burgkapelle zieht er Pilger an. Nicht jeder Schrein ist echt${friend ? ', doch einem Freund der Kirche zeigt man die guten' : ''}. Fällt er dem Feind in die Hände, ist das ein Unglück.</p></div><div class="row">${rel.gift ? '<button class="btn primary" data-act="xrelic" data-gift="1">Als Geschenk erbitten</button>' : ''}<button class="btn" data-act="xrelic" data-gift="0" ${G.s.gold >= rel.price ? '' : 'disabled'}>${fmt(rel.price)} Gold</button></div></div>` : '';
+  return `<h3>Für deine Banner</h3><p class="muted">Jedes Banner hat drei Plätze für Leute und Dinge, die es besser machen; einsetzen kannst du sie unter „Gefolge“, Reiter „Banner &amp; Truppen“. Wird ein Banner aufgerieben, ist sein Zubehör meist verloren.</p>${cards}${relic}`;
+}
+// Plätze eines Banners
+function bannerSlotsHtml(b) {
+  const slots = b.slots || [null, null, null];
+  const cells = slots.map((uid, i) => {
+    const e = uid && extraById(uid);
+    return e ? `<span class="chip ok">${esc(extraName(e))}</span><button class="btn sm" data-act="xclear" data-b="${b.id}" data-i="${i}">abnehmen</button>` : '<span class="chip">frei</span>';
+  }).join(' ');
+  const empty = slots.findIndex((u) => !u || !extraById(u));
+  const free = freeExtras().filter((e) => e.kind !== 'kaplan');
+  const add = empty >= 0 && free.length ? ` · einsetzen: ${free.slice(0, 6).map((e) => `<button class="btn sm" data-act="xset" data-b="${b.id}" data-i="${empty}" data-u="${e.uid}">${esc(extraName(e))}</button>`).join('')}` : '';
+  return `<p><b>Plätze:</b> ${cells}${add}</p>`;
+}
+// Das ganze Heer: Feldkaplan, Verpflegung, Kalender und Vorzeichen, Reliquie in der Kapelle, Leute im Sold
+function armyExtrasHtml() {
+  const kap = G.s.kaplan && extraById(G.s.kaplan);
+  const sup = supplyState();
+  const chap = G.s.chapelRelic && extraById(G.s.chapelRelic);
+  const relics = freeExtras().filter((e) => e.kind === 'reliquie');
+  const people = extrasPool().filter((e) => EXTRAS[e.kind].wage);
+  const omen = G.s.omen && G.s.omen.until >= G.s.day ? G.s.omen : null;
+  const hunger = G.s.troopHunger || 0;
+  const today = `${WEEKDAYS[weekday()]}${isTruceDay() ? ', Gottesfriede (wer heute eine Fehde beginnt, verliert Ansehen bei der Kirche)' : ''}${isUnluckyDay() ? ', ein Unglückstag (Mut −5)' : ''}`;
+  return `<h3>Heer</h3><dl class="facts">
+    <dt>Feldkaplan</dt><dd>${kap ? 'liest vor jeder Schlacht die Messe (+4 Mut für alle Banner) und mildert böse Vorzeichen' : 'keiner (in Abteien anzuwerben)'}</dd>
+    <dt>Verpflegung</dt><dd>${sup.field ? `${sup.field} Mann im Feld ${sup.field === 1 ? 'isst' : 'essen'} ${sup.need === 1 ? 'eine Ration' : `${sup.need} Rationen`} am Tag (je ${MEN_PER_RATION} Mann eine: Brot, Fleisch, Hering, Stockfisch); in der Ladung ${sup.cargo}, das reicht ${Math.floor(sup.cargo / Math.max(1, sup.need)) === 1 ? 'einen Tag' : `${Math.floor(sup.cargo / Math.max(1, sup.need))} Tage`}` : 'Wer auf der Burg steht, isst aus dem Burglager'}${hunger ? ` · <span class="neg">Hunger seit ${hunger} ${hunger === 1 ? 'Tag' : 'Tagen'}</span>` : ''}</dd>
+    <dt>Heute</dt><dd>${esc(today)}</dd>
+    ${omen ? `<dt>Vorzeichen</dt><dd class="${omen.mor < 0 ? 'neg' : 'pos'}">${esc(omen.name)} (Mut ${omen.mor > 0 ? '+' : ''}${omen.mor}${omen.mor < 0 && kap ? ', durch den Kaplan halb so viel' : ''})</dd>` : ''}
+    <dt>Burgkapelle</dt><dd>${chap ? `${esc(extraName(chap))}: Pilger bringen ${chapelPilgrims()} Gold am Tag <button class="btn sm" data-act="xunchapel">ins Heer holen</button>` : bLevel('kapelle') ? 'keine Reliquie' : 'Erst mit einer Kapelle auf der Burg kann dort eine Reliquie stehen'}</dd>
+  </dl>
+  ${relics.length && bLevel('kapelle') && !chap ? `<p>In die Kapelle stellen: ${relics.map((e) => `<button class="btn sm" data-act="xchapel" data-u="${e.uid}">${esc(extraName(e))}</button>`).join('')}</p>` : ''}
+  ${people.length ? `<p class="muted">Im Sold: ${people.map((e) => `${esc(extraName(e))} (${EXTRAS[e.kind].wage}/Tag) <button class="btn sm" data-act="xdismiss" data-u="${e.uid}">entlassen</button>`).join(' · ')}</p>` : ''}`;
 }
 
 // ---------------------------------------------------------------- Banner verwalten (banner.js)
@@ -206,7 +249,7 @@ function bannerView() {
       <header><span class="swatch" style="--c:${playerColor()}"></span><b>${esc(bannerName(b))}</b><span class="muted">${men.length}/${BN_MAX} Mann${wounded ? ` (+${wounded} verwundet)` : ''}${wage ? ` · Sold ${wage}/Tag` : ''} · Ruf: ${esc(BANNER_RANKS[brank].name)}${b.battles ? ` · ${b.battles} Schlachten, ${b.wins || 0} Siege` : ''} · Waffenbrüder ${bond} %</span></header>
       ${pers ? `<p><b>Charakter${b.lead === 'capt' ? ' des Hauptmanns' : ''}:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
-      ${bearerRow}${honors}
+      ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
       ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}
       <div class="row">${plan}${form}${own || b.probe ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
@@ -223,12 +266,15 @@ function bannerView() {
     <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen, und sie gewinnen keine Erfahrung. Beute und Lösegeld gibt es nicht.</p>
     <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button><button class="btn" data-act="probe" data-k="entsatz">Mit Entsatz und Verrat</button></div>`;
   return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${garrisonBanners().length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+    ${armyExtrasHtml()}
     ${cards}${add}
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
     <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten.</p>
     <ul class="plain">${forms}</ul>
+    <h3>Zubehör, Glaube und Aberglaube</h3>
+    <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
     <p class="muted">Stein, Schere, Papier: Schildwall schlägt Reiter und Schützen, Keil schlägt Schildwall, Reiter in Flanke und Rücken schlagen Keil, lockere Ordnung und Schützen. Große Schilde fangen mehr ab als kleine. Eine Formation wirkt nur, solange die Reihen geschlossen stehen und das Banner zu sehen ist.</p>
     ${probe}`;
 }
@@ -2150,6 +2196,13 @@ const ACTIONS = {
   drill: () => { if (drillTroops(true, bLevel('kaserne'))) passHours(8); },
   bnpromote: (d) => promoteTroops(d.b, d.t, Number(d.n)),
   bnbearer: (d) => setBearer(d.b, d.u),
+  xbuy: (d) => buyExtra(G.ui.arg, d.k),
+  xrelic: (d) => buyRelic(G.ui.arg, d.gift === '1'),
+  xset: (d) => assignExtra(d.b, Number(d.i), d.u),
+  xclear: (d) => clearSlot(d.b, Number(d.i)),
+  xchapel: (d) => setChapelRelic(d.u),
+  xunchapel: () => { G.s.chapelRelic = null; },
+  xdismiss: (d) => confirmDialog('Entlassen? Er geht seiner Wege, das Handgeld ist verloren.', 'Entlassen', () => { dismissExtra(d.u); refreshPanel(); }),
   sellstore: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg, r = sellStored(site, d.good, 9999); if (r.sold) log(`Aus dem Lager verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
   sellstoreall: () => {
     const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg;

@@ -15,7 +15,8 @@ import { SHIRES, ownedShires, shireGoods, shireDef, shireRenown, ownsHomeShire, 
 import { holdingIncome, holdingCosts, holdingGoods } from './holdings.js';
 import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, outerR, plotLayout } from './plots.js';
 import { artKnown } from './assets.js';
-import { troopWages, payTroopWages, dailyTroops } from './banner.js';
+import { troopWages, payTroopWages, dailyTroops, troopList, garrisonBanners } from './banner.js';
+import { dailySupply, chapelPilgrims, dailyRelics } from './reliquien.js';
 
 // Deine Heimburg: Ashcombe, im Mehrspieler die Burg deiner Grafschaft (G.s.seat). Beide sind dieselbe Burg mit
 // Bauplätzen, Bergfried, Burgart, Lager, Rittersaal, Pacht, Marktgeld und Überfällen. Die Grafschaftsburg steht schon als
@@ -324,7 +325,16 @@ export function levelName() { return BUILDINGS.burg.levels[G.s.castle.level].nam
 
 export function partyCap() { return 2 + bLevel('kaserne') * 2 + (G.s.castle.level >= 3 ? 2 : 0); }
 
-export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4; }
+export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap(); }
+// Der Tross: Je drei Mann im Feld trägt einer mehr (Packpferde, Karren)
+function trossCap() {
+  const L = G.s.troops;
+  if (!L || !L.length) return 0;
+  const g = new Set(garrisonBanners().map((b) => b.id));
+  let n = 0;
+  for (const u of L) if (!u.probe && !u.dead && !g.has(u.banner)) n++;
+  return Math.floor(n / 3);
+}
 
 export function haveMaterial(m) { return (G.s.castle.storage[m] || 0) + (G.s.cargo[m] || 0); }
 
@@ -630,6 +640,9 @@ export function dailyBalance() {
   // Schreibstube im Bergfried: ein Zehntel mehr auf alle Einnahmen
   const scribe = G.keepIncome ? G.keepIncome() : 0;
   if (scribe) { const sum = income.reduce((a, [, v]) => a + v, 0); if (sum > 0) income.push(['Buchführung der Schreibstube', Math.round(sum * scribe)]); }
+  // Die Reliquie in der Kapelle (reliquien.js)
+  const pil = chapelPilgrims();
+  if (pil) income.push(['Opfergeld der Pilger', pil]);
   const costs = [];
   const wages = G.s.companions.reduce((a, c) => a + (c.wage || 0), 0);
   if (wages) costs.push(['Sold', wages]);
@@ -697,6 +710,8 @@ export function dailyCastle() {
   }
   payTroopWages();
   dailyTroops();
+  dailySupply();
+  dailyRelics();
   for (const [k, v] of Object.entries(bal.prod)) if (v) G.s.castle.storage[k] = (G.s.castle.storage[k] || 0) + v;
 
   // Backen: Getreide allein macht nicht satt, erst als Brot (Burgküche, Zehntscheune, Windmühle)

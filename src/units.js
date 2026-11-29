@@ -25,6 +25,7 @@ import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tac
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
+import { truceBreach } from './reliquien.js';
 import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
@@ -727,6 +728,9 @@ export function provokeGroup(g) {
   if (g.mirror && G.onMirrorProvoke) G.onMirrorProvoke(g);
   if (g.faction) changeRep(g.faction, -5);
   log(`Du greifst ${gt.acc} an!`, 'bad');
+  // Gottesfriede: Donnerstag bis Sonntag ruht die Fehde (Räuber und Waldleute ausgenommen)
+  const gf = g.faction || gt.faction;
+  truceBreach(!gf || gf === 'waldleute' || g.type === 'banditen');
   // Ein Angriff auf Truppen, Reisende oder Steuereintreiber einer Partei bricht den Landfrieden (landfrieden.js)
   if (G.onBreach && (g.faction || gt.faction) && (g.faction || gt.faction) !== 'waldleute' && g.type !== 'banditen') G.onBreach(g, 'angriff');
 }

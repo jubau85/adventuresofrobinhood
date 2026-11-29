@@ -288,6 +288,7 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .market thead th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
 .market th[scope="row"] { font-weight: 600; }
 .market .num { text-align: right; }
+.market tr.group th { padding-top: 12px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); border-bottom: 1px solid rgba(90,67,48,0.35); }
 .market .strong { font-weight: 700; }
 .market .btns { display: flex; gap: 4px; }
 
@@ -767,7 +768,7 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = 'f3557acb8a';
+window.__aktBuild = '279296037d';
 window.__aktVersion = '0.8.18';
 (function () {
 'use strict';
@@ -997,28 +998,52 @@ const ALLY_TRADE = { brabant: ['nl'], schweden: ['se'], babenberger: ['at'], ung
 
 // ---------------------------------------------------------------- Waren
 const GOODS = {
-  getreide: { name: 'Getreide', base: 6 },
-  holz: { name: 'Holz', base: 8 },
-  stein: { name: 'Stein', base: 12 },
-  eisen: { name: 'Eisen', base: 24 },
-  wolle: { name: 'Wolle', base: 14 },
-  bier: { name: 'Bier', base: 10 },
-  salz: { name: 'Salz', base: 18 },
-  wein: { name: 'Wein', base: 30 },
-  fleisch: { name: 'Fleisch', base: 12 },
-  felle: { name: 'Felle', base: 20 },
-  blei: { name: 'Blei', base: 16 },
-  zinn: { name: 'Zinn', base: 22 },
-  silber: { name: 'Silber', base: 60 },
+  // cat: nahrung, rohstoff, ware (verarbeitet), luxus. Was woher kommt und was daraus wird: wirtschaft.js
+  getreide: { name: 'Getreide', base: 6, cat: 'rohstoff' },
+  brot: { name: 'Brot', base: 4, cat: 'nahrung' },
+  fleisch: { name: 'Fleisch', base: 12, cat: 'nahrung' },
+  hering: { name: 'Salzhering', base: 9, cat: 'nahrung' },
+  bier: { name: 'Bier', base: 10, cat: 'nahrung' },
+  wein: { name: 'Wein', base: 30, cat: 'nahrung' },
+  met: { name: 'Met', base: 18, cat: 'nahrung' },
+  honig: { name: 'Honig', base: 12, cat: 'nahrung' },
+  oel: { name: 'Olivenöl', base: 16, cat: 'nahrung' },
+  holz: { name: 'Holz', base: 8, cat: 'rohstoff' },
+  stein: { name: 'Stein', base: 12, cat: 'rohstoff' },
+  eisen: { name: 'Eisen', base: 24, cat: 'rohstoff' },
+  kupfer: { name: 'Kupfer', base: 26, cat: 'rohstoff' },
+  blei: { name: 'Blei', base: 16, cat: 'rohstoff' },
+  zinn: { name: 'Zinn', base: 22, cat: 'rohstoff' },
+  silber: { name: 'Silber', base: 60, cat: 'rohstoff' },
+  salz: { name: 'Salz', base: 18, cat: 'rohstoff' },
+  wolle: { name: 'Wolle', base: 14, cat: 'rohstoff' },
+  flachs: { name: 'Flachs', base: 7, cat: 'rohstoff' },
+  haeute: { name: 'Häute', base: 9, cat: 'rohstoff' },
+  felle: { name: 'Felle', base: 20, cat: 'rohstoff' },
+  farbstoff: { name: 'Färberwaid und Krapp', base: 15, cat: 'rohstoff' },
+  stahl: { name: 'Stahl', base: 40, cat: 'ware' },
+  leder: { name: 'Leder', base: 24, cat: 'ware' },
+  tuch: { name: 'Feines Tuch', base: 45, cat: 'ware' },
+  leinen: { name: 'Leinen', base: 22, cat: 'ware' },
+  pergament: { name: 'Pergament', base: 30, cat: 'ware' },
+  kerzen: { name: 'Kerzen', base: 20, cat: 'ware' },
+  glas: { name: 'Glas', base: 35, cat: 'ware' },
+  papier: { name: 'Papier', base: 40, cat: 'ware' },
+  alaun: { name: 'Alaun', base: 30, cat: 'ware' },
+  buecher: { name: 'Bücher', base: 120, cat: 'luxus' },
+  seide: { name: 'Seide', base: 90, cat: 'luxus' },
+  zucker: { name: 'Zucker', base: 50, cat: 'luxus' },
+  gewuerze: { name: 'Pfeffer und Gewürze', base: 80, cat: 'luxus' },
   // Fernware: gibt es im Königreich nicht, nur über See aus Norwegen, Dänemark und von der Ostsee (nordsee.js)
-  stockfisch: { name: 'Stockfisch', base: 16, fern: true },
-  teer: { name: 'Teer', base: 14, fern: true },
-  wachs: { name: 'Wachs', base: 28, fern: true },
-  bernstein: { name: 'Bernstein', base: 55, fern: true },
-  pelze: { name: 'Pelze', base: 70, fern: true },
-  walrosszahn: { name: 'Walrosszahn', base: 90, fern: true },
-  gerfalke: { name: 'Gerfalken', base: 150, fern: true },
+  stockfisch: { name: 'Stockfisch', base: 16, fern: true, cat: 'nahrung' },
+  teer: { name: 'Teer', base: 14, fern: true, cat: 'rohstoff' },
+  wachs: { name: 'Wachs', base: 28, fern: true, cat: 'rohstoff' },
+  bernstein: { name: 'Bernstein', base: 55, fern: true, cat: 'luxus' },
+  pelze: { name: 'Pelze', base: 70, fern: true, cat: 'luxus' },
+  walrosszahn: { name: 'Walrosszahn', base: 90, fern: true, cat: 'luxus' },
+  gerfalke: { name: 'Gerfalken', base: 150, fern: true, cat: 'luxus' },
 };
+const GOOD_CATS = { nahrung: 'Nahrung', rohstoff: 'Rohstoffe', ware: 'Werkstoffe und Waren', luxus: 'Kostbarkeiten' };
 const GOOD_IDS = Object.keys(GOODS);
 // Waren, die im Land selbst erzeugt werden (ohne Fernware)
 const LAND_GOODS = GOOD_IDS.filter((g) => !GOODS[g].fern);
@@ -1738,11 +1763,11 @@ const BUILDINGS = {
     ],
   },
   felder: {
-    name: 'Felder', desc: 'Äcker rund um die Burg. Sie ernähren dich, dein Gefolge und die Garnison.', levels: [
+    name: 'Felder', desc: 'Äcker rund um die Burg. Das Getreide wird in der Burgküche zu Brot gebacken; Zehntscheune und Mühle schaffen mehr. Brot ernährt dich, dein Gefolge und die Garnison.', levels: [
       null,
-      { cost: { gold: 90, holz: 10 }, days: 1, eff: 'Zur Ernte im Herbst +18 Getreide am Tag (sonst wächst es noch); leg Vorräte für das Jahr an' },
-      { cost: { gold: 260, holz: 25 }, days: 1, eff: 'Zur Ernte im Herbst +36 Getreide am Tag, eine Zehntscheune' },
-      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: 'Zur Ernte im Herbst +54 Getreide am Tag, Windmühle: +10 Gold Mahlgeld' },
+      { cost: { gold: 90, holz: 10 }, days: 1, eff: 'Zur Ernte im Herbst +18 Getreide am Tag (sonst wächst es noch); leg Vorräte für das Jahr an. Backen: +4 Getreide am Tag zu Brot' },
+      { cost: { gold: 260, holz: 25 }, days: 1, eff: 'Zur Ernte im Herbst +36 Getreide am Tag, eine Zehntscheune. Backen: +8 Getreide am Tag zu Brot' },
+      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: 'Zur Ernte im Herbst +54 Getreide am Tag, Windmühle: +10 Gold Mahlgeld. Backen: +16 Getreide am Tag zu Brot' },
     ],
   },
   schafzucht: {
@@ -1815,7 +1840,8 @@ const CASTLE_KEEP = [{ dx: -1.2, dy: -1.2, w: 2.1 }, { dx: -1.5, dy: -1.5, w: 2.
 // Kampfbonus innerhalb der eigenen Mauern je Burgstufe (Anteil an Angriff und Abwehr)
 const CASTLE_BONUS = [{ atk: 0, def: 0.1 }, { atk: 0.1, def: 0.25 }, { atk: 0.2, def: 0.5 }, { atk: 0.3, def: 0.8 }];
 // Verpflegung: Waren, die als Nahrung zählen, und Preis für Zukauf je Ration
-const FOOD_GOODS = ['getreide', 'fleisch'];
+// Was satt macht: Getreide muss erst zu Brot gebacken werden (castle.js)
+const FOOD_GOODS = ['brot', 'fleisch', 'hering', 'stockfisch'];
 const FOOD_PRICE = 3;
 
 // ---------------------------------------------------------------- Siedlungen
@@ -7611,6 +7637,7 @@ if (typeof window !== 'undefined') window.__ritterW = { isWalkable, findPath, ic
 
 
 
+
 // ---------------------------------------------------------------- Werte
 function computeStats(u) {
   const c = CLASSES[u.cls];
@@ -8311,6 +8338,9 @@ function provokeGroup(g) {
   if (g.mirror && G.onMirrorProvoke) G.onMirrorProvoke(g);
   if (g.faction) changeRep(g.faction, -5);
   log(`Du greifst ${gt.acc} an!`, 'bad');
+  // Gottesfriede: Donnerstag bis Sonntag ruht die Fehde (Räuber und Waldleute ausgenommen)
+  const gf = g.faction || gt.faction;
+  truceBreach(!gf || gf === 'waldleute' || g.type === 'banditen');
   // Ein Angriff auf Truppen, Reisende oder Steuereintreiber einer Partei bricht den Landfrieden (landfrieden.js)
   if (G.onBreach && (g.faction || gt.faction) && (g.faction || gt.faction) !== 'waldleute' && g.type !== 'banditen') G.onBreach(g, 'angriff');
 }
@@ -9583,6 +9613,314 @@ function updateTacMember(m, g, dt) {
   holdSlot(m, g, dt, vx, vy);
 }
 
+// ===== reliquien.js =====
+// Bannerzubehör, Reliquien, Aberglaube und Verpflegung.
+// Jedes Banner hat drei Plätze für Leute und Dinge, die es besser machen: einen Wundarzt (mehr Verwundete statt Tote),
+// einen Hornbläser (Befehle kommen auch an, wenn das Banner fällt), ein Prachtbanner aus Seide (Mut) oder eine Reliquie
+// (viel Mut, sammelt Wankende; geht sie verloren, ist das ein Unglück). Dazu ein Feldkaplan für das ganze Heer. Wird
+// ein Banner aufgerieben, ist auch sein Zubehör meist verloren.
+// Aberglaube: Vorzeichen (Komet, Sonnenfinsternis, Blutregen) drücken auf den Mut, Unglückstage im Kalender ebenso; der
+// Gottesfriede verbietet von Donnerstag bis Sonntag die Fehde.
+// Verpflegung: Truppen essen jeden Tag aus der Ladung (in der Burg aus dem Lager). Fehlt es, kaufen sie, wo ein Markt
+// ist; sonst hungern sie und laufen davon.
+
+
+
+
+
+
+
+
+
+// ---------------------------------------------------------------- Zubehör
+const EXTRAS = {
+  wundarzt: { name: 'Wundarzt', cost: 150, wage: 3, where: ['stadt', 'abtei'], text: 'Bindet Wunden noch im Getümmel: Ein Fünftel mehr Gefallene sind nur verwundet und kommen schneller wieder auf die Beine.' },
+  hornblaeser: { name: 'Hornbläser', cost: 90, wage: 2, where: ['burg', 'stadt'], text: 'Das Horn hört man auch, wenn das Banner fällt: Der Mutverlust ist halb so groß, die Männer +3 Mut.' },
+  prachtbanner: { name: 'Prachtbanner aus Seide', cost: 160, wage: 0, where: ['stadt'], goods: { seide: 1, tuch: 2 }, text: 'Golden bestickt, weithin zu sehen: +6 Mut für das Banner, und die Feinde sehen es ungern (−2).' },
+  reliquie: { name: 'Reliquie', wage: 0, text: 'Getragen in einem Schrein: viel Mut, und einmal in der Schlacht sammelt sie Wankende. Geht sie verloren, ist das ein Unglück.' },
+  kaplan: { name: 'Feldkaplan', cost: 200, wage: 3, where: ['abtei'], army: true, text: 'Liest vor der Schlacht die Messe für das ganze Heer (+4 Mut für alle Banner) und deutet böse Vorzeichen zum Guten.' },
+};
+// Reliquien: Kraft (Mut), wie oft es sie gibt
+const RELICS = [
+  { kind: 'kreuz', name: 'Splitter vom Heiligen Kreuz', power: 14, w: 1 },
+  { kind: 'lanze', name: 'Eisensplitter der Heiligen Lanze', power: 16, w: 0.4 },
+  { kind: 'martin', name: 'Stück vom Mantel des heiligen Martin', power: 11, w: 1.2 },
+  { kind: 'oswald', name: 'Armknochen des heiligen Oswald', power: 10, w: 1.4 },
+  { kind: 'georg', name: 'Fingerglied des heiligen Georg', power: 12, w: 1 },
+  { kind: 'thomas', name: 'Blutstropfen des heiligen Thomas Becket', power: 12, w: 0.8 },
+  { kind: 'maertyrer', name: 'Gebeine eines Märtyrers', power: 7, w: 2 },
+];
+function newUid() { G.s.extraUid = (G.s.extraUid || 0) + 1; return G.s.extraUid; }
+function extrasPool() { return G.s.extras || (G.s.extras = []); }
+function extraById(uid) { return extrasPool().find((e) => e.uid === uid) || null; }
+function extraName(e) { return e.kind === 'reliquie' ? `${e.name}${e.known && e.fake ? ' (gefälscht)' : ''}` : EXTRAS[e.kind].name; }
+function slotsOf(sb) { if (!sb.slots) sb.slots = [null, null, null]; return sb.slots; }
+function bannerExtras(sb) { return sb ? slotsOf(sb).map((u) => (u ? extraById(u) : null)).filter(Boolean) : []; }
+function hasKind(sb, k) { return bannerExtras(sb).some((e) => e.kind === k); }
+// Wo steckt ein Stück gerade? (Banner, Heer, Kapelle oder frei)
+function extraPlace(e) {
+  if (G.s.kaplan === e.uid) return 'heer';
+  if (G.s.chapelRelic === e.uid) return 'kapelle';
+  for (const b of G.s.banners || []) if ((b.slots || []).includes(e.uid)) return b.id;
+  return null;
+}
+function freeExtras() { return extrasPool().filter((e) => extraPlace(e) === null); }
+function assignExtra(bid, slot, uid) {
+  const b = (G.s.banners || []).find((x) => x.id === Number(bid)), e = extraById(Number(uid));
+  if (!b || !e || slot < 0 || slot > 2) return false;
+  if (e.kind === 'kaplan') { G.s.kaplan = e.uid; return true; }
+  // Aus seinem alten Platz nehmen
+  for (const o of G.s.banners || []) if (o.slots) o.slots = o.slots.map((u) => (u === e.uid ? null : u));
+  if (G.s.chapelRelic === e.uid) G.s.chapelRelic = null;
+  slotsOf(b)[slot] = e.uid;
+  return true;
+}
+function clearSlot(bid, slot) { const b = (G.s.banners || []).find((x) => x.id === Number(bid)); if (b && b.slots) b.slots[slot] = null; }
+function setChapelRelic(uid) {
+  const e = extraById(Number(uid));
+  if (!e || e.kind !== 'reliquie') return false;
+  for (const o of G.s.banners || []) if (o.slots) o.slots = o.slots.map((u) => (u === e.uid ? null : u));
+  G.s.chapelRelic = e.uid;
+  log(`Die Reliquie (${e.name}) steht jetzt in deiner Burgkapelle. Pilger werden kommen.`, 'good');
+  return true;
+}
+function dismissExtra(uid) {
+  const e = extraById(Number(uid));
+  if (!e) return;
+  for (const o of G.s.banners || []) if (o.slots) o.slots = o.slots.map((u) => (u === e.uid ? null : u));
+  if (G.s.kaplan === e.uid) G.s.kaplan = null;
+  if (G.s.chapelRelic === e.uid) G.s.chapelRelic = null;
+  G.s.extras = extrasPool().filter((x) => x !== e);
+}
+// Sold der Leute (Wundärzte, Hornbläser, Kaplan)
+function extrasWages() { return extrasPool().reduce((a, e) => a + (EXTRAS[e.kind].wage || 0), 0); }
+
+// ---------------------------------------------------------------- Anwerben und kaufen
+// Je Ort: wer sich anbietet, und in Abteien eine Reliquie (je Jahr eine andere)
+function siteHash(s) { let h = 7; for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+function yearIdx() { return Math.floor((G.s.day - 1) / 24); }
+function relicOffer(s) {
+  if (s.type !== 'abtei') return null;
+  const done = (G.s.relicBought || {})[s.id];
+  if (done === yearIdx()) return null;
+  const h = (siteHash(s) + yearIdx() * 977) >>> 0;
+  const tot = RELICS.reduce((a, r) => a + r.w, 0);
+  let x = (h % 1000) / 1000 * tot, r = RELICS[0];
+  for (const q of RELICS) { x -= q.w; if (x <= 0) { r = q; break; } }
+  const church = (G.s.rep && G.s.rep.kirche) || 0;
+  return { ...r, price: Math.round((240 + r.power * 45) * (church >= 20 ? 0.8 : 1) / 10) * 10, gift: church >= 40 };
+}
+function extraOffers(s) {
+  const out = [];
+  for (const [k, d] of Object.entries(EXTRAS)) {
+    if (!d.where || !d.where.includes(s.type)) continue;
+    let why = null;
+    if (k === 'kaplan' && extrasPool().some((e) => e.kind === 'kaplan')) why = 'Einen Feldkaplan hast du schon.';
+    if (d.goods) { const st = G.s.towns[s.id] && G.s.towns[s.id].stock; const miss = Object.entries(d.goods).filter(([g, n]) => !st || (st[g] || 0) < n).map(([g]) => GOODS[g].name); if (miss.length) why = `Hier fehlt ${miss.join(' und ')}.`; }
+    if (G.s.gold < d.cost) why = why || 'Nicht genug Gold.';
+    out.push({ kind: k, name: d.name, cost: d.cost, wage: d.wage, text: d.text, goods: d.goods, why });
+  }
+  return out;
+}
+function buyExtra(s, kind) {
+  const d = EXTRAS[kind], o = extraOffers(s).find((x) => x.kind === kind);
+  if (!d || !o) return false;
+  if (o.why) { log(o.why, 'bad'); return false; }
+  G.s.gold -= d.cost;
+  if (d.goods) for (const [g, n] of Object.entries(d.goods)) G.s.towns[s.id].stock[g] -= n;
+  const e = { uid: newUid(), kind };
+  extrasPool().push(e);
+  if (kind === 'kaplan') G.s.kaplan = e.uid;
+  log(`${d.name} gehört jetzt zu deinem Heer${d.wage ? ` (${d.wage} Gold Sold am Tag)` : ''}.${kind === 'kaplan' ? '' : ' Gib ihm einen Platz in einem Banner (Gefolge, Banner & Truppen).'}`, 'good');
+  return true;
+}
+// Reliquie erwerben: Mancher Schrein ist gefälscht; beim frommen Herrn seltener. Hohes Ansehen bei der Kirche: geschenkt.
+function buyRelic(s, gift = false) {
+  const r = relicOffer(s);
+  if (!r) return false;
+  if (!gift && G.s.gold < r.price) { log('Nicht genug Gold.', 'bad'); return false; }
+  if (gift && !r.gift) return false;
+  if (!gift) G.s.gold -= r.price;
+  const church = (G.s.rep && G.s.rep.kirche) || 0;
+  const fake = !gift && Math.random() < (church >= 20 ? 0.1 : 0.25);
+  const e = { uid: newUid(), kind: 'reliquie', relic: r.kind, name: r.name, power: r.power, fake, known: false };
+  extrasPool().push(e);
+  (G.s.relicBought || (G.s.relicBought = {}))[s.id] = yearIdx();
+  log(gift ? `Der Abt von ${s.name} legt dir einen Schrein in die Hände: ${r.name}. „Möge er dich schützen.“` : `Du erwirbst in ${s.name} eine Reliquie: ${r.name}. Ob sie echt ist, weiß nur Gott.`, 'gold');
+  return true;
+}
+
+// ---------------------------------------------------------------- In der Schlacht (banner.js)
+// Mut zu Beginn: Zubehör, Feldkaplan, Vorzeichen und Unglückstage
+function extrasMorale(sb, own) {
+  let m = 0;
+  for (const e of bannerExtras(sb)) {
+    if (e.kind === 'reliquie') m += e.fake ? (e.known ? 0 : 2) : e.power;
+    else if (e.kind === 'prachtbanner') m += 6;
+    else if (e.kind === 'hornblaeser') m += 3;
+  }
+  if (own && G.s.kaplan && extraById(G.s.kaplan)) m += 4;
+  if (own) m += omenMorale() - Math.min(15, (G.s.troopHunger || 0) * 6);
+  return m;
+}
+// Mut, der den Feinden fehlt: Prachtbanner und Reliquien deines Heeres
+function enemyDread() {
+  let n = 0;
+  for (const b of G.s.banners || []) for (const e of bannerExtras(b)) if (e.kind === 'prachtbanner' || (e.kind === 'reliquie' && !e.fake)) n++;
+  return Math.min(8, n * 2);
+}
+function woundBonus(bid) { const b = (G.s.banners || []).find((x) => x.id === bid); return b && hasKind(b, 'wundarzt') ? 0.2 : 0; }
+function woundDaysCut(bid) { const b = (G.s.banners || []).find((x) => x.id === bid); return b && hasKind(b, 'wundarzt') ? 2 : 0; }
+function flagLossMul(sb) { return sb && hasKind(sb, 'hornblaeser') ? 0.5 : 1; }
+// Einmal in der Schlacht: Die Reliquie wird hochgehalten, und die Wankenden fassen wieder Mut
+function canRally(sb) { return !!sb && bannerExtras(sb).some((e) => e.kind === 'reliquie' && !(e.fake && e.known)); }
+// Nach der Schlacht: Aufgeriebene Banner verlieren ihr Zubehör; Fälschungen fliegen auf; Beute beim Heerführer
+function afterBattle(results, win, beatCommander) {
+  for (const { sb, gone, fled } of results) {
+    if (!sb) continue;
+    for (const e of bannerExtras(sb)) {
+      const lost = gone ? Math.random() < 0.7 : fled && win === 1 ? Math.random() < 0.35 : false;
+      if (lost) {
+        dismissExtra(e.uid);
+        if (e.kind === 'reliquie') {
+          changeRep('kirche', -8);
+          G.s.renown = Math.max(0, (G.s.renown || 0) - 5); log('Ruhm −5', 'bad');
+          log(`Ein Unglück: Die Reliquie (${e.name}) ist in Feindeshand! Die Kirche wird dir das vorhalten, und im Land spricht man von einem bösen Zeichen.`, 'bad');
+        } else log(`${extraName(e)} ist mit dem Banner verloren.`, 'bad');
+        continue;
+      }
+      if (e.kind === 'reliquie' && e.fake && !e.known && Math.random() < 0.5) {
+        e.known = true;
+        log(`Die Männer murren: Kein Segen lag auf dem Schrein. Die Reliquie (${e.name}) war gefälscht.`, 'bad');
+      }
+    }
+  }
+  if (win === 0 && beatCommander && Math.random() < 0.25) {
+    const tot = RELICS.reduce((a, r) => a + r.w, 0);
+    let x = Math.random() * tot, r = RELICS[0];
+    for (const q of RELICS) { x -= q.w; if (x <= 0) { r = q; break; } }
+    extrasPool().push({ uid: newUid(), kind: 'reliquie', relic: r.kind, name: r.name, power: r.power, fake: false, known: true });
+    log(`Im Tross des geschlagenen Heerführers findet ihr einen Schrein: ${r.name}. Er gehört jetzt dir.`, 'gold');
+  }
+}
+
+// ---------------------------------------------------------------- Aberglaube
+const OMENS = [
+  { kind: 'komet', name: 'Ein Komet mit feurigem Schweif steht am Himmel', mor: -6, days: 5 },
+  { kind: 'finsternis', name: 'Die Sonne verfinstert sich mitten am Tag', mor: -8, days: 3 },
+  { kind: 'blutregen', name: 'Roter Regen fällt, die Leute sprechen von Blut', mor: -5, days: 4 },
+  { kind: 'storch', name: 'Störche kehren früh zurück, ein gutes Zeichen', mor: 4, days: 4 },
+  { kind: 'regenbogen', name: 'Ein doppelter Regenbogen steht über dem Land', mor: 5, days: 3 },
+];
+// Unglückstage (die „ägyptischen Tage“ der Kalender): je Jahr drei
+const UNLUCKY = [3, 11, 19];
+function isUnluckyDay(day = G.s.day) { return UNLUCKY.includes((day - 1) % 24 + 1); }
+// Wochentag (Tag 1 ist ein Montag); Gottesfriede von Donnerstag bis Sonntag
+const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+function weekday(day = G.s.day) { return (day - 1) % 7; }
+function isTruceDay(day = G.s.day) { return weekday(day) >= 3; }
+function omenMorale() {
+  let m = 0;
+  const o = G.s.omen;
+  if (o && o.until >= G.s.day) m += o.mor < 0 && G.s.kaplan && extraById(G.s.kaplan) ? Math.round(o.mor / 2) : o.mor;
+  if (isUnluckyDay()) m -= 5;
+  return m;
+}
+function dailyOmens() {
+  if (G.s.omen && G.s.omen.until < G.s.day) G.s.omen = null;
+  if (!G.s.omen && Math.random() < 0.05) {
+    const o = pick(OMENS);
+    G.s.omen = { kind: o.kind, name: o.name, mor: o.mor, until: G.s.day + o.days };
+    const kap = G.s.kaplan && extraById(G.s.kaplan);
+    log(`${o.name}. ${o.mor < 0 ? (kap ? 'Dein Feldkaplan predigt, es sei ein Zeichen gegen deine Feinde; die Männer fassen halb so viel Furcht.' : 'Deine Männer fürchten ein Unglück: Bis das vergessen ist, kämpfen sie mit weniger Mut.') : 'Deine Männer nehmen es als gutes Zeichen.'}`, o.mor < 0 ? 'bad' : 'good');
+  }
+  if (isUnluckyDay() && (G.s.troops || []).length) log('Heute ist ein Unglückstag, sagen die Kalender. Wer heute kämpft, kämpft mit weniger Mut.', 'info');
+}
+// Gottesfriede: Wer von Donnerstag bis Sonntag eine Fehde anfängt, verliert Ansehen bei der Kirche (Räuber ausgenommen)
+function truceBreach(outlaw) {
+  if (!isTruceDay() || outlaw || G.s.truceDay === G.s.day) return;
+  G.s.truceDay = G.s.day;
+  changeRep('kirche', -3);
+  log(`Heute ist ${WEEKDAYS[weekday()]}: Du brichst den Gottesfrieden. Ansehen bei der Kirche −3.`, 'bad');
+}
+
+// ---------------------------------------------------------------- Verpflegung
+// Wer im Feld ist, isst: je acht Mann eine Ration am Tag (Brot, Salzhering, Stockfisch oder Fleisch aus der Ladung)
+const MEN_PER_RATION = 8;
+function rationsNeeded(n) { return Math.ceil(n / MEN_PER_RATION); }
+function rationsInCargo() { return FOOD_GOODS.reduce((a, g) => a + (G.s.cargo[g] || 0), 0); }
+function takeRations(n, store = null) {
+  let need = n;
+  for (const src of store ? [store, G.s.cargo] : [G.s.cargo]) {
+    for (const g of FOOD_GOODS) {
+      const k = Math.min(need, src[g] || 0);
+      if (k > 0) { src[g] -= k; need -= k; if (src === G.s.cargo && src[g] <= 0) delete src[g]; }
+      if (!need) return n;
+    }
+  }
+  return n - need;
+}
+
+// Jeden Tag (castle.js): Garnison und wer daheim steht, isst aus dem Burglager (fehlt es, wird zugekauft); wer im Feld
+// steht, aus der Ladung. Ist sie leer, kaufen die Leute am nächsten Markt; gibt es keinen oder kein Geld, hungern sie,
+// kämpfen mit weniger Mut, und vom zweiten Tag an laufen welche davon. Belagert: Das Belagerungsbuch rechnet die Burg.
+const MARKET_TYPES = ['stadt', 'markt', 'dorf', 'abtei', 'hafen'];
+function supplyState() {
+  const home = castleSite(), garr = new Set((G.s.banners || []).filter((b) => b.garnison).map((b) => b.id));
+  let atHome = 0, field = 0;
+  for (const u of G.s.troops || []) {
+    if (u.probe || (u.dead && !u.wounded)) continue;
+    if (garr.has(u.banner) || (home && Math.hypot(u.x - home.x, u.y - home.y) < 40)) atHome++; else field++;
+  }
+  return { atHome, field, need: rationsNeeded(field), needHome: rationsNeeded(atHome), cargo: rationsInCargo() };
+}
+function nearMarket() {
+  const p = G.s.player;
+  return (G.world.sites || []).find((s) => MARKET_TYPES.includes(s.type) && !s.sacked && Math.hypot(s.x - p.x, s.y - p.y) < 40) || null;
+}
+function dailySupply() {
+  const st = supplyState();
+  if (!st.atHome && !st.field) { G.s.troopHunger = 0; return; }
+  let short = 0;
+  if (st.atHome && !homeBesieged()) {
+    let need = st.needHome;
+    const store = G.s.castle.storage;
+    for (const g of FOOD_GOODS) { const k = Math.min(need, store[g] || 0); store[g] = (store[g] || 0) - k; need -= k; }
+    if (need > 0) { const cost = need * FOOD_PRICE; if (G.s.gold >= cost) G.s.gold -= cost; else short += need; }
+  }
+  if (st.field) {
+    let need = st.need - takeRations(st.need);
+    if (need > 0) {
+      const m = nearMarket(), cost = need * (FOOD_PRICE + 1);
+      if (m && G.s.gold >= cost) { G.s.gold -= cost; log(`Die Ladung reicht nicht: Deine Truppen kaufen in ${m.name} ${need} Rationen für ${cost} Gold.`, 'info'); need = 0; }
+    }
+    if (need > 0) short += need;
+    else if (st.cargo >= st.need && st.cargo - st.need < st.need * 2) {
+      const left = Math.floor((st.cargo - st.need) / Math.max(1, st.need));
+      log(left ? `Die Rationen in der Ladung reichen nur noch ${left === 1 ? 'einen Tag' : `${left} Tage`}. Kauf Brot, Fleisch oder Fisch nach.` : 'Die letzten Rationen aus der Ladung sind gegessen. Kauf Brot, Fleisch oder Fisch nach, sonst hungern deine Truppen morgen.', 'info');
+    }
+  }
+  if (!short) { G.s.troopHunger = 0; return; }
+  G.s.troopHunger = (G.s.troopHunger || 0) + 1;
+  if (G.s.troopHunger < 2) { log(`Deine Truppen hungern: Es fehlen ${short} Rationen (Brot, Fleisch oder Fisch in der Ladung). Hungrige kämpfen mit weniger Mut, und bald laufen die ersten davon.`, 'bad'); return; }
+  const L = (G.s.troops || []).filter((u) => !u.probe && !u.dead);
+  const n = Math.max(1, Math.ceil(L.length / 8));
+  for (let k = 0; k < n && L.length; k++) troopGone(L.splice(Math.floor(Math.random() * L.length), 1)[0]);
+  log(`Hunger im Heer: ${n} Mann laufen davon, um nicht zu verhungern.`, 'bad');
+  rebuildUnits();
+}
+// Die Reliquie in der Burgkapelle zieht Pilger an: Opfergeld, und dann und wann Ruhm
+function chapelPilgrims() {
+  const e = G.s.chapelRelic && extraById(G.s.chapelRelic);
+  if (!e || !bLevel('kapelle')) return 0;
+  return e.fake && e.known ? 0 : Math.round(e.power * (1 + bLevel('kapelle')) / 3);
+}
+function dailyRelics() {
+  dailyOmens();
+  const e = G.s.chapelRelic && extraById(G.s.chapelRelic);
+  if (e && bLevel('kapelle') && !(e.fake && e.known) && G.s.day % 4 === 0) addRenown(1);
+}
+
 // ===== banner.js =====
 // Banner: Truppen werben, unter Bannern sammeln und Banner gegen Banner kämpfen lassen.
 //
@@ -9605,6 +9943,7 @@ function updateTacMember(m, g, dt) {
 // Moral sinkt mit jedem Gefallenen, mit Hieben in Flanke und Rücken, mit dem Ansturm der Reiter, dem Fall des Führers; unter
 // 35 wankt ein Banner, unter 18 flieht es. Ein Führer sammelt es wieder, wenn kein Feind mehr nah ist. Die Kämpfe laufen
 // langsam (BN_PACE), und mit Q hält die Zeit an (Befehle gehen trotzdem), mit X läuft sie in Zeitlupe.
+
 
 
 
@@ -9675,7 +10014,7 @@ function bannerBond(bid) {
   return l.length ? l.filter((u) => (u.bnBattles || 0) >= 1).length / l.length : 0;
 }
 // Sold aller Truppen am Tag
-function troopWages() { return troopList().reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0); }
+function troopWages() { return troopList().reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0) + extrasWages(); }
 
 // Für den Spielstand (save.js): Truppen ohne Laufzeitdaten, Leihtruppen der Probeschlacht bleiben weg
 function troopSaveData(unitData) {
@@ -9684,7 +10023,7 @@ function troopSaveData(unitData) {
   }));
 }
 function bannerSaveData() {
-  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0 }));
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, slots: b.slots || null }));
 }
 function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
@@ -10222,6 +10561,9 @@ function bnMoraleStart(b) {
   if (n) mo += (rk / n) * 4 + (bond / n) * 8;
   if (b.sb) mo += bannerRank(b.sb) * 4 + Math.min(10, (b.sb.honors || []).length * 2);
   if (b.key === 'eigen') mo += 5;
+  // Zubehör (Reliquie, Prachtbanner, Hornbläser), Feldkaplan, Vorzeichen und Hunger (reliquien.js)
+  if (b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge')) mo += extrasMorale(b.sb, true);
+  else if (b.side === 1) mo -= enemyDread();
   return clamp(Math.round(mo), 30, 100);
 }
 
@@ -10618,6 +10960,11 @@ function bnTick(bb) {
     if (b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 6) b.morale = Math.min(b.mstart + 10, b.morale + 0.35);
     if (b.priest) b.morale = Math.min(b.mstart + 10, b.morale + 0.25);
     if (b.morale < 35) bnSay(b, `wankt${Math.floor(bb.t / 25)}`, `${bnWho(b)} wankt!`, b.side === 0 ? 'bad' : 'good');
+    // Einmal in der Schlacht: Der Schrein wird hochgehalten
+    if (b.morale < 25 && b.side === 0 && !b.rallied && canRally(b.sb)) {
+      b.rallied = true; b.morale += 20;
+      bnSay(b, 'reliquie', `${bnWho(b)}: Der Schrein mit der Reliquie wird hochgehalten, die Wankenden fassen wieder Mut!`, 'good');
+    }
     if (b.morale < 18) bnRout(b, bb);
   }
   // Ende: eine Seite hat kein Banner mehr im Feld
@@ -11117,7 +11464,7 @@ function bannerDown(t, killer) {
   // Das Banner fällt: Im Lärm richtet sich jeder nach ihm, jetzt sieht es keiner mehr
   if (t === b.bearer && b.flag === 'oben') {
     b.flag = 'unten'; b.flagAt = { x: t.x, y: t.y, t: bb.t };
-    b.morale -= 15;
+    b.morale -= 15 * flagLossMul(b.sb);
     bnSay(b, `fahne${Math.floor(bb.t / 20)}`, b.key === 'eigen' ? 'Dein Banner ist gefallen! Im Lärm sieht niemand mehr, wohin es geht.' : `Das Banner fällt: ${b.name}!`, b.side === 0 ? 'bad' : 'good');
     b.bearer = null;
   }
@@ -11135,8 +11482,8 @@ function bannerDown(t, killer) {
 function troopDown(t) {
   if (!t || t.kind !== 'soldat') return;
   const healer = troopList().some((u) => u.priest && !u.dead && u.banner === t.banner);
-  if (!t.probe && Math.random() < 0.35 + (healer ? 0.1 : 0)) {
-    t.wounded = randInt(3, 6);
+  if (!t.probe && Math.random() < 0.35 + (healer ? 0.1 : 0) + woundBonus(t.banner)) {
+    t.wounded = Math.max(1, randInt(3, 6) - woundDaysCut(t.banner));
     if (G.bb) G.bb.wounded = (G.bb.wounded || 0) + 1;
     return;
   }
@@ -11174,6 +11521,8 @@ function bnEnd(bb, win) {
   if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
+  // Zubehör aufgeriebener Banner ist meist verloren; Fälschungen fliegen auf; Beute im Tross des Heerführers
+  if (!bb.probe) afterBattle(bb.banners.filter((b) => b.side === 0 && b.sb && !b.sb.probe).map((b) => ({ sb: b.sb, gone: b.gone, fled: b.state === 'flucht' })), win, bb.groups.some(({ g, side }) => side === 1 && g.cmd));
   // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
   for (const { g } of bb.groups) {
     if (!g.bbSwitched || !g.faction || bb.probe) continue;
@@ -11769,7 +12118,15 @@ function shireOfSite(site) {
   return W.shireOf[site.id] || null;
 }
 function shireName(id) { return SHIRES[id] ? SHIRES[id].name : ''; }
-function shireSites(id) { return G.world.sites.filter((s) => s.id !== id && shireOfSite(s) === id); }
+// Die Orte einer Grafschaft ändern sich nicht (das Raster steht mit der Welt fest): einmal suchen, dann merken
+function shireSites(id) {
+  const W = G.world;
+  if (!W.shireSiteList) {
+    W.shireSiteList = new Map();
+    for (const s of W.sites) { const k = shireOfSite(s); if (!k || s.id === k) continue; if (!W.shireSiteList.has(k)) W.shireSiteList.set(k, []); W.shireSiteList.get(k).push(s); }
+  }
+  return (W.shireSiteList.get(id) || []).slice();
+}
 
 // Besitz: im Spielstand, anfangs der Herr der Burg (Fraktion), später auch du
 function shireState() {
@@ -11781,6 +12138,7 @@ function shireState() {
   }
   return st;
 }
+G.shireOwnerOf = (id) => shireOwner(id);
 function shireOwner(id) { return (shireState()[id] || {}).owner || null; }
 function ownedShires() { const st = shireState(); return Object.keys(SHIRES).filter((id) => st[id].owner === 'spieler'); }
 // Mehrspieler: Grafschaften eines anderen Menschen heißen 'p:<seine Grafschaft>'; Name und Farbe kennt mp.js (G.mpSeatInfo)
@@ -12138,12 +12496,15 @@ function replenishAnimals() {
   if (count('hirsch') < DEER_TARGET) spawnWild('hirsch', 6, 25);
   if (count('reh') < DEER_TARGET * 0.7) spawnWild('reh', 5, 25);
   if (count('ente') < DUCK_TARGET) spawnWild('ente', 3, 20);
+  // Einmal zählen, statt für jeden Hof alle Tiere durchzugehen (das kostete beim Tageswechsel über eine Sekunde)
+  const herds = new Map();
+  for (const a of G.animals) { if (!a.site) continue; const k = `${a.kind}|${a.site}`, h = herds.get(k); if (h) h.n++; else herds.set(k, { n: 1, home: a.home }); }
   for (const s of G.world.sites.concat(G.world.farms || [])) {
     for (const [kind, h] of Object.entries(farmHerds(s))) {
       if (!h.n) continue;
-      const have = G.animals.filter((a) => a.kind === kind && a.site === s.id);
-      if (have.length >= h.n) continue;
-      const home = h.home || (have.length ? have[0].home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
+      const have = herds.get(`${kind}|${s.id}`) || { n: 0, home: null };
+      if (have.n >= h.n) continue;
+      const home = h.home || (have.n ? have.home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
       if (home) addHerd(kind, home, 1, h.r, s.id, 12);
     }
   }
@@ -13239,6 +13600,7 @@ function updateFunerals(dt) {
 
 
 
+
 // Welches Heer zieht gegen welche Fraktion, je nach Landesteil
 const ATTACKER = {
   normannen: { en: 'heer_richard', wa: 'heer_richard', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp', aq: 'heer_philipp', ok: 'heer_philipp', ir: 'heer_iren' },
@@ -14142,11 +14504,14 @@ function dailySiege() {
   if (!sg || sg.mirror || !sg.L || sg.stage === 'anmarsch' || !alive(sg.army)) return;
   if (sg.army.bb) return;
   const L = sg.L, s = sg.site;
-  // Dein Aufgebot will essen: Verpflegung aus der Kriegskasse
+  // Dein Aufgebot will essen: Rationen aus deiner Ladung (je acht Mann eine), was fehlt, verkaufen Marketender teurer
   if (sg.lead) {
-    const cost = Math.ceil(sg.army.members.length * 0.8);
-    if (G.s.gold >= cost) { G.s.gold -= cost; L.aFood = Math.min(14, L.aFood + 1); }
-    else log(`Kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
+    const need = rationsNeeded(sg.army.members.length), got = takeRations(need), rest = need - got, cost = rest * (FOOD_PRICE + 2);
+    if (G.s.gold >= cost) {
+      G.s.gold -= cost; L.aFood = Math.min(14, L.aFood + 1);
+      if (rest && !L.sutler) { L.sutler = true; log(`Die Rationen in deiner Ladung sind aufgezehrt. Marketender verkaufen deinem Aufgebot vor ${s.name} Brot, ${rest} Rationen für ${cost} Gold am Tag.`, 'info'); }
+      if (!rest) L.sutler = false;
+    } else log(`Keine Rationen und kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
   }
   // Wer nicht selbst eingeschlossen ist, schickt Boten um Hilfe (die Seite des Ortes, solange kein Ring ums Lager geht)
   if (!isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {
@@ -15143,6 +15508,354 @@ function wallWear(L, dt, dayLen) {
 function goodName(k) { return GOODS[k] ? GOODS[k].name : k; }
 // Wem die belagerte Burg gehört, für die Texte
 function besiegedName(s) { return blAtHome(s) ? homeName() : s.name; }
+
+// ===== wirtschaft.js =====
+// Wirtschaft: Was wo entsteht, was daraus gemacht wird, wer was braucht und wie die Ware zwischen den Orten wandert.
+// Jedes Land hat seine Schwerpunkte (Wein aus der Gascogne, Wolle aus England, Hering aus Schonen, Bernstein von der
+// Ostsee), dazu einige berühmte Orte (Tuch aus Ypern, Stahl aus Steyr, Papier aus Xàtiva, Gewürze über Venedig). Dörfer
+// liefern Rohstoffe, Märkte und Städte backen, gerben, weben und schmieden, Abteien machen Pergament, Bücher, Kerzen,
+// Bier und Wein. Die Ernte kommt im Herbst; was das Jahr über gegessen wird, muss vorher eingelagert sein. Händler
+// tragen jeden Tag Ware vom Überfluss zum Mangel (Nachbarorte über Land, Häfen über See); Belagerung, Plünderung und
+// Winter stören den Handel. Die Preise folgen dem Vorrat (economy.js).
+// Messen: die sechs Champagnemessen reihum, die Schonischen Märkte im Herbst, St. Giles in Winchester.
+// Zollstationen an Brücken und vor Stadttoren: Wer mit Ladung vorbeikommt, zahlt.
+
+
+
+
+
+// ---------------------------------------------------------------- Jahreszeiten
+// Anteil der Jahreserzeugung je Jahreszeit (Frühling, Sommer, Herbst, Winter; Mittel 1)
+const SEASON_F = {
+  getreide: [0, 0, 4, 0], wein: [0, 0, 4, 0], flachs: [0, 1, 3, 0], oel: [0, 0, 1, 3],
+  wolle: [1.6, 1.8, 0.4, 0.2], honig: [0.6, 1.6, 1.8, 0], wachs: [0.6, 1.6, 1.8, 0],
+  hering: [0.4, 0.6, 2.6, 0.4], stockfisch: [2, 1, 0.5, 0.5],
+  fleisch: [0.6, 0.6, 1.6, 1.2], haeute: [0.6, 0.6, 1.6, 1.2],
+  holz: [0.8, 0.8, 1, 1.4], stein: [1.2, 1.3, 1.1, 0.4], farbstoff: [0.4, 1.4, 1.8, 0.4], zucker: [1.4, 0.4, 0.4, 1.8],
+};
+const seasonNow = () => Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
+function seasonFactor(g, season = seasonNow()) { const f = SEASON_F[g]; return f ? f[season] : 1; }
+
+// ---------------------------------------------------------------- Länder
+// Rohstoffe auf dem Land, je Landesteil mit Gewicht (welche ein Ort davon hat, entscheidet sein Name)
+const REGION_RAW = {
+  en: { wolle: 3, getreide: 2, haeute: 1, blei: 1 }, wa: { wolle: 3, haeute: 2, fleisch: 2 }, sc: { wolle: 2, haeute: 2, felle: 2, hering: 1 },
+  ir: { haeute: 3, fleisch: 2, wolle: 1 }, nd: { getreide: 2, flachs: 1, fleisch: 1, stein: 1 },
+  fr: { getreide: 3, wein: 2, farbstoff: 1, wolle: 1 }, fl: { flachs: 3, farbstoff: 1, getreide: 1 }, nl: { flachs: 2, fleisch: 2, hering: 1, farbstoff: 1 },
+  aq: { wein: 4, salz: 1, getreide: 1 }, ok: { wein: 3, oel: 1, farbstoff: 1, wolle: 1 }, rh: { wein: 2, getreide: 2, holz: 1 }, ko: { oel: 2, holz: 2, fleisch: 1 },
+  de: { getreide: 2, holz: 2, wein: 1, eisen: 1, flachs: 1, honig: 1, farbstoff: 1 }, dk: { hering: 3, getreide: 1, fleisch: 1 },
+  se: { eisen: 3, kupfer: 1, holz: 2, felle: 2, teer: 1, hering: 2 }, no: { holz: 2, stockfisch: 3, teer: 2, felle: 2 },
+  pl: { getreide: 2, honig: 3, wachs: 2, holz: 2, salz: 1, felle: 1 }, pr: { bernstein: 2, wachs: 2, honig: 2, felle: 2, holz: 1 },
+  at: { eisen: 2, salz: 2, holz: 1, wein: 1 }, ch: { fleisch: 2, haeute: 1, holz: 1 }, hu: { getreide: 2, fleisch: 2, silber: 1, wein: 1, haeute: 1 },
+  it: { wein: 2, oel: 2, seide: 1, getreide: 1, farbstoff: 1 }, si: { getreide: 3, zucker: 2, seide: 1, oel: 1, wein: 1 },
+  ka: { wolle: 3, haeute: 1, getreide: 1, eisen: 1 }, le: { wolle: 2, getreide: 1, wein: 1 }, ar: { wein: 1, oel: 1, getreide: 1, farbstoff: 1 },
+  na: { eisen: 2, wolle: 1, wein: 1 }, pt: { wein: 2, salz: 2, oel: 1, hering: 1 }, an: { oel: 3, zucker: 1, seide: 1, farbstoff: 1, haeute: 1 },
+};
+// Berühmte Orte: was dort entsteht oder über ihre Häfen hereinkommt
+const SPECIAL = {
+  xativa: ['papier'], valencia: ['papier', 'zucker'], palermo: ['seide', 'zucker'], venedig: ['glas', 'gewuerze', 'alaun', 'seide', 'salz'],
+  genua: ['gewuerze', 'alaun'], pisa: ['alaun'], lucca: ['seide'], florenz: ['tuch', 'farbstoff'], mailand: ['stahl'], steyr: ['stahl', 'eisen'],
+  passau: ['stahl'], toledo: ['stahl'], nuernberg: ['honig', 'stahl'], erfurt: ['farbstoff'], amiens: ['farbstoff'],
+  brugge: ['tuch', 'gewuerze'], gent: ['tuch'], ypern: ['tuch'], koeln: ['tuch', 'wein', 'glas'], troyes: ['tuch'], provins: ['tuch'],
+  luebeck: ['hering', 'wachs', 'pelze'], lueneburg: ['salz'], reichenhall: ['salz'], salzburg: ['salz'], krakau: ['salz', 'blei'],
+  goslar: ['silber', 'kupfer', 'blei'], freiberg: ['silber'], danzig: ['bernstein', 'wachs', 'getreide'], bordeaux: ['wein'],
+  larochelle: ['wein', 'salz'], cordoba: ['leder', 'oel'], sevilla: ['oel', 'gewuerze'], caen: ['stein'], paris: ['tuch', 'buecher'],
+  trier: ['wein'], mainz: ['wein'], dijon: ['wein'], citeaux: ['wein', 'buecher'], clairvaux: ['buecher'], cluny: ['buecher', 'wein'],
+  rom: ['buecher', 'kerzen'], schleswig: ['hering'], ribe: ['hering'], lund: ['hering'], london: ['tuch'], york: ['wolle'], winchester: ['tuch'],
+};
+// Wie viel ein Ort am Tag gewinnt (Rohstoffe) und wie oft am Tag seine Werkstätten arbeiten
+const RAW_RATE = { dorf: 3, halle: 2.5, markt: 2, abtei: 2, burg: 1.5, stadt: 1, mine: 4, spieler: 0 };
+const WORK_RUNS = { stadt: 3, markt: 2, abtei: 2, burg: 1, dorf: 1, halle: 1, spieler: 0, mine: 0 };
+
+// ---------------------------------------------------------------- Werkstätten
+// in: was verbraucht wird, out: was entsteht; types: wo; realms: nur in diesen Ländern (sonst überall); at: nur an diesen Orten
+const RECIPES = {
+  brot: { in: { getreide: 1 }, out: 3, name: 'Bäcker', types: ['stadt', 'markt', 'abtei', 'burg', 'dorf', 'halle'] },
+  bier: { in: { getreide: 1 }, out: 2, name: 'Brauer', types: ['abtei', 'stadt', 'markt'], realms: ['en', 'wa', 'sc', 'ir', 'de', 'nl', 'fl', 'dk', 'se', 'no', 'pl', 'pr', 'nd', 'ch', 'at'] },
+  met: { in: { honig: 1 }, out: 1, name: 'Metsieder', types: ['abtei', 'stadt', 'markt', 'dorf'], realms: ['pl', 'pr', 'se', 'dk', 'no', 'de'] },
+  leder: { in: { haeute: 2 }, out: 1, name: 'Gerber', types: ['stadt', 'markt'] },
+  pergament: { in: { haeute: 1 }, out: 1, name: 'Pergamenter', types: ['abtei'] },
+  buecher: { in: { pergament: 3 }, out: 1, name: 'Skriptorium', types: ['abtei'], slow: true },
+  kerzen: { in: { wachs: 1 }, out: 2, name: 'Kerzenzieher', types: ['abtei', 'stadt'] },
+  tuch: { in: { wolle: 2, farbstoff: 1 }, out: 1, name: 'Weber und Färber', types: ['stadt'], realms: ['fl', 'nl', 'it', 'fr', 'en', 'de'] },
+  leinen: { in: { flachs: 2 }, out: 1, name: 'Leineweber', types: ['stadt', 'markt'], realms: ['fl', 'nl', 'de', 'ch', 'nd', 'fr'] },
+  stahl: { in: { eisen: 2, holz: 1 }, out: 1, name: 'Hammerwerk', types: ['stadt', 'markt', 'burg'], realms: ['at', 'it', 'de', 'se', 'ka', 'na'] },
+  glas: { in: { holz: 2 }, out: 1, name: 'Glashütte', at: ['venedig', 'koeln', 'trier', 'nuernberg', 'regensburg'] },
+  hering: { in: { salz: 1 }, out: 3, name: 'Heringssalzer', types: ['stadt', 'markt', 'dorf'], realms: ['dk', 'se', 'no', 'nl'], port: true },
+};
+const RECIPE_IDS = Object.keys(RECIPES);
+
+// ---------------------------------------------------------------- Verbrauch
+// Am Tag, je Ortsart (große Städte essen mehr)
+const CONSUME = {
+  stadt: { brot: 4, bier: 1.5, wein: 1, fleisch: 1.2, hering: 1, salz: 0.5, holz: 2, tuch: 0.3, leinen: 0.3, leder: 0.4, kerzen: 0.3, eisen: 0.4, stahl: 0.1, glas: 0.1, gewuerze: 0.1, seide: 0.05, buecher: 0.03, oel: 0.2, met: 0.2, zucker: 0.05, pelze: 0.05, papier: 0.05, alaun: 0.1, farbstoff: 0.1 },
+  markt: { brot: 2, bier: 0.8, wein: 0.3, fleisch: 0.6, hering: 0.4, salz: 0.3, holz: 1, leder: 0.2, tuch: 0.1, leinen: 0.1, eisen: 0.2, kerzen: 0.1, oel: 0.1 },
+  dorf: { brot: 1, bier: 0.4, salz: 0.2, holz: 0.5, eisen: 0.1, hering: 0.2 },
+  halle: { brot: 1, bier: 0.5, salz: 0.2, holz: 0.5, eisen: 0.1, met: 0.2 },
+  abtei: { brot: 1.5, wein: 1, kerzen: 1, pergament: 0.3, hering: 0.6, oel: 0.1, buecher: 0.05, tuch: 0.05, gewuerze: 0.02 },
+  burg: { brot: 2, wein: 0.8, bier: 1, fleisch: 1, eisen: 0.4, stahl: 0.1, leder: 0.3, tuch: 0.1, holz: 1, stein: 0.3, kerzen: 0.2, salz: 0.3 },
+  mine: { brot: 1, bier: 0.5, holz: 1, salz: 0.2 },
+  spieler: { brot: 1, bier: 0.5, salz: 0.2 },
+};
+const TRADES = new Set(Object.keys(CONSUME));
+
+// ---------------------------------------------------------------- Was ein Ort hat
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// raw: Rohstoffe und Menge am Tag; works: Werkstätten; use: Verbrauch am Tag (wird beim ersten Aufruf am Ort gespeichert)
+function siteEco(s) {
+  if (s.eco) return s.eco;
+  const raw = {}, type = s.type, rate = RAW_RATE[type] ?? 0;
+  const add = (g, n) => { if (GOODS[g] && n > 0) raw[g] = (raw[g] || 0) + n; };
+  // Was der Ort schon immer hatte, und seine Schlachttiere geben Häute
+  for (const g of s.produces || []) add(g, rate || 1);
+  if (raw.fleisch) add('haeute', raw.fleisch * 0.5);
+  if (type === 'mine' && s.ore) add(s.ore, 4);
+  // Dazu ein, zwei Dinge seiner Gegend
+  const reg = REGION_RAW[s.realm];
+  if (reg && rate && type !== 'stadt') {
+    const list = Object.entries(reg), tot = list.reduce((a, [, w]) => a + w, 0);
+    let h = hashStr(s.id);
+    for (let k = 0; k < (type === 'dorf' || type === 'halle' ? 2 : 1); k++) {
+      let r = (h % 1000) / 1000 * tot; h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0;
+      for (const [g, w] of list) { r -= w; if (r <= 0) { add(g, rate * (0.6 + w * 0.15)); break; } }
+    }
+  }
+  for (const g of SPECIAL[s.id] || []) add(g, Math.max(2, rate || 2));
+  const works = RECIPE_IDS.filter((id) => {
+    const r = RECIPES[id];
+    if (r.at) return r.at.includes(s.id);
+    if (!r.types.includes(type)) return false;
+    if (r.realms && !r.realms.includes(s.realm)) return false;
+    if (r.port && !s.port) return false;
+    return true;
+  });
+  // Waren, die ein berühmter Ort herstellt, die aber aus einer Werkstatt kommen, macht er auch (Tuch in Ypern)
+  for (const g of SPECIAL[s.id] || []) if (RECIPES[g] && !works.includes(g)) works.push(g);
+  const size = 1 + (s.cityR || 0) / 15;
+  const use = {};
+  for (const [g, n] of Object.entries(CONSUME[type] || {})) use[g] = n * size;
+  for (const g of s.demands || []) use[g] = (use[g] || 0) + 0.3 * size;
+  s.eco = { raw, works, use, trades: TRADES.has(type), size };
+  return s.eco;
+}
+// Für die Texte: was hier entsteht, gemacht wird und gefragt ist
+function siteMakes(s) {
+  const e = siteEco(s);
+  return [...new Set([...Object.keys(e.raw), ...e.works])];
+}
+function siteNeeds(s) {
+  const e = siteEco(s), makes = new Set(siteMakes(s));
+  return Object.entries(e.use).filter(([g, n]) => n >= 0.3 && !makes.has(g)).sort((a, b) => b[1] - a[1]).map(([g]) => g);
+}
+
+// Normalbestand eines Ortes: Wer etwas herstellt, hat viel davon; wer es braucht, hält einen Vorrat
+function ecoTarget(s, g) {
+  const e = siteEco(s);
+  if (!e.trades) return 0;
+  if (e.raw[g] || e.works.includes(g)) return 50;
+  const u = e.use[g] || 0;
+  if (u) return Math.round(12 + u * 10);
+  return 6;
+}
+
+// ---------------------------------------------------------------- Handelswege
+// Nachbarorte über Land (dieselbe Insel oder dasselbe Festland) und Häfen über See
+function tradeNet() {
+  const W = G.world;
+  if (W.tradeNet) return W.tradeNet;
+  const list = W.sites.filter((s) => siteEco(s).trades);
+  const edges = [], seen = new Set();
+  const link = (a, b, sea) => { const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`; if (seen.has(k)) return; seen.add(k); edges.push({ a, b, sea }); };
+  for (const s of list) {
+    const near = list.filter((o) => o !== s && o.land === s.land).map((o) => [o, Math.hypot(o.x - s.x, o.y - s.y)]).filter(([, d]) => d < 220 * MAP_S).sort((a, b) => a[1] - b[1]).slice(0, 4);
+    for (const [o] of near) link(s, o, false);
+    if (s.port) {
+      const ports = list.filter((o) => o !== s && o.port).map((o) => [o, Math.hypot(o.x - s.x, o.y - s.y)]).filter(([, d]) => d < 700 * MAP_S).sort((a, b) => a[1] - b[1]).slice(0, 3);
+      for (const [o] of ports) link(s, o, true);
+    }
+  }
+  W.tradeNet = edges;
+  return edges;
+}
+// Ist der Handel hier gestört? (Belagerung, gerade geplündert, verödet)
+function blocked(s) {
+  if (G.siege && G.siege.site === s && G.siege.stage !== 'anmarsch') return true;
+  if (G.s.sacked && (G.s.sacked[s.id] || 0) > G.s.day + 20) return true;
+  if (G.s.blight && (G.s.blight[s.id] || 0) > G.s.day) return true;
+  return false;
+}
+
+// ---------------------------------------------------------------- Ein Tag
+function roundRnd(x) { const f = Math.floor(x); return f + (Math.random() < x - f ? 1 : 0); }
+function dailyWirtschaft() {
+  const W = G.world, season = seasonNow(), towns = G.s.towns;
+  if (!W || !towns) return;
+  for (const s of W.sites) {
+    const e = siteEco(s), town = towns[s.id];
+    if (!e.trades || !town) continue;
+    const st = town.stock, cut = blocked(s) ? 0.3 : 1;
+    // Rohstoffe nach Jahreszeit
+    for (const [g, n] of Object.entries(e.raw)) st[g] = (st[g] || 0) + roundRnd(n * seasonFactor(g, season) * cut);
+    // Werkstätten, solange die Zutaten reichen (Tuch braucht Wolle und Farbstoff, Brot braucht Getreide)
+    const runs = WORK_RUNS[s.type] || 0;
+    for (const id of e.works) {
+      const r = RECIPES[id];
+      let n = r.slow ? (G.s.day % 3 === 0 ? 1 : 0) : Math.max(1, Math.round(runs * (SPECIAL[s.id] && SPECIAL[s.id].includes(id) ? 2 : 1)));
+      for (let k = 0; k < n; k++) {
+        // Ein Rest der Zutaten bleibt für den Markt liegen (sonst gäbe es nirgends Getreide zu kaufen)
+        if (!Object.entries(r.in).every(([g, q]) => (st[g] || 0) - q >= Math.round(ecoTarget(s, g) * 0.35))) break;
+        if ((st[id] || 0) > ecoTarget(s, id) * 2) break;
+        for (const [g, q] of Object.entries(r.in)) st[g] -= q;
+        st[id] = (st[id] || 0) + r.out;
+      }
+    }
+    // Verbrauch
+    for (const [g, n] of Object.entries(e.use)) if (st[g]) st[g] = Math.max(0, st[g] - roundRnd(n));
+    // Lager haben Grenzen: Was zu viel ist, geht in die Ferne
+    for (const g of GOOD_IDS) { const cap = Math.max(30, ecoTarget(s, g) * 4); if ((st[g] || 0) > cap) st[g] = cap; }
+  }
+  // Händler tragen Ware vom Überfluss zum Mangel; über See im Winter kaum
+  const seaK = season === 3 ? 0.03 : 0.09;
+  for (const { a, b, sea } of tradeNet()) {
+    if (blocked(a) || blocked(b)) continue;
+    const ta = towns[a.id], tb = towns[b.id];
+    if (!ta || !tb) continue;
+    for (const g of GOOD_IDS) {
+      const qa = ecoTarget(a, g), qb = ecoTarget(b, g);
+      if (!qa || !qb) continue;
+      const pa = (ta.stock[g] || 0) / qa, pb = (tb.stock[g] || 0) / qb, d = pa - pb;
+      if (Math.abs(d) < 0.2) continue;
+      const n = Math.min(8, Math.floor(Math.abs(d) * Math.min(qa, qb) * (sea ? seaK : 0.12)));
+      if (n <= 0) continue;
+      const from = d > 0 ? ta : tb, to = d > 0 ? tb : ta;
+      const k = Math.min(n, from.stock[g] || 0);
+      from.stock[g] -= k; to.stock[g] = (to.stock[g] || 0) + k;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Messen
+// Champagnemessen reihum (Lagny, Bar-sur-Aube, Provins im Mai, Troyes im Sommer, Provins im Herbst, Troyes im Winter;
+// gibt es einen Ort nicht, übernimmt der nächste), dazu die Schonischen Märkte im Herbst und St. Giles in Winchester.
+// Auf einer Messe gibt es viel fremde Ware, Händler kaufen mehr, und die Preise sind besser.
+const FAIRS = [
+  { at: ['lagny', 'troyes'], season: 0, half: 0, name: 'Messe von Lagny' }, { at: ['barsuraube', 'troyes'], season: 0, half: 1, name: 'Messe von Bar-sur-Aube' },
+  { at: ['provins'], season: 1, half: 0, name: 'Maimesse von Provins' }, { at: ['troyes'], season: 1, half: 1, name: 'Heiße Messe von Troyes' },
+  { at: ['provins'], season: 2, half: 0, name: 'Herbstmesse von Provins' }, { at: ['troyes'], season: 3, half: 1, name: 'Kalte Messe von Troyes' },
+  { at: ['lund', 'schleswig', 'ribe'], season: 2, half: 1, name: 'Schonische Märkte', goods: ['hering', 'salz', 'tuch', 'bier', 'wachs', 'pelze'] },
+  { at: ['winchester'], season: 2, half: 1, name: 'Messe von St. Giles', goods: ['tuch', 'wein', 'wolle', 'wachs', 'gewuerze'] },
+];
+const FAIR_GOODS = ['tuch', 'leinen', 'seide', 'gewuerze', 'alaun', 'wachs', 'pelze', 'leder', 'wein', 'glas', 'farbstoff', 'zucker'];
+function fairSite(f) { for (const id of f.at) { const s = G.world.sites.find((x) => x.id === id); if (s) return s; } return null; }
+// Welche Messe läuft heute (oder gar keine)? Eine Messe dauert die halbe Jahreszeit.
+function fairsNow() {
+  if (!G.world || !G.s) return [];
+  const season = seasonNow(), half = ((G.s.day - 1) % DAYS_PER_SEASON) < DAYS_PER_SEASON / 2 ? 0 : 1;
+  return FAIRS.filter((f) => f.season === season && f.half === half).map((f) => ({ ...f, site: fairSite(f) })).filter((f) => f.site);
+}
+function fairAt(s) { return fairsNow().find((f) => f.site === s) || null; }
+// Der Messe-Ort bekommt viel Ware; zum Beginn wird ausgerufen
+function dailyFairs() {
+  for (const f of fairsNow()) {
+    const town = G.s.towns[f.site.id];
+    if (!town) continue;
+    for (const g of f.goods || FAIR_GOODS) town.stock[g] = Math.max(town.stock[g] || 0, 40 + Math.floor(Math.random() * 30));
+    const first = ((G.s.day - 1) % DAYS_PER_SEASON) % (DAYS_PER_SEASON / 2) === 0;
+    if (first) log(`Herolde rufen aus: In ${f.site.name} beginnt die ${f.name}. Kaufleute aus allen Ländern bringen ihre Ware; die Preise sind gut, solange sie dauert.`, 'gold');
+  }
+}
+// Auf der Messe: billiger kaufen, besser verkaufen
+function fairPriceF(s, buying) { return fairAt(s) ? (buying ? 0.85 : 1.12) : 1; }
+
+// ---------------------------------------------------------------- Zollstationen
+// An Brücken großer Straßen und vor den Toren der ummauerten Städte stehen Zöllner mit Schranke. Wer mit Ladung
+// vorbeikommt, zahlt einen Teil vom Wert; im eigenen Land, für Verbündete der Herren und mit leeren Händen nicht.
+function tollStations() {
+  const W = G.world;
+  if (!W) return [];
+  if (W.tolls) return W.tolls;
+  const out = [], N = W.N;
+  // Vor den Toren der ummauerten Städte: am Straßenfeld kurz vor dem Mauerring
+  for (const s of W.sites) {
+    if (s.type !== 'stadt' || !s.cityWall) continue;
+    const r = (s.clear || 8) + 2;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, x = Math.floor(s.x + Math.cos(a) * r), y = Math.floor(s.y + Math.sin(a) * r);
+      if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1 || W.tiles[y * N + x] !== T.ROAD) continue;
+      if (out.some((t) => Math.hypot(t.x - x, t.y - y) < 6)) continue;
+      out.push({ x: x + 0.5, y: y + 0.5, site: s.id, kind: 'tor', name: `Zoll vor ${s.name}`, rate: 0.04 });
+      break;
+    }
+  }
+  // An Brücken: das Brückenfeld am nächsten zu einer Stadt oder Burg (nicht mehr als eine je Ort)
+  const bridges = [];
+  for (let i = 0; i < W.tiles.length; i += 1) if (W.tiles[i] === T.BRIDGE) bridges.push(i);
+  const used = new Set();
+  for (const i of bridges) {
+    const x = i % N, y = Math.floor(i / N);
+    let best = null, bd = 24 * MAP_S;
+    for (const s of W.sites) { if (s.type !== 'stadt' && s.type !== 'markt') continue; const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } }
+    if (!best || used.has(best.id)) continue;
+    if (out.some((t) => Math.hypot(t.x - x, t.y - y) < 40)) continue;
+    // Zöllner stehen am Brückenkopf, auf dem Weg neben der Brücke
+    let foot = null;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const j = (y + dy) * N + x + dx; if (W.tiles[j] === T.ROAD) { foot = [x + dx, y + dy]; break; } }
+    if (!foot) continue;
+    used.add(best.id);
+    out.push({ x: foot[0] + 0.5, y: foot[1] + 0.5, site: best.id, kind: 'bruecke', name: `Brückenzoll bei ${best.name}`, rate: 0.05 });
+  }
+  W.tolls = out;
+  return out;
+}
+// Wert der Ladung (nach Grundpreis)
+function cargoWorth(cargo) { return Object.entries(cargo || {}).reduce((a, [g, n]) => a + (GOODS[g] ? GOODS[g].base * Math.max(0, n) : 0), 0); }
+// Zoll fällig? Gibt die Station und den Betrag zurück (frei: 0 mit Grund)
+function tollFor(t, cargo, freeWhy) {
+  const worth = cargoWorth(cargo);
+  if (worth <= 0) return { due: 0, why: 'leer' };
+  if (freeWhy) return { due: 0, why: freeWhy };
+  return { due: Math.max(1, Math.round(worth * t.rate)), why: null };
+}
+function clampStock(n) { return clamp(n, 0, 9999); }
+
+// Vorbeiziehen: Einmal am Tag je Zollstelle, nur mit Ladung. Im eigenen Land und bei Verbündeten der Herren frei.
+// Reicht das Gold nicht, nehmen die Zöllner Ware.
+let tollT = 0;
+function tollTick(dt) {
+  tollT -= dt;
+  if (tollT > 0) return;
+  tollT = 0.4;
+  const p = G.s && G.s.player;
+  if (!p || p.dead || G.s.abroad) return;
+  for (const t of tollStations()) {
+    if (Math.abs(t.x - p.x) > 2.2 || Math.abs(t.y - p.y) > 2.2 || Math.hypot(t.x - p.x, t.y - p.y) > 2) continue;
+    const paid = G.s.tollPaid || (G.s.tollPaid = {});
+    const key = `${t.site}:${t.kind}`;
+    if (paid[key] === G.s.day) continue;
+    const s = G.world.sites.find((x) => x.id === t.site);
+    const free = !s ? 'frei' : G.ownLand && G.ownLand(s) ? `In deinem Land winken dich die Zöllner bei ${s.name} durch.` : G.allyOf && G.allyOf(s.faction) ? `Als Freund der Herren von ${s.name} zahlst du dort keinen Zoll.` : null;
+    const r = tollFor(t, G.s.cargo, free);
+    if (r.why === 'leer') continue;
+    paid[key] = G.s.day;
+    if (!r.due) { if (free && free !== 'frei') log(free, 'good'); continue; }
+    if (G.s.gold >= r.due) {
+      G.s.gold -= r.due;
+      log(`${t.name}: Die Zöllner zählen deine Ladung und nehmen ${r.due} Gold (${Math.round(t.rate * 100)} % vom Wert).`, 'info');
+      continue;
+    }
+    // Kein Gold: Sie nehmen Ware, die wertvollste zuerst
+    let need = r.due - G.s.gold; G.s.gold = 0;
+    const took = [];
+    for (const g of Object.keys(G.s.cargo).sort((a, b) => GOODS[b].base - GOODS[a].base)) {
+      while (need > 0 && G.s.cargo[g] > 0) { G.s.cargo[g]--; need -= GOODS[g].base; took.push(g); }
+      if (G.s.cargo[g] <= 0) delete G.s.cargo[g];
+      if (need <= 0) break;
+    }
+    log(`${t.name}: Kein Gold für den Zoll. Die Zöllner behalten ${took.length} ${took.length === 1 ? 'Stück' : 'Stück'} deiner Ladung.`, 'bad');
+  }
+}
+// Für die Tests: Zahl der Handelswege
+function netSize() { return G.world ? tradeNet().length : 0; }
 
 // ===== dynamics.js =====
 // Bauen und Verfall: Die Welt erneuert sich ständig. Auf Bauplätzen entstehen neue Häuser,
@@ -16658,6 +17371,7 @@ function cheatDo(id) {
 
 
 
+
 function siteById(id) { return G.world.sites.find((s) => s.id === id); }
 
 // Fernware (nordsee.js): Nur die Nordseehäfen haben ein wenig davon; im Land ist sie gefragt, je nach Ort. Ribe und Lübeck,
@@ -16672,12 +17386,14 @@ function fernFactor(site, good) {
   return FERN_F[site.type] || 1.25;
 }
 
+// Normalbestand (wirtschaft.js): Wer etwas herstellt, hat viel; wer es braucht, hält Vorrat. Fernware kennen
+// sonst nur die Nordseehäfen ein wenig
 function targetStock(site, good) {
-  if (GOODS[good].fern) return site.produces.includes(good) ? 40 : isNorthPort(site) ? 3 : 0;
-  if (site.produces.includes(good)) return 60;
-  if (site.demands.includes(good)) return 8;
-  return 24;
+  const t = ecoTarget(site, good);
+  if (GOODS[good].fern && t <= 6) return isNorthPort(site) ? 3 : 0;
+  return t;
 }
+const makesHere = (site, good) => { const e = siteEco(site); if (!e.makeSet) e.makeSet = new Set(siteMakes(site)); return e.makeSet.has(good); };
 
 function initTowns() {
   G.s.towns = {};
@@ -16698,12 +17414,13 @@ function ensureTownStock() {
 }
 
 function price(site, good) {
-  const base = GOODS[good].base;
-  const f = GOODS[good].fern ? (site.produces.includes(good) ? 0.7 : fernFactor(site, good)) : site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
+  const base = GOODS[good].base, made = makesHere(site, good);
+  const f = GOODS[good].fern ? (made ? 0.7 : fernFactor(site, good)) : made ? 0.7 : 1.0;
   const tgt = targetStock(site, good);
-  const s = G.s.towns[site.id].stock[good];
-  // Fernware: Der Preis fällt beim Verkauf langsamer (es gibt sie sonst nirgends)
-  const scarcity = clamp(1 + ((tgt - s) / (tgt + (GOODS[good].fern ? 40 : 20))) * 0.7, 0.55, 1.9);
+  const s = G.s.towns[site.id].stock[good] || 0;
+  // Knappheit: Was fehlt, wird teuer (bis gut das Doppelte), was überquillt, billig. Fernware: Der Preis fällt beim
+  // Verkauf langsamer (es gibt sie sonst nirgends)
+  const scarcity = s <= tgt ? clamp(1 + ((tgt - s) / (tgt + (GOODS[good].fern ? 40 : 8))) * 1.3, 1, 2.4) : clamp(1 - ((s - tgt) / (s + tgt)) * 0.8, 0.45, 1);
   return base * f * scarcity;
 }
 
@@ -16713,11 +17430,11 @@ function buyPrice(site, good) {
   // Verbündete Krakauer: Salz und Blei in Polen billiger; verbündete Balten: Bernstein und Wachs bei ihnen billiger
   const pl = site.realm === 'pl' && (good === 'salz' || good === 'blei') && isAlly('kleinpolen') ? 0.85 : 1;
   const pr = site.realm === 'pr' && (good === 'bernstein' || good === 'wachs') && isAlly('balten') ? 0.85 : 1;
-  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr * (allyTrade(site) ? 0.95 : 1)));
+  return Math.max(1, Math.ceil(price(site, good) * 1.08 * fairPriceF(site, true) * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr * (allyTrade(site) ? 0.95 : 1)));
 }
 
 function sellPrice(site, good) {
-  return Math.max(1, Math.floor(price(site, good) * 0.9 * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 1.04 : 1) * (allyTrade(site) ? 1.04 : 1)));
+  return Math.max(1, Math.floor(price(site, good) * 0.9 * fairPriceF(site, false) * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 1.04 : 1) * (allyTrade(site) ? 1.04 : 1)));
 }
 
 function cargoUsed() {
@@ -16785,20 +17502,10 @@ function sellStored(site, good, n, keep = 0) {
   return { sold, earned };
 }
 
+// Jeden Tag: Herstellung nach Jahreszeit, Werkstätten, Verbrauch, Händler zwischen den Orten (wirtschaft.js), Messen
 function dailyEconomy() {
-  const season = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
-  for (const s of G.world.sites) {
-    const town = G.s.towns[s.id];
-    for (const g of GOOD_IDS) {
-      const tgt = targetStock(s, g);
-      // Getreide kommt nur zur Ernte im Herbst auf den Markt: danach ist es billig, im Frühjahr knapp
-      const grain = g === 'getreide';
-      const made = s.produces.includes(g) ? (grain ? (season === 2 ? 8 : 0) : 2) : 0;
-      const pull = grain ? (season === 2 ? 0.3 : 0.05) : 0.18;
-      town.stock[g] = Math.round(town.stock[g] + (tgt - town.stock[g]) * pull + made - (grain && season !== 2 && town.stock[g] > 4 ? 1 : 0));
-      if (town.stock[g] < 0) town.stock[g] = 0;
-    }
-  }
+  dailyWirtschaft();
+  dailyFairs();
 }
 
 // ---------------------------------------------------------------- Ausrüstung
@@ -16815,6 +17522,37 @@ function shopItems(site) {
   return SHOPS[site.type] || [];
 }
 
+// Spitzenausrüstung braucht Werkstoffe: Der Waffenschmied verarbeitet Stahl aus der Steiermark oder der Lombardei,
+// Leder und Tuch. Gibt es sie am Ort nicht (oder in deiner Burg nicht im Lager), wird nichts daraus.
+const ITEM_NEEDS = {
+  ritterschwert: { stahl: 2, leder: 1 }, kriegshammer: { stahl: 2, holz: 1 }, eibenbogen: { holz: 2, leinen: 1 },
+  kettenruestung: { stahl: 3, leder: 2, tuch: 1 }, wappenschild: { holz: 1, leder: 2, farbstoff: 1 },
+};
+function needStock(site) {
+  if (site.type === 'spieler') return (g) => (G.s.castle.storage[g] || 0) + (G.s.cargo[g] || 0);
+  const st = G.s.towns[site.id].stock;
+  return (g) => st[g] || 0;
+}
+function itemNeedText(id) { const n = ITEM_NEEDS[id]; return n ? Object.entries(n).map(([g, k]) => `${k} ${GOODS[g].name}`).join(', ') : ''; }
+function itemBlock(site, id) {
+  const need = ITEM_NEEDS[id];
+  if (!need) return null;
+  const have = needStock(site), miss = Object.entries(need).filter(([g, n]) => have(g) < n).map(([g]) => GOODS[g].name);
+  if (!miss.length) return null;
+  return site.type === 'spieler' ? `Deinem Schmied fehlt ${miss.join(' und ')} (Lager oder Ladung)` : `Hier fehlt ${miss.join(' und ')}`;
+}
+function useNeeds(site, id) {
+  const need = ITEM_NEEDS[id];
+  if (!need) return;
+  for (const [g, n] of Object.entries(need)) {
+    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; continue; }
+    let k = n;
+    const st = G.s.castle.storage, fromStore = Math.min(k, st[g] || 0);
+    st[g] = (st[g] || 0) - fromStore; k -= fromStore;
+    if (k > 0) { G.s.cargo[g] -= k; if (G.s.cargo[g] <= 0) delete G.s.cargo[g]; }
+  }
+}
+
 function itemBuyPrice(site, id) {
   const base = ITEMS[id].price;
   if (site.type === 'spieler') return Math.round(base * (ITEMS[id].slot === 'pferd' ? 0.9 : 0.85));
@@ -16826,6 +17564,9 @@ function itemSellPrice(id) { return Math.max(1, Math.round(ITEMS[id].price * 0.4
 function buyItem(site, id) {
   const p = itemBuyPrice(site, id);
   if (G.s.gold < p) { log('Nicht genug Gold.', 'bad'); return false; }
+  const why = itemBlock(site, id);
+  if (why) { log(`${ITEMS[id].name}: ${why}.`, 'bad'); return false; }
+  useNeeds(site, id);
   G.s.gold -= p;
   G.s.inventory.push(id);
   log(`Gekauft: ${ITEMS[id].name} für ${p} Gold. Anlegen kannst du es unter „Gefolge“.`, 'good');
@@ -16861,6 +17602,7 @@ function repStatus(v) {
   return { label: 'Feindlich', cls: 'hostile' };
 }
 
+G.allyOf = (f) => isAlly(f);
 function isAlly(f) { return !!f && G.s.rep[f] >= ALLY_AT; }
 function isHostileFaction(f) { return !!f && G.s.rep[f] <= HOSTILE_AT; }
 function alliesCount() { return FACTION_IDS.filter((f) => isAlly(f)).length; }
@@ -17068,6 +17810,7 @@ function giveGift(site) {
 
 // ===== castle.js =====
 // Die eigene Burg: Ausbau, Produktion, Anwerben, Garnison, Überfälle.
+
 
 
 
@@ -17393,7 +18136,16 @@ function levelName() { return BUILDINGS.burg.levels[G.s.castle.level].name; }
 
 function partyCap() { return 2 + bLevel('kaserne') * 2 + (G.s.castle.level >= 3 ? 2 : 0); }
 
-function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4; }
+function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap(); }
+// Der Tross: Je drei Mann im Feld trägt einer mehr (Packpferde, Karren)
+function trossCap() {
+  const L = G.s.troops;
+  if (!L || !L.length) return 0;
+  const g = new Set(garrisonBanners().map((b) => b.id));
+  let n = 0;
+  for (const u of L) if (!u.probe && !u.dead && !g.has(u.banner)) n++;
+  return Math.floor(n / 3);
+}
 
 function haveMaterial(m) { return (G.s.castle.storage[m] || 0) + (G.s.cargo[m] || 0); }
 
@@ -17655,6 +18407,11 @@ function castleBonusAt(x, y) {
 
 // Jeder Mund am Tisch braucht eine Ration am Tag: du und alle Gefährten
 function foodNeed() { return 1 + G.s.companions.length; }
+// Brot backen: Die Burgküche schafft 6 Getreide am Tag, Zehntscheune und Mühle bei den Feldern mehr (Windmühle auf
+// Stufe 3). Aus einem Getreide werden drei Brote.
+const BREAD_PER_GRAIN = 3;
+function bakeCap() { return 6 + bSum('felder', [0, 4, 8, 16]); }
+function bakeToday() { return Math.max(0, Math.min(G.s.castle.storage.getreide || 0, bakeCap())); }
 function foodStock() { return FOOD_GOODS.reduce((a, g) => a + (G.s.castle.storage[g] || 0), 0); }
 
 // Getreide gibt es nur zur Ernte im Herbst, dafür dreimal so viel (übers Jahr wie vorher)
@@ -17694,6 +18451,9 @@ function dailyBalance() {
   // Schreibstube im Bergfried: ein Zehntel mehr auf alle Einnahmen
   const scribe = G.keepIncome ? G.keepIncome() : 0;
   if (scribe) { const sum = income.reduce((a, [, v]) => a + v, 0); if (sum > 0) income.push(['Buchführung der Schreibstube', Math.round(sum * scribe)]); }
+  // Die Reliquie in der Kapelle (reliquien.js)
+  const pil = chapelPilgrims();
+  if (pil) income.push(['Opfergeld der Pilger', pil]);
   const costs = [];
   const wages = G.s.companions.reduce((a, c) => a + (c.wage || 0), 0);
   if (wages) costs.push(['Sold', wages]);
@@ -17723,7 +18483,7 @@ function dailyBalance() {
   // Verpflegung: was fehlt, kaufen die Knechte teuer zu
   // Vorratskeller im Bergfried: weniger verdirbt
   const need = Math.ceil(foodNeed() * (G.keepFood ? G.keepFood() : 1));
-  const avail = foodStock() + prod.getreide + prod.fleisch;
+  const avail = foodStock() + Math.min((G.s.castle.storage.getreide || 0) + prod.getreide, bakeCap()) * BREAD_PER_GRAIN + prod.fleisch;
   const short = Math.max(0, need - avail);
   if (short) costs.push(['Zukauf von Nahrung', short * FOOD_PRICE]);
   return { income, costs, prod, food: { need, avail, short }, taxDay };
@@ -17761,9 +18521,14 @@ function dailyCastle() {
   }
   payTroopWages();
   dailyTroops();
+  dailySupply();
+  dailyRelics();
   for (const [k, v] of Object.entries(bal.prod)) if (v) G.s.castle.storage[k] = (G.s.castle.storage[k] || 0) + v;
 
-  // Verpflegung aus dem Burglager: erst Getreide, dann Fleisch, der Rest wird zugekauft
+  // Backen: Getreide allein macht nicht satt, erst als Brot (Burgküche, Zehntscheune, Windmühle)
+  const baked = bakeToday();
+  if (baked) { G.s.castle.storage.getreide -= baked; G.s.castle.storage.brot = (G.s.castle.storage.brot || 0) + baked * BREAD_PER_GRAIN; }
+  // Verpflegung aus dem Burglager: Brot, Fleisch, Fisch; der Rest wird zugekauft
   let hungry = bal.food.need, eaten = 0;
   for (const g of FOOD_GOODS) {
     const k = Math.min(hungry, G.s.castle.storage[g] || 0);
@@ -17897,6 +18662,8 @@ function holdings() { return G.s.holdings || (G.s.holdings = {}); }
 function holdingOf(s) { const id = typeof s === 'string' ? s : s && s.id; return id ? holdings()[id] || null : null; }
 function isHeld(s) { return !!holdingOf(s); }
 // Deine Heimburg (Ashcombe oder, im Mehrspieler, die Burg deiner Grafschaft) oder eine eroberte
+// Für die Zollstellen (wirtschaft.js): eigenes Land, eigene Grafschaft
+G.ownLand = (s) => isOwnSite(s) || (G.shireOwnerOf ? G.shireOwnerOf(s.id) === 'spieler' : false);
 function isOwnSite(s) { return !!s && (s.type === 'spieler' || (!!G.s && !!G.s.seat && s.id === G.s.seat) || isHeld(s)); }
 // Farbe der Herrschaft eines Ortes (Banner, Wachen, Kartenzeichen)
 function siteColor(s) {
@@ -25562,6 +26329,7 @@ function drawKnightPlate(c, w, h, arms, t = 0, opt = {}) {
 
 
 
+
 // Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
 // und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
 function drawCommanders(c, v, w, h, big) {
@@ -26765,6 +27533,24 @@ function drawTrebuchet(c, tr, site) {
   c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(cw[0], cw[1]); c.lineTo(tip[0], tip[1]); c.stroke();
   c.fillStyle = '#4a3a2a'; c.fillRect(cw[0] - 5, cw[1], 10, 9);
   c.strokeStyle = '#c9b48a'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0] + 3, tip[1] + 8); c.stroke();
+}
+
+// ---------------------------------------------------------------- Zollstellen (wirtschaft.js)
+// Ein Zollhäuschen neben der Straße, eine rot-weiße Schranke und zwei Wachen mit Spießen in den Farben der Herren
+function tollParts(t) {
+  const out = [], hx = t.x + 1.1, hy = t.y - 0.9, s = G.world.sites.find((x) => x.id === t.site);
+  const col = s ? siteColor(s) : '#8a2a24';
+  const z = (x, y) => zAt(x, y);
+  out.push({ x: hx, y: hy, d: hx + hy, z: z(hx, hy), f: (c) => { drawShadow(c, hx, hy, 1, 1, 22, 0.2); drawBox(c, hx, hy, 0.9, 0.9, 16, '#8a6a46', 0, 'plank'); const [a, b] = P(hx - 0.5, hy + 0.5, 16), [d, e] = P(hx + 0.5, hy + 0.5, 16), [f, g] = P(hx + 0.5, hy - 0.5, 16), [m, n] = P(hx, hy, 28); c.fillStyle = '#6e4e30'; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(m, n); c.closePath(); c.fill(); c.fillStyle = '#5a3e26'; c.beginPath(); c.moveTo(d, e); c.lineTo(f, g); c.lineTo(m, n); c.closePath(); c.fill(); } });
+  out.push({ x: t.x, y: t.y, d: t.x + t.y + 0.2, z: z(t.x, t.y), f: (c) => drawTollBar(c, t) });
+  for (const [k, dx, dy] of [[0, 0.7, 0.4], [1, -0.6, -0.5]]) { const x = t.x + dx, y = t.y + dy; out.push({ x, y, d: x + y, z: z(x, y), f: (c) => drawWorker(c, x, y, null, k * 2.1 + t.x, { role: 'wache', col, flip: k === 1 }) }); }
+  return out;
+}
+function drawTollBar(c, t) {
+  const [a, b] = P(t.x - 0.7, t.y + 0.7, 0), [d, e] = P(t.x - 0.7, t.y + 0.7, 13), [f, g] = P(t.x + 0.9, t.y - 0.9, 11);
+  c.strokeStyle = '#4b3420'; c.lineWidth = 3; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke();
+  const n = 6;
+  for (let i = 0; i < n; i++) { c.strokeStyle = i % 2 ? '#f0ead8' : '#a8332a'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(d + (f - d) * (i / n), e + (g - e) * (i / n)); c.lineTo(d + (f - d) * ((i + 1) / n), e + (g - e) * ((i + 1) / n)); c.stroke(); }
 }
 
 // ---------------------------------------------------------------- Belagerungswerke (belagerung.js)
@@ -29321,11 +30107,8 @@ function buildPlayerCastle() {
     const where = p.inner ? 'im Hof' : 'vor der Mauer';
     const signAt = { x: p.x - p.size / 2 + 0.1, y: p.y + p.size / 2 - 0.1 };
     if (!b && !building) {
-      // Abgesteckter Platz: Pflöcke, Schnur und Wimpel (gemalt), sonst gestrichelt
-      const ab = eigenPick(p.size < 3 ? 'absteckung_hof' : 'absteckung');
-      if (ab) add(p.x - 0.5, p.y - 0.5, (c) => p5(c, ab, p.x, p.y, 1, false, playerColor()));
-      else add(p.x - 0.5, p.y - 0.5, (c) => drawPlot(c, p.x, p.y, p.size * 0.86, p.size * 0.86));
-      add(signAt.x, signAt.y, (c) => drawSign(c, signAt.x, signAt.y, 'hacke', true));
+      // Freier Platz: nur das Bauschild in der Mitte (ohne Pflöcke und Schnur)
+      add(p.x, p.y, (c) => drawSign(c, p.x, p.y, 'hacke', true));
       castleAnchors.push({ id: 'plot', plot: i, castle: true, x: p.x, y: p.y, h: 18, label: `Freier Bauplatz ${where}` });
       return;
     }
@@ -32370,6 +33153,8 @@ function render() {
   }
   for (const part of tourneyParts()) if (inView(part.x, part.y)) objs.push(part);
   for (const part of siegeGateParts()) if (inView(part.x, part.y)) objs.push(part);
+  // Zollstellen: Häuschen, Schranke, zwei Wachen (wirtschaft.js)
+  for (const t of tollStations()) if (inView(t.x, t.y)) objs.push(...tollParts(t));
   for (const s of W.sites) if (s.type === 'einsiedelei' && inView(s.x, s.y)) objs.push({ d: s.x + s.y + 3, z: zAt(s.x, s.y), f: (c) => drawMysticGlow(c, s) });
   for (const g of gallows) objs.push({ d: g.x + g.y, z: zAt(g.x, g.y), f: (c) => drawGallows(c, g, G.exec && G.exec.g === g && G.exec.hanged) });
   for (const f of G.fx) {
@@ -33868,6 +34653,8 @@ function tick() {
 
 
 
+
+
 function byId(id) { return document.getElementById(id); }
 
 function esc(v) {
@@ -33961,9 +34748,51 @@ function troopView(site) {
   }).join('');
   const home = G.ui.panel === 'castle';
   const drill = home ? `<div class="action"><div><b>Exerzieren</b><p>Acht Stunden Drill auf dem Hof: Reihen schließen, Schildwall, Keil. Rekruten werden „erprobt“, mehr lehrt nur die Schlacht. Mit ausgebauter Unterkunft lernen sie schneller. Einmal am Tag.</p></div><button class="btn" data-act="drill" ${G.s.drillDay === G.s.day ? 'disabled' : ''}>Exerzieren</button></div>` : '';
-  return `${drill}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold (mit Verpflegung) und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Die Leute füllen sich jede Woche neu auf.</p>
+  return `${drill}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Essen müssen sie auch: im Feld je acht Mann eine Ration am Tag aus deiner Ladung. Die Leute füllen sich jede Woche neu auf.</p>
     <p class="meta">Gold <b>${fmt(G.s.gold)}</b> · Sold aller Truppen <b>${fmt(troopWages())}</b> am Tag · Werben für <select data-field="bn.to">${opts}</select></p>
-    <div class="rgrid">${cards}</div>`;
+    <div class="rgrid">${cards}</div>${extrasShop(site)}`;
+}
+// Zubehör für die Banner (reliquien.js): Wundarzt, Hornbläser, Prachtbanner, Feldkaplan, Reliquien der Abteien
+function extrasShop(site) {
+  if (!site || site.type === 'spieler') return '';
+  const offers = extraOffers(site), rel = relicOffer(site);
+  if (!offers.length && !rel) return '';
+  const friend = ((G.s.rep && G.s.rep.kirche) || 0) >= 20;
+  const cards = offers.map((o) => `<div class="action"><div><b>${esc(o.name)}</b><p>${esc(o.text)}${o.wage ? ` Sold ${o.wage} Gold am Tag.` : ''}${o.goods ? ` Gemacht aus ${esc(Object.entries(o.goods).map(([g, n]) => `${n} ${GOODS[g].name}`).join(' und '))} vom Markt hier.` : ''}</p>${o.why ? `<p class="warn">${esc(o.why)}</p>` : ''}</div><button class="btn" data-act="xbuy" data-k="${o.kind}" ${o.why ? 'disabled' : ''}>${fmt(o.cost)} Gold</button></div>`).join('');
+  const relic = rel ? `<div class="action"><div><b>Reliquie: ${esc(rel.name)}</b><p>Die Mönche zeigen einen Schrein. Im Banner: Mut +${rel.power}, und einmal in der Schlacht sammelt er die Wankenden. In deiner Burgkapelle zieht er Pilger an. Nicht jeder Schrein ist echt${friend ? ', doch einem Freund der Kirche zeigt man die guten' : ''}. Fällt er dem Feind in die Hände, ist das ein Unglück.</p></div><div class="row">${rel.gift ? '<button class="btn primary" data-act="xrelic" data-gift="1">Als Geschenk erbitten</button>' : ''}<button class="btn" data-act="xrelic" data-gift="0" ${G.s.gold >= rel.price ? '' : 'disabled'}>${fmt(rel.price)} Gold</button></div></div>` : '';
+  return `<h3>Für deine Banner</h3><p class="muted">Jedes Banner hat drei Plätze für Leute und Dinge, die es besser machen; einsetzen kannst du sie unter „Gefolge“, Reiter „Banner &amp; Truppen“. Wird ein Banner aufgerieben, ist sein Zubehör meist verloren.</p>${cards}${relic}`;
+}
+// Plätze eines Banners
+function bannerSlotsHtml(b) {
+  const slots = b.slots || [null, null, null];
+  const cells = slots.map((uid, i) => {
+    const e = uid && extraById(uid);
+    return e ? `<span class="chip ok">${esc(extraName(e))}</span><button class="btn sm" data-act="xclear" data-b="${b.id}" data-i="${i}">abnehmen</button>` : '<span class="chip">frei</span>';
+  }).join(' ');
+  const empty = slots.findIndex((u) => !u || !extraById(u));
+  const free = freeExtras().filter((e) => e.kind !== 'kaplan');
+  const add = empty >= 0 && free.length ? ` · einsetzen: ${free.slice(0, 6).map((e) => `<button class="btn sm" data-act="xset" data-b="${b.id}" data-i="${empty}" data-u="${e.uid}">${esc(extraName(e))}</button>`).join('')}` : '';
+  return `<p><b>Plätze:</b> ${cells}${add}</p>`;
+}
+// Das ganze Heer: Feldkaplan, Verpflegung, Kalender und Vorzeichen, Reliquie in der Kapelle, Leute im Sold
+function armyExtrasHtml() {
+  const kap = G.s.kaplan && extraById(G.s.kaplan);
+  const sup = supplyState();
+  const chap = G.s.chapelRelic && extraById(G.s.chapelRelic);
+  const relics = freeExtras().filter((e) => e.kind === 'reliquie');
+  const people = extrasPool().filter((e) => EXTRAS[e.kind].wage);
+  const omen = G.s.omen && G.s.omen.until >= G.s.day ? G.s.omen : null;
+  const hunger = G.s.troopHunger || 0;
+  const today = `${WEEKDAYS[weekday()]}${isTruceDay() ? ', Gottesfriede (wer heute eine Fehde beginnt, verliert Ansehen bei der Kirche)' : ''}${isUnluckyDay() ? ', ein Unglückstag (Mut −5)' : ''}`;
+  return `<h3>Heer</h3><dl class="facts">
+    <dt>Feldkaplan</dt><dd>${kap ? 'liest vor jeder Schlacht die Messe (+4 Mut für alle Banner) und mildert böse Vorzeichen' : 'keiner (in Abteien anzuwerben)'}</dd>
+    <dt>Verpflegung</dt><dd>${sup.field ? `${sup.field} Mann im Feld ${sup.field === 1 ? 'isst' : 'essen'} ${sup.need === 1 ? 'eine Ration' : `${sup.need} Rationen`} am Tag (je ${MEN_PER_RATION} Mann eine: Brot, Fleisch, Hering, Stockfisch); in der Ladung ${sup.cargo}, das reicht ${Math.floor(sup.cargo / Math.max(1, sup.need)) === 1 ? 'einen Tag' : `${Math.floor(sup.cargo / Math.max(1, sup.need))} Tage`}` : 'Wer auf der Burg steht, isst aus dem Burglager'}${hunger ? ` · <span class="neg">Hunger seit ${hunger} ${hunger === 1 ? 'Tag' : 'Tagen'}</span>` : ''}</dd>
+    <dt>Heute</dt><dd>${esc(today)}</dd>
+    ${omen ? `<dt>Vorzeichen</dt><dd class="${omen.mor < 0 ? 'neg' : 'pos'}">${esc(omen.name)} (Mut ${omen.mor > 0 ? '+' : ''}${omen.mor}${omen.mor < 0 && kap ? ', durch den Kaplan halb so viel' : ''})</dd>` : ''}
+    <dt>Burgkapelle</dt><dd>${chap ? `${esc(extraName(chap))}: Pilger bringen ${chapelPilgrims()} Gold am Tag <button class="btn sm" data-act="xunchapel">ins Heer holen</button>` : bLevel('kapelle') ? 'keine Reliquie' : 'Erst mit einer Kapelle auf der Burg kann dort eine Reliquie stehen'}</dd>
+  </dl>
+  ${relics.length && bLevel('kapelle') && !chap ? `<p>In die Kapelle stellen: ${relics.map((e) => `<button class="btn sm" data-act="xchapel" data-u="${e.uid}">${esc(extraName(e))}</button>`).join('')}</p>` : ''}
+  ${people.length ? `<p class="muted">Im Sold: ${people.map((e) => `${esc(extraName(e))} (${EXTRAS[e.kind].wage}/Tag) <button class="btn sm" data-act="xdismiss" data-u="${e.uid}">entlassen</button>`).join(' · ')}</p>` : ''}`;
 }
 
 // ---------------------------------------------------------------- Banner verwalten (banner.js)
@@ -34002,7 +34831,7 @@ function bannerView() {
       <header><span class="swatch" style="--c:${playerColor()}"></span><b>${esc(bannerName(b))}</b><span class="muted">${men.length}/${BN_MAX} Mann${wounded ? ` (+${wounded} verwundet)` : ''}${wage ? ` · Sold ${wage}/Tag` : ''} · Ruf: ${esc(BANNER_RANKS[brank].name)}${b.battles ? ` · ${b.battles} Schlachten, ${b.wins || 0} Siege` : ''} · Waffenbrüder ${bond} %</span></header>
       ${pers ? `<p><b>Charakter${b.lead === 'capt' ? ' des Hauptmanns' : ''}:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
-      ${bearerRow}${honors}
+      ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
       ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}
       <div class="row">${plan}${form}${own || b.probe ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
@@ -34019,12 +34848,15 @@ function bannerView() {
     <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen, und sie gewinnen keine Erfahrung. Beute und Lösegeld gibt es nicht.</p>
     <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button><button class="btn" data-act="probe" data-k="entsatz">Mit Entsatz und Verrat</button></div>`;
   return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${garrisonBanners().length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+    ${armyExtrasHtml()}
     ${cards}${add}
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
     <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten.</p>
     <ul class="plain">${forms}</ul>
+    <h3>Zubehör, Glaube und Aberglaube</h3>
+    <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
     <p class="muted">Stein, Schere, Papier: Schildwall schlägt Reiter und Schützen, Keil schlägt Schildwall, Reiter in Flanke und Rücken schlagen Keil, lockere Ordnung und Schützen. Große Schilde fangen mehr ab als kleine. Eine Formation wirkt nur, solange die Reihen geschlossen stehen und das Banner zu sehen ist.</p>
     ${probe}`;
 }
@@ -34214,8 +35046,10 @@ function townInfo(site) {
       <dl class="facts">
         <dt>Herrschaft</dt><dd>${site.baron && BARONS[site.baron] ? `<span class="swatch" style="--c:${BARONS[site.baron].color}"></span>${esc(BARONS[site.baron].name)} <span class="muted">(steht zu den ${esc(FACTIONS[f].short)})</span>` : `${swatch(f)}${esc(FACTIONS[f].name)}`}</dd>
         <dt>Dein Ansehen</dt><dd>${repPill(f)}</dd>
-        <dt>Billig zu haben</dt><dd>${list(site.produces)}</dd>
-        <dt>Gesucht</dt><dd>${list(site.demands)}</dd>
+        <dt>Entsteht hier</dt><dd>${list(Object.keys(siteEco(site).raw))}</dd>
+        ${siteEco(site).works.length ? `<dt>Werkstätten</dt><dd>${siteEco(site).works.map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
+        <dt>Gesucht</dt><dd>${list(siteNeeds(site).slice(0, 8))}</dd>
+        ${fairAt(site) ? `<dt>Messe</dt><dd class="pos">${esc(fairAt(site).name)}: viel fremde Ware, bessere Preise</dd>` : ''}
         ${buildFact(site)}
       </dl>
     </div>
@@ -34665,12 +35499,18 @@ function seePanel() {
 function storeKeep(g) { return FOOD_GOODS.includes(g) ? Math.ceil((foodNeed() * 7) / FOOD_GOODS.length) : 0; }
 function marketTable(site) {
   const town = G.s.towns[site.id], ship = koggeAt(site.id);
-  // Fernware nur, wenn es hier welche gibt oder du welche hast
-  const goods = GOOD_IDS.filter((g) => !GOODS[g].fern || town.stock[g] > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)));
+  // Nur, was es hier gibt oder was du dabeihast (sonst wird die Liste mit über vierzig Waren lang), nach Gruppen
+  const makes = new Set(siteMakes(site)), needs = new Set(siteNeeds(site));
+  const goods = GOOD_IDS.filter((g) => (town.stock[g] || 0) > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)) || needs.has(g));
+  const order = Object.keys(GOOD_CATS);
+  goods.sort((a, b) => order.indexOf(GOODS[a].cat) - order.indexOf(GOODS[b].cat));
+  let lastCat = null;
   const rows = goods.map((g) => {
-    const tag = GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : site.produces.includes(g) ? '<span class="tag cheap">billig</span>' : site.demands.includes(g) ? '<span class="tag dear">gefragt</span>' : '';
+    const head = GOODS[g].cat !== lastCat ? `<tr class="group"><th colspan="9">${esc(GOOD_CATS[GOODS[g].cat] || '')}</th></tr>` : '';
+    lastCat = GOODS[g].cat;
+    const tag = makes.has(g) ? '<span class="tag cheap">von hier</span>' : GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : needs.has(g) && (town.stock[g] || 0) < 10 ? '<span class="tag dear">gefragt</span>' : '';
     const have = (G.s.cargo[g] || 0) + (ship ? holdOf(g) : 0), stored = G.s.castle.storage[g] || 0;
-    return `<tr>
+    return `${head}<tr>
       <th scope="row">${wareIcon(g)}${GOODS[g].name} ${tag}</th>
       <td class="num">${town.stock[g]}</td>
       <td class="num">${buyPrice(site, g)}</td>
@@ -34690,12 +35530,12 @@ function marketTable(site) {
   </table></div>
   <div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
   <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>
-  <p class="hint">Was hier billig ist, ist anderswo gefragt. Die Preise ändern sich mit jedem Verkauf.</p>`;
+  <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>`;
 }
 
 function shopView(site) {
   const items = shopItems(site);
-  const offer = items.length ? items.map((id) => `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}</span></div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) ? '' : 'disabled'}>${fmt(itemBuyPrice(site, id))} Gold</button></div>`).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
+  const offer = items.length ? items.map((id) => { const why = itemBlock(site, id), need = itemNeedText(id); return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${need ? ` · braucht ${esc(need)}` : ''}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${fmt(itemBuyPrice(site, id))} Gold</button></div>`; }).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
   return `<div class="cols">
     <div><h3>Angebot</h3><div class="items">${offer}</div></div>
     <div><h3>Deine Truhe</h3>${chestList(true)}</div>
@@ -34892,7 +35732,7 @@ function castleBuild() {
       ${seatSite() ? `<div><span class="label">Grafschaft</span><b>${esc(SHIRES[seatSite().id].name)}</b><span class="muted">${fmt(shireTax(seatSite().id))} Gold Abgaben am Tag. ${esc(SHIRES[seatSite().id].text)}</span></div>`
     : `<div><span class="label">Burgsiedlung</span><b>${villageHouses()} Häuser</b><span class="muted">${G.s.castle.level < 3 ? `Mit der nächsten Burgstufe ziehen weitere Familien nach ${esc(homeName())}.` : `${esc(homeName())} ist ein blühender Ort.`}</span></div>`}
       <div><span class="label">Burglager</span><b>${st.holz || 0} Holz · ${st.stein || 0} Stein · ${st.eisen || 0} Eisen</b><span class="muted">${prodText(bal.prod)} Baustoffe in deiner Ladung zählen mit.</span></div>
-      <div><span class="label">Verpflegung</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.getreide || 0} Getreide, ${st.fleisch || 0} Fleisch im Lager. ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
+      <div><span class="label">Verpflegung</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.brot || 0} Brot, ${st.fleisch || 0} Fleisch, ${(st.hering || 0) + (st.stockfisch || 0)} Fisch im Lager, dazu ${st.getreide || 0} Getreide: Die Burgküche backt daraus bis zu ${bakeCap()} am Tag zu Brot (Zehntscheune und Mühle bei den Feldern mehr). ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
       <div class="row"><button class="btn" data-act="rest">Rasten</button></div>
     </div>
     <h3>Bergfried</h3>
@@ -35332,6 +36172,8 @@ function eventTargets() {
     const t = own || sg.stage === 'anmarsch' ? { x: sg.site.x, y: sg.site.y + 1 } : { x: sg.camp.x, y: sg.camp.y + 1.5 };
     out.push({ k: 'siege', t, camp: !own && sg.stage !== 'anmarsch', text: `<b>Belagerung von ${esc(st.name)}</b> (${{ anmarsch: 'Anmarsch', belagerung: 'Beschuss', sturm: 'Sturm' }[sg.stage]}), ${dirText(p, sg.site)}` });
   }
+  // Laufende Messen (wirtschaft.js)
+  for (const f of fairsNow()) out.push({ k: `fair_${f.site.id}`, t: { x: f.site.x, y: f.site.y + 1 }, site: f.site, text: `<b>${esc(f.name)}</b> in ${esc(f.site.name)}, ${dirText(p, f.site)}` });
   const tr = G.s.tourney;
   if (tr && !tr.done) {
     const host = G.world.sites.find((x) => x.id === tr.site);
@@ -35936,6 +36778,13 @@ const ACTIONS = {
   drill: () => { if (drillTroops(true, bLevel('kaserne'))) passHours(8); },
   bnpromote: (d) => promoteTroops(d.b, d.t, Number(d.n)),
   bnbearer: (d) => setBearer(d.b, d.u),
+  xbuy: (d) => buyExtra(G.ui.arg, d.k),
+  xrelic: (d) => buyRelic(G.ui.arg, d.gift === '1'),
+  xset: (d) => assignExtra(d.b, Number(d.i), d.u),
+  xclear: (d) => clearSlot(d.b, Number(d.i)),
+  xchapel: (d) => setChapelRelic(d.u),
+  xunchapel: () => { G.s.chapelRelic = null; },
+  xdismiss: (d) => confirmDialog('Entlassen? Er geht seiner Wege, das Handgeld ist verloren.', 'Entlassen', () => { dismissExtra(d.u); refreshPanel(); }),
   sellstore: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg, r = sellStored(site, d.good, 9999); if (r.sold) log(`Aus dem Lager verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
   sellstoreall: () => {
     const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg;
@@ -38292,6 +39141,8 @@ function saveSummary(data = readSave()) {
 
 
 
+
+
 const keys = new Set();
 let viewCanvas, mini;
 
@@ -38319,7 +39170,7 @@ function newGame(opts) {
       holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 30, brot: 30, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     towns: {}, quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     player,
   };
@@ -38381,7 +39232,7 @@ function startGuest(d, who) {
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25,
       holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     gold: 300, renown: 0, buff: null, cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 30, brot: 30, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     ...w,
     seat: d.seat, mpWorld: true, castleName: site.name,
@@ -38452,6 +39303,8 @@ function startWorld() {
   initCommanders();
   // Eine Belagerung, die beim Speichern lief, geht weiter (siege.js)
   restoreSiege();
+  // Zollstellen einmal festlegen (die Suche nach Brücken dauert einen Augenblick)
+  tollStations();
   applyCons();
   initWeather();
   resetRender();
@@ -39199,6 +40052,8 @@ function frameBody(now) {
       updateFx(dt);
       checkNearSite();
       checkPois(dt);
+      // Zollstellen an Brücken und vor Stadttoren (wirtschaft.js)
+      tollTick(dt);
     }
     if (G.mp) mpUpdate(dt);
     updateCamera(dt);
@@ -39355,6 +40210,8 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
+window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
+window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
 window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
 
 })();
