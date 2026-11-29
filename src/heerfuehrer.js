@@ -677,7 +677,7 @@ G.cmdNameOf = cmdName;
 // ---------------------------------------------------------------- Belagerung
 // Was ein Heer an einem Ort tun kann: 'seat' (Grafschaftsburg einnehmen), 'pluender' (Stadt oder Burg plündern), null
 export function targetKind(H, s) {
-  if (!s || isHomeBase(s) || s.mpHome || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
+  if (!s || isHomeBase(s) || s.mpHome || s.baron || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
   if ((G.s.sacked && (G.s.sacked[s.id] || 0) > G.s.day)) return null;
   const foes = enemyFactions(H);
   if (SHIRES[s.id] && s.type === 'burg') {

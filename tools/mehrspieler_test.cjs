@@ -96,6 +96,12 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   await B.waitForFunction(() => /Burg zu Beginn: Holzburg/.test(document.getElementById('lb-diff').textContent), null, { timeout: 10000 }).catch(() => {});
   const startB = await B.evaluate(() => document.getElementById('lb-diff').textContent);
   ok(startDef === 'ruine' && /Burg zu Beginn: Holzburg/.test(startB), `Burg zu Beginn: Vorgabe ${startDef}, der Gastgeber wählt die Holzburg, B sieht es`);
+  // Barone: Der Gastgeber legt die Anzahl fest (Vorgabe 6), B sieht sie
+  const barDef = await A.evaluate(() => window.__ritter.mp.lobby.barone);
+  await A.click('[data-lb="barone"][data-v="4"]');
+  await B.waitForFunction(() => /Barone: 4/.test(document.getElementById('lb-diff').textContent), null, { timeout: 10000 }).catch(() => {});
+  const barB = await B.evaluate(() => document.getElementById('lb-diff').textContent);
+  ok(barDef === 6 && /Barone: 4/.test(barB) && /zufälligen freien Grafschaftsburgen/.test(barB), `Barone: Vorgabe ${barDef}, der Gastgeber stellt 4 ein, B sieht es`);
   await A.screenshot({ path: `${OUT}/lobby_A.png` });
   await B.screenshot({ path: `${OUT}/lobby_B.png` });
   await A.click('[data-lb="start"]');
@@ -113,6 +119,18 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   ok(sA.lv === 1 && sB.lv === 1 && ['halle', 'holzfaeller', 'felder'].every((id) => sB.built.includes(id) && sA.built.includes(id)) && sB.built.length === 3, `Beide Grafschaftsburgen sind Holzburgen (Stufe ${sA.lv}, ${sB.lv}) mit Rittersaal, Holzfäller und Acker (${sB.built.join(', ')})`);
   ok(sA.chester === 'p:chester' && sB.ownerA === `p:${sA.seat}`, `Jeder sieht die Grafschaft des anderen als dessen (${sA.chester}, ${sB.ownerA})`);
   ok(sB.female && sB.arms.charge === 'hirsch' && sB.arms.metal === 'silber', 'B spielt die Ritterin mit dem gewählten Wappen');
+  // Die vier Barone sitzen auf zufälligen freien Grafschaftsburgen, weit auseinander; B sieht dieselben
+  const barA = await ev(A, () => { const G = window.__ritter, W = G.world; return { ids: Object.keys(G.s.barons), fixed: W.sites.filter((s) => ['garw', 'glenarden', 'montcabre', 'ravensmere', 'kirkwold', 'rathcarraig'].includes(s.id)).length,
+    seats: Object.entries(G.s.barons).map(([id, b]) => { const s = W.sites.find((x) => x.baron === id); return { id, seat: b.seat, at: s && s.id, x: s && s.x, y: s && s.y, owner: (G.s.shires[b.seat] || {}).owner, name: window.__ritterDebug.barons ? null : null }; }) }; });
+  await B.waitForTimeout(1500);
+  const barBs = await ev(B, () => { const G = window.__ritter, W = G.world; return Object.keys(G.s.barons).map((id) => { const s = W.sites.find((x) => x.baron === id); return [id, s && s.id, (G.s.shires[s && s.id] || {}).owner]; }); });
+  const humanSeats = [sA.seat, 'chester'];
+  const spread = barA.seats.every((a) => barA.seats.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 150));
+  ok(barA.ids.length === 4 && !barA.fixed && barA.seats.every((q) => q.seat && q.at === q.seat && q.owner === `b:${q.id}` && !humanSeats.includes(q.seat)) && new Set(barA.seats.map((q) => q.seat)).size === 4 && spread,
+    `4 Barone auf zufälligen Burgen: ${barA.seats.map((q) => `${q.id}@${q.seat}`).join(', ')}`);
+  ok(barBs.length === 4 && barBs.every(([id, at, o]) => { const q = barA.seats.find((x) => x.id === id); return q && q.seat === at && o === `b:${id}`; }), `B sieht dieselben Barone auf denselben Burgen (${barBs.map((q) => q[1]).join(', ')})`);
+  const perA = await ev(A, () => window.__ritterDebug.baronNames()), perB = await ev(B, () => window.__ritterDebug.baronNames());
+  ok(JSON.stringify(perA) === JSON.stringify(perB) && perA.every((q) => q.name && q.region), `Namen nach Land: ${perA.map((q) => `${q.name} (${q.region})`).join('; ')}`);
   const names = await ev(A, () => { const G = window.__ritter; return [G.mpSeatInfo('chester').name, G.world.sites.find((s) => s.id === 'chester')]; });
   ok(names[0] === 'Brida', 'Die Karte nennt Brida als Herrin von Cheshire');
   // Helden: B geht ein Stück, A sieht ihn

@@ -1274,7 +1274,15 @@ const WAREN_BILD = {
 function wareIcon(g) { return WAREN_BILD[g] ? `<img class="ware-bild" src="${WAREN_BILD[g]}" alt="" loading="lazy">` : '<span class="ware-bild"></span>'; }
 
 // ---------------------------------------------------------------- Barone (barons.js)
-// Rangliste aller sieben Herren (die Barone und du), dazu ihre Nachrichten
+// Wie viele Herren um das Land ringen: die Barone und du (im Mehrspieler legt der Gastgeber die Zahl der Barone fest)
+const ZAHL = ['Kein', 'Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf', 'Dreizehn'];
+function baronCountText() {
+  const n = BARON_IDS.filter((id) => baron(id)).length;
+  if (!n) return 'In dieser Partie gibt es keine Barone.';
+  if (G.mp) return `${ZAHL[n] || n} ${n === 1 ? 'Baron ringt' : 'Barone ringen'} mit euch um Macht und Land.`;
+  return `${ZAHL[n + 1] || n + 1} Herren ringen um Macht und Land, du bist einer davon.`;
+}
+// Rangliste aller Herren (die Barone und du), dazu ihre Nachrichten
 function playerRankRow() {
   const plots = castlePlots().reduce((a, p) => a + (p ? p.lv : 0), 0);
   const shires = Object.values(G.s.shires || {}).filter((v) => v.owner === 'spieler').length;
@@ -1454,7 +1462,7 @@ function mapPanel() {
   if (G.ui.tab === 'grafschaften') {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
-  if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `Sieben Herren ringen um Macht und Land, du bist einer davon. Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
+  if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `${baronCountText()} Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
   if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
     title: 'Die Karte des Abendlandes', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),

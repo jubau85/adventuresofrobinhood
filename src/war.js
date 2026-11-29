@@ -99,7 +99,9 @@ export function sideOfOwner(th, owner) {
 export function sideOfSeat(th, s) { return sideOfOwner(th, shireOwner(s.id)); }
 export function sideName(th, side) { return THEATERS[th].names[side]; }
 export function sideTitle(th, side) { const n = sideName(th, side); return n[0].toUpperCase() + n.slice(1); }
-function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => (T.goal ? T.goal.includes(s.id) : true)); }
+// Die Burg, auf der ein Baron sitzt (Mehrspieler: eine Grafschaftsburg), zählt nicht zum Kriegsziel: Die Heerführer
+// belagern sie nicht, sie ist sein eigenes Lehen
+function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => !s.baron && (T.goal ? T.goal.includes(s.id) : true)); }
 export function sideColor(th, side) { return FACTIONS[THEATERS[th].sides[side]].color; }
 function enemyOf(th, side) { return Object.keys(THEATERS[th].sides).find((k) => k !== side); }
 
@@ -129,7 +131,7 @@ export function sideStrength(th, side) {
 // Das Heer ist vor der Burg: in deiner Nähe eine echte Belagerung, sonst nach Stärke ausgewürfelt
 function resolveCampaign(c) {
   const s = siteById(c.target), th = c.th, T = THEATERS[th];
-  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome) return;
+  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome || s.baron) return;
   const p = G.s.player;
   if (!G.siege && !G.battle && Math.hypot(s.x - p.x, s.y - p.y) < 100 * MAP_K && startSiege(s, c.army, Math.min(0.8, 0.45 + G.s.day * 0.01))) {
     warLog(`${GROUP_TYPES[c.army].nom} schlägt vor ${s.name} das Lager auf. Die Belagerung beginnt, ganz in deiner Nähe.`, 'bad', false);
@@ -157,7 +159,7 @@ function resolveCampaign(c) {
 
 // Eine Burg wechselt im Krieg den Herrn. Deine eigene verlierst du an den Sieger.
 export function takeSeat(s, faction, how) {
-  if (isHomeBase(s) || s.mpHome) return;
+  if (isHomeBase(s) || s.mpHome || s.baron) return;
   if (isHeld(s)) { loseHolding(s, `Kriegsnachricht: ${how}! Deine Burg ${s.name} ist verloren, die Grafschaft ${shireName(s.id)} fällt an die ${FACTIONS[faction].short}.`, faction); checkEnds(); return; }
   if (s.faction === faction) return;
   (G.s.siteFaction || (G.s.siteFaction = {}))[s.id] = faction;

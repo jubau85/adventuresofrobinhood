@@ -526,12 +526,15 @@ function takeProfile(mp, forId, f, old) {
   return np;
 }
 
+// Wie viele Barone die Partie hat (0 bis 12, barons.js MP_BARON_MAX); Vorgabe 6
+export const LOBBY_BARONS = [0, 2, 4, 6, 8, 10, 12];
+function lobbyBarons(n) { const v = Number(n); return Number.isFinite(v) ? Math.max(0, Math.min(12, Math.round(v))) : 6; }
 export function mpLobbyHost(opts, profile, ev = {}) {
   const mp = newSession('host', opts);
   mp.phase = 'lobby'; mp.ev = ev;
   mp.profile = { ...profile, ...cleanProfile(profile, profile) };
   mp.seat = freeSeat(mp, mp.id, profile.seat);
-  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', chat: [] };
+  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', barone: lobbyBarons(profile.barone), chat: [] };
   mp.lan = opts.lan || null;
   G.mp = mp;
   lobbyChanged(mp);
@@ -567,6 +570,7 @@ export function mpLobbyChoose(patch) {
   }
   if (patch.difficulty && ['leicht', 'mittel', 'schwer'].includes(patch.difficulty)) mp.lobby.difficulty = patch.difficulty;
   if (patch.start && START_CASTLES[patch.start]) mp.lobby.start = patch.start;
+  if (patch.barone != null) mp.lobby.barone = lobbyBarons(patch.barone);
   if (patch.seat && freeSeat(mp, mp.id, patch.seat) === patch.seat) mp.seat = patch.seat;
   if (patch.profile) mp.profile = { ...mp.profile, ...takeProfile(mp, mp.id, patch.profile, mp.profile) };
   lobbyChanged(mp);
@@ -576,8 +580,8 @@ export function mpLobbyChoose(patch) {
 export function mpLobbyStart() {
   const mp = G.mp;
   if (!mp || mp.role !== 'host' || mp.phase !== 'lobby') return null;
-  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start });
-  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, seat: mp.seat, profile: { ...mp.profile } };
+  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone });
+  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, seat: mp.seat, profile: { ...mp.profile } };
 }
 export function mpLobbyBegin() {
   const mp = G.mp;
@@ -611,7 +615,7 @@ function lobbyChat(mp, name, text) {
 function lobbyState(mp) {
   const players = [{ id: mp.id, ...me(), seat: mp.seat, ready: true, host: true }];
   for (const p of mp.peers.values()) players.push({ id: p.id, name: p.name, color: p.color, arms: p.arms, female: p.female, seat: p.seat, ready: !!p.ready, host: false });
-  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, players, lan: mp.lan || null };
+  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, players, lan: mp.lan || null };
 }
 
 function lobbyChanged(mp) {
@@ -693,14 +697,14 @@ export function lobbyView() {
   const others = st.players.filter((p) => p.id !== mp.id);
   const seatBy = new Map(others.map((p) => [p.seat, p.name])), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
-    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', players: st.players, me: mine,
+    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', barone: lobbyBarons(st.barone), players: st.players, me: mine,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),
     allReady: st.players.every((p) => p.ready), chat: mp.lobby.chat,
   };
 }
 // Was die Lobby über eine Grafschaft weiß, bevor es eine Welt gibt: Name, Burg, Reich, Vorzug, heutiger Herr
-const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien', ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark' };
+const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien', ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark', pl: 'Polen', pr: 'Prußen und Baltikum' };
 export function lobbySeatInfo(seat) {
   const sh = SHIRES[seat], site = SETTLEMENTS.find((x) => x.id === seat) || {};
   return { name: sh ? sh.name : seat, castle: site.name || seat, realm: REALM_NAME[site.realm] || 'Anderswo', text: sh ? sh.text : '', lord: site.faction && FACTIONS[site.faction] ? FACTIONS[site.faction].name : 'niemand' };

@@ -1091,7 +1091,9 @@ const REMOTE = { mine: 1, einsiedelei: 1 };
 const REMOTE_GAP = 17;
 function placeSettlements(W, rng) {
   const N = W.N;
-  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler') : SETTLEMENTS;
+  // Mehrspieler: keine Heimburg Ashcombe und keine festen Baronsburgen; die Barone bekommen zu Beginn zufällige freie
+  // Grafschaftsburgen (barons.js, placeMpBarons)
+  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler' && !d.baron) : SETTLEMENTS;
   const order = defs.filter((d) => !REMOTE[d.type]).concat(defs.filter((d) => REMOTE[d.type]));
   for (const def0 of order) {
     const def = { ...def0, clear: siteRadius(def0) };

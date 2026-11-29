@@ -132,6 +132,11 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Stärke: Grundstärke (Richard 85, Johann 55, Aufgebot 60, Philipp 75), +3 je Grafschaft, Kriegsglück (Sieg +8,
   Niederlage −6, Feldschlacht +12/−8, verblasst um 10 % am Tag), Heerfolge +20 für eine Woche, dein Ruhm / 8
   (höchstens +30) für die Seite deines Treueids.
+- Treueid und Heerfolge gehören dem einzelnen Spieler (G.s.oath, G.s.support; seit 0.8.10, ältere Stände werden
+  übernommen). Im Mehrspieler meldet jeder Mensch dem Gastgeber mit seinem Gruß seinen Eid, seinen Ruhm-Bonus und seine
+  Heerfolge; der Gastgeber führt sie je Platz in war().oaths ('p:<Grafschaft>'). Die Grafschaften der Menschen zählen so
+  für ihre Seite, ihr Ruhm und ihre Heerfolge stärken sie. Vorher stand der Eid im gemeinsamen Kriegsstand und wurde beim
+  Gast überschrieben: Er konnte immer wieder neu schwören.
 - Zufällige Belagerungen treffen nur noch Städte, Hallen und Märkte; Grafschaftsburgen belagern die Heere im Krieg.
 - Seit 0.8.8 führen die Heerführer (`heerfuehrer.js`) die Feldzüge; `dailyWar` beginnt keine Feldzüge mehr und bringt nur
   noch die aus älteren Spielständen ans Ziel. Zur Stärke einer Seite zählen die Männer ihrer Heerführer (je 12 ein Punkt).
@@ -182,6 +187,15 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Schwierigkeit beim neuen Spiel: Leicht (Einkommen ×0,62, Bauzeit ×1,5, Holzburg mit 2 Gebäuden, Fehde erst ab
   Verhältnis −60 und Tag 30), Mittel (×0,9, ×1,15, 3 Gebäude, −45, Tag 18), Schwer (×1,25, ×0,85, Steinburg mit 4
   Gebäuden, −25, Tag 10). Dazu „klug“: wie oft ein Baron das Vernünftigste tut (35 %, 60 %, 85 %).
+- Mehrspieler (0.8.10): Die Mehrspieler-Welt hat keine festen Baronsburgen. Der Gastgeber legt in der Lobby die Zahl
+  der Barone fest (0, 2, 4, 6, 8, 10 oder 12; Vorgabe 6; dazu sechs weitere Barone-Plätze: Konrad, Ermengarde, Esbern,
+  Dobiesław, Richenza, Thibaut). Beim Start setzt er sie auf zufällige freie Grafschaftsburgen (die im Mehrspieler
+  ohnehin Bauplätze haben): nicht auf die Burgen der Menschen (auch nicht der Lobby), erst mit 22 % der Kartenbreite
+  Abstand untereinander und 110 Feldern zu den Menschen, nur wenn nichts frei ist, mit kleinerem Abstand. Name und
+  Herkunft kommen aus Namen des Landes (de/d'/von/ap/Ó, „Burg“ fällt weg), dazu Herkunftstext nach Charakterzug und
+  Seite im Krieg nach Kriegsschauplatz (England, Normandie/Frankreich, sonst für sich). Stand: b.seat, b.persona im
+  gemeinsamen Stand (G.s.barons); die Grafschaft des Sitzes gehört dem Baron ('b:<id>'). Die Baronsburg ist sein Lehen:
+  Heerführer und Feldzüge belagern sie nicht, sie zählt nicht zum Kriegsziel, und als Vasall behält er sie.
 
 ### Phase 7: Mehrspieler (2 bis 6) – Kern und Lobby umgesetzt (mp.js, lobby.js, net.js)
 - Ziel: Jeder sitzt auf einer Burg, wächst, schließt Bündnisse, handelt und führt Feldschlachten; ausgeliefert über
