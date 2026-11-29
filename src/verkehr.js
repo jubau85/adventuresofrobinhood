@@ -5,7 +5,10 @@
 // - Ab und zu lauern Wegelagerer ihnen auf. Wer die Reisenden rettet, bekommt Dank, Ansehen und ein wenig Ruhm.
 // - Der Steuereintreiber kommt nicht mehr täglich: Die Abgaben an den Vogt werden angeschrieben (castle.js), und
 //   einmal im Vierteljahr kommt sein Steuereintreiber mit Wache und Geldtruhe vor das Tor. Danach bringt er die Truhe
-//   nach London, ebenso die Steuereintreiber der übrigen normannischen Grafschaften. Wer sie überfällt, hat die Truhe.
+//   nach London. Jede Partei hat ihre eigenen Steuereintreiber: Sie ziehen nur durch die Grafschaften ihrer Partei und
+//   bringen die Truhen in deren Hauptstadt (TAX_CAPITALS: London, Rouen, Chinon und Dublin für Johann und das
+//   normannische Aufgebot, Paris, Trifels, Braunschweig, Roskilde, Krakau, Posen, Edinburgh, Limerick ...). Wer sie
+//   überfällt, hat die Truhe.
 import { G, log, homeName } from './state.js';
 import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
@@ -13,7 +16,7 @@ import { siteById, cargoFree, addCargo } from './economy.js';
 import { landAt } from './world.js';
 import { changeRep, addRenown, isAlly } from './politics.js';
 import { castleSite } from './castle.js';
-import { SHIRES, HOME_SHIRE, shireOwner, shireTax, ownsHomeShire } from './shires.js';
+import { SHIRES, HOME_SHIRE, shireOwner, shireTax, ownsHomeShire, shireOfSite } from './shires.js';
 import { ringR } from './plots.js';
 import { confirmDialog } from './ui.js';
 
@@ -125,7 +128,8 @@ G.onGroupDestroyed = (g) => {
   if (g.chest && !(g.lastKiller && g.lastKiller.team === 'remote')) {
     G.s.gold += g.chest;
     G.s.taxLoot = (G.s.taxLoot || 0) + g.chest;
-    log(`In der Geldtruhe des Steuereintreibers liegen ${g.chest} Gold${g.chestFrom ? ` aus ${g.chestFrom}` : ''}! Prinz Johns Vogt wird toben.`, 'gold');
+    const C = capOf(g), f = g.faction || (GROUP_TYPES[g.type] || {}).faction;
+    log(`In der Geldtruhe des Steuereintreibers liegen ${g.chest} Gold${g.chestFrom ? ` aus ${g.chestFrom}` : ''}! ${f === 'normannen' && (!C || C.id === 'london') ? 'Prinz Johns Vogt wird toben.' : `In ${C ? C.name : 'der Hauptstadt'} wird man toben.`}`, 'gold');
   }
   // Wegelagerer, die gerade Reisende überfielen: Die Reisenden danken dir
   const victim = g.feud && g.feud.members && g.feud.members.length ? g.feud : g.ambushOf ? G.groups.find((o) => o.id === g.ambushOf && o.members.length) : null;
@@ -186,7 +190,8 @@ G.onTravelerClick = (g, u) => {
   }
   if (gt.tax) {
     const chest = g.chest || 0;
-    confirmDialog(`${g.taxRun === 'london' ? `Der Steuereintreiber des Vogts auf dem Weg nach London${g.chestFrom ? `, mit den Abgaben aus ${g.chestFrom}` : ''}` : 'Der Steuereintreiber des Vogts mit seiner Wache'}. ${chest ? `Die Geldtruhe auf seiner Kutsche ist schwer: gut ${Math.round(chest / 50) * 50} Gold.` : 'Seine Truhe ist noch leer.'}${conseq ? ` Ein Überfall: ${conseq}.` : ''}`,
+    const C = capOf(g), who = gt.faction === 'normannen' ? 'Der Steuereintreiber des Vogts' : `Der Steuereintreiber der ${FACTIONS[gt.faction] ? FACTIONS[gt.faction].short : 'Herren'}`;
+    confirmDialog(`${g.taxRun === 'haupt' || g.taxRun === 'london' ? `${who} auf dem Weg nach ${C ? C.name : 'London'}${g.chestFrom ? `, mit den Abgaben aus ${g.chestFrom}` : ''}` : `${who} mit seiner Wache`}. ${chest ? `Die Geldtruhe auf seiner Kutsche ist schwer: gut ${Math.round(chest / 50) * 50} Gold.` : 'Seine Truhe ist noch leer.'}${conseq ? ` Ein Überfall: ${conseq}.` : ''}`,
       'Ziehen lassen', null, null, rob);
     return true;
   }
@@ -197,6 +202,47 @@ G.onTravelerClick = (g, u) => {
 // Wann im Vierteljahr der Steuereintreiber aufbricht (am dritten Tag jeder Jahreszeit)
 const TAX_DAY = 3;
 function london() { return siteById('london'); }
+// Wohin die Steuereintreiber einer Partei die Truhen bringen: die nächste ihrer Hauptstädte im selben Land (über Land
+// erreichbar). Johanns Barone nach London und Dublin, das normannische Aufgebot nach Rouen und in den Schatz der
+// Plantagenets in Chinon, Richards Getreue nach Winchester, der Kaiser zum Reichsschatz auf dem Trifels.
+export const TAX_CAPITALS = {
+  normannen: ['london', 'rouen', 'chinon', 'dublin'], sachsen: ['winchester'], franken: ['paris'], kaiser: ['trifels'],
+  welfen: ['braunschweig'], daenen: ['roskilde', 'ribe', 'lund'], kleinpolen: ['krakau'], grosspolen: ['posen'],
+  schotten: ['edinburgh'], iren: ['limerick'],
+};
+// Die Wache trägt die Farben und die Rüstung ihrer Partei
+const TAX_GUARD = { normannen: 'soldat', sachsen: 'freisasse', franken: 'sergent', kaiser: 'reichsknecht', welfen: 'reichsknecht', daenen: 'daene',
+  kleinpolen: 'woj', grosspolen: 'woj', schotten: 'freisasse', iren: 'freisasse' };
+const TAX_PER_FACTION = 3, TAX_MAX = 16;
+export function taxType(f) { return f === 'normannen' || !TAX_CAPITALS[f] ? 'steuer' : `steuer_${f}`; }
+for (const f of Object.keys(TAX_CAPITALS)) {
+  if (f === 'normannen' || GROUP_TYPES[`steuer_${f}`]) continue;
+  const short = FACTIONS[f] ? FACTIONS[f].short : f;
+  const kill = { [f]: -18 };
+  for (const r of (FACTIONS[f] && FACTIONS[f].rivals) || []) kill[r] = 4;
+  GROUP_TYPES[`steuer_${f}`] = { ...GROUP_TYPES.steuer, faction: f, nom: `Der Steuereintreiber der ${short} und seine Wache`, acc: `den Steuereintreiber der ${short}`,
+    members: [['vogt', 1, 1], [TAX_GUARD[f] || 'soldat', 2, 3]], kill };
+}
+export function capitalFor(f, from) {
+  const land = from.land != null ? from.land : landAt(G.world, from.x, from.y);
+  let best = null, bd = Infinity;
+  for (const id of TAX_CAPITALS[f] || []) {
+    const c = siteById(id);
+    if (!c || c.land !== land) continue;
+    const d = Math.hypot(c.x - from.x, c.y - from.y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+// Wessen Steuereintreiber hier unterwegs ist: die Partei, der die Grafschaft gehört (sonst Johanns Leute)
+export function taxFactionAt(site) {
+  const sh = site && shireOfSite(site), o = sh && shireOwner(sh);
+  return o && TAX_CAPITALS[o] && capitalFor(o, site) ? o : 'normannen';
+}
+G.taxTypeAt = (site) => taxType(taxFactionAt(site));
+function capOf(g) {
+  return (g.taxCap && siteById(g.taxCap)) || capitalFor(g.faction || (GROUP_TYPES[g.type] || {}).faction || 'normannen', g) || london();
+}
 
 // Eine Etappe in Richtung des Ziels: direkt, wenn es nah genug ist, sonst ein Ort auf halbem Weg
 function hopToward(g, target) {
@@ -219,45 +265,47 @@ function sendTo(g, target) {
   g.path = null; g.wait = 0;
 }
 
-// Ein Steuereintreiber bricht auf: vom Sitz der Grafschaft zu dir (taxRun 'spieler') oder gleich nach London
-function sendCollector(seat, run, chest, from) {
-  const L = london();
-  if (!seat || !L || seat.land !== L.land) return null;
+// Ein Steuereintreiber bricht auf: vom Sitz der Grafschaft zu dir (taxRun 'spieler') oder gleich in die Hauptstadt
+// seiner Partei (taxRun 'haupt')
+function sendCollector(seat, run, chest, from, faction = 'normannen') {
+  const cap = seat && capitalFor(faction, seat);
+  if (!seat || !cap) return null;
   const big = chest > 500;
-  const g = spawnGroup('steuer', { pos: { x: seat.x + rnd(-1, 1), y: seat.y + rnd(2, 4) }, scale: big ? 1.6 : 1 });
+  const g = spawnGroup(taxType(faction), { pos: { x: seat.x + rnd(-1, 1), y: seat.y + rnd(2, 4) }, scale: big ? 1.6 : 1 });
   if (!g) return null;
-  g.taxRun = run; g.chest = chest; g.chestFrom = from;
+  g.taxRun = run; g.chest = chest; g.chestFrom = from; g.taxCap = cap.id;
   if (run === 'spieler') {
     const home = castleSite();
     g.taxTarget = { x: home.x + 0.5, y: home.y + (ringR() || 4) + 2.5 };
     sendTo(g, g.taxTarget);
-  } else sendTo(g, L);
+  } else sendTo(g, cap);
   return g;
 }
 
 function taxArrive(g) {
-  const L = london();
   if (g.taxRun === 'spieler') {
     const t = g.taxTarget;
     if (t && Math.hypot(g.x - t.x, g.y - t.y) > 6) { sendTo(g, t); return; }
     collectFromPlayer(g);
     return;
   }
-  if (L && Math.hypot(g.x - L.x, g.y - L.y) > 10) { sendTo(g, L); return; }
-  // In London: die Truhe ist abgeliefert
+  const C = capOf(g);
+  if (C && Math.hypot(g.x - C.x, g.y - C.y) > 10) { sendTo(g, C); return; }
+  // In der Hauptstadt: die Truhe ist abgeliefert
   removeGroup(g);
 }
 
 // Vor deinem Tor: zahlen oder verweigern
 function collectFromPlayer(g) {
   const owed = Math.round(G.s.taxOwed || 0);
-  const leave = () => { g.taxRun = 'london'; g.taxTarget = null; g.chestFrom = g.chestFrom || 'dem West Riding'; sendTo(g, london()); };
+  const C = capOf(g), capName = C ? C.name : 'London';
+  const leave = () => { g.taxRun = 'haupt'; g.taxTarget = null; g.chestFrom = g.chestFrom || 'dem West Riding'; sendTo(g, C || london()); };
   if (owed <= 0) { leave(); return; }
   const pay = () => {
     const paid = Math.min(owed, G.s.gold);
     G.s.gold -= paid; G.s.taxOwed = owed - paid; g.chest += paid;
     if (paid < owed) { changeRep('normannen', -4); log(`Der Steuereintreiber nimmt, was da ist: ${paid} von ${owed} Gold. Der Rest bleibt angeschrieben, und der Vogt ist verärgert.`, 'bad'); }
-    else log(`Du zahlst dem Steuereintreiber ${paid} Gold Abgaben für das Vierteljahr. Er zieht mit seiner Truhe weiter nach London.`);
+    else log(`Du zahlst dem Steuereintreiber ${paid} Gold Abgaben für das Vierteljahr. Er zieht mit seiner Truhe weiter nach ${capName}.`);
     leave();
   };
   const refuse = () => {
@@ -273,11 +321,11 @@ function collectFromPlayer(g) {
     const paid = Math.min(owed, G.s.gold);
     G.s.gold -= paid; G.s.taxOwed = owed - paid; g.chest += paid;
     if (paid < owed) changeRep('normannen', -4);
-    log(`Der Steuereintreiber des Vogts war in ${homeName()}. Dein Verwalter hat ${paid} Gold gezahlt${paid < owed ? `, ${owed - paid} Gold bleiben angeschrieben` : ''}. Er zieht mit der Truhe nach London: gut ${Math.round(g.chest / 50) * 50} Gold.`, paid < owed ? 'bad' : '');
+    log(`Der Steuereintreiber des Vogts war in ${homeName()}. Dein Verwalter hat ${paid} Gold gezahlt${paid < owed ? `, ${owed - paid} Gold bleiben angeschrieben` : ''}. Er zieht mit der Truhe nach ${capName}: gut ${Math.round(g.chest / 50) * 50} Gold.`, paid < owed ? 'bad' : '');
     leave();
     return;
   }
-  confirmDialog(`Der Steuereintreiber des Vogts steht mit seiner Wache vor dem Tor von ${homeName()} und verlangt die Abgaben für das Vierteljahr: ${owed} Gold. Danach bringt er seine Truhe nach London.`,
+  confirmDialog(`Der Steuereintreiber des Vogts steht mit seiner Wache vor dem Tor von ${homeName()} und verlangt die Abgaben für das Vierteljahr: ${owed} Gold. Danach bringt er seine Truhe nach ${capName}.`,
     `Zahlen (${owed} Gold)`, pay, null, { label: 'Verweigern', fn: refuse });
 }
 
@@ -287,19 +335,29 @@ function dailyTaxes() {
   const dayIn = ((G.s.day - 1) % DAYS_PER_SEASON) + 1;
   if (dayIn !== TAX_DAY) return;
   const home = castleSite();
-  const L = london();
-  if (!L) return;
   // Zu dir: solange der Vogt in Pontefract sitzt und Abgaben angeschrieben sind
   const vogt = siteById(HOME_SHIRE);
   if (home && G.s.taxOwed > 0 && vogt && !ownsHomeShire() && !isAlly('normannen')) {
     const g = sendCollector(vogt, 'spieler', Math.round(shireTax(HOME_SHIRE) * DAYS_PER_SEASON * 0.5), SHIRES[HOME_SHIRE].name);
     if (g) log(`Der Steuereintreiber des Vogts ist von ${vogt.name} aufgebrochen. In ein paar Tagen steht er vor dem Tor von ${homeName()} und will ${Math.round(G.s.taxOwed)} Gold.`);
   }
-  // Die übrigen normannischen Grafschaften schicken ihre Abgaben nach London
-  const seats = Object.keys(SHIRES).filter((id) => id !== HOME_SHIRE && id !== 'london' && shireOwner(id) === 'normannen')
-    .map((id) => siteById(id)).filter((s) => s && s.land === L.land && Math.hypot(s.x - L.x, s.y - L.y) > 50);
-  for (let k = seats.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [seats[k], seats[j]] = [seats[j], seats[k]]; }
-  for (const s of seats.slice(0, 5)) sendCollector(s, 'london', Math.round(shireTax(s.id) * DAYS_PER_SEASON * 0.9), SHIRES[s.id].name);
+  // Jede Partei holt die Abgaben ihrer Grafschaften und bringt sie in ihre Hauptstadt im selben Land; je Partei
+  // höchstens drei Truhen im Vierteljahr, alle zusammen höchstens TAX_MAX. Die Parteien in der Nähe der Helden zuerst
+  // (dort sieht man sie), und von ihren Grafschaften eher die nahen
+  const spots = heroSpots(), near = (s) => spots.reduce((a, h) => Math.min(a, Math.hypot(h.x - s.x, h.y - s.y)), 1e9) * (0.7 + Math.random() * 0.6);
+  const plan = Object.keys(TAX_CAPITALS).map((f) => {
+    const seats = Object.keys(SHIRES).filter((id) => id !== HOME_SHIRE && shireOwner(id) === f).map((id) => siteById(id))
+      .filter((s) => { const c = s && capitalFor(f, s); return c && c.id !== s.id && Math.hypot(s.x - c.x, s.y - c.y) > 50; })
+      .map((s) => ({ s, d: near(s) })).sort((a, b) => a.d - b.d);
+    return { f, seats, d: seats.length ? seats[0].d : 1e9 };
+  }).filter((q) => q.seats.length).sort((a, b) => a.d - b.d);
+  let sent = 0;
+  for (const { f, seats } of plan) {
+    for (const { s } of seats.slice(0, TAX_PER_FACTION)) {
+      if (sent >= TAX_MAX) return;
+      if (sendCollector(s, 'haupt', Math.round(shireTax(s.id) * DAYS_PER_SEASON * 0.9), SHIRES[s.id].name, f)) sent++;
+    }
+  }
 }
 G.dailyTraffic = dailyTaxes;
 
