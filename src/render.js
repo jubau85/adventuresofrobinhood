@@ -8,6 +8,7 @@ import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERR
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
 import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings } from './world.js';
+import { tollStations } from './wirtschaft.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
@@ -1235,6 +1236,24 @@ function drawTrebuchet(c, tr, site) {
   c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(cw[0], cw[1]); c.lineTo(tip[0], tip[1]); c.stroke();
   c.fillStyle = '#4a3a2a'; c.fillRect(cw[0] - 5, cw[1], 10, 9);
   c.strokeStyle = '#c9b48a'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0] + 3, tip[1] + 8); c.stroke();
+}
+
+// ---------------------------------------------------------------- Zollstellen (wirtschaft.js)
+// Ein Zollhäuschen neben der Straße, eine rot-weiße Schranke und zwei Wachen mit Spießen in den Farben der Herren
+function tollParts(t) {
+  const out = [], hx = t.x + 1.1, hy = t.y - 0.9, s = G.world.sites.find((x) => x.id === t.site);
+  const col = s ? siteColor(s) : '#8a2a24';
+  const z = (x, y) => zAt(x, y);
+  out.push({ x: hx, y: hy, d: hx + hy, z: z(hx, hy), f: (c) => { drawShadow(c, hx, hy, 1, 1, 22, 0.2); drawBox(c, hx, hy, 0.9, 0.9, 16, '#8a6a46', 0, 'plank'); const [a, b] = P(hx - 0.5, hy + 0.5, 16), [d, e] = P(hx + 0.5, hy + 0.5, 16), [f, g] = P(hx + 0.5, hy - 0.5, 16), [m, n] = P(hx, hy, 28); c.fillStyle = '#6e4e30'; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(m, n); c.closePath(); c.fill(); c.fillStyle = '#5a3e26'; c.beginPath(); c.moveTo(d, e); c.lineTo(f, g); c.lineTo(m, n); c.closePath(); c.fill(); } });
+  out.push({ x: t.x, y: t.y, d: t.x + t.y + 0.2, z: z(t.x, t.y), f: (c) => drawTollBar(c, t) });
+  for (const [k, dx, dy] of [[0, 0.7, 0.4], [1, -0.6, -0.5]]) { const x = t.x + dx, y = t.y + dy; out.push({ x, y, d: x + y, z: z(x, y), f: (c) => drawWorker(c, x, y, null, k * 2.1 + t.x, { role: 'wache', col, flip: k === 1 }) }); }
+  return out;
+}
+function drawTollBar(c, t) {
+  const [a, b] = P(t.x - 0.7, t.y + 0.7, 0), [d, e] = P(t.x - 0.7, t.y + 0.7, 13), [f, g] = P(t.x + 0.9, t.y - 0.9, 11);
+  c.strokeStyle = '#4b3420'; c.lineWidth = 3; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke();
+  const n = 6;
+  for (let i = 0; i < n; i++) { c.strokeStyle = i % 2 ? '#f0ead8' : '#a8332a'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(d + (f - d) * (i / n), e + (g - e) * (i / n)); c.lineTo(d + (f - d) * ((i + 1) / n), e + (g - e) * ((i + 1) / n)); c.stroke(); }
 }
 
 // ---------------------------------------------------------------- Belagerungswerke (belagerung.js)
@@ -6837,6 +6856,8 @@ export function render() {
   }
   for (const part of tourneyParts()) if (inView(part.x, part.y)) objs.push(part);
   for (const part of siegeGateParts()) if (inView(part.x, part.y)) objs.push(part);
+  // Zollstellen: Häuschen, Schranke, zwei Wachen (wirtschaft.js)
+  for (const t of tollStations()) if (inView(t.x, t.y)) objs.push(...tollParts(t));
   for (const s of W.sites) if (s.type === 'einsiedelei' && inView(s.x, s.y)) objs.push({ d: s.x + s.y + 3, z: zAt(s.x, s.y), f: (c) => drawMysticGlow(c, s) });
   for (const g of gallows) objs.push({ d: g.x + g.y, z: zAt(g.x, g.y), f: (c) => drawGallows(c, g, G.exec && G.exec.g === g && G.exec.hanged) });
   for (const f of G.fx) {

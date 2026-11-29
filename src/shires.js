@@ -264,7 +264,15 @@ export function shireOfSite(site) {
   return W.shireOf[site.id] || null;
 }
 export function shireName(id) { return SHIRES[id] ? SHIRES[id].name : ''; }
-export function shireSites(id) { return G.world.sites.filter((s) => s.id !== id && shireOfSite(s) === id); }
+// Die Orte einer Grafschaft ändern sich nicht (das Raster steht mit der Welt fest): einmal suchen, dann merken
+export function shireSites(id) {
+  const W = G.world;
+  if (!W.shireSiteList) {
+    W.shireSiteList = new Map();
+    for (const s of W.sites) { const k = shireOfSite(s); if (!k || s.id === k) continue; if (!W.shireSiteList.has(k)) W.shireSiteList.set(k, []); W.shireSiteList.get(k).push(s); }
+  }
+  return (W.shireSiteList.get(id) || []).slice();
+}
 
 // Besitz: im Spielstand, anfangs der Herr der Burg (Fraktion), später auch du
 export function shireState() {
@@ -276,6 +284,7 @@ export function shireState() {
   }
   return st;
 }
+G.shireOwnerOf = (id) => shireOwner(id);
 export function shireOwner(id) { return (shireState()[id] || {}).owner || null; }
 export function ownedShires() { const st = shireState(); return Object.keys(SHIRES).filter((id) => st[id].owner === 'spieler'); }
 // Mehrspieler: Grafschaften eines anderen Menschen heißen 'p:<seine Grafschaft>'; Name und Farbe kennt mp.js (G.mpSeatInfo)

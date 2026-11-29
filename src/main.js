@@ -12,7 +12,7 @@ import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
   setPlayerPath, provokeGroup, inCombat, placeNear, groupHostile, partyMembers, startBattle, battleStatus, spawnGroup, isEnemy, engageGroup,
 } from './units.js';
-import { initTowns } from './economy.js';
+import { initTowns, price } from './economy.js';
 import { refreshTownQuests, isHostileFaction, addRenown } from './politics.js';
 import { castleSite, castleBonusAt, dailyBalance, dailyCastle, refreshCastleBlock, castleObstacles, castleLayout, castlePlots, refreshRecruits, grantSeat, migrateSeat, isHomeBase, applyPeerCastles, startBuild, startTypeChange, castleOut, prepareSeatLayouts, applyStartCastle, startCastleKind, START_CASTLES } from './castle.js';
 import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHoldings, loseHolding } from './holdings.js';
@@ -22,6 +22,7 @@ import { initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport } fr
 import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer.js';
 import { initBarons, applyBarons, dailyBarons, DIFFICULTY, barons, declareFeud, changeBaronRel, baronConquered, BARONS } from './barons.js';
 import { endSiegeNow } from './siege.js';
+import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } from './wirtschaft.js';
 import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
@@ -76,7 +77,7 @@ function newGame(opts) {
       holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 30, brot: 30, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     towns: {}, quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     player,
   };
@@ -138,7 +139,7 @@ function startGuest(d, who) {
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25,
       holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     gold: 300, renown: 0, buff: null, cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
-    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
+    castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 30, brot: 30, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     ...w,
     seat: d.seat, mpWorld: true, castleName: site.name,
@@ -209,6 +210,8 @@ function startWorld() {
   initCommanders();
   // Eine Belagerung, die beim Speichern lief, geht weiter (siege.js)
   restoreSiege();
+  // Zollstellen einmal festlegen (die Suche nach Brücken dauert einen Augenblick)
+  tollStations();
   applyCons();
   initWeather();
   resetRender();
@@ -956,6 +959,8 @@ function frameBody(now) {
       updateFx(dt);
       checkNearSite();
       checkPois(dt);
+      // Zollstellen an Brücken und vor Stadttoren (wirtschaft.js)
+      tollTick(dt);
     }
     if (G.mp) mpUpdate(dt);
     updateCamera(dt);
@@ -1112,4 +1117,5 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
+window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

@@ -280,6 +280,7 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .market thead th { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
 .market th[scope="row"] { font-weight: 600; }
 .market .num { text-align: right; }
+.market tr.group th { padding-top: 12px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); border-bottom: 1px solid rgba(90,67,48,0.35); }
 .market .strong { font-weight: 700; }
 .market .btns { display: flex; gap: 4px; }
 

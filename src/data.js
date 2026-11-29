@@ -222,28 +222,52 @@ export const ALLY_TRADE = { brabant: ['nl'], schweden: ['se'], babenberger: ['at
 
 // ---------------------------------------------------------------- Waren
 export const GOODS = {
-  getreide: { name: 'Getreide', base: 6 },
-  holz: { name: 'Holz', base: 8 },
-  stein: { name: 'Stein', base: 12 },
-  eisen: { name: 'Eisen', base: 24 },
-  wolle: { name: 'Wolle', base: 14 },
-  bier: { name: 'Bier', base: 10 },
-  salz: { name: 'Salz', base: 18 },
-  wein: { name: 'Wein', base: 30 },
-  fleisch: { name: 'Fleisch', base: 12 },
-  felle: { name: 'Felle', base: 20 },
-  blei: { name: 'Blei', base: 16 },
-  zinn: { name: 'Zinn', base: 22 },
-  silber: { name: 'Silber', base: 60 },
+  // cat: nahrung, rohstoff, ware (verarbeitet), luxus. Was woher kommt und was daraus wird: wirtschaft.js
+  getreide: { name: 'Getreide', base: 6, cat: 'rohstoff' },
+  brot: { name: 'Brot', base: 4, cat: 'nahrung' },
+  fleisch: { name: 'Fleisch', base: 12, cat: 'nahrung' },
+  hering: { name: 'Salzhering', base: 9, cat: 'nahrung' },
+  bier: { name: 'Bier', base: 10, cat: 'nahrung' },
+  wein: { name: 'Wein', base: 30, cat: 'nahrung' },
+  met: { name: 'Met', base: 18, cat: 'nahrung' },
+  honig: { name: 'Honig', base: 12, cat: 'nahrung' },
+  oel: { name: 'Olivenöl', base: 16, cat: 'nahrung' },
+  holz: { name: 'Holz', base: 8, cat: 'rohstoff' },
+  stein: { name: 'Stein', base: 12, cat: 'rohstoff' },
+  eisen: { name: 'Eisen', base: 24, cat: 'rohstoff' },
+  kupfer: { name: 'Kupfer', base: 26, cat: 'rohstoff' },
+  blei: { name: 'Blei', base: 16, cat: 'rohstoff' },
+  zinn: { name: 'Zinn', base: 22, cat: 'rohstoff' },
+  silber: { name: 'Silber', base: 60, cat: 'rohstoff' },
+  salz: { name: 'Salz', base: 18, cat: 'rohstoff' },
+  wolle: { name: 'Wolle', base: 14, cat: 'rohstoff' },
+  flachs: { name: 'Flachs', base: 7, cat: 'rohstoff' },
+  haeute: { name: 'Häute', base: 9, cat: 'rohstoff' },
+  felle: { name: 'Felle', base: 20, cat: 'rohstoff' },
+  farbstoff: { name: 'Färberwaid und Krapp', base: 15, cat: 'rohstoff' },
+  stahl: { name: 'Stahl', base: 40, cat: 'ware' },
+  leder: { name: 'Leder', base: 24, cat: 'ware' },
+  tuch: { name: 'Feines Tuch', base: 45, cat: 'ware' },
+  leinen: { name: 'Leinen', base: 22, cat: 'ware' },
+  pergament: { name: 'Pergament', base: 30, cat: 'ware' },
+  kerzen: { name: 'Kerzen', base: 20, cat: 'ware' },
+  glas: { name: 'Glas', base: 35, cat: 'ware' },
+  papier: { name: 'Papier', base: 40, cat: 'ware' },
+  alaun: { name: 'Alaun', base: 30, cat: 'ware' },
+  buecher: { name: 'Bücher', base: 120, cat: 'luxus' },
+  seide: { name: 'Seide', base: 90, cat: 'luxus' },
+  zucker: { name: 'Zucker', base: 50, cat: 'luxus' },
+  gewuerze: { name: 'Pfeffer und Gewürze', base: 80, cat: 'luxus' },
   // Fernware: gibt es im Königreich nicht, nur über See aus Norwegen, Dänemark und von der Ostsee (nordsee.js)
-  stockfisch: { name: 'Stockfisch', base: 16, fern: true },
-  teer: { name: 'Teer', base: 14, fern: true },
-  wachs: { name: 'Wachs', base: 28, fern: true },
-  bernstein: { name: 'Bernstein', base: 55, fern: true },
-  pelze: { name: 'Pelze', base: 70, fern: true },
-  walrosszahn: { name: 'Walrosszahn', base: 90, fern: true },
-  gerfalke: { name: 'Gerfalken', base: 150, fern: true },
+  stockfisch: { name: 'Stockfisch', base: 16, fern: true, cat: 'nahrung' },
+  teer: { name: 'Teer', base: 14, fern: true, cat: 'rohstoff' },
+  wachs: { name: 'Wachs', base: 28, fern: true, cat: 'rohstoff' },
+  bernstein: { name: 'Bernstein', base: 55, fern: true, cat: 'luxus' },
+  pelze: { name: 'Pelze', base: 70, fern: true, cat: 'luxus' },
+  walrosszahn: { name: 'Walrosszahn', base: 90, fern: true, cat: 'luxus' },
+  gerfalke: { name: 'Gerfalken', base: 150, fern: true, cat: 'luxus' },
 };
+export const GOOD_CATS = { nahrung: 'Nahrung', rohstoff: 'Rohstoffe', ware: 'Werkstoffe und Waren', luxus: 'Kostbarkeiten' };
 export const GOOD_IDS = Object.keys(GOODS);
 // Waren, die im Land selbst erzeugt werden (ohne Fernware)
 export const LAND_GOODS = GOOD_IDS.filter((g) => !GOODS[g].fern);
@@ -963,11 +987,11 @@ export const BUILDINGS = {
     ],
   },
   felder: {
-    name: 'Felder', desc: 'Äcker rund um die Burg. Sie ernähren dich, dein Gefolge und die Garnison.', levels: [
+    name: 'Felder', desc: 'Äcker rund um die Burg. Das Getreide wird in der Burgküche zu Brot gebacken; Zehntscheune und Mühle schaffen mehr. Brot ernährt dich, dein Gefolge und die Garnison.', levels: [
       null,
-      { cost: { gold: 90, holz: 10 }, days: 1, eff: 'Zur Ernte im Herbst +18 Getreide am Tag (sonst wächst es noch); leg Vorräte für das Jahr an' },
-      { cost: { gold: 260, holz: 25 }, days: 1, eff: 'Zur Ernte im Herbst +36 Getreide am Tag, eine Zehntscheune' },
-      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: 'Zur Ernte im Herbst +54 Getreide am Tag, Windmühle: +10 Gold Mahlgeld' },
+      { cost: { gold: 90, holz: 10 }, days: 1, eff: 'Zur Ernte im Herbst +18 Getreide am Tag (sonst wächst es noch); leg Vorräte für das Jahr an. Backen: +4 Getreide am Tag zu Brot' },
+      { cost: { gold: 260, holz: 25 }, days: 1, eff: 'Zur Ernte im Herbst +36 Getreide am Tag, eine Zehntscheune. Backen: +8 Getreide am Tag zu Brot' },
+      { cost: { gold: 600, holz: 30, stein: 30 }, days: 2, eff: 'Zur Ernte im Herbst +54 Getreide am Tag, Windmühle: +10 Gold Mahlgeld. Backen: +16 Getreide am Tag zu Brot' },
     ],
   },
   schafzucht: {
@@ -1040,7 +1064,8 @@ export const CASTLE_KEEP = [{ dx: -1.2, dy: -1.2, w: 2.1 }, { dx: -1.5, dy: -1.5
 // Kampfbonus innerhalb der eigenen Mauern je Burgstufe (Anteil an Angriff und Abwehr)
 export const CASTLE_BONUS = [{ atk: 0, def: 0.1 }, { atk: 0.1, def: 0.25 }, { atk: 0.2, def: 0.5 }, { atk: 0.3, def: 0.8 }];
 // Verpflegung: Waren, die als Nahrung zählen, und Preis für Zukauf je Ration
-export const FOOD_GOODS = ['getreide', 'fleisch'];
+// Was satt macht: Getreide muss erst zu Brot gebacken werden (castle.js)
+export const FOOD_GOODS = ['brot', 'fleisch', 'hering', 'stockfisch'];
 export const FOOD_PRICE = 3;
 
 // ---------------------------------------------------------------- Siedlungen

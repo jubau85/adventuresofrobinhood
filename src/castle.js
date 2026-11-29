@@ -586,6 +586,11 @@ export function castleBonusAt(x, y) {
 
 // Jeder Mund am Tisch braucht eine Ration am Tag: du und alle Gefährten
 export function foodNeed() { return 1 + G.s.companions.length; }
+// Brot backen: Die Burgküche schafft 6 Getreide am Tag, Zehntscheune und Mühle bei den Feldern mehr (Windmühle auf
+// Stufe 3). Aus einem Getreide werden drei Brote.
+export const BREAD_PER_GRAIN = 3;
+export function bakeCap() { return 6 + bSum('felder', [0, 4, 8, 16]); }
+function bakeToday() { return Math.max(0, Math.min(G.s.castle.storage.getreide || 0, bakeCap())); }
 export function foodStock() { return FOOD_GOODS.reduce((a, g) => a + (G.s.castle.storage[g] || 0), 0); }
 
 // Getreide gibt es nur zur Ernte im Herbst, dafür dreimal so viel (übers Jahr wie vorher)
@@ -654,7 +659,7 @@ export function dailyBalance() {
   // Verpflegung: was fehlt, kaufen die Knechte teuer zu
   // Vorratskeller im Bergfried: weniger verdirbt
   const need = Math.ceil(foodNeed() * (G.keepFood ? G.keepFood() : 1));
-  const avail = foodStock() + prod.getreide + prod.fleisch;
+  const avail = foodStock() + Math.min((G.s.castle.storage.getreide || 0) + prod.getreide, bakeCap()) * BREAD_PER_GRAIN + prod.fleisch;
   const short = Math.max(0, need - avail);
   if (short) costs.push(['Zukauf von Nahrung', short * FOOD_PRICE]);
   return { income, costs, prod, food: { need, avail, short }, taxDay };
@@ -694,7 +699,10 @@ export function dailyCastle() {
   dailyTroops();
   for (const [k, v] of Object.entries(bal.prod)) if (v) G.s.castle.storage[k] = (G.s.castle.storage[k] || 0) + v;
 
-  // Verpflegung aus dem Burglager: erst Getreide, dann Fleisch, der Rest wird zugekauft
+  // Backen: Getreide allein macht nicht satt, erst als Brot (Burgküche, Zehntscheune, Windmühle)
+  const baked = bakeToday();
+  if (baked) { G.s.castle.storage.getreide -= baked; G.s.castle.storage.brot = (G.s.castle.storage.brot || 0) + baked * BREAD_PER_GRAIN; }
+  // Verpflegung aus dem Burglager: Brot, Fleisch, Fisch; der Rest wird zugekauft
   let hungry = bal.food.need, eaten = 0;
   for (const g of FOOD_GOODS) {
     const k = Math.min(hungry, G.s.castle.storage[g] || 0);

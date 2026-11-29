@@ -21,6 +21,8 @@ export function holdings() { return G.s.holdings || (G.s.holdings = {}); }
 export function holdingOf(s) { const id = typeof s === 'string' ? s : s && s.id; return id ? holdings()[id] || null : null; }
 export function isHeld(s) { return !!holdingOf(s); }
 // Deine Heimburg (Ashcombe oder, im Mehrspieler, die Burg deiner Grafschaft) oder eine eroberte
+// Für die Zollstellen (wirtschaft.js): eigenes Land, eigene Grafschaft
+G.ownLand = (s) => isOwnSite(s) || (G.shireOwnerOf ? G.shireOwnerOf(s.id) === 'spieler' : false);
 export function isOwnSite(s) { return !!s && (s.type === 'spieler' || (!!G.s && !!G.s.seat && s.id === G.s.seat) || isHeld(s)); }
 // Farbe der Herrschaft eines Ortes (Banner, Wachen, Kartenzeichen)
 export function siteColor(s) {

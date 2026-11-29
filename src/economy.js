@@ -5,6 +5,7 @@ import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS, DAYS_PER_SEASON, ALLY_TRADE
 import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
 import { cargoCap, bLevel } from './castle.js';
+import { ecoTarget, siteEco, dailyWirtschaft, dailyFairs, fairPriceF, siteMakes } from './wirtschaft.js';
 
 export function siteById(id) { return G.world.sites.find((s) => s.id === id); }
 
@@ -20,12 +21,14 @@ function fernFactor(site, good) {
   return FERN_F[site.type] || 1.25;
 }
 
+// Normalbestand (wirtschaft.js): Wer etwas herstellt, hat viel; wer es braucht, hält Vorrat. Fernware kennen
+// sonst nur die Nordseehäfen ein wenig
 function targetStock(site, good) {
-  if (GOODS[good].fern) return site.produces.includes(good) ? 40 : isNorthPort(site) ? 3 : 0;
-  if (site.produces.includes(good)) return 60;
-  if (site.demands.includes(good)) return 8;
-  return 24;
+  const t = ecoTarget(site, good);
+  if (GOODS[good].fern && t <= 6) return isNorthPort(site) ? 3 : 0;
+  return t;
 }
+const makesHere = (site, good) => { const e = siteEco(site); if (!e.makeSet) e.makeSet = new Set(siteMakes(site)); return e.makeSet.has(good); };
 
 export function initTowns() {
   G.s.towns = {};
@@ -46,12 +49,13 @@ export function ensureTownStock() {
 }
 
 export function price(site, good) {
-  const base = GOODS[good].base;
-  const f = GOODS[good].fern ? (site.produces.includes(good) ? 0.7 : fernFactor(site, good)) : site.produces.includes(good) ? 0.65 : site.demands.includes(good) ? 1.55 : 1.0;
+  const base = GOODS[good].base, made = makesHere(site, good);
+  const f = GOODS[good].fern ? (made ? 0.7 : fernFactor(site, good)) : made ? 0.7 : 1.0;
   const tgt = targetStock(site, good);
-  const s = G.s.towns[site.id].stock[good];
-  // Fernware: Der Preis fällt beim Verkauf langsamer (es gibt sie sonst nirgends)
-  const scarcity = clamp(1 + ((tgt - s) / (tgt + (GOODS[good].fern ? 40 : 20))) * 0.7, 0.55, 1.9);
+  const s = G.s.towns[site.id].stock[good] || 0;
+  // Knappheit: Was fehlt, wird teuer (bis gut das Doppelte), was überquillt, billig. Fernware: Der Preis fällt beim
+  // Verkauf langsamer (es gibt sie sonst nirgends)
+  const scarcity = s <= tgt ? clamp(1 + ((tgt - s) / (tgt + (GOODS[good].fern ? 40 : 8))) * 1.3, 1, 2.4) : clamp(1 - ((s - tgt) / (s + tgt)) * 0.8, 0.45, 1);
   return base * f * scarcity;
 }
 
@@ -61,11 +65,11 @@ export function buyPrice(site, good) {
   // Verbündete Krakauer: Salz und Blei in Polen billiger; verbündete Balten: Bernstein und Wachs bei ihnen billiger
   const pl = site.realm === 'pl' && (good === 'salz' || good === 'blei') && isAlly('kleinpolen') ? 0.85 : 1;
   const pr = site.realm === 'pr' && (good === 'bernstein' || good === 'wachs') && isAlly('balten') ? 0.85 : 1;
-  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr * (allyTrade(site) ? 0.95 : 1)));
+  return Math.max(1, Math.ceil(price(site, good) * 1.08 * fairPriceF(site, true) * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr * (allyTrade(site) ? 0.95 : 1)));
 }
 
 export function sellPrice(site, good) {
-  return Math.max(1, Math.floor(price(site, good) * 0.9 * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 1.04 : 1) * (allyTrade(site) ? 1.04 : 1)));
+  return Math.max(1, Math.floor(price(site, good) * 0.9 * fairPriceF(site, false) * (isAlly('gilde') ? 1.04 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 1.04 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 1.04 : 1) * (allyTrade(site) ? 1.04 : 1)));
 }
 
 export function cargoUsed() {
@@ -133,20 +137,10 @@ export function sellStored(site, good, n, keep = 0) {
   return { sold, earned };
 }
 
+// Jeden Tag: Herstellung nach Jahreszeit, Werkstätten, Verbrauch, Händler zwischen den Orten (wirtschaft.js), Messen
 export function dailyEconomy() {
-  const season = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
-  for (const s of G.world.sites) {
-    const town = G.s.towns[s.id];
-    for (const g of GOOD_IDS) {
-      const tgt = targetStock(s, g);
-      // Getreide kommt nur zur Ernte im Herbst auf den Markt: danach ist es billig, im Frühjahr knapp
-      const grain = g === 'getreide';
-      const made = s.produces.includes(g) ? (grain ? (season === 2 ? 8 : 0) : 2) : 0;
-      const pull = grain ? (season === 2 ? 0.3 : 0.05) : 0.18;
-      town.stock[g] = Math.round(town.stock[g] + (tgt - town.stock[g]) * pull + made - (grain && season !== 2 && town.stock[g] > 4 ? 1 : 0));
-      if (town.stock[g] < 0) town.stock[g] = 0;
-    }
-  }
+  dailyWirtschaft();
+  dailyFairs();
 }
 
 // ---------------------------------------------------------------- Ausrüstung
@@ -163,6 +157,37 @@ export function shopItems(site) {
   return SHOPS[site.type] || [];
 }
 
+// Spitzenausrüstung braucht Werkstoffe: Der Waffenschmied verarbeitet Stahl aus der Steiermark oder der Lombardei,
+// Leder und Tuch. Gibt es sie am Ort nicht (oder in deiner Burg nicht im Lager), wird nichts daraus.
+export const ITEM_NEEDS = {
+  ritterschwert: { stahl: 2, leder: 1 }, kriegshammer: { stahl: 2, holz: 1 }, eibenbogen: { holz: 2, leinen: 1 },
+  kettenruestung: { stahl: 3, leder: 2, tuch: 1 }, wappenschild: { holz: 1, leder: 2, farbstoff: 1 },
+};
+function needStock(site) {
+  if (site.type === 'spieler') return (g) => (G.s.castle.storage[g] || 0) + (G.s.cargo[g] || 0);
+  const st = G.s.towns[site.id].stock;
+  return (g) => st[g] || 0;
+}
+export function itemNeedText(id) { const n = ITEM_NEEDS[id]; return n ? Object.entries(n).map(([g, k]) => `${k} ${GOODS[g].name}`).join(', ') : ''; }
+export function itemBlock(site, id) {
+  const need = ITEM_NEEDS[id];
+  if (!need) return null;
+  const have = needStock(site), miss = Object.entries(need).filter(([g, n]) => have(g) < n).map(([g]) => GOODS[g].name);
+  if (!miss.length) return null;
+  return site.type === 'spieler' ? `Deinem Schmied fehlt ${miss.join(' und ')} (Lager oder Ladung)` : `Hier fehlt ${miss.join(' und ')}`;
+}
+function useNeeds(site, id) {
+  const need = ITEM_NEEDS[id];
+  if (!need) return;
+  for (const [g, n] of Object.entries(need)) {
+    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; continue; }
+    let k = n;
+    const st = G.s.castle.storage, fromStore = Math.min(k, st[g] || 0);
+    st[g] = (st[g] || 0) - fromStore; k -= fromStore;
+    if (k > 0) { G.s.cargo[g] -= k; if (G.s.cargo[g] <= 0) delete G.s.cargo[g]; }
+  }
+}
+
 export function itemBuyPrice(site, id) {
   const base = ITEMS[id].price;
   if (site.type === 'spieler') return Math.round(base * (ITEMS[id].slot === 'pferd' ? 0.9 : 0.85));
@@ -174,6 +199,9 @@ export function itemSellPrice(id) { return Math.max(1, Math.round(ITEMS[id].pric
 export function buyItem(site, id) {
   const p = itemBuyPrice(site, id);
   if (G.s.gold < p) { log('Nicht genug Gold.', 'bad'); return false; }
+  const why = itemBlock(site, id);
+  if (why) { log(`${ITEMS[id].name}: ${why}.`, 'bad'); return false; }
+  useNeeds(site, id);
   G.s.gold -= p;
   G.s.inventory.push(id);
   log(`Gekauft: ${ITEMS[id].name} für ${p} Gold. Anlegen kannst du es unter „Gefolge“.`, 'good');

@@ -128,12 +128,15 @@ export function replenishAnimals() {
   if (count('hirsch') < DEER_TARGET) spawnWild('hirsch', 6, 25);
   if (count('reh') < DEER_TARGET * 0.7) spawnWild('reh', 5, 25);
   if (count('ente') < DUCK_TARGET) spawnWild('ente', 3, 20);
+  // Einmal zählen, statt für jeden Hof alle Tiere durchzugehen (das kostete beim Tageswechsel über eine Sekunde)
+  const herds = new Map();
+  for (const a of G.animals) { if (!a.site) continue; const k = `${a.kind}|${a.site}`, h = herds.get(k); if (h) h.n++; else herds.set(k, { n: 1, home: a.home }); }
   for (const s of G.world.sites.concat(G.world.farms || [])) {
     for (const [kind, h] of Object.entries(farmHerds(s))) {
       if (!h.n) continue;
-      const have = G.animals.filter((a) => a.kind === kind && a.site === s.id);
-      if (have.length >= h.n) continue;
-      const home = h.home || (have.length ? have[0].home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
+      const have = herds.get(`${kind}|${s.id}`) || { n: 0, home: null };
+      if (have.n >= h.n) continue;
+      const home = h.home || (have.n ? have.home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
       if (home) addHerd(kind, home, 1, h.r, s.id, 12);
     }
   }

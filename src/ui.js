@@ -2,7 +2,7 @@
 
 import { G, log, homeName, playerColor, versionText } from './state.js';
 import {
-  FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
+  FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, GOOD_CATS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
   OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS, RANKS, BANNER_RANKS,
 } from './data.js';
@@ -18,7 +18,7 @@ import {
   buyKogge, sellKogge, stowAll, unloadAll, holdOf, holdFree, holdLoad, osGoods, osMarket, osBuyPrice, osSellPrice, osBuy, osSell, osHave, osFree,
 } from './nordsee.js';
 import {
-  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, isNorthPort,
+  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -27,7 +27,7 @@ import {
 import {
   bLevel, levelName, partyCap, cargoCap, buildInfo, startBuild, hire, setCompanionStatus, dismiss,
   castleDefense, dailyBalance, storeCargo, loadCargo, castleSite, homeBase, seatSite, isHomeBase, conProgress, villageHouses, foodNeed, foodStock,
-  castlePlots, castleLayout, homeBesieged, repairCost, startRepair, demolish, typeChangeCost, typeChangeDays, typeChangeLosses, startTypeChange, castleTypeName,
+  castlePlots, castleLayout, homeBesieged, bakeCap, repairCost, startRepair, demolish, typeChangeCost, typeChangeDays, typeChangeLosses, startTypeChange, castleTypeName,
 } from './castle.js';
 import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleType } from './plots.js';
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail } from './units.js';
@@ -41,6 +41,7 @@ import {
 import { tourneyAt, canJoin, joinTourney } from './tournament.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
+import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
 import {
   holdingOf, isHeld, isOwnSite, heldSites, ORDERS, ORDER_IDS, WORKS, castellanOf, holdingEff, worksDone, nextWork, holdingDefense, holdingIncome,
   setHoldingOrder, appointCastellan, recallCastellan, repairCostHolding, repairHolding, RECRUIT, recruitHolding, workCost, payWork,
@@ -417,8 +418,10 @@ function townInfo(site) {
       <dl class="facts">
         <dt>Herrschaft</dt><dd>${site.baron && BARONS[site.baron] ? `<span class="swatch" style="--c:${BARONS[site.baron].color}"></span>${esc(BARONS[site.baron].name)} <span class="muted">(steht zu den ${esc(FACTIONS[f].short)})</span>` : `${swatch(f)}${esc(FACTIONS[f].name)}`}</dd>
         <dt>Dein Ansehen</dt><dd>${repPill(f)}</dd>
-        <dt>Billig zu haben</dt><dd>${list(site.produces)}</dd>
-        <dt>Gesucht</dt><dd>${list(site.demands)}</dd>
+        <dt>Entsteht hier</dt><dd>${list(Object.keys(siteEco(site).raw))}</dd>
+        ${siteEco(site).works.length ? `<dt>Werkstätten</dt><dd>${siteEco(site).works.map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
+        <dt>Gesucht</dt><dd>${list(siteNeeds(site).slice(0, 8))}</dd>
+        ${fairAt(site) ? `<dt>Messe</dt><dd class="pos">${esc(fairAt(site).name)}: viel fremde Ware, bessere Preise</dd>` : ''}
         ${buildFact(site)}
       </dl>
     </div>
@@ -868,12 +871,18 @@ function seePanel() {
 function storeKeep(g) { return FOOD_GOODS.includes(g) ? Math.ceil((foodNeed() * 7) / FOOD_GOODS.length) : 0; }
 function marketTable(site) {
   const town = G.s.towns[site.id], ship = koggeAt(site.id);
-  // Fernware nur, wenn es hier welche gibt oder du welche hast
-  const goods = GOOD_IDS.filter((g) => !GOODS[g].fern || town.stock[g] > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)));
+  // Nur, was es hier gibt oder was du dabeihast (sonst wird die Liste mit über vierzig Waren lang), nach Gruppen
+  const makes = new Set(siteMakes(site)), needs = new Set(siteNeeds(site));
+  const goods = GOOD_IDS.filter((g) => (town.stock[g] || 0) > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)) || needs.has(g));
+  const order = Object.keys(GOOD_CATS);
+  goods.sort((a, b) => order.indexOf(GOODS[a].cat) - order.indexOf(GOODS[b].cat));
+  let lastCat = null;
   const rows = goods.map((g) => {
-    const tag = GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : site.produces.includes(g) ? '<span class="tag cheap">billig</span>' : site.demands.includes(g) ? '<span class="tag dear">gefragt</span>' : '';
+    const head = GOODS[g].cat !== lastCat ? `<tr class="group"><th colspan="9">${esc(GOOD_CATS[GOODS[g].cat] || '')}</th></tr>` : '';
+    lastCat = GOODS[g].cat;
+    const tag = makes.has(g) ? '<span class="tag cheap">von hier</span>' : GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : needs.has(g) && (town.stock[g] || 0) < 10 ? '<span class="tag dear">gefragt</span>' : '';
     const have = (G.s.cargo[g] || 0) + (ship ? holdOf(g) : 0), stored = G.s.castle.storage[g] || 0;
-    return `<tr>
+    return `${head}<tr>
       <th scope="row">${wareIcon(g)}${GOODS[g].name} ${tag}</th>
       <td class="num">${town.stock[g]}</td>
       <td class="num">${buyPrice(site, g)}</td>
@@ -893,12 +902,12 @@ function marketTable(site) {
   </table></div>
   <div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
   <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>
-  <p class="hint">Was hier billig ist, ist anderswo gefragt. Die Preise ändern sich mit jedem Verkauf.</p>`;
+  <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>`;
 }
 
 function shopView(site) {
   const items = shopItems(site);
-  const offer = items.length ? items.map((id) => `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}</span></div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) ? '' : 'disabled'}>${fmt(itemBuyPrice(site, id))} Gold</button></div>`).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
+  const offer = items.length ? items.map((id) => { const why = itemBlock(site, id), need = itemNeedText(id); return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${need ? ` · braucht ${esc(need)}` : ''}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${fmt(itemBuyPrice(site, id))} Gold</button></div>`; }).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
   return `<div class="cols">
     <div><h3>Angebot</h3><div class="items">${offer}</div></div>
     <div><h3>Deine Truhe</h3>${chestList(true)}</div>
@@ -1095,7 +1104,7 @@ function castleBuild() {
       ${seatSite() ? `<div><span class="label">Grafschaft</span><b>${esc(SHIRES[seatSite().id].name)}</b><span class="muted">${fmt(shireTax(seatSite().id))} Gold Abgaben am Tag. ${esc(SHIRES[seatSite().id].text)}</span></div>`
     : `<div><span class="label">Burgsiedlung</span><b>${villageHouses()} Häuser</b><span class="muted">${G.s.castle.level < 3 ? `Mit der nächsten Burgstufe ziehen weitere Familien nach ${esc(homeName())}.` : `${esc(homeName())} ist ein blühender Ort.`}</span></div>`}
       <div><span class="label">Burglager</span><b>${st.holz || 0} Holz · ${st.stein || 0} Stein · ${st.eisen || 0} Eisen</b><span class="muted">${prodText(bal.prod)} Baustoffe in deiner Ladung zählen mit.</span></div>
-      <div><span class="label">Verpflegung</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.getreide || 0} Getreide, ${st.fleisch || 0} Fleisch im Lager. ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
+      <div><span class="label">Verpflegung</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.brot || 0} Brot, ${st.fleisch || 0} Fleisch, ${(st.hering || 0) + (st.stockfisch || 0)} Fisch im Lager, dazu ${st.getreide || 0} Getreide: Die Burgküche backt daraus bis zu ${bakeCap()} am Tag zu Brot (Zehntscheune und Mühle bei den Feldern mehr). ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
       <div class="row"><button class="btn" data-act="rest">Rasten</button></div>
     </div>
     <h3>Bergfried</h3>
@@ -1535,6 +1544,8 @@ function eventTargets() {
     const t = own || sg.stage === 'anmarsch' ? { x: sg.site.x, y: sg.site.y + 1 } : { x: sg.camp.x, y: sg.camp.y + 1.5 };
     out.push({ k: 'siege', t, camp: !own && sg.stage !== 'anmarsch', text: `<b>Belagerung von ${esc(st.name)}</b> (${{ anmarsch: 'Anmarsch', belagerung: 'Beschuss', sturm: 'Sturm' }[sg.stage]}), ${dirText(p, sg.site)}` });
   }
+  // Laufende Messen (wirtschaft.js)
+  for (const f of fairsNow()) out.push({ k: `fair_${f.site.id}`, t: { x: f.site.x, y: f.site.y + 1 }, site: f.site, text: `<b>${esc(f.name)}</b> in ${esc(f.site.name)}, ${dirText(p, f.site)}` });
   const tr = G.s.tourney;
   if (tr && !tr.done) {
     const host = G.world.sites.find((x) => x.id === tr.site);

@@ -17,6 +17,7 @@ export function repStatus(v) {
   return { label: 'Feindlich', cls: 'hostile' };
 }
 
+G.allyOf = (f) => isAlly(f);
 export function isAlly(f) { return !!f && G.s.rep[f] >= ALLY_AT; }
 export function isHostileFaction(f) { return !!f && G.s.rep[f] <= HOSTILE_AT; }
 export function alliesCount() { return FACTION_IDS.filter((f) => isAlly(f)).length; }
