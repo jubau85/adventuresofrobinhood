@@ -86,7 +86,7 @@ export const HOSTS = {
   },
   kaiser: {
     army: 'heer_kaiser', faction: 'kaiser', th: null, title: 'Die Heerführer des Kaisers',
-    realms: ['de', 'rh'], home: ['de', 'rh'], rec: 1.2, qual: 1.1,
+    realms: ['de', 'rh', 'it', 'si'], home: ['de', 'rh', 'it'], border: { si: 260 }, rec: 1.2, qual: 1.1,
     leaders: [
       { id: 'kalden', name: 'Heinrich von Kalden', trait: 'kuehn', text: 'Der Marschall des Kaisers, ein harter Reiterführer.' },
       { id: 'annweiler', name: 'Markward von Annweiler', trait: 'bedacht', text: 'Truchsess des Reiches und Herr über die Reichsburgen in der Pfalz.' },
@@ -104,7 +104,7 @@ export const HOSTS = {
   },
   daenen: {
     army: 'heer_daenen', faction: 'daenen', th: null, title: 'Die Heerführer König Knuts',
-    realms: ['dk', 'de'], home: ['dk'], border: { de: 240 }, rec: 1.3, qual: 1,
+    realms: ['dk', 'de', 'se', 'no'], home: ['dk'], border: { de: 240, se: 160, no: 160 }, rec: 1.3, qual: 1,
     leaders: [
       { id: 'waldemar', name: 'Herzog Waldemar', trait: 'kuehn', text: 'Der junge Herzog von Schleswig, Bruder König Knuts.' },
       { id: 'absalon', name: 'Absalon von Lund', trait: 'bedacht', text: 'Der Erzbischof, der mit dem Schwert so gut umgeht wie mit dem Kreuz.' },
@@ -139,13 +139,171 @@ export const HOSTS = {
       { id: 'diwane', name: 'Diwane', trait: 'bedacht', text: 'Ein Ältester der Galinder, der die Pfade durch die Sümpfe kennt und nie eine offene Schlacht sucht.' },
     ],
   },
+  // Die neuen Länder
+  holland: {
+    army: 'heer_holland', faction: 'holland', th: null, title: 'Die Heerführer des Grafen von Holland',
+    realms: ['nl'], home: ['nl'], rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'dirk', name: 'Graf Dirk VII.', trait: 'bedacht', text: 'Der Graf von Holland, der seine Grafschaft mit Deichen und Burgen gegen das Meer und die Nachbarn sichert.' },
+      { id: 'wilhelm_holland', name: 'Wilhelm von Holland', trait: 'kuehn', text: 'Der jüngere Bruder des Grafen, der in Friesland Krieg führt und nach mehr verlangt.' },
+      { id: 'leiden', name: 'Burggraf Dirk von Leiden', acc: 'den Burggrafen Dirk von Leiden', dat: 'dem Burggrafen Dirk von Leiden', trait: 'raeuber', text: 'Der Herr der Burg am Rhein bei Leiden, dessen Leute in Fehdezeiten die Brabanter Dörfer heimsuchen.' },
+    ],
+  },
+  brabant: {
+    army: 'heer_brabant', faction: 'brabant', th: null, title: 'Herzog Heinrich und seine Getreuen',
+    realms: ['nl'], home: ['nl'], rec: 1.2, qual: 1,
+    leaders: [
+      { id: 'heinrich_brabant', name: 'Herzog Heinrich von Brabant', trait: 'kuehn', text: 'Der junge Herzog, ehrgeizig und rastlos, der Löwen, Brüssel und Antwerpen zu einem Land zusammenschmiedet.' },
+      { id: 'gottfried_loewen', name: 'Gottfried von Löwen', trait: 'bedacht', text: 'Der Bruder des Herzogs, ein besonnener Ratgeber, der mit Kaiser und Papst zu verhandeln weiß.' },
+      { id: 'wezemaal', name: 'Gerhard von Wezemaal', trait: 'raeuber', text: 'Der Marschall von Brabant, der die Brabanzonen anführt und von Beute lebt.' },
+    ],
+  },
+  schweden: {
+    army: 'heer_schweden', faction: 'schweden', th: null, title: 'Die Heerführer König Knuts von Schweden',
+    realms: ['se', 'dk'], home: ['se'], border: { dk: 160 }, rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'knut_eriksson', name: 'König Knut Eriksson', acc: 'König Knut Eriksson', dat: 'König Knut Eriksson', trait: 'bedacht', text: 'Der König der Schweden, der seinen Vater rächte und das Reich seit zwanzig Jahren zusammenhält.' },
+      { id: 'birger', name: 'Jarl Birger Brosa', acc: 'Jarl Birger Brosa', dat: 'Jarl Birger Brosa', trait: 'kuehn', text: 'Der Jarl der Schweden, Herr der Leidung, die bis an die Küsten der Esten fährt.' },
+      { id: 'sverker', name: 'Sverker Karlsson', trait: 'raeuber', text: 'Der Spross des anderen Königshauses, am dänischen Hof aufgewachsen und begierig auf die Krone.' },
+    ],
+  },
+  norweger: {
+    army: 'heer_norweger', faction: 'norweger', th: null, title: 'Die Heerführer König Sverres',
+    realms: ['no', 'se', 'dk'], home: ['no'], border: { se: 160, dk: 160 }, rec: 1.2, qual: 1,
+    leaders: [
+      { id: 'sverre', name: 'König Sverre', trait: 'bedacht', text: 'Der gebannte König, ein Meister der List, der keine Schlacht verloren hat, die er schlagen wollte.' },
+      { id: 'hakon_galen', name: 'Håkon Galen', trait: 'kuehn', text: 'Sverres Neffe, ein wilder Kämpfer, den man den Verrückten nennt.' },
+      { id: 'ulv', name: 'Ulv von Lauvnes', trait: 'raeuber', text: 'Ein alter Birkebeiner und Gefolgsmann des Königs, der die Bagler bis in die Täler jagt.' },
+    ],
+  },
+  babenberger: {
+    army: 'heer_babenberger', faction: 'babenberger', th: null, title: 'Die Heerführer Herzog Leopolds',
+    realms: ['at', 'hu'], home: ['at'], border: { hu: 170 }, rec: 1.2, qual: 1.05,
+    leaders: [
+      { id: 'leopold', name: 'Herzog Leopold', trait: 'bedacht', text: 'Der Herzog von Österreich und Steier, der König Richard gefangen nahm und dafür im Kirchenbann steht.' },
+      { id: 'friedrich_oe', name: 'Friedrich von Österreich', trait: 'kuehn', text: 'Leopolds älterer Sohn und Erbe, der es kaum erwarten kann, ein Heer zu führen.' },
+      { id: 'kuenring', name: 'Hadmar von Kuenring', trait: 'raeuber', text: 'Der Herr von Dürnstein, der König Richard bewachte, ein reicher Ministeriale mit harter Hand.' },
+    ],
+  },
+  ungarn: {
+    army: 'heer_ungarn', faction: 'ungarn', th: null, title: 'Die Heerführer König Bélas',
+    realms: ['hu', 'at'], home: ['hu'], border: { at: 170 }, rec: 1.3, qual: 1,
+    leaders: [
+      { id: 'bela', name: 'König Béla', trait: 'bedacht', text: 'Der König von Ungarn und Kroatien, in Byzanz erzogen und reicher als jeder Fürst des Westens.' },
+      { id: 'emmerich', name: 'Prinz Emmerich', trait: 'kuehn', text: 'Der gekrönte Sohn Bélas, ein ungestümer Reiter, der den Thron schon trägt, aber noch nicht hat.' },
+      { id: 'andreas_hu', name: 'Herzog Andreas', trait: 'raeuber', text: 'Der jüngere Bruder Emmerichs, der seine Erbschaft fordert und dafür Söldner wirbt.' },
+    ],
+  },
+  zaehringer: {
+    army: 'heer_zaehringer', faction: 'zaehringer', th: null, title: 'Die Heerführer des Zähringers',
+    realms: ['ch'], home: ['ch'], rec: 1.1, qual: 1.05,
+    leaders: [
+      { id: 'berthold', name: 'Herzog Berthold', trait: 'kuehn', text: 'Berthold V. von Zähringen, der Bern gegründet und den burgundischen Adel geschlagen hat.' },
+      { id: 'bubenberg', name: 'Kuno von Bubenberg', trait: 'bedacht', text: 'Der Baumeister Berns, ein umsichtiger Ministeriale, der Mauern höher schätzt als Schlachten.' },
+      { id: 'kyburg', name: 'Graf Ulrich von Kyburg', acc: 'den Grafen Ulrich von Kyburg', dat: 'dem Grafen Ulrich von Kyburg', trait: 'raeuber', text: 'Der Schwager des Herzogs, der seine Burgen im Thurgau mehrt, wo er kann.' },
+    ],
+  },
+  savoyen: {
+    army: 'heer_savoyen', faction: 'savoyen', th: null, title: 'Die Heerführer des Grafen von Savoyen',
+    realms: ['ch', 'it'], home: ['ch'], border: { it: 140 }, rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'thomas', name: 'Graf Thomas', trait: 'kuehn', text: 'Der junge Graf von Savoyen, kaum mündig, der die Waadt den Zähringern abringen will.' },
+      { id: 'montferrat', name: 'Bonifatius von Montferrat', trait: 'bedacht', text: 'Der Markgraf von Montferrat, Vormund des jungen Grafen und ein erfahrener Feldherr.' },
+      { id: 'faucigny', name: 'Aymon von Faucigny', trait: 'raeuber', text: 'Der Herr der Täler am Mont Blanc, der Kaufleute auf den Pässen lieber ausraubt als verzollt.' },
+    ],
+  },
+  lombarden: {
+    army: 'heer_lombarden', faction: 'lombarden', th: null, title: 'Die Rektoren des Lombardischen Bundes',
+    realms: ['it'], home: ['it'], rec: 1.3, qual: 1,
+    leaders: [
+      { id: 'landriano', name: 'Guido von Landriano', trait: 'bedacht', text: 'Ein Mailänder Konsul und Rektor des Bundes, der schon in Legnano dabei war.' },
+      { id: 'este', name: 'Azzo von Este', trait: 'kuehn', text: 'Der Markgraf von Este, Herr über Ferrara und Führer der Welfenfreunde in der Mark Verona.' },
+      { id: 'romano', name: 'Ezzelino von Romano', trait: 'raeuber', text: 'Der Herr von Bassano, den man den Mönch nennt, und der doch jede Fehde sucht.' },
+    ],
+  },
+  venedig: {
+    army: 'heer_venedig', faction: 'venedig', th: null, title: 'Die Heerführer der Serenissima',
+    realms: ['it', 'hu'], home: ['it'], border: { hu: 200 }, rec: 1.2, qual: 1,
+    leaders: [
+      { id: 'dandolo', name: 'Doge Enrico Dandolo', trait: 'bedacht', text: 'Der greise, fast blinde Doge, der klüger rechnet als alle Kaufleute Venedigs zusammen.' },
+      { id: 'ranieri', name: 'Ranieri Dandolo', trait: 'kuehn', text: 'Der Sohn des Dogen, der die Galeeren gegen Zara führt.' },
+      { id: 'ziani', name: 'Pietro Ziani', trait: 'raeuber', text: 'Der reichste Mann Venedigs, der Söldner kauft, wo andere Ritter werben.' },
+    ],
+  },
+  sizilien: {
+    army: 'heer_sizilien', faction: 'sizilien', th: null, title: 'Die Heerführer König Tankreds',
+    realms: ['si', 'it'], home: ['si'], border: { it: 160 }, rec: 1.2, qual: 1,
+    leaders: [
+      { id: 'tankred', name: 'König Tankred', trait: 'bedacht', text: 'Der König von Sizilien, klein von Gestalt und groß an Mut, der Neapel gegen den Kaiser gehalten hat.' },
+      { id: 'acerra', name: 'Richard von Acerra', trait: 'kuehn', text: 'Der Schwager Tankreds, Graf von Acerra und Verteidiger Neapels.' },
+      { id: 'margarito', name: 'Margarito von Brindisi', trait: 'raeuber', text: 'Der Admiral Siziliens, ein Pirat in königlichen Diensten, der die Küsten des Kaisers plündert.' },
+    ],
+  },
+  kastilien: {
+    army: 'heer_kastilien', faction: 'kastilien', th: null, title: 'Die Heerführer König Alfons’ von Kastilien',
+    realms: ['ka', 'le', 'na', 'an'], home: ['ka'], border: { le: 170, na: 160, an: 220 }, rec: 1.2, qual: 1.05,
+    leaders: [
+      { id: 'alfons_ka', name: 'König Alfons von Kastilien', trait: 'kuehn', text: 'Alfons VIII., der Eroberer von Cuenca, der die Almohaden in einer großen Schlacht schlagen will.' },
+      { id: 'haro', name: 'Diego López de Haro', trait: 'raeuber', text: 'Der Herr von Biskaya und Fahnenträger des Königs, stolz, reich und launisch.' },
+      { id: 'pisuerga', name: 'Erzbischof Martín von Toledo', acc: 'den Erzbischof Martín von Toledo', dat: 'dem Erzbischof Martín von Toledo', trait: 'bedacht', text: 'Der Primas von Spanien, der mit dem Kreuz in der Hand zu Felde zieht.' },
+    ],
+  },
+  leon: {
+    army: 'heer_leon', faction: 'leon', th: null, title: 'Die Heerführer König Alfons’ von León',
+    realms: ['le', 'ka', 'pt'], home: ['le'], border: { ka: 170, pt: 170 }, rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'alfons_le', name: 'König Alfons von León', trait: 'kuehn', text: 'Alfons IX., jung und zornig, der die Demütigung durch seinen kastilischen Vetter nicht vergisst.' },
+      { id: 'castro', name: 'Pedro Fernández de Castro', trait: 'raeuber', text: 'Der Kastilier im Exil, Feind der Lara und Haro, der sein Schwert jedem leiht, der gegen Kastilien zieht.' },
+      { id: 'lemos', name: 'Sancho Fernández de Lemos', trait: 'bedacht', text: 'Der Meister des Ordens von Santiago, der die Grenzburgen am Tajo hält.' },
+    ],
+  },
+  aragon: {
+    army: 'heer_aragon', faction: 'aragon', th: null, title: 'Die Heerführer König Alfons’ von Aragón',
+    realms: ['ar', 'na', 'an'], home: ['ar'], border: { na: 160, an: 200 }, rec: 1.2, qual: 1,
+    leaders: [
+      { id: 'alfons_ar', name: 'König Alfons von Aragón', trait: 'bedacht', text: 'Alfons der Keusche, König und Troubadour, Herr von Aragón, Katalonien und der Provence.' },
+      { id: 'pedro_ar', name: 'Infant Peter', acc: 'den Infanten Peter', dat: 'dem Infanten Peter', trait: 'kuehn', text: 'Der Thronfolger, ein großer, kühner Ritter, der sich auf Turnieren und in Schlachten gleichermaßen hervortut.' },
+      { id: 'montcada', name: 'Guillem Ramon de Montcada', trait: 'raeuber', text: 'Der Seneschall von Katalonien, ein harter Baron aus altem Haus.' },
+    ],
+  },
+  navarra: {
+    army: 'heer_navarra', faction: 'navarra', th: null, title: 'Die Heerführer von Navarra',
+    realms: ['na', 'ka', 'ar'], home: ['na'], border: { ka: 150, ar: 150 }, rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'sancho_starke', name: 'Sancho der Starke', trait: 'kuehn', text: 'Der Thronerbe Navarras, ein Riese, so groß, dass sein Schwert für andere ein Zweihänder wäre.' },
+      { id: 'sancho_weise', name: 'Sancho der Weise', trait: 'bedacht', text: 'Der alte König von Navarra, der sein kleines Reich seit vierzig Jahren mit Verstand zusammenhält.' },
+      { id: 'agoncillo', name: 'Gómez von Agoncillo', trait: 'raeuber', text: 'Ein Grenzherr an der Rioja, der kastilische Herden über den Ebro treibt.' },
+    ],
+  },
+  portugal: {
+    army: 'heer_portugal', faction: 'portugal', th: null, title: 'Die Heerführer König Sanchos von Portugal',
+    realms: ['pt', 'le', 'an'], home: ['pt'], border: { le: 160, an: 200 }, rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'sancho_pt', name: 'König Sancho von Portugal', trait: 'bedacht', text: 'Sancho I., der Städtegründer, der das Land zwischen Mondego und Tejo besiedelt.' },
+      { id: 'gualdim', name: 'Gualdim Pais', trait: 'kuehn', text: 'Der greise Meister der Templer, Erbauer der Burg Tomar, der schon in Jerusalem gefochten hat.' },
+      { id: 'sousa', name: 'Gonçalo Mendes de Sousa', trait: 'raeuber', text: 'Der Truchsess des Königs, Haupt des mächtigsten Geschlechts im Norden.' },
+    ],
+  },
+  almohaden: {
+    army: 'heer_almohaden', faction: 'almohaden', th: null, title: 'Die Heerführer des Kalifen',
+    realms: ['an', 'ka', 'pt', 'ar'], home: ['an'], border: { ka: 220, pt: 220, ar: 180 }, rec: 1.3, qual: 1,
+    leaders: [
+      { id: 'mansur', name: 'Kalif al-Mansur', trait: 'bedacht', text: 'Abu Yusuf Yaqub, der Siegreiche, Herr von Marrakesch und Sevilla, der Moscheen baut und Heere sammelt.' },
+      { id: 'abu_yahya', name: 'Abu Yahya', trait: 'kuehn', text: 'Ein Scheich der Hintata aus dem Haus des Abu Hafs, der die Vorhut des Kalifen führt.' },
+      { id: 'sanadid', name: 'Ibn Sanadid', trait: 'raeuber', text: 'Ein andalusischer Feldherr, der jeden Pass der Sierra Morena kennt und die Grenzlande der Christen plündert.' },
+    ],
+  },
 };
 export const HOST_IDS = Object.keys(HOSTS);
 // Wer gegen wen kämpft (Heerführer stellen einander und belagern die Orte der Gegenseite)
 const ENEMIES = {
   richard: ['john'], john: ['richard', 'schotten', 'iren'], normandie: ['philipp'], philipp: ['normandie'],
-  schotten: ['john'], iren: ['john'], kaiser: ['welfen', 'daenen'], welfen: ['kaiser'], daenen: ['kaiser'],
+  schotten: ['john'], iren: ['john'], kaiser: ['welfen', 'daenen', 'lombarden', 'sizilien'], welfen: ['kaiser'], daenen: ['kaiser', 'schweden', 'norweger'],
   kleinpolen: ['grosspolen', 'balten'], grosspolen: ['kleinpolen', 'balten'], balten: ['kleinpolen', 'grosspolen'],
+  holland: ['brabant'], brabant: ['holland'], schweden: ['daenen'], norweger: ['daenen'], babenberger: ['ungarn'], ungarn: ['babenberger', 'venedig'],
+  zaehringer: ['savoyen'], savoyen: ['zaehringer'], lombarden: ['kaiser'], venedig: ['ungarn'], sizilien: ['kaiser'],
+  kastilien: ['almohaden', 'leon', 'navarra'], leon: ['kastilien', 'portugal'], aragon: ['navarra', 'almohaden'], navarra: ['kastilien', 'aragon'],
+  portugal: ['almohaden', 'leon'], almohaden: ['kastilien', 'portugal', 'aragon'],
 };
 export function hostEnemies(h) { return ENEMIES[h] || []; }
 export const TRAITS = {
@@ -315,7 +473,12 @@ export function initCommanders() {
   CAMP.clear();
   MAT.clear();
   if (cmdIsGuest()) return;
-  if (G.s.heer) { for (const c of Object.values(G.s.heer)) if (!HOSTS[c.host]) delete G.s.heer[c.id]; return; }
+  // Alter Spielstand: Unbekannte Heerführer fallen weg, Parteien neuer Länder bekommen ihre Anführer dazu
+  if (G.s.heer) {
+    for (const c of Object.values(G.s.heer)) if (!HOSTS[c.host]) delete G.s.heer[c.id];
+    for (const [h, H] of Object.entries(HOSTS)) if (!H.leaders.some((l) => G.s.heer[l.id])) placeHost(h, H);
+    return;
+  }
   // Ein Gast übernimmt die Partie: Die Heerführer stehen, wo der Gastgeber sie zuletzt gemeldet hat
   if (G.cmdMirror && G.cmdMirror.length) {
     G.s.heer = {};
@@ -327,12 +490,15 @@ export function initCommanders() {
     }
     return;
   }
-  const p = G.s.player;
   G.s.heer = {};
-  for (const [h, H] of Object.entries(HOSTS)) {
-    // Drei Orte der Partei, weit auseinander und nicht gleich neben dir
+  for (const [h, H] of Object.entries(HOSTS)) placeHost(h, H);
+}
+// Die Anführer einer Partei auf drei ihrer Orte, weit auseinander und nicht gleich neben dir
+function placeHost(h, H) {
+  const p = G.s.player;
+  {
     let cand = homeSites(H).filter((s) => graph(h).ids.has(s.id) && CMD_RECRUIT[s.type]);
-    if (!cand.length) continue;
+    if (!cand.length) return;
     const far = cand.filter((s) => Math.hypot(s.x - p.x, s.y - p.y) > 140);
     if (far.length >= 3) cand = far;
     const big = cand.filter((s) => s.type === 'burg' || s.type === 'stadt');

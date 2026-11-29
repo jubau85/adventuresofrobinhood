@@ -4,7 +4,7 @@
 import { SHIRES } from './shires.js';
 import { prepareSeatLayouts } from './castle.js';
 import { G } from './state.js';
-import { SAVE_KEY, SAVE_VERSION } from './data.js';
+import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
 import { makeUnit, spawnGroup, rebuildUnits, spawnPeasants } from './units.js';
 import { ensureTownStock } from './economy.js';
@@ -44,6 +44,7 @@ export function deserialize(json) {
   s.player = makeUnit(s.player);
   s.companions = s.companions.map((c) => makeUnit(c));
   s.castle.recruits = (s.castle.recruits || []).map((c) => makeUnit(c));
+  for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;
   G.s = s;
   G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null;
   for (const gd of data.groups) {

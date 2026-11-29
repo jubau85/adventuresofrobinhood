@@ -71,7 +71,8 @@ function newGame(opts) {
   });
   G.s = {
     seed, castleName, color, seat: seat || null, mpWorld: !!seat, baronCount: seat ? (opts.barone == null ? 6 : opts.barone) : undefined, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
-    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
+    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25,
+      holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
     cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
     castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
@@ -133,7 +134,8 @@ function startGuest(d, who) {
     eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'holzschild', pferd: 'klepper' }, x: spot.x, y: spot.y,
   });
   G.s = {
-    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25 },
+    rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25,
+      holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     gold: 300, renown: 0, buff: null, cargo: {}, inventory: ['speer', 'gambeson', 'kurzbogen'],
     castle: { level: 0, b: {}, storage: { holz: 30, stein: 0, eisen: 0, getreide: 40, fleisch: 4 }, construction: null, recruits: [], recruitDay: 0 },
     quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,

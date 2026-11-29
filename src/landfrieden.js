@@ -17,10 +17,19 @@ import { landAt } from './world.js';
 export const KINGDOMS = {
   england: { name: 'England', in: 'in England', realms: ['en', 'wa'], faction: 'normannen', king: 'Prinz Johann', theater: 'england' },
   frankreich: { name: 'Frankreich', in: 'in Frankreich', realms: ['fr', 'ok', 'fl'], faction: 'franken', king: 'König Philipp', theater: 'normandie' },
-  reich: { name: 'das Reich', in: 'im Reich', realms: ['de', 'rh'], faction: 'kaiser', king: 'Kaiser Heinrich' },
+  reich: { name: 'das Reich', in: 'im Reich', realms: ['de', 'rh', 'nl', 'at', 'ch', 'it'], faction: 'kaiser', king: 'Kaiser Heinrich' },
   daenemark: { name: 'Dänemark', in: 'in Dänemark', realms: ['dk'], faction: 'daenen', king: 'König Knut' },
   schottland: { name: 'Schottland', in: 'in Schottland', realms: ['sc'], faction: 'schotten', king: 'König Wilhelm' },
   polen: { name: 'Polen', in: 'in Polen', realms: ['pl'], faction: 'kleinpolen', king: 'der Herzog von Krakau' },
+  schweden: { name: 'Schweden', in: 'in Schweden', realms: ['se'], faction: 'schweden', king: 'König Knut Eriksson' },
+  norwegen: { name: 'Norwegen', in: 'in Norwegen', realms: ['no'], faction: 'norweger', king: 'König Sverre' },
+  ungarn: { name: 'Ungarn', in: 'in Ungarn', realms: ['hu'], faction: 'ungarn', king: 'König Béla' },
+  sizilien: { name: 'Sizilien', in: 'im Königreich Sizilien', realms: ['si'], faction: 'sizilien', king: 'König Tankred' },
+  kastilien: { name: 'Kastilien', in: 'in Kastilien', realms: ['ka'], faction: 'kastilien', king: 'König Alfons von Kastilien' },
+  leon: { name: 'León', in: 'in León', realms: ['le'], faction: 'leon', king: 'König Alfons von León' },
+  aragon: { name: 'Aragón', in: 'in Aragón', realms: ['ar'], faction: 'aragon', king: 'König Alfons von Aragón' },
+  navarra: { name: 'Navarra', in: 'in Navarra', realms: ['na'], faction: 'navarra', king: 'König Sancho' },
+  portugal: { name: 'Portugal', in: 'in Portugal', realms: ['pt'], faction: 'portugal', king: 'König Sancho von Portugal' },
 };
 const POINTS = { angriff: 1, pvp: 1, belagerung: 2, fehde: 2, kerker: 2 };
 const WAR_AT = 3;

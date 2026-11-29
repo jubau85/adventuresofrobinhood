@@ -1210,7 +1210,12 @@ function questsPanel() {
 const POL_TABS = [['list', 'Parteien'], ['uebersicht', 'Übersicht']];
 function politicsPanel() {
   if (G.ui.tab === 'uebersicht') return { title: 'Politik', sub: 'Wer mit wem Krieg führt, in Fehde liegt oder verbündet ist, wer wen gefangen hält, wo Landfrieden gilt', tabs: POL_TABS, body: overviewView() };
-  const cards = FACTION_IDS.map((f) => {
+  // Nahe Parteien zuerst (Entfernung zum nächsten ihrer Orte); ferne, mit denen du nichts zu tun hast, eingeklappt
+  const p = G.s.player, near = {};
+  for (const s of G.world.sites) if (s.faction) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (!(near[s.faction] <= d)) near[s.faction] = d; }
+  const order = FACTION_IDS.slice().sort((a, b) => (near[a] ?? 1e9) - (near[b] ?? 1e9));
+  const shown = (f) => ['kirche', 'gilde', 'waldleute'].includes(f) || (near[f] ?? 1e9) < 420 || Math.abs(G.s.rep[f] || 0) >= 10 || isAlly(f) || isHostileFaction(f);
+  const card = (f) => {
     const F = FACTIONS[f];
     const v = G.s.rep[f];
     const pos = ((v + 100) / 200) * 100;
@@ -1222,7 +1227,10 @@ function politicsPanel() {
       <p class="${ally ? 'pos' : 'muted'}"><span class="label">Als Verbündete</span> ${esc(F.ally)}</p>
       ${F.rivals.length ? `<p class="muted"><span class="label">Rivalen</span> ${F.rivals.map((r) => FACTIONS[r].short).join(', ')}</p>` : ''}
     </article>`;
-  }).join('');
+  };
+  const rest = order.filter((f) => !shown(f));
+  const cards = order.filter(shown).map(card).join('')
+    + (rest.length ? `</div><details class="fernparteien"><summary>Parteien in fernen Ländern (${rest.length})</summary><div class="fgrid">${rest.map(card).join('')}</div></details><div>` : '');
   return {
     title: 'Politik', sub: `Verbündete ${alliesCount()} · Ab ${ALLY_AT} verbündet, ab ${HOSTILE_AT} feindlich`, tabs: POL_TABS,
     body: `<p class="hint">Wer einer Fraktion hilft, verärgert ihre Rivalen. Überfälle auf Patrouillen, Steuereintreiber oder Händler haben Folgen, im Guten wie im Schlechten.</p><div class="fgrid">${cards}</div>`,
@@ -1353,7 +1361,8 @@ function shireCard(id, withSeat = false) {
   </div>`;
 }
 function shiresList() {
-  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10, de: 11, dk: 12 };
+  const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10, de: 11, dk: 12, pl: 13, pr: 14, nl: 15, se: 16, no: 17, at: 18, ch: 19, hu: 20,
+    it: 21, si: 22, ka: 23, le: 24, ar: 25, na: 26, pt: 27, an: 28 };
   const ids = Object.keys(SHIRES).filter((id) => G.world.sites.some((s) => s.id === id));
   const seatOf = (id) => G.world.sites.find((s) => s.id === id);
   ids.sort((a, b) => (a === HOME_SHIRE ? -1 : b === HOME_SHIRE ? 1 : 0) || (shireOwner(a) === 'spieler' ? -1 : 0) - (shireOwner(b) === 'spieler' ? -1 : 0) || realmRank[seatOf(a).realm] - realmRank[seatOf(b).realm] || SHIRES[a].name.localeCompare(SHIRES[b].name, 'de'));

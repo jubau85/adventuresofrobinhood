@@ -688,12 +688,18 @@ export function updateUnits(dt) {
   G.combatants = G.units.filter((o) => !o.dead && (o.team === 'player' || (o.group && (o.group.engaged || o.group.feud))));
   // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
   if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
+  // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zehntausend
+  // Figuren, und die Prüfung für jede in jedem Bild kostete mehr als alles andere
+  const heroes = [p];
+  for (const o of G.remoteUnits || []) if (!o.dead && o.rk === 'held') heroes.push(o);
+  const nearHero = (u) => { for (const h of heroes) if (Math.abs(u.x - h.x) + Math.abs(u.y - h.y) < 90) return true; return false; };
   for (const u of G.units) {
     u.moving = false;
     if (u.cd > 0) u.cd -= dt;
     if (u.flash > 0) u.flash -= dt;
     if (u.swing > 0) u.swing -= dt;
     if (u.combatT > 0) u.combatT -= dt;
+    if (u.team !== 'player' && !(u.group && (u.group.engaged || u.group.feud)) && !nearHero(u)) { u.run = false; u.catchUp = false; continue; }
     u.run = wantsRun(u);
     u.catchUp = false;
     // Wer auf einer neu gebauten Mauer steht, wird daneben gesetzt. Nicht die Turnierritter (und du in den Schranken):
@@ -722,13 +728,14 @@ export function updateUnits(dt) {
   for (const g of G.groups) {
     // Gespiegelte Gruppen (beim Gast) bewegt der Gastgeber (mpwelt.js); im Mehrspieler zählen alle Menschen in der Nähe
     if (g.mirror) continue;
-    const near = Math.hypot(g.x - p.x, g.y - p.y) < 55 || (others && humanDist(g.x, g.y) < 55);
+    const hd = others ? humanDist(g.x, g.y) : Math.hypot(g.x - p.x, g.y - p.y), near = hd < 55, far = hd > 110;
     for (let k = 0; k < g.members.length; k++) {
       const m = g.members[k];
       if (near || g.engaged || g.feud) updateGroupMember(m, g, k, dt);
       else {
+        // Ganz fern genügt die Aufstellung ohne Prüfung; auf dem Weg heran werden die Plätze geprüft
         const o = g.army ? armyOffset(g, k) : memberOffset(k);
-        if (isWalkable(G.world, g.x + o.x, g.y + o.y)) { m.x = g.x + o.x; m.y = g.y + o.y; } else { m.x = g.x; m.y = g.y; }
+        if (far || isWalkable(G.world, g.x + o.x, g.y + o.y)) { m.x = g.x + o.x; m.y = g.y + o.y; } else { m.x = g.x; m.y = g.y; }
       }
     }
   }
@@ -1218,6 +1225,8 @@ export function ferryCost(route) {
   if (isAlly('iren') && (irish(from) || irish(to))) return 0;
   const danish = (s) => s && s.realm === 'dk';
   if (isAlly('daenen') && (danish(from) || danish(to))) return 0;
+  const inRealm = (r) => (from && from.realm === r) || (to && to.realm === r);
+  if ((isAlly('holland') && inRealm('nl')) || (isAlly('norweger') && inRealm('no'))) return 0;
   const riders = [G.s.player, ...partyMembers()];
   const horses = riders.filter((u) => u.eq && u.eq.pferd).length;
   return Math.round((route.cost * riders.length + horses * Math.ceil(route.cost / 2)) * shireFerryFactor());
@@ -1427,8 +1436,8 @@ export function startBattle(force = null) {
   const site = W.sites.reduce((a, s) => (s.land === land && (!a || Math.hypot(s.x - p.x, s.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y)) ? s : a), null);
   // In Schottland und Irland ziehen Richards und Johanns Heere nicht gegeneinander
   if (site && (site.realm === 'sc' || site.realm === 'ir')) return false;
-  // Im Reich und in Dänemark ziehen keine Heere der englischen und französischen Kriege
-  if (site && (site.realm === 'de' || site.realm === 'dk' || site.realm === 'pl' || site.realm === 'pr')) return false;
+  // Die Heere der englischen und französischen Kriege ziehen nur in England, Wales und Frankreich
+  if (site && !['en', 'wa', 'fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm)) return false;
   const french = site && ['fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm);
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort

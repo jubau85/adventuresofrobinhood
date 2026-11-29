@@ -586,7 +586,8 @@ const SAYINGS = {
   fischer: ['Heute beißen sie gut.', 'Hecht zum Abendessen!', 'Ruhig, sonst verscheucht Ihr die Fische.'],
 };
 // Landstriche nach dem Reich des Ortes
-const REALM_GROUP = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'nd', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr' };
+const REALM_GROUP = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'nd', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr',
+  nl: 'nl', se: 'se', no: 'no', at: 'at', ch: 'ch', hu: 'hu', it: 'it', si: 'si', ka: 'es', le: 'es', ar: 'ar', na: 'es', pt: 'pt', an: 'an' };
 // greet: Gruß an dich (mit {t} = Herr/Herrin); all: für jeden; sonst je Rolle
 const LOCAL_SAYINGS = {
   en: {
@@ -654,6 +655,77 @@ const LOCAL_SAYINGS = {
   pr: {
     greet: ['Sei gegrüßt, Fremder.', 'Die Götter mit dir, {t}.'],
     all: ['Im heiligen Hain darf kein Fremder Holz schlagen.', 'Der Bernstein bringt mehr als Felle.', 'Die Polen wollen uns taufen, mit dem Schwert.'],
+  },
+  nl: {
+    greet: ['Goedendag, {t}!', 'God zegene u, {t}.'],
+    all: ['Wenn der Deich bricht, hilft kein Graf und kein Bischof.', 'Graf Dirk und der Brabanter streiten schon wieder.', 'Der Bischof von Utrecht will Zoll für jeden Kahn auf dem Rhein.', 'Bei Sturmflut beten wir zum heiligen Willibrord.'],
+    bauer: ['Das Land haben unsere Väter dem Meer abgerungen.', 'Torf stechen, Deiche flicken, Kühe melken. So geht das Jahr.'],
+    fischer: ['Der Hering zieht vor der Küste, Gott sei Dank.'],
+    buerger: ['Das Tuch aus Flandern geht über unsere Märkte bis an den Rhein.'],
+  },
+  se: {
+    greet: ['Guds fred, {t}!', 'Hell dig, {t}.'],
+    all: ['König Knut hält das Reich zusammen, solange er lebt.', 'Die Sverkerer sitzen beim Dänenkönig und warten.', 'Jarl Birger fährt wieder mit der Leidung nach Osten.', 'In Skara steht die Kirche des Bischofs, aus Stein!'],
+    bauer: ['Auf dem Thing sprechen wir nach dem Gesetz von Västergötland.'],
+    pilger: ['Wir wallfahren zum heiligen Erik.'],
+  },
+  no: {
+    greet: ['Guds fred, {t}!', 'Heil, {t}.'],
+    all: ['Sverre ist gebannt, aber er siegt immer noch.', 'Die Bagler haben Tønsberg genommen, sagt man.', 'Die Birkebeiner waren einst Bettler, jetzt sind sie des Königs Männer.'],
+    fischer: ['Draußen im Skagerrak ist das Wasser so kalt, dass die Fische schlafen.'],
+  },
+  at: {
+    greet: ['Grüß Gott, {t}!', 'Gelobt sei Jesus Christus, {t}.'],
+    all: ['Der Herzog hat den englischen König gefangen gehalten, in Dürnstein droben.', 'Mit dem Lösegeld baut der Herzog die Stadtmauer von Wien.', 'Der Herzog ist gebannt, aber Wien wird reich.', 'Die Ungarn schauen über die Leitha zu uns herüber.'],
+    bauer: ['Der Wein in der Wachau wird gut dieses Jahr.'],
+    buerger: ['Auf der Donau kommt alles nach Wien: Salz, Wein und Kaufleute aus Regensburg.'],
+  },
+  ch: {
+    greet: ['Grüß Gott, {t}!', 'Gott zum Gruße, {t}.'],
+    all: ['Herzog Berthold hat an der Aare eine neue Stadt gebaut, Bern heißt sie.', 'Die Savoyer wollen die Waadt, aber der Zähringer gibt sie nicht her.', 'Über den Sankt Bernhard gehen die Pilger nach Rom.', 'Im Winter sind die Pässe zu, dann ist es still bei uns.'],
+    hirte: ['Die Kühe sind den Sommer über droben auf der Alp.'],
+    pilger: ['Wir ziehen über den großen Berg nach Rom.'],
+  },
+  hu: {
+    greet: ['Isten hozott, {t}!', 'Gott zum Gruße, Fremder.'],
+    all: ['König Béla ist reicher als der Kaiser in Byzanz, sagt man.', 'Prinz Emmerich und Herzog Andreas können sich nicht leiden.', 'Die Venezianer wollen Zara, aber Zara ist ungarisch.', 'Über die Puszta reitet man drei Tage, ohne einen Baum zu sehen.'],
+    hirte: ['Die grauen Rinder geben das beste Fleisch der Welt.'],
+    pilger: ['Wir ziehen nach Stuhlweißenburg zum Grab des heiligen Stephan.'],
+  },
+  it: {
+    greet: ['Dio vi salvi, {t}!', 'Buongiorno, {t}.'],
+    all: ['Der Kaiser will die Lombardei, aber Mailand gehört den Mailändern.', 'Die Konsuln haben wieder einen Podestà aus der Fremde geholt.', 'In Bologna lernen die Studenten das Recht der alten Römer.', 'Genuesen und Pisaner streiten um jede Insel im Meer.'],
+    buerger: ['Unser Tuch und unsere Zinsen kennt man bis nach Flandern.'],
+    pilger: ['Wir pilgern nach Rom zu den Gräbern der Apostel.'],
+    fischer: ['In der Lagune fängt man mehr Aale als Fische.'],
+  },
+  si: {
+    greet: ['Dio vi salvi, {t}!', 'Salam, {t}. Ihr seid fremd hier.'],
+    all: ['König Tankred ist klein, aber er hat den Kaiser vor Neapel vertrieben.', 'In Palermo beten Christen, Griechen und Sarazenen unter einem König.', 'Der Kaiser kommt wieder, sagen sie, mit einer Flotte aus Genua und Pisa.', 'Der Ätna raucht, das bedeutet nichts Gutes.'],
+    bauer: ['Zuckerrohr und Orangen, das haben uns die Sarazenen gebracht.'],
+    pilger: ['Wir warten in Messina auf ein Schiff ins Heilige Land.'],
+  },
+  es: {
+    greet: ['¡Dios os guarde, {t}!', 'Que Dios sea con vos, {t}.'],
+    all: ['Der Kalif sammelt ein großes Heer jenseits des Meeres.', 'König Alfons baut Burg um Burg an der Grenze.', 'Kastilien und León streiten, und die Mauren lachen darüber.', 'Die Ritter von Calatrava halten die Grenze am Guadiana.'],
+    pilger: ['Wir pilgern nach Santiago zum Grab des heiligen Jakobus.'],
+    hirte: ['Im Winter treiben wir die Schafe nach Süden, im Sommer in die Berge.'],
+  },
+  ar: {
+    greet: ['Déu vos guard, {t}!', '¡Dios os guarde, {t}!'],
+    all: ['König Alfons dichtet Lieder wie ein Troubadour.', 'Die Schiffe aus Barcelona fahren bis nach Alexandria.', 'Navarra soll sich in Acht nehmen.'],
+    buerger: ['Barcelona ist die Grafschaft, Aragón das Königreich, und der König ist beides.'],
+  },
+  pt: {
+    greet: ['Deus vos salve, {t}!', 'Deus vos guarde, {t}.'],
+    all: ['König Sancho gründet Städte, wo früher nur Wald und Wölfe waren.', 'Die Almohaden haben Silves zurückgeholt.', 'Die Templer in Tomar halten den Tejo.', 'Die Kreuzfahrer auf dem Weg ins Heilige Land helfen uns gern, gegen Beute.'],
+    fischer: ['Draußen auf dem großen Meer fängt man Sardinen, so viele man will.'],
+  },
+  an: {
+    greet: ['As-salamu alaikum, {t}.', 'Friede sei mit Euch, Fremder.'],
+    all: ['Der Kalif ist über das Meer gekommen, um die Christen zu strafen.', 'In Sevilla baut man eine Moschee, so groß wie keine zweite.', 'Die Gelehrten in Córdoba lesen die Bücher der alten Griechen.', 'Die Kastilier reiten jeden Sommer über die Sierra.'],
+    bauer: ['Das Wasser aus den Kanälen macht die Gärten grün, auch im Sommer.'],
+    buerger: ['Seide aus Almería, Leder aus Córdoba: Das kaufen sie bis nach Flandern.'],
   },
 };
 const SEASON_LINES = [

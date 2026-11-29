@@ -1,7 +1,7 @@
 // Die eigene Burg: Ausbau, Produktion, Anwerben, Garnison, Überfälle.
 
 import { G, log, homeName } from './state.js';
-import { BUILDINGS, CLASSES, GOOD_IDS, GOODS, DAY_LEN, CASTLE_BONUS, FOOD_GOODS, FOOD_PRICE, T, CASTLE_LAYOUT, CASTLE_TOWERS, CASTLE_KEEP, MAP_K } from './data.js';
+import { BUILDINGS, CLASSES, GOOD_IDS, GOODS, DAY_LEN, CASTLE_BONUS, FOOD_GOODS, FOOD_PRICE, T, CASTLE_LAYOUT, CASTLE_TOWERS, CASTLE_KEEP, MAP_K, ALLY_DEFENSE } from './data.js';
 import { rand, randInt, pick, mulberry32 } from './rng.js';
 import { makeUnit, randomName, partyMembers, rebuildUnits, placeNear, computeStats, grantXp, spawnPeasants } from './units.js';
 import { isAlly, alliesCount, addRenown, changeRep, isHostileFaction } from './politics.js';
@@ -590,6 +590,7 @@ export function castleDefense() {
   if (isAlly('kleinpolen')) d += 10;
   if (isAlly('grosspolen')) d += 10;
   if (isAlly('iren')) d += 10;
+  for (const [f, v] of Object.entries(ALLY_DEFENSE)) if (isAlly(f)) d += v;
   if (homeGateClosed()) d += 10;
   // Räume im Bergfried (bergfried.js): Brunnen, Wachstube, Vorbau, Wehrgang
   if (G.keepDefense) d += G.keepDefense();

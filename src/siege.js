@@ -27,13 +27,19 @@ const ATTACKER = {
   // Die Barone in Irland greifen nach den Ländern der gälischen Könige
   iren: { ir: 'heer_john' },
   // Im Reich: Staufer gegen Welfen; die Dänen bedroht der Kaiser
-  kaiser: { de: 'heer_welfen' },
+  kaiser: { de: 'heer_welfen', it: 'heer_lombarden' },
   welfen: { de: 'heer_kaiser' },
   daenen: { dk: 'heer_kaiser' },
   kleinpolen: { pl: 'heer_grosspolen' },
   grosspolen: { pl: 'heer_kleinpolen' },
+  // Die neuen Länder: wer wen bedroht
+  holland: { nl: 'heer_brabant' }, brabant: { nl: 'heer_holland' }, schweden: { se: 'heer_daenen' }, norweger: { no: 'heer_daenen' },
+  babenberger: { at: 'heer_ungarn' }, ungarn: { hu: 'heer_babenberger' }, zaehringer: { ch: 'heer_savoyen' }, savoyen: { ch: 'heer_zaehringer' },
+  lombarden: { it: 'heer_kaiser' }, venedig: { it: 'heer_ungarn', hu: 'heer_ungarn' }, sizilien: { si: 'heer_kaiser' },
+  kastilien: { ka: 'heer_almohaden' }, leon: { le: 'heer_kastilien' }, aragon: { ar: 'heer_navarra' }, navarra: { na: 'heer_kastilien' },
+  portugal: { pt: 'heer_almohaden' }, almohaden: { an: 'heer_kastilien' },
 };
-export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] , kleinpolen: ['woj', 'polen_bogen'], grosspolen: ['woj', 'polen_bogen'], balten: ['pruzze', 'pruzze_bogen'] };
+export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] , kleinpolen: ['woj', 'polen_bogen'], grosspolen: ['woj', 'polen_bogen'], balten: ['pruzze', 'pruzze_bogen'] , holland: ['holl_knecht', 'holl_armbrust'], brabant: ['brabanzone', 'brab_armbrust'], schweden: ['schwede', 'schwede_bogen'], norweger: ['birkebeiner', 'birke_bogen'], babenberger: ['oest_knecht', 'oest_armbrust'], ungarn: ['ungar_reiter', 'ungar_bogen'], zaehringer: ['zaehr_knecht', 'zaehr_armbrust'], savoyen: ['sav_knecht', 'sav_armbrust'], lombarden: ['lomb_miliz', 'lomb_armbrust'], venedig: ['ven_soeldner', 'ven_armbrust'], sizilien: ['sizil_knecht', 'sarazene_bogen'], kastilien: ['kast_peon', 'kast_ballestero'], leon: ['leon_peon', 'leon_ballestero'], aragon: ['almogavar', 'arag_ballestero'], navarra: ['nav_krieger', 'nav_armbrust'], portugal: ['port_peao', 'port_besteiro'], almohaden: ['almohade', 'almohade_bogen'] };
 
 // ---------------------------------------------------------------- Schäden und Reparatur
 export function siteBuildings(siteId) { return G.world.buildings.filter((b) => b.site === siteId && b.kind === 'house' && !(b.cons < 1)); }

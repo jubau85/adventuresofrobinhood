@@ -206,13 +206,19 @@ function london() { return siteById('london'); }
 // erreichbar). Johanns Barone nach London und Dublin, das normannische Aufgebot nach Rouen und in den Schatz der
 // Plantagenets in Chinon, Richards Getreue nach Winchester, der Kaiser zum Reichsschatz auf dem Trifels.
 export const TAX_CAPITALS = {
-  normannen: ['london', 'rouen', 'chinon', 'dublin'], sachsen: ['winchester'], franken: ['paris'], kaiser: ['trifels'],
+  normannen: ['london', 'rouen', 'chinon', 'dublin'], sachsen: ['winchester'], franken: ['paris'], kaiser: ['trifels', 'pavia'],
   welfen: ['braunschweig'], daenen: ['roskilde', 'ribe', 'lund'], kleinpolen: ['krakau'], grosspolen: ['posen'],
   schotten: ['edinburgh'], iren: ['limerick'],
+  holland: ['dordrecht'], brabant: ['loewen'], schweden: ['linkoeping'], norweger: ['konghelle'], babenberger: ['wien'], ungarn: ['gran', 'stuhlweissenburg'],
+  zaehringer: ['burgdorf'], savoyen: ['chillon', 'susa'], lombarden: ['mailand'], venedig: ['venedig'], sizilien: ['palermo', 'neapel'],
+  kastilien: ['toledo', 'burgos'], leon: ['leon'], aragon: ['zaragoza', 'barcelona'], navarra: ['pamplona'], portugal: ['coimbra'], almohaden: ['sevilla'],
 };
 // Die Wache trägt die Farben und die Rüstung ihrer Partei
 const TAX_GUARD = { normannen: 'soldat', sachsen: 'freisasse', franken: 'sergent', kaiser: 'reichsknecht', welfen: 'reichsknecht', daenen: 'daene',
-  kleinpolen: 'woj', grosspolen: 'woj', schotten: 'freisasse', iren: 'freisasse' };
+  kleinpolen: 'woj', grosspolen: 'woj', schotten: 'freisasse', iren: 'freisasse',
+  holland: 'holl_knecht', brabant: 'brabanzone', schweden: 'schwede', norweger: 'birkebeiner', babenberger: 'oest_knecht', ungarn: 'ungar_reiter', zaehringer: 'zaehr_knecht',
+  savoyen: 'sav_knecht', lombarden: 'lomb_miliz', venedig: 'ven_soeldner', sizilien: 'sizil_knecht', kastilien: 'kast_peon', leon: 'leon_peon', aragon: 'almogavar',
+  navarra: 'nav_krieger', portugal: 'port_peao', almohaden: 'almohade' };
 const TAX_PER_FACTION = 3, TAX_MAX = 16;
 export function taxType(f) { return f === 'normannen' || !TAX_CAPITALS[f] ? 'steuer' : `steuer_${f}`; }
 for (const f of Object.keys(TAX_CAPITALS)) {

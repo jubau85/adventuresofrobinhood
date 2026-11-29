@@ -34,8 +34,15 @@ const LOCAL_KNIGHTS = {
   de: { m: ['Konrad', 'Dietrich', 'Ekkehard', 'Otto', 'Gerhard', 'Burchard', 'Hermann', 'Wolfram', 'Heinrich', 'Ulrich', 'Albrecht', 'Hartmann'], how: 'von' },
   dk: { m: ['Esbern', 'Sune', 'Peder', 'Toke', 'Ebbe', 'Asser', 'Knud', 'Niels', 'Erland'], how: 'von' },
   pl: { m: ['Dobiesław', 'Żyrosław', 'Sieciech', 'Wszebor', 'Jaksa', 'Bogusław', 'Mściwój', 'Piotr', 'Sulisław'], how: 'von' },
+  nl: { m: ['Dirk', 'Floris', 'Arnoud', 'Willem', 'Gerrit', 'Hendrik', 'Zweder', 'Wouter', 'Otto'], how: 'van' },
+  sk: { m: ['Sune', 'Folke', 'Karl', 'Erik', 'Ulf', 'Håkon', 'Ragnvald', 'Bengt', 'Eindride', 'Orm'], how: 'von' },
+  at: { m: ['Hadmar', 'Otakar', 'Ulrich', 'Rapoto', 'Wichard', 'Albero', 'Leutold', 'Heinrich', 'Wernhard'], how: 'von' },
+  hu: { m: ['Miklós', 'Lőrinc', 'Dénes', 'Péter', 'Lampert', 'Sebes', 'Mog', 'Csák', 'Pósa'], how: 'von' },
+  it: { m: ['Guido', 'Oberto', 'Ugo', 'Gherardo', 'Alberto', 'Ottone', 'Rinaldo', 'Lanfranco', 'Bonifacio', 'Ruggero', 'Tancredi'], how: 'da' },
+  es: { m: ['Rodrigo', 'Gonzalo', 'Fernando', 'Pedro', 'Gutierre', 'Nuño', 'Lope', 'Diego', 'Martín', 'Álvaro', 'Ramiro'], how: 'de' },
 };
-const KNIGHT_REGION = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pl' };
+const KNIGHT_REGION = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pl',
+  nl: 'nl', se: 'sk', no: 'sk', at: 'at', ch: 'de', hu: 'hu', it: 'it', si: 'it', ka: 'es', le: 'es', ar: 'es', na: 'es', pt: 'es', an: 'es' };
 function knightsFor(site, n = 8) {
   const P = LOCAL_KNIGHTS[KNIGHT_REGION[site.realm]] || LOCAL_KNIGHTS.en;
   const places = G.world.sites.filter((s) => s !== site && ['burg', 'stadt', 'markt', 'dorf', 'halle', 'abtei'].includes(s.type) && KNIGHT_REGION[s.realm] === KNIGHT_REGION[site.realm]

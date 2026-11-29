@@ -492,3 +492,22 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Rad-Bild nach dem gefahrenen Weg (eine Zwölftelumdrehung je 0,069 Felder), Blide-Bild nach der Zeit seit dem Wurf,
   Richtung zum belagerten Ort. Bis der Bogen geladen ist, bleibt der gezeichnete Wagen.
 
+- **Die neuen Länder (0.8.14):** Karte 3064 × 3064 (NW-Ecke fest, Spielstände bleiben gültig; Süd 36,9°, Ost 24,3°).
+  Küsten: Andalusien und Algarve, ganz Sizilien, Attika, Euböa und der Peloponnes, Chalkidike, Rigaer Bucht und Estland,
+  die Kaps Nordafrikas als „Insel“ unter dem Kartenrand. 14 neue Reiche: `nl`, `se`, `no`, `at`, `ch` (Hochburgund und
+  Savoyen), `hu`, `it`, `si`, `ka`, `le`, `ar`, `na`, `pt`, `an`. Wien, Dürnstein und Salzburg gehören jetzt zu `at`
+  (Wien und Dürnstein den Babenbergern), Zürich und Bern zu `ch` (Bern als Markt der Zähringer). 17 Parteien
+  (data.js FACTIONS, NPC_TYPES je Ritter/Fußvolk/Schützen, GROUP_TYPES je Streife und Heer, LIVERY), ALLY_DEFENSE und
+  ALLY_TRADE für die Vorzüge als Verbündete (castle.js, economy.js), freie Fähren mit Holland (nl) und den Norwegern (no).
+  heerfuehrer.js: 17 neue Heere mit je drei Anführern und ENEMIES; der Kaiser zieht auch in Italien (Werbung in den
+  kaisertreuen Orten) und nach Sizilien (border), die Dänen nach Schweden und Norwegen. initCommanders setzt in alten
+  Spielständen die Anführer neuer Parteien ein (placeHost). siege.js ATTACKER/DEFENDER_NPC, holdings.js COUNTER,
+  verkehr.js TAX_CAPITALS/TAX_GUARD, war.js ALLEGIANCE/OATH_BY_REALM/LAND_NAME, landfrieden.js KINGDOMS (das Reich gilt
+  auch in nl, at, ch, it), mp.js REALM_NAME, barons.js Namenspools (nl, sk, hu, it, es, an), life.js LOCAL_SAYINGS,
+  tournament.js LOCAL_KNIGHTS, shiremap.js Beschriftungen. 252 Orte (am Ende von SETTLEMENTS), 71 Grafschaften
+  (shires.js). save.js ergänzt fehlendes Ansehen neuer Parteien mit 0.
+  Leistung: Die Welt hat jetzt 591 Orte, rund 11 700 Dorfbewohner und 800 Gruppen. updateUnits prüft Gangart und Mauern
+  nur noch für Figuren im Umkreis von 90 Feldern um einen Helden, fern (über 110 Felder) stellen sich Gruppenmitglieder
+  ohne Begehbarkeitsprüfung auf: Ein Simulationsschritt kostet so 6,6 ms statt 14,9 ms (vor den neuen Ländern 8,6 ms).
+  Spielstart im Browser rund 18 s, JS-Speicher rund 820 MB. Die Politik-Tafel sortiert die Parteien nach Entfernung und
+  klappt ferne ein.

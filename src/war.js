@@ -57,15 +57,39 @@ export const ALLEGIANCE = {
   knut: { name: 'König Knut', host: 'daenen', text: 'Knut von Dänemark herrscht über Jütland, die Inseln und Schonen, und sein Bruder Waldemar greift nach der Ostseeküste.', rep: { daenen: 15, kaiser: -10 } },
   krakau: { name: 'den Herzog von Krakau', host: 'kleinpolen', text: 'Wer in Krakau sitzt, ist Senior aller polnischen Fürsten. Die Krakauer Herren wachen darüber, dass es so bleibt.', rep: { kleinpolen: 15, grosspolen: -15 } },
   mieszko: { name: 'Mieszko den Alten', host: 'grosspolen', text: 'Der alte Herzog von Großpolen will den Krakauer Thron zurück, den man ihm genommen hat.', rep: { grosspolen: 15, kleinpolen: -15 } },
+  // Die neuen Länder
+  graf_holland: { name: 'Graf Dirk', host: 'holland', text: 'Der Graf von Holland schützt die Deiche und die Zölle an den Flussmündungen und will Brabant in die Schranken weisen.', rep: { holland: 15, brabant: -15 } },
+  herzog_brabant: { name: 'Herzog Heinrich', host: 'brabant', text: 'Der junge Herzog von Brabant sammelt die Lande zwischen Maas und Schelde und braucht Ritter für seine Fehden.', rep: { brabant: 15, holland: -15 } },
+  knut_schweden: { name: 'König Knut Eriksson', host: 'schweden', text: 'Der König der Schweden hält Svealand und Götaland zusammen und misstraut den Dänen an der Grenze.', rep: { schweden: 15, daenen: -10 } },
+  sverre: { name: 'König Sverre', host: 'norweger', text: 'Der gebannte König der Birkebeiner kämpft gegen die Bagler und ihre dänischen Freunde.', rep: { norweger: 15, daenen: -10, kirche: -5 } },
+  leopold: { name: 'Herzog Leopold', host: 'babenberger', text: 'Der Herzog von Österreich, der König Richard gefangen hielt. Wer ihm dient, dient einem Gebannten, aber einem reichen.', rep: { babenberger: 15, ungarn: -10, sachsen: -10, kirche: -5 } },
+  bela: { name: 'König Béla', host: 'ungarn', text: 'Der König von Ungarn und Kroatien sucht Ritter aus dem Westen, die ihm gegen Venedig und die Österreicher dienen.', rep: { ungarn: 15, babenberger: -10, venedig: -10 } },
+  berthold: { name: 'Herzog Berthold', host: 'zaehringer', text: 'Der Zähringer gründet Städte, bricht den Trotz des burgundischen Adels und hält Savoyen von der Waadt fern.', rep: { zaehringer: 15, savoyen: -15 } },
+  thomas_savoyen: { name: 'Graf Thomas', host: 'savoyen', text: 'Der junge Graf von Savoyen hält die Alpenpässe und will die Waadt.', rep: { savoyen: 15, zaehringer: -15 } },
+  lombardenbund: { name: 'den Lombardischen Bund', host: 'lombarden', text: 'Mailand und die Städte des Bundes wählen ihre Herren selbst und halten die Staufer aus der Lombardei.', rep: { lombarden: 15, kaiser: -15 } },
+  doge: { name: 'den Dogen von Venedig', host: 'venedig', text: 'Enrico Dandolo will Zara zurück und den Handel der Adria in venezianischer Hand.', rep: { venedig: 15, ungarn: -10, gilde: 5 } },
+  tankred: { name: 'König Tankred', host: 'sizilien', text: 'Tankred von Lecce verteidigt sein Königreich gegen den Kaiser. König Richard hat in Messina mit ihm Frieden geschlossen.', rep: { sizilien: 15, kaiser: -15 } },
+  alfons_kastilien: { name: 'König Alfons von Kastilien', host: 'kastilien', text: 'König Richards Schwager rüstet zur großen Schlacht gegen die Almohaden.', rep: { kastilien: 15, almohaden: -15, leon: -5 } },
+  alfons_leon: { name: 'König Alfons von León', host: 'leon', text: 'Der junge König von León will seinem Vetter von Kastilien die Demütigung heimzahlen.', rep: { leon: 15, kastilien: -10 } },
+  alfons_aragon: { name: 'König Alfons von Aragón', host: 'aragon', text: 'Der König von Aragón und Graf von Barcelona, Herr der Provence, ein Freund der Troubadoure.', rep: { aragon: 15, navarra: -10 } },
+  sancho_navarra: { name: 'König Sancho von Navarra', host: 'navarra', text: 'Navarra ist klein und von Feinden umgeben, aber König Richard ist sein Schwager.', rep: { navarra: 15, kastilien: -10, sachsen: 5 } },
+  sancho_portugal: { name: 'König Sancho von Portugal', host: 'portugal', text: 'Der König von Portugal besiedelt das Land bis an den Tejo und braucht Ritter gegen die Almohaden.', rep: { portugal: 15, almohaden: -15 } },
+  kalif: { name: 'den Kalifen al-Mansur', host: 'almohaden', text: 'Der Kalif der Almohaden nimmt auch christliche Ritter in Sold, wenn sie gegen Kastilien reiten.', rep: { almohaden: 15, kastilien: -15, kirche: -10 } },
 };
 // Nominativ mitten im Satz („In Polen streiten der Herzog von Krakau und Mieszko der Alte …“)
-const OATH_NOM = { krakau: 'der Herzog von Krakau', mieszko: 'Mieszko der Alte', gaelen: 'die gälischen Könige', welfen: 'die Welfen' };
+const OATH_NOM = { krakau: 'der Herzog von Krakau', mieszko: 'Mieszko der Alte', gaelen: 'die gälischen Könige', welfen: 'die Welfen',
+  lombardenbund: 'der Lombardische Bund', doge: 'der Doge von Venedig', kalif: 'der Kalif al-Mansur' };
 export function oathNom(k) { return OATH_NOM[k] || (ALLEGIANCE[k] ? ALLEGIANCE[k].name : ''); }
 const OATH_BY_REALM = { en: ['richard', 'john'], wa: ['richard', 'john'], nd: ['richard', 'philipp'], aq: ['richard', 'philipp'], fr: ['philipp', 'richard'],
   ok: ['philipp', 'richard'], fl: ['philipp', 'richard'], ko: ['philipp'], sc: ['wilhelm', 'richard'], ir: ['john', 'gaelen'], de: ['kaiser', 'welfen'], rh: ['kaiser', 'welfen'],
-  dk: ['knut'], pl: ['krakau', 'mieszko'], pr: ['krakau', 'mieszko'] };
+  dk: ['knut'], pl: ['krakau', 'mieszko'], pr: ['krakau', 'mieszko'],
+  nl: ['graf_holland', 'herzog_brabant', 'kaiser'], se: ['knut_schweden'], no: ['sverre'], at: ['leopold', 'kaiser'], ch: ['berthold', 'thomas_savoyen', 'kaiser'],
+  hu: ['bela'], it: ['lombardenbund', 'kaiser', 'doge'], si: ['tankred', 'kaiser'], ka: ['alfons_kastilien'], le: ['alfons_leon'], ar: ['alfons_aragon'],
+  na: ['sancho_navarra'], pt: ['sancho_portugal'], an: ['kalif'] };
 const LAND_NAME = { en: 'England', wa: 'Wales', nd: 'der Normandie', aq: 'Anjou und Aquitanien', fr: 'Frankreich', ok: 'Toulouse und der Provence', fl: 'Flandern', ko: 'Korsika',
-  sc: 'Schottland', ir: 'Irland', de: 'dem Reich', rh: 'dem Reichsland', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen' };
+  sc: 'Schottland', ir: 'Irland', de: 'dem Reich', rh: 'dem Reichsland', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen',
+  nl: 'den Niederlanden', se: 'Schweden', no: 'Norwegen', at: 'Österreich', ch: 'Hochburgund und Savoyen', hu: 'Ungarn', it: 'Italien', si: 'Sizilien',
+  ka: 'Kastilien', le: 'León', ar: 'Aragón', na: 'Navarra', pt: 'Portugal', an: 'al-Andalus' };
 function homeRealm() { const h = castleSite(); return (h && h.realm) || 'en'; }
 // Wem du hier schwören kannst (in England Richard oder Johann)
 export function oathChoices() { return OATH_BY_REALM[homeRealm()] || ['richard', 'john']; }

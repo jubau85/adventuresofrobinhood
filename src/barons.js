@@ -189,9 +189,13 @@ function shuffled(a) { const o = [...a]; for (let i = o.length - 1; i > 0; i--) 
 
 // ---------------------------------------------------------------- Mehrspieler: Barone auf zufälligen Burgen
 const REALM_LABEL = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'der Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien',
-  ok: 'Toulouse und der Provence', rh: 'dem Reichsland im Westen', ko: 'Korsika', de: 'dem Reich', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen' };
+  ok: 'Toulouse und der Provence', rh: 'dem Reichsland im Westen', ko: 'Korsika', de: 'dem Reich', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen',
+  nl: 'den Niederlanden', se: 'Schweden', no: 'Norwegen', at: 'Österreich', ch: 'Hochburgund', hu: 'Ungarn', it: 'Italien', si: 'Sizilien', ka: 'Kastilien', le: 'León',
+  ar: 'Aragón', na: 'Navarra', pt: 'Portugal', an: 'al-Andalus' };
 const REALM_REGION = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland', nd: 'Normandie', fr: 'Frankreich', fl: 'Flandern', aq: 'Anjou und Aquitanien',
-  ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark', pl: 'Polen', pr: 'Prußen' };
+  ok: 'Toulouse und Provence', rh: 'Reichsland im Westen', ko: 'Korsika', de: 'Das Reich', dk: 'Dänemark', pl: 'Polen', pr: 'Prußen',
+  nl: 'Niederlande', se: 'Schweden', no: 'Norwegen', at: 'Österreich', ch: 'Hochburgund', hu: 'Ungarn', it: 'Italien', si: 'Sizilien', ka: 'Kastilien', le: 'León',
+  ar: 'Aragón', na: 'Navarra', pt: 'Portugal', an: 'al-Andalus' };
 // Vornamen nach Land; wie der Name gebildet wird (de/von/ap/Ó)
 const NAME_POOLS = {
   en: { m: ['Hugh', 'Geoffrey', 'Roger', 'Walter', 'Ralph', 'Gilbert', 'Robert', 'Bertram'], f: ['Matilda', 'Isabel', 'Nicola', 'Joan'], how: 'de' },
@@ -203,8 +207,15 @@ const NAME_POOLS = {
   dk: { m: ['Esbern', 'Sune', 'Peder', 'Toke', 'Ebbe', 'Asser'], f: ['Ingrid', 'Cecilie', 'Margrete'], how: 'von' },
   pl: { m: ['Dobiesław', 'Żyrosław', 'Sieciech', 'Wszebor', 'Jaksa', 'Bogusław'], f: ['Dobrosława', 'Judyta', 'Wierzchosława'], how: 'von' },
   pr: { m: ['Skurdo', 'Nalub', 'Tirsko', 'Kantegerd', 'Warpode'], f: ['Gaila', 'Jaunute'], how: 'von' },
+  nl: { m: ['Dirk', 'Floris', 'Arnoud', 'Willem', 'Gerrit', 'Hendrik', 'Jan', 'Zweder'], f: ['Ada', 'Machteld', 'Aleid', 'Geertruid'], how: 'van' },
+  sk: { m: ['Sune', 'Folke', 'Karl', 'Erik', 'Ulf', 'Håkon', 'Ragnvald', 'Bengt', 'Eindride'], f: ['Ingegerd', 'Kristina', 'Sigrid', 'Ragnhild'], how: 'von' },
+  hu: { m: ['Miklós', 'Lőrinc', 'Dénes', 'Péter', 'Lampert', 'Sebes', 'Mog', 'Csák'], f: ['Ilona', 'Erzsébet', 'Margit', 'Anna'], how: 'von' },
+  it: { m: ['Guido', 'Oberto', 'Ugo', 'Gherardo', 'Alberto', 'Ottone', 'Rinaldo', 'Lanfranco', 'Bonifacio'], f: ['Matilde', 'Adelasia', 'Berta', 'Sofia'], how: 'da' },
+  es: { m: ['Rodrigo', 'Gonzalo', 'Fernando', 'Pedro', 'Gutierre', 'Nuño', 'Lope', 'Diego', 'Martín'], f: ['Urraca', 'Sancha', 'Teresa', 'Mencía'], how: 'de' },
+  an: { m: ['Yusuf', 'Abd Allah', 'Ali', 'Musa', 'Ibrahim', 'Umar', 'Hasan'], f: ['Zaynab', 'Aischa', 'Maryam'], how: 'von' },
 };
-const POOL_OF = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', fr: 'fr', fl: 'fr', aq: 'fr', ok: 'fr', ko: 'fr', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr' };
+const POOL_OF = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', fr: 'fr', fl: 'fr', aq: 'fr', ok: 'fr', ko: 'fr', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr',
+  nl: 'nl', se: 'sk', no: 'sk', at: 'de', ch: 'de', hu: 'hu', it: 'it', si: 'it', ka: 'es', le: 'es', ar: 'es', na: 'es', pt: 'es', an: 'an' };
 const TRAIT_TEXT = {
   kriegsherr: ['Ein harter Herr, der lieber Männer anwirbt als Felder bestellt. Er zählt seine Feinde wie andere ihre Schafe.', 'Eine harte Herrin, die lieber Männer anwirbt als Felder bestellt. Sie zählt ihre Feinde wie andere ihre Schafe.'],
   kaufmann: ['Er sieht zuerst auf sein Silber. Seine Handelszüge kennt man auf allen Straßen.', 'Sie sieht zuerst auf ihr Silber. Ihre Handelszüge kennt man auf allen Straßen.'],

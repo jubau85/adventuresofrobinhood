@@ -342,12 +342,17 @@ const COUNTER = {
   sachsen: { en: 'heer_richard', wa: 'heer_richard' },
   schotten: { sc: 'heer_schotten', en: 'heer_schotten' },
   iren: { ir: 'heer_iren' },
-  kaiser: { de: 'heer_kaiser' },
+  kaiser: { de: 'heer_kaiser', it: 'heer_kaiser', at: 'heer_kaiser', ch: 'heer_kaiser', nl: 'heer_kaiser' },
   welfen: { de: 'heer_welfen' },
   daenen: { dk: 'heer_daenen' },
   kleinpolen: { pl: 'heer_kleinpolen' },
   grosspolen: { pl: 'heer_grosspolen' },
   balten: { pr: 'heer_balten', pl: 'heer_balten' },
+  holland: { nl: 'heer_holland' }, brabant: { nl: 'heer_brabant' }, schweden: { se: 'heer_schweden' }, norweger: { no: 'heer_norweger' },
+  babenberger: { at: 'heer_babenberger' }, ungarn: { hu: 'heer_ungarn' }, zaehringer: { ch: 'heer_zaehringer' }, savoyen: { ch: 'heer_savoyen' },
+  lombarden: { it: 'heer_lombarden' }, venedig: { it: 'heer_venedig', hu: 'heer_venedig' }, sizilien: { si: 'heer_sizilien' },
+  kastilien: { ka: 'heer_kastilien' }, leon: { le: 'heer_leon' }, aragon: { ar: 'heer_aragon' }, navarra: { na: 'heer_navarra' },
+  portugal: { pt: 'heer_portugal' }, almohaden: { an: 'heer_almohaden' },
 };
 // Angriffsstärke der früheren Herren: wächst mit der Zeit, also muss die Burg mitwachsen
 export function counterStrength() { return 45 + G.s.day * 2; }
