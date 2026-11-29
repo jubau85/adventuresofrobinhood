@@ -969,7 +969,9 @@ function updateGroupMember(m, g, k, dt) {
   if (g.tac) { updateTacMember(m, g, dt); return; }
   if (g.engaged || g.feud) {
     const e = nearestEnemy(m, 22);
-    if (e) { engage(m, e, dt); return; }
+    if (e && !(g.siege && G.siegeSkip && G.siegeSkip(m, g, e))) { engage(m, e, dt); return; }
+    // Im Sturm: Wer niemanden erreicht, drängt selbst zum Einstieg (Tor, Bresche, Leitern), dicht gedrängt
+    if (g.siege && g.stormTo) { const q = memberOffset(k); m.run = true; chaseTo(m, g.stormTo.x + q.x * 0.35, g.stormTo.y + q.y * 0.35, dt, 0.4, 1.1); return; }
   }
   const o = g.army ? armyOffset(g, k) : memberOffset(k);
   const tx = g.x + o.x, ty = g.y + o.y;

@@ -766,7 +766,7 @@ function beginStorm(sg, entry) {
   sg.stage = 'sturm'; sg.t = 0; sg.entry = entry; sg.storm = true;
   sg.stormF = stormFactor(sg, entry);
   sg.aStart = army.members.length; sg.dStart = defCount(sg);
-  sg.pechT = 6; sg.ramT = entry === 'ramme' ? 14 : 0;
+  sg.pechT = 6; sg.ramT = entry === 'ramme' ? 14 : 0; sg.pushIn = false;
   if (entry === 'turm' || entry === 'leitern') openPassage(sg, entry);
   if (alive(sg.def)) { army.feud = sg.def; sg.def.feud = army; }
   army.path = null; army.wait = 0; army.engaged = false;
@@ -807,6 +807,12 @@ function stormTick(sg, dt) {
     }
   }
   if (army.stormTo && !army.feud && alive(sg.def)) army.feud = sg.def;
+  // Ist der Einstieg offen (Tor gebrochen, Bresche, Leitern oder Turm an der Mauer), drängen die Angreifer hinein
+  if (!sg.pushIn && w && (sg.gateBroken || w.st.open || sg.passage)) {
+    sg.pushIn = true;
+    army.stormTo = sg.entry === 'ramme' && w.gateIn ? w.gateIn : w.breachIn;
+    army.path = null; army.wait = 0;
+  }
   const dNow = defCount(sg);
   if (dNow <= Math.max(1, Math.round(sg.dStart * 0.3)) || !alive(sg.def) && !(isHome(s) && garrisonTroops().length)) return ringTaken(sg);
   if (army.members.length <= Math.round(sg.aStart * 0.6) || sg.t > 200) return stormRepelled(sg);
@@ -888,7 +894,7 @@ function enterKeep(sg, tell) {
   }
   sg.walls = null;
   backToCamp(sg);
-  blNews(L, `Die Kernburg ist gefallen. ${L.keepMen} Mann halten sich im Bergfried${lost > 0 ? `, ${lost} fallen oder werden gefangen` : ''}.`);
+  blNews(L, `Die Kernburg ist gefallen. ${L.keepMen === 1 ? 'Ein Mann hält' : `${L.keepMen} Mann halten`} sich im Bergfried${lost > 0 ? `, ${lost} ${lost === 1 ? 'fällt oder wird' : 'fallen oder werden'} gefangen` : ''}.`);
   if (tell) log(`Die Mauern von ${siteName(s)} sind gefallen! ${L.keepMen} Mann haben sich in den Bergfried gerettet und verrammeln die Tür. Er hält, solange das Essen reicht${L.keepWater === -1 ? '' : ' und das Wasser'}.`, isOwnSite(s) || sg.side === 'def' ? 'bad' : 'good');
   rebuildUnits();
   saveLedger(sg);
@@ -918,6 +924,10 @@ function stormRepelled(sg, abstract = false) {
   if (sg.gateBroken && sg.walls) { const W = G.world; for (const [x, y] of sg.walls.gates) W.block[y * W.N + x] = 1; sg.gateBroken = false; stepAside(s); }
   L.aMor -= 15; L.dMor += 10;
   L.works.leitern = 0;
+  // Gemerkt: Denselben Weg versucht das Heer erst wieder, wenn sich etwas geändert hat (belagerung.js)
+  L.repelled = { entry: sg.entry, day: G.s.day, ratio: sg.stormRatio || 0 };
+  if (sg.entry === 'ramme' && L.works.ramme && Math.random() < 0.45) { L.works.ramme = 0; blNews(L, 'Der Rammbock ist unter dem Pech in Flammen aufgegangen.'); }
+  sg.pushIn = false;
   backToCamp(sg);
   repostDefenders(sg);
   blNews(L, 'Der Sturm ist abgeschlagen.');
@@ -999,6 +1009,8 @@ function applyEvent(sg, e, ctx) {
   if (e.k === 'tod') { if (e.side === 'a') dropMembers(sg.army, e.n); else dropDefenders(sg, e.n); return; }
   if (e.k === 'bresche') { if (sg.walls) openBreach(sg); else { const r = activeRing(L); if (r) r.hp = 0; } return; }
   if (e.k === 'sturm') {
+    sg.stormRatio = e.r || 0;
+    if (!ctx.near) sg.entry = e.entry;
     if (ctx.near && !L.inKeep) { sg.stormNow = e.entry; if (tell) log(`Im Lager vor ${siteName(s)} blasen die Hörner: Die Belagerer rüsten zum Sturm!`, 'bad'); }
     else if (L.inKeep) stormKeep(sg);
     else stormFar(sg);
@@ -1406,6 +1418,17 @@ export function nearSiegeCamp(r = 5) {
   const sg = G.siege, p = G.s.player;
   return !!sg && sg.stage !== 'anmarsch' && !isOwnSite(sg.site) && Math.hypot(sg.camp.x - p.x, sg.camp.y - p.y) < r;
 }
+// Im Sturm (units.js): Wer noch vor der Mauer steht, läuft keinem nach, den er nicht erreichen kann (Schützen auf der
+// Mauer, Leute im Hof), sondern folgt dem Haufen zum Einstieg; nur wer ihm ganz nah ist, wird angegangen
+G.siegeSkip = (m, g, e) => {
+  const sg = G.siege;
+  if (!sg || sg.army !== g || sg.stage !== 'sturm' || !sg.walls) return false;
+  const ins = sg.walls.inside;
+  // Schützen schießen von draußen auf die Mauer, nur wer zuschlagen muss, drängt zum Einstieg
+  if (m.st.ranged || ins(m.x, m.y)) return false;
+  if (!ins(e.x, e.y) && !e.post) return false;
+  return Math.hypot(e.x - m.x, e.y - m.y) > 1.6;
+};
 // Belagert jemand deine Burg (oder einen Ort, an dessen Seite du stehst)? Dann ist sein Heer dein Feind, gleich wie du zu
 // seiner Partei stehst (main.js: angreifen ohne Rückfrage)
 G.siegeVsMe = () => { const sg = G.siege; return !!sg && !sg.mirror && (isHome(sg.site) || isOwnSite(sg.site) || sg.side === 'def'); };

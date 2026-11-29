@@ -653,6 +653,16 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   dein Gefolge und alle Truppen der Burg (auch die Garnison, `startBannerBattle({ sally })`) vor die Mauer zum Lager hin
   und beginnt die Bannerschlacht. Sieg: Belagerung aufgehoben; Niederlage: Moral der Burg −12; danach kehrt die
   Garnison auf ihre Posten zurück.
+- **Sturm-KI** (nach dem Spieltest „Belagerung ausgesessen“): Vorher stürmte das Heer nach dem Fall der Vorburg jeden Tag
+  mit dem Rammbock aufs Tor der Kernburg, wurde abgeschlagen (−15 Moral je Sturm) und zog nach vier Tagen ab; im Sturm
+  liefen die Angreifer vor der Mauer hin und her, weil sie den Schützen auf der Mauer nachjagten, die sie nicht erreichen
+  konnten, und das Sturmziel vor dem Tor blieb. Jetzt: `L.repelled` merkt Weg, Tag und Kräfteverhältnis; derselbe Weg erst
+  nach 4 Tagen oder bei 25 % mehr Übergewicht, „verzweifelt“ nur noch bei Hunger im Lager oder nahendem Entsatz (nicht
+  mehr bei schlechter Moral). Abgeschlagener Rammbock brennt zu 45 %. Ist der Einstieg offen, wird das Sturmziel der
+  Punkt hinter Tor oder Bresche (`pushIn`); Nahkämpfer draußen greifen nur an, wer ihnen ganz nah ist, sonst drängen sie
+  zum Einstieg (`G.siegeSkip`), Schützen schießen auf die Mauer. Nachgestellt (Holzburg mit Vorburg, nur Grundwache,
+  du drinnen): Vorburg an Tag 6, Kernburg an Tag 11, Bergfried an Tag 16. Die Messreihe zum Mauervorteil (40 gegen 20
+  mit Leitern knapp genommen, 30 gegen 20 abgeschlagen, Bresche klar) ist unverändert.
 
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),

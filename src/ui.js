@@ -675,7 +675,7 @@ function siegeStageText(sg) {
   if (sg.stage === 'anmarsch') return 'Das Heer ist auf dem Anmarsch.';
   const L = sg.L, w = sg.walls;
   if (sg.stage === 'sturm') return `Sturm ${esc(ENTRY_NAME[sg.entry] || '')}! Von der Mauer fallen Steine und heißes Pech.`;
-  if (L && L.inKeep) return `Die Mauern sind gefallen. ${L.keepMen || 0} Mann halten sich im Bergfried${L.keepBroken ? ' hinter der Kreuzmauer, eine Ecke ist eingestürzt' : ''}.`;
+  if (L && L.inKeep) return `Die Mauern sind gefallen. ${(L.keepMen || 0) === 1 ? 'Ein Mann hält' : `${L.keepMen || 0} Mann halten`} sich im Bergfried${L.keepBroken ? ' hinter der Kreuzmauer, eine Ecke ist eingestürzt' : ''}.`;
   if (!w) return 'Das Lager schließt den Ort ein.';
   return w.st.open ? 'Die Mauer ist gebrochen, durch die Bresche sieht man in die Gassen. Gestürmt wird, wenn die Übermacht reicht.' : 'Die Belagerer schließen den Ort ein und warten auf Hunger, Durst und Seuche.';
 }

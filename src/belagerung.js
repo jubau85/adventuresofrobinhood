@@ -339,9 +339,11 @@ export function ledgerDay(sg, ctx) {
   // --- Entscheidungen der Angreifer (ohne dich): stürmen, verhandeln, abziehen
   if (!ctx.lead) {
     const r = stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), entry = bestEntry(L);
-    const desperate = L.aFood <= 0 || L.aMor < 25 || !!(L.relief && L.relief.day - G.s.day <= 1);
+    const desperate = L.aFood <= 0 || !!(L.relief && L.relief.day - G.s.day <= 1);
     if (L.aMor <= 8 || ctx.aMen < L.aMen0 * 0.3 || day > 45) { ev.push({ k: 'abzug' }); return ev; }
-    if (entry && (r >= (entry === 'leitern' ? 1.5 : 1.25) || (desperate && r >= 0.95))) { ev.push({ k: 'sturm', entry, r }); return ev; }
+    // Wurde der Sturm auf diesem Weg eben abgeschlagen, wartet das Heer auf eine Bresche, mehr Männer oder Hunger drinnen
+    const rep = L.repelled, again = rep && rep.entry === entry && G.s.day - rep.day < 4 && r < (rep.ratio || 0) * 1.25 && !desperate;
+    if (entry && !again && (r >= (entry === 'leitern' ? 1.5 : 1.25) || (desperate && r >= 0.95))) { ev.push({ k: 'sturm', entry, r }); return ev; }
     if (desperate && r < 0.7 && L.aMor < 20) { ev.push({ k: 'abzug' }); return ev; }
     // Ein Herold vor dem Tor: Übergabe gegen freien Abzug
     if (day >= 3 && (day % 4 === 3 || (L.hunger || L.thirst))) ev.push({ k: 'herold' });
