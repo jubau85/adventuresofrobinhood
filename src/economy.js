@@ -180,7 +180,7 @@ function useNeeds(site, id) {
   const need = ITEM_NEEDS[id];
   if (!need) return;
   for (const [g, n] of Object.entries(need)) {
-    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; continue; }
+    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; if (G.onStock) G.onStock(site.id, g, -n); continue; }
     let k = n;
     const st = G.s.castle.storage, fromStore = Math.min(k, st[g] || 0);
     st[g] = (st[g] || 0) - fromStore; k -= fromStore;

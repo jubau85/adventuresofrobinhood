@@ -1979,6 +1979,7 @@ function cheatPanel() {
     body: `<div class="cheat-toggles">${toggles}</div>
       ${grp('Zeit und Wetter', [['h6', '+6 Stunden'], ['tag', '+1 Tag'], ['saison', 'Nächste Jahreszeit'], ['klar', 'Klar'], ['regen', 'Regen'], ['nebel', 'Nebel'], ['schnee', 'Schneefall'], ['snow0', 'Kein Schnee'], ['snow50', 'Halbe Schneedecke'], ['snow100', 'Volle Schneedecke']])}
       ${grp('Ereignisse', [['turnier', 'Turnier heute'], ['galgen', 'Hinrichtung jetzt'], ['feuer', 'Feuer in der Nähe'], ['belagerung', 'Belagerung starten'], ['schlacht', 'Schlacht starten'], ['grafschaft', 'Grafschaft hier übernehmen']])}
+      ${grp('Proben: Heer, Feldschlacht, Belagerung', [['heer', 'Heer mit Zubehör aufstellen'], ['feldschlacht', 'Feldschlacht gegen dich'], ['belagertwerden', 'Deine Burg wird belagert'], ['belagern', 'Du belagerst eine Burg']])}
       ${grp('Held und Burg', [['ausruestung', 'Beste Ausrüstung'], ['stufe', 'Stufe +1 (alle)'], ['ruhm', 'Ruhm +50'], ['burg', 'Burg voll ausbauen'], ['repplus', 'Ansehen +25 (alle)'], ['repminus', 'Ansehen −25 (alle)']])}
       <p class="hint">Mit Sofortreise bringt dich ein Klick auf der Karte (M) sofort ans Ziel, auch übers Meer. Der Testmodus wird mit dem Spielstand gespeichert.</p>`,
   };

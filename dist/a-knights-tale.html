@@ -768,8 +768,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = '279296037d';
-window.__aktVersion = '0.8.18';
+window.__aktBuild = '92bc290610';
+window.__aktVersion = '0.8.19';
 (function () {
 'use strict';
 
@@ -9727,7 +9727,7 @@ function buyExtra(s, kind) {
   if (!d || !o) return false;
   if (o.why) { log(o.why, 'bad'); return false; }
   G.s.gold -= d.cost;
-  if (d.goods) for (const [g, n] of Object.entries(d.goods)) G.s.towns[s.id].stock[g] -= n;
+  if (d.goods) for (const [g, n] of Object.entries(d.goods)) { G.s.towns[s.id].stock[g] -= n; if (G.onStock) G.onStock(s.id, g, -n); }
   const e = { uid: newUid(), kind };
   extrasPool().push(e);
   if (kind === 'kaplan') G.s.kaplan = e.uid;
@@ -9826,11 +9826,17 @@ function omenMorale() {
   if (isUnluckyDay()) m -= 5;
   return m;
 }
+// Im Mehrspieler würfelt der Gastgeber die Vorzeichen (G.s.omen gehört zur gemeinsamen Welt, mp.js); die Gäste melden sie
 function dailyOmens() {
-  if (G.s.omen && G.s.omen.until < G.s.day) G.s.omen = null;
-  if (!G.s.omen && Math.random() < 0.05) {
+  const guest = !!(G.mp && G.mp.role === 'guest');
+  if (!guest && G.s.omen && G.s.omen.until < G.s.day) G.s.omen = null;
+  if (!guest && !G.s.omen && Math.random() < 0.05) {
     const o = pick(OMENS);
-    G.s.omen = { kind: o.kind, name: o.name, mor: o.mor, until: G.s.day + o.days };
+    G.s.omen = { kind: o.kind, name: o.name, mor: o.mor, until: G.s.day + o.days, from: G.s.day };
+  }
+  const o = G.s.omen && G.s.omen.until >= G.s.day ? G.s.omen : null;
+  if (o && G.s.omenSeen !== `${o.kind}${o.from}`) {
+    G.s.omenSeen = `${o.kind}${o.from}`;
     const kap = G.s.kaplan && extraById(G.s.kaplan);
     log(`${o.name}. ${o.mor < 0 ? (kap ? 'Dein Feldkaplan predigt, es sei ein Zeichen gegen deine Feinde; die Männer fassen halb so viel Furcht.' : 'Deine Männer fürchten ein Unglück: Bis das vergessen ist, kämpfen sie mit weniger Mut.') : 'Deine Männer nehmen es als gutes Zeichen.'}`, o.mor < 0 ? 'bad' : 'good');
   }
@@ -17245,6 +17251,8 @@ function hermitGift(s) {
 
 
 
+
+
 const CHEATS = {
   gold: 'Unendlich Gold',
   res: 'Unendlich Rohstoffe und Vorräte',
@@ -17286,6 +17294,65 @@ function teleport(target, site) {
   log(`Sofortreise: Du bist ${site ? `in ${site.name}` : 'am Ziel'}.`, 'gold');
 }
 
+// ---------------------------------------------------------------- Proben: Heer, Feldschlacht, Belagerung
+// Ein Heer aus drei Bannern mit Zubehör (Reliquie, Wundärzte, Hornbläser, Prachtbanner, Feldkaplan) und Rationen
+function testArmy() {
+  const p = G.s.player;
+  const add = (tt, n, bid) => { const out = []; for (let k = 0; k < n && bannerRoom(bid) > 0; k++) { const u = makeTroop(tt, { banner: bid }); placeNear(u, p.x, p.y, 3); troopList().push(u); out.push(u); } return out; };
+  const own = bannerList()[0];
+  add('speerknecht', 10, own.id); add('armbruster', 6, own.id); add('schwertknecht', 4, own.id);
+  // Zwei Hauptleute aus den eigenen Reihen mit eigenem Banner
+  const captain = (tt) => { const v = makeTroop(tt, { banner: own.id }); v.xp = 100; placeNear(v, p.x, p.y, 3); troopList().push(v); return newBanner('u' + v.id); };
+  const b2 = captain('sergeant'); if (b2) { add('ritter', 6, b2.id); add('sergeant', 5, b2.id); }
+  const b3 = captain('speerknecht'); if (b3) { add('aufgebot', 12, b3.id); add('dorfbogner', 6, b3.id); add('priester', 1, b3.id); }
+  // Zubehör
+  const pool = extrasPool();
+  const mk = (kind, extra = {}) => { G.s.extraUid = (G.s.extraUid || 0) + 1; const e = { uid: G.s.extraUid, kind, ...extra }; pool.push(e); return e.uid; };
+  own.slots = [mk('reliquie', { relic: 'kreuz', name: 'Splitter vom Heiligen Kreuz', power: 14, fake: false, known: true }), mk('wundarzt'), mk('hornblaeser')];
+  if (b2) b2.slots = [mk('prachtbanner'), mk('hornblaeser'), null];
+  if (b3) b3.slots = [mk('wundarzt'), null, null];
+  if (!G.s.kaplan) G.s.kaplan = mk('kaplan');
+  G.s.cargo.brot = (G.s.cargo.brot || 0) + 30;
+  G.s.troopHunger = 0;
+  rebuildUnits();
+  log(`Testmodus: Dein Heer steht: ${troopList().filter((u) => !u.dead).length} Mann in ${bannerList().length} Bannern, mit Reliquie, Wundärzten, Hornbläsern, Prachtbanner und Feldkaplan; 30 Brote in der Ladung. Alles unter Gefolge → Banner & Truppen.`, 'gold');
+}
+// Ein feindliches Heer zieht auf offenem Land heran und greift an (echte Schlacht mit Verlusten, Erfahrung und Beute)
+function testFieldBattle() {
+  if (G.bb || G.battle) { log('Es wird gerade schon gekämpft.', 'bad'); return; }
+  const p = G.s.player, land = landAt(G.world, p.x, p.y), spot = bnOpenSpot(p.x, p.y, 22, 28, land) || bnOpenSpot(p.x, p.y, 16, 36, land);
+  if (!spot) { log('Hier ist kein Platz für eine Feldschlacht. Geh auf offenes Land ohne Wald, Wasser und Häuser (etwa 30 Felder frei).', 'bad'); return; }
+  if (!troopList().some((u) => !u.dead && !u.probe)) testArmy();
+  const g = spawnGroup('heer_john', { pos: spot, scale: 1.2 });
+  if (!g) { log('Das Heer ließ sich nicht aufstellen.', 'bad'); return; }
+  g.provoked = true; g.testFoe = true;
+  rebuildUnits();
+  engageGroup(g, 'ich');
+  log(`Testmodus: Prinz Johns Heer (${g.members.length} Mann) zieht heran und greift an. Sobald es nah ist, werden die Banner entrollt; die Zeit steht still, bis du mit Q weitermachst.`, 'bad');
+}
+// Ein Heer zieht vor deine Burg
+function testHomeSiege() {
+  const s = castleSite();
+  if (!s) { log('Du hast keine Burg.', 'bad'); return; }
+  if (G.siege) { log('Es läuft schon eine Belagerung.', 'bad'); return; }
+  if (!startSiege(s, 'heer_john', 0.9)) { log('Vor deiner Burg fand sich kein Platz für ein Feldlager.', 'bad'); return; }
+  log('Testmodus: Tipp: Leg ein Banner in die Garnison (Gefolge → Banner & Truppen) und geh durchs Tor hinein. Die Belagerungstafel öffnest du in der Burg; mit Zeitraffer (T) oder „+1 Tag“ siehst du die Tage vergehen.', 'gold');
+}
+// Du belagerst die nächste Grafschaftsburg mit einem großen Aufgebot (Ruhm und Gold werden ergänzt)
+function testOwnSiege() {
+  if (G.siege) { log('Es läuft schon eine Belagerung.', 'bad'); return; }
+  const p = G.s.player, n = 30;
+  G.s.renown = Math.max(G.s.renown, SIEGE_RENOWN);
+  if (G.s.gold < levyCost(n)) G.s.gold = levyCost(n) + 500;
+  const cand = G.world.sites.filter((s) => s.type === 'burg' && SHIRES[s.id] && !s.baron && !isOwnSite(s) && !besiegeBlock(s, n))
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
+  const s = cand[0];
+  if (!s) { log('Keine Grafschaftsburg lässt sich gerade belagern.', 'bad'); return; }
+  teleport({ x: s.x + (s.ringR || 8) + 14, y: s.y + 6 }, null);
+  for (const u of troopList()) if (!u.dead && !bannerList().some((b) => b.garnison && b.id === u.banner)) placeNear(u, p.x, p.y, 3);
+  if (startOwnSiege(s, n)) log(`Testmodus: Du belagerst ${s.name}. Im Feldlager (E) steht die Belagerungstafel: Werke bauen, verhandeln, stürmen. Mit Zeitraffer (T) oder „+1 Tag“ vergehen die Tage.`, 'gold');
+}
+
 const setWeather = (kind) => { G.s.weather = { kind, int: 0.85, until: G.s.day * 24 + (G.s.time / DAY_LEN) * 24 + 8 }; };
 
 const CHEAT_ACTIONS = {
@@ -17313,6 +17380,10 @@ const CHEAT_ACTIONS = {
     }
     if (best) { igniteHouse(best, 60); log('Testmodus: Ein Haus in deiner Nähe brennt.', 'bad'); } else log('Kein Haus in der Nähe.', 'bad');
   },
+  heer: () => testArmy(),
+  feldschlacht: () => testFieldBattle(),
+  belagertwerden: () => testHomeSiege(),
+  belagern: () => testOwnSiege(),
   belagerung: () => { if (!startSiege()) log('Gerade lässt sich keine Belagerung beginnen: Es läuft schon eine, oder keine passende Burg oder Stadt liegt in Reichweite.', 'bad'); },
   schlacht: () => { if (!startBattle()) log('Gerade lässt sich keine Schlacht beginnen.', 'bad'); },
   ruhm: () => addRenown(50),
@@ -17545,7 +17616,7 @@ function useNeeds(site, id) {
   const need = ITEM_NEEDS[id];
   if (!need) return;
   for (const [g, n] of Object.entries(need)) {
-    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; continue; }
+    if (site.type !== 'spieler') { G.s.towns[site.id].stock[g] -= n; if (G.onStock) G.onStock(site.id, g, -n); continue; }
     let k = n;
     const st = G.s.castle.storage, fromStore = Math.min(k, st[g] || 0);
     st[g] = (st[g] || 0) - fromStore; k -= fromStore;
@@ -22297,7 +22368,7 @@ function openTransport({ kind = 'kanal', room = 'burg', url = '', id = netId() }
 // Was zur gemeinsamen Welt gehört; alles andere im Spielstand gehört dem einzelnen Spieler
 const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'ice', 'damage', 'blight', 'abandoned', 'slain', 'raided',
   'graves', 'pendingDead', 'deadDay', 'freedAt', 'cons', 'worldSig', 'barons', 'baronLog', 'war', 'shires', 'walls', 'siteLevel',
-  'siteFaction', 'mines', 'tourney', 'lastTourney', 'hanging', 'campState', 'mpCastles', 'startCastle', 'pvp', 'landfrieden'];
+  'siteFaction', 'mines', 'tourney', 'lastTourney', 'hanging', 'campState', 'mpCastles', 'startCastle', 'pvp', 'landfrieden', 'omen'];
 const MARKET_KEYS = ['towns'];
 // Wer neu beitritt, erzeugt erst die Welt (das dauert einige Sekunden, in denen er nichts sendet): so lange Schonfrist
 const HERO_EVERY = 0.1, CLOCK_EVERY = 0.5, WORLD_EVERY = 3, MARKET_EVERY = 8, HELLO_EVERY = 2, PEER_TIMEOUT = 15, HOST_TIMEOUT = 15, JOIN_GRACE = 120;
@@ -36561,6 +36632,7 @@ function cheatPanel() {
     body: `<div class="cheat-toggles">${toggles}</div>
       ${grp('Zeit und Wetter', [['h6', '+6 Stunden'], ['tag', '+1 Tag'], ['saison', 'Nächste Jahreszeit'], ['klar', 'Klar'], ['regen', 'Regen'], ['nebel', 'Nebel'], ['schnee', 'Schneefall'], ['snow0', 'Kein Schnee'], ['snow50', 'Halbe Schneedecke'], ['snow100', 'Volle Schneedecke']])}
       ${grp('Ereignisse', [['turnier', 'Turnier heute'], ['galgen', 'Hinrichtung jetzt'], ['feuer', 'Feuer in der Nähe'], ['belagerung', 'Belagerung starten'], ['schlacht', 'Schlacht starten'], ['grafschaft', 'Grafschaft hier übernehmen']])}
+      ${grp('Proben: Heer, Feldschlacht, Belagerung', [['heer', 'Heer mit Zubehör aufstellen'], ['feldschlacht', 'Feldschlacht gegen dich'], ['belagertwerden', 'Deine Burg wird belagert'], ['belagern', 'Du belagerst eine Burg']])}
       ${grp('Held und Burg', [['ausruestung', 'Beste Ausrüstung'], ['stufe', 'Stufe +1 (alle)'], ['ruhm', 'Ruhm +50'], ['burg', 'Burg voll ausbauen'], ['repplus', 'Ansehen +25 (alle)'], ['repminus', 'Ansehen −25 (alle)']])}
       <p class="hint">Mit Sofortreise bringt dich ein Klick auf der Karte (M) sofort ans Ziel, auch übers Meer. Der Testmodus wird mit dem Spielstand gespeichert.</p>`,
   };

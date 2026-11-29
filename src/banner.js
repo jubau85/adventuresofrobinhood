@@ -1805,7 +1805,7 @@ function bnFreeNear(x, y) {
   return null;
 }
 // Offenes Land im Abstand rmin bis rmax von (x0, y0), mit freier Linie dorthin
-function bnOpenSpot(x0, y0, rmin, rmax, land) {
+export function bnOpenSpot(x0, y0, rmin, rmax, land) {
   const W = G.world;
   for (let k = 0; k < 400; k++) {
     const a = Math.random() * Math.PI * 2, r = rand(rmin, rmax), x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r;

@@ -111,7 +111,7 @@ export function buyExtra(s, kind) {
   if (!d || !o) return false;
   if (o.why) { log(o.why, 'bad'); return false; }
   G.s.gold -= d.cost;
-  if (d.goods) for (const [g, n] of Object.entries(d.goods)) G.s.towns[s.id].stock[g] -= n;
+  if (d.goods) for (const [g, n] of Object.entries(d.goods)) { G.s.towns[s.id].stock[g] -= n; if (G.onStock) G.onStock(s.id, g, -n); }
   const e = { uid: newUid(), kind };
   extrasPool().push(e);
   if (kind === 'kaplan') G.s.kaplan = e.uid;
@@ -210,11 +210,17 @@ export function omenMorale() {
   if (isUnluckyDay()) m -= 5;
   return m;
 }
+// Im Mehrspieler würfelt der Gastgeber die Vorzeichen (G.s.omen gehört zur gemeinsamen Welt, mp.js); die Gäste melden sie
 export function dailyOmens() {
-  if (G.s.omen && G.s.omen.until < G.s.day) G.s.omen = null;
-  if (!G.s.omen && Math.random() < 0.05) {
+  const guest = !!(G.mp && G.mp.role === 'guest');
+  if (!guest && G.s.omen && G.s.omen.until < G.s.day) G.s.omen = null;
+  if (!guest && !G.s.omen && Math.random() < 0.05) {
     const o = pick(OMENS);
-    G.s.omen = { kind: o.kind, name: o.name, mor: o.mor, until: G.s.day + o.days };
+    G.s.omen = { kind: o.kind, name: o.name, mor: o.mor, until: G.s.day + o.days, from: G.s.day };
+  }
+  const o = G.s.omen && G.s.omen.until >= G.s.day ? G.s.omen : null;
+  if (o && G.s.omenSeen !== `${o.kind}${o.from}`) {
+    G.s.omenSeen = `${o.kind}${o.from}`;
     const kap = G.s.kaplan && extraById(G.s.kaplan);
     log(`${o.name}. ${o.mor < 0 ? (kap ? 'Dein Feldkaplan predigt, es sei ein Zeichen gegen deine Feinde; die Männer fassen halb so viel Furcht.' : 'Deine Männer fürchten ein Unglück: Bis das vergessen ist, kämpfen sie mit weniger Mut.') : 'Deine Männer nehmen es als gutes Zeichen.'}`, o.mor < 0 ? 'bad' : 'good');
   }
