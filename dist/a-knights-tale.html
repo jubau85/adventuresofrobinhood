@@ -742,10 +742,10 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
           </div>
         </fieldset>
         <fieldset class="field">
-          <legend>Deine Burg zu Beginn <span id="burgstart-text" class="muted">Ein verfallener Burgstall. Alles baust du selbst auf, vom Holzfällerlager bis zum Bergfried.</span></legend>
+          <legend>Deine Burg zu Beginn <span id="burgstart-text" class="muted">Palisade und hölzerner Bergfried, dazu ein Rittersaal, ein Holzfällerlager und ein Acker.</span></legend>
           <div class="seg" id="burgstart-pick">
-            <label><input type="radio" name="burgstart" value="ruine" checked><span>Ruine</span></label>
-            <label><input type="radio" name="burgstart" value="holzburg"><span>Holzburg</span></label>
+            <label><input type="radio" name="burgstart" value="ruine"><span>Ruine (hart)</span></label>
+            <label><input type="radio" name="burgstart" value="holzburg" checked><span>Holzburg</span></label>
             <label><input type="radio" name="burgstart" value="steinburg"><span>Steinburg</span></label>
           </div>
         </fieldset>
@@ -767,8 +767,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = 'e331be4a0d';
-window.__aktVersion = '0.8.17';
+window.__aktBuild = 'f3557acb8a';
+window.__aktVersion = '0.8.18';
 (function () {
 'use strict';
 
@@ -794,7 +794,7 @@ const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 const DAYS_PER_SEASON = 6;
 const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 const SAVE_KEY = 'a-knights-tale-v4';
-const SAVE_VERSION = 9;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
+const SAVE_VERSION = 10;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -1680,6 +1680,15 @@ const BUILDINGS = {
       { name: 'Festung', cost: { gold: 2400, stein: 160, eisen: 40 }, days: 4, need: { renown: 70, allies: 1 }, eff: 'Eine Festung, die man in ganz England kennt. +2 Gefolge.' },
     ],
   },
+  // Äußerer Ring (Vorburg, Festungsring) um die Kernburg: erst Palisade, dann Steinmauer. Was dazwischen liegt, ist bei einer
+  // Belagerung geschützt; ein Angreifer muss erst diesen Ring brechen, dann den inneren.
+  aussenring: {
+    name: 'Äußerer Ring', desc: 'Ein zweiter Mauerring um die Kernburg. Die Vorburg dazwischen ist bei einer Belagerung geschützt, und der Feind muss zwei Ringe brechen.', levels: [
+      { name: 'kein äußerer Ring', eff: 'Nur die Kernburg ist ummauert.' },
+      { name: 'Palisade der Vorburg', cost: { gold: 320, holz: 90 }, days: 3, eff: 'Eine Palisade mit Tor und Ecktürmen um die Vorburg.' },
+      { name: 'Festungsring', cost: { gold: 1400, stein: 220, holz: 20 }, days: 5, need: { renown: 40 }, eff: 'Eine Steinmauer mit Türmen und Torhaus um die Vorburg.' },
+    ],
+  },
   halle: {
     name: 'Rittersaal', desc: 'Hier melden sich Leute, die dir dienen wollen.', levels: [
       null,
@@ -1812,7 +1821,7 @@ const FOOD_PRICE = 3;
 // ---------------------------------------------------------------- Siedlungen
 const SETTLEMENTS = [
   // ---------------- England (in Yorkshire etwas auseinandergezogen, damit jeder Ort Platz hat)
-  { id: 'ashcombe', name: 'Ashcombe', type: 'spieler', faction: null, clear: 11, realm: 'en', lon: -1.81, lat: 53.62, produces: [], demands: [],
+  { id: 'ashcombe', name: 'Ashcombe', type: 'spieler', faction: null, clear: 21, realm: 'en', lon: -1.81, lat: 53.62, produces: [], demands: [],
     desc: 'Dein Erbe: ein verfallener Burgstall am Rand der Pennines. Der Vogt hat dir nur die Steine gelassen.' },
   { id: 'york', name: 'York', type: 'stadt', cityR: 15, faction: 'gilde', clear: 8, realm: 'en', lon: -0.95, lat: 54.05, landmarks: [{ kind: 'kathedrale', name: 'York Minster', len: 4.2, westTowers: 2, central: 'turm' }, { kind: 'motte', name: 'Burghügel von York', wooden: true }], produces: ['wolle', 'bier', 'salz'], demands: ['eisen', 'holz', 'wein', 'fleisch', 'felle', 'blei'],
     desc: 'Die größte Stadt des Nordens. Flämische Wollhändler, Zünfte und ein Erzbischof, der überall mitredet.' },
@@ -5384,6 +5393,36 @@ function wallRing(W, s, R) {
   return out;
 }
 
+// Tore eines Rings deiner Burg: die Straßenfelder, an denen die Straße den Ring kreuzt (innen oder außen liegt auch
+// Straße). Läuft die Straße ein Stück am Ring entlang, wird dort gemauert; ohne Kreuzung bleibt das mittlere
+// Straßenfeld das Tor.
+function ringCrossings(W, s, R) {
+  const N = W.N, road = (x, y) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; };
+  const seen = new Set(), all = [], out = [];
+  for (const [x, y] of wallRing(W, s, R)) {
+    const i = y * N + x;
+    if (seen.has(i) || !road(x, y)) continue;
+    seen.add(i);
+    const dx = x - s.tx, dy = y - s.ty;
+    if (Math.abs(dx) === R && Math.abs(dy) === R) continue;
+    all.push([x, y]);
+    const [ox, oy] = Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    if (road(x + ox, y + oy) || road(x - ox, y - oy)) out.push([x, y]);
+  }
+  if (!out.length && all.length) out.push(all[Math.floor(all.length / 2)]);
+  return out;
+}
+// Ring deiner Burg sperren: alles außer den Toren (und Wasser, Brücken)
+function blockRing(W, arr, s, R) {
+  const N = W.N, gates = new Set(ringCrossings(W, s, R).map(([x, y]) => y * N + x));
+  for (const [x, y] of wallRing(W, s, R)) {
+    if (x < 0 || y < 0 || x >= N || y >= N) continue;
+    const i = y * N + x, t = W.tiles[i];
+    if (gates.has(i) || t === T.BRIDGE || t === T.WATER) continue;
+    arr[i] = 1;
+  }
+}
+
 function blockTiles(W, arr, list) {
   const N = W.N;
   for (const [x, y] of list) {
@@ -5634,10 +5673,12 @@ function palisadeBand(s, withGate) {
 // Mauern von Ashcombe (ab der Holzburg) ein- oder ausschalten. rects: Grundflächen der Burggebäude
 // (Bergfried, Saal, Türme, Hütten, Pferche ...), die castle.js je nach Ausbau liefert; ohne Angabe
 // bleiben die alten. Sie sperren auch Straßenfelder (ein Wachturm kann am Weg stehen).
-function setPlayerWalls(W, on, rects, R) {
+function setPlayerWalls(W, on, rects, R, R2) {
   const N = W.N;
   W.playerWalls = on;
   if (R) W.playerR = R;
+  // Äußerer Ring der Burg (0: keiner)
+  if (R2 !== undefined) W.playerR2 = R2;
   if (rects) W.playerRects = rects;
   // Gebäude deiner Burg, der Burgen der Barone (barons.js) und der Burgen deiner Mitspieler (castle.js) zusammen
   if (rects || W.baronDirty) {
@@ -5652,7 +5693,8 @@ function setPlayerWalls(W, on, rects, R) {
   W.dynBlock = new Uint8Array(N * N);
   if (on) {
     const s = W.sites.find((x) => x.type === 'spieler');
-    if (s) { blockTiles(W, W.block, wallRing(W, s, W.playerR || 4)); blockTiles(W, W.dynBlock, wallRing(W, s, W.playerR || 4)); }
+    if (s) { blockRing(W, W.block, s, W.playerR || 4); blockRing(W, W.dynBlock, s, W.playerR || 4); }
+    if (s && W.playerR2) { blockRing(W, W.block, s, W.playerR2); blockRing(W, W.dynBlock, s, W.playerR2); }
   }
   for (const o of W.castleObs || []) for (const [x, y] of obstacleTiles(W, o, false)) {
     const i = y * N + x;
@@ -6454,7 +6496,8 @@ function waterDist(W, cx, cy, r) {
 function siteGap(a, b) {
   const lager = a.type === 'lager' || b.type === 'lager';
   // Die eigene Burg und die Burgen der Barone brauchen Platz für ihre Bauplätze
-  if (a.type === 'spieler' || b.type === 'spieler' || a.baron || b.baron || a.plotSeat || b.plotSeat) return lager ? 18 : 26;
+  if (a.type === 'spieler' || b.type === 'spieler') return lager ? 30 : 44;
+  if (a.baron || b.baron || a.plotSeat || b.plotSeat) return lager ? 18 : 26;
   if (lager) return 16;
   return a.clear + b.clear + 2;
 }
@@ -8052,6 +8095,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   if (a.team === 'player' && t.group) engageGroup(t.group, 'ich');
   let { dmg, crit } = calcDamage(a, t, face, charge);
   if (bm) dmg = Math.max(1, Math.round(dmg * bm.mul));
+  // Hinter der Mauer: Wer verteidigt, nimmt weniger und teilt mehr aus (siege.js, Mauervorteil im Sturm)
+  if (G.siege && G.siegeCover) { const cv = G.siegeCover(a, t); if (cv !== 1) dmg = Math.max(1, Math.round(dmg * cv)); }
   if (parried) { dmg = Math.max(1, Math.round(dmg * 0.3)); crit = false; hs.pariert = (hs.pariert || 0) + 1; }
   // Für die Schlachtführung: Wann hat es zuletzt Treffer gegeben?
   if (t.group && t.group.tac) t.group.tac.lastHit = G.time;
@@ -8676,8 +8721,10 @@ function chooseDest(g) {
     return;
   }
   if (g.army && g.siege && !g.siegeDone && G.siege && G.siege.army === g) {
-    dest = G.siege.stage === 'anmarsch' ? G.siege.camp : null;
-    if (!dest) { g.wait = 99999; return; }
+    // Anmarsch ins Lager; im Sturm zum Einstieg (Bresche, Turm, Tor); danach zurück ins Lager
+    const sg = G.siege;
+    dest = sg.stage === 'anmarsch' ? sg.camp : sg.stage === 'sturm' && g.stormTo ? g.stormTo : Math.hypot(g.x - sg.camp.x, g.y - sg.camp.y) > 4 ? sg.camp : null;
+    if (!dest) { g.wait = sg.stage === 'sturm' ? 3 : 99999; return; }
   } else if (g.army && g.foe && g.foe.members.length && G.groups.includes(g.foe)) {
     // Unterwegs aufgehalten (etwa von einer Streife): weiter dem Feind entgegen
     dest = { x: g.foe.x, y: g.foe.y };
@@ -8769,7 +8816,8 @@ function updateGroups(dt) {
       const f = g.feud;
       g.x = lead.x; g.y = lead.y;
       if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender ? 60 : 26)) endFeud(g);
-      else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70) resolveFeud(g, f);
+      // (Eine Belagerung rechnet selbst, wann sie nur noch gerechnet wird: siege.js)
+      else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70 && !siegeOwned(g) && !siegeOwned(f)) resolveFeud(g, f);
       if (!g.engaged) continue;
     }
     if (g.engaged) {
@@ -9022,6 +9070,8 @@ function endFeud(g) {
   if (f && f.feud === g) { f.feud = null; f.path = null; f.wait = f.defender ? 99999 : rand(2, 5); f.peace = G.time + 20; }
 }
 
+// Heer, Besatzung und Entsatz einer laufenden Belagerung
+function siegeOwned(g) { const sg = G.siege; return !!sg && !!g && (g === sg.army || g === sg.def || g === sg.reliefG); }
 // Fern vom Spieler wird eine Fehde einfach ausgewürfelt
 function resolveFeud(a, b) {
   const win = strength(a) >= strength(b) ? a : b, lose = win === a ? b : a;
@@ -9112,7 +9162,8 @@ function startBattle(force = null) {
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort
   for (let k = 0; k < 160; k++) {
-    const a = Math.random() * Math.PI * 2, r = rand(16, 26);
+    // (findet sich nah dabei nichts, etwa neben einer großen Burg, weiter draußen)
+    const a = Math.random() * Math.PI * 2, r = rand(16, 26) + (k >= 80 ? 16 : 0);
     const bx = p.x + Math.cos(a) * r, by = p.y + Math.sin(a) * r;
     const t = tileAt(W, bx, by);
     if ((t !== T.GRASS && t !== T.FIELD) || landAt(W, bx, by) !== land) continue;
@@ -9567,6 +9618,9 @@ function updateTacMember(m, g, dt) {
 
 
 
+
+
+
 const BN_MAX = 24;         // so viele Männer stehen in einem Banner
 const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
 const BN_PACE = 0.36;             // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
@@ -9773,7 +9827,7 @@ function freeVeterans() {
 }
 // cid: Kennung eines Gefährten oder 'u' + Kennung eines Veteranen
 function newBanner(cid) {
-  if (bannerList().filter((b) => !b.probe).length >= BN_BANNERS) { log(`Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen.`, 'bad'); return null; }
+  if (bannerList().filter((b) => !b.probe && !b.garnison).length >= BN_BANNERS) { log(`Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen. Leg eines in die Garnison deiner Burg.`, 'bad'); return null; }
   const id = Math.max(1, ...bannerList().map((b) => b.id)) + 1;
   let b;
   if (String(cid).startsWith('u')) {
@@ -9840,6 +9894,72 @@ function troopGone(u) {
 function troopDismiss(u) {
   if (u.issued && u.issued.length) for (const id of u.issued) if (ITEMS[id]) G.s.inventory.push(id);
   troopGone(u);
+}
+
+// ---------------------------------------------------------------- Garnison
+// Bis zu drei Banner bleiben als Garnison auf deiner Burg, zusätzlich zu den zehn im Feld. Sie ziehen nicht mit, halten
+// Wache im Hof und verteidigen die Burg bei einer Belagerung auf den Posten hinter der Mauer (siege.js).
+const BN_GARRISON = 3;
+function garrisonBanners() { return bannerList().filter((b) => b.garnison); }
+function isGarrisonTroop(u) { return !!u && !!u.banner && garrisonBanners().some((b) => b.id === u.banner); }
+function garrisonTroops() {
+  const ids = garrisonBanners().map((b) => b.id);
+  return ids.length ? troopList().filter((u) => !u.dead && ids.includes(u.banner)) : [];
+}
+function atHomeCastle() {
+  const s = castleSite(), p = G.s.player;
+  return !!s && Math.hypot(p.x - s.x, p.y - s.y) < ringR() + 10;
+}
+function garrisonBlock(bid, on) {
+  const b = bannerById(bid);
+  if (!b || b.probe) return 'Dieses Banner gibt es nicht.';
+  if (b.lead === 'held') return 'Dein eigenes Banner ziehst du selbst mit dir.';
+  if (!castleSite() || !G.s.castle.level) return 'Ohne Burg gibt es keine Garnison.';
+  if (!atHomeCastle()) return 'Banner legst du auf deiner Burg in die Garnison und holst sie dort wieder ab.';
+  if (G.bb) return 'Nicht mitten in der Schlacht.';
+  if (on && garrisonBanners().length >= BN_GARRISON) return `Mehr als ${BN_GARRISON} Banner fasst deine Burg nicht.`;
+  if (!on && bannerList().filter((x) => !x.probe && !x.garnison).length >= BN_BANNERS) return `Im Feld führst du schon ${BN_BANNERS} Banner.`;
+  return null;
+}
+function setGarrison(bid, on) {
+  const why = garrisonBlock(bid, on);
+  if (why) { log(why, 'bad'); return false; }
+  const b = bannerById(bid), c = G.s.companions.find((x) => x.id === b.lead);
+  b.garnison = !!on;
+  // Ein Gefährte, der das Banner führt, bleibt mit ihm auf der Burg
+  if (c) c.status = on ? 'garnison' : c.status === 'garnison' ? 'party' : c.status;
+  for (const u of troopsOf(b.id)) { u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; if (!on) placeNear(u, G.s.player.x, G.s.player.y, 2.5); }
+  log(on ? `${bannerName(b)} bleibt als Garnison auf der Burg.` : `${bannerName(b)} verlässt die Garnison und zieht wieder mit dir.`, 'good');
+  rebuildUnits();
+  return true;
+}
+// Wache im Hof; in der Belagerung auf dem Posten (u.post, siege.js): Schützen schießen über die Mauer, Nahkämpfer
+// stellen sich nur Feinden, die schon drinnen sind
+function garrisonTick(u, dt) {
+  const s = castleSite();
+  if (!s) return;
+  u.mounted = false;
+  const sg = G.siege, inside = sg && sg.site === s && sg.walls ? sg.walls.inside : null;
+  if (u.post) {
+    const e = nearestEnemy(u, 16);
+    if (e) {
+      const d = Math.hypot(e.x - u.x, e.y - u.y);
+      if (d <= u.st.range + 0.15) { if (u.cd <= 0) attack(u, e); return; }
+      if (!u.st.ranged && (!inside || inside(e.x, e.y))) { troopEngage(u, e, dt); return; }
+    }
+    if (Math.hypot(u.post.x - u.x, u.post.y - u.y) > 0.35) chaseTo(u, u.post.x, u.post.y, dt, 0.3, 1.1);
+    return;
+  }
+  if (!u.gpost) {
+    const L = garrisonTroops(), k = Math.max(0, L.indexOf(u));
+    const x = s.x - 2.6 + (k % 8) * 0.75, y = s.y + 2.6 + Math.floor(k / 8) * 0.75;
+    const t = isWalkable(G.world, x, y) ? null : nearestWalkable(G.world, Math.floor(x), Math.floor(y), 4);
+    u.gpost = isWalkable(G.world, x, y) ? { x, y } : t ? { x: t.x + 0.5, y: t.y + 0.5 } : { x: s.x, y: s.y + 2 };
+  }
+  if (Math.hypot(u.x - s.x, u.y - s.y) > 60) { u.x = u.gpost.x; u.y = u.gpost.y; u.path = null; return; }
+  const e = nearestEnemy(u, 8);
+  if (e) { troopEngage(u, e, dt); return; }
+  if (Math.hypot(u.gpost.x - u.x, u.gpost.y - u.y) > 0.4) chaseTo(u, u.gpost.x, u.gpost.y, dt, 0.3);
 }
 
 // ---------------------------------------------------------------- Bannerträger
@@ -9939,7 +10059,8 @@ function dailyTroops() {
     u.wounded--;
     if (u.wounded > 0) continue;
     u.wounded = 0; u.dead = false; u.hp = Math.round(u.st.maxHp * 0.7);
-    placeNear(u, G.s.player.x, G.s.player.y, 2.5);
+    if (isGarrisonTroop(u) && castleSite()) { u.gpost = null; placeNear(u, castleSite().x, castleSite().y + 2.5, 2); }
+    else placeNear(u, G.s.player.x, G.s.player.y, 2.5);
     back++;
   }
   if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.`, 'good'); rebuildUnits(); }
@@ -9976,13 +10097,16 @@ function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.
 function updateTroops(dt) {
   const L = troopList();
   if (!L.length) return;
+  const gar = new Set(garrisonBanners().map((b) => b.id));
+  if (gar.size) for (const u of L) if (!u.dead && gar.has(u.banner) && !u.bnr) garrisonTick(u, dt);
   if (G.bb) {
-    for (const u of L) if (!u.dead) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
+    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
     return;
   }
   const p = G.s.player, hx = G.pHead ? G.pHead.x : p.dirX || 0.7, hy = G.pHead ? G.pHead.y : p.dirY || 0.7;
   let back = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
   for (const b of bannerList()) {
+    if (b.garnison) continue;
     const list = L.filter((u) => u.banner === b.id && !u.dead);
     if (!list.length) continue;
     const w = clamp(Math.ceil(Math.sqrt(list.length * 1.4)), 3, 6);
@@ -10185,8 +10309,14 @@ function bnCanFight() {
   const p = G.s.player;
   if (p.dead || p.hidden) return false;
   const sg = siegeStatus();
-  if (sg && Math.hypot(sg.x - p.x, sg.y - p.y) < 70) return false;
-  return troopList().some((u) => !u.dead && Math.hypot(u.x - p.x, u.y - p.y) < 40);
+  if (sg && Math.hypot(sg.x - p.x, sg.y - p.y) < 70 && !bnReliefOk()) return false;
+  return troopList().some((u) => !u.dead && !isGarrisonTroop(u) && Math.hypot(u.x - p.x, u.y - p.y) < 40);
+}
+// Entsatz: Von außen darfst du mit deinen Bannern das Heer vor einer belagerten Burg angreifen (nicht aus der Burg heraus)
+function bnReliefOk() {
+  const sg = G.siege, p = G.s.player;
+  if (!sg || sg.mirror || sg.stage !== 'belagerung' || !sg.army || sg.lead || sg.side === 'att') return false;
+  return !(sg.walls && sg.walls.inside(p.x, p.y));
 }
 let bnCheckT = 0;
 function bnCheckStart(dt) {
@@ -10195,7 +10325,7 @@ function bnCheckStart(dt) {
   bnCheckT = 0.5;
   if (!bnCanFight()) return;
   const p = G.s.player;
-  const fit = (g) => !g.mirror && !g.defender && !g.siege && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
+  const fit = (g) => !g.mirror && !g.defender && (!g.siege || (G.siege && g === G.siege.army && bnReliefOk())) && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
   // Ein feindlicher Haufen in Sicht: Die Banner werden entrollt, ehe er heran ist
   if (!(G.s.safeTime > 0)) {
     for (const g of G.groups) {
@@ -10213,6 +10343,7 @@ function startBannerBattle(foes, opts = {}) {
   const bb = G.bb = { t: 0, banners: [], groups: [], prisoners: [], fallen: [0, 0], probe: !!opts.probe, pause: false, slow: false, said: {}, joinT: 2, endT: 0, checkT: 0 };
   // Deine Banner: deins und die deiner Gefährten
   for (const sb of bannerList()) {
+    if (sb.garnison) continue;
     const men = troopsOf(sb.id).filter((u) => Math.hypot(u.x - p.x, u.y - p.y) < 45);
     if (!men.length) continue;
     const own = sb.lead === 'held', lead = bannerLeader(sb);
@@ -11039,6 +11170,8 @@ function bnEnd(bb, win) {
     } else { g.feud = null; g.path = null; g.wait = rand(3, 6); g.peace = G.time + 30; }
   }
   if (win === 1) G.s.safeTime = 12;
+  // Entsatz: Hast du das Heer vor einer belagerten Burg geschlagen, ist die Belagerung aufgehoben (siege.js)
+  if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
   // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
@@ -11056,7 +11189,7 @@ function bnEnd(bb, win) {
     G.s.banners = bannerList().filter((b) => !b.probe);
     log(`Die Probeschlacht ist vorbei. ${n ? `Die ${n} Leihtruppen ziehen ab. ` : ''}Beute, Lösegeld und Ruhm gibt es bei einer Probe nicht.`);
   }
-  for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40) placeNear(u, p.x, p.y, 2.5); }
+  for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40 && !isGarrisonTroop(u)) placeNear(u, p.x, p.y, 2.5); }
   rebuildUnits();
 }
 // Erfahrung nach der Schlacht: jeder Mann, der dabei war, das Banner selbst (Ruf, Siegesehren, erbeutete Fahnen), die
@@ -11790,34 +11923,48 @@ function drawShires(c, v) {
 
 
 
+// R: Mauerring der Kernburg (Felder von der Mitte); im Mehrspieler stehen die Grafschaftsburgen in der Welt und behalten
+// ihre alte Größe (R0, inner0, outer0). Seit der doppelten Karte ist um Ashcombe Platz für eine weite Burg: Im Hof stehen
+// genug Werkstätten und Unterkünfte, und eine Besatzung von vielen Bannern hat Raum. Der äußere Ring liegt RING2 Felder
+// weiter draußen (BUILDINGS.aussenring).
 const CASTLE_TYPES = {
-  turm: { name: 'Turmburg', R: 4, inner: 4, outer: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
-  ring: { name: 'Ringburg', R: 5, inner: 8, outer: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
-  festung: { name: 'Festung', R: 6, inner: 12, outer: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
+  turm: { name: 'Turmburg', R: 6, R0: 4, inner: 6, inner0: 4, outer: 16, outer0: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
+  ring: { name: 'Ringburg', R: 8, R0: 5, inner: 12, inner0: 8, outer: 12, outer0: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
+  festung: { name: 'Festung', R: 10, R0: 6, inner: 18, inner0: 12, outer: 8, outer0: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
 };
+const RING2 = 7;
 const TYPE_IDS = Object.keys(CASTLE_TYPES);
 // Äcker, Weiden, Holzfäller und Steinbruch brauchen Land vor der Mauer
 const OUTER_ONLY = { felder: 1, schafzucht: 1, holzfaeller: 1, steinbruch: 1 };
 // Mehrfach baubar (die Erträge addieren sich); alles andere gibt es nur einmal
 const STACKABLE = { felder: 1, schafzucht: 1, holzfaeller: 1, steinbruch: 1, wehr: 1 };
-const PLOT_BUILDINGS = Object.keys(BUILDINGS).filter((id) => id !== 'burg');
+const PLOT_BUILDINGS = Object.keys(BUILDINGS).filter((id) => id !== 'burg' && id !== 'aussenring');
 
 function castleType() { const t = G.s && G.s.castle && G.s.castle.type; return CASTLE_TYPES[t] ? t : 'turm'; }
-function ringR(type = castleType()) { return CASTLE_TYPES[type].R; }
+// Mehrspieler: Die Grafschaftsburgen stehen in der Welt und behalten ihre Größe
+function seatCastles() { return !!(G.s && G.s.seat); }
+function ringR(type = castleType()) { const d = CASTLE_TYPES[type]; return seatCastles() ? d.R0 : d.R; }
+// Äußerer Ring (nur deine eigene Burg Ashcombe): 0, wenn keiner gebaut ist
+function outerR(type = castleType()) { return !seatCastles() && G.s && G.s.castle && G.s.castle.outer ? ringR(type) + RING2 : 0; }
 
 // Lage der Plätze, je Burgart einmal berechnet. Kachelversatz zur Burgmitte: Die Mauer liegt auf ±R, innen bleiben
 // der Bergfried (−3 … 0 in beiden Richtungen) und der Weg vom Tor (x −1 … 0) frei. Davor bleibt ein Feld Abstand zur
 // Mauer, zwischen den Plätzen ein Weg, und die Straße zum Tor bleibt offen. Wasser, Straßen und Wald sind tabu.
 function plotLayout(s, type = castleType()) {
-  const key = `plots_${type}`;
+  const seat = seatCastles(), R = ringR(type), key = `plots_${type}_${R}`;
   if (s[key]) return s[key];
-  const def = CASTLE_TYPES[type], R = def.R, W = G.world;
+  const d0 = CASTLE_TYPES[type], W = G.world;
+  const def = { inner: seat ? d0.inner0 : d0.inner, outer: seat ? d0.outer0 : d0.outer };
+  // Das Band des äußeren Rings bleibt frei, auch solange er noch nicht steht (sonst müssten Gebäude beim Bau umziehen)
+  const R2 = seat ? 0 : R + RING2;
   const used = new Set(), K = (x, y) => `${x},${y}`;
   const out = [];
   const take = (x0, y0, n, inner) => {
     for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) used.add(K(x, y));
     const c = (n - 1) / 2;
-    out.push({ i: out.length, dx: x0 + c, dy: y0 + c, x: s.x + x0 + c, y: s.y + y0 + c, size: n, inner, x0, y0 });
+    // In der Vorburg: zwischen Kernburg und äußerem Ring
+    const vorburg = !inner && !!R2 && Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x0 + n - 1), Math.abs(y0 + n - 1)) < R2 - 1;
+    out.push({ i: out.length, dx: x0 + c, dy: y0 + c, x: s.x + x0 + c, y: s.y + y0 + c, size: n, inner, vorburg, x0, y0 });
   };
   // Innen: alle 2 × 2-Lagen, nach Abstand zur Mitte des Hofs; wer zuerst passt, bekommt den Platz
   const freeIn = (x, y) => !(x >= -3 && x <= 0 && y >= -3 && y <= 0) && !((x === -1 || x === 0) && y >= 0) && Math.max(Math.abs(x), Math.abs(y)) <= R - 1;
@@ -11837,9 +11984,9 @@ function plotLayout(s, type = castleType()) {
     if (W.blockStatic && W.blockStatic[(s.ty + y) * W.N + s.tx + x]) return false;
     return true;
   };
-  const freeOut = (x, y) => Math.max(Math.abs(x), Math.abs(y)) >= R + 2 && !(y > R && x >= -2 && x <= 1);
+  const freeOut = (x, y) => { const m = Math.max(Math.abs(x), Math.abs(y)); return m >= R + 2 && !(y > R && x >= -2 && x <= 1) && !(R2 && Math.abs(m - R2) <= 1); };
   const candOut = [];
-  const M = R + 15;
+  const M = R + 15 + (R2 ? 3 : 0);
   for (let y = -M; y <= M - 2; y++) for (let x = -M; x <= M - 2; x++) candOut.push([x, y]);
   candOut.sort((a, b) => Math.hypot(a[0] + 1, a[1] + 1) - Math.hypot(b[0] + 1, b[1] + 1) || a[1] - b[1] || a[0] - b[0]);
   const nIn = out.length;
@@ -13064,9 +13211,16 @@ function updateFunerals(dt) {
 }
 
 // ===== siege.js =====
-// Belagerungen: Ein Heer zieht vor eine Burg oder Stadt der Gegenseite, schlägt ein Lager auf,
-// beschießt die Häuser mit dem Trebuchet und stürmt dann das Tor. Getroffene Häuser brennen und
-// werden beschädigt. Danach bauen die Bewohner wieder auf, und die Toten werden begraben.
+// Belagerungen: Ein Heer zieht vor eine Burg oder Stadt der Gegenseite, schlägt ein Lager auf und schließt sie ein.
+// Eine Belagerung dauert Tage bis Wochen (belagerung.js führt Buch über Vorräte, Wasser, Seuche, Moral, Mauern und
+// Werke): Bliden zermürben die Mauer, Stollen bringen sie zum Einsturz, Ramme, Turm und Leitern öffnen einen Weg
+// für den Sturm. Gestürmt wird nur mit deutlicher Übermacht, denn hinter der Mauer wiegt ein Verteidiger zwei bis drei
+// Angreifer auf. Meist entscheiden Hunger, Durst, Seuche, ein Entsatzheer oder die Verhandlung. Burgen mit zwei
+// Ringen fallen Ring um Ring; zuletzt hält sich die Besatzung im Bergfried. Getroffene Häuser brennen; danach bauen
+// die Bewohner wieder auf, und die Toten werden begraben.
+
+
+
 
 
 
@@ -13106,6 +13260,9 @@ const ATTACKER = {
   portugal: { pt: 'heer_almohaden' }, almohaden: { an: 'heer_kastilien' },
 };
 const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] , kleinpolen: ['woj', 'polen_bogen'], grosspolen: ['woj', 'polen_bogen'], balten: ['pruzze', 'pruzze_bogen'] , holland: ['holl_knecht', 'holl_armbrust'], brabant: ['brabanzone', 'brab_armbrust'], schweden: ['schwede', 'schwede_bogen'], norweger: ['birkebeiner', 'birke_bogen'], babenberger: ['oest_knecht', 'oest_armbrust'], ungarn: ['ungar_reiter', 'ungar_bogen'], zaehringer: ['zaehr_knecht', 'zaehr_armbrust'], savoyen: ['sav_knecht', 'sav_armbrust'], lombarden: ['lomb_miliz', 'lomb_armbrust'], venedig: ['ven_soeldner', 'ven_armbrust'], sizilien: ['sizil_knecht', 'sarazene_bogen'], kastilien: ['kast_peon', 'kast_ballestero'], leon: ['leon_peon', 'leon_ballestero'], aragon: ['almogavar', 'arag_ballestero'], navarra: ['nav_krieger', 'nav_armbrust'], portugal: ['port_peao', 'port_besteiro'], almohaden: ['almohade', 'almohade_bogen'] };
+
+// So weit muss ein Mensch weg sein, damit die Belagerung nur noch gerechnet wird
+const SIEGE_FAR = 95;
 
 // ---------------------------------------------------------------- Schäden und Reparatur
 function siteBuildings(siteId) { return G.world.buildings.filter((b) => b.site === siteId && b.kind === 'house' && !(b.cons < 1)); }
@@ -13156,9 +13313,10 @@ function dailyRepairs() {
     repairBuilding(b, 0.22);
   }
   // Breschen: zwei Tage liegt der Schutt, dann wird die Lücke vermauert und das Gerüst steht noch eine Weile
+  // (Schlüssel „ort/a“: der äußere Ring deiner Burg)
   const W = G.world;
   for (const [id, st] of Object.entries(G.s.walls || {})) {
-    if (G.siege && G.siege.site.id === id) continue;
+    if (G.siege && G.siege.site && G.siege.site.id === id.split('/')[0]) continue;
     if (st.open) {
       if (G.s.day - (st.since ?? G.s.day) < 2) continue;
       st.open = false; st.dmg = 0.75;
@@ -13196,6 +13354,40 @@ function maybeSiege() {
   if (Math.random() < 0.3) startSiege();
 }
 
+// Lager vor dem Ort, bevorzugt auf der Seite der Straße zum Tor, und der Weg dorthin
+function findCamp(target) {
+  const W = G.world;
+  let camp = null, from = null, path = null;
+  for (let tries = 0; tries < 8 && !path; tries++) {
+    camp = null; from = null;
+    for (let k = 0; k < 40 && !camp; k++) {
+      const a = Math.PI * 0.5 + rand(-1.1, 1.1) + (tries % 2 ? Math.PI : 0) + (tries >= 4 ? rand(-1.6, 1.6) : 0), r = campDist(target) + rand(0, 3);
+      const x = target.x + Math.cos(a) * r, y = target.y + Math.sin(a) * r;
+      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land) camp = { x, y };
+    }
+    if (!camp) continue;
+    for (let k = 0; k < 60 && !from; k++) {
+      const a = Math.atan2(camp.y - target.y, camp.x - target.x) + rand(-0.5, 0.5) * (1 + k / 15), r = 22 + (k % 20) * 0.6;
+      const x = camp.x + Math.cos(a) * r, y = camp.y + Math.sin(a) * r;
+      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > campDist(target) + 6) from = { x, y };
+    }
+    if (from) path = findPath(W, from.x, from.y, camp.x, camp.y, 80000);
+    // Liegt der Anmarschpunkt jenseits eines Flusses, wäre der Weg ein weiter Umweg über die nächste Brücke: andere Seite
+    // versuchen (beim letzten Versuch wird jeder Weg genommen)
+    if (path && tries < 7) {
+      let l = 0, px = from.x, py = from.y;
+      for (const q of path) { l += Math.hypot(q.x - px, q.y - py); px = q.x; py = q.y; }
+      if (l > Math.hypot(camp.x - from.x, camp.y - from.y) * 2 + 12) path = null;
+    }
+  }
+  return path ? { camp, from, path } : null;
+}
+// Abstand des Lagers: außerhalb der Bogenschussweite vom äußersten Ring
+function campDist(s) {
+  if (isHome(s)) return (outerR() || ringR()) + 9;
+  return (s.clear || 7) + 6;
+}
+
 // opts.makeUnits(pos): eigene Truppen statt der üblichen des Heeres (dein Aufgebot, holdings.js); opts.lead: du führst
 function startSiege(target = null, armyType = null, scale = null, opts = {}) {
   if (G.siege) return false;
@@ -13208,58 +13400,51 @@ function startSiege(target = null, armyType = null, scale = null, opts = {}) {
     target = pick(cand);
     armyType = ATTACKER[target.faction][target.realm];
   }
-  // Lager vor der Stadt, bevorzugt auf der Seite der Straße zum Tor. Das Heer zieht von weiter draußen heran.
-  // Mehrere Versuche: Liegt hinter dem Lager Wasser oder fremdes Land, wird eine andere Richtung probiert.
-  let camp = null, from = null, path = null;
-  for (let tries = 0; tries < 8 && !path; tries++) {
-    camp = null; from = null;
-    for (let k = 0; k < 40 && !camp; k++) {
-      const a = Math.PI * 0.5 + rand(-1.1, 1.1) + (tries % 2 ? Math.PI : 0) + (tries >= 4 ? rand(-1.6, 1.6) : 0), r = (target.clear || 7) + 6 + rand(0, 3);
-      const x = target.x + Math.cos(a) * r, y = target.y + Math.sin(a) * r;
-      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land) camp = { x, y };
-    }
-    if (!camp) continue;
-    for (let k = 0; k < 60 && !from; k++) {
-      const a = Math.atan2(camp.y - target.y, camp.x - target.x) + rand(-0.5, 0.5) * (1 + k / 15), r = 22 + (k % 20) * 0.6;
-      const x = camp.x + Math.cos(a) * r, y = camp.y + Math.sin(a) * r;
-      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > (target.clear || 7) + 12) from = { x, y };
-    }
-    if (from) path = findPath(W, from.x, from.y, camp.x, camp.y, 80000);
-    // Liegt der Anmarschpunkt jenseits eines Flusses, wäre der Weg ein weiter Umweg über die nächste Brücke: andere Seite
-    // versuchen (beim letzten Versuch wird jeder Weg genommen)
-    if (path && tries < 7) {
-      let l = 0, px = from.x, py = from.y;
-      for (const q of path) { l += Math.hypot(q.x - px, q.y - py); px = q.x; py = q.y; }
-      if (l > Math.hypot(camp.x - from.x, camp.y - from.y) * 2 + 12) path = null;
-    }
-  }
-  if (!path) return false;
+  const fc = findCamp(target);
+  if (!fc) return false;
+  const { camp, from, path } = fc;
   const sz = scale ?? ((G.fpsAvg || 60) >= 40 ? 0.8 : 0.6);
   const army = opts.makeUnits ? spawnGroup(armyType, { pos: from, membersUnits: opts.makeUnits(from) }) : spawnGroup(armyType, { pos: from, scale: sz });
   if (!army) return false;
   army.siege = true; army.path = path; army.pathI = 0; army.wait = 0;
-  const ang = Math.atan2(target.y - camp.y, target.x - camp.x);
-  G.siege = {
-    site: target, army, def: null, camp, stage: 'anmarsch', t: 0, shotT: 4, lead: !!opts.lead, side: opts.lead ? 'att' : undefined,
-    tre: { x: camp.x + Math.cos(ang) * 2.2, y: camp.y + Math.sin(ang) * 2.2, fired: -10 },
-    tents: [0, 1, 2, 3].map((k) => ({ x: camp.x - Math.cos(ang) * (1.4 + (k % 2) * 1.1) + Math.cos(ang + Math.PI / 2) * (k - 1.5) * 1.2, y: camp.y - Math.sin(ang) * (1.4 + (k % 2) * 1.1) + Math.sin(ang + Math.PI / 2) * (k - 1.5) * 1.2 })),
-    shots: [],
-  };
+  G.siege = makeSiegeObj(target, army, camp, opts);
   rebuildUnits();
   if (opts.lead) return true;
   const own = isHome(target);
   const where = dirText(p, target);
   if (isHeld(target)) { log(`${GROUP_TYPES[armyType].nom} zieht gegen deine Burg ${target.name} (${where})! Die frühere Herrschaft will sie zurück. Eile hin und hilf der Besatzung, durch die Pforte am Tor kommst du hinein.`, 'bad'); return true; }
-  log(own ? `${GROUP_TYPES[armyType].nom} zieht gegen ${homeName()} (${where})! Sobald das Heer da ist, schließen sich die Tore und die Garnison bezieht Stellung. Eile zurück, durch die Pforte am Tor kommst du hinein.` : `Ein Bote meldet: ${GROUP_TYPES[armyType].nom} zieht vor ${target.name} (${where}) und will die ${target.type === 'burg' ? 'Burg' : 'Stadt'} belagern! Auf der Karte ist der Ort markiert. Im Feldlager oder in ${target.name} kannst du dich einer Seite anschließen.`, 'bad');
+  log(own ? `${GROUP_TYPES[armyType].nom} zieht gegen ${homeName()} (${where})! Sobald das Heer da ist, schließen sich die Tore und die Garnison bezieht Stellung. Eine Belagerung dauert Tage: Sieh nach den Vorräten, rufe Verbündete und komm mit deinen Bannern zum Entsatz.` : `Ein Bote meldet: ${GROUP_TYPES[armyType].nom} zieht vor ${target.name} (${where}) und will die ${target.type === 'burg' ? 'Burg' : 'Stadt'} belagern! Auf der Karte ist der Ort markiert. Im Feldlager oder in ${target.name} kannst du dich einer Seite anschließen.`, 'bad');
   return true;
+}
+function makeSiegeObj(target, army, camp, opts = {}) {
+  const ang = Math.atan2(target.y - camp.y, target.x - camp.x);
+  // Bis zu drei Bliden in einer Reihe vor dem Lager (die erste ist sg.tre, wie der Mehrspieler sie kennt)
+  const tres = [0, 1, 2].map((k) => ({ x: camp.x + Math.cos(ang) * 2.2 + Math.cos(ang + Math.PI / 2) * (k === 0 ? 0 : k === 1 ? 2.6 : -2.6), y: camp.y + Math.sin(ang) * 2.2 + Math.sin(ang + Math.PI / 2) * (k === 0 ? 0 : k === 1 ? 2.6 : -2.6), fired: -10, next: rand(2, 6) }));
+  return {
+    site: target, army, def: null, camp, stage: 'anmarsch', t: 0, shotT: 4, lead: !!opts.lead, side: opts.lead ? 'att' : undefined,
+    tre: tres[0], tres, ang,
+    tents: [0, 1, 2, 3, 4, 5].map((k) => ({ x: camp.x - Math.cos(ang) * (1.4 + (k % 2) * 1.1) + Math.cos(ang + Math.PI / 2) * (k - 2.5) * 1.2, y: camp.y - Math.sin(ang) * (1.4 + (k % 2) * 1.1) + Math.sin(ang + Math.PI / 2) * (k - 2.5) * 1.2 })),
+    shots: [], L: null,
+  };
 }
 
 // ---------------------------------------------------------------- Mauern, Tore, Bresche
+// Deine Burg kann zwei Ringe haben (plots.js: äußerer Ring); von außen nach innen
+function homeRingRs() { const R = ringR(), R2 = outerR(); return R2 ? [R2, R] : [R]; }
+function ringGateTiles(s, R) { return ringCrossings(G.world, s, R); }
+const insideR = (s, R) => (x, y) => Math.abs(x - s.x) < R - 0.6 && Math.abs(y - s.y) < R - 0.6;
+// Um welchen Ring geht es gerade? (deine Burg: der äußerste, der noch steht)
+function siegeR(s, sg) {
+  if (isHome(s)) { const rs = homeRingRs(), L = sg && sg.L; return rs[Math.min(rs.length - 1, L ? L.ring : 0)]; }
+  return s.ringR || 4;
+}
+// Mauerstand in G.s.walls: Der äußere Ring deiner Burg hat einen eigenen Eintrag
+function wallKey(s, sg) { return isHome(s) && outerR() && siegeR(s, sg) === outerR() ? `${s.id}/a` : s.id; }
 // Mauerband eines Ortes: Stadtmauer, Burgmauer (auch deine eigene ab der Holzburg) oder Palisade
-function wallBand(s) {
+function wallBand(s, sg) {
   const W = G.world;
   if (s.cityWall) return { band: s.cityWall, square: false };
-  if ((s.type === 'burg' && (s.castleLevel ?? 2) >= 1) || (s.type === 'spieler' && G.s.castle.level >= 1)) return { band: wallRing(W, s, s.type === 'spieler' ? ringR() : s.ringR || 4), square: true };
+  if ((s.type === 'burg' && !isHome(s) && (s.castleLevel ?? 2) >= 1) || (isHome(s) && G.s.castle.level >= 1)) return { band: wallRing(W, s, siegeR(s, sg)), square: true, R: siegeR(s, sg) };
   if (s.palisade) return { band: palisadeBand(s, true), square: false };
   return null;
 }
@@ -13274,10 +13459,11 @@ function walkPt(x, y) {
 // Tore und Bresche bestimmen: Offene Felder im Mauerring sind Tore. Die Bresche liegt dort,
 // wo die Mauer dem Lager am nächsten ist, aber nicht direkt neben einem Tor.
 function setupWalls(sg) {
-  const s = sg.site, W = G.world, N = W.N, wb = wallBand(s);
+  const s = sg.site, W = G.world, N = W.N, wb = wallBand(s, sg);
+  sg.walls = null;
   if (!wb) return;
   if (!G.s.walls) G.s.walls = {};
-  const prev = G.s.walls[s.id];
+  const key = wallKey(s, sg), prev = G.s.walls[key];
   const inBreach = (x, y) => !!prev && prev.open && prev.tiles.some((t) => t[0] === x && t[1] === y);
   const seen = new Set(), wall = [], open = [];
   for (const [x, y] of wb.band) {
@@ -13287,15 +13473,15 @@ function setupWalls(sg) {
     seen.add(i);
     (W.block[i] || inBreach(x, y) ? wall : open).push([x, y]);
   }
-  // Deine Burg: Das Tor liegt auf den Straßenfeldern im Ring, auch wenn du es schon geschlossen hast
+  // Deine Burg: Das Tor liegt auf den Straßenfeldern des Rings, auch wenn du es schon geschlossen hast
   if (isHome(s)) {
-    const gt = homeGateTiles(), isGate = ([x, y]) => gt.some((g) => g[0] === x && g[1] === y);
+    const gt = ringGateTiles(s, wb.R), isGate = ([x, y]) => gt.some((g) => g[0] === x && g[1] === y);
     for (let k = wall.length - 1; k >= 0; k--) if (isGate(wall[k])) wall.splice(k, 1);
     open.length = 0; open.push(...gt);
   }
   if (!wall.length) return;
   let inside;
-  if (wb.square) { const ri = (s.type === 'spieler' ? ringR() : s.ringR || 4) - 0.6; inside = (x, y) => Math.abs(x - s.x) < ri && Math.abs(y - s.y) < ri; }
+  if (wb.square) inside = insideR(s, wb.R || s.ringR || 4);
   else {
     const r = wall.reduce((a, [x, y]) => a + Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y), 0) / wall.length - 0.75;
     inside = (x, y) => Math.hypot(x - s.x, y - s.y) < r;
@@ -13303,10 +13489,11 @@ function setupWalls(sg) {
   let st = prev && prev.open ? prev : null;
   if (!st) {
     let best = null, bd = Infinity;
+    const R = wb.R || 4, mid = Math.max(3, Math.round(R * 0.4));
     for (const t of wall) {
       if (open.some((o) => Math.hypot(o[0] - t[0], o[1] - t[1]) < 2.6)) continue;
       // Bei Burgen nicht an den Ecktürmen, sondern mitten in der Mauer
-      if (wb.square && Math.abs(t[0] - s.tx) >= 3 && Math.abs(t[1] - s.ty) >= 3) continue;
+      if (wb.square && Math.abs(t[0] - s.tx) >= mid && Math.abs(t[1] - s.ty) >= mid) continue;
       const d = Math.hypot(t[0] + 0.5 - sg.camp.x, t[1] + 0.5 - sg.camp.y);
       if (d < bd) { bd = d; best = t; }
     }
@@ -13314,19 +13501,21 @@ function setupWalls(sg) {
     const tiles = wall.filter((t) => Math.hypot(t[0] - best[0], t[1] - best[1]) < 1.5);
     const bx = tiles.reduce((a, t) => a + t[0], 0) / tiles.length + 0.5, by = tiles.reduce((a, t) => a + t[1], 0) / tiles.length + 0.5;
     st = { bx, by, tiles, dmg: prev ? Math.max(0, prev.dmg || 0) : 0, open: false };
-    G.s.walls[s.id] = st;
+    G.s.walls[key] = st;
   }
   const toward = (x, y, d) => { const dx = s.x - x, dy = s.y - y, l = Math.hypot(dx, dy) || 1; return walkPt(x + (dx / l) * d, y + (dy / l) * d); };
   const gx = open.length ? open.reduce((a, t) => a + t[0], 0) / open.length + 0.5 : null, gy = open.length ? open.reduce((a, t) => a + t[1], 0) / open.length + 0.5 : null;
-  sg.walls = { inside, gates: open, st, square: wb.square, breachIn: toward(st.bx, st.by, 1.9), breachOut: toward(st.bx, st.by, -2.4), gateIn: open.length ? toward(gx, gy, 1.9) : null };
+  sg.walls = { inside, gates: open, st, key, R: wb.R || 0, square: wb.square, breachIn: toward(st.bx, st.by, 1.9), breachOut: toward(st.bx, st.by, -2.4), gateIn: open.length ? toward(gx, gy, 1.9) : null, gateOut: open.length ? toward(gx, gy, -2.2) : null };
 }
 
-// Tore zu: Die Torfelder werden gesperrt. Wer im Tor steht, tritt beiseite.
+// Tore zu: Die Torfelder werden gesperrt (an deiner Burg die Tore aller Ringe). Wer im Tor steht, tritt beiseite.
 function closeGates(sg) {
   const w = sg.walls, W = G.world;
   if (!w || sg.gatesClosed) return;
   sg.gatesClosed = true;
-  for (const [x, y] of w.gates) W.block[y * W.N + x] = 1;
+  const tiles = isHome(sg.site) ? [...w.gates, ...homeGateTiles()] : w.gates.slice();
+  sg.closedTiles = tiles;
+  for (const [x, y] of tiles) W.block[y * W.N + x] = 1;
   stepAside(sg.site);
   if (w.gates.length) sfxAt('tor', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 1, 40);
 }
@@ -13335,32 +13524,31 @@ function closeGates(sg) {
 function stepAside(site) {
   const W = G.world;
   for (const u of G.units) {
-    if (u.dead || isWalkable(W, u.x, u.y) || Math.hypot(u.x - site.x, u.y - site.y) > 20) continue;
+    if (u.dead || isWalkable(W, u.x, u.y) || Math.hypot(u.x - site.x, u.y - site.y) > 30) continue;
     const q = nearestWalkable(W, Math.floor(u.x), Math.floor(u.y), 3);
     if (q) { u.x = q.x + 0.5; u.y = q.y + 0.5; u.path = null; }
   }
 }
 
 function openGates(sg) {
-  const w = sg.walls, W = G.world;
-  if (!w || !sg.gatesClosed) return;
+  const W = G.world;
+  if (!sg.gatesClosed) return;
   sg.gatesClosed = false;
   if (isHome(sg.site) && homeGateClosed()) return;
-  for (const [x, y] of w.gates) W.block[y * W.N + x] = 0;
+  for (const [x, y] of sg.closedTiles || (sg.walls ? sg.walls.gates : [])) W.block[y * W.N + x] = 0;
+  sg.closedTiles = null;
 }
 
 // ---------------------------------------------------------------- Burgtor von deiner Burg
 // Ab der Holzburg lässt sich das Tor schließen. Zu bleibt es, bis du es wieder öffnest, auch über das Speichern hinaus.
+// Mit äußerem Ring schließen beide Tore.
 function homeSite() { return castleSite(); }
 // Deine Heimburg: Ashcombe, im Mehrspieler die Burg deiner Grafschaft (castle.js)
 const isHome = (s) => !!s && s === castleSite();
 function hasHomeGate() { return !!G.s && G.s.castle.level >= 1 && !!homeSite(); }
 function homeGateClosed() { return hasHomeGate() && !!G.s.gateClosed; }
-function homeGateTiles() {
-  const W = G.world, N = W.N;
-  return wallRing(W, homeSite(), ringR()).filter(([x, y]) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; });
-}
-function insideHome(x, y) { const s = homeSite(), r = ringR() - 0.6; return Math.abs(x - s.x) < r && Math.abs(y - s.y) < r; }
+function homeGateTiles() { const s = homeSite(); return s ? homeRingRs().flatMap((R) => ringGateTiles(s, R)) : []; }
+function insideHome(x, y) { const s = homeSite(); return insideR(s, homeRingRs()[0])(x, y); }
 
 function setHomeGate(closed) {
   if (!hasHomeGate()) return false;
@@ -13370,7 +13558,7 @@ function setHomeGate(closed) {
   if (closed) stepAside(homeSite());
   const gt = homeGateTiles()[0];
   if (gt) sfxAt('tor', gt[0] + 0.5, gt[1] + 0.5, 1, 40);
-  if (sieged) sg.gatesClosed = !!closed;
+  if (sieged) { sg.gatesClosed = !!closed; sg.closedTiles = closed ? homeGateTiles() : null; }
   log(closed ? `Das Tor von ${homeName()} schlägt zu, die Riegel fallen. Durch die Pforte (E) kommst du weiter hinein und hinaus.`
     : sieged ? `Das Tor von ${homeName()} steht offen, mitten in der Belagerung! Jetzt können die Angreifer durchs Tor.` : `Das Tor von ${homeName()} steht wieder offen.`, closed ? 'good' : sieged ? 'bad' : '');
   return true;
@@ -13384,29 +13572,40 @@ function applyWallState() {
   for (const st of Object.values(G.s.walls || {})) if (st.open) for (const [x, y] of st.tiles) W.block[y * N + x] = 0;
   if (homeGateClosed()) for (const [x, y] of homeGateTiles()) W.block[y * N + x] = 1;
   const sg = G.siege;
-  if (sg && sg.walls && sg.gatesClosed) for (const [x, y] of sg.walls.gates) W.block[y * N + x] = 1;
+  if (sg && sg.walls && sg.gatesClosed) for (const [x, y] of sg.closedTiles || sg.walls.gates) W.block[y * N + x] = 1;
+  if (sg && sg.passage) for (const [x, y] of sg.passage.tiles) W.block[y * N + x] = 0;
 }
 
 function siteName(s) { return isHome(s) ? homeName() : s.name; }
 
-// Ein Stein trifft die Mauer: Staub, Splitter, Schaden. Bei vollem Schaden bricht die Bresche auf.
+// Ein Stein trifft die Mauer: Staub und Splitter (den Schaden rechnet das Belagerungsbuch, wallWear)
 function hitWall(sg) {
   const st = sg.walls.st;
-  st.dmg = Math.min(1, (st.dmg || 0) + rand(0.13, 0.21));
   G.fx.push({ kind: 'staub', x: st.bx, y: st.by, t: 0, dur: 1.5, col: '#a49a88' });
   for (let k = 0; k < 6; k++) G.fx.push({ kind: 'splitter', x: st.bx, y: st.by, vx: rand(-2, 2), vy: rand(-2, 2), z0: 24, t: 0, dur: 0.9, col: '#8f897c' });
-  if (st.dmg >= 1) openBreach(sg);
+  syncWall(sg);
+}
+// Mauerschaden fürs Bild aus dem Belagerungsbuch; ist der Abschnitt hin, bricht die Bresche auf
+function syncWall(sg) {
+  const r = sg.L && activeRing(sg.L);
+  if (!sg.walls || !r) return;
+  const st = sg.walls.st;
+  if (!st.open) st.dmg = clamp(1 - r.hp, 0, 1);
+  if (r.hp <= 0 && !st.open) openBreach(sg);
 }
 
 function openBreach(sg) {
   const st = sg.walls.st, W = G.world, p = G.s.player;
   if (st.open) return;
   st.open = true; st.dmg = 1; st.since = G.s.day;
+  const r = sg.L && activeRing(sg.L);
+  if (r) r.hp = 0;
   sfxAt('einsturz', st.bx, st.by, 1, 45);
   for (const [x, y] of st.tiles) W.block[y * W.N + x] = 0;
   // Führt kein Weg durch die Lücke (Mauer mit Treppenstufen), wird sie verbreitert
   const w = sg.walls;
-  if (!findPath(W, w.breachOut.x, w.breachOut.y, w.breachIn.x, w.breachIn.y, 3000) || (findPath(W, w.breachOut.x, w.breachOut.y, w.breachIn.x, w.breachIn.y, 3000) || []).length > 8) {
+  const pth = findPath(W, w.breachOut.x, w.breachOut.y, w.breachIn.x, w.breachIn.y, 3000);
+  if (!pth || pth.length > 8) {
     const N = W.N, bx = Math.floor(st.bx), by = Math.floor(st.by);
     for (let y = by - 2; y <= by + 2; y++) for (let x = bx - 2; x <= bx + 2; x++) {
       const i = y * N + x;
@@ -13417,6 +13616,23 @@ function openBreach(sg) {
   }
   G.fx.push({ kind: 'staub', x: st.bx, y: st.by, t: 0, dur: 2.6, col: '#8a8070' });
   if (Math.hypot(sg.site.x - p.x, sg.site.y - p.y) < 80) log(`Die Mauer von ${siteName(sg.site)} bricht! Eine Bresche klafft, Schutt liegt im Graben.`, 'bad');
+}
+
+// Sturm über Turm oder Leitern: Für die Dauer des Sturms ist der Abschnitt an der Bresche begehbar (Fallbrücke, Leitern)
+function openPassage(sg, kind) {
+  const w = sg.walls, W = G.world;
+  if (!w || w.st.open || sg.passage) return;
+  const tiles = w.st.tiles.filter(([x, y]) => W.block[y * W.N + x]);
+  for (const [x, y] of tiles) W.block[y * W.N + x] = 0;
+  sg.passage = { kind, tiles, x: w.st.bx, y: w.st.by };
+}
+function closePassage(sg) {
+  const ps = sg.passage, W = G.world;
+  if (!ps) return;
+  sg.passage = null;
+  if (sg.walls && sg.walls.st.open) return;
+  for (const [x, y] of ps.tiles) W.block[y * W.N + x] = 1;
+  stepAside(sg.site);
 }
 
 // Wo die Besatzung herauskommt: aus dem Bergfried, bei Städten aus den Häusern
@@ -13454,28 +13670,46 @@ function rawPosts(sg, members) {
   return members.map((m) => {
     if (m.st.ranged) {
       const k = ranged++;
-      const side = ((k % 6) - 2.5) * 0.9;
-      return walkPt(w.st.bx + ix * 1.1 + lx * side, w.st.by + iy * 1.1 + ly * side);
+      const side = ((k % 8) - 3.5) * 0.9;
+      return walkPt(w.st.bx + ix * (1.1 + Math.floor(k / 8) * 0.8) + lx * side, w.st.by + iy * (1.1 + Math.floor(k / 8) * 0.8) + ly * side);
     }
     const k = melee++;
-    if (w.gateIn && k % 3 === 2) return walkPt(w.gateIn.x + rand(-0.7, 0.7), w.gateIn.y + rand(-0.7, 0.7));
+    if (w.gateIn && k % 3 === 2) return walkPt(w.gateIn.x + rand(-0.9, 0.9), w.gateIn.y + rand(-0.9, 0.9));
     const j = k - Math.floor(k / 3);
-    const row = Math.floor(j / 4), col = (j % 4) - 1.5;
+    const row = Math.floor(j / 5), col = (j % 5) - 2;
     return walkPt(b.x + ix * row * 0.75 + lx * col * 0.8, b.y + iy * row * 0.75 + ly * col * 0.8);
   });
 }
+// Neue Posten nach einem Ringwechsel oder nach dem Sturm
+function repostDefenders(sg) {
+  const g = sg.def;
+  if (g && G.groups.includes(g) && g.members.length) {
+    const posts = defenderPosts(sg, g.members);
+    g.members.forEach((m, k) => { m.post = posts[k]; if (sg.walls && !sg.walls.inside(m.x, m.y)) { m.x = posts[k].x; m.y = posts[k].y; m.path = null; } });
+  }
+  const gt = isHome(sg.site) ? garrisonTroops() : [];
+  if (gt.length) { const posts = defenderPosts(sg, gt); gt.forEach((u, k) => { u.post = posts[k]; if (sg.walls && !sg.walls.inside(u.x, u.y)) { u.x = posts[k].x; u.y = posts[k].y; u.path = null; } }); }
+}
 
+// So viele Wachen stellt ein Ort ohne dich (Burgen nach Ausbau, Städte mit ihrer Bürgerwehr)
+function npcGarrison(s) {
+  const lv = s.castleLevel ?? 2, lo = (G.fpsAvg || 60) >= 40 ? 1 : 0.6;
+  if (s.type === 'burg') return Math.round((14 + lv * 6 + (SHIRES[s.id] ? 8 : 0)) * lo);
+  if (s.type === 'stadt') return Math.round((s.cityWall ? 26 : 18) * lo);
+  return Math.round(10 * lo);
+}
 // Besatzung aufstellen: Die Garnison kommt heraus und bezieht ihre Posten hinter der Mauer
-function raiseDefenders(sg) {
+function raiseDefenders(sg, count = null) {
   const s = sg.site, home = isHome(s), held = isHeld(s), own = home || held;
   // Deine Besatzung in eroberten Burgen: Söldner in Kettenhemd und Armbrustschützen, in deinen Farben
-  let types = home ? ['wache'] : held ? ['soldat', 'armbrust'] : DEFENDER_NPC[s.faction] || ['wache'];
+  let types = home ? ['wache', 'armbrust'] : held ? ['soldat', 'armbrust'] : DEFENDER_NPC[s.faction] || ['wache'];
   // Mehrspieler (beim Gastgeber): die Heimburg eines Gastes mit Wachen nach ihrem Ausbau
   const pc = !own && peerCastle(s);
-  const n = home ? 4 + G.s.castle.level * 2 + G.s.companions.filter((c) => c.status === 'garnison').length + bSum('wehr') * 2 + (G.keepSiegeMen ? G.keepSiegeMen() : 0)
+  const n = count ?? (home ? 4 + G.s.castle.level * 2 + G.s.companions.filter((c) => c.status === 'garnison').length + bSum('wehr') * 2 + (G.keepSiegeMen ? G.keepSiegeMen() : 0)
     : held ? Math.max(3, Math.min(30, holdingOf(s).garrison))
       : pc ? 6 + (pc.lv | 0) * 3
-        : Math.round(10 + (s.type === 'burg' ? 8 : 4) * ((G.fpsAvg || 60) >= 40 ? 1 : 0.6));
+        : npcGarrison(s));
+  if (n <= 0) return null;
   const muster = musterPoints(sg);
   const members = [];
   // Mehrspieler: die Burg eines anderen Menschen verteidigen Männer in seiner Farbe, Freund und Feind nach seiner Diplomatie
@@ -13486,7 +13720,7 @@ function raiseDefenders(sg) {
     const m = makeNpc(k % 3 === 2 ? types[1] || types[0] : types[0], at.x + rand(-0.3, 0.3), at.y + rand(-0.3, 0.3), Math.floor(G.s.day / 8));
     if (humanCol) { m.tunic = humanCol; m.livery = humanCol; }
     if (own) m.lookObj = null;
-    if (held) { m.tunic = playerColor(); m.livery = playerColor(); }
+    if (own) { m.tunic = playerColor(); m.livery = playerColor(); }
     members.push(m);
   }
   const posts = defenderPosts(sg, members);
@@ -13500,17 +13734,22 @@ function raiseDefenders(sg) {
   return g;
 }
 
-// Pforte im Tor: Wer zur Stadt hält, wird eingelassen oder hinausgelassen. An deiner Burg immer.
+// Pforte im Tor: Wer zur Stadt hält, wird eingelassen oder hinausgelassen. An deiner Burg immer, an jedem Ring.
 function posternNear() {
   const p = G.s.player, sg = G.siege;
-  if (sg && sg.walls && sg.gatesClosed && (isOwnSite(sg.site) || (sg.side !== 'att' && !isHostileFaction(sg.site.faction)))) {
+  if (sg && sg.walls && sg.gatesClosed && !(isHome(sg.site)) && (isOwnSite(sg.site) || (sg.side !== 'att' && !isHostileFaction(sg.site.faction)))) {
     for (const [x, y] of sg.walls.gates) {
       if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < 2.4) return { x: x + 0.5, y: y + 0.5, inside: sg.walls.inside(p.x, p.y), site: sg.site };
     }
   }
-  if (homeGateClosed()) {
-    for (const [x, y] of homeGateTiles()) {
-      if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < 2.4) return { x: x + 0.5, y: y + 0.5, inside: insideHome(p.x, p.y), site: homeSite() };
+  const s = homeSite();
+  if (s && (homeGateClosed() || (sg && isHome(sg.site) && sg.gatesClosed))) {
+    for (const R of homeRingRs()) {
+      // Ist ein Ring schon in Feindeshand (Bergfried), gibt es dort keine Pforte mehr
+      if (sg && isHome(sg.site) && sg.L && (sg.L.inKeep || (sg.L.ring > 0 && R === homeRingRs()[0]))) continue;
+      for (const [x, y] of ringGateTiles(s, R)) {
+        if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) < 2.4) return { x: x + 0.5, y: y + 0.5, inside: insideR(s, R)(p.x, p.y), site: s };
+      }
     }
   }
   return null;
@@ -13529,11 +13768,17 @@ function usePostern() {
 }
 
 // Ziel hinter einem geschlossenen Tor: erst zur Pforte, von dort weiter. Gibt den Punkt vor der Pforte zurück.
+// Bei zwei Ringen zuerst das Tor, das zwischen dir und dem Ziel als Erstes kommt.
 function posternRoute(tx, ty) {
   const p = G.s.player, sg = G.siege;
   const gates = [];
-  if (sg && sg.walls && sg.gatesClosed && (isOwnSite(sg.site) || (sg.side !== 'att' && !isHostileFaction(sg.site.faction)))) gates.push({ site: sg.site, tiles: sg.walls.gates, inside: sg.walls.inside });
-  if (homeGateClosed()) gates.push({ site: homeSite(), tiles: homeGateTiles(), inside: insideHome });
+  if (sg && sg.walls && sg.gatesClosed && !isHome(sg.site) && (isOwnSite(sg.site) || (sg.side !== 'att' && !isHostileFaction(sg.site.faction)))) gates.push({ site: sg.site, tiles: sg.walls.gates, inside: sg.walls.inside });
+  const s = homeSite();
+  if (s && (homeGateClosed() || (sg && isHome(sg.site) && sg.gatesClosed))) {
+    const rs = homeRingRs(), inner = rs[rs.length - 1];
+    const order = insideR(s, inner)(p.x, p.y) ? rs.slice().reverse() : rs;
+    for (const R of order) gates.push({ site: s, tiles: ringGateTiles(s, R), inside: insideR(s, R) });
+  }
   for (const g of gates) {
     const pin = g.inside(p.x, p.y), tin = g.inside(tx, ty);
     if (pin === tin || !g.tiles.length) continue;
@@ -13544,15 +13789,100 @@ function posternRoute(tx, ty) {
   return null;
 }
 
+// ---------------------------------------------------------------- Wer ist dabei?
+const alive = (g) => !!g && g.members.length > 0 && G.groups.includes(g);
+// Geht dich die Belagerung etwas an? Dann läuft sie auch weiter, wenn du fern bist (sonst wird sie ausgewürfelt)
+function concernsPlayer(sg) { const s = sg.site; return isHome(s) || isOwnSite(s) || isHeld(s) || !!sg.lead || !!sg.side || !!sg.leadSeat || !!s.mpHome; }
+// Güte der Männer: Angriff, Schutz und Leben im Schnitt (ein Ritter zählt mehr als ein Bauer)
+function quality(list) {
+  if (!list.length) return 1;
+  let a = 0;
+  for (const m of list) a += (m.st.atk || 4) * 0.6 + (m.st.def || 2) * 0.5 + (m.st.maxHp || 30) * 0.04;
+  return a / list.length / 6.5;
+}
+function defCount(sg) {
+  const L = sg.L;
+  if (L && L.inKeep) return L.keepMen;
+  return (alive(sg.def) ? sg.def.members.length : 0) + (isHome(sg.site) ? garrisonTroops().length : 0);
+}
+function defMembers(sg) { return [...(alive(sg.def) ? sg.def.members : []), ...(isHome(sg.site) ? garrisonTroops() : [])]; }
+function siegeCtx(sg) {
+  const p = G.s.player, s = sg.site, aMen = alive(sg.army) ? sg.army.members.length : 0, dMen = defCount(sg);
+  return {
+    aMen, dMen, qa: quality(alive(sg.army) ? sg.army.members : []), qd: sg.L && sg.L.inKeep ? (sg.L.keepQ || 1) : quality(defMembers(sg)),
+    near: humanDist(s.x, s.y) < SIEGE_FAR, lead: !!sg.lead || sg.side === 'att', home: isHome(s) || isOwnSite(s),
+    inside: !!(sg.walls && sg.walls.inside(p.x, p.y)),
+  };
+}
+// Männer fallen (Seuche, Hunger, Ausfall, Sturm ohne Zuschauer): erst die einfachen, nie der Anführer
+function dropMembers(g, n) {
+  if (!alive(g) || n <= 0) return 0;
+  let k = 0;
+  while (k < n && g.members.length > 1) {
+    const i = 1 + Math.floor(Math.random() * (g.members.length - 1));
+    const m = g.members.splice(i, 1)[0];
+    m.dead = true;
+    if (Math.random() < 0.5) countDead(m);
+    k++;
+  }
+  return k;
+}
+function dropDefenders(sg, n) {
+  const L = sg.L;
+  if (L && L.inKeep) {
+    const k = Math.min(n, L.keepMen);
+    L.keepMen -= k;
+    // In deinem Bergfried sterben auch Männer deiner Garnisonsbanner
+    const gt = isHome(sg.site) ? garrisonTroops() : [];
+    for (let j = 0; j < k && gt.length > L.keepMen; j++) troopGone(gt.splice(Math.floor(Math.random() * gt.length), 1)[0]);
+    return k;
+  }
+  let k = 0;
+  if (alive(sg.def)) {
+    // Die letzte Wache bleibt stehen, solange noch Garnisonsbanner da sind
+    while (k < n && sg.def.members.length > 0) {
+      const m = sg.def.members.splice(Math.floor(Math.random() * sg.def.members.length), 1)[0];
+      m.dead = true; k++;
+    }
+  }
+  const gt = isHome(sg.site) ? garrisonTroops() : [];
+  while (k < n && gt.length) { troopGone(gt.splice(Math.floor(Math.random() * gt.length), 1)[0]); k++; }
+  return k;
+}
+
 // ---------------------------------------------------------------- Ablauf
+// Das Heer ist da: Tore zu, Besatzung auf die Posten, das Belagerungsbuch wird aufgeschlagen
+function beginBlockade(sg) {
+  const s = sg.site, p = G.s.player, army = sg.army;
+  sg.stage = 'belagerung'; sg.t = 0;
+  setupWalls(sg);
+  closeGates(sg);
+  sg.def = raiseDefenders(sg, sg.restoreDef ?? null);
+  // Deine Garnisonsbanner beziehen ihre Posten neben den Wachen
+  repostDefenders(sg);
+  if (!sg.L) {
+    sg.L = newLedger(sg, army.members.length, defCount(sg));
+    // Was vom letzten Mal noch zerschlagen ist
+    for (const r of sg.L.rings) {
+      const st = G.s.walls && G.s.walls[isHome(s) && outerR() && r.R === outerR() ? `${s.id}/a` : s.id];
+      if (st) r.hp = st.open ? 0 : clamp(1 - (st.dmg || 0), 0, 1);
+    }
+    // Vor der eigenen Burg: Die Belagerer schlagen ihr Lager auf und brennen nieder, was vor den Mauern steht
+    if (isHome(s)) burnOuterPlots(0.45, GROUP_TYPES[army.type].nom);
+    if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(sg.walls ? `Die Tore von ${siteName(s)} schlagen zu, die Riegel fallen. Die Besatzung bezieht Stellung hinter der Mauer. Draußen schlagen die Belagerer ihr Lager auf und richten sich auf eine lange Belagerung ein.` : `Die Belagerung von ${siteName(s)} beginnt.`, 'bad');
+  }
+  syncWall(sg);
+  sg.att0 = army.members.length; sg.def0 = defCount(sg);
+  saveLedger(sg);
+}
+
 function updateSiege(dt) {
   const sg = G.siege;
   if (!sg || sg.mirror) return;   // Gast: Die Belagerung rechnet der Gastgeber (mpwelt.js)
   const p = G.s.player, s = sg.site, army = sg.army;
   sg.t += dt;
-  const alive = (g) => g && g.members.length && G.groups.includes(g);
-  // Fern von allen Menschen (im Mehrspieler auch von den Helden der Mitspieler): nur ausgewürfelt
-  const far = humanDist(s.x, s.y) > 95;
+  // Fern von allen Menschen (im Mehrspieler auch von den Helden der Mitspieler): nur noch gerechnet
+  const far = humanDist(s.x, s.y) > SIEGE_FAR;
   // Flugbahnen der Steine
   for (const sh of sg.shots) sh.t += dt;
   for (const sh of sg.shots) {
@@ -13560,84 +13890,453 @@ function updateSiege(dt) {
     sh.hit = true;
     sfxAt('einschlag', sh.x1, sh.y1, sh.wall ? 1 : 0.8, 40);
     if (sh.wall) { if (sg.walls) hitWall(sg); continue; }
-    damageBuilding(sh.b, rand(0.25, 0.4));
+    if (sh.b) damageBuilding(sh.b, rand(0.12, 0.25));
     G.fx.push({ kind: 'staub', x: sh.x1, y: sh.y1, t: 0, dur: 1.2 });
   }
   sg.shots = sg.shots.filter((sh) => sh.t < sh.dur + 0.1);
 
-  if (!alive(army)) return endSiege(sg, 'abgewehrt');
+  if (!alive(army)) return endSiege(sg, sg.stage === 'anmarsch' ? 'abgezogen' : 'abgewehrt');
+  // Während einer Bannerschlacht um das Lager (banner.js) ruht die Belagerung
+  if (army.bb) return;
   // (Führt ein Gast, wartet der Gastgeber kurz auf seine nächste Meldung, wo er steht)
-  if (far && !(sg.leadSeat && sg.t < 5)) return resolveAbstract(sg);
+  if (far && !(sg.leadSeat && sg.t < 5)) {
+    if (!concernsPlayer(sg)) {
+      // Ein Heerführer belagert weiter, nur gerechnet (heerfuehrer.js); andere würfeln den Ausgang gleich aus
+      if (sg.cmd && G.cmdSiegeHandback && G.cmdSiegeHandback(sg)) return dissolveSiege(sg);
+      return resolveAbstract(sg);
+    }
+    if (sg.stage === 'anmarsch') { for (const m of army.members) { m.x = sg.camp.x + rand(-1.5, 1.5); m.y = sg.camp.y + rand(-1.5, 1.5); } army.x = sg.camp.x; army.y = sg.camp.y; army.path = null; beginBlockade(sg); }
+    else if (sg.stage === 'sturm') stormFar(sg);
+    return;
+  }
   if (sg.stage === 'anmarsch') {
-    if (Math.hypot(army.x - sg.camp.x, army.y - sg.camp.y) < 3 || (!army.path && sg.t > 30)) {
-      sg.stage = 'belagerung'; sg.t = 0;
-      setupWalls(sg);
-      closeGates(sg);
-      sg.def = raiseDefenders(sg);
-      // Vor der eigenen Burg: Die Belagerer schlagen ihr Lager auf und brennen nieder, was vor den Mauern steht
-      if (isHome(sg.site)) burnOuterPlots(0.45, GROUP_TYPES[army.type].nom);
-      sg.att0 = army.members.length; sg.def0 = sg.def ? sg.def.members.length : 0;
-      if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(sg.walls ? `Die Tore von ${siteName(s)} schlagen zu, die Riegel fallen. Die Besatzung rückt aus und bezieht Stellung hinter der Mauer. Draußen wird das Trebuchet aufgestellt.` : `Die Belagerung von ${siteName(s)} beginnt. Das Trebuchet wird aufgestellt.`, 'bad');
-    } else if (sg.t > 420) return endSiege(sg, 'abgezogen');
+    if (Math.hypot(army.x - sg.camp.x, army.y - sg.camp.y) < 3 || (!army.path && sg.t > 30)) beginBlockade(sg);
+    else if (sg.t > 420) return endSiege(sg, 'abgezogen');
     return;
   }
   keepSides(sg);
+  reliefTick(sg);
+  if (!G.siege) return;
+  const L = sg.L;
   if (sg.stage === 'belagerung') {
-    sg.shotT -= dt;
-    if (sg.shotT <= 0) {
-      sg.shotT = sg.storm ? rand(2.2, 3.4) : rand(5, 8);
-      const houses = siteBuildings(s.id).filter((b) => (b.dmg || 0) < 0.95);
-      const vh = s.type === 'spieler' ? (s.villageSpots || []).slice(0, villageHouses()) : [];
-      const pool = houses.length ? houses : vh;
-      // Meist zielt das Trebuchet auf die Mauer, bis die Bresche offen ist, sonst auf die Dächer
-      if (sg.walls && !sg.walls.st.open && (Math.random() < 0.75 || !pool.length)) {
-        sg.tre.fired = G.time; sfxAt('trebuchet', sg.tre.x, sg.tre.y, 0.9, 40);
-        sg.shots.push({ x0: sg.tre.x, y0: sg.tre.y, x1: sg.walls.st.bx, y1: sg.walls.st.by, t: -0.35, dur: 1.6, wall: true });
+    // Die Bliden werfen, jede für sich; der Schaden wächst mit der Zeit, die du zusiehst (wallWear)
+    if (wallWear(L, dt, DAY_LEN)) syncWall(sg);
+    const nb = L.inKeep ? 0 : Math.min(3, L.works.blide || 0);
+    const houses = siteBuildings(s.id).filter((b) => (b.dmg || 0) < 0.95);
+    const vh = isHome(s) ? (s.villageSpots || []).slice(0, villageHouses()) : [];
+    const pool = houses.length ? houses : vh;
+    for (let k = 0; k < nb; k++) {
+      const tr = sg.tres[k];
+      tr.next -= dt;
+      if (tr.next > 0) continue;
+      tr.next = rand(6, 10);
+      // Meist zielt die Blide auf die Mauer, bis die Bresche offen ist, sonst auf die Dächer
+      if (sg.walls && !sg.walls.st.open && (Math.random() < 0.8 || !pool.length)) {
+        tr.fired = G.time; sfxAt('trebuchet', tr.x, tr.y, 0.9, 40);
+        sg.shots.push({ x0: tr.x, y0: tr.y, x1: sg.walls.st.bx + rand(-0.6, 0.6), y1: sg.walls.st.by + rand(-0.6, 0.6), t: -0.35, dur: 1.6, wall: true });
       } else if (pool.length) {
         const b = pick(pool);
         if (!b.idx && b.idx !== 0) b.idx = `v${(s.villageSpots || []).indexOf(b)}`;
-        sg.tre.fired = G.time; sfxAt('trebuchet', sg.tre.x, sg.tre.y, 0.9, 40);
-        sg.shots.push({ x0: sg.tre.x, y0: sg.tre.y, x1: b.x, y1: b.y, t: -0.35, dur: 1.6, b });
+        tr.fired = G.time; sfxAt('trebuchet', tr.x, tr.y, 0.9, 40);
+        sg.shots.push({ x0: tr.x, y0: tr.y, x1: b.x, y1: b.y, t: -0.35, dur: 1.6, b });
       }
     }
-    // Ummauerte Orte: Gestürmt wird erst durch die Bresche. Hält die Mauer zu lange, bricht sie zuletzt doch.
-    // Der Sturm wartet, bis du nah genug bist (höchstens bis 160 s), damit du noch rechtzeitig kommst.
-    const dS = Math.hypot(s.x - p.x, s.y - p.y);
-    if (sg.walls && !sg.walls.st.open && sg.t > 150) openBreach(sg);
-    const ready = sg.walls ? sg.walls.st.open : sg.t > 70 || sg.storm;
-    // Führst du selbst, wartet dein Aufgebot auf dein Zeichen (höchstens vier Minuten)
-    if (ready && (sg.storm || (sg.lead ? sg.t > 240 : dS < 35 || sg.t > 160))) {
-      sg.stage = 'sturm';
-      if (alive(sg.def)) { army.feud = sg.def; sg.def.feud = army; army.path = null; }
-      if (isOwnSite(s) && Math.hypot(s.x - p.x, s.y - p.y) < 60) army.engaged = true;
-      if (sg.lead) log(`Sturm auf ${s.name}! Dein Aufgebot drängt ${sg.walls ? 'durch die Bresche' : 'gegen die Besatzung'}, die Hörner blasen.`, 'bad');
-      else if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(sg.walls ? `Sturm auf ${siteName(s)}! Die Angreifer drängen durch die Bresche, die Besatzung hält dagegen.` : `Sturm auf ${siteName(s)}! Die Angreifer rennen gegen die Verteidiger an.`, 'bad');
-    }
+    // Sturm auf dein Zeichen oder nach dem Entschluss des Heeres (dailySiege)
+    if (sg.stormNow) { const e = sg.stormNow; sg.stormNow = null; beginStorm(sg, e); }
     return;
   }
-  if (sg.stage === 'sturm') {
-    if (!alive(sg.def)) return endSiege(sg, 'gefallen');
-    // Moral: Ist die Besatzung auf ein Viertel geschmolzen, streckt der Rest die Waffen.
-    // Haben die Belagerer zwei Drittel verloren, brechen sie den Sturm ab. (Nicht an deiner eigenen Burg: Dort hält die Garnison bis zuletzt.)
-    const nearP = Math.hypot(s.x - p.x, s.y - p.y) < 70;
-    if (!isOwnSite(s) && sg.def0 && sg.def.members.length <= Math.max(2, Math.round(sg.def0 * 0.25))) {
-      if (nearP) log(`Die Besatzung von ${siteName(s)} streckt die Waffen. Die Angreifer strömen durch die Bresche.`, 'bad');
-      for (const m of sg.def.members) m.dead = true;
+  if (sg.stage === 'sturm') stormTick(sg, dt);
+}
+
+// ---------------------------------------------------------------- Sturm
+// Hinter der Mauer wiegt ein Verteidiger mehr: Er nimmt weniger Schaden und teilt mehr aus (units.js, applyHit).
+// Bei Faktor F ist es F^1,5 je Seite (im Gedränge an Bresche und Leitern zählt jeder Schritt bergauf); Pfeile von
+// draußen fangen dazu die Zinnen ab. So steht es bei F Angreifern auf einen Verteidiger ungefähr unentschieden
+// (gemessen: 40 gegen 20 hinter der Palisade mit Leitern).
+G.siegeCover = (a, t) => {
+  const sg = G.siege;
+  if (!sg || sg.mirror || sg.stage !== 'sturm' || !sg.walls || !sg.stormF) return 1;
+  const ins = sg.walls.inside;
+  const isDef = (u) => (u.group && u.group === sg.def) || (u.post && u.kind === 'soldat');
+  const k = Math.pow(sg.stormF, 1.5);
+  if (isDef(t) && ins(t.x, t.y) && a.group === sg.army) return (a.st.ranged && !ins(a.x, a.y) ? 0.5 : 1) / k;
+  if (isDef(a) && ins(a.x, a.y) && t.group === sg.army) return k;
+  return 1;
+};
+
+function beginStorm(sg, entry) {
+  const L = sg.L, army = sg.army, s = sg.site, p = G.s.player;
+  if (L.inKeep) return stormKeep(sg);
+  entry = entry || bestEntry(L);
+  // Ist der Abschnitt schon zerschlagen, liegt die Bresche offen
+  syncWall(sg);
+  if (!entry) { if (sg.lead || sg.side === 'att') log('Ohne Bresche, Turm, Ramme oder Leitern kommt niemand hinein.', 'bad'); return; }
+  sg.stage = 'sturm'; sg.t = 0; sg.entry = entry; sg.storm = true;
+  sg.stormF = stormFactor(sg, entry);
+  sg.aStart = army.members.length; sg.dStart = defCount(sg);
+  sg.pechT = 6; sg.ramT = entry === 'ramme' ? 14 : 0;
+  if (entry === 'turm' || entry === 'leitern') openPassage(sg, entry);
+  if (alive(sg.def)) { army.feud = sg.def; sg.def.feud = army; }
+  army.path = null; army.wait = 0; army.engaged = false;
+  // Die Angreifer laufen auf den Einstieg zu: Bresche, Turm, Leitern oder das Tor
+  const w = sg.walls;
+  army.stormTo = entry === 'ramme' && w && w.gateOut ? w.gateOut : w ? w.breachOut : { x: s.x, y: s.y };
+  // Deine Burg: Im Sturm geht es auch gegen deine Garnisonsbanner und gegen dich
+  if (isOwnSite(s)) army.engaged = true;
+  const how = ENTRY_NAME[entry] || '';
+  if (sg.lead) log(`Sturm auf ${s.name} ${how}! Dein Aufgebot drängt vor, die Hörner blasen.`, 'bad');
+  else if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(`Sturm auf ${siteName(s)} ${how}! Die Besatzung hält dagegen, von oben fallen Steine und heißes Pech.`, 'bad');
+  blNews(L, `Sturm ${how}.`);
+}
+function stormTick(sg, dt) {
+  const L = sg.L, army = sg.army, s = sg.site, w = sg.walls, W = G.world;
+  // Der Rammbock arbeitet am Tor: Hält das Tor nicht mehr, ist es offen
+  if (sg.ramT > 0) {
+    sg.ramT -= dt;
+    if (w && w.gates.length && Math.random() < dt * 0.6) { const g = w.gates[0]; sfxAt('einschlag', g[0] + 0.5, g[1] + 0.5, 0.9, 40); G.fx.push({ kind: 'staub', x: g[0] + 0.5, y: g[1] + 0.5, t: 0, dur: 0.8, col: '#8a7a60' }); }
+    if (sg.ramT <= 0 && w) {
+      for (const [x, y] of w.gates) W.block[y * W.N + x] = 0;
+      sg.gateBroken = true;
+      if (humanDist(s.x, s.y) < 70) log(`Das Tor von ${siteName(s)} splittert unter dem Rammbock!`, 'bad');
+    }
+  }
+  // Steine und heißes Pech von der Mauer auf die, die am Einstieg drängen
+  sg.pechT -= dt;
+  if (sg.pechT <= 0 && w) {
+    sg.pechT = rand(5, 8);
+    const at = sg.entry === 'ramme' ? w.gateOut : w.breachOut;
+    const hit = army.members.filter((m) => at && Math.hypot(m.x - at.x, m.y - at.y) < 2.6 && !w.inside(m.x, m.y)).slice(0, 3);
+    const kind = defStock(sg, 'pech') > 0 ? 'pech' : defStock(sg, 'stein') >= 2 ? 'stein' : null;
+    if (hit.length && kind) {
+      useDefStock(sg, kind, kind === 'pech' ? 1 : 2);
+      for (const m of hit) { m.hp -= m.st.maxHp * (kind === 'pech' ? rand(0.25, 0.4) : rand(0.12, 0.22)); m.flash = 0.2; if (m.hp <= 0) m.hp = 1; }
+      G.fx.push({ kind: 'staub', x: at.x, y: at.y, t: 0, dur: 1.4, col: kind === 'pech' ? '#2a2016' : '#8f897c' });
+      sfxAt(kind === 'pech' ? 'feuer' : 'einschlag', at.x, at.y, 0.8, 30);
+    }
+  }
+  if (army.stormTo && !army.feud && alive(sg.def)) army.feud = sg.def;
+  const dNow = defCount(sg);
+  if (dNow <= Math.max(1, Math.round(sg.dStart * 0.3)) || !alive(sg.def) && !(isHome(s) && garrisonTroops().length)) return ringTaken(sg);
+  if (army.members.length <= Math.round(sg.aStart * 0.6) || sg.t > 200) return stormRepelled(sg);
+}
+// Ein Sturm, bei dem niemand zusieht
+function stormFar(sg) {
+  const ctx = siegeCtx(sg), res = stormAbstract(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
+  dropMembers(sg.army, res.aLoss);
+  dropDefenders(sg, res.dLoss);
+  rebuildUnits();
+  if (res.ok) ringTaken(sg, true); else stormRepelled(sg, true);
+}
+// Sturm auf den Bergfried: eng, hoch und blutig (wird immer gerechnet)
+function stormKeep(sg) {
+  const ctx = siegeCtx(sg), res = stormAbstract(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), s = sg.site;
+  dropMembers(sg.army, res.aLoss);
+  dropDefenders(sg, res.dLoss);
+  rebuildUnits();
+  const near = humanDist(s.x, s.y) < 80 || concernsPlayer(sg);
+  if (res.ok) { if (near) log(`Sturm auf den Bergfried von ${siteName(s)}! Treppe um Treppe kämpfen sich die Angreifer hinauf. Der Bergfried ist gefallen.`, 'bad'); return endSiege(sg, 'gefallen'); }
+  sg.L.aMor -= 18; sg.L.dMor += 10;
+  blNews(sg.L, `Sturm auf den Bergfried abgeschlagen. ${res.aLoss} Angreifer fallen auf der Treppe.`);
+  if (near) log(`Der Sturm auf den Bergfried von ${siteName(s)} bricht an der schmalen Treppe zusammen: ${res.aLoss} Angreifer fallen.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
+}
+// Der Ring ist genommen: Weiter zum nächsten Ring, in den Bergfried, oder der Ort ist gefallen
+function ringTaken(sg, abstract = false) {
+  const L = sg.L, s = sg.site, army = sg.army, p = G.s.player;
+  const near = !abstract && humanDist(s.x, s.y) < 80;
+  closePassage(sg);
+  sg.storm = false; sg.stormF = 0; army.stormTo = null;
+  const tell = near || concernsPlayer(sg);
+  if (L.ring < L.rings.length - 1) {
+    // Die Vorburg fällt: Die Besatzung weicht hinter den inneren Ring zurück
+    L.ring++;
+    L.aMor += 8; L.dMor -= 10;
+    if (isHome(s)) burnOuterPlots(0.7, GROUP_TYPES[army.type].nom, true);
+    const wasIn = sg.walls && sg.walls.inside(p.x, p.y);
+    setupWalls(sg);
+    sg.gatesClosed = false; closeGates(sg);
+    repostDefenders(sg);
+    if (wasIn && sg.walls && !sg.walls.inside(p.x, p.y)) { const q = walkPt(sg.walls.breachIn.x, sg.walls.breachIn.y); p.x = q.x; p.y = q.y; p.path = null; }
+    syncWall(sg);
+    backToCamp(sg);
+    blNews(L, 'Die Vorburg ist gefallen. Die Besatzung hält den inneren Ring.');
+    if (tell) log(`Die Vorburg von ${siteName(s)} ist gefallen! Die Besatzung weicht hinter den inneren Ring zurück und verriegelt das Tor.`, isOwnSite(s) || sg.side === 'def' ? 'bad' : 'good');
+    saveLedger(sg);
+    return;
+  }
+  if (L.keepCap > 0 && !L.inKeep) return enterKeep(sg, tell);
+  return endSiege(sg, 'gefallen');
+}
+// Der letzte Ring ist gefallen: Wer kann, flüchtet in den Bergfried. Eng, hoch, mit eigenem Vorrat (Vorratskeller,
+// Brunnenschacht in deinem Bergfried). Du entkommst mit deinem Gefolge durch die Ausfallpforte.
+function enterKeep(sg, tell) {
+  const L = sg.L, s = sg.site, p = G.s.player, home = isHome(s);
+  const all = defMembers(sg);
+  L.keepQ = quality(all);
+  L.inKeep = true;
+  L.keepMen = Math.min(all.length, L.keepCap);
+  L.keepFood = Math.max(1, Math.min(Math.ceil(foodDays(sg, all.length)), home && hasRoom('vorratskeller') ? 16 : home ? 7 : randInt(4, 9)));
+  L.keepWater = L.water === -1 || (home && hasRoom('brunnen')) ? -1 : 3;
+  L.aMor += 10; L.dMor = Math.max(15, L.dMor - 10);
+  // Die Wachen verschwinden im Turm; deine Garnisonsbanner stehen am Fuß des Bergfrieds (wer nicht hineinpasst, fällt)
+  const lost = all.length - L.keepMen;
+  if (alive(sg.def)) { const i = G.groups.indexOf(sg.def); G.groups.splice(i, 1); for (const m of sg.def.members) m.dead = true; }
+  sg.def = null;
+  const gt = home ? garrisonTroops() : [];
+  for (let k = gt.length - 1; k >= 0 && gt.length > L.keepMen; k--) troopGone(gt.splice(k, 1)[0]);
+  const door = walkPt(s.x + 0.5, s.y + 2.2);
+  gt.forEach((u, k) => { u.post = walkPt(door.x + ((k % 6) - 2.5) * 0.7, door.y + Math.floor(k / 6) * 0.7); });
+  // Die Ringe sind in Feindeshand: Tore offen, du entkommst
+  openGates(sg);
+  closePassage(sg);
+  if (home && insideHome(p.x, p.y)) {
+    const q = escapePoint(sg);
+    p.x = q.x; p.y = q.y; p.path = null; p.attackTarget = null;
+    for (const c of partyMembers()) { c.x = q.x + rand(-0.6, 0.6); c.y = q.y + rand(-0.6, 0.6); c.path = null; c.chase = null; }
+    log('Durch eine Ausfallpforte auf der Rückseite entkommst du mit deinem Gefolge, ehe die Feinde den Hof besetzen. Hol Hilfe!', 'bad');
+  }
+  sg.walls = null;
+  backToCamp(sg);
+  blNews(L, `Die Kernburg ist gefallen. ${L.keepMen} Mann halten sich im Bergfried${lost > 0 ? `, ${lost} fallen oder werden gefangen` : ''}.`);
+  if (tell) log(`Die Mauern von ${siteName(s)} sind gefallen! ${L.keepMen} Mann haben sich in den Bergfried gerettet und verrammeln die Tür. Er hält, solange das Essen reicht${L.keepWater === -1 ? '' : ' und das Wasser'}.`, isOwnSite(s) || sg.side === 'def' ? 'bad' : 'good');
+  rebuildUnits();
+  saveLedger(sg);
+}
+// Auf der dem Lager abgewandten Seite, vor dem äußersten Ring
+function escapePoint(sg) {
+  const s = sg.site, R = (isHome(s) ? homeRingRs()[0] : s.ringR || 4) + 3, a = (sg.ang || 0);
+  for (let k = 0; k < 12; k++) {
+    const b = a + rand(-0.8, 0.8);
+    const q = walkPt(s.x + Math.cos(b) * R, s.y + Math.sin(b) * R);
+    if (isWalkable(G.world, q.x, q.y)) return q;
+  }
+  return walkPt(s.x, s.y + R);
+}
+function backToCamp(sg) {
+  const army = sg.army;
+  sg.stage = 'belagerung'; sg.t = 0;
+  if (!alive(army)) return;
+  army.feud = null; army.engaged = false; army.stormTo = null; army.path = null; army.wait = 0;
+  if (alive(sg.def)) { sg.def.feud = null; if (sg.side !== 'att') sg.def.engaged = false; }
+}
+function stormRepelled(sg, abstract = false) {
+  const L = sg.L, s = sg.site;
+  closePassage(sg);
+  sg.storm = false; sg.stormF = 0;
+  // Ein aufgebrochenes Tor wird mit Balken und Karren verrammelt
+  if (sg.gateBroken && sg.walls) { const W = G.world; for (const [x, y] of sg.walls.gates) W.block[y * W.N + x] = 1; sg.gateBroken = false; stepAside(s); }
+  L.aMor -= 15; L.dMor += 10;
+  L.works.leitern = 0;
+  backToCamp(sg);
+  repostDefenders(sg);
+  blNews(L, 'Der Sturm ist abgeschlagen.');
+  const near = !abstract && humanDist(s.x, s.y) < 80;
+  if (sg.lead) log(`Dein Sturm auf ${s.name} ist abgeschlagen. Das Aufgebot zieht sich ins Lager zurück.`, 'bad');
+  else if (near || concernsPlayer(sg)) log(`Der Sturm auf ${siteName(s)} ist abgeschlagen! Die Angreifer weichen ins Lager zurück.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
+  if (alive(sg.army) && sg.army.members.length < sg.att0 * 0.3) endSiege(sg, 'abgewehrt');
+  saveLedger(sg);
+}
+
+// ---------------------------------------------------------------- Tag für Tag (sim.js)
+function dailySiege() {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L || sg.stage === 'anmarsch' || !alive(sg.army)) return;
+  if (sg.army.bb) return;
+  const L = sg.L, s = sg.site;
+  // Dein Aufgebot will essen: Verpflegung aus der Kriegskasse
+  if (sg.lead) {
+    const cost = Math.ceil(sg.army.members.length * 0.8);
+    if (G.s.gold >= cost) { G.s.gold -= cost; L.aFood = Math.min(14, L.aFood + 1); }
+    else log(`Kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
+  }
+  // Wer nicht selbst eingeschlossen ist, schickt Boten um Hilfe (die Seite des Ortes, solange kein Ring ums Lager geht)
+  if (!isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {
+    L.askedAuto = true;
+    const t = armyOfFaction(s.faction);
+    if (t && Math.random() < 0.45) { L.relief = { day: G.s.day + randInt(4, 8), men: randInt(30, 55), type: t, name: GROUP_TYPES[t].nom }; blNews(L, `Ein Bote ist durchgekommen: ${GROUP_TYPES[t].nom} soll zum Entsatz kommen.`); }
+  }
+  const ctx = siegeCtx(sg);
+  const ev = ledgerDay(sg, ctx);
+  for (const e of ev) {
+    if (!G.siege) return;
+    applyEvent(sg, e, ctx);
+  }
+  if (!G.siege) return;
+  // Entsatz durch ein Heer der Gegenseite eines Heerführers (heerfuehrer.js)
+  if (sg.cmd && G.cmdReliefNear) {
+    const rc = G.cmdReliefNear(sg);
+    if (rc) {
+      // rc.vis: die Mannstärke des Entsatzes im Maßstab der sichtbaren Männer vor der Burg
+      const res = reliefBattle(sg, ctx.aMen, rc.vis, ctx.qa, rc.q || 1);
+      dropMembers(sg.army, res.aLoss);
+      if (G.cmdReliefDone) G.cmdReliefDone(rc.c, res.win, res.rLoss / Math.max(1, rc.vis));
+      if (res.win) { log(`${rc.name} fällt den Belagerern von ${siteName(s)} in den Rücken und zersprengt das Lager! Die Belagerung ist aufgehoben.`, 'gold'); return endSiege(sg, 'entsetzt'); }
+      L.dMor -= 12; L.aMor += 6;
+      blNews(L, `${rc.name} wird vor dem Lager geschlagen.`);
+    }
+  }
+  // Entsatz, den ein Bote gerufen hat: Ist er da und siehst du zu, kommt es zur Schlacht vor deinen Augen
+  if (L.relief && G.s.day >= L.relief.day && !sg.reliefG) {
+    if (ctx.near) spawnRelief(sg);
+    else {
+      const res = reliefBattle(sg, ctx.aMen, L.relief.men, ctx.qa, 1);
+      dropMembers(sg.army, res.aLoss);
+      const name = L.relief.name;
+      L.relief = null;
+      if (res.win) { if (concernsPlayer(sg)) log(`${name} zersprengt das Lager vor ${siteName(s)}! Die Belagerung ist aufgehoben.`, 'gold'); return endSiege(sg, 'entsetzt'); }
+      L.dMor -= 15; L.aMor += 8;
+      blNews(L, `${name} wird vor dem Lager geschlagen.`);
+      if (concernsPlayer(sg)) log(`Das Entsatzheer (${name}) ist vor ${siteName(s)} geschlagen worden. Die Belagerten verlieren Mut.`, 'bad');
+    }
+  }
+  // Genesene und neu eingetroffene Männer der Garnisonsbanner beziehen Posten
+  if (isHome(s) && sg.walls && !L.inKeep && garrisonTroops().some((u) => !u.post)) repostDefenders(sg);
+  rebuildUnits();
+  // Botschaft, wenn du fern bist und es deine Burg betrifft
+  if (!ctx.near && (isHome(s) || isHeld(s))) {
+    const d = G.s.day - L.day0;
+    if (d % 2 === 0) log(`Bote aus ${siteName(s)}, Tag ${d} der Belagerung: ${defCount(sg)} Verteidiger gegen ${sg.army.members.length}, Essen für etwa ${Math.max(0, Math.floor(foodDays(sg, defCount(sg))))} Tage${L.water === -1 ? '' : `, Wasser für ${L.water}`}. ${siegeWallText(sg)}.`, 'bad');
+  }
+  saveLedger(sg);
+}
+function applyEvent(sg, e, ctx) {
+  const L = sg.L, s = sg.site;
+  const tell = ctx.near || concernsPlayer(sg);
+  if (e.k === 'tod') { if (e.side === 'a') dropMembers(sg.army, e.n); else dropDefenders(sg, e.n); return; }
+  if (e.k === 'bresche') { if (sg.walls) openBreach(sg); else { const r = activeRing(L); if (r) r.hp = 0; } return; }
+  if (e.k === 'sturm') {
+    if (ctx.near && !L.inKeep) { sg.stormNow = e.entry; if (tell) log(`Im Lager vor ${siteName(s)} blasen die Hörner: Die Belagerer rüsten zum Sturm!`, 'bad'); }
+    else if (L.inKeep) stormKeep(sg);
+    else stormFar(sg);
+    return;
+  }
+  if (e.k === 'herold') {
+    // Deine Burg: Du entscheidest (Belagerungstafel). Sonst entscheidet die Besatzung.
+    if (isOwnSite(s)) {
+      if (!L.offer || L.offer.day < G.s.day) {
+        L.offer = { day: G.s.day };
+        log(`Ein Herold vor ${siteName(s)}: „Übergebt die Burg, und ihr zieht frei ab, mit Waffen und Ehre. Niemand wird geschändet.“ Antworte auf der Belagerungstafel.`, 'bad');
+      }
+      return;
+    }
+    const ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
+    if (Math.random() < ch) {
+      if (tell) log(`${siteName(s)} ergibt sich gegen freien Abzug. Die Besatzung zieht mit ihren Waffen ab, die Bewohner bleiben verschont.`, sg.side === 'def' ? 'bad' : 'good');
+      sg.terms = true;
       return endSiege(sg, 'gefallen');
     }
-    if (sg.att0 && army.members.length <= Math.round(sg.att0 * 0.33)) {
-      if (sg.lead) log(`Dein Aufgebot hat vor ${s.name} zu viele Männer verloren. Die Söldner brechen den Sturm ab.`, 'bad');
-      else if (nearP) log(`Die Belagerer von ${siteName(s)} haben zu viele Männer verloren und brechen den Sturm ab.`, 'good');
-      return endSiege(sg, 'abgewehrt');
-    }
-    // Längere Gefechte (COMBAT_PACE in units.js): mehr Zeit bis zum Abzug
-    if (sg.t > 420) return endSiege(sg, 'abgezogen');
+    blNews(L, 'Ein Herold fordert die Übergabe. Die Besatzung lehnt ab.');
+    return;
   }
+  if (e.k === 'aufgabe') {
+    if (tell) log(isHome(s) ? `Deine Besatzung in ${homeName()} kann nicht mehr: Hunger, Durst und Seuche. Sie öffnet die Tore gegen freien Abzug.` : `Die Besatzung von ${siteName(s)} ist am Ende und übergibt den Ort gegen freien Abzug.`, isOwnSite(s) || sg.side === 'def' ? 'bad' : 'good');
+    sg.terms = true;
+    return endSiege(sg, 'gefallen');
+  }
+  if (e.k === 'abzug') {
+    if (tell) log(`Die Belagerer brechen ihr Lager vor ${siteName(s)} ab: ${L.aFood <= 0 ? 'Hunger' : L.aSick > 0.25 ? 'Seuche' : 'Mutlosigkeit'} treibt sie fort.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
+    return endSiege(sg, 'abgezogen');
+  }
+  if (e.k === 'werk' || e.k === 'zerstoert' || e.k === 'einsturz') {
+    if (tell) log(`Belagerung von ${siteName(s)}: ${L.news.length ? L.news[L.news.length - 1].text : SIEGE_WORKS[e.id] ? SIEGE_WORKS[e.id].name : ''}`, e.k === 'zerstoert' ? (isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad') : (isOwnSite(s) || sg.side === 'def' ? 'bad' : 'info'));
+  }
+}
+// Ein Heer der Partei, die den Ort hält (für den Entsatz)
+function armyOfFaction(f) {
+  if (!f) return null;
+  const t = Object.keys(GROUP_TYPES).find((k) => GROUP_TYPES[k].army && GROUP_TYPES[k].faction === f && !GROUP_TYPES[k].hostile && !GROUP_TYPES[k].own && k.startsWith('heer_'));
+  return t || null;
+}
+// Das Entsatzheer kommt von der dem Lager abgewandten Seite und greift die Belagerer an
+function spawnRelief(sg) {
+  const L = sg.L, R = L.relief, W = G.world;
+  let pos = null;
+  for (let k = 0; k < 30 && !pos; k++) {
+    const a = (sg.ang || 0) + Math.PI + rand(-1, 1), r = 16 + rand(0, 6);
+    const x = sg.camp.x + Math.cos(a) * r, y = sg.camp.y + Math.sin(a) * r;
+    if (isWalkable(W, x, y)) pos = { x, y };
+  }
+  if (!pos) pos = walkPt(sg.camp.x + 12, sg.camp.y + 12);
+  const g = spawnGroup(R.type, { pos, scale: R.men / 50 });
+  if (!g) { L.relief = null; return; }
+  if (R.ally) { for (const m of g.members) { m.tunic = R.col || m.tunic; m.livery = R.col || m.livery; } g.faction = R.ally; }
+  g.relief = true; g.feud = sg.army; sg.army.feud = g; sg.army.engaged = false;
+  g.home = { x: pos.x + rand(-30, 30), y: pos.y + rand(-30, 30) };
+  sg.reliefG = g; sg.aAtRelief = sg.army.members.length;
+  rebuildUnits();
+  log(`Hörner im Rücken des Lagers! ${R.name} kommt ${siteName(sg.site)} zu Hilfe und greift die Belagerer an.`, 'gold');
+}
+function reliefTick(sg) {
+  const rg = sg.reliefG;
+  if (!rg) return;
+  const L = sg.L;
+  if (!alive(rg)) {
+    sg.reliefG = null; L.relief = null; L.dMor -= 12; L.aMor += 6;
+    if (alive(sg.army)) { sg.army.feud = sg.stage === 'sturm' && alive(sg.def) ? sg.def : null; }
+    log(`Das Entsatzheer vor ${siteName(sg.site)} ist zerschlagen.`, 'bad');
+    return;
+  }
+  if (!rg.feud && alive(sg.army)) rg.feud = sg.army;
+  if (alive(sg.army) && sg.army.members.length <= Math.max(3, Math.round((sg.aAtRelief || 1) * 0.45))) {
+    log(`Die Belagerer von ${siteName(sg.site)} fliehen vor dem Entsatzheer! Die Belagerung ist aufgehoben.`, 'gold');
+    rg.feud = null; sg.reliefG = null; L.relief = null;
+    endSiege(sg, 'entsetzt');
+  }
+}
+
+// Bannerschlacht ums Lager (banner.js): Schlägst du das Heer, ist die Burg entsetzt; verlierst du, sinkt drinnen der Mut
+G.siegeFieldResult = (win) => {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L) return;
+  if (win === 0) { log(`Du hast das Heer vor ${siteName(sg.site)} geschlagen! Die Belagerung ist aufgehoben.`, 'gold'); addRenown(10); if (!isOwnSite(sg.site) && sg.site.faction) changeRep(sg.site.faction, 8); endSiege(sg, 'entsetzt'); return; }
+  if (win === 1) { sg.L.dMor -= 12; sg.L.aMor += 8; blNews(sg.L, 'Ein Entsatzversuch ist vor dem Lager gescheitert.'); }
+  if (alive(sg.army)) { sg.army.engaged = false; sg.army.foes = null; sg.army.path = null; sg.army.wait = 0; }
+};
+
+// ---------------------------------------------------------------- Speichern
+// Das Belagerungsbuch steht in G.s.belag (wird mit dem Spielstand gespeichert); dazu, was das Heer ausmacht
+function saveLedger(sg) {
+  if (!sg || sg.mirror || !sg.L || G.mp) { if (!sg) G.s.belag = null; return; }
+  G.s.belag = {
+    L: sg.L, site: sg.site.id, type: sg.army.type, camp: sg.camp, men: alive(sg.army) ? sg.army.members.length : 0, def: alive(sg.def) ? sg.def.members.length : 0,
+    lead: !!sg.lead, side: sg.side || null, cmd: sg.cmd || null, noTake: !!sg.noTake, faction: sg.army.faction || null, baron: sg.army.baron || null, levy: sg.levy || 0,
+  };
+}
+function siegeSnapshot() { if (G.siege && G.siege.L) saveLedger(G.siege); else if (G.s && !G.siege) G.s.belag = null; }
+// Nach dem Laden (main.js, startWorld): Lager, Heer und Besatzung stehen wieder, wo sie waren
+function restoreSiege() {
+  const b = G.s && G.s.belag;
+  if (!b || G.siege || G.mp) return false;
+  G.s.belag = null;
+  const s = G.world.sites.find((x) => x.id === b.site);
+  if (!s || !GROUP_TYPES[b.type] || b.men < 2) return false;
+  const pos = walkPt(b.camp.x, b.camp.y);
+  let army;
+  if (b.type === 'heer_spieler') {
+    const mix = ['soldat', 'soeldner', 'armbrust', 'soldat', 'soeldner', 'soldat', 'armbrust', 'soeldner'];
+    const list = [];
+    for (let k = 0; k < b.men; k++) { const m = makeNpc(mix[k % mix.length], pos.x + rand(-1.5, 1.5), pos.y + rand(-1.5, 1.5), Math.floor((G.s.day - 1) / 8) + 1); m.tunic = playerColor(); m.livery = playerColor(); list.push(m); }
+    army = spawnGroup(b.type, { pos, membersUnits: list });
+  } else army = spawnGroup(b.type, { pos, scale: b.men / 50 });
+  if (!army) return false;
+  while (army.members.length > b.men) { const m = army.members.pop(); m.dead = true; }
+  if (b.faction) army.faction = b.faction;
+  if (b.baron) army.baron = b.baron;
+  for (const m of army.members) { m.x = pos.x + rand(-1.5, 1.5); m.y = pos.y + rand(-1.5, 1.5); }
+  army.siege = true; army.path = null; army.wait = 0;
+  const sg = G.siege = makeSiegeObj(s, army, b.camp, { lead: b.lead });
+  sg.L = b.L; sg.side = b.side || (b.lead ? 'att' : undefined); sg.noTake = b.noTake; sg.levy = b.levy;
+  if (b.cmd && G.cmdAdoptArmy && G.cmdAdoptArmy(b.cmd, army, s)) sg.cmd = b.cmd;
+  sg.restoreDef = b.def;
+  if (sg.L.inKeep) { sg.stage = 'belagerung'; sg.walls = null; sg.def = null; }
+  else beginBlockade(sg);
+  sg.restoreDef = null;
+  rebuildUnits();
+  return true;
 }
 
 // Ausgang ohne Zuschauer: Kräfteverhältnis aus Heer, Besatzung und Mauern, dazu etwas Glück
 function siegeOdds(site, attackers) {
-  const garrison = 10 + (site.type === 'burg' ? 8 : 4);
+  const garrison = npcGarrison(site);
   const walled = site.type === 'burg' || !!site.cityWall || !!site.palisade;
   const ratio = attackers / (garrison * (walled ? 2.2 : 1.4));
   return 1 / (1 + ratio * ratio);   // Wahrscheinlichkeit, dass die Stadt hält
@@ -13660,65 +14359,238 @@ function resolveAbstract(sg) {
   endSiege(sg, held ? 'abgewehrt' : 'gefallen', !held && (isHome(s) || sg.lead) ? false : true);
 }
 
+// Die Belagerung löst sich auf, ohne Ausgang (ein Heerführer belagert gerechnet weiter, heerfuehrer.js)
+function dissolveSiege(sg) {
+  closePassage(sg);
+  openGates(sg);
+  if (alive(sg.def)) { const i = G.groups.indexOf(sg.def); G.groups.splice(i, 1); for (const m of sg.def.members) m.dead = true; }
+  for (const u of garrisonTroops()) u.post = null;
+  G.siege = null; G.s.belag = null;
+  rebuildUnits();
+}
+
 function endSiege(sg, how, quiet = false) {
   const s = sg.site, p = G.s.player, name = isHome(s) ? homeName() : s.name;
   const near = !quiet && Math.hypot(s.x - p.x, s.y - p.y) < 80;
   const mine = isHeld(s);
+  const terms = !!sg.terms;
+  // Entsatz zählt für den Ausgang wie eine abgewehrte Belagerung
+  const how0 = how;
+  if (how === 'entsetzt') how = 'abgewehrt';
   if (G.onSiegeEnd) G.onSiegeEnd(sg, how);
   // Mehrspieler: Ein Mensch hat die Belagerung angeführt, gegen die Burg eines anderen oder als Gast (mpwelt.js)
   if ((sg.lead || sg.leadSeat || s.mpHome === 'peer') && G.pvpSiegeEnd && G.pvpSiegeEnd(sg, how)) {
-    if (how === 'gefallen') for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35));
+    if (how === 'gefallen' && !terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35));
   } else if (sg.lead) {
-    // Deine eigene Belagerung: Fällt die Burg, gehört sie dir
-    if (how === 'gefallen') { for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35)); if (s.baron) baronConquered(s.baron); else conquer(sg); }
-    else if (how === 'abgewehrt') log(`Dein Sturm auf ${name} ist gescheitert. Die Überlebenden deines Aufgebots zerstreuen sich.`, 'bad');
+    // Deine eigene Belagerung: Fällt die Burg, gehört sie dir (ergibt sie sich, bleiben die Häuser heil)
+    if (how === 'gefallen') {
+      if (!terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35));
+      if (terms) { addRenown(6); log(`${name} ergibt sich dir. Du hältst Wort: Die Besatzung zieht frei ab, niemand wird geschändet. Das spricht sich herum.`, 'gold'); }
+      if (s.baron) baronConquered(s.baron); else conquer(sg);
+    } else if (how === 'abgewehrt') log(how0 === 'entsetzt' ? `Ein Entsatzheer hat dein Aufgebot vor ${name} zersprengt.` : `Deine Belagerung von ${name} ist gescheitert. Die Überlebenden deines Aufgebots zerstreuen sich.`, 'bad');
     else log(`Dein Aufgebot zieht von ${name} ab, ohne die Burg genommen zu haben. Die Söldner gehen ihrer Wege.`, 'bad');
   } else if (mine) {
-    holdingSiegeOver(s, how, sg.def && G.groups.includes(sg.def) ? sg.def.members.length : 0, sg.army && sg.army.faction);
+    holdingSiegeOver(s, how, alive(sg.def) ? sg.def.members.length : 0, sg.army && sg.army.faction);
     // Ein Baron in Fehde nimmt die Grafschaft für sich
     if (how === 'gefallen' && sg.army && sg.army.baron && !isHeld(s)) { claimShire(s.id, `b:${sg.army.baron}`); G.shireTint = null; }
-    if (how === 'abgewehrt') log(`Die Belagerung deiner Burg ${name} ist abgeschlagen!`, 'good');
+    if (how === 'abgewehrt') log(how0 === 'entsetzt' ? `${name} ist entsetzt! Die Belagerer sind fort.` : `Die Belagerung deiner Burg ${name} ist abgeschlagen!`, 'good');
   } else if (how === 'gefallen') {
-    for (const b of siteBuildings(s.id)) if (Math.random() < 0.4) damageBuilding(b, rand(0.2, 0.45));
+    if (!terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.4) damageBuilding(b, rand(0.2, 0.45));
     if (isHome(s)) {
-      const lost = Math.floor(G.s.gold * 0.2 * (G.keepPlunder ? G.keepPlunder() : 1));
+      // Übergabe gegen freien Abzug: weniger Beute für den Feind, keine Brände
+      const k = terms ? 0.5 : 1;
+      const lost = Math.floor(G.s.gold * 0.2 * k * (G.keepPlunder ? G.keepPlunder() : 1));
       G.s.gold -= lost;
-      for (const g of Object.keys(G.s.castle.storage)) G.s.castle.storage[g] = Math.floor(G.s.castle.storage[g] * 0.6);
-      log(`${name} wurde gestürmt und geplündert! Verloren: ${lost} Gold und ein Teil der Vorräte.`, 'bad');
+      for (const g of Object.keys(G.s.castle.storage)) G.s.castle.storage[g] = Math.floor(G.s.castle.storage[g] * (terms ? 0.75 : 0.6));
+      log(terms ? `${name} ist übergeben. Die Besatzung zieht frei ab; die Feinde nehmen ${lost} Gold und einen Teil der Vorräte und ziehen wieder ab.` : `${name} wurde gestürmt und geplündert! Verloren: ${lost} Gold und ein Teil der Vorräte.`, 'bad');
       if (sg.army && sg.army.baron && baron(sg.army.baron)) baron(sg.army.baron).gold += lost;
     } else {
       const town = G.s.towns[s.id];
-      if (town) for (const g of Object.keys(town.stock)) town.stock[g] = Math.floor(town.stock[g] * 0.5);
-      if (near) log(`${name} ist gefallen! Die Angreifer plündern die Stadt und ziehen ab.`, 'bad');
+      if (town) for (const g of Object.keys(town.stock)) town.stock[g] = Math.floor(town.stock[g] * (terms ? 0.75 : 0.5));
+      if (near) log(terms ? `${name} hat sich ergeben. Die Sieger ziehen ein, die Bewohner bleiben verschont.` : `${name} ist gefallen! Die Angreifer plündern die Stadt und ziehen ab.`, 'bad');
     }
   } else if (how === 'abgewehrt') {
-    if (near) log(isHome(s) ? `Die Belagerung von ${name} ist abgeschlagen!` : `Die Belagerung von ${name} ist abgeschlagen. Die Verteidiger jubeln.`, 'good');
-  } else if (near) log(`Die Belagerer ziehen von ${name} ab.`);
+    if (near || isHome(s)) log(how0 === 'entsetzt' ? `${name} ist entsetzt! Die Belagerer sind zersprengt.` : isHome(s) ? `Die Belagerung von ${name} ist abgeschlagen!` : `Die Belagerung von ${name} ist abgeschlagen. Die Verteidiger jubeln.`, 'good');
+  } else if (near || isHome(s)) log(`Die Belagerer ziehen von ${name} ab.`, isHome(s) ? 'good' : '');
   if (!sg.lead && !mine) sideOutcome(sg, how, quiet);
   // Im Krieg: Fällt eine Grafschaftsburg, wechselt sie den Herrn
   // (Plündert ein Heerführer nur, etwa die Schotten in England, bleibt die Burg in der Hand ihres Herrn)
   if (!sg.lead && !sg.leadSeat && !mine && !isHome(s) && !s.mpHome && !sg.noTake) seatSiegeOver(s, sg.army, how);
   // Tore wieder auf (die Bresche bleibt, bis sie vermauert ist). Heer zieht heim, Besatzung kehrt in die Häuser zurück.
+  closePassage(sg);
   openGates(sg);
+  if (sg.gateBroken) sg.gateBroken = false;
   const army = sg.army;
-  if (army && G.groups.includes(army)) { army.siegeDone = true; army.feud = null; army.engaged = false; army.path = null; army.wait = rand(2, 5); army.peace = G.time + 120; if (sg.lead) army.home = { ...sg.camp }; }
+  if (army && G.groups.includes(army)) { army.siegeDone = true; army.feud = null; army.engaged = false; army.stormTo = null; army.path = null; army.wait = rand(2, 5); army.peace = G.time + 120; if (sg.lead) army.home = { ...sg.camp }; }
   if (sg.def && G.groups.includes(sg.def)) { const i = G.groups.indexOf(sg.def); G.groups.splice(i, 1); for (const m of sg.def.members) m.dead = true; }
+  if (sg.reliefG && G.groups.includes(sg.reliefG)) { sg.reliefG.feud = null; sg.reliefG.engaged = false; }
+  for (const u of garrisonTroops()) u.post = null;
   // Das Heer eines Heerführers: Mannstärke und weiteren Weg übernehmen
   if (sg.cmd) cmdSiegeOver(sg, how, quiet);
   if (quiet && army && G.groups.includes(army)) { const i = G.groups.indexOf(army); G.groups.splice(i, 1); for (const m of army.members) m.dead = true; }
   G.siege = null;
+  G.s.belag = null;
   rebuildUnits();
 }
 
 // Für die Anzeige
+function siegeWallText(sg) {
+  const L = sg.L;
+  if (!L) return sg.walls ? (sg.walls.st.open ? 'Bresche' : 'Mauer hält') : '';
+  if (L.inKeep) return `Nur noch der Bergfried hält${L.keepBroken ? ', eine Ecke ist eingestürzt' : ''}`;
+  const r = activeRing(L);
+  if (!r) return 'Keine Mauer';
+  const which = r.outer ? 'Äußerer Ring' : L.rings.length > 1 ? 'Innerer Ring' : 'Mauer';
+  return r.hp <= 0 ? `${which}: Bresche` : `${which} (${MAUER_NAME[r.kind]}) zu ${Math.round(r.hp * 100)} % heil`;
+}
 function siegeStatus() {
   const sg = G.siege;
   if (!sg) return null;
+  const L = sg.L;
   return {
-    name: isHome(sg.site) ? homeName() : sg.site.name, stage: sg.stage, att: sg.army.members.length, def: sg.def ? sg.def.members.length : 0,
+    name: isHome(sg.site) ? homeName() : sg.site.name, stage: sg.stage, att: sg.army.members.length, def: sg.mirror ? (sg.def ? sg.def.members.length : 0) : defCount(sg),
     x: sg.site.x, y: sg.site.y, army: GROUP_TYPES[sg.army.type].name, side: sg.side || null, camp: sg.camp, own: isOwnSite(sg.site), lead: !!sg.lead,
     wall: sg.walls ? (sg.walls.st.open ? -1 : Math.round((sg.walls.st.dmg || 0) * 100)) : null, gates: !!sg.gatesClosed,
+    day: L ? G.s.day - L.day0 + 1 : 0, keep: !!(L && L.inKeep),
   };
+}
+// Für die Belagerungstafel (ui.js): alles, was beide Seiten wissen
+function siegeInfo() {
+  const sg = G.siege;
+  if (!sg || !sg.L) return null;
+  const L = sg.L, mirror = !!sg.mirror;
+  const ctx = mirror ? { aMen: sg.army.members.length, dMen: sg.def ? sg.def.members.length : 0, qa: 1, qd: 1 } : siegeCtx(sg);
+  const entry = bestEntry(L);
+  const ratio = mirror ? 0 : stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd, entry || undefined);
+  const role = isOwnSite(sg.site) || sg.side === 'def' ? 'def' : sg.lead || sg.side === 'att' ? 'att' : null;
+  return {
+    sg, L, role, day: G.s.day - L.day0 + 1, aMen: ctx.aMen, dMen: ctx.dMen, entry, ratio, factor: mirror ? 0 : stormFactor(sg, entry || undefined),
+    food: mirror ? L.food : foodDays(sg, ctx.dMen), wall: siegeWallText(sg), kind: activeKind(L),
+    stocks: mirror ? null : { stein: defStock(sg, 'stein'), pech: defStock(sg, 'pech'), brand: defStock(sg, 'brand') },
+    yieldP: mirror ? 0 : yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeP: mirror ? 0 : bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeCost: bribePrice(sg, ctx.aMen),
+    home: isHome(sg.site), inKeep: !!L.inKeep,
+  };
+}
+
+// ---------------------------------------------------------------- Was du in der Belagerung tun kannst
+// Werk bauen (du führst): Holz und Eisen aus deiner Ladung; was fehlt, schlagen und schmieden Leute aus dem Umland gegen Gold
+function workPrice(id) {
+  const c = SIEGE_WORKS[id].cost, out = { gold: 0, take: {} };
+  for (const [k, v] of Object.entries(c)) {
+    const have = G.s.cargo[k] || 0, use = Math.min(have, v);
+    out.take[k] = use;
+    out.gold += Math.ceil((v - use) * (GOODS[k] ? GOODS[k].base : 10) * 1.3);
+  }
+  return out;
+}
+function workBlock(id) {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror) return 'Hier wird nicht belagert.';
+  if (!sg.lead) return 'Die Werke baut, wer die Belagerung führt.';
+  if (sg.stage === 'sturm') return 'Gerade wird gestürmt.';
+  const why = canBuildWork(sg.L, id);
+  if (why) return why;
+  if (G.s.gold < workPrice(id).gold) return `Dafür fehlt Gold (${workPrice(id).gold}).`;
+  return null;
+}
+function buildSiegeWork(id) {
+  const why = workBlock(id);
+  if (why) { log(why, 'bad'); return false; }
+  const sg = G.siege, pr = workPrice(id);
+  for (const [k, v] of Object.entries(pr.take)) if (v) { G.s.cargo[k] -= v; if (G.s.cargo[k] <= 0) delete G.s.cargo[k]; }
+  G.s.gold -= pr.gold;
+  startWork(sg.L, id);
+  const w = SIEGE_WORKS[id];
+  log(`Im Lager vor ${sg.site.name} beginnen die Zimmerleute ${id === 'leitern' ? 'mit den Sturmleitern' : id === 'stollen' ? 'den Stollen zu graben' : `mit ${w.name === 'Blide' ? 'einer Blide' : `dem ${w.name}`}`}. Fertig in ${w.days} ${w.days === 1 ? 'Tag' : 'Tagen'}.`, 'good');
+  saveLedger(sg);
+  return true;
+}
+// Unterhändler: freier Abzug für die Besatzung, wenn sie übergibt (du greifst an)
+function siegeTalk() {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror || !(sg.lead || sg.side === 'att')) return false;
+  const L = sg.L;
+  if (L.talked === G.s.day) { log('Heute hat die Besatzung schon einen Unterhändler empfangen.', 'bad'); return false; }
+  L.talked = G.s.day;
+  const ctx = siegeCtx(sg), ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
+  if (Math.random() < ch) {
+    log(`Dein Unterhändler kehrt zurück: ${sg.site.name} nimmt an. Freier Abzug für die Besatzung, Schonung für die Bewohner.`, 'gold');
+    sg.terms = true;
+    if (!sg.lead) { changeRep(sg.site.faction, 3); addRenown(3); }
+    endSiege(sg, 'gefallen');
+    return true;
+  }
+  L.dMor = Math.min(100, L.dMor + 2);
+  log(`„Holt sie euch doch!“ Die Besatzung von ${sg.site.name} schickt deinen Unterhändler zurück.`, 'bad');
+  return false;
+}
+// Abzug erkaufen (du verteidigst): Gold für das Heer, wenn es heimzieht
+function siegeBribe() {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror || !(isOwnSite(sg.site) || sg.side === 'def')) return false;
+  const L = sg.L, ctx = siegeCtx(sg), price = bribePrice(sg, ctx.aMen);
+  if (L.bribed === G.s.day) { log('Der Hauptmann hat heute schon einen Boten von dir empfangen.', 'bad'); return false; }
+  if (G.s.gold < price) { log(`Für den Abzug verlangen sie ${price} Gold.`, 'bad'); return false; }
+  L.bribed = G.s.day;
+  if (Math.random() < bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd)) {
+    G.s.gold -= price;
+    log(`Der Hauptmann der Belagerer nimmt ${price} Gold und bricht das Lager ab.`, 'gold');
+    endSiege(sg, 'abgezogen');
+    return true;
+  }
+  log('Der Hauptmann lacht: „Wozu Gold, wenn ich bald alles habe?“', 'bad');
+  return false;
+}
+// Auf den Herold antworten (deine Burg): Übergabe gegen freien Abzug annehmen oder ablehnen
+function answerHerald(yes) {
+  const sg = G.siege;
+  if (!sg || !sg.L || !sg.L.offer) return false;
+  sg.L.offer = null;
+  if (yes) { sg.terms = true; endSiege(sg, 'gefallen'); return true; }
+  sg.L.dMor = Math.min(100, sg.L.dMor + 4);
+  log('Der Herold reitet zurück. Auf der Mauer jubeln deine Männer.', 'good');
+  return true;
+}
+// Ausfall wagen (du verteidigst): Werke in Brand stecken
+function siegeSally() {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror || !(isOwnSite(sg.site) || sg.side === 'def') || sg.stage !== 'belagerung') return false;
+  const L = sg.L;
+  if (G.s.day - L.sallied < 2) { log('Die Männer sind vom letzten Ausfall noch erschöpft.', 'bad'); return false; }
+  const ctx = siegeCtx(sg);
+  for (const e of sallyResult(sg, ctx)) { if (e.k === 'tod') { if (e.side === 'a') dropMembers(sg.army, e.n); else dropDefenders(sg, e.n); } }
+  rebuildUnits();
+  log(L.news[L.news.length - 1].text, 'info');
+  saveLedger(sg);
+  return true;
+}
+// Boten um Hilfe schicken (du verteidigst): Ein Verbündeter schickt ein Heer, wenn der Bote durchkommt
+function siegeHelpBlock() {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror) return 'Hier wird nicht belagert.';
+  if (!(isOwnSite(sg.site) || sg.side === 'def')) return 'Um Hilfe rufen die Belagerten.';
+  if (sg.L.relief) return `Ein Entsatzheer ist unterwegs (${sg.L.relief.name}).`;
+  if (G.s.day - sg.L.asked < 4) return 'Der letzte Bote ist noch unterwegs.';
+  if (!helpers(sg).length) return isOwnSite(sg.site) ? 'Du hast keine Verbündeten, die ein Heer schicken könnten.' : 'Die Herren dieses Ortes haben kein Heer in der Nähe.';
+  return null;
+}
+function helpers(sg) {
+  if (isOwnSite(sg.site)) return Object.keys(FACTIONS).filter((f) => isAlly(f) && armyOfFaction(f)).map((f) => ({ f, t: armyOfFaction(f) }));
+  const t = armyOfFaction(sg.site.faction);
+  return t ? [{ f: sg.site.faction, t }] : [];
+}
+function siegeAskHelp() {
+  const why = siegeHelpBlock();
+  if (why) { log(why, 'bad'); return false; }
+  const sg = G.siege, L = sg.L;
+  L.asked = G.s.day;
+  if (L.works.ring && Math.random() < 0.5) { log('Dein Bote wird am Belagerungsring gefasst. Man hängt ihn vor den Augen der Besatzung.', 'bad'); L.dMor -= 4; return false; }
+  const h = pick(helpers(sg));
+  const men = randInt(30, 60);
+  L.relief = { day: G.s.day + randInt(3, 6), men, type: h.t, name: GROUP_TYPES[h.t].nom, ally: isOwnSite(sg.site) ? h.f : null };
+  log(`Dein Bote ist durch! ${GROUP_TYPES[h.t].nom} will in ${L.relief.day - G.s.day} Tagen mit etwa ${men} Mann zum Entsatz kommen. Haltet aus!`, 'gold');
+  saveLedger(sg);
+  return true;
 }
 
 // ---------------------------------------------------------------- Seitenwahl
@@ -13774,13 +14646,14 @@ function joinSiege(side) {
   if (side === 'def') {
     army.provoked = true;
     changeRep(army.faction, -5);
-    log(sg.walls ? `Du stellst dich auf die Seite von ${s.name}. Am Tor lassen dich die Wachen durch die Pforte ein (E). Halte mit der Besatzung die Bresche!` : `Du stellst dich auf die Seite von ${s.name}. Kämpf mit der Besatzung gegen das Heer!`, 'good');
+    log(sg.walls ? `Du stellst dich auf die Seite von ${s.name}. Am Tor lassen dich die Wachen durch die Pforte ein (E). Halte mit der Besatzung aus, bis Entsatz kommt oder die Belagerer aufgeben!` : `Du stellst dich auf die Seite von ${s.name}. Kämpf mit der Besatzung gegen das Heer!`, 'good');
   } else {
     changeRep(s.faction, -8);
     changeRep(army.faction, 3);
     if (sg.def) sg.def.provoked = true;
-    log(`Du reihst dich bei den Belagerern vor ${s.name} ein. Der Hauptmann nickt dir zu: „Wenn du bereit bist, blasen wir zum Sturm.“`, 'good');
+    log(`Du reihst dich bei den Belagerern vor ${s.name} ein. Der Hauptmann nickt dir zu: „Gestürmt wird, wenn die Mauer offen ist und wir genug sind. Bis dahin hungern wir sie aus.“`, 'good');
   }
+  saveLedger(sg);
   return true;
 }
 
@@ -13795,14 +14668,19 @@ function abortOwnSiege() {
   return true;
 }
 
-function canCallStorm() { const sg = G.siege; return !!sg && sg.side === 'att' && sg.stage === 'belagerung' && !sg.storm; }
+// Sturm auf dein Zeichen: nur, wenn es einen Weg hinein gibt (Bresche, Turm, Ramme, Leitern)
+function canCallStorm() {
+  const sg = G.siege;
+  if (!sg || sg.side !== 'att' || sg.stage !== 'belagerung') return false;
+  if (sg.mirror) return !sg.storm;
+  return !!sg.L && !!bestEntry(sg.L) && !sg.stormNow;
+}
 function callStorm() {
   if (!canCallStorm()) return false;
   const sg = G.siege;
-  sg.storm = true;
-  if (sg.mirror) { if (G.onSiegeStorm) G.onSiegeStorm(); log(`Auf dein Zeichen bläst das Heer vor ${sg.site.name} zum Sturm!`, 'bad'); return true; }
-  if (sg.walls && !sg.walls.st.open) { sg.shotT = Math.min(sg.shotT, 1); log(`Auf dein Zeichen wirft das Trebuchet ohne Pause gegen die Mauer von ${sg.site.name}. Sobald die Bresche offen ist, stürmen alle.`, 'bad'); }
-  else log(`Die Hörner blasen zum Sturm auf ${sg.site.name}!`, 'bad');
+  if (sg.mirror) { sg.storm = true; if (G.onSiegeStorm) G.onSiegeStorm(); log(`Auf dein Zeichen bläst das Heer vor ${sg.site.name} zum Sturm!`, 'bad'); return true; }
+  if (sg.L.inKeep) { stormKeep(sg); return true; }
+  sg.stormNow = bestEntry(sg.L);
   return true;
 }
 
@@ -13810,7 +14688,6 @@ function callStorm() {
 function keepSides(sg) {
   if (!sg.side) return;
   const p = G.s.player, army = sg.army, def = sg.def;
-  const alive = (g) => g && g.members.length && G.groups.includes(g);
   const near = (g, r) => g.members.some((m) => Math.hypot(m.x - p.x, m.y - p.y) < r);
   if (p.dead) return;
   if (sg.side === 'def') {
@@ -13830,7 +14707,7 @@ function sideOutcome(sg, how, quiet) {
   }
   const offer = sideOffer();
   if (side === 'def') {
-    if (how !== 'abgewehrt') { log(how === 'gefallen' ? `Trotz deiner Hilfe ist ${s.name} gefallen.` : `Die Belagerer ziehen von ${s.name} ab.`, how === 'gefallen' ? 'bad' : ''); return; }
+    if (how !== 'abgewehrt') { log(how === 'gefallen' ? `Trotz deiner Hilfe ist ${s.name} gefallen.` : `Die Belagerer ziehen von ${s.name} ab. Die Stadt dankt dir.`, how === 'gefallen' ? 'bad' : 'good'); if (how === 'abgezogen') { changeRep(s.faction, 6); addRenown(6); } return; }
     const gold = Math.round((offer.thanks * rand(0.85, 1.15)) / 10) * 10;
     G.s.gold += gold;
     changeRep(s.faction, 10);
@@ -13839,27 +14716,433 @@ function sideOutcome(sg, how, quiet) {
     log(`${s.name} ist gerettet! Man feiert dich auf dem Markt. Dank der Stadt: ${gold} Gold, Ansehen bei den ${fs} +10, Ruhm +15.`, 'gold');
     return;
   }
-  if (how !== 'gefallen') { log(`Der Sturm auf ${s.name} ist gescheitert. Die ${fs} werden dir das nicht so bald vergessen.`, 'bad'); return; }
-  const gold = Math.round((offer.share * rand(0.75, 1.3)) / 10) * 10;
+  if (how !== 'gefallen') { log(`Die Belagerung von ${s.name} ist gescheitert. Die ${fs} werden dir das nicht so bald vergessen.`, 'bad'); return; }
+  const gold = Math.round((offer.share * rand(0.75, 1.3) * (sg.terms ? 0.6 : 1)) / 10) * 10;
   G.s.gold += gold;
   const loot = [`${gold} Gold`];
   const town = G.s.towns[s.id];
-  if (town) {
+  if (town && !sg.terms) {
     const goods = Object.entries(town.stock).filter(([, n]) => n > 2).sort(() => Math.random() - 0.5).slice(0, 2);
     for (const [g, n] of goods) {
       const k = Math.min(Math.ceil(n / 3), randInt(4, 8), cargoFree());
       if (k <= 0) continue;
       addCargo(g, k); town.stock[g] -= k;
-      loot.push(`${k} ${GOODS[g].name}`);
+      loot.push(`${k} ${goodName(g)}`);
     }
   }
   changeRep(sg.army.faction, 8);
-  changeRep(s.faction, -6);
+  changeRep(s.faction, sg.terms ? -3 : -6);
   addRenown(8);
-  const bl = G.s.blight || (G.s.blight = {});
-  bl[s.id] = Math.max(bl[s.id] || 0, G.s.day + 6);
-  log(`${s.name} ist gefallen, und du warst unter den Ersten auf der Mauer. Dein Beuteanteil: ${loot.join(', ')}. Ansehen bei den ${fa} +8, bei den ${fs} −6.`, 'gold');
+  if (!sg.terms) { const bl = G.s.blight || (G.s.blight = {}); bl[s.id] = Math.max(bl[s.id] || 0, G.s.day + 6); }
+  log(sg.terms ? `${s.name} hat sich ergeben, ohne dass Blut floss. Dein Anteil: ${loot.join(', ')}. Ansehen bei den ${fa} +8, bei den ${fs} −3.` : `${s.name} ist gefallen, und du warst unter den Ersten auf der Mauer. Dein Beuteanteil: ${loot.join(', ')}. Ansehen bei den ${fa} +8, bei den ${fs} −6.`, 'gold');
 }
+
+// ===== belagerung.js =====
+// Lange Belagerung: Was vor einer Burg oder Stadt Tag für Tag geschieht (siege.js führt sie vor Ort aus).
+// Auf beiden Seiten zählen Vorräte, Wasser, Seuche und Moral; die Mauerringe haben eine Ausdauer, die Blide und Stollen
+// zermürben. Gestürmt wird selten: Hinter der Mauer wiegt ein Verteidiger zwei bis drei Angreifer auf (MAUER). Bei
+// gleicher Güte steht es vor einer Palisade bei zwei zu eins unentschieden, vor Stein erst bei zweieinhalb zu eins.
+// Meist entscheiden Hunger, Seuche, ein Entsatzheer oder die Verhandlung. Hat eine Burg zwei Ringe, fällt erst die
+// Vorburg und dann die Kernburg; zuletzt hält sich die Besatzung im Bergfried, eng und hoch, bis Hunger oder ein
+// Stollen unter dem Turm (wie 1215 in Rochester, mit dem Fett von vierzig Schweinen angezündet) sie bezwingt.
+
+
+
+
+
+
+
+
+
+
+// Mauervorteil: So viele Angreifer wiegt ein Verteidiger hinter dieser Mauer auf (gleiche Güte vorausgesetzt)
+const MAUER = { offen: 1.25, holz: 2.0, stein: 2.5, festung: 3.0, bergfried: 4.0 };
+const MAUER_NAME = { offen: 'offener Ort', holz: 'Palisade', stein: 'Steinmauer', festung: 'Festungsmauer', bergfried: 'Bergfried' };
+// So viel schlägt eine Blide an einem Tag aus einem Mauerabschnitt (1 = Bresche)
+const BLIDE_DMG = { holz: 0.15, stein: 0.08, festung: 0.055, bergfried: 0.035 };
+// Was die Verteidiger nachts ausbessern
+const REPAIR = 0.03;
+
+// Belagerungswerke der Angreifer: Kosten (Holz und Eisen aus dem Tross; beim Stollen Schweinefett), Bautage, Anzahl
+const SIEGE_WORKS = {
+  blide: { name: 'Blide', cost: { holz: 40, eisen: 6 }, days: 2, max: 3, text: 'Wirft Steine gegen die Mauer. Jede Blide schlägt am Tag ein Stück aus dem Abschnitt, bis die Bresche klafft: Palisaden in Tagen, Stein in Wochen.' },
+  ring: { name: 'Belagerungsring', cost: { holz: 70 }, days: 3, max: 1, text: 'Wall und Palisade rund um den Ort: Kein Bote und kein Karren kommt mehr hinein oder hinaus, Ausfälle laufen sich fest.' },
+  graben: { name: 'Graben und Wall', cost: { holz: 25 }, days: 2, max: 1, text: 'Ein Graben um das Lager, nach außen gekehrt: Ein Entsatzheer muss erst darüber.' },
+  leitern: { name: 'Sturmleitern', cost: { holz: 15 }, days: 1, max: 1, text: 'Leitern für den Sturm über die Mauer. Billig, aber blutig: Der Mauervorteil bleibt fast ganz.' },
+  ramme: { name: 'Rammbock', cost: { holz: 35, eisen: 8 }, days: 2, max: 1, text: 'Ein Widder unter einem Schutzdach. Beim Sturm bricht er das Tor auf. Steine und Pech von oben können ihn zerschlagen.' },
+  turm: { name: 'Belagerungsturm', cost: { holz: 110, eisen: 12 }, days: 5, max: 1, text: 'Ein Turm auf Rädern, höher als die Mauer. Über die Fallbrücke geht es auf den Wehrgang, ohne Bresche. Brandpfeile sind seine Feinde.' },
+  stollen: { name: 'Stollen', cost: { holz: 30, fleisch: 6 }, days: 7, max: 1, text: 'Ein Gang unter die Mauer, mit Balken abgestützt. Ist er fertig, werden die Stützen mit Schweinefett angezündet, und der Abschnitt darüber stürzt ein; so fiel 1215 eine Ecke des Bergfrieds von Rochester. Gegenminen der Verteidiger können ihn verschütten.' },
+};
+const SIEGE_WORK_IDS = Object.keys(SIEGE_WORKS);
+
+// ---------------------------------------------------------------- Befestigung
+const blAtHome = (s) => !!s && s === castleSite();
+// Ringe von außen nach innen und der Bergfried (Plätze darin)
+function fortInfo(s) {
+  if (blAtHome(s) && !G.s.seat) {
+    const C = G.s.castle, lv = C.level, rings = [];
+    if (C.outer && outerR()) rings.push({ R: outerR(), kind: C.outer >= 2 ? 'stein' : 'holz', outer: true });
+    if (lv >= 1) rings.push({ R: ringR(), kind: lv >= 3 ? 'festung' : lv >= 2 ? 'stein' : 'holz' });
+    return { rings, keep: [0, 12, 20, 30][lv] || 0, square: true };
+  }
+  if (s.cityWall) return { rings: [{ kind: 'stein', city: true }], keep: 0 };
+  if (s.type === 'burg' || blAtHome(s)) {
+    const lv = blAtHome(s) ? G.s.castle.level : s.castleLevel ?? 2;
+    return { rings: lv >= 1 ? [{ R: s.ringR || 4, kind: lv >= 3 ? 'festung' : lv >= 2 ? 'stein' : 'holz' }] : [], keep: [6, 10, 16, 24][lv] || 0, square: true };
+  }
+  if (s.palisade) return { rings: [{ kind: 'holz', pal: true }], keep: 0 };
+  return { rings: [], keep: 0 };
+}
+// Der Abschnitt, um den es gerade geht: der äußerste Ring, der noch steht, oder der Bergfried
+function activeKind(L) { if (L.inKeep) return 'bergfried'; const r = L.rings[L.ring]; return r ? r.kind : 'offen'; }
+function activeRing(L) { return L.inKeep ? null : L.rings[L.ring] || null; }
+
+// ---------------------------------------------------------------- Vorräte der Verteidiger
+// Deine Burg: Steine, Pech (Teer, sonst aus Holz gesotten) und Brandpfeile (Teer) kommen aus dem Burglager
+function blStock(sg, k) {
+  const L = sg.L;
+  if (!blAtHome(sg.site)) return L[k] || 0;
+  const st = G.s.castle.storage;
+  if (k === 'stein') return st.stein || 0;
+  if (k === 'pech') return (st.teer || 0) + Math.floor((st.holz || 0) / 4);
+  if (k === 'brand') return st.teer || 0;
+  return 0;
+}
+function blUse(sg, k, n) {
+  const L = sg.L;
+  if (!blAtHome(sg.site)) { L[k] = Math.max(0, (L[k] || 0) - n); return; }
+  const st = G.s.castle.storage;
+  if (k === 'stein') st.stein = Math.max(0, (st.stein || 0) - n);
+  else if (k === 'brand') st.teer = Math.max(0, (st.teer || 0) - n);
+  else if (k === 'pech') for (let i = 0; i < n; i++) { if ((st.teer || 0) > 0) st.teer--; else st.holz = Math.max(0, (st.holz || 0) - 4); }
+}
+function defStock(sg, k) { return blStock(sg, k); }
+function useDefStock(sg, k, n = 1) { blUse(sg, k, n); }
+// Wie viele Tage reicht das Essen? (deine Burg: Getreide und Fleisch im Lager für Besatzung und Burgsiedlung)
+function foodDays(sg, dMen) {
+  const L = sg.L;
+  if (!blAtHome(sg.site)) return L.food;
+  const st = G.s.castle.storage, have = FOOD_GOODS.reduce((a, g) => a + (st[g] || 0), 0);
+  return have / Math.max(1, homeMouths(dMen));
+}
+function homeMouths(dMen) { return dMen + villageHouses(); }
+function eatHome(n) {
+  const st = G.s.castle.storage;
+  for (const g of FOOD_GOODS) { const k = Math.min(n, st[g] || 0); st[g] = (st[g] || 0) - k; n -= k; }
+  return n;   // was fehlt
+}
+
+// ---------------------------------------------------------------- Neues Belagerungsbuch
+// Beginnt, wenn das Heer das Lager aufschlägt. aMen/dMen: Köpfe auf beiden Seiten (sichtbare Männer)
+function newLedger(sg, aMen, dMen) {
+  const s = sg.site, fi = fortInfo(s), home = blAtHome(s);
+  const lvl = home ? G.s.castle.level : s.castleLevel ?? 2;
+  const season = seasonIndex();
+  // Vorräte: nach der Ernte voll, im Frühjahr knapp
+  const sf = [0.75, 1, 1.35, 1.05][season];
+  const food = Math.round((s.type === 'stadt' ? rand(16, 26) : s.type === 'burg' ? rand(12, 20) : rand(5, 9)) * sf);
+  const well = home ? hasRoom('brunnen') || lvl >= 3 : (s.type === 'burg' && lvl >= 2 && Math.random() < 0.7) || (s.type === 'stadt' && Math.random() < 0.85);
+  const L = {
+    site: s.id, day0: G.s.day, last: G.s.day, aMen0: aMen, dMen0: dMen,
+    aMor: 75, dMor: home ? 80 : 70, aSick: 0, dSick: 0,
+    aFood: sg.lead ? 6 : rand(8, 12), food, water: well ? -1 : randInt(7, 10), hunger: 0, thirst: 0,
+    stein: randInt(30, 80), pech: randInt(5, 14), brand: randInt(3, 8),
+    holz: sg.lead ? 0 : 80 + Math.round(aMen * 0.6), eisen: sg.lead ? 0 : 20,
+    works: { blide: 0, ring: 0, graben: 0, leitern: 0, ramme: 0, turm: 0, stollen: 0 }, build: [],
+    rings: fi.rings.map((r) => ({ kind: r.kind, R: r.R || 0, hp: 1, outer: !!r.outer })), ring: 0,
+    keepCap: fi.keep, inKeep: false, keepBroken: false, keepFood: 0, keepWater: 0,
+    offer: null, asked: -9, bribed: -9, talked: -9, sallied: -9, relief: null, nearT: 0, news: [],
+  };
+  // Das Heer bringt eine zerlegte Blide mit: Am ersten Tag steht sie
+  if (!sg.lead && L.rings.length) L.build.push({ id: 'blide', left: 1 });
+  return L;
+}
+
+function blNews(L, text) {
+  L.news.push({ day: G.s.day, text });
+  if (L.news.length > 8) L.news.shift();
+}
+
+// ---------------------------------------------------------------- Stärke und Sturm
+// Kampfkraft einer Seite: Köpfe, gemindert durch Seuche und schwache Moral, mal Güte der Männer
+function aEff(L, men, q = 1) { return men * (1 - L.aSick * 0.6) * (0.6 + 0.4 * L.aMor / 100) * q; }
+function dEff(L, men, q = 1) { return men * (1 - L.dSick * 0.6) * (0.6 + 0.4 * L.dMor / 100) * q; }
+// Wo käme ein Sturm hinein? Die beste offene Möglichkeit
+function bestEntry(L) {
+  const r = activeRing(L);
+  if (L.inKeep) return L.keepBroken ? 'bresche' : L.works.ramme ? 'ramme' : null;
+  if (!r) return 'offen';
+  if (r.hp <= 0) return 'bresche';
+  if (L.works.turm) return 'turm';
+  if (L.works.ramme) return 'ramme';
+  if (L.works.leitern) return 'leitern';
+  return null;
+}
+const ENTRY_NAME = { bresche: 'durch die Bresche', turm: 'über den Belagerungsturm', ramme: 'durchs Tor mit dem Rammbock', leitern: 'mit Sturmleitern über die Mauer', offen: 'gegen die Häuser' };
+// Mauervorteil beim Sturm: Durch eine Bresche oder über den Turm schrumpft er, über Leitern bleibt er fast ganz
+function stormFactor(sg, entry = bestEntry(sg.L)) {
+  const L = sg.L, kind = activeKind(L);
+  let F0 = MAUER[kind];
+  if (kind === 'bergfried' && L.keepBroken) F0 = 2.8;   // hinter der Kreuzmauer, wie in Rochester
+  let F = entry === 'bresche' ? 1 + (F0 - 1) * 0.45 : entry === 'turm' ? 1 + (F0 - 1) * 0.55 : entry === 'ramme' ? 1 + (F0 - 1) * 0.6 : entry === 'leitern' ? F0 * 0.95 : entry === 'offen' ? F0 : F0;
+  if (blStock(sg, 'pech') > 0) F += 0.25;
+  if (blStock(sg, 'stein') >= 10) F += 0.1;
+  return F;
+}
+// Verhältnis der Kräfte beim Sturm: 1 = Patt, darüber haben die Angreifer die Oberhand
+function stormRatio(sg, aMen, dMen, qa = 1, qd = 1, entry = bestEntry(sg.L)) {
+  const L = sg.L;
+  return aEff(L, aMen, qa) / Math.max(0.5, dEff(L, dMen, qd) * stormFactor(sg, entry));
+}
+// Ein Sturm ohne Zuschauer: Ausgang und Verluste
+function stormAbstract(sg, aMen, dMen, qa, qd) {
+  const r = stormRatio(sg, aMen, dMen, qa, qd) * rand(0.8, 1.25);
+  const ok = r > 1;
+  const aLoss = Math.round(aMen * clamp(0.12 + 0.3 / Math.max(0.3, r), 0.08, 0.7));
+  const dLoss = ok ? Math.round(dMen * rand(0.45, 0.75)) : Math.round(dMen * clamp(0.08 * r, 0.03, 0.35));
+  return { ok, aLoss, dLoss, r };
+}
+
+// ---------------------------------------------------------------- Verhandlung
+// Nehmen die Verteidiger freien Abzug an? Hunger, Durst, schwache Moral und eine Bresche sprechen dafür, Hoffnung auf
+// Entsatz dagegen
+function yieldChance(sg, aMen, dMen, qa = 1, qd = 1) {
+  const L = sg.L, days = foodDays(sg, dMen);
+  let c = 0.02;
+  if (days <= 0) c += 0.4; else if (days <= 3) c += 0.18;
+  if (L.water === 0) c += 0.45;
+  if (L.dMor < 25) c += 0.3; else if (L.dMor < 45) c += 0.12;
+  if (activeRing(L) && activeRing(L).hp <= 0) c += 0.12;
+  if (L.inKeep) c += 0.15;
+  const r = stormRatio(sg, aMen, dMen, qa, qd);
+  if (r > 2) c += 0.18; else if (r > 1.3) c += 0.08;
+  if (L.dSick > 0.3) c += 0.1;
+  if (L.relief) c -= 0.35;
+  return clamp(c, 0, 0.92);
+}
+// Lassen sich die Angreifer den Abzug abkaufen? Hungernde, kranke, mutlose Heere eher
+function bribeChance(sg, aMen, dMen, qa = 1, qd = 1) {
+  const L = sg.L;
+  let c = 0.15;
+  if (L.aFood <= 0) c += 0.3; else if (L.aFood <= 3) c += 0.12;
+  if (L.aMor < 35) c += 0.3; else if (L.aMor < 55) c += 0.12;
+  if (L.aSick > 0.2) c += 0.12;
+  const r = stormRatio(sg, aMen, dMen, qa, qd);
+  if (r > 1.6) c -= 0.3; else if (r > 1.1) c -= 0.12;
+  if (activeRing(L) && activeRing(L).hp <= 0) c -= 0.15;
+  return clamp(c, 0.03, 0.9);
+}
+function bribePrice(sg, aMen) { return Math.round((aMen * 9 * (0.6 + sg.L.aMor / 100)) / 10) * 10; }
+
+// ---------------------------------------------------------------- Werke bauen
+function siegeWorkCost(id) { return SIEGE_WORKS[id].cost; }
+function canBuildWork(L, id) {
+  const w = SIEGE_WORKS[id];
+  if (!w) return 'Unbekanntes Werk.';
+  if ((L.works[id] || 0) + L.build.filter((b) => b.id === id).length >= w.max) return w.max > 1 ? `Mehr als ${w.max} ${w.name}n stellt niemand auf.` : `${w.name}: Gibt es schon.`;
+  if (L.build.length >= 2) return 'Zwei Werke sind schon im Bau; mehr Zimmerleute hat das Lager nicht.';
+  if (!L.rings.length && !L.inKeep && id !== 'ring' && id !== 'graben') return 'Hier gibt es keine Mauer, gegen die das nötig wäre.';
+  if (L.inKeep && !['stollen', 'ramme', 'ring', 'graben'].includes(id)) return 'Gegen den Bergfried helfen nur Stollen und Widder.';
+  return null;
+}
+function startWork(L, id) { L.build.push({ id, left: SIEGE_WORKS[id].days }); }
+// Was die Angreifer als Nächstes bauen (Heer ohne dich): erst Blide und Ring, dann je nach Mauer Ramme, Turm, Stollen
+function aiNextWork(L) {
+  const kind = activeKind(L), w = L.works, has = (id) => (w[id] || 0) + L.build.filter((b) => b.id === id).length;
+  const want = [];
+  if (L.inKeep) want.push('stollen', 'ramme');
+  else if (L.rings.length) {
+    if (!has('blide')) want.push('blide');
+    if (!has('ring')) want.push('ring');
+    if (has('blide') < 2) want.push('blide');
+    if (L.relief && !has('graben')) want.unshift('graben');
+    if (kind === 'holz' && !has('ramme')) want.push('ramme');
+    if (!has('leitern')) want.push('leitern');
+    if (kind !== 'holz' && G.s.day - L.day0 >= 4 && !has('stollen') && Math.random() < 0.5) want.push('stollen');
+    if (kind !== 'holz' && !has('turm')) want.push('turm');
+    if (has('blide') < 3) want.push('blide');
+    if (!has('graben')) want.push('graben');
+  } else if (!has('ring')) want.push('ring');
+  for (const id of want) {
+    if (canBuildWork(L, id)) continue;
+    const c = SIEGE_WORKS[id].cost;
+    if ((c.holz || 0) <= L.holz && (c.eisen || 0) <= L.eisen) return id;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- Ein Tag Belagerung
+// ctx: aMen, dMen (Köpfe), qa, qd (Güte), near (ein Mensch sieht zu), lead (du führst), home (deine Burg),
+//      inside (du bist in der belagerten Burg). Gibt Ereignisse zurück, die siege.js umsetzt.
+function ledgerDay(sg, ctx) {
+  const L = sg.L, ev = [], day = G.s.day - L.day0;
+  const kind = activeKind(L), ring = activeRing(L);
+  const say = (t) => blNews(L, t);
+  // --- Werke: Bau schreitet voran; fertig ist fertig
+  for (const b of L.build.slice()) {
+    b.left -= 1;
+    if (b.left > 0) continue;
+    L.build.splice(L.build.indexOf(b), 1);
+    L.works[b.id] = (L.works[b.id] || 0) + 1;
+    say(b.id === 'stollen' ? 'Der Stollen reicht unter die Mauer. Die Stützbalken werden mit Schweinefett bestrichen.' : `${SIEGE_WORKS[b.id].name} fertig.`);
+    ev.push({ k: 'werk', id: b.id });
+  }
+  if (!ctx.lead) {
+    // Holzfäller und Schmiede des Trosses
+    L.holz += 12 + Math.round(ctx.aMen * 0.1); L.eisen += 2;
+    for (let k = 0; k < 2; k++) {
+      const id = aiNextWork(L);
+      if (!id) break;
+      const c = SIEGE_WORKS[id].cost;
+      L.holz -= c.holz || 0; L.eisen -= c.eisen || 0;
+      startWork(L, id);
+      say(`Im Lager wird ${id === 'leitern' ? 'an Sturmleitern' : id === 'ring' ? 'der Belagerungsring' : id === 'graben' ? 'ein Graben um das Lager' : `an ${id === 'blide' ? 'einer Blide' : id === 'ramme' ? 'einem Rammbock' : id === 'turm' ? 'einem Belagerungsturm' : 'einem Stollen'}`} gebaut.`);
+    }
+  }
+  // --- Der Stollen wird angezündet: Der Abschnitt stürzt ein
+  if (L.works.stollen) {
+    L.works.stollen = 0;
+    if (L.inKeep) { L.keepBroken = true; say('Feuer im Stollen! Eine Ecke des Bergfrieds bricht krachend weg. Die Besatzung hält sich hinter der Kreuzmauer.'); ev.push({ k: 'einsturz', keep: true }); }
+    else if (ring) { ring.hp = 0; say('Feuer im Stollen! Die Stützen brennen durch, ein ganzer Mauerabschnitt sackt in die Grube.'); ev.push({ k: 'bresche', how: 'stollen' }); }
+  }
+  // --- Blide: Wer nicht zusah, dem rechnet der Tag die Steine zu (wer zusah, hat sie fliegen sehen, siege.js)
+  if (ring && ring.hp > 0 && L.works.blide) {
+    const share = 1 - clamp(L.nearT / 240, 0, 1);
+    ring.hp -= L.works.blide * BLIDE_DMG[ring.kind] * rand(0.8, 1.2) * share;
+    if (ring.hp <= 0) { ring.hp = 0; say('Die Blide hat die Mauer gebrochen: Eine Bresche klafft.'); ev.push({ k: 'bresche', how: 'blide' }); }
+  }
+  L.nearT = 0;
+  // --- Die Verteidiger bessern nachts aus, was die Steine getroffen haben
+  if (ring && ring.hp > 0 && ring.hp < 1) {
+    const mat = blAtHome(sg.site) ? (blStock(sg, 'stein') >= 3 ? 'stein' : (G.s.castle.storage.holz || 0) >= 4 ? 'holz' : null) : 'frei';
+    if (mat === 'stein') blUse(sg, 'stein', 3);
+    else if (mat === 'holz') G.s.castle.storage.holz -= 4;
+    ring.hp = Math.min(1, ring.hp + (mat ? REPAIR : REPAIR / 3));
+  }
+  // --- Kriegsgerät der Verteidiger: Steinwerfer gegen die Blide, Brandpfeile gegen Turm und Ramme, Gegenmine gegen den Stollen
+  const wehr = blAtHome(sg.site) ? bSum('wehr') : ring && ring.kind !== 'holz' ? 1 : 0;
+  if (L.works.blide && blStock(sg, 'stein') >= 6 && (wehr || kind !== 'holz') && Math.random() < 0.08 + wehr * 0.04) {
+    blUse(sg, 'stein', 6); L.works.blide--; L.aMor -= 4;
+    say('Ein Steinwurf von der Mauer zerschlägt eine Blide der Belagerer.'); ev.push({ k: 'zerstoert', id: 'blide' });
+  }
+  const burnable = ['turm', 'ramme'].find((id) => L.works[id]);
+  if (burnable && blStock(sg, 'brand') >= 1 && Math.random() < 0.16) {
+    blUse(sg, 'brand', 1); L.works[burnable] = 0; L.aMor -= 5;
+    say(`Brandpfeile mit Teer: ${SIEGE_WORKS[burnable].name} der Belagerer geht in Flammen auf.`); ev.push({ k: 'zerstoert', id: burnable });
+  }
+  const mine = L.build.find((b) => b.id === 'stollen');
+  if (mine && Math.random() < 0.1 + wehr * 0.04) {
+    L.build.splice(L.build.indexOf(mine), 1);
+    const n = Math.max(1, Math.round(ctx.aMen * 0.03));
+    say(`Die Verteidiger graben eine Gegenmine und verschütten den Stollen. ${n === 1 ? "Ein Mineur bleibt" : `${n} Mineure bleiben`} unter der Erde.`);
+    ev.push({ k: 'tod', side: 'a', n, why: 'gegenmine' }, { k: 'zerstoert', id: 'stollen' });
+  }
+  // --- Ausfall bei Nacht (ohne dich): Mutige Besatzungen wagen ihn, solange kein Ring ums Lager geht
+  if (!ctx.home && !L.inKeep && L.dMor > 55 && ctx.dMen > ctx.aMen * 0.35 && G.s.day - L.sallied > 3 && Math.random() < 0.12) {
+    ev.push(...sallyResult(sg, ctx));
+  }
+  // --- Vorräte und Wasser der Verteidiger
+  let starving = false;
+  if (L.inKeep) {
+    L.keepFood -= 1; if (L.keepWater > 0) L.keepWater -= 1;
+    starving = L.keepFood <= 0;
+    if (L.keepWater === 0) L.water = 0;
+  } else if (blAtHome(sg.site)) {
+    const miss = eatHome(homeMouths(ctx.dMen));
+    starving = miss > homeMouths(ctx.dMen) * 0.4;
+  } else { L.food -= 1; starving = L.food <= 0; L.food = Math.max(0, L.food); }
+  if (L.water > 0) {
+    L.water -= 1;
+    if (weatherKind() === 'regen') L.water = Math.min(10, L.water + 2);
+    if (L.water === 0) say('Die Zisternen sind leer. Die Besatzung leidet Durst.');
+  }
+  L.hunger = starving ? L.hunger + 1 : 0;
+  L.thirst = L.water === 0 ? L.thirst + 1 : 0;
+  if (L.hunger === 1) say('Die Vorräte sind aufgezehrt. Hunger geht durch die Burg.');
+  // --- Seuche: Enge, Hunger und schlechtes Wasser in der Burg; Ruhr und Fieber im Lager
+  const crowd = L.inKeep ? 1.6 : 1;
+  L.dSick = clamp(L.dSick + (day > 8 ? 0.005 : 0.002) * crowd + (starving ? 0.025 : 0) + (L.water === 0 ? 0.05 : 0), 0, 0.8);
+  L.aSick = clamp(L.aSick + (day > 5 ? 0.009 : 0.002) + (seasonIndex() === 1 ? 0.005 : 0) + (L.aFood <= 0 ? 0.02 : 0), 0, 0.7);
+  const dDead = Math.round(ctx.dMen * L.dSick * 0.1 * rand(0.5, 1.5) + (L.thirst > 2 ? ctx.dMen * 0.06 : 0));
+  const aDead = Math.round(ctx.aMen * L.aSick * 0.07 * rand(0.5, 1.5));
+  if (dDead) ev.push({ k: 'tod', side: 'd', n: dDead, why: L.water === 0 ? 'durst' : starving ? 'hunger' : 'seuche' });
+  if (aDead) ev.push({ k: 'tod', side: 'a', n: aDead, why: 'seuche' });
+  if (dDead + aDead && (dDead > 1 || aDead > 1)) say(`Seuche${starving ? ' und Hunger' : ''}: ${dDead ? `${dDead} Tote in der Burg` : ''}${dDead && aDead ? ', ' : ''}${aDead ? `${aDead} im Lager` : ''}.`);
+  // --- Vorräte der Angreifer: Tross und Futtersuche (das Land ringsum ist bald leer)
+  const forage = Math.max(0, 0.9 - day * 0.07) * (seasonIndex() === 3 ? 0.3 : 1);
+  L.aFood = Math.min(14, L.aFood - 1 + forage + (sg.cmd ? 0.35 : 0));
+  if (L.aFood <= 0) { L.aFood = Math.max(-5, L.aFood); const n = Math.round(ctx.aMen * 0.03); if (n) ev.push({ k: 'tod', side: 'a', n, why: 'flucht' }); if (L.aFood > -1) say('Im Lager wird das Brot knapp. Die ersten laufen davon.'); }
+  // --- Moral
+  L.aMor += (day > 4 ? -1.2 : 0) - (L.aFood <= 0 ? 7 : 0) - L.aSick * 8 + (ring && ring.hp <= 0 ? 2 : 0) + (L.inKeep ? 2 : 0);
+  L.dMor += -0.6 - (starving ? 9 : 0) - (L.water === 0 ? 16 : 0) - L.dSick * 10 - (ring && ring.hp <= 0 ? 3 : 0) + (L.relief ? 5 : 0) + (ctx.inside ? 3 : 0) + (L.inKeep ? -2 : 0);
+  L.aMor = clamp(L.aMor, 0, 100); L.dMor = clamp(L.dMor, 0, 100);
+  // --- Entscheidungen der Angreifer (ohne dich): stürmen, verhandeln, abziehen
+  if (!ctx.lead) {
+    const r = stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), entry = bestEntry(L);
+    const desperate = L.aFood <= 0 || L.aMor < 25 || !!(L.relief && L.relief.day - G.s.day <= 1);
+    if (L.aMor <= 8 || ctx.aMen < L.aMen0 * 0.3 || day > 45) { ev.push({ k: 'abzug' }); return ev; }
+    if (entry && (r >= (entry === 'leitern' ? 1.5 : 1.25) || (desperate && r >= 0.95))) { ev.push({ k: 'sturm', entry, r }); return ev; }
+    if (desperate && r < 0.7 && L.aMor < 20) { ev.push({ k: 'abzug' }); return ev; }
+    // Ein Herold vor dem Tor: Übergabe gegen freien Abzug
+    if (day >= 3 && (day % 4 === 3 || (L.hunger || L.thirst))) ev.push({ k: 'herold' });
+  }
+  // --- Die Verteidiger geben auf, wenn nichts mehr geht
+  if (L.dMor <= 3 || (L.inKeep && L.keepFood <= -2)) ev.push({ k: 'aufgabe' });
+  return ev;
+}
+
+// Ausfall: Mit Glück brennt ein Werk, oft fallen ein paar Männer; ein Ring um die Burg fängt ihn ab
+function sallyResult(sg, ctx) {
+  const L = sg.L, ev = [];
+  L.sallied = G.s.day;
+  const target = ['turm', 'ramme', 'blide'].find((id) => L.works[id]) || (L.build[0] && L.build[0].id);
+  const odds = clamp(0.45 + (ctx.dMen / Math.max(1, ctx.aMen)) * 0.5 - (L.works.ring ? 0.35 : 0) + (L.dMor - 50) / 200, 0.08, 0.85);
+  const ok = Math.random() < odds;
+  const dLoss = Math.max(1, Math.round(ctx.dMen * (ok ? rand(0.03, 0.08) : rand(0.08, 0.18))));
+  const aLoss = Math.round(ctx.aMen * (ok ? rand(0.04, 0.09) : rand(0.01, 0.04)));
+  ev.push({ k: 'tod', side: 'd', n: dLoss, why: 'ausfall' });
+  if (aLoss) ev.push({ k: 'tod', side: 'a', n: aLoss, why: 'ausfall' });
+  if (ok && target) {
+    if (L.works[target]) L.works[target]--; else L.build = L.build.filter((b) => b.id !== target);
+    L.aMor -= 6; L.dMor += 6;
+    blNews(L, `Ausfall bei Nacht! Die Besatzung steckt ${SIEGE_WORKS[target].name === 'Blide' ? 'eine Blide' : `den ${SIEGE_WORKS[target].name}`} in Brand und kommt zurück. Verluste: ${dLoss} drinnen, ${aLoss} im Lager.`);
+    ev.push({ k: 'zerstoert', id: target });
+  } else if (ok) {
+    L.aMor -= 4; L.dMor += 4;
+    blNews(L, `Ausfall bei Nacht: Die Besatzung überfällt die Wachen im Lager. Verluste: ${dLoss} drinnen, ${aLoss} im Lager.`);
+  } else {
+    L.dMor -= 6; L.aMor += 3;
+    blNews(L, `Ein Ausfall scheitert${L.works.ring ? ' am Belagerungsring' : ''}. ${dLoss} Mann kommen nicht zurück.`);
+  }
+  return ev;
+}
+
+// Entsatz: Wer kommt den Belagerten zu Hilfe? (deine Verbündeten; siege.js schickt den Boten)
+function reliefStrength(L) { return L.relief ? L.relief.men : 0; }
+// Schlacht ums Lager ohne Zuschauer: Entsatz gegen Belagerer (Graben und Wall helfen den Belagerern)
+function reliefBattle(sg, aMen, reliefMen, qa = 1, qr = 1) {
+  const L = sg.L;
+  const A = aEff(L, aMen, qa) * (L.works.graben ? 1.35 : 1) * rand(0.8, 1.2), R = reliefMen * qr * rand(0.8, 1.2);
+  const win = R > A;
+  return { win, aLoss: Math.round(aMen * (win ? rand(0.3, 0.55) : rand(0.08, 0.2))), rLoss: Math.round(reliefMen * (win ? rand(0.1, 0.25) : rand(0.35, 0.6))) };
+}
+
+// Kurzer Stand für Anzeige und Speichern
+function ledgerText(L) {
+  const r = activeRing(L);
+  return L.inKeep ? `Bergfried${L.keepBroken ? ' (eine Ecke eingestürzt)' : ''}` : r ? `${r.outer ? 'Äußerer Ring' : L.rings.length > 1 ? 'Kernburg' : 'Mauer'}: ${MAUER_NAME[r.kind]}, ${r.hp <= 0 ? 'Bresche' : `${Math.round(r.hp * 100)} %`}` : 'ohne Mauer';
+}
+// Vor Ort: Die Blide wirft, solange jemand zusieht; der Schaden kommt Stück für Stück (dt in Sekunden, ein Tag = dayLen)
+function wallWear(L, dt, dayLen) {
+  const r = activeRing(L);
+  L.nearT += dt;
+  if (!r || r.hp <= 0 || !L.works.blide) return false;
+  r.hp = Math.max(0, r.hp - L.works.blide * BLIDE_DMG[r.kind] * dt / dayLen);
+  return r.hp <= 0;
+}
+function goodName(k) { return GOODS[k] ? GOODS[k].name : k; }
+// Wem die belagerte Burg gehört, für die Texte
+function besiegedName(s) { return blAtHome(s) ? homeName() : s.name; }
 
 // ===== dynamics.js =====
 // Bauen und Verfall: Die Welt erneuert sich ständig. Auf Bauplätzen entstehen neue Häuser,
@@ -15900,7 +17183,10 @@ function villageSpots(s) {
     const x = Math.floor(s.x + Math.cos(a) * d) + 0.5, y = Math.floor(s.y + Math.sin(a) * d) + 0.5;
     const t = tileAt(W, x, y);
     if (t === T.WATER || t === T.ROAD || t === T.BRIDGE || t === T.FOREST) continue;
-    if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) < R + 2) continue;
+    const m = Math.max(Math.abs(x - s.x), Math.abs(y - s.y));
+    if (m < R + 2) continue;
+    // Nicht auf dem Band des äußeren Rings (auch solange er nicht steht)
+    if (s.type === 'spieler' && Math.abs(m - (R + 7)) <= 1.4) continue;
     if (y - s.y > R && Math.abs(x - s.x) < 2.5) continue;
     if (onPlot(x, y)) continue;
     if (spots.some((o) => Math.hypot(o.x - x, o.y - y) < 1.9)) continue;
@@ -16001,7 +17287,7 @@ function pastureOf(L, p) {
 // Mauern und Burggebäude neu eintragen (nach Ausbau, Laden, Schummeln)
 function refreshCastleBlock() {
   syncSeatSite();
-  setPlayerWalls(G.world, G.s.castle.level >= 1, castleObstacles(), ringR());
+  setPlayerWalls(G.world, G.s.castle.level >= 1, castleObstacles(), ringR(), outerR());
 }
 
 // Die Grafschaftsburg zeigt Stufe und Mauerring deiner Burg: world.js zeichnet und sperrt danach Mauern und Bergfried
@@ -16021,12 +17307,12 @@ function syncSeatSite() {
 // Wie die Heimburg anfängt (Wahl beim Spielstart, im Mehrspieler für alle gleich): als Ruine wie Ashcombe, als
 // Holzburg mit dem Nötigsten oder als ausgebaute Steinburg
 const START_CASTLES = {
-  ruine: { name: 'Ruine', level: 0, plots: [], text: 'Ein verfallener Burgstall. Alles baust du selbst auf, vom Holzfällerlager bis zum Bergfried.' },
+  ruine: { name: 'Ruine', level: 0, plots: [], text: 'Für Hartgesottene: ein verfallener Burgstall. Alles baust du selbst auf, vom Holzfällerlager bis zum Bergfried.' },
   holzburg: { name: 'Holzburg', level: 1, plots: [['halle', 1], ['holzfaeller', 1], ['felder', 1]], text: 'Palisade und hölzerner Bergfried, dazu ein Rittersaal, ein Holzfällerlager und ein Acker.' },
   steinburg: { name: 'Steinburg', level: 2, plots: [['halle', 2], ['kaserne', 2], ['schmiede', 1], ['stall', 1], ['felder', 1]], text: 'Steinmauern und Bergfried, Rittersaal und Unterkunft auf Stufe 2, Schmiede, Stall und ein Acker.' },
 };
 const START_IDS = Object.keys(START_CASTLES);
-function startCastleKind(k) { return START_CASTLES[k] ? k : 'ruine'; }
+function startCastleKind(k) { return START_CASTLES[k] ? k : 'holzburg'; }
 // Die Heimburg auf den gewählten Stand bringen (Burgstufe, Turmburg, Gebäude auf ihren Plätzen)
 function applyStartCastle(kind) {
   const k = startCastleKind(kind), def = START_CASTLES[k], C = G.s.castle, s = castleSite();
@@ -16081,7 +17367,8 @@ function applyPeerCastles() {
     const s = W.sites.find((x) => x.id === seat);
     if (!s || s === home || s.type !== 'burg' || !b) continue;
     s.mpHome = 'peer';
-    const lv = Math.max(0, Math.min(3, b.lv | 0)), R = CASTLE_TYPES[b.ty] ? CASTLE_TYPES[b.ty].R : 4;
+    // Burgen der Mitspieler sind Grafschaftsburgen: kleinere Ringe (R0, plots.js)
+    const lv = Math.max(0, Math.min(3, b.lv | 0)), R = CASTLE_TYPES[b.ty] ? CASTLE_TYPES[b.ty].R0 : 4;
     if (s.castleLevel !== lv || (s.ringR || 4) !== R) { s.castleLevel = lv; s.ringR = R; walls = true; }
     const lay = peerLayout(s, b);
     (b.p || []).forEach((q, i) => { if (q && lay[i] && BUILDINGS[q[0]]) for (const [x, y, wx, wy, pen] of plotRects(q[0], q[1], lay[i])) rects.push({ x, y, wx, wy, pen: !!pen }); });
@@ -16115,7 +17402,10 @@ function buildInfo(id, i = null) {
   const def = BUILDINGS[id];
   const res = { id, def, cur: 0, next: 1, lv: null, ok: false, reasons: [], plot: i };
   if (id === 'burg') res.cur = G.s.castle.level;
-  else {
+  else if (id === 'aussenring') {
+    res.cur = G.s.castle.outer || 0;
+    if (seatSite()) { res.reasons.push('Die Grafschaftsburg hat keinen Platz für einen zweiten Ring'); return res; }
+  } else {
     const plots = castlePlots(), lay = castleLayout(), here = i !== null ? plots[i] : null;
     if (i === null || !lay[i]) { res.reasons.push('Kein Bauplatz'); return res; }
     if (here && here.id !== id) { res.reasons.push('Der Platz ist belegt'); return res; }
@@ -16130,7 +17420,7 @@ function buildInfo(id, i = null) {
   if (!lv) { res.reasons.push('Höchste Stufe erreicht'); return res; }
   const c = G.s.castle.construction;
   if (c) res.reasons.push('Die Baumeister sind beschäftigt');
-  if (id !== 'burg' && res.next > G.s.castle.level + 1) res.reasons.push(`Braucht zuerst ${BUILDINGS.burg.levels[res.next - 1].name}`);
+  if (id === 'aussenring' ? res.next > G.s.castle.level : id !== 'burg' && res.next > G.s.castle.level + 1) res.reasons.push(`Braucht zuerst ${BUILDINGS.burg.levels[Math.min(3, id === 'aussenring' ? res.next : res.next - 1)].name}`);
   if (lv.need) {
     if (lv.need.renown && G.s.renown < lv.need.renown) res.reasons.push(`Braucht ${lv.need.renown} Ruhm`);
     if (lv.need.allies && alliesCount() < lv.need.allies) res.reasons.push(`Braucht ${lv.need.allies} Verbündete`);
@@ -16164,8 +17454,8 @@ function startBuild(id, i = null) {
   if (!info.ok) { log(info.reasons[0], 'bad'); return false; }
   pay(info.lv.cost);
   const con = { id, level: info.next, done: G.s.day + info.lv.days, days: info.lv.days };
-  if (id !== 'burg') con.plot = i;
-  return begin(con, id === 'burg' ? info.lv.name : `${info.def.name} Stufe ${info.next}`);
+  if (id !== 'burg' && id !== 'aussenring') con.plot = i;
+  return begin(con, id === 'burg' || id === 'aussenring' ? info.lv.name : `${info.def.name} Stufe ${info.next}`);
 }
 
 // Abgebrannt: Ausbessern kostet etwas Gold und Holz und einen Tag
@@ -16255,6 +17545,10 @@ function finishConstruction() {
     addRenown(5 * c.level);
     spawnPeasants();
     rebuildUnits();
+  } else if (c.id === 'aussenring') {
+    G.s.castle.outer = c.level;
+    log(c.level === 1 ? `Die Palisade der Vorburg steht. Was zwischen den Ringen liegt, ist jetzt geschützt.` : `Der Festungsring steht: Steinmauer, Türme und Torhaus um die Vorburg.`, 'gold');
+    addRenown(4 * c.level);
   } else if (c.id === 'umbau') {
     applyTypeChange(c.type);
     spawnPeasants();
@@ -16280,11 +17574,12 @@ function finishConstruction() {
 }
 
 // Vor der Mauer: Belagerer und Plünderer brennen Gebäude nieder (frac: Anteil)
-function burnOuterPlots(frac, by) {
+function burnOuterPlots(frac, by, vorburg = false) {
   const plots = castlePlots(), lay = castleLayout(), hit = [];
   for (let i = 0; i < plots.length; i++) {
     const p = plots[i];
-    if (!p || p.dmg || lay[i].inner || Math.random() >= frac) continue;
+    // In der Vorburg hinter dem äußeren Ring kommen die Belagerer erst heran, wenn der Ring gefallen ist (vorburg)
+    if (!p || p.dmg || lay[i].inner || (vorburg ? !lay[i].vorburg : lay[i].vorburg && G.s.castle.outer) || Math.random() >= frac) continue;
     p.dmg = 1; hit.push(BUILDINGS[p.id].name);
   }
   if (hit.length) {
@@ -16367,7 +17662,7 @@ const FIELD_SEASON = [0, 0, 3, 0];
 
 // ---------------------------------------------------------------- Werte
 function castleDefense() {
-  let d = [5, 25, 55, 90][G.s.castle.level] + (G.s.castle.level ? CASTLE_TYPES[castleType()].def : 0) + bSum('wehr', [0, 15, 35, 60]) + shireDef();
+  let d = [5, 25, 55, 90][G.s.castle.level] + (G.s.castle.level ? CASTLE_TYPES[castleType()].def : 0) + bSum('wehr', [0, 15, 35, 60]) + shireDef() + [0, 20, 45][G.s.castle.outer || 0];
   for (const c of G.s.companions) if (c.status === 'garnison') d += (c.st.atk + c.st.def) * 1.5;
   if (isAlly('sachsen')) d += 20;
   if (isAlly('schotten')) d += 15;
@@ -16476,7 +17771,11 @@ function dailyCastle() {
     hungry -= k; eaten += k;
   }
   let bought = 0;
-  if (hungry > 0) {
+  // Belagert: Kein Händler kommt durch, zukaufen geht nicht
+  if (hungry > 0 && homeBesieged()) {
+    log('Hunger in deinem Gefolge! Die Burg ist eingeschlossen, kein Händler kommt durch.', 'bad');
+    for (const u of [G.s.player, ...partyMembers()]) u.hp = Math.max(1, Math.round(u.hp * 0.85));
+  } else if (hungry > 0) {
     const cost = hungry * FOOD_PRICE;
     if (G.s.gold >= cost) { G.s.gold -= cost; bought = hungry; }
     else {
@@ -18691,7 +19990,8 @@ function pickTarget(c) {
   return { s: t.s, kind: t.kind, route: routeFrom(P, from, t.s.id) };
 }
 function beginSiege(c, s) {
-  c.st = 'belagerung'; c.tgt = s.id; c.at = null; c.until = G.s.day + randInt(2, 3);
+  // Eine Belagerung dauert: Bis Hunger, Bliden oder Stollen sie entscheiden, hat die Gegenseite Zeit für den Entsatz
+  c.st = 'belagerung'; c.tgt = s.id; c.at = null; c.until = G.s.day + randInt(6, 12);
   const g = MAT.get(c.id);
   if ((g || humanDist(s.x, s.y) < 90) && !G.siege && !G.battle && realSiege(c, s)) return;
   if (g) dematerialize(c, g);
@@ -18738,7 +20038,46 @@ function cmdSiegeOver(sg, how, quiet = false) {
     if (!c.at) { const o = nearestOwn(c); if (o) setRoute(c, o.id); }
   } else beaten(c, null, c.men);
 }
-// Gerechnete Belagerung: nach zwei, drei Tagen fällt die Entscheidung
+// siege.js: Du entfernst dich von einer Belagerung, die dich nichts angeht: Der Heerführer belagert gerechnet weiter
+G.cmdSiegeHandback = (sg) => {
+  const c = heer()[sg.cmd];
+  if (!c) return false;
+  const army = sg.army, ok = army && G.groups.includes(army);
+  c.men = Math.max(1, Math.round((ok ? army.members.length : 0) * (c.per || 1)));
+  if (ok) { c.x = army.x; c.y = army.y; army.cmdGone = true; MAT.delete(c.id); removeGroup(army); }
+  c.st = 'belagerung'; c.tgt = sg.site.id; c.at = null;
+  c.until = Math.max(c.until || 0, G.s.day + randInt(2, 6));
+  return true;
+};
+// siege.js: Entsatz für eine Burg vor deinen Augen: ein feindlicher Heerführer, der den Belagerer stellen will und
+// vor der Burg angekommen ist (vis: seine Stärke im Maßstab der sichtbaren Männer)
+G.cmdReliefNear = (sg) => {
+  const c = heer()[sg.cmd];
+  if (!c) return null;
+  const s = sg.site;
+  for (const e of commanders()) {
+    if (!active(e) || e.st !== 'jagd' || e.hunt !== c.id || !cmdHostile(c, e)) continue;
+    if (Math.hypot(e.x - s.x, e.y - s.y) > 30 * MAP_S) continue;
+    return { c: e, vis: e.men / (c.per || 1), name: cmdName(e), q: HOSTS[e.host].qual || 1 };
+  }
+  return null;
+};
+G.cmdReliefDone = (e, win, lossFrac) => {
+  e.men = Math.max(0, Math.round(e.men * (1 - Math.min(0.9, Math.max(0, lossFrac)))));
+  if (win) won(e); else beaten(e, null, e.men);
+};
+// siege.js: nach dem Laden gehört das Heer vor der Burg wieder seinem Heerführer
+G.cmdAdoptArmy = (cid, army, s) => {
+  const c = heer()[cid];
+  if (!c || !army.members.length) return false;
+  army.cmd = c.id;
+  makeLead(army.members[0], c);
+  c.per = Math.max(1, c.men) / army.members.length;
+  MAT.set(c.id, army);
+  c.st = 'belagerung'; c.tgt = s.id;
+  return true;
+};
+// Gerechnete Belagerung: nach ein, zwei Wochen fällt die Entscheidung
 function resolveSiege(c) {
   const H = HOSTS[c.host], s = siteById(c.tgt);
   const kind = s && targetKind(H, s);
@@ -20707,7 +22046,7 @@ function mpLobbyHost(opts, profile, ev = {}) {
   mp.phase = 'lobby'; mp.ev = ev;
   mp.profile = { ...profile, ...cleanProfile(profile, profile) };
   mp.seat = freeSeat(mp, mp.id, profile.seat);
-  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', barone: lobbyBarons(profile.barone), chat: [] };
+  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'holzburg', barone: lobbyBarons(profile.barone), chat: [] };
   mp.lan = opts.lan || null;
   G.mp = mp;
   lobbyChanged(mp);
@@ -20870,7 +22209,7 @@ function lobbyView() {
   const others = st.players.filter((p) => p.id !== mp.id);
   const seatBy = new Map(others.map((p) => [p.seat, p.name])), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
-    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', barone: lobbyBarons(st.barone), players: st.players, me: mine,
+    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'holzburg', barone: lobbyBarons(st.barone), players: st.players, me: mine,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),
     allReady: st.players.every((p) => p.ready), chat: mp.lobby.chat,
@@ -21235,6 +22574,10 @@ function siegeOut() {
     gates: w ? w.gates : null, st: w ? { bx: w.st.bx, by: w.st.by, dmg: w.st.dmg || 0, open: !!w.st.open } : null, sq: w ? !!w.square : false, gc: !!sg.gatesClosed,
     army: sg.army ? sg.army.id : 0, at: sg.army ? sg.army.type : '', af: sg.army ? sg.army.faction || null : null, def: sg.def ? sg.def.id : 0,
     lead: sg.leadSeat || (sg.lead ? G.mp.seat : null), sides: sg.sides || {}, storm: !!sg.storm,
+    // Belagerungsbuch (belagerung.js) für Tafel und Bild der Werke
+    led: sg.L ? { day0: sg.L.day0, works: sg.L.works, build: sg.L.build, rings: sg.L.rings, ring: sg.L.ring, inKeep: sg.L.inKeep, keepBroken: sg.L.keepBroken, keepMen: sg.L.keepMen,
+      aMor: Math.round(sg.L.aMor), dMor: Math.round(sg.L.dMor), aSick: sg.L.aSick, dSick: sg.L.dSick, aFood: sg.L.aFood, food: sg.L.food, water: sg.L.water, news: sg.L.news.slice(-4), relief: sg.L.relief ? { day: sg.L.relief.day, name: sg.L.relief.name } : null } : null,
+    psg: sg.passage ? { kind: sg.passage.kind, x: sg.passage.x, y: sg.passage.y } : null, entry: sg.entry || null, nb: sg.tres ? sg.tres.map((t) => [+t.x.toFixed(1), +t.y.toFixed(1), Math.min(60, G.time - t.fired)]) : null,
   };
 }
 let worldT = 0;
@@ -21360,6 +22703,10 @@ function applySiegeMirror(d) {
   sg.lead = d.lead === me; sg.leadSeat = d.lead || null;
   sg.side = (d.sides && d.sides[me]) || sg.side || (sg.lead ? 'att' : null);
   sg.storm = !!d.storm;
+  sg.L = d.led && typeof d.led === 'object' && d.led.works ? { ...d.led, news: Array.isArray(d.led.news) ? d.led.news : [], build: Array.isArray(d.led.build) ? d.led.build : [], rings: Array.isArray(d.led.rings) ? d.led.rings : [] } : null;
+  sg.passage = d.psg && typeof d.psg === 'object' ? { kind: String(d.psg.kind), x: numW(d.psg.x), y: numW(d.psg.y), tiles: [] } : null;
+  sg.entry = typeof d.entry === 'string' ? d.entry : null;
+  sg.tres = Array.isArray(d.nb) ? d.nb.slice(0, 3).map(([x, y, age]) => ({ x: numW(x), y: numW(y), fired: G.time - numW(age, 60) })) : [sg.tre];
   if (d.gates) {
     const R = site.type === 'spieler' ? 4 : site.ringR || 4, rr = site.cityWall ? Math.max(4, (site.clear || 8) - 1.5) : R - 0.6;
     sg.walls = { gates: d.gates, st: d.st || { bx: site.x, by: site.y, dmg: 0, open: false }, square: !!d.sq, inside: d.sq ? (x, y) => Math.abs(x - site.x) < rr && Math.abs(y - site.y) < rr : (x, y) => Math.hypot(x - site.x, y - site.y) < rr };
@@ -23440,6 +24787,8 @@ function newDay() {
   replenishAnimals();
   // Feldschlachten und Belagerungen entstehen durch die Heerführer
   dailyCommanders();
+  // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
+  dailySiege();
   dailyDynamics();
   dailyTourney();
   dailyJustice();
@@ -24738,7 +26087,11 @@ function drawCityWallPiece(c, o) {
 // Schaden eines Mauerstücks an (x, y): Nahe der Bresche wächst er mit jedem Treffer. Ist die Bresche offen,
 // liegt dort nur noch Schutt. Nach der Belagerung wird vermauert, solange steht ein Gerüst.
 function wallHit(site, x, y) {
-  const st = G.s && G.s.walls && G.s.walls[site.id];
+  const W0 = G.s && G.s.walls;
+  if (!W0) return null;
+  // Deine Burg mit äußerem Ring: dessen Bresche steht unter „ort/a“ (siege.js)
+  const a = W0[site.id], o = W0[`${site.id}/a`];
+  const st = a && o ? (Math.hypot(x - a.bx, y - a.by) < Math.hypot(x - o.bx, y - o.by) ? a : o) : a || o;
   if (!st) return null;
   const d = Math.hypot(x - st.bx, y - st.by);
   if (d > 2.4) return null;
@@ -25412,6 +26765,138 @@ function drawTrebuchet(c, tr, site) {
   c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(cw[0], cw[1]); c.lineTo(tip[0], tip[1]); c.stroke();
   c.fillStyle = '#4a3a2a'; c.fillRect(cw[0] - 5, cw[1], 10, 9);
   c.strokeStyle = '#c9b48a'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0] + 3, tip[1] + 8); c.stroke();
+}
+
+// ---------------------------------------------------------------- Belagerungswerke (belagerung.js)
+// Wo die Werke im Lager stehen: zur Burg hin, links und rechts der Bliden
+function siegeSpot(sg, id) {
+  const a = Math.atan2(sg.site.y - sg.camp.y, sg.site.x - sg.camp.x), cx = sg.camp.x, cy = sg.camp.y;
+  const at = (d, l) => ({ x: cx + Math.cos(a) * d + Math.cos(a + Math.PI / 2) * l, y: cy + Math.sin(a) * d + Math.sin(a + Math.PI / 2) * l });
+  if (id === 'ramme') return at(1.0, 5.2);
+  if (id === 'turm') return at(0.2, -5.4);
+  if (id === 'leitern') return at(-0.8, 4.2);
+  if (id === 'stollen') { const dd = Math.hypot(sg.site.x - cx, sg.site.y - cy); return at(Math.max(2, dd - wallRadius(sg) - 2.2), 1.5); }
+  if (id === 'blide') { const n = Math.min(2, sg.L.works.blide || 0), t = (sg.tres || [sg.tre])[n] || sg.tre; return { x: t.x, y: t.y }; }
+  return at(0, 0);
+}
+function wallRadius(sg) {
+  const L = sg.L, r = L && L.rings && L.rings[L.ring];
+  if (r && r.R) return r.R;
+  return sg.site.ringR || (sg.site.clear ? sg.site.clear - 1.5 : 5);
+}
+function siegeWorkParts(sg) {
+  const L = sg.L, out = [], s = sg.site;
+  const add = (x, y, f, dd = 0) => out.push({ x, y, d: x + y + dd, z: zAt(x, y), f });
+  const st = sg.stage === 'sturm', ps = sg.passage;
+  // Belagerungsring: angespitzte Pfähle rundum (im Bau: so weit, wie die Zimmerleute sind)
+  const ringB = L.build.find((b) => b.id === 'ring');
+  const ringK = L.works.ring ? 1 : ringB ? 1 - ringB.left / WORKS_DAYS.ring : 0;
+  if (ringK > 0) {
+    const R = wallRadius(sg) + 4.5, n = Math.round(R * 4.2), a0 = Math.atan2(sg.camp.y - s.y, sg.camp.x - s.x);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      if (t > ringK) break;
+      const a = a0 + Math.PI * 0.18 + t * Math.PI * 1.64;
+      const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+      if (!isWalkable(G.world, x, y)) continue;
+      add(x, y, (c) => drawStakes(c, x, y, a));
+    }
+  }
+  // Graben und Wall um das Lager (flach, unter allem)
+  const grabB = L.build.find((b) => b.id === 'graben');
+  if (L.works.graben || grabB) {
+    const k = L.works.graben ? 1 : 1 - grabB.left / WORKS_DAYS.graben;
+    out.push({ x: sg.camp.x, y: sg.camp.y, d: -1e6, z: zAt(sg.camp.x, sg.camp.y), f: (c) => drawCampDitch(c, sg, k) });
+  }
+  // Rammbock: im Lager, im Sturm vor dem Tor
+  if (L.works.ramme) {
+    const w = sg.walls, at = st && sg.entry === 'ramme' && w && w.gateOut ? w.gateOut : siegeSpot(sg, 'ramme');
+    add(at.x, at.y, (c) => drawRam(c, at.x, at.y, sg, st && sg.entry === 'ramme'));
+  }
+  // Belagerungsturm: im Lager, im Sturm an der Mauer
+  if (L.works.turm) {
+    const at = st && sg.entry === 'turm' && ps ? { x: ps.x + (sg.camp.x - ps.x) * 0.06, y: ps.y + (sg.camp.y - ps.y) * 0.06 } : siegeSpot(sg, 'turm');
+    add(at.x, at.y, (c) => drawSiegeTower(c, at.x, at.y, st && sg.entry === 'turm'), 0.6);
+  }
+  // Leitern: im Sturm an der Mauer, sonst gestapelt im Lager
+  if (st && sg.entry === 'leitern' && ps) for (let k = -1; k <= 1; k++) { const x = ps.x + k * 0.5, y = ps.y - k * 0.5; add(x, y, (c) => drawLadder(c, x, y, true), 0.3); }
+  else if (L.works.leitern) { const at = siegeSpot(sg, 'leitern'); add(at.x, at.y, (c) => drawLadder(c, at.x, at.y, false)); }
+  // Werke im Bau: Gerüst, Balken und Zimmerleute; der Stollen mit Aushub und Stützbalken
+  for (const b of L.build) {
+    if (b.id === 'ring' || b.id === 'graben') continue;
+    const at = siegeSpot(sg, b.id), k = 1 - b.left / (WORKS_DAYS[b.id] || 2);
+    if (b.id === 'stollen') add(at.x, at.y, (c) => drawMineEntry(c, at.x, at.y, k));
+    else add(at.x, at.y, (c) => { drawScaffoldPoles(c, at.x, at.y, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 20 + 50 * k : 14 + 16 * k); drawTimberPile(c, at.x + 0.9, at.y + 0.5); });
+  }
+  return out;
+}
+const WORKS_DAYS = { blide: 2, ring: 3, graben: 2, leitern: 1, ramme: 2, turm: 5, stollen: 7 };
+function drawStakes(c, x, y, a) {
+  const tx = Math.cos(a + Math.PI / 2) * 0.32, ty = Math.sin(a + Math.PI / 2) * 0.32;
+  c.strokeStyle = '#5e4128'; c.lineWidth = 2;
+  c.beginPath();
+  for (let k = -1; k <= 1; k++) { const [px, py] = P(x + tx * k, y + ty * k, 0); c.moveTo(px, py); c.lineTo(px + Math.cos(a) * 2, py - 11 - (k === 0 ? 2 : 0)); }
+  const [a0, b0] = P(x - tx * 1.3, y - ty * 1.3, 5), [a1, b1] = P(x + tx * 1.3, y + ty * 1.3, 5);
+  c.moveTo(a0, b0); c.lineTo(a1, b1);
+  c.stroke();
+}
+function drawCampDitch(c, sg, k) {
+  const a0 = Math.atan2(sg.site.y - sg.camp.y, sg.site.x - sg.camp.x) + Math.PI;
+  c.strokeStyle = 'rgba(58,44,30,0.55)'; c.lineWidth = 5;
+  c.beginPath();
+  const n = 40;
+  for (let i = 0; i <= n * k; i++) {
+    const a = a0 - Math.PI * 0.85 + (i / n) * Math.PI * 1.7, x = sg.camp.x + Math.cos(a) * 6.5, y = sg.camp.y + Math.sin(a) * 6.5;
+    const [px, py] = P(x, y, 0);
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.stroke();
+  c.strokeStyle = 'rgba(120,96,64,0.6)'; c.lineWidth = 2; c.stroke();
+}
+// Widder unter einem Schutzdach aus Brettern und Häuten; im Sturm schwingt er
+function drawRam(c, x, y, sg, busy) {
+  drawShadow(c, x, y, 1.4, 0.8, 18, 0.2);
+  const sw = busy ? Math.sin(G.time * 6) * 0.18 : 0;
+  const a = Math.atan2(sg.site.y - y, sg.site.x - y * 0 - x);
+  const hx = Math.cos(a) * (0.9 + sw), hy = Math.sin(a) * (0.9 + sw);
+  const [r0, r1] = P(x - hx, y - hy, 7), [r2, r3] = P(x + hx, y + hy, 7);
+  c.strokeStyle = '#4b3420'; c.lineWidth = 4; c.beginPath(); c.moveTo(r0, r1); c.lineTo(r2, r3); c.stroke();
+  c.fillStyle = '#3a3a3a'; c.beginPath(); c.arc(r2, r3, 3, 0, Math.PI * 2); c.fill();
+  drawBox(c, x, y, 1.2, 0.8, 12, '#6e5034', 6);
+  const [px, py] = P(x, y, 20);
+  c.fillStyle = '#8a7a60'; c.beginPath(); c.moveTo(px - 16, py + 6); c.lineTo(px, py - 4); c.lineTo(px + 16, py + 6); c.closePath(); c.fill();
+}
+// Belagerungsturm: drei Geschosse aus Balken, mit nassen Häuten behängt, Fallbrücke oben
+function drawSiegeTower(c, x, y, atWall) {
+  drawShadow(c, x, y, 1.5, 1.5, 70, 0.22);
+  drawBox(c, x, y, 1.3, 1.3, 64, '#7a5a38', 0, 'wood');
+  c.strokeStyle = '#4a3420'; c.lineWidth = 1.2;
+  for (const z of [20, 42]) { const [a0, b0] = P(x - 0.65, y + 0.65, z), [a1, b1] = P(x + 0.65, y + 0.65, z), [a2, b2] = P(x + 0.65, y - 0.65, z); c.beginPath(); c.moveTo(a0, b0); c.lineTo(a1, b1); c.lineTo(a2, b2); c.stroke(); }
+  c.fillStyle = 'rgba(120,92,60,0.85)';
+  const [h0, h1] = P(x - 0.65, y + 0.65, 50), [h2, h3] = P(x + 0.65, y + 0.65, 50), [h4, h5] = P(x + 0.65, y + 0.65, 30), [h6, h7] = P(x - 0.65, y + 0.65, 30);
+  c.beginPath(); c.moveTo(h0, h1); c.lineTo(h2, h3); c.lineTo(h4, h5); c.lineTo(h6, h7); c.closePath(); c.fill();
+  for (const [wx, wy] of [[-0.55, 0.55], [0.55, 0.55], [0.55, -0.55]]) { const [a, b] = P(x + wx, y + wy, 0); c.fillStyle = '#3a2a1a'; c.beginPath(); c.arc(a, b - 3, 3.5, 0, Math.PI * 2); c.fill(); }
+  if (atWall) { const [a, b] = P(x, y - 0.65, 64), [d, e] = P(x, y - 1.4, 58); c.strokeStyle = '#6e5034'; c.lineWidth = 5; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+}
+function drawLadder(c, x, y, up) {
+  const [a, b] = P(x, y, 0), h = up ? 44 : 4;
+  c.strokeStyle = '#7a5a36'; c.lineWidth = 1.6;
+  if (!up) { for (let k = 0; k < 3; k++) { const [p0, p1] = P(x - 0.8, y + k * 0.12, k * 2), [q0, q1] = P(x + 0.8, y + k * 0.12, k * 2); c.beginPath(); c.moveTo(p0, p1); c.lineTo(q0, q1); c.stroke(); } return; }
+  c.beginPath(); c.moveTo(a - 4, b); c.lineTo(a - 2, b - h); c.moveTo(a + 4, b); c.lineTo(a + 6, b - h);
+  for (let k = 1; k < 7; k++) { const z = (k / 7) * h; c.moveTo(a - 4 + (z / h) * 2, b - z); c.lineTo(a + 4 + (z / h) * 2, b - z); }
+  c.stroke();
+}
+// Stolleneingang: Aushub, Stützbalken, ein Schutzdach
+function drawMineEntry(c, x, y, k) {
+  const [px, py] = P(x, y, 0);
+  c.fillStyle = '#6a5640'; c.beginPath(); c.ellipse(px + 10, py + 2, 12 + k * 8, 5 + k * 3, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#1e1810'; c.beginPath(); c.ellipse(px - 4, py, 6, 3, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#5a3e26'; c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(px - 10, py); c.lineTo(px - 8, py - 12); c.moveTo(px + 2, py); c.lineTo(px, py - 12); c.moveTo(px - 11, py - 12); c.lineTo(px + 3, py - 12); c.stroke();
+}
+function drawTimberPile(c, x, y) {
+  c.strokeStyle = '#7a5a36'; c.lineWidth = 2.4;
+  for (let k = 0; k < 3; k++) { const [a0, b0] = P(x - 0.5, y + k * 0.1, k * 2.2), [a1, b1] = P(x + 0.5, y + k * 0.1, k * 2.2); c.beginPath(); c.moveTo(a0, b0); c.lineTo(a1, b1); c.stroke(); }
 }
 
 function drawSiegeShot(c, sh) {
@@ -26512,7 +27997,8 @@ function holzRing(site, R, kit = HOLZ_KIT) {
   const set = new Set(ring.map(([x, y]) => y * N + x)), tileAt = (x, y) => W.tiles[y * N + x];
   const inside = (x, y) => Math.abs(x - tx) < R && Math.abs(y - ty) < R;
   const corner = (x, y) => Math.abs(x - tx) === R && Math.abs(y - ty) === R;
-  let gates = ring.filter(([x, y]) => !corner(x, y) && (tileAt(x, y) === T.ROAD || tileAt(x, y) === T.BRIDGE));
+  // Deine Burg: Tore nur, wo die Straße den Ring kreuzt (world.js); sonst jedes Straßenfeld im Ring
+  let gates = site.type === 'spieler' ? ringCrossings(W, site, R) : ring.filter(([x, y]) => !corner(x, y) && (tileAt(x, y) === T.ROAD || tileAt(x, y) === T.BRIDGE));
   if (!gates.length) gates = [[tx, ty + R]];
   const gk = new Set(gates.map(([x, y]) => y * N + x));
   return ring.filter(([x, y]) => tileAt(x, y) !== T.WATER).map(([x, y]) => {
@@ -26563,8 +28049,10 @@ function drawHolzGateDoors(c, x, y, gate, sc = 1) {
   const m0 = pt((u0 + u1) / 2, 0), m1 = pt((u0 + u1) / 2, h); c.moveTo(m0[0], m0[1]); c.lineTo(m1[0], m1[1]);
   c.stroke();
 }
-function castlePieces(site, level, bannerCol, R = 4) {
+// opts.ringOnly: nur der Mauerring mit Türmen und Tor, ohne Bergfried und Halle (äußerer Ring deiner Burg)
+function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
   const parts = [];
+  const ringOnly = !!opts.ringOnly;
   const cx = site.x, cy = site.y;
   const z0 = groundZ(G.world, cx, cy);
   const add = (x, y, f, bias = 0) => parts.push({ x, y, d: x + y + bias, z: z0, f });
@@ -26622,7 +28110,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     }
     // Motte: Holzturm auf dem Erdhügel, Treppe zum Tor hin; sie steht im freien Block des Hofs, gezeichnet nach ihrem
     // unteren Feld (Mitte der Burg)
-    add(cx, cy, (c) => {
+    if (!ringOnly) add(cx, cy, (c) => {
       const id = hbPick('motte_treppe_sw');
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1.5, cy - 1.5, 62, 30, 0.75); return; }
       if (artPending('hb_motte_treppe_sw')) return;
@@ -26648,7 +28136,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
         drawBox(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, p.tower || p.gate ? 46 : 30, stone, 0, 'stone');
       }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
     }
-    add(cx, cy, (c) => {
+    if (!ringOnly) add(cx, cy, (c) => {
       const id = sbPick('donjon');
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1, cy - 1, 70, 44, 0.85); return; }
       if (artPending('sb_donjon')) return;
@@ -26681,7 +28169,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     } else {
       for (const gx of [-1.15, 1.15]) add(cx + gx, cy + R, (c) => { drawBox(c, cx + gx, cy + R, 0.5, 0.5, 34, wood, 0, 'plank'); drawPyramid(c, cx + gx, cy + R, 0.5, 0.5, 34, 8, ROOFS.wood); });
     }
-    add(cx - 1.2, cy - 1.2, (c) => {
+    if (!ringOnly) add(cx - 1.2, cy - 1.2, (c) => {
       drawShadow(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 70);
       // Holzhalle mit Schindeldach als Haupthaus der Holzburg
       if (p5(c, 'burg_holzhalle', cx - 1.2, cy - 1.2, 0.85)) {
@@ -26744,6 +28232,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     for (let k = 1; k < 6; k++) { const a = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 4), d = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 14); c.moveTo(a[0], a[1]); c.lineTo(d[0], d[1]); }
     c.stroke();
   }, 0.2);
+  if (ringOnly) return parts;
   if (level >= 3) {
     for (const [x, y] of [[cx, cy - R], [cx - R, cy]]) add(x, y, (c) => { if (p5(c, p5dmg('burg_stein_turm', dmgStage(wallHit(site, x, y))), x, y, 1.15)) return; drawBox(c, x, y, 1.1, 1.1, 56, stone, 0, 'stone'); drawPyramid(c, x, y, 1.1, 1.1, 56, 24, ROOFS.slate); }, 0.3);
   }
@@ -27816,6 +29305,8 @@ function buildPlayerCastle() {
   // Teilen, nach ihrer Stufe und ihrem Mauerring); hier kommen Bauplätze, Gebäude und Baustellen dazu
   const seat = s.type !== 'spieler';
   const parts = seat ? [] : castlePieces(s, C.level, playerColor(), ringR());
+  // Äußerer Ring (Vorburg): Palisade oder Festungsring aus denselben Bausteinen, ohne Bergfried
+  if (!seat && C.outer) parts.push(...castlePieces(s, C.outer >= 2 ? 2 : 1, playerColor(), outerR(), { ringOnly: true }));
   const z0 = groundZ(G.world, s.x, s.y);
   const add = (x, y, f) => parts.push({ x, y, d: x + y, z: z0, f });
   // Flache Dinge (Äcker, hintere Zäune) liegen unter allem, was auf ihnen steht
@@ -27860,6 +29351,15 @@ function buildPlayerCastle() {
     if (b.prop) parts.push({ x: b.prop.x, y: b.prop.y, d: b.prop.x + b.prop.y, z: groundZ(G.world, b.prop.x, b.prop.y), f: (c) => drawProp(c, b.prop) });
   }
 
+  // Äußerer Ring im Bau: Gerüste wachsen rundherum
+  if (con && con.id === 'aussenring') {
+    const ring = holzRing(s, ringR() + RING2);
+    ring.forEach((p, i) => add(p.x, p.y, (c) => {
+      const pr = conProgress(), k = i / ring.length;
+      if (k > pr) return;
+      drawScaffold(c, p.x, p.y, 1.05, 1.05, 18 + 26 * Math.min(1, (pr - k) * 5));
+    }));
+  }
   // Burg im Ausbau
   if (con && con.id === 'burg') {
     if (con.level === 1 && artKnown('hb_palisade_x_aussen')) {
@@ -30861,7 +32361,10 @@ function render() {
     const sg = G.siege;
     if (sg.stage !== 'anmarsch') {
       for (const t of sg.tents) if (inView(t.x, t.y)) objs.push({ d: t.x + t.y, z: zAt(t.x, t.y), f: (c) => drawTent(c, { x: t.x, y: t.y, wx: 0.9, wy: 0.9, color: armyColor(sg.army) }) });
-      if (inView(sg.tre.x, sg.tre.y)) objs.push({ d: sg.tre.x + sg.tre.y, z: zAt(sg.tre.x, sg.tre.y), f: (c) => drawTrebuchet(c, sg.tre, sg.site) });
+      // Bliden: so viele, wie gebaut sind (ohne Belagerungsbuch, etwa im alten Ablauf, eine)
+      const tres = sg.tres || [sg.tre], nb = sg.L ? (sg.L.inKeep ? 0 : Math.min(3, sg.L.works.blide || 0)) : 1;
+      for (let k = 0; k < Math.min(nb, tres.length); k++) { const tr = tres[k]; if (inView(tr.x, tr.y)) objs.push({ d: tr.x + tr.y, z: zAt(tr.x, tr.y), f: (c) => drawTrebuchet(c, tr, sg.site) }); }
+      if (sg.L) for (const o of siegeWorkParts(sg)) if (inView(o.x, o.y)) objs.push(o);
     }
     for (const sh of sg.shots) objs.push({ d: 1e6, z: 0, f: (c) => drawSiegeShot(c, sh) });
   }
@@ -32364,6 +33867,7 @@ function tick() {
 
 
 
+
 function byId(id) { return document.getElementById(id); }
 
 function esc(v) {
@@ -32500,12 +34004,13 @@ function bannerView() {
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
-      <div class="row">${plan}${form}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
+      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}
+      <div class="row">${plan}${form}${own || b.probe ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
       ${rows ? `<div class="table-wrap"><table class="market"><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Truppen. Werben kannst du in Dörfern, Marktflecken, Städten, Abteien und auf Burgen (Reiter „Truppen werben“) und auf deiner eigenen Burg.</p>'}
     </article>`;
   }).join('');
-  const free = freeCaptains(), vetsFree = freeVeterans().slice(0, 6), full = bl.filter((b) => !b.probe).length >= BN_BANNERS;
-  const add = full ? `<p class="muted">Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen.</p>`
+  const free = freeCaptains(), vetsFree = freeVeterans().slice(0, 6), full = bl.filter((b) => !b.probe && !b.garnison).length >= BN_BANNERS;
+  const add = full ? `<p class="muted">Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen. Bis zu ${BN_GARRISON} weitere bleiben als Garnison auf deiner Burg.</p>`
     : free.length || vetsFree.length
       ? `<div class="action"><div><b>Neues Banner</b><p>Ein Gefährte aus deinem Gefolge führt es, oder ein Veteran steigt aus den eigenen Reihen zum Hauptmann auf. Sein Charakter bestimmt, wie selbstständig er handelt. Höchstens ${BN_BANNERS} Banner.</p></div><div class="row">${free.map((c) => `<button class="btn" data-act="bnnew" data-u="${c.id}">${esc(c.name)} <span class="muted">(${esc(persText(persOf(c)))})</span></button>`).join('')}${vetsFree.map((u) => `<button class="btn" data-act="bnnew" data-u="u${u.id}">Hauptmann ${esc(u.name)} <span class="muted">(${esc(RANKS[troopRank(u)].name)}, ${esc(persText(persOf(u)))})</span></button>`).join('')}</div></div>`
       : '<p class="muted">Für ein weiteres Banner brauchst du einen Gefährten im Gefolge, der noch keines führt, oder einen Veteranen, der Hauptmann werden kann.</p>';
@@ -32513,7 +34018,7 @@ function bannerView() {
   const probe = G.mp ? '' : `<h3>Probeschlacht</h3>
     <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen, und sie gewinnen keine Erfahrung. Beute und Lösegeld gibt es nicht.</p>
     <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button><button class="btn" data-act="probe" data-k="entsatz">Mit Entsatz und Verrat</button></div>`;
-  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner. Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${garrisonBanners().length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
     ${cards}${add}
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
@@ -32876,48 +34381,112 @@ function hermitPanel(site) {
 // Belagerung: Lage und Seitenwahl (im Feldlager oder in der belagerten Stadt)
 function siegeStageText(sg) {
   if (sg.stage === 'anmarsch') return 'Das Heer ist auf dem Anmarsch.';
-  const w = sg.walls;
-  if (sg.stage === 'sturm') return w ? 'Sturm! Die Angreifer drängen durch die Bresche.' : 'Sturm! Die Angreifer rennen gegen die Verteidiger an.';
-  if (!w) return 'Das Trebuchet beschießt die Häuser.';
-  return w.st.open ? 'Die Mauer ist gebrochen, durch die Bresche sieht man in die Gassen.' : `Das Trebuchet hämmert auf die Mauer (Schaden ${Math.round((w.st.dmg || 0) * 100)} %).`;
+  const L = sg.L, w = sg.walls;
+  if (sg.stage === 'sturm') return `Sturm ${esc(ENTRY_NAME[sg.entry] || '')}! Von der Mauer fallen Steine und heißes Pech.`;
+  if (L && L.inKeep) return `Die Mauern sind gefallen. ${L.keepMen || 0} Mann halten sich im Bergfried${L.keepBroken ? ' hinter der Kreuzmauer, eine Ecke ist eingestürzt' : ''}.`;
+  if (!w) return 'Das Lager schließt den Ort ein.';
+  return w.st.open ? 'Die Mauer ist gebrochen, durch die Bresche sieht man in die Gassen. Gestürmt wird, wenn die Übermacht reicht.' : 'Die Belagerer schließen den Ort ein und warten auf Hunger, Durst und Seuche.';
+}
+// Lage beider Seiten aus dem Belagerungsbuch (belagerung.js)
+function siegeLedgerHtml(info) {
+  const L = info.L, sg = info.sg;
+  const days = (v) => (v === -1 ? 'Brunnen' : v <= 0 ? '<span class="neg">aufgezehrt</span>' : `${Math.floor(v)} ${Math.floor(v) === 1 ? 'Tag' : 'Tage'}`);
+  const mor = (v) => `<span class="${v < 30 ? 'neg' : v > 65 ? 'pos' : ''}">${Math.round(v)}</span>`;
+  const built = SIEGE_WORK_IDS.filter((id) => L.works[id]).map((id) => `${L.works[id] > 1 ? `${L.works[id]} × ` : ''}${esc(SIEGE_WORKS[id].name)}`);
+  const bau = L.build.map((b) => `${esc(SIEGE_WORKS[b.id].name)} (noch ${b.left} ${b.left === 1 ? 'Tag' : 'Tage'})`);
+  const r = info.ratio, ent = info.entry;
+  const stormLine = info.sg.mirror ? '' : !ent ? 'Kein Weg hinein: Erst eine Bresche, ein Turm, eine Ramme oder Leitern.'
+    : `${esc(ENTRY_NAME[ent])}: Mauervorteil ${info.factor.toFixed(1).replace('.', ',')}fach, Kräfte ${r.toFixed(2).replace('.', ',')} : 1 (${r >= 1.25 ? '<span class="pos">die Angreifer sind deutlich überlegen</span>' : r >= 0.95 ? 'etwa Patt, ein blutiges Glücksspiel' : '<span class="neg">die Verteidiger sind im Vorteil</span>'})`;
+  const st = info.stocks;
+  return `<dl class="facts">
+    <dt>Belagerer</dt><dd><b>${info.aMen}</b> Mann · Moral ${mor(L.aMor)} · Seuche ${pct(L.aSick)} · Brot für ${days(L.aFood)}</dd>
+    <dt>Verteidiger</dt><dd><b>${info.dMen}</b> Mann · Moral ${mor(L.dMor)} · Seuche ${pct(L.dSick)} · Essen für ${days(info.food)} · Wasser: ${days(L.inKeep ? L.keepWater : L.water)}</dd>
+    <dt>Mauer</dt><dd>${esc(info.wall)}${L.rings.length > 1 && !L.inKeep ? ` · ${L.ring === 0 ? 'dahinter noch die Kernburg' : 'die Vorburg ist gefallen'}` : ''}${L.keepCap && !L.inKeep ? ` · Bergfried für ${L.keepCap} Mann` : ''}</dd>
+    <dt>Werke</dt><dd>${built.length ? built.join(', ') : 'keine'}${bau.length ? `; im Bau: ${bau.join(', ')}` : ''}</dd>
+    ${st ? `<dt>Kriegsgerät</dt><dd>${st.stein} Steine · ${st.pech} Pech · ${st.brand} Brandpfeile${info.home ? ' (aus deinem Burglager)' : ''}</dd>` : ''}
+    ${stormLine ? `<dt>Sturm</dt><dd>${stormLine}</dd>` : ''}
+    ${L.relief ? `<dt>Entsatz</dt><dd>${esc(L.relief.name)}, erwartet ${L.relief.day <= G.s.day ? 'jetzt' : `in ${L.relief.day - G.s.day} ${L.relief.day - G.s.day === 1 ? 'Tag' : 'Tagen'}`}</dd>` : ''}
+  </dl>
+  ${L.news.length ? `<h3>Tagebuch der Belagerung</h3><ul class="plain">${L.news.slice().reverse().map((n) => `<li><span class="muted">Tag ${n.day - L.day0 + 1}:</span> ${esc(n.text)}</li>`).join('')}</ul>` : ''}`;
+}
+// Was du je nach Seite tun kannst
+function siegeRoleActions(info) {
+  const sg = info.sg, L = info.L, out = [];
+  const wait = '<div class="action"><div><b>Einen Tag abwarten</b><p>Eine Belagerung dauert. Über Nacht wirken Hunger, Seuche, Bliden und Stollen.</p></div><button class="btn" data-act="swait">Abwarten</button></div>';
+  if (info.role === 'att') {
+    if (sg.lead && !sg.mirror) {
+      const cards = SIEGE_WORK_IDS.map((id) => {
+        const w = SIEGE_WORKS[id], why = workBlock(id), pr = workPrice(id);
+        const have = L.works[id] || 0, inb = L.build.filter((b) => b.id === id).length;
+        const cost = Object.entries(w.cost).map(([k, v]) => `<span class="chip">${v} ${esc(k === 'fleisch' ? 'Fleisch (Schweinefett)' : k[0].toUpperCase() + k.slice(1))}</span>`).join('');
+        return `<article class="bcard${have ? ' built' : ''}"><header><b>${esc(w.name)}</b><span class="lvl">${have}${w.max > 1 ? `/${w.max}` : ''}${inb ? ' · im Bau' : ''}</span></header><p class="muted">${esc(w.text)}</p>
+          <div class="chips">${cost}<span class="chip">${w.days} ${w.days === 1 ? 'Tag' : 'Tage'}</span>${pr.gold ? `<span class="chip">Fehlendes gegen ${fmt(pr.gold)} Gold</span>` : ''}</div>
+          <button class="btn${why ? '' : ' primary'}" data-act="swork" data-id="${id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Bauen'}</button></article>`;
+      }).join('');
+      out.push(`<h3>Belagerungswerke</h3><p class="muted">Holz und Eisen kommen aus deiner Ladung; was fehlt, schlagen und schmieden Leute aus dem Umland gegen Gold.</p><div class="bgrid">${cards}</div>`);
+    }
+    if (canCallStorm()) {
+      const r = info.ratio;
+      out.push(`<div class="action"><div><b>Zum Sturm blasen</b><p>${L.inKeep ? 'Sturm auf den Bergfried: Treppe um Treppe, eng und blutig.' : `${esc(ENTRY_NAME[info.entry] || '')}.`} ${r < 1 ? '<span class="neg">Die Verteidiger sind im Vorteil: Das kostet viele Männer und gelingt wohl nicht.</span>' : r < 1.25 ? 'Das wird ein Glücksspiel.' : 'Die Übermacht sollte reichen.'}</p></div><button class="btn danger" data-act="ssturm">Sturm!</button></div>`);
+    } else if (sg.stage === 'sturm') out.push('<div class="notice bad"><p>Der Sturm läuft! Ist die Besatzung auf ein Drittel geschmolzen, ist der Ring genommen; verliert das Heer zu viele, bricht es ab.</p></div>');
+    if (!sg.mirror) out.push(`<div class="action"><div><b>Unterhändler schicken</b><p>Freier Abzug mit Waffen und Ehre, Schonung für die Bewohner, wenn sie übergeben. Hunger, Durst, eine Bresche und Hoffnungslosigkeit machen sie geneigt. Aussicht heute: etwa ${pct(info.yieldP)}.</p></div><button class="btn" data-act="stalk" ${L.talked === G.s.day ? 'disabled' : ''}>Verhandeln</button></div>`);
+    if (!sg.mirror) out.push(wait);
+    if (sg.lead) out.push('<div class="action"><div><b>Belagerung aufgeben</b><p>Die Söldner ziehen ab, das Handgeld ist fort.</p></div><button class="btn" data-act="sabort">Aufgeben</button></div>');
+    return out.join('');
+  }
+  if (info.role === 'def') {
+    if (L.offer && L.offer.day === G.s.day && info.home) out.push(`<div class="notice bad"><p><b>Ein Herold vor dem Tor:</b> „Übergebt die Burg, und ihr zieht frei ab, mit Waffen und Ehre.“ Nimmst du an, plündern sie weniger und brennen nichts nieder.</p><div class="row"><button class="btn danger" data-act="sherald" data-y="1">Übergeben</button><button class="btn primary" data-act="sherald" data-y="0">Ablehnen</button></div></div>`);
+    if (!sg.mirror) {
+      const hb = siegeHelpBlock();
+      out.push(`<div class="action"><div><b>Boten um Hilfe schicken</b><p>${info.home ? 'Deine Verbündeten' : 'Die Herren dieses Ortes'} schicken ein Entsatzheer, wenn der Bote durchkommt. Steht ein Belagerungsring, wird er oft gefasst.</p>${hb ? `<p class="muted">${esc(hb)}</p>` : ''}</div><button class="btn" data-act="shelp" ${hb ? 'disabled' : ''}>Bote</button></div>`);
+      if (sg.stage === 'belagerung' && !L.inKeep) out.push(`<div class="action"><div><b>Ausfall wagen</b><p>Bei Nacht hinaus und die Werke in Brand stecken: Turm, Ramme oder Blide. Ein Belagerungsring fängt ihn oft ab.</p></div><button class="btn" data-act="ssally" ${G.s.day - L.sallied < 2 ? 'disabled' : ''}>Ausfall</button></div>`);
+      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
+      out.push(wait);
+    }
+    out.push('<p class="muted">Von außen kannst du das Lager mit deinen Bannern angreifen: Schlägst du das Heer, ist die Burg entsetzt.</p>');
+  }
+  return out.join('');
 }
 function siegePanel() {
   const sg = G.siege, st = siegeStatus();
   if (!sg) return { title: 'Belagerung', tabs: [], body: '<div class="notice"><p>Die Belagerung ist vorbei.</p></div>' };
   const s = sg.site, off = sideOffer();
   const inside = G.ui.panel === 'town';
+  const info = siegeInfo();
+  const ledger = info ? siegeLedgerHtml(info) : '';
+  const roleAct = info ? siegeRoleActions(info) : '';
+  const dayT = info ? ` · Tag ${info.day}` : '';
   if (sg.lead) {
     const allies = sg.army.members.filter((m) => m.ally).length;
     return {
-      title: `Deine Belagerung von ${s.name}`,
+      title: `Deine Belagerung von ${s.name}${dayT}`,
       sub: `${ownerSwatch('spieler')}Dein Aufgebot gegen ${swatch(s.faction)}${esc(s.name)}`,
       tabs: [],
       body: `<div class="cols">
         <div>
-          <p class="lede">Dein Feldlager vor ${esc(s.name)}: Zelte, Feuer und das Knarren des Trebuchets. ${esc(sg.stage === 'anmarsch' ? 'Dein Aufgebot ist noch auf dem Weg ins Lager.' : siegeStageText(sg))}</p>
-          <dl class="facts">
-            <dt>Dein Aufgebot</dt><dd><b>${st.att}</b> Mann${allies ? `, davon ${allies} von deinen Verbündeten` : ''}</dd>
-            <dt>Besatzung</dt><dd>${swatch(s.faction)}${sg.def ? `<b>${st.def}</b> Mann` : 'hinter den Mauern'} · ${repPill(s.faction)}</dd>
-            <dt>Zu gewinnen</dt><dd>Burg und Grafschaft ${esc(SHIRES[s.id] ? SHIRES[s.id].name : '')}</dd>
-          </dl>
+          <p class="lede">Dein Feldlager vor ${esc(s.name)}: Zelte, Feuer, Zimmerleute und Mineure. ${esc(sg.stage === 'anmarsch' ? 'Dein Aufgebot ist noch auf dem Weg ins Lager.' : '')}${sg.stage === 'anmarsch' ? '' : siegeStageText(sg)}</p>
+          ${allies ? `<p class="muted">Davon ${allies} Mann von deinen Verbündeten.</p>` : ''}
+          ${ledger}
+          <p class="muted">Zu gewinnen: Burg und Grafschaft ${esc(SHIRES[s.id] ? SHIRES[s.id].name : '')}. Hinter der Mauer wiegt ein Verteidiger zwei bis drei Angreifer auf: Stürme nur mit deutlicher Übermacht, sonst hungere sie aus oder verhandle.</p>
         </div>
-        <div class="actions">${siegeActions()}</div>
+        <div class="actions">${roleAct}</div>
       </div>`,
     };
   }
+  const own = isOwnSite(s);
   return {
-    title: `Belagerung von ${st.name}`,
-    sub: `${swatch(off.fa)}${esc(st.army)} gegen ${swatch(off.fs)}${esc(s.name)}`,
+    title: `Belagerung von ${st.name}${dayT}`,
+    sub: `${swatch(off.fa)}${esc(st.army)} gegen ${own ? ownerSwatch('spieler') : swatch(off.fs)}${esc(st.name)}`,
     tabs: [],
     body: `<div class="cols">
       <div>
-        <p class="lede">${inside ? `Die Tore von ${esc(s.name)} sind verrammelt, hinter der Mauer steht die Besatzung. ` : 'Zelte, Feuer und das Knarren des Trebuchets. '}${siegeStageText(sg)}</p>
-        <dl class="facts">
+        <p class="lede">${inside ? `Die Tore von ${esc(s.name)} sind verrammelt, hinter der Mauer steht die Besatzung. ` : own ? '' : 'Zelte, Feuer und das Knarren der Bliden. '}${siegeStageText(sg)}</p>
+        ${ledger || `<dl class="facts">
           <dt>Belagerer</dt><dd>${swatch(off.fa)}${esc(st.army)}: <b>${st.att}</b> Mann · ${repPill(off.fa)}</dd>
           <dt>Verteidiger</dt><dd>${swatch(off.fs)}${sg.def ? `Besatzung: <b>${st.def}</b> Mann` : 'Die Besatzung hinter den Mauern'} · ${repPill(off.fs)}</dd>
-        </dl>
+        </dl>`}
       </div>
-      <div class="actions">${inside ? letterActions(s) : ''}${siegeActions()}</div>
+      <div class="actions">${inside ? letterActions(s) : ''}${roleAct}${own ? '' : siegeActions()}</div>
     </div>`,
   };
 }
@@ -32935,9 +34504,9 @@ function siegeActions() {
   }
   const s = sg.site, off = sideOffer(), fa = FACTIONS[off.fa].short, fs = FACTIONS[off.fs].short;
   if (sg.side) {
-    const storm = canCallStorm() ? `<div class="action"><div><b>Zum Sturm blasen</b><p>${sg.walls && !sg.walls.st.open ? 'Die Mauer hält noch. Auf dein Zeichen wirft das Trebuchet ohne Pause, und sobald die Bresche offen ist, stürmen alle.' : 'Der Hauptmann wartet auf dein Zeichen. Dann stürmen alle durch die Bresche.'}</p></div><button class="btn danger" data-act="ssturm">Sturm!</button></div>` : '';
+    const storm = '';
     const what = sg.side === 'def'
-      ? `Du kämpfst für ${esc(s.name)}. ${sg.walls ? 'Die Besatzung bleibt hinter der Mauer und hält die Bresche. Am Tor lassen dich die Wachen durch die Pforte ein und aus (E).' : 'Kämpf mit der Besatzung gegen das Heer.'} Hält die Stadt, dankt sie dir.`
+      ? `Du kämpfst für ${esc(s.name)}. ${sg.walls ? 'Die Besatzung bleibt hinter der Mauer. Am Tor lassen dich die Wachen durch die Pforte ein und aus (E).' : 'Kämpf mit der Besatzung gegen das Heer.'} Hält die Stadt, bis die Belagerer aufgeben oder Entsatz kommt, dankt sie dir.`
       : `Du dienst im Heer vor ${esc(s.name)}. Die Besatzung greift dich an, wo sie dich sieht. Fällt die Stadt, bekommst du deinen Beuteanteil.`;
     return `<h3>Belagerung</h3><div class="notice ${sg.side === 'def' ? 'good' : ''}"><p>${what}</p></div>${storm}`;
   }
@@ -33295,13 +34864,13 @@ function gateAction() {
 function buildCard(id, i = null) {
   const info = buildInfo(id, i);
   const def = BUILDINGS[id];
-  const isBurg = id === 'burg';
+  const isBurg = id === 'burg' || id === 'aussenring';
   const name = isBurg ? `${def.levels[info.cur].name}` : def.name;
   const now = isBurg ? def.levels[info.cur].eff : info.cur ? def.levels[info.cur].eff : 'Noch nicht errichtet';
   const nextName = isBurg && info.lv ? `Ausbau zur ${info.lv.name}` : 'Nächste Stufe';
   const btnLabel = info.ok ? (info.cur || isBurg ? 'Ausbauen' : 'Errichten') : esc(info.reasons[0]);
   return `<article class="bcard${info.cur ? ' built' : ''}">
-    <header><b>${esc(name)}</b><span class="lvl">${isBurg ? `Stufe ${info.cur}/3` : `${info.cur}/3`}</span></header>${!isBurg && STACKABLE[id] ? '<p class="muted small">Mehrfach baubar: Die Erträge addieren sich.</p>' : ''}${!isBurg && OUTER_ONLY[id] ? '<p class="muted small">Nur vor der Mauer.</p>' : ''}
+    <header><b>${esc(name)}</b><span class="lvl">${isBurg ? `Stufe ${info.cur}/${def.levels.length - 1}` : `${info.cur}/3`}</span></header>${!isBurg && STACKABLE[id] ? '<p class="muted small">Mehrfach baubar: Die Erträge addieren sich.</p>' : ''}${!isBurg && OUTER_ONLY[id] ? '<p class="muted small">Nur vor der Mauer.</p>' : ''}
     ${def.desc ? `<p class="muted">${esc(def.desc)}</p>` : ''}
     <p><span class="label">Jetzt</span> ${esc(now)}</p>
     ${info.lv ? `<p><span class="label">${nextName}</span> ${esc(info.lv.eff)}</p>
@@ -33315,7 +34884,7 @@ function castleBuild() {
   const bal = dailyBalance();
   const inc = bal.income.reduce((a, [, v]) => a + v, 0), cost = bal.costs.reduce((a, [, v]) => a + v, 0);
   const con = c.construction;
-  const conText = conNote(con) + (homeBesieged() ? '<div class="notice bad"><p>Feinde lagern vor der Burg: Vor der Mauer ruht die Arbeit, nur der Hof erzeugt noch etwas.</p></div>' : '');
+  const conText = conNote(con) + (homeBesieged() ? '<div class="notice bad"><p>Feinde lagern vor der Burg: Vor der Mauer ruht die Arbeit, nur der Hof erzeugt noch etwas. Kein Händler kommt durch.</p><div class="row"><button class="btn primary" data-act="spanel">Belagerungstafel</button></div></div>' : '');
   const st = c.storage;
   return `${conText}
     <div class="summary">
@@ -33328,6 +34897,7 @@ function castleBuild() {
     </div>
     <h3>Bergfried</h3>
     <div class="bgrid one">${buildCard('burg')}</div>
+    ${seatSite() ? '' : `<h3>Äußerer Ring</h3><div class="bgrid one">${buildCard('aussenring')}</div>`}
     ${castleTypeSection()}
     ${plotList(true)}
     ${plotList(false)}`;
@@ -34289,6 +35859,15 @@ const ACTIONS = {
     confirmDialog(`Wirklich gegen ${sg.site.name} ziehen? Die ${FACTIONS[sg.site.faction].name} werden dir das übel nehmen (Ansehen −8 sofort, −6, wenn die Stadt fällt), und die Besatzung greift dich an.`, 'Dienen', () => { joinSiege('att'); refreshPanel(); });
   },
   ssturm: () => callStorm(),
+  swork: (d) => { buildSiegeWork(d.id); refreshPanel(); },
+  stalk: () => { siegeTalk(); if (G.siege) refreshPanel(); else closePanel(); },
+  sbribe: () => { siegeBribe(); if (G.siege) refreshPanel(); else closePanel(); },
+  sherald: (d) => { const yes = d.y === '1'; if (yes) confirmDialog('Die Burg wirklich übergeben? Die Feinde nehmen Gold und Vorräte, brennen aber nichts nieder.', 'Übergeben', () => { answerHerald(true); closePanel(); }); else { answerHerald(false); refreshPanel(); } },
+  ssally: () => { siegeSally(); refreshPanel(); },
+  shelp: () => { siegeAskHelp(); refreshPanel(); },
+  swait: () => { passHours(24); if (G.siege) refreshPanel(); else closePanel(); },
+  spanel: () => openPanel('siege'),
+  bngarnison: (d) => { setGarrison(Number(d.b), d.on === '1'); refreshPanel(); },
   tor: () => {
     const sg = G.siege;
     if (homeGateClosed() && sg && sg.site.type === 'spieler' && sg.stage !== 'anmarsch') {
@@ -36438,7 +38017,7 @@ function renderLobbyParts() {
   }
   drawLobbyMapNow(v);
   const seat = v.seats.find((x) => x.id === me.seat);
-  const sc = START_CASTLES[v.start] || START_CASTLES.ruine;
+  const sc = START_CASTLES[v.start] || START_CASTLES.holzburg;
   set('lb-seatinfo', seat ? `<p><b>${esc(seat.name)}</b>, Sitz auf der Burg ${esc(seat.castle)} (${esc(seat.realm)}).</p><p>${esc(seat.text)}</p><p class="lb-sub">Bisher halten ${esc(seat.lord)} die Burg. Du beginnst als ihr Herr, die Abgaben der Grafschaft gehören dir. Die Burg ist zu Beginn eine ${esc(sc.name)}, und du baust sie aus wie eine eigene.</p>` : '');
   const diffName = (LOBBY_DIFF.find((d) => d[0] === v.difficulty) || LOBBY_DIFF[0])[1];
   // Schwierigkeit und Anfangsburg stellt der Gastgeber für alle ein
@@ -36563,6 +38142,7 @@ function onLobbyKey(e) {
 
 
 
+
 function unitData(u) {
   return {
     id: u.id, kind: u.kind, name: u.name, cls: u.cls, level: u.level, xp: u.xp, eq: { ...u.eq },
@@ -36574,6 +38154,8 @@ function unitData(u) {
 }
 
 function serialize() {
+  // Eine laufende Belagerung steht im Belagerungsbuch (G.s.belag): Mannstärken auf den Stand bringen
+  siegeSnapshot();
   const s = G.s;
   const data = {
     v: SAVE_VERSION,
@@ -36606,7 +38188,7 @@ function deserialize(json) {
   s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;
   G.s = s;
-  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null;
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
   for (const gd of data.groups) {
     const g = spawnGroup(gd.type, { pos: { x: gd.x, y: gd.y }, questId: gd.questId, members: gd.members });
     if (g) { g.id = gd.id; g.home = gd.home; g.provoked = gd.provoked; }
@@ -36868,6 +38450,8 @@ function startWorld() {
   applyPeerCastles();
   initWar();
   initCommanders();
+  // Eine Belagerung, die beim Speichern lief, geht weiter (siege.js)
+  restoreSiege();
   applyCons();
   initWeather();
   resetRender();
@@ -37145,6 +38729,9 @@ function checkNearSite() {
   if (pp && posternNear()) {
     G.pendingPostern = null;
     usePostern();
+    // Zwei Ringe: Liegt noch ein Tor dazwischen, geht es dort weiter
+    const pt2 = posternRoute(pp.x, pp.y);
+    if (pt2 && setPlayerPath(pt2.x, pt2.y)) { G.pendingPostern = pp; return; }
     if (setPlayerPath(pp.x, pp.y)) { G.pendingSite = pp.site; G.pendingBuild = pp.build || null; }
     return;
   }
