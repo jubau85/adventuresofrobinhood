@@ -127,7 +127,10 @@ export function acceptQuest(siteId, qid) {
   town.quests = town.quests.filter((x) => x !== q);
   q.state = 'aktiv';
   q.deadline = G.s.day + q.days;
-  const site = siteById(siteId), spec = QUEST_GROUP[q.type] || null;
+  const site = siteById(siteId);
+  let spec = QUEST_GROUP[q.type] || null;
+  // Den Steuereintreiber stellt die Partei, der die Grafschaft gehört (verkehr.js)
+  if (spec && spec[0] === 'steuer' && G.taxTypeAt) spec = [G.taxTypeAt(site), spec[1], spec[2]];
   // Mehrspieler-Gast: Der Gastgeber nimmt den Auftrag für alle vom Brett und stellt die Bande auf (mpwelt.js)
   if (!(G.mpQuestGroup && G.mpQuestGroup(q, siteId, spec))) {
     if (G.onQuestTaken) G.onQuestTaken(siteId, q.id);

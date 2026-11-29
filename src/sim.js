@@ -116,7 +116,7 @@ function newDay() {
     log(`Der ${SEASONS[now]}${now === 0 ? ` des Jahres ${yearOf()}` : ''} beginnt.`, 'gold');
     if (G.onSeason) G.onSeason();
   }
-  if (!G.s.flags.victory && G.s.castle.level >= 3 && alliesCount() >= 2) {
+  if (!G.s.flags.victory && !G.s.mpWorld && G.s.castle.level >= 3 && alliesCount() >= 2) {
     G.s.flags.victory = true;
     if (G.onVictory) G.onVictory();
   }

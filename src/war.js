@@ -17,7 +17,8 @@ import { siteById } from './economy.js';
 import { startSiege } from './siege.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding, applyHoldings } from './holdings.js';
 import { sideStrengthBonus, isBaronOwner, ownerBaron, baron } from './barons.js';
-import { isHomeBase } from './castle.js';
+import { isHomeBase, castleSite } from './castle.js';
+import { mpCommand } from './mp.js';
 import { sideCommanderStrength, cmdOfGroup, cmdName } from './heerfuehrer.js';
 
 export const THEATERS = {
@@ -42,12 +43,36 @@ export const THEATERS = {
   },
 };
 export const THEATER_IDS = Object.keys(THEATERS);
-// Wem du die Treue schwören kannst
+// Wem du die Treue schwören kannst: den Herren deines Landes (OATH_BY_REALM nach dem Reich deiner Burg; Ashcombe liegt
+// in England). Richard, Johann und Philipp sind Seiten der beiden Kriegsschauplätze (THEATERS); bei den übrigen Herren
+// zählt der Eid für das Ansehen, ihre Feinde werden deine, und die Heerfolge stärkt ihre Heerführer (heerfuehrer.js).
 export const ALLEGIANCE = {
-  richard: { name: 'König Richard', text: 'Löwenherz ist frei und will sein Reich zurück: England von Johanns Baronen, die Normandie von Philipp.', rep: { sachsen: 15, waldleute: 5, normannen: -15 } },
-  john: { name: 'Prinz Johann', text: 'Johann ohne Land hält die Burgen und das Geld. Wer ihm dient, wird reich belehnt, und um die Normandie kümmert er sich nicht.', rep: { normannen: 15, sachsen: -20, waldleute: -10 } },
+  richard: { name: 'König Richard', host: 'richard', text: 'Löwenherz ist frei und will sein Reich zurück: England von Johanns Baronen, die Normandie von Philipp.', rep: { sachsen: 15, waldleute: 5, normannen: -15 } },
+  john: { name: 'Prinz Johann', host: 'john', text: 'Johann ohne Land hält die Burgen und das Geld. Wer ihm dient, wird reich belehnt, und um die Normandie kümmert er sich nicht.', rep: { normannen: 15, sachsen: -20, waldleute: -10 } },
+  philipp: { name: 'König Philipp', host: 'philipp', text: 'Der König von Frankreich greift nach der Normandie, dem Loiretal und Aquitanien. Wer ihm dient, dem winken Lehen an der Seine.', rep: { franken: 15, normannen: -15 } },
+  wilhelm: { name: 'König Wilhelm', host: 'schotten', text: 'Wilhelm der Löwe hat sich von der Lehnspflicht gegenüber England freigekauft. Er hält die Grenze und schielt nach Northumberland.', rep: { schotten: 15, normannen: -10 } },
+  gaelen: { name: 'die gälischen Könige', host: 'iren', text: 'Die Könige von Thomond und Connacht halten den Westen Irlands gegen Johanns Barone.', rep: { iren: 15, normannen: -15 } },
+  kaiser: { name: 'Kaiser Heinrich', host: 'kaiser', text: 'Der Staufer hat Richards Lösegeld in der Truhe und will das ganze Reich unter seiner Hand.', rep: { kaiser: 15, welfen: -15 } },
+  welfen: { name: 'die Welfen', host: 'welfen', text: 'Die Söhne Heinrichs des Löwen halten Braunschweig gegen den Kaiser. König Richard ist ihr Oheim.', rep: { welfen: 15, kaiser: -15 } },
+  knut: { name: 'König Knut', host: 'daenen', text: 'Knut von Dänemark herrscht über Jütland, die Inseln und Schonen, und sein Bruder Waldemar greift nach der Ostseeküste.', rep: { daenen: 15, kaiser: -10 } },
+  krakau: { name: 'den Herzog von Krakau', host: 'kleinpolen', text: 'Wer in Krakau sitzt, ist Senior aller polnischen Fürsten. Die Krakauer Herren wachen darüber, dass es so bleibt.', rep: { kleinpolen: 15, grosspolen: -15 } },
+  mieszko: { name: 'Mieszko den Alten', host: 'grosspolen', text: 'Der alte Herzog von Großpolen will den Krakauer Thron zurück, den man ihm genommen hat.', rep: { grosspolen: 15, kleinpolen: -15 } },
 };
-const SUPPORT = { cost: 250, add: 20, days: 7 };
+// Nominativ mitten im Satz („In Polen streiten der Herzog von Krakau und Mieszko der Alte …“)
+const OATH_NOM = { krakau: 'der Herzog von Krakau', mieszko: 'Mieszko der Alte', gaelen: 'die gälischen Könige', welfen: 'die Welfen' };
+export function oathNom(k) { return OATH_NOM[k] || (ALLEGIANCE[k] ? ALLEGIANCE[k].name : ''); }
+const OATH_BY_REALM = { en: ['richard', 'john'], wa: ['richard', 'john'], nd: ['richard', 'philipp'], aq: ['richard', 'philipp'], fr: ['philipp', 'richard'],
+  ok: ['philipp', 'richard'], fl: ['philipp', 'richard'], ko: ['philipp'], sc: ['wilhelm', 'richard'], ir: ['john', 'gaelen'], de: ['kaiser', 'welfen'], rh: ['kaiser', 'welfen'],
+  dk: ['knut'], pl: ['krakau', 'mieszko'], pr: ['krakau', 'mieszko'] };
+const LAND_NAME = { en: 'England', wa: 'Wales', nd: 'der Normandie', aq: 'Anjou und Aquitanien', fr: 'Frankreich', ok: 'Toulouse und der Provence', fl: 'Flandern', ko: 'Korsika',
+  sc: 'Schottland', ir: 'Irland', de: 'dem Reich', rh: 'dem Reichsland', dk: 'Dänemark', pl: 'Polen', pr: 'dem Land der Prußen' };
+function homeRealm() { const h = castleSite(); return (h && h.realm) || 'en'; }
+// Wem du hier schwören kannst (in England Richard oder Johann)
+export function oathChoices() { return OATH_BY_REALM[homeRealm()] || ['richard', 'john']; }
+export function oathLand() { return LAND_NAME[homeRealm()] || 'deinem Land'; }
+// Ein Herr, der auf einem der beiden Kriegsschauplätze eine Seite ist
+export function isWarSide(k) { return THEATER_IDS.some((t) => !!THEATERS[t].sides[k]); }
+const SUPPORT = { cost: 250, add: 20, days: 7, men: 40 };
 
 export function war() {
   const w = G.s.war || (G.s.war = {});
@@ -199,7 +224,7 @@ export function armyVictory(g) {
 // ---------------------------------------------------------------- Deine Rolle
 export function swearTo(side) {
   const old = allegiance();
-  if (!ALLEGIANCE[side] || old === side) return false;
+  if (!ALLEGIANCE[side] || old === side || !oathChoices().includes(side)) return false;
   if (old) {
     addRenown(-20);
     for (const [f, v] of Object.entries(ALLEGIANCE[old].rep)) if (v > 0) changeRep(f, -30);
@@ -210,7 +235,8 @@ export function swearTo(side) {
   if (G.s.support && G.s.support.side !== side) G.s.support = null;
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) changeRep(f, v);
   if (G.onOath) G.onOath(side);
-  warLog(`Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`, 'gold');
+  warLog(isWarSide(side) ? `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`
+    : `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Seine Leute sehen dich jetzt gern, und seine Feinde sind die deinen.`, 'gold');
   G.shireTint = null;
   checkEnds();
   return true;
@@ -224,10 +250,18 @@ export function sendSupport() {
   if (supportActive()) { log('Deine Männer stehen schon im Feld.', 'bad'); return false; }
   if (G.s.gold < SUPPORT.cost) { log('Nicht genug Gold.', 'bad'); return false; }
   G.s.gold -= SUPPORT.cost;
-  G.s.support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
-  if (G.onOath) G.onOath(side);
   addRenown(3);
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) if (v > 0) changeRep(f, 3);
+  // Abseits der Kriegsschauplätze stoßen die Söldner zu den Heerführern deines Herrn (der Gastgeber rechnet sie)
+  if (!isWarSide(side)) {
+    G.s.support = { side, until: G.s.day + SUPPORT.days, add: 0 };
+    const host = ALLEGIANCE[side].host;
+    if (G.mp && G.mp.role === 'guest') mpCommand('heerfolge', { host, men: SUPPORT.men }); else if (G.cmdReinforce) G.cmdReinforce(host, SUPPORT.men);
+    warLog(`Du schickst ${ALLEGIANCE[side].name} Söldner und Gold: ${SUPPORT.men} Mann stoßen zu seinen Heerführern.`, 'good');
+    return true;
+  }
+  G.s.support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
+  if (G.onOath) G.onOath(side);
   warLog(`Du schickst ${ALLEGIANCE[side].name} Söldner und Gold: Eine Woche lang kämpft seine Seite stärker (+${SUPPORT.add}).`, 'good');
   return true;
 }

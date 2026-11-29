@@ -368,7 +368,8 @@ G.onSeason = onSeasonChanged;
 G.onNewDay = () => { G.saveGame(true); };
 G.onVictory = () => openPanel('victory');
 // Ein Kriegsschauplatz ist entschieden: Bist du auf der Siegerseite, gibt es die Tafel dazu
-G.onWarEnd = (th, side, mine) => { if (mine) openPanel('victory', { th, side }); };
+// Siegtafeln nur im Einzelspiel (im Mehrspieler gibt es keine Ziele)
+G.onWarEnd = (th, side, mine) => { if (mine && !G.s.mpWorld) openPanel('victory', { th, side }); };
 G.animalTitle = animalTitle;
 
 // ---------------------------------------------------------------- Interaktion

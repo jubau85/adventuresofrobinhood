@@ -355,6 +355,11 @@ const COMMANDS = {
     town.stock[a.good] = Math.max(0, (town.stock[a.good] || 0) + Math.max(-50, Math.min(50, a.delta | 0)));
     return { ok: true, stock: town.stock[a.good] };
   },
+  // Heerfolge eines Gastes für einen Herrn abseits der Kriegsschauplätze: Söldner für dessen Heerführer (war.js)
+  heerfolge(mp, from, a) {
+    if (typeof a.host !== 'string' || !G.cmdReinforce) return { ok: false };
+    return { ok: true, men: G.cmdReinforce(a.host, Math.max(0, Math.min(40, a.men | 0))) };
+  },
   // Ein Gast hat eine Grafschaft gewonnen (who 'spieler') oder an andere verloren
   grafschaft(mp, from, a) {
     const seat = Object.keys(mp.seats).find((k) => mp.seats[k] === from);

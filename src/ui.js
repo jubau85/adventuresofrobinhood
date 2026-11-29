@@ -43,7 +43,7 @@ import {
 } from './travels.js';
 import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
-  swearTo, sendSupport, supportCost, supportActive, humanOaths,
+  swearTo, sendSupport, supportCost, supportActive, humanOaths, oathChoices, oathLand, oathNom, isWarSide,
 } from './war.js';
 import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX } from './heerfuehrer.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
@@ -560,7 +560,7 @@ export function rumor(site) {
   if (G.siege) opts.push(`${G.siege.site.type === 'spieler' ? homeName() : G.siege.site.name} wird belagert, heißt es.`);
   const tr = G.s.tourney;
   if (tr && !tr.done) { const ts = siteById(tr.site); opts.push(`Am Tag ${tr.day} ist Turnier in ${ts.name}. Da reiten die besten Lanzen des Landes!`); opts.push(`Ich wette zwei Pfennige auf ${tr.knights[Math.floor(Math.random() * tr.knights.length)].name} beim Turnier in ${ts.name}.`); }
-  const rich = G.groups.find((g) => g.type === 'steuer' && g.members.length);
+  const rich = G.groups.find((g) => GROUP_TYPES[g.type] && GROUP_TYPES[g.type].tax && g.members.length);
   if (rich) opts.push(`Ein Steuereintreiber ist mit voller Kasse ${dirText(site, rich)} unterwegs.`);
   return opts.length ? opts[Math.floor(Math.random() * opts.length)] : 'Es ist ruhig in letzter Zeit. Zu ruhig, wenn Ihr mich fragt.';
 }
@@ -1166,7 +1166,8 @@ function travelView() {
 // ---------------------------------------------------------------- Aufträge
 function questsPanel() {
   const p = G.s.player;
-  const goal = `<div class="goal">
+  // Im Mehrspieler gibt es keine Ziele: Jeder herrscht über seine Grafschaft und macht daraus, was er will
+  const goal = G.s.mpWorld ? '' : `<div class="goal">
     <h3>Dein Ziel</h3>
     <p>Mach ${esc(homeName())} zur Festung und gewinne zwei Fraktionen als Verbündete. Dann kennt man deinen Namen von York bis Paris.</p>
     <div class="chips"><span class="chip ${G.s.castle.level >= 3 ? 'ok' : ''}">Burg: ${esc(levelName())} (${G.s.castle.level}/3)</span><span class="chip ${alliesCount() >= 2 ? 'ok' : ''}">Verbündete ${alliesCount()}/2</span><span class="chip">Ruhm ${fmt(G.s.renown)}</span><span class="chip">${G.s.stats.quests} Aufträge erfüllt</span></div>
@@ -1302,7 +1303,7 @@ function baronsView() {
       <span class="arms-mini">${r.arms ? armsSVG(r.arms, 28, r.name) : ''}</span>
       <div class="baron-main">
         <div class="baron-head"><b>${esc(r.name)}</b><span class="muted">${esc(r.seat)}${r.region ? ` · ${esc(r.region)}` : ''}</span>${status}</div>
-        <div class="baron-facts">${esc(lv(r.level))} · ${r.men} Mann · ${r.shires} Grafschaft${r.shires === 1 ? '' : 'en'} · Ruhm ${r.renown} · ${r.side ? `Seite: ${esc(SIDE_NAME[r.side] || '')}` : 'kämpft für sich'}${b ? ` · ${esc(traitName(r.id))}` : ''}${march}</div>
+        <div class="baron-facts">${esc(lv(r.level))} · ${r.men} Mann · ${r.shires} Grafschaft${r.shires === 1 ? '' : 'en'} · Ruhm ${r.renown} · ${r.side ? `Seite: ${esc(SIDE_NAME[r.side] || (ALLEGIANCE[r.side] ? ALLEGIANCE[r.side].name : ''))}` : 'kämpft für sich'}${b ? ` · ${esc(traitName(r.id))}` : ''}${march}</div>
       </div>
       <span class="score" title="Rang aus Burg, Gebäuden, Grafschaften, Männern, Ruhm und Gold">${r.score}</span>
       ${r.id ? `<button class="btn sm" data-act="barongo" data-b="${r.id}">Hinreisen</button>` : ''}
@@ -1394,15 +1395,22 @@ function warView() {
     </article>`;
   }).join('') + `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich, Dänemark, Polen und das Baltikum</span></header>
       ${cmdRows(HOST_IDS.filter((h) => !HOSTS[h].th))}</article>`;
+  // Geschworen wird den Herren deines Landes (war.js, oathChoices): in England Richard oder Johann, in Polen Krakau
+  // oder Mieszko, in Dänemark König Knut ...
   let oath;
+  const choices = oathChoices(), war2 = a && isWarSide(a);
   if (a) {
     const sup = supportActive();
-    oath = `<div class="notice good"><p>Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen. Deine Grafschaften zählen für ihn${a === 'john' ? ' (in England)' : ''}, seine Feinde ziehen auch gegen deine Burgen, und dein Ruhm stärkt seine Seite.</p></div>
-      <div class="action"><div><b>Heerfolge leisten</b><p>Söldner und Gold für ${esc(ALLEGIANCE[a].name)}: Eine Woche lang kämpft seine Seite stärker (+20).${sup ? ` Deine Männer stehen noch bis Tag ${sup.until} im Feld.` : ''}</p></div><button class="btn primary" data-act="warsupport" ${sup || G.s.gold < supportCost() ? 'disabled' : ''}>${fmt(supportCost())} Gold</button></div>
-      ${Object.keys(ALLEGIANCE).filter((k) => k !== a).map((k) => `<div class="action"><div><b>Eid brechen, zu ${esc(ALLEGIANCE[k].name)} wechseln</b><p>Ruhm −20, Ansehen bei deinen bisherigen Freunden −30.</p></div><button class="btn danger" data-act="warswear" data-side="${k}">Wechseln</button></div>`).join('')}`;
+    oath = `<div class="notice good"><p>Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen. ${war2 ? `Deine Grafschaften zählen für ihn${a === 'john' ? ' (in England)' : ''}, seine Feinde ziehen auch gegen deine Burgen, und dein Ruhm stärkt seine Seite.` : 'Seine Leute sehen dich gern, seine Feinde sind die deinen, und mit Heerfolge stärkst du seine Heerführer.'}</p></div>
+      <div class="action"><div><b>Heerfolge leisten</b><p>Söldner und Gold für ${esc(ALLEGIANCE[a].name)}: ${war2 ? 'Eine Woche lang kämpft seine Seite stärker (+20).' : '40 Mann stoßen zu seinen Heerführern, am meisten zum schwächsten.'}${sup ? ` Deine Männer stehen noch bis Tag ${sup.until} im Feld.` : ''}</p></div><button class="btn primary" data-act="warsupport" ${sup || G.s.gold < supportCost() ? 'disabled' : ''}>${fmt(supportCost())} Gold</button></div>
+      ${choices.filter((k) => k !== a).map((k) => `<div class="action"><div><b>Eid brechen, zu ${esc(ALLEGIANCE[k].name)} wechseln</b><p>Ruhm −20, Ansehen bei deinen bisherigen Freunden −30.</p></div><button class="btn danger" data-act="warswear" data-side="${k}">Wechseln</button></div>`).join('')}`;
   } else {
-    oath = `<p>Noch hast du niemandem die Treue geschworen. Ohne Eid zählen deine Grafschaften für keine Seite, und keine Seite kann ohne sie ganz England einen.</p>
-      ${Object.entries(ALLEGIANCE).map(([k, al]) => `<div class="action"><div><b>Treueid: ${esc(al.name)}</b><p>${esc(al.text)} Ansehen: ${Object.entries(al.rep).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ')}.</p></div><button class="btn primary" data-act="warswear" data-side="${k}">Schwören</button></div>`).join('')}`;
+    const intro = choices.some(isWarSide) && ['richard', 'john'].every((k) => choices.includes(k))
+      ? 'Noch hast du niemandem die Treue geschworen. Ohne Eid zählen deine Grafschaften für keine Seite, und keine Seite kann ohne sie ganz England einen.'
+      : choices.length > 1 ? `Noch hast du niemandem die Treue geschworen. In ${oathLand()} streiten ${choices.map((k) => oathNom(k)).join(' und ')} um die Herrschaft; schwören kannst du einem von ihnen.`
+      : `Noch hast du niemandem die Treue geschworen. In ${oathLand()} ist ${oathNom(choices[0])} Herr des Landes.`;
+    oath = `<p>${esc(intro)}</p>
+      ${choices.map((k) => [k, ALLEGIANCE[k]]).map(([k, al]) => `<div class="action"><div><b>Treueid: ${esc(al.name)}</b><p>${esc(al.text)} Ansehen: ${Object.entries(al.rep).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ')}.</p></div><button class="btn primary" data-act="warswear" data-side="${k}">Schwören</button></div>`).join('')}`;
   }
   // Mehrspieler: wem die anderen Menschen geschworen haben (jeder nur einem Herrn)
   if (G.mp) {

@@ -486,7 +486,7 @@ export function baronConquered(id) {
   b.feud = false; b.march = null; b.vassal = true; b.ally = true; b.rel = 20;
   b.men = Math.max(4, Math.floor(b.men * 0.3)); b.losses++;
   const a = allegiance();
-  if (a) b.side = a;
+  if (a && SIDE_NAME[a]) b.side = a;
   addRenown(30);
   // Seine Grafschaften gehen an dich; die seines eigenen Sitzes (Mehrspieler) behält er als dein Vasall
   const home = baronSite(id);
@@ -805,7 +805,7 @@ function baronFeudRaid(id, t, A, men) {
 // Seite wechseln: der Wendehals geht zur stärkeren Seite, andere bleiben, solange es nicht ganz schlecht steht
 function baronReconsiderSide(id, say) {
   const b = baron(id), def = BARONS[id];
-  if (b.vassal) { const a = allegiance(); if (a && b.side !== a) b.side = a; return; }
+  if (b.vassal) { const a = allegiance(); if (a && SIDE_NAME[a] && b.side !== a) b.side = a; return; }
   const s = baronSite(id);
   // Barone fern der Kriegsschauplätze (Mehrspieler: das Reich, Dänemark, Polen ...) kämpfen für sich
   if (G.s.mpWorld && !['en', 'wa', 'sc', 'ir', 'nd', 'fr', 'aq'].includes(s.realm)) return;

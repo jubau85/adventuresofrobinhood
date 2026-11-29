@@ -671,6 +671,21 @@ G.onArmyBattle = (wg, lg, removed) => {
     beaten(l, w, men);
   } else if (w && lg) cmdNews(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
 };
+// Heerfolge eines Menschen (war.js): Söldner stoßen zu den Heerführern einer Partei, am meisten zum schwächsten
+export function reinforceHost(hostId, men) {
+  const list = commanders().filter((c) => c.host === hostId && c.st !== 'gefangen').sort((a, b) => a.men - b.men);
+  let rest = Math.max(0, Math.min(80, men | 0));
+  for (const c of list) {
+    if (rest <= 0) break;
+    const add = Math.min(rest, MEN_MAX - c.men, Math.ceil(men / Math.max(1, list.length)) + 10);
+    if (add <= 0) continue;
+    c.men += add; rest -= add;
+    const g = MAT.get(c.id);
+    if (g) syncGroup(c, g);
+  }
+  return men - rest;
+}
+G.cmdReinforce = reinforceHost;
 export function cmdOfGroup(g) { return g && g.cmd ? heer()[g.cmd] || null : null; }
 G.cmdNameOf = cmdName;
 
