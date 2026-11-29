@@ -80,6 +80,13 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .msg.old { opacity: 0; }
 #log .msg { pointer-events: auto; cursor: pointer; }
 #log .msg.old { pointer-events: none; }
+/* Umschalter der Meldungen: alle, nur wichtige, aus (V) */
+#log .logmode {
+  align-self: flex-start; pointer-events: auto; cursor: pointer; margin-top: 2px; padding: 1px 7px; border-radius: 3px;
+  font: 12px var(--font-ui); color: var(--parchment); background: rgba(24, 16, 10, 0.55); border: 1px solid rgba(216, 181, 74, 0.3); opacity: 0.7;
+}
+#log .logmode:hover { opacity: 1; border-color: var(--gold); }
+#log .logmode kbd { color: var(--gold); margin-left: 3px; font-size: 11px; }
 @media (max-width: 720px) { #toolbar [data-tool="chronik"] { display: none; } }
 /* Bauplätze der Burg */
 .plotlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin-bottom: 10px; }
@@ -121,6 +128,15 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   font-size: 13px; display: flex; flex-direction: column; gap: 5px; user-select: none;
 }
 #battlebar .brow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+/* Kleine Schlachtleiste: eine Zeile, nur Tasten; ausgeblendet nur ein Knopf zum Zurückholen (Tab) */
+#battlebar.small { padding: 3px 6px; gap: 2px; font-size: 12px; max-width: calc(100% - 420px); }
+#battlebar.small button { padding: 1px 6px; }
+#battlebar.small kbd { margin-right: 0; }
+#battlebar.small .blabel { margin-right: 2px; }
+#battlebar.small .sep { width: 4px; }
+#battlebar.off { padding: 0; background: transparent; border: none; }
+#battlebar.off button { padding: 2px 8px; font-size: 12px; opacity: 0.85; background: rgba(24, 16, 10, 0.8); }
+#battlebar.off kbd { margin: 0 0 0 4px; }
 #battlebar button {
   font: inherit; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(216, 181, 74, 0.4);
   background: rgba(60, 40, 22, 0.9); color: var(--parchment); cursor: pointer;

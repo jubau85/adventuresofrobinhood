@@ -7,7 +7,7 @@ import {
   OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS, RANKS, BANNER_RANKS,
 } from './data.js';
 import {
-  bannerList, troopsOf, bannerById, bannerLeader, bannerName, persOf, persText, persHint, troopOffers, hireTroops, freeCaptains,
+  bannerList, troopsOf, bannerById, bannerLeader, bannerName, persOf, persText, persHint, bannerLoyalty, loyaltyText, troopOffers, hireTroops, freeCaptains,
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, probeBattle, troopList,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
@@ -39,7 +39,7 @@ import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
 } from './dynamics.js';
 import { tourneyAt, canJoin, joinTourney } from './tournament.js';
-import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock } from './siege.js';
+import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
 import { EXTRAS, extrasPool, extraById, extraName, freeExtras, assignExtra, clearSlot, setChapelRelic, dismissExtra, extraOffers, buyExtra, relicOffer, buyRelic, supplyState, chapelPilgrims, WEEKDAYS, weekday, isTruceDay, isUnluckyDay, MEN_PER_RATION } from './reliquien.js';
@@ -111,12 +111,36 @@ export function updateHUD() {
 }
 
 // ---------------------------------------------------------------- Schlachtleiste (banner.js)
+// Größe der Schlachtleiste: voll, klein (eine Zeile) oder aus (nur ein kleiner Knopf zum Zurückholen); Taste Tab
+const BB_SIZES = ['voll', 'klein', 'aus'];
+export function battleBarSize() {
+  if (!G.ui.bbSize) { let v = null; try { v = localStorage.getItem('ritter-schlachtleiste'); } catch (e) { /* ohne Speicher */ } G.ui.bbSize = BB_SIZES.includes(v) ? v : 'voll'; }
+  return G.ui.bbSize;
+}
+export function cycleBattleBar() {
+  G.ui.bbSize = BB_SIZES[(BB_SIZES.indexOf(battleBarSize()) + 1) % BB_SIZES.length];
+  try { localStorage.setItem('ritter-schlachtleiste', G.ui.bbSize); } catch (e) { /* ohne Speicher */ }
+  renderBattleBar(true);
+}
 export function renderBattleBar(force = false) {
   const el = byId('battlebar');
   if (!el) return;
   const h = bannerHud();
   if (!h) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el._h = ''; } return; }
   el.hidden = false;
+  const size = battleBarSize();
+  el.classList.toggle('small', size !== 'voll');
+  el.classList.toggle('off', size === 'aus');
+  if (size !== 'voll') {
+    const own0 = h.banners.find((b) => b.key === 'eigen' && b.state !== 'aufgerieben');
+    const kb = (on, act, data, key, title) => `<button class="${on ? 'on' : ''}" data-bact="${act}" ${data} title="${esc(title)}"><kbd>${key}</kbd></button>`;
+    const mineN = h.banners.filter((b) => b.side === 0).reduce((a, b) => a + b.men, 0), foeN = h.banners.filter((b) => b.side === 1).reduce((a, b) => a + b.men, 0);
+    const html = size === 'aus'
+      ? `<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN}${h.pause ? ' · Pause' : ''} <kbd>Tab</kbd></button>`
+      : `<div class="brow">${h.pause ? '<span class="blabel">Pause</span>' : ''}${kb(h.pause, 'pause', '', 'Q', h.pause ? 'Weiter (Q)' : 'Pause (Q)')}${kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${own0 ? `<span class="sep"></span>${FORM_IDS.map((f) => kb(own0.formId === f, 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${kb(own0.order === 'folgen', 'order', 'data-o="folgen"', '1', 'Folgen')}${kb(own0.order === 'halten', 'order', 'data-o="halten"', '2', 'Halten')}${kb(own0.order === 'angriff', 'order', 'data-o="angriff"', '3', 'Angriff')}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
+    if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
+    return;
+  }
   const own = h.banners.find((b) => b.key === 'eigen' && b.state !== 'aufgerieben');
   const fb = (f) => `<button class="${own && own.formId === f ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
   const ob = (o, label, key) => `<button class="${own && own.order === o ? 'on' : ''}" data-bact="order" data-o="${o}"><kbd>${key}</kbd>${label}</button>`;
@@ -136,7 +160,7 @@ export function renderBattleBar(force = false) {
   const march = (h.marching || []).map((m) => `<div class="bchip side${m.side}"><span class="swatch" style="--c:${m.color}"></span><b>${esc(m.name)}</b><span>${m.men} Mann · ${m.side === 0 ? 'eilt zu Hilfe' : 'zieht heran'} · etwa ${m.eta} s</span></div>`).join('');
   const mini = !!G.ui.bbMini;
   const men = (l) => l.reduce((a, b) => a + b.men, 0);
-  const html = `<div class="brow">${own ? `<span class="blabel">Dein Banner</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ob('folgen', 'Folgen', '1')}${ob('halten', 'Halten', '2')}${ob('angriff', 'Angriff', '3')}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><button data-bact="mini" title="Leiste ein- oder ausklappen">${mini ? '▾' : '▴'}</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
+  const html = `<div class="brow">${own ? `<span class="blabel">Dein Banner</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ob('folgen', 'Folgen', '1')}${ob('halten', 'Halten', '2')}${ob('angriff', 'Angriff', '3')}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
     ${mini ? `<div class="brow"><span class="muted">Deine ${mine.length} Banner: ${men(mine)} Mann${friends.length ? ` · Verbündete ${men(friends)}` : ''} · Feinde ${men(foes)}${march ? ' · Verstärkung im Anmarsch' : ''}</span></div>`
     : `<div class="brow">${mine.map(chip).join('')}</div>
     ${friends.length || foes.length ? `<div class="brow">${groupChips(friends)}${groupChips(foes)}</div>` : ''}
@@ -248,6 +272,7 @@ function bannerView() {
     return `<article class="quest">
       <header><span class="swatch" style="--c:${playerColor()}"></span><b>${esc(bannerName(b))}</b><span class="muted">${men.length}/${BN_MAX} Mann${wounded ? ` (+${wounded} verwundet)` : ''}${wage ? ` · Sold ${wage}/Tag` : ''} · Ruf: ${esc(BANNER_RANKS[brank].name)}${b.battles ? ` · ${b.battles} Schlachten, ${b.wins || 0} Siege` : ''} · Waffenbrüder ${bond} %</span></header>
       ${pers ? `<p><b>Charakter${b.lead === 'capt' ? ' des Hauptmanns' : ''}:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
+      ${!own && !b.probe ? (() => { const v = bannerLoyalty(b); return `<p><b>Treue:</b> <span class="${v < 0.45 ? 'neg' : v >= 0.7 ? 'pos' : ''}">${esc(loyaltyText(v))}</span>${v < 0.45 ? '. Steht es in der Schlacht schlecht, könnte er mit seinem Banner zum Feind überlaufen; in deiner Nähe wagt er es nicht. Siege, Sold und volle Bäuche machen treuer.' : ''}</p>`; })() : ''}
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
@@ -271,7 +296,7 @@ function bannerView() {
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
-    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten.</p>
+    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
     <ul class="plain">${forms}</ul>
     <h3>Zubehör, Glaube und Aberglaube</h3>
     <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
@@ -279,11 +304,26 @@ function bannerView() {
     ${probe}`;
 }
 
+// Meldungen links unten: alle, nur wichtige (ohne Geplauder der Schlacht und ohne bloße Hinweise) oder aus (Taste V).
+// In der Chronik (N) steht immer alles.
+const LOG_MODES = ['alle', 'wichtig', 'aus'], LOG_MODE_NAME = { alle: 'alle', wichtig: 'nur wichtige', aus: 'aus' };
+export function logMode() {
+  if (!G.ui.logMode) { let v = null; try { v = localStorage.getItem('ritter-meldungen'); } catch (e) { /* ohne Speicher */ } G.ui.logMode = LOG_MODES.includes(v) ? v : 'alle'; }
+  return G.ui.logMode;
+}
+export function cycleLogMode() {
+  G.ui.logMode = LOG_MODES[(LOG_MODES.indexOf(logMode()) + 1) % LOG_MODES.length];
+  try { localStorage.setItem('ritter-meldungen', G.ui.logMode); } catch (e) { /* ohne Speicher */ }
+  renderLog();
+}
 export function renderLog() {
   const el = byId('log');
-  const msgs = G.messages.slice(-8);
+  const mode = logMode();
+  const keep = (m) => mode === 'alle' || (mode === 'wichtig' && !m.chatter && m.kind !== 'info');
+  const msgs = mode === 'aus' ? [] : G.messages.filter(keep).slice(G.bb ? -5 : -8);
   if (G.ui && G.ui.panel === 'chronik') refreshPanel();
-  el.innerHTML = msgs.map((m) => `<p class="msg ${m.kind}" data-t="${m.t}" title="Chronik öffnen (N)">${esc(m.text)}</p>`).join('');
+  el.innerHTML = msgs.map((m) => `<p class="msg ${m.kind}" data-t="${m.t}" title="Chronik öffnen (N)">${esc(m.text)}</p>`).join('')
+    + `<button class="logmode" type="button" data-logmode="1" title="Meldungen: alle, nur wichtige oder aus (V). In der Chronik (N) steht immer alles.">Meldungen: ${LOG_MODE_NAME[mode]} <kbd>V</kbd></button>`;
 }
 
 export function showPrompt(text) {
@@ -691,7 +731,11 @@ function siegeRoleActions(info) {
     if (!sg.mirror) {
       const hb = siegeHelpBlock();
       out.push(`<div class="action"><div><b>Boten um Hilfe schicken</b><p>${info.home ? 'Deine Verbündeten' : 'Die Herren dieses Ortes'} schicken ein Entsatzheer, wenn der Bote durchkommt. Steht ein Belagerungsring, wird er oft gefasst.</p>${hb ? `<p class="muted">${esc(hb)}</p>` : ''}</div><button class="btn" data-act="shelp" ${hb ? 'disabled' : ''}>Bote</button></div>`);
-      if (sg.stage === 'belagerung' && !L.inKeep) out.push(`<div class="action"><div><b>Ausfall wagen</b><p>Bei Nacht hinaus und die Werke in Brand stecken: Turm, Ramme oder Blide. Ein Belagerungsring fängt ihn oft ab.</p></div><button class="btn" data-act="ssally" ${G.s.day - L.sallied < 2 ? 'disabled' : ''}>Ausfall</button></div>`);
+      if (sg.stage === 'belagerung' && !L.inKeep) {
+        const sb = sallyBlock();
+        out.push(`<div class="action"><div><b>Ausfall mit deinen Bannern</b><p>Die Pforte auf, du und deine Banner (auch die Garnison) hinaus vor die Mauer, und auf das Lager los: eine offene Feldschlacht. Siegst du, ist die Belagerung aufgehoben; verlierst du, sinkt der Mut in der Burg.</p>${sb ? `<p class="muted">${esc(sb)}</p>` : ''}</div><button class="btn primary" data-act="ssallyout" ${sb ? 'disabled' : ''}>Ausfall</button></div>`);
+        out.push(`<div class="action"><div><b>Nächtlicher Ausfall</b><p>Ein kleiner Trupp schleicht bei Nacht hinaus und steckt die Werke in Brand: Turm, Ramme oder Blide. Ein Belagerungsring fängt ihn oft ab. Wird nur ausgewürfelt.</p></div><button class="btn" data-act="ssally" ${G.s.day - L.sallied < 2 ? 'disabled' : ''}>Werke anzünden</button></div>`);
+      }
       out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
       out.push(wait);
     }
@@ -2125,6 +2169,7 @@ const ACTIONS = {
   sbribe: () => { siegeBribe(); if (G.siege) refreshPanel(); else closePanel(); },
   sherald: (d) => { const yes = d.y === '1'; if (yes) confirmDialog('Die Burg wirklich übergeben? Die Feinde nehmen Gold und Vorräte, brennen aber nichts nieder.', 'Übergeben', () => { answerHerald(true); closePanel(); }); else { answerHerald(false); refreshPanel(); } },
   ssally: () => { siegeSally(); refreshPanel(); },
+  ssallyout: () => { if (sallyOut()) closePanel(); },
   shelp: () => { siegeAskHelp(); refreshPanel(); },
   swait: () => { passHours(24); if (G.siege) refreshPanel(); else closePanel(); },
   spanel: () => openPanel('siege'),
@@ -2321,10 +2366,11 @@ export function initUI() {
     else if (a === 'plan') bannerCyclePlan(b.dataset.id);
     else if (a === 'show') bannerShow();
     else if (a === 'mini') G.ui.bbMini = !G.ui.bbMini;
+    else if (a === 'size') { cycleBattleBar(); return; }
     renderBattleBar(true);
   });
   // Ein Klick auf eine Meldung öffnet die Chronik
-  byId('log').addEventListener('click', (e) => { if (e.target.closest('.msg') && G.started) openPanel('chronik'); });
+  byId('log').addEventListener('click', (e) => { if (e.target.closest('[data-logmode]')) { cycleLogMode(); return; } if (e.target.closest('.msg') && G.started) openPanel('chronik'); });
   G.rumor = rumor;
   byId('panel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');

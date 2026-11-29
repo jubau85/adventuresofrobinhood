@@ -4181,6 +4181,19 @@ function treeIndex(o, n) {
   return n === 3 && o.kind !== 'laub' ? Math.floor(h * 3) : o.v % n;
 }
 
+// Schatten unter Bäumen: einmal als Bild vorgezeichnet (eine Ellipse je Baum und Bild kostete viel)
+const treeShadowCache = {};
+function treeShadow(kind) {
+  let cv = treeShadowCache[kind];
+  if (!cv) {
+    const rx = kind === 'big' ? 16 : kind === 'long' ? 22 : 10, ry = kind === 'big' ? 5.5 : kind === 'long' ? 6 : 3.5;
+    cv = makeCanvas(Math.ceil(rx * 4) + 2, Math.ceil(ry * 4) + 2);
+    const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(20,35,12,0.2)'; g.beginPath(); g.ellipse(cv.width / 2, cv.height / 2, rx * 2, ry * 2, 0, 0, Math.PI * 2); g.fill();
+    treeShadowCache[kind] = cv;
+  }
+  return cv;
+}
 function drawTreeObj(c, o) {
   const set = o.kind in sprites ? sprites[o.kind] : sprites.laub;
   if (!set) return;
@@ -4190,8 +4203,10 @@ function drawTreeObj(c, o) {
   const w = sp.cvs.width * o.s * (sp.k || 1), h = sp.cvs.height * o.s * (sp.k || 1);
   const big = o.kind === 'laub' || o.kind === 'nadel', long = o.kind === 'stamm';
   const f = big || long ? 1 : (sp.k || TREE_K) / TREE_K;
-  c.fillStyle = 'rgba(20,35,12,0.2)';
-  if (o.kind !== 'schilf' && o.kind !== 'blumen') { c.beginPath(); c.ellipse(x + (big ? 10 : long ? 0 : 4) * o.s * f, y - 1, (big ? 16 : long ? 22 : 10) * o.s * f, (big ? 5.5 : long ? 6 : 3.5) * o.s * f, 0, 0, Math.PI * 2); c.fill(); }
+  if (o.kind !== 'schilf' && o.kind !== 'blumen') {
+    const sh = treeShadow(big ? 'big' : long ? 'long' : 'small'), k = o.s * f * 0.5, sw = sh.width * k, shh = sh.height * k;
+    c.drawImage(sh, x + (big ? 10 : long ? 0 : 4) * o.s * f - sw / 2, y - 1 - shh / 2, sw, shh);
+  }
   c.drawImage(sp.cvs, x - sp.ax * o.s, y - sp.ay * o.s, w, h);
 }
 

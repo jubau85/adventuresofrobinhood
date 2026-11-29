@@ -12,7 +12,7 @@ import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
 import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
-import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist } from './units.js';
+import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear } from './units.js';
 import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
@@ -23,7 +23,7 @@ import { seatSiegeOver } from './war.js';
 import { SHIRES, claimShire } from './shires.js';
 import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
 import { cmdSiegeOver } from './heerfuehrer.js';
-import { troopList, troopGone, garrisonTroops } from './banner.js';
+import { troopList, troopGone, garrisonTroops, startBannerBattle, bannerList } from './banner.js';
 import { hasRoom } from './bergfried.js';
 import {
   newLedger, ledgerDay, stormAbstract, stormRatio, stormFactor, bestEntry, activeRing, activeKind, yieldChance, bribeChance,
@@ -1082,8 +1082,17 @@ function reliefTick(sg) {
 G.siegeFieldResult = (win) => {
   const sg = G.siege;
   if (!sg || sg.mirror || !sg.L) return;
+  // Nach dem Ausfall: Die Garnison kehrt durch die Pforte auf ihre Posten zurück
+  const sally = sg.sally;
+  if (sally) {
+    sg.sally = false;
+    const gar = new Set(bannerList().filter((b) => b.garnison).map((b) => b.id));
+    for (const u of troopList()) if (!u.dead && gar.has(u.banner)) { u.gpost = null; u.post = null; placeNear(u, sg.site.x, sg.site.y + 2.5, 2); }
+    rebuildUnits();
+  }
   if (win === 0) { log(`Du hast das Heer vor ${siteName(sg.site)} geschlagen! Die Belagerung ist aufgehoben.`, 'gold'); addRenown(10); if (!isOwnSite(sg.site) && sg.site.faction) changeRep(sg.site.faction, 8); endSiege(sg, 'entsetzt'); return; }
-  if (win === 1) { sg.L.dMor -= 12; sg.L.aMor += 8; blNews(sg.L, 'Ein Entsatzversuch ist vor dem Lager gescheitert.'); }
+  if (win === 1) { sg.L.dMor -= 12; sg.L.aMor += 8; blNews(sg.L, sally ? 'Der Ausfall ist gescheitert, die Männer sind in die Burg zurückgeflohen.' : 'Ein Entsatzversuch ist vor dem Lager gescheitert.'); }
+  else if (sally) { sg.L.aMor -= 6; blNews(sg.L, 'Nach dem Ausfall ziehen sich die Männer in die Burg zurück.'); }
   if (alive(sg.army)) { sg.army.engaged = false; sg.army.foes = null; sg.army.path = null; sg.army.wait = 0; }
 };
 
@@ -1396,6 +1405,45 @@ export function siegeAt(site) { return G.siege && G.siege.site === site ? G.sieg
 export function nearSiegeCamp(r = 5) {
   const sg = G.siege, p = G.s.player;
   return !!sg && sg.stage !== 'anmarsch' && !isOwnSite(sg.site) && Math.hypot(sg.camp.x - p.x, sg.camp.y - p.y) < r;
+}
+// Belagert jemand deine Burg (oder einen Ort, an dessen Seite du stehst)? Dann ist sein Heer dein Feind, gleich wie du zu
+// seiner Partei stehst (main.js: angreifen ohne Rückfrage)
+G.siegeVsMe = () => { const sg = G.siege; return !!sg && !sg.mirror && (isHome(sg.site) || isOwnSite(sg.site) || sg.side === 'def'); };
+// Ausfall mit deinen Bannern: Durch die Pforte hinaus vor die Mauer, die Garnison mit dir, und es kommt zur Bannerschlacht
+// gegen das Lager. Siegst du, ist die Belagerung aufgehoben; verlierst du, sinkt der Mut in der Burg.
+function sallyMen() {
+  const sg = G.siege, s = sg.site;
+  return troopList().filter((u) => !u.dead && !u.probe && Math.hypot(u.x - s.x, u.y - s.y) < 40);
+}
+export function sallyBlock() {
+  const sg = G.siege;
+  if (!sg || !sg.L || sg.mirror) return 'Hier wird nicht belagert.';
+  if (!G.siegeVsMe()) return 'Einen Ausfall machen die Belagerten.';
+  if (sg.stage === 'anmarsch') return 'Das Heer ist noch im Anmarsch.';
+  if (sg.stage !== 'belagerung') return 'Gerade wird gestürmt.';
+  if (sg.L.inKeep) return 'Aus dem Bergfried heraus gibt es keinen Ausfall mehr.';
+  if (G.bb || G.battle) return 'Es wird schon gekämpft.';
+  if (!alive(sg.army)) return 'Vor der Mauer steht niemand mehr.';
+  if (sallyMen().length < 6) return 'Für einen Ausfall brauchst du mindestens sechs Mann deiner Banner in der Burg (im Feld oder in der Garnison).';
+  return null;
+}
+export function sallyOut() {
+  const why = sallyBlock();
+  if (why) { log(why, 'bad'); return false; }
+  const sg = G.siege, s = sg.site, p = G.s.player, L = sg.L;
+  const men = sallyMen();
+  // Sammelplatz vor der Mauer, zum Lager hin
+  const R = Math.max(8, ...L.rings.map((r) => r.R || 0)) + 4;
+  const ang = Math.atan2(sg.camp.y - s.y, sg.camp.x - s.x);
+  const spot = walkPt(s.x + Math.cos(ang) * R, s.y + Math.sin(ang) * R);
+  placeNear(p, spot.x, spot.y, 1.5); p.path = null;
+  for (const c of partyMembers()) placeNear(c, p.x, p.y, 2);
+  for (const u of men) { u.gpost = null; u.post = null; u.holdPos = null; placeNear(u, p.x, p.y, 4); }
+  rebuildUnits();
+  sg.sally = true;
+  if (!startBannerBattle([sg.army], { sally: true })) { sg.sally = false; log('Der Ausfall kommt nicht zustande.', 'bad'); return false; }
+  log(`Ausfall! Die Pforte von ${siteName(s)} geht auf, ${men.length} Mann folgen dir hinaus vor die Mauer und gehen auf das Lager los.`, 'gold');
+  return true;
 }
 export function isSiegeGroup(g) { const sg = G.siege; return !!sg && !!g && (g === sg.army || g === sg.def); }
 

@@ -31,8 +31,9 @@ export const G = {
 
 export function uid() { return G.nextId++; }
 
-export function log(text, kind = 'info') {
-  G.messages.push({ text, kind, t: performance.now() });
+// chatter: Geplauder (etwa „Banner wankt!“ in der Schlacht), das bei „nur wichtige Meldungen“ nicht eingeblendet wird
+export function log(text, kind = 'info', chatter = false) {
+  G.messages.push({ text, kind, t: performance.now(), chatter });
   if (G.messages.length > 60) G.messages.shift();
   // Chronik: alles zum Nachlesen, mit Tag und Uhrzeit (wird mit dem Spielstand gesichert)
   if (G.s) {

@@ -625,6 +625,35 @@ In reliquien.js. Einfach gehalten: drei Plätze je Banner, ein Kaplan fürs Heer
   Belagerung isst das Aufgebot ebenso, Marketender zu 5 Gold. Spielstand-Version bleibt 10 (neue Felder haben
   Vorgaben); die Garnison eines Banners wird jetzt mitgespeichert.
 
+## Schlacht flüssiger, Leisten, Frontwechsel, Verrat, Ausfall (0.8.20)
+
+Nach dem ersten Spieltest der Schlachten auf einem Laptop.
+
+- **Leistung** (gemessen mit dem Profiler in der Feldschlacht aus dem Testmodus, gut 110 Mann, 1366 × 768): 22 → 30
+  Bilder je Sekunde im Testbrowser. Rechenschritt 11 → 9 ms, Anteil der Logik 31 → 16 %.
+  - Wegsuche: In einer Bannerschlacht bekommen die übrigen Gruppen der Welt nur jedes dritte Bild eine Wegsuche
+    (`G.pathBudget`); vorher 35 A*-Suchen je Sekunde zu je 3 ms von Reisenden in 150 Feldern Umkreis.
+  - Wache Figuren (`G.awake`): Wer nah an einem Helden steht, kämpft oder zum Gefolge gehört, wird alle 0,3 s neu
+    bestimmt; nur diese gehen Zeitgeber, Mauerprüfung und Gangart jedes Bild durch (über 20 000 Figuren in ganz Europa).
+    Ferne Gruppen rücken ihre Aufstellung nur jedes zwölfte Bild nach; Gefallene sucht die ganze Liste alle 0,5 s ab.
+  - Baumschatten als vorgezeichnetes Bild (`treeShadow`) statt einer Ellipse je Baum und Bild.
+  - Schärfe nach Bildrate (`adaptResolution` in main.js): unter 36 Bildern je Sekunde ein Viertel weniger Pixeldichte
+    (bis zur einfachen), über 56 nach 12 s wieder schärfer. Auf hochauflösenden Laptops die größte Hilfe.
+- **Leisten**: Meldungen `alle | wichtig | aus` (V, `ritter-meldungen`; „wichtig“ ohne `chatter` aus `bnSay` und ohne
+  bloße Hinweise, in der Schlacht höchstens fünf), Schlachtleiste `voll | klein | aus` (Tab, `ritter-schlachtleiste`).
+- **Frontwechsel**: `bannerHit` merkt bei Nahkampftreffern Angreifer je Mann (`hitBy`) und je Banner. Wer eben getroffen
+  wurde, schlägt zurück, auch außerhalb seiner Leine; ein angegriffenes Banner (nicht Schützen) wechselt das Ziel auf den
+  Angreifer und nimmt den Kampf an (`committed`). Vorher marschierte ein Banner, dessen Ziel woanders stand, weiter.
+- **Verrat** (`bannerLoyalty`, `bnOwnTraitor`, `bnBetray`): Treue = 0,55 + Zucht · 0,35 − Ruhm · 0,3 (+0,12 Hauptmann,
+  ±0,03 je Sieg/Niederlage bis 0,15, −0,12 je Hungertag, −0,1 ohne Gold). Unter 0,45 und bei Kräfteverhältnis unter 0,85
+  erst die Warnung, nach 15 s je Prüfung (alle 5 s) mit (0,45 − Treue) · 1,2 der Übertritt; nicht, wenn du näher als 10
+  Felder stehst; höchstens einer je Schlacht. Die Leute bekommen die Farben des Feindes (`traitor`; `isEnemy`: Verräter
+  gegen dich, Gefolge und Seite 0). Nach der Schlacht sind Truppen, Gefährte, Banner und Zubehör fort.
+- **Ausfall** (`sallyOut` in siege.js): Wer deine Burg belagert, ist angreifbar (`G.siegeVsMe`). Der Ausfall setzt dich,
+  dein Gefolge und alle Truppen der Burg (auch die Garnison, `startBannerBattle({ sally })`) vor die Mauer zum Lager hin
+  und beginnt die Bannerschlacht. Sieg: Belagerung aufgehoben; Niederlage: Moral der Burg −12; danach kehrt die
+  Garnison auf ihre Posten zurück.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

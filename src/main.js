@@ -34,6 +34,7 @@ import { updateTime, passHours } from './sim.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
+  cycleLogMode, cycleBattleBar,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn } from './mp.js';
@@ -572,6 +573,13 @@ function clickUnit(u) {
     if (G.siege && G.siege.army === g && G.siege.lead) openPanel('siege');
     return true;
   }
+  // Wer deine Burg belagert (oder den Ort, den du verteidigst), ist dein Feind: angreifen ohne Rückfrage
+  if (isSiegeGroup(g) && g === G.siege.army && G.siegeVsMe && G.siegeVsMe()) {
+    engageGroup(g, 'ich');
+    p.attackTarget = u;
+    p.path = null;
+    return true;
+  }
   if (isSiegeGroup(g) && !isHomeBase(G.siege.site) && !G.siege.side && !g.engaged && !groupHostile(g)) {
     if (Math.hypot(u.x - p.x, u.y - p.y) < 7 || nearSiegeCamp(7)) openPanel('siege');
     else if (setPlayerPath(G.siege.camp.x, G.siege.camp.y + 1.5)) { G.pendingCamp = true; G.pendingSite = null; }
@@ -754,6 +762,9 @@ function onKey(e) {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (k === 'escape') { if (panelOpen() && !(G.s.abroad && G.ui.panel === 'see')) closePanel(); else openPanel('menu'); e.preventDefault(); return; }
   if (k === 'f9') { togglePanel('cheat'); e.preventDefault(); return; }
+  // Meldungen und Schlachtleiste ein- und ausblenden
+  if (k === 'v' && !panelOpen()) { cycleLogMode(); e.preventDefault(); return; }
+  if (k === 'tab' && G.bb) { cycleBattleBar(); e.preventDefault(); return; }
   const panelKeys = { i: 'party', j: 'quests', p: 'politics', m: 'map', n: 'chronik', h: 'help' };
   if (panelKeys[k]) { if (k === 'h') togglePanel('help'); else tool(panelKeys[k]); e.preventDefault(); return; }
   if (panelOpen()) return;
@@ -865,9 +876,21 @@ function bindInput() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.started) G.saveGame(true); });
 }
 
+// Schärfe nach Bildrate: Läuft das Spiel zäh (Laptop mit hochauflösendem Bildschirm), zeichnet es mit weniger Bildpunkten,
+// in Schritten bis zur einfachen Auflösung; läuft es lange flüssig, wieder schärfer
+let resT = 0, resUpT = 0;
+function adaptResolution(dt) {
+  resT += dt;
+  if (resT < 2) return;
+  resT = 0;
+  const max = Math.min(window.devicePixelRatio || 1, 2), cut = G.dprCut || 0;
+  if ((G.fpsAvg || 60) < 36 && max - cut > 1) { G.dprCut = Math.min(max - 1, cut + 0.25); resUpT = 0; resize(); return; }
+  if ((G.fpsAvg || 60) > 56 && cut > 0) { resUpT += 2; if (resUpT >= 12) { G.dprCut = Math.max(0, cut - 0.25); resUpT = 0; resize(); } }
+  else resUpT = 0;
+}
 function resize() {
   const r = viewCanvas.getBoundingClientRect();
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2) - (G.dprCut || 0));
   while (dpr > 1 && r.width * r.height * dpr * dpr > 9e6) dpr = Math.max(1, dpr - 0.25);
   G.view.w = r.width; G.view.h = r.height; G.view.dpr = dpr;
   viewCanvas.width = Math.round(r.width * dpr);
@@ -964,6 +987,7 @@ function frameBody(now) {
       tollTick(dt);
     }
     if (G.mp) mpUpdate(dt);
+    adaptResolution(dt);
     updateCamera(dt);
     hudT -= dt;
     if (hudT <= 0) { updateHUD(); hudT = 0.2; }

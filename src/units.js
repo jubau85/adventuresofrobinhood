@@ -335,6 +335,12 @@ export function groupHostile(g) {
 
 export function isEnemy(a, b) {
   if (b.dead || a.dead) return false;
+  // Verräter (banner.js): Wer zum Feind übergelaufen ist, kämpft gegen dich, deine Truppen und dein Gefolge
+  if (G.bb && (a.traitor || b.traitor)) {
+    if (a.traitor && b.traitor) return false;
+    const o = a.traitor ? b : a;
+    return o.team === 'player' || !!(o.bnr && o.bnr.side === 0);
+  }
   // Bannerschlacht (banner.js): Feind ist, wer auf der anderen Seite steht
   if (a.bnr && b.bnr && G.bb) return a.bnr.side !== b.bnr.side;
   // Mehrspieler: Figuren der Mitspieler (pvp.js entscheidet nach Fehde, Bande oder Ziel)
@@ -751,17 +757,23 @@ function formationSlot(k) {
 export function updateUnits(dt) {
   const p = G.s.player;
   G.chaseBudget = G.combatants && G.combatants.length > 120 ? 5 : 14;
-  // Alle, die gerade kämpfen können: nur sie kommen als Gegner in Frage
-  G.combatants = G.units.filter((o) => !o.dead && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
-  // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
-  if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
-  buildCombatGrid();
-  // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zehntausend
-  // Figuren, und die Prüfung für jede in jedem Bild kostete mehr als alles andere
+  // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zwanzigtausend
+  // Figuren. Wer wach ist (nah an einem Helden, im Kampf, dein Gefolge), wird alle 0,3 s neu bestimmt; nur diese gehen
+  // wir in jedem Bild durch.
   const heroes = [p];
   for (const o of G.remoteUnits || []) if (!o.dead && o.rk === 'held') heroes.push(o);
   const nearHero = (u) => { for (const h of heroes) if (Math.abs(u.x - h.x) + Math.abs(u.y - h.y) < 90) return true; return false; };
-  for (const u of G.units) {
+  G.awakeT = (G.awakeT || 0) - dt;
+  if (G.awakeT <= 0 || !G.awake || G.awakeN !== G.units.length || G.awakeBb !== G.bb) {
+    G.awakeT = 0.3; G.awakeN = G.units.length; G.awakeBb = G.bb;
+    G.awake = G.units.filter((u) => u.team === 'player' || u.bnr || (u.group && (u.group.engaged || u.group.feud)) || nearHero(u));
+  }
+  // Alle, die gerade kämpfen können: nur sie kommen als Gegner in Frage
+  G.combatants = G.awake.filter((o) => !o.dead && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
+  // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
+  if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
+  buildCombatGrid();
+  for (const u of G.awake) {
     u.moving = false;
     if (u.cd > 0) u.cd -= dt;
     if (u.flash > 0) u.flash -= dt;
@@ -798,6 +810,8 @@ export function updateUnits(dt) {
     // Gespiegelte Gruppen (beim Gast) bewegt der Gastgeber (mpwelt.js); im Mehrspieler zählen alle Menschen in der Nähe
     if (g.mirror) continue;
     const hd = others ? humanDist(g.x, g.y) : Math.hypot(g.x - p.x, g.y - p.y), near = hd < 55, far = hd > 110;
+    // Ganz fern rückt die Aufstellung nur ab und zu nach (sieht keiner, kostet bei Tausenden Figuren viel)
+    if (far && !g.engaged && !g.feud && !g.bb && ((G.frameNo || 0) + (g.id || 0)) % 12) continue;
     for (let k = 0; k < g.members.length; k++) {
       const m = g.members[k];
       if (near || g.engaged || g.feud || g.bb) updateGroupMember(m, g, k, dt);
@@ -825,13 +839,17 @@ export function updateUnits(dt) {
   regen(p);
   party.forEach(regen);
 
-  // Gefallene entfernen
-  if (G.units.some((u) => u.dead)) {
+  // Gefallene entfernen (die ganze Liste nur alle halbe Sekunde durchsehen; Kämpfe gibt es ohnehin nur in der Nähe)
+  G.deadScanT = (G.deadScanT || 0) - dt;
+  const scanAll = G.deadScanT <= 0;
+  if (scanAll) G.deadScanT = 0.5;
+  if (G.awake.some((u) => u.dead) || (scanAll && G.units.some((u) => u.dead))) {
     if (party.some((c) => c.status !== 'party' || c.dead)) { /* Status bereits gesetzt */ }
     G.units = G.units.filter((u) => !u.dead || u.kind === 'player');
     rebuildUnits();
   }
-  for (const u of G.units) {
+  G.frameNo = (G.frameNo || 0) + 1;
+  for (const u of G.awake) {
     if (u.moving) u.anim += dt;
     // Anlauf zu Pferd (für den Ansturm): Strecke im Lauf, sie verfällt im Stand
     if (u.mounted) {
@@ -1200,8 +1218,9 @@ function landLine(W, x0, y0, x1, y1) {
 }
 export function updateGroups(dt) {
   const p = G.s.player;
-  // In einer großen Bannerschlacht suchen die übrigen Gruppen der Welt seltener neue Wege
-  G.pathBudget = G.bb && G.combatants && G.combatants.length > 120 ? 1 : 2;
+  // In einer Bannerschlacht suchen die übrigen Gruppen der Welt seltener neue Wege (eine Wegsuche kostet einige ms)
+  G.pathTick = ((G.pathTick || 0) + 1) % 3;
+  G.pathBudget = G.bb ? (G.pathTick === 0 ? 1 : 0) : 2;
   // Verkehr auf den Wegen in der Nähe der Helden (verkehr.js)
   if (G.trafficTick) G.trafficTick(dt);
   G.feudT = (G.feudT || 0) - dt;

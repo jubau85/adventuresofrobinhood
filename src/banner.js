@@ -37,7 +37,7 @@ import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef } from './heerfuehrer.js';
 import { BARONS } from './barons.js';
-import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages } from './reliquien.js';
+import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
 export const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
@@ -764,18 +764,20 @@ export function startBannerBattle(foes, opts = {}) {
   const bb = G.bb = { t: 0, banners: [], groups: [], prisoners: [], fallen: [0, 0], probe: !!opts.probe, pause: false, slow: false, said: {}, joinT: 2, endT: 0, checkT: 0 };
   // Deine Banner: deins und die deiner Gefährten
   for (const sb of bannerList()) {
-    if (sb.garnison) continue;
+    // Die Garnison bleibt auf der Burg, außer bei einem Ausfall (siege.js)
+    if (sb.garnison && !opts.sally) continue;
     const men = troopsOf(sb.id).filter((u) => Math.hypot(u.x - p.x, u.y - p.y) < 45);
     if (!men.length) continue;
     const own = sb.lead === 'held', lead = bannerLeader(sb);
     const members = men.slice();
     if (lead && !own && !lead.dead && !members.includes(lead)) members.unshift(lead);
     const pers = own ? { ruhm: 0.4, mut: 0.6, zucht: 1 } : lead ? persOf(lead) : sb.chief ? sb.chief.pers : { ruhm: 0.3, mut: 0.4, zucht: 0.6 };
-    bnMake(bb, {
+    const nb = bnMake(bb, {
       side: 0, key: own ? 'eigen' : 'gefolge', sid: sb.id, name: bannerName(sb), leadName: own ? 'Du' : lead ? lead.name : sb.chief ? sb.chief.name : 'Der Bannerträger',
       color: playerColor(), arms: G.s.arms || null, lead: own ? p : lead, members, pers, lvl: own ? p.level : lead ? lead.level : sb.chief ? sb.chief.level : 1,
       form: sb.form || 'linie', plan: sb.plan || 'mitte', mode: own ? 'folgen' : 'stellung', order: 'folgen', sb: sb.probe ? null : sb, bearer: bannerBearer(sb),
     });
+    if (sb.traitorProbe) nb.traitorProbe = true;
   }
   for (const g of foes) bnTakeGroup(bb, g, 1);
   for (const g of opts.allies || []) bnTakeGroup(bb, g, 0);
@@ -826,7 +828,7 @@ function bnSay(b, key, text, kind = 'info') {
   if (b.said[key]) return;
   b.said[key] = true;
   const p = G.s.player;
-  if (Math.hypot(b.ax - p.x, b.ay - p.y) < 70) log(text, kind);
+  if (Math.hypot(b.ax - p.x, b.ay - p.y) < 70) log(text, kind, true);
 }
 function bnWho(b) { return b.key === 'eigen' ? 'Dein Banner' : b.key === 'gefolge' ? b.name.replace('Banner von ', '') + 's Banner' : b.name; }
 
@@ -854,7 +856,7 @@ export function updateBannerBattle(dt) {
   bb.reinfT = (bb.reinfT ?? 1) - dt;
   if (bb.reinfT <= 0) { bb.reinfT = 1; bnReinforce(bb); }
   bb.switchT = (bb.switchT ?? 5) - dt;
-  if (bb.switchT <= 0) { bb.switchT = 5; bnTurncoats(bb); }
+  if (bb.switchT <= 0) { bb.switchT = 5; bnTurncoats(bb); bnOwnTraitor(bb); }
   // Neue Feinde, die sich der Schlacht anschließen
   bb.joinT -= dt;
   if (bb.joinT <= 0) {
@@ -988,6 +990,70 @@ function bnTurncoats(bb) {
     log(to === 1 ? `Verrat! ${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'wechseln' : 'wechselt'} mitten in der Schlacht die Seiten und ${GROUP_TYPES[g.type].pl ? 'fallen' : 'fällt'} über deine Leute her!` : `${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'laufen' : 'läuft'} mitten in der Schlacht zu dir über!`, to === 1 ? 'bad' : 'gold');
   }
 }
+// ---------------------------------------------------------------- Verrat in den eigenen Reihen
+// Treue eines Bannerführers (0 bis 1): Zucht hält, Ruhmsucht lockt; wer unter dir aus den Reihen aufgestiegen ist, steht
+// fester; Siege festigen, Niederlagen, Hunger und leere Kassen nagen daran
+export function bannerLoyalty(sb) {
+  if (!sb || sb.lead === 'held') return 1;
+  const lead = sb.chief ? null : bannerLeader(sb);
+  const P = sb.chief ? sb.chief.pers : persOf(lead);
+  let v = 0.55 + P.zucht * 0.35 - P.ruhm * 0.3 + (sb.capt ? 0.12 : 0) + Math.min(0.15, (sb.wins || 0) * 0.03) - Math.min(0.15, Math.max(0, (sb.battles || 0) - (sb.wins || 0)) * 0.03);
+  v -= Math.min(0.3, (G.s.troopHunger || 0) * 0.12);
+  if (G.s.gold <= 0) v -= 0.1;
+  return clamp(v, 0.05, 0.98);
+}
+export function loyaltyText(v) { return v >= 0.7 ? 'treu' : v >= 0.5 ? 'verlässlich' : v >= 0.35 ? 'wankelmütig' : 'unzuverlässig'; }
+// Alle fünf Sekunden: Steht es schlecht, läuft ein wankelmütiger Bannerführer mit seinem Banner zum Feind über (höchstens
+// einer je Schlacht). Unter den Augen seines Herrn (du stehst nahe bei seinem Banner) wagt er es nicht. In der Probe
+// „Entsatz und Verrat“ tut es Hauptmann Wulfric, sobald das zweite feindliche Heer heran ist.
+function bnOwnTraitor(bb) {
+  if (bb.traitor) return;
+  const p = G.s.player, ratio = bnSidePower(bb, 0) / Math.max(1, bnSidePower(bb, 1));
+  for (const b of bb.banners) {
+    if (b.side !== 0 || b.key !== 'gefolge' || (!b.sb && !b.traitorProbe) || !bnActive(b) || b.state === 'flucht' || b.members.length < 3) continue;
+    if (!p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 10) continue;
+    let go = false;
+    if (b.traitorProbe) go = bb.t > 40 && (bb.banners.some((o) => o.side === 1 && o.group && o.group.label === 'Das zweite fremde Heer') || bb.t > 90);
+    else {
+      const v = bannerLoyalty(b.sb);
+      if (v >= 0.45 || ratio > 0.85) continue;
+      // Erst ein Zeichen: Er zögert und schaut zum Feind hinüber
+      if (b.zoegerT == null) { b.zoegerT = bb.t; log(`${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad'); continue; }
+      go = bb.t - b.zoegerT > 15 && Math.random() < (0.45 - v) * 1.2;
+    }
+    if (go) { bnBetray(b, bb); return; }
+  }
+}
+function bnBetray(b, bb) {
+  const foes = bb.banners.filter((o) => o.side === 1 && bnActive(o));
+  const foeName = foes.length ? foes[0].name.split(':')[0] : 'dem Feind';
+  const who = b.leadName, n = b.members.length;
+  b.side = 1; b.key = 'feind'; b.traitor = true; b.tgt = null; b.committed = true; b.mode = 'vorruecken'; b.state = 'bereit'; b.selfWill = false;
+  b.color = foes.length ? foes[0].color : '#8a2a24';
+  b.name = `Verräter ${who}`;
+  for (const m of b.members) { m.tgt = null; m.traitor = true; m.tunic = b.color; m.livery = b.color; }
+  for (const o of bb.banners) {
+    if (o.gone || o === b) continue;
+    if (o.side === 0) o.morale -= bnDist(o, b) < 25 ? 10 : 4; else o.morale = Math.min(100, o.morale + 6);
+  }
+  bb.traitor = { name: who, n, sb: b.sb };
+  log(`Verrat! ${who} läuft mit seinem Banner (${n} Mann) zu ${foeName} über und fällt deinen Leuten in die Seite! Seine Leute tragen jetzt die Farben des Feindes.`, 'bad');
+}
+// Nach der Schlacht: Der Verräter und seine Leute sind fort, sein Banner und sein Zubehör auch
+function bnTraitorAftermath(bb) {
+  const tr = bb.traitor;
+  if (!tr) return;
+  for (const b of bb.banners) if (b.traitor) for (const m of b.members) m.traitor = false;
+  const sb = tr.sb;
+  if (bb.probe || !sb || sb.probe) { log(`${tr.name} hat dich verraten. In einer echten Schlacht wären er, seine Leute und sein Banner jetzt fort.`, 'bad'); return; }
+  const gone = troopList().filter((u) => u.banner === sb.id);
+  G.s.troops = troopList().filter((u) => u.banner !== sb.id);
+  if (typeof sb.lead === 'number') G.s.companions = G.s.companions.filter((c) => c.id !== sb.lead);
+  for (const e of bannerExtras(sb)) dismissExtra(e.uid);
+  G.s.banners = bannerList().filter((x) => x !== sb);
+  log(`${tr.name} hat dich verraten: Er ist mit ${gone.length} Mann zum Feind gegangen, sein Banner gibt es nicht mehr. Was er an Zubehör trug, ist verloren.`, 'bad');
+}
+
 // Unterwegs zur Schlacht (units.js, chooseDest): wohin
 export function bannerMarchDest(g) { return g.bbMarch && g.bbMarch === G.bb ? bannerCenter() : null; }
 // Für die Schlachtleiste: wer im Anmarsch ist
@@ -1145,6 +1211,12 @@ function bnThink(b, bb) {
   const own = bb.banners.find((o) => o.side === 0 && o.key === 'eigen' && !o.gone) || null;
   const sideRef = b.side === 0 ? own || (bb.ref && bb.ref[0]) : bb.ref && bb.ref[1];
   if (!b.tgt) b.tgt = bnPickTarget(b, foes, sideRef);
+  // Frontwechsel: Wer im Nahkampf angegriffen wird (auch in Flanke oder Rücken), wendet sich dem Angreifer zu
+  const flanked = b.hitBy && bnActive(b.hitBy) && bb.t - (b.hitByT ?? -99) < 3 && b.role !== 'schuetze';
+  if (flanked && b.hitBy !== b.tgt && b.key !== 'eigen') {
+    b.tgt = b.hitBy;
+    bnSay(b, `front${b.hitBy.id}`, `${bnWho(b)} wendet sich gegen den Angriff in der Flanke.`, b.side === 0 ? 'info' : 'good');
+  }
   const tg = b.tgt, P = b.pers, d = tg ? bnDist(b, tg) : 99;
   if (b.state === 'kampf' && tg && d > 14) b.state = 'bereit';
   if (b.state === 'kampf') b.fightT += BN_THINK; else b.fightT = 0;
@@ -1183,6 +1255,8 @@ function bnThink(b, bb) {
   else if (b.form === 'schildwall' && !cavThreat && !arrows && attacking) bnSetForm(b, 'linie');
   else if (b.form === 'locker') bnSetForm(b, 'linie');
   if (b.committed) { b.mode = 'vorruecken'; return; }
+  // Angegriffen: Der Kampf wird angenommen, gleich was der Plan sagt
+  if (flanked) { b.committed = true; b.mode = 'vorruecken'; return; }
   let go = false;
   if (b.key === 'gefolge') {
     const ownFight = own && (own.state === 'kampf' || own.mode === 'vorruecken' || own.mode === 'sturm');
@@ -1306,7 +1380,7 @@ function bnMove(b, dt, bb) {
       const wp = b.wp && b.wp[b.wpI];
       if (!wp || !tg) { b.mode = 'sturm'; break; }
       mv = wp; speed = b.runSpeed * 0.9;
-      if (Math.hypot(wp.x - b.ax, wp.y - b.ay) < 2) { b.wpI++; if (b.wpI >= b.wp.length) { b.mode = 'sturm'; bnSay(b, `ruecken${Math.floor(bb.t / 40)}`, `${bnWho(b)} fällt dem Feind in den Rücken!`, b.side === 0 ? 'good' : 'bad'); } }
+      if (Math.hypot(wp.x - b.ax, wp.y - b.ay) < 2) { b.wpI++; if (b.wpI >= b.wp.length) { b.mode = 'sturm'; bnSay(b, `ruecken${Math.floor(bb.t / 40)}`, (b.side === 0 ? `${bnWho(b)} fällt dem Feind in den Rücken!` : `${bnWho(b)} fällt deinen Leuten in den Rücken!`), b.side === 0 ? 'good' : 'bad'); } }
       break;
     }
     case 'rueckzug': {
@@ -1366,6 +1440,9 @@ export function updateBannerMember(m, dt) {
     }
     bnHold(m, b, s, ds, dt); return;
   }
+  // Notwehr: Wer eben angegriffen wurde, schlägt zurück, wo immer der Angreifer steht
+  const hb = m.hitBy;
+  if (hb && !hb.dead && G.bb.t - (m.hitByT ?? -99) < 4 && isEnemy(m, hb) && Math.hypot(hb.x - m.x, hb.y - m.y) < m.st.range + 1.6) { m.tgt = hb; bnStrike(m, hb, dt); return; }
   let leash = F.leash + (b.state === 'kampf' ? 1.2 : 0);
   if (b.mode === 'sturm') leash += b.role === 'reiter' ? 8 : 2;
   if (b.mode === 'flanke' || b.mode === 'rueckzug') leash = 1.2;
@@ -1490,6 +1567,8 @@ export function bannerHit(a, t, face, ranged, charge) {
     if (face === 0) { bt.morale -= 0.3; if (Ft && (bt.form === 'schildwall' || bt.form === 'keil')) mul *= 1.25; }
     else if (face === 0.5) { bt.morale -= 0.08; if (Ft && bt.form === 'keil') mul *= 1.2; }
     bt.hitT = bb.t; if (ranged) bt.arrowT = bb.t;
+    // Nahkampf: Der Getroffene und sein Banner merken sich, wer sie angreift (Notwehr und Frontwechsel)
+    if (!ranged) { t.hitBy = a; t.hitByT = bb.t; if (ba && ba.side !== bt.side) { bt.hitBy = ba; bt.hitByT = bb.t; } }
   }
   if (ba) ba.hitT = bb.t;
   // Der erste Aufprall eines Keils erschüttert die Reihe, auf die er trifft
@@ -1600,6 +1679,7 @@ function bnEnd(bb, win) {
   if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
+  bnTraitorAftermath(bb);
   // Zubehör aufgeriebener Banner ist meist verloren; Fälschungen fliegen auf; Beute im Tross des Heerführers
   if (!bb.probe) afterBattle(bb.banners.filter((b) => b.side === 0 && b.sb && !b.sb.probe).map((b) => ({ sb: b.sb, gone: b.gone, fled: b.state === 'flucht' })), win, bb.groups.some(({ g, side }) => side === 1 && g.cmd));
   // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
@@ -1878,7 +1958,7 @@ export function probeBattle(kind = 'gemischt') {
   const add = (id, n, banner) => { for (let k = 0; k < n; k++) { const u = makeTroop(id, { banner, probe: true }); placeNear(u, p.x, p.y, 3); troopList().push(u); } };
   add('speerknecht', Math.min(8, bannerRoom(own.id)), own.id);
   add('armbruster', Math.min(4, bannerRoom(own.id)), own.id);
-  const b1 = { id: 901, lead: null, chief: { name: 'Hauptmann Wulfric', pers: { ruhm: 0.85, mut: 0.8, zucht: 0.25 }, level: 4 }, form: 'linie', plan: 'rechts', probe: true };
+  const b1 = { id: 901, lead: null, chief: { name: 'Hauptmann Wulfric', pers: { ruhm: 0.85, mut: 0.8, zucht: 0.25 }, level: 4 }, form: 'linie', plan: 'rechts', probe: true, traitorProbe: kind === 'entsatz' };
   const b2 = { id: 902, lead: null, chief: { name: 'Hauptmann Odo', pers: { ruhm: 0.25, mut: 0.45, zucht: 0.85 }, level: 3 }, form: 'linie', plan: 'links', probe: true };
   bannerList().push(b1, b2);
   add('ritter', 4, 901); add('sergeant', 3, 901);
@@ -1906,7 +1986,7 @@ export function probeBattle(kind = 'gemischt') {
     for (const m of h.members) { m.mounted = !!m.st.horse; m.tunic = opt.color; m.livery = opt.color; }
     return h;
   };
-  const hugo = mk('probe_freund', { x: p.x + lx * 9 - fx * 2, y: p.y + ly * 9 - fy * 2 }, [['soeldner', 8], ['armbrust', 4]], { label: 'Graf Hugos Söldner', bbLoyal: 0.12, bbSide: 0, color: '#c08a2a' });
+  const hugo = mk('probe_freund', { x: p.x + lx * 9 - fx * 2, y: p.y + ly * 9 - fy * 2 }, [['soeldner', 8], ['armbrust', 4]], { label: 'Graf Hugos Söldner', bbLoyal: 0.9, bbSide: 0, color: '#c08a2a' });
   if (!startBannerBattle([g], { probe: true, allies: hugo ? [hugo] : [] })) return false;
   const bb = G.bb;
   const foe2 = mk('probe', { x: p.x + lx * 52 + fx * 8, y: p.y + ly * 52 + fy * 8 }, [['soldat', 8], ['ritter_n', 4]], { label: 'Das zweite fremde Heer', bbSide: 1, provoked: true, probePers: { ruhm: 0.6, mut: 0.7, zucht: 0.6 }, color: '#8a2a24' });
@@ -1918,7 +1998,7 @@ export function probeBattle(kind = 'gemischt') {
     if (h.path) h.bbMarch = bb;
   }
   rebuildUnits();
-  log(`Kundschafter melden: Das zweite fremde Heer zieht heran, ${foe2 ? dirText(p, foe2) : 'irgendwo'}. Die Getreuen des Grafen Alan kommen dir zu Hilfe, ${friend ? dirText(p, friend) : 'irgendwo'}. Graf Hugos Söldner stehen an deiner Seite, doch man sagt, sie seien käuflich.`, 'gold');
+  log(`Kundschafter melden: Das zweite fremde Heer zieht heran, ${foe2 ? dirText(p, foe2) : 'irgendwo'}. Die Getreuen des Grafen Alan kommen dir zu Hilfe, ${friend ? dirText(p, friend) : 'irgendwo'}. Graf Hugos Söldner stehen an deiner Seite. Und Hauptmann Wulfric murrt, man munkelt, der Feind habe ihm Gold geboten: Behalte ihn im Auge.`, 'gold');
   return true;
 }
 
