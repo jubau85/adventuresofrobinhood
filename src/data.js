@@ -2,7 +2,7 @@
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
-export const MAP = 2448;         // Kartengröße in Kacheln (eine Kachel gut 800 m)
+export const MAP = 2928;         // Kartengröße in Kacheln (eine Kachel gut 800 m); Ostrand 22,8° Ost (Polen, Kurland), Südrand 37,8° Nord
 // Maßstab gegenüber der Karte mit 512 Kacheln: Reichweiten zwischen Orten wachsen mit MAP_K, Anzahlen mit der Fläche.
 // Seit Schottland und Irland dazugekommen sind, ist die Karte größer, der Maßstab der Kacheln aber derselbe: MAP_K bleibt 2,
 // die Landfläche ist um rund die Hälfte gewachsen, mit ganz Frankreich noch einmal auf das Doppelte (MAP_AREA begrenzt
@@ -102,6 +102,22 @@ export const FACTIONS = {
     name: 'Dänische Krone', short: 'Dänen', color: '#8e9aa3', rivals: ['kaiser'],
     desc: 'König Knut VI., sein Bruder Waldemar und Erzbischof Absalon. Die Dänen beherrschen die Ostsee bis Pommern, und König Philipp hat ihre Prinzessin Ingeborg am Tag nach der Hochzeit verstoßen.',
     ally: 'Dänische Häfen verlangen keinen Fährlohn, dänische Krieger stärken deine Burg (+10 Verteidigung).',
+  },
+  // Polen und das Baltikum (seit der Karte mit Polen)
+  kleinpolen: {
+    name: 'Seniorat Krakau', short: 'Krakauer', color: '#8f1d3c', rivals: ['grosspolen', 'balten'],
+    desc: 'Kasimir der Gerechte hält als Seniorherzog Krakau, Sandomierz und Masowien. Er ist krank, sein Sohn Leszek ist ein Kind, und die Herren von Krakau wollen keinen anderen Herzog als ihn.',
+    ally: 'Krakauer Ritter stärken deine Burg (+10 Verteidigung), und auf den Märkten Polens kaufst du Salz und Blei billiger.',
+  },
+  grosspolen: {
+    name: 'Großpolen und Schlesien', short: 'Großpolen', color: '#5c4630', rivals: ['kleinpolen', 'balten'],
+    desc: 'Mieszko der Alte aus Gnesen und Posen war schon einmal Seniorherzog, bis die Krakauer ihn vertrieben. Mit seinen Söhnen und den schlesischen Vettern wartet er auf seine Stunde.',
+    ally: 'Großpolnische Krieger stärken deine Burg (+10 Verteidigung).',
+  },
+  balten: {
+    name: 'Pruzzen und Kuren', short: 'Balten', color: '#4f6b5a', rivals: ['kleinpolen', 'grosspolen', 'daenen'],
+    desc: 'Die heidnischen Stämme an der Bernsteinküste, in den Sümpfen Masurens und an den Dünen Kurlands. Sie verehren ihre Götter in heiligen Hainen und dulden weder Mönch noch Herzog.',
+    ally: 'Die Bernsteinsammler verkaufen dir Bernstein und Wachs billiger, und kein Pruzze überfällt dich.',
   },
 };
 export const FACTION_IDS = Object.keys(FACTIONS);
@@ -230,6 +246,13 @@ export const NPC_TYPES = {
   daene: { cls: 'soldat', name: 'Dänischer Krieger', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
   daene_bogen: { cls: 'soldat', name: 'Dänischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
   daenen_ritter: { cls: 'ritter', name: 'Dänischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'klepper' }, lv: [2, 3], look: 'sachsen', sidearm: 'langschwert' },
+  // Polen und Balten
+  polen_ritter: { cls: 'ritter', name: 'Polnischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
+  woj: { cls: 'soldat', name: 'Polnischer Krieger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
+  polen_bogen: { cls: 'soldat', name: 'Polnischer Bogenschütze', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
+  pruzze: { cls: 'soldat', name: 'Pruzzischer Krieger', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'wald' },
+  pruzze_bogen: { cls: 'waldlaeufer', name: 'Pruzzischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'wald' },
+  pruzze_reiter: { cls: 'ritter', name: 'Pruzzischer Reiter', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'klepper' }, lv: [1, 3], look: 'wald' },
 };
 
 // Gruppen, die auf der Karte unterwegs sind
@@ -317,6 +340,22 @@ export const GROUP_TYPES = {
     gold: [20, 55], itemChance: 0.3, renown: 2, count: 4, spawn: 'patrol', speed: 1.26, realms: ['dk'], siteFaction: 'daenen',
     kill: { daenen: -14, kaiser: 4 },
   },
+  // Polen und das Baltikum
+  krakauer: {
+    name: 'Krakauer Streife', nom: 'Eine Krakauer Streife', acc: 'die Krakauer Streife', pl: false, faction: 'kleinpolen', members: [['woj', 2, 3], ['polen_bogen', 1, 1], ['polen_ritter', 0, 1]],
+    gold: [25, 60], itemChance: 0.3, renown: 3, count: 4, spawn: 'patrol', speed: 1.22, realms: ['pl'], siteFaction: 'kleinpolen',
+    kill: { kleinpolen: -14, grosspolen: 5 },
+  },
+  grosspolnische: {
+    name: 'Großpolnische Reiter', nom: 'Großpolnische Reiter', acc: 'die großpolnischen Reiter', pl: true, faction: 'grosspolen', members: [['polen_ritter', 1, 1], ['woj', 2, 2]],
+    gold: [25, 60], itemChance: 0.3, renown: 3, count: 4, spawn: 'patrol', speed: 1.24, realms: ['pl'], siteFaction: 'grosspolen',
+    kill: { grosspolen: -14, kleinpolen: 5 },
+  },
+  pruzzen: {
+    name: 'Pruzzische Krieger', nom: 'Pruzzische Krieger', acc: 'die pruzzischen Krieger', pl: true, faction: 'balten', members: [['pruzze', 2, 3], ['pruzze_bogen', 1, 2]],
+    gold: [15, 45], itemChance: 0.25, renown: 3, count: 4, spawn: 'patrol', speed: 1.28, realms: ['pr'], siteFaction: 'balten',
+    kill: { balten: -14, kleinpolen: 4, grosspolen: 4 },
+  },
   // Heere für Schlacht-Ereignisse (je 50 Mann, bei wenig Leistung kleiner)
   heer_john: {
     name: 'Prinz Johns Heer', nom: 'Prinz Johns Heer', acc: 'Prinz Johns Heer', pl: false, faction: 'normannen', army: true,
@@ -372,6 +411,24 @@ export const GROUP_TYPES = {
     members: [['daenen_ritter', 5, 5], ['daene', 25, 25], ['daene_bogen', 14, 14], ['soeldner', 6, 6]],
     gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['dk'],
     kill: { daenen: -14, kaiser: 10 },
+  },
+  heer_kleinpolen: {
+    name: 'Das Krakauer Heer', nom: 'Das Krakauer Heer', acc: 'das Krakauer Heer', pl: false, faction: 'kleinpolen', army: true,
+    members: [['polen_ritter', 7, 7], ['woj', 22, 22], ['polen_bogen', 13, 13], ['soeldner', 8, 8]],
+    gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['pl'],
+    kill: { kleinpolen: -14, grosspolen: 10 },
+  },
+  heer_grosspolen: {
+    name: 'Das Heer Mieszkos des Alten', nom: 'Das Heer Mieszkos des Alten', acc: 'das Heer Mieszkos des Alten', pl: false, faction: 'grosspolen', army: true,
+    members: [['polen_ritter', 6, 6], ['woj', 24, 24], ['polen_bogen', 12, 12], ['soeldner', 8, 8]],
+    gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['pl'],
+    kill: { grosspolen: -14, kleinpolen: 10 },
+  },
+  heer_balten: {
+    name: 'Das Aufgebot der Pruzzen', nom: 'Das Aufgebot der Pruzzen', acc: 'das Aufgebot der Pruzzen', pl: false, faction: 'balten', army: true,
+    members: [['pruzze_reiter', 6, 6], ['pruzze', 28, 28], ['pruzze_bogen', 16, 16]],
+    gold: [180, 380], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.1, realms: ['pr'],
+    kill: { balten: -14, kleinpolen: 10, grosspolen: 10 },
   },
   // Dein eigenes Aufgebot vor einer Grafschaftsburg (holdings.js); die Männer stellt startOwnSiege zusammen
   heer_spieler: {
@@ -1037,6 +1094,98 @@ export const SETTLEMENTS = [
     desc: 'Der Sitz des Erzbischofs des ganzen Nordens. Absalon führt hier den Krummstab, und unter dem Dom, so sagt man, steht ein versteinerter Riese.' },
   { id: 'helsingborg', name: 'Helsingborg', type: 'burg', faction: 'daenen', clear: 7, realm: 'dk', lon: 12.70, lat: 56.05, port: true, produces: ['salz', 'fleisch'], demands: ['getreide', 'wein', 'eisen'],
     desc: 'Die Burg an der engsten Stelle des Sundes, gegenüber von Seeland. Im Herbst kommen die Heringsschwärme, und mit ihnen die Kaufleute aus Lübeck zum Schonenmarkt.' },
+  // ---------------- Kleinpolen und Masowien (Seniorat Krakau, Kasimir der Gerechte)
+  { id: 'krakau', name: 'Krakau', type: 'stadt', cityR: 13, faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 19.94, lat: 50.06, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale auf dem Wawel', len: 4.0, westTowers: 2 }], produces: ['salz', 'blei', 'getreide', 'wachs'], demands: ['wein', 'wolle', 'eisen'],
+    desc: 'Die Stadt unter dem Wawel an der Weichsel, Sitz des Seniorherzogs. Kasimir der Gerechte hat hier Mönche, Kaufleute und Schreiber versammelt, und Meister Vinzenz schreibt die Chronik der Polen.' },
+  { id: 'wieliczka', name: 'Salzquellen von Wieliczka', type: 'mine', ore: 'salz', faction: 'kleinpolen', clear: 4, realm: 'pl', lon: 20.06, lat: 49.98, produces: ['salz', 'holz'], demands: ['getreide', 'bier', 'fleisch'],
+    desc: 'Seit alters sieden die Leute hier die Sole aus den Brunnen. Der Herzog nimmt den Salzzehnt, und manche graben schon tiefer nach dem grauen Steinsalz.' },
+  { id: 'olkusz', name: 'Bleigruben bei Olkusz', type: 'mine', ore: 'blei', faction: 'kleinpolen', clear: 4, realm: 'pl', lon: 19.54, lat: 50.28, produces: ['blei', 'silber'], demands: ['getreide', 'bier', 'holz'],
+    desc: 'In den Hügeln nördlich von Krakau graben Bergleute nach Bleiglanz, in dem auch ein wenig Silber steckt.' },
+  { id: 'jedrzejow', name: 'Abtei Jędrzejów', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 20.30, lat: 50.64, produces: ['getreide', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Das erste Kloster der Zisterzienser in Polen, gestiftet vom Erzbischof Jan Gryfita. Die Mönche roden den Wald und legen Fischteiche an.' },
+  { id: 'wislica', name: 'Wiślica', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 20.68, lat: 50.35, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Ein alter Burgort an der Nida. Herzog Kasimir hat hier eine steinerne Stiftskirche bauen lassen.' },
+  { id: 'sandomierz', name: 'Sandomierz', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 21.75, lat: 50.68, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Burg auf dem Hügel über der Weichsel, Erbe Kasimirs, bevor er Krakau gewann. An den Hängen wächst sogar ein wenig Wein.' },
+  { id: 'lublin', name: 'Lublin', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 22.57, lat: 51.25, produces: ['getreide', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine Grenzburg im Osten, gegen die Ruthenen und die Jatwinger. Hier treffen sich die Händler, die nach Kiew ziehen.' },
+  { id: 'sulejow', name: 'Abtei Sulejów', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 19.88, lat: 51.36, produces: ['getreide', 'stein'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Kasimir der Gerechte hat die Zisterzienser an die Pilica gerufen. Ihre Kirche bauen sie aus hellem Sandstein.' },
+  { id: 'leczyca', name: 'Łęczyca', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 19.20, lat: 52.06, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg in den Sümpfen an der Bzura. Hier haben die Fürsten Polens vor fünfzehn Jahren getagt und Kasimirs Sohn zum Erben bestimmt.' },
+  { id: 'czersk', name: 'Czersk', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 21.24, lat: 51.96, produces: ['holz', 'fleisch'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Eine Burg im Süden Masowiens über dem Tal der Weichsel, mitten in Wäldern.' },
+  { id: 'plock', name: 'Płock', type: 'burg', faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 19.70, lat: 52.55, produces: ['getreide', 'felle', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Hauptburg Masowiens auf dem Hochufer der Weichsel, mit dem Dom des Bischofs. Von Norden her kommen die Pruzzen auf Raubzüge.' },
+  { id: 'wizna', name: 'Wizna', type: 'burg', faction: 'kleinpolen', clear: 7, realm: 'pl', lon: 22.38, lat: 53.20, produces: ['holz', 'felle'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Die äußerste Burg Masowiens am Narew, gegen die Jatwinger und die Pruzzen. Hinter ihr beginnt die große Wildnis.' },
+  { id: 'wloclawek', name: 'Włocławek', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 19.07, lat: 52.65, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Sitz des Bischofs von Kujawien an der Weichsel. Die Flößer halten hier, bevor sie nach Danzig weiterfahren.' },
+  { id: 'wildnis', name: 'Lager in der Großen Wildnis', type: 'lager', faction: 'waldleute', clear: 3, realm: 'pl', lon: 21.65, lat: 53.45, produces: ['felle', 'wachs', 'holz'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Zeidler, Biberjäger und Flüchtige leben im Grenzwald, den weder Herzog noch Pruzzen beherrschen.' },
+  { id: 'beskiden', name: 'Lager in den Beskiden', type: 'lager', faction: 'waldleute', clear: 3, realm: 'pl', lon: 19.55, lat: 49.62, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Hirten, Köhler und Räuber in den Bergen an der Grenze nach Ungarn.' },
+  // ---------------- Pommerellen und die Weichselmündung
+  { id: 'danzig', name: 'Danzig', type: 'burg', faction: 'kleinpolen', clear: 8, realm: 'pl', lon: 18.65, lat: 54.35, port: true, produces: ['bernstein', 'wachs', 'pelze', 'getreide'], demands: ['wolle', 'wein', 'salz', 'eisen'],
+    desc: 'Die Burg der Herzöge von Pommerellen an der Mündung der Weichsel. Fürst Sambor holt Kaufleute aus Lübeck und Mönche aus Dänemark ins Land.' },
+  { id: 'oliva', name: 'Abtei Oliva', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 18.56, lat: 54.41, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Vor wenigen Jahren hat Fürst Sambor Zisterzienser aus Kolbatz an den Strand gerufen. Ihre Kirche steht noch in Holz.' },
+  { id: 'stolp', name: 'Stolp', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 17.03, lat: 54.46, produces: ['fleisch', 'stockfisch'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Ein Burgort an der Stolpe nahe der Küste. Hier halten die Fischer ihren Markt.' },
+  // ---------------- Großpolen und Kujawien (Mieszko der Alte)
+  { id: 'gnesen', name: 'Gnesen', type: 'abtei', faction: 'kirche', clear: 7, realm: 'pl', lon: 17.60, lat: 52.53, landmarks: [{ kind: 'kathedrale', name: 'Dom mit der Bronzetür', len: 4.0, westTowers: 2 }], produces: ['getreide', 'wachs'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die erste Hauptstadt der Polen und Sitz des Erzbischofs. Im Dom liegt der heilige Adalbert, und seine Bronzetür erzählt sein Leben und seinen Tod bei den Pruzzen.' },
+  { id: 'posen', name: 'Posen', type: 'burg', faction: 'grosspolen', clear: 8, realm: 'pl', lon: 16.93, lat: 52.41, produces: ['getreide', 'fleisch', 'wolle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Dominsel in der Warthe mit Burg und ältestem Dom der Polen. Hier sitzt Mieszko der Alte und zählt die Jahre, die Kasimir ihm noch lässt.' },
+  { id: 'kalisch', name: 'Kalisch', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.09, lat: 51.76, produces: ['getreide', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Eine alte Burg an der Prosna, schon den Römern als Calisia bekannt. Mieszko der Alte hat hier eine Stiftskirche gebaut.' },
+  { id: 'kruschwitz', name: 'Kruschwitz', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.33, lat: 52.68, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg am Goplosee in Kujawien, wo nach der Sage Fürst Popiel von den Mäusen gefressen wurde. Hier herrscht Mieszkos Sohn Bolesław.' },
+  { id: 'lad', name: 'Abtei Ląd', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 17.88, lat: 52.20, produces: ['getreide', 'stockfisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Zisterzienser vom Rhein haben sich an der Warthe niedergelassen. Sie predigen Deutsch und beten Latein.' },
+  { id: 'sieradz', name: 'Sieradz', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 18.73, lat: 51.60, produces: ['getreide', 'fleisch'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Ein Burgort an der oberen Warthe zwischen Großpolen und Krakau, wo die Händler beider Herzöge sich begegnen.' },
+  { id: 'santok', name: 'Santok', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 15.40, lat: 52.74, produces: ['holz', 'fleisch'], demands: ['getreide', 'salz', 'eisen'],
+    desc: 'Der Schlüssel zum Reich der Polen, wo die Netze in die Warthe fließt. Gegen die Pommern und die Markgrafen von Brandenburg gebaut.' },
+  // ---------------- Schlesien (die schlesischen Piasten)
+  { id: 'breslau', name: 'Breslau', type: 'stadt', cityR: 12, faction: 'grosspolen', clear: 8, realm: 'pl', lon: 17.04, lat: 51.11, landmarks: [{ kind: 'kathedrale', name: 'Dom auf der Dominsel', len: 3.8, westTowers: 2 }], produces: ['getreide', 'wolle', 'felle'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Stadt an den Inseln der Oder, Sitz Herzog Bolesławs des Langen, der lange im Reich gelebt hat. Wallonen und Deutsche siedeln am Markt.' },
+  { id: 'leubus', name: 'Abtei Leubus', type: 'abtei', faction: 'kirche', clear: 6, realm: 'pl', lon: 16.53, lat: 51.27, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Mönche aus Pforta an der Saale hat Herzog Bolesław an die Oder geholt. Sie rufen deutsche Bauern ins Land.' },
+  { id: 'glogau', name: 'Glogau', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 16.08, lat: 51.66, produces: ['getreide', 'holz'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg an der Oder, die einst einem Heer Kaiser Heinrichs widerstand, als die Glogauer ihre eigenen Kinder an die Mauern banden.' },
+  { id: 'liegnitz', name: 'Liegnitz', type: 'markt', faction: 'gilde', clear: 7, realm: 'pl', lon: 16.16, lat: 51.21, produces: ['getreide', 'silber'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Ein Burgort an der Katzbach. In den Bergen dahinter waschen Leute Gold aus den Bächen.' },
+  { id: 'zobten', name: 'Der heilige Berg Zobten', type: 'einsiedelei', feature: 'steine', faction: 'kirche', clear: 3, realm: 'pl', lon: 16.71, lat: 50.86, produces: [], demands: [],
+    desc: 'Auf dem Gipfel, der über der Ebene steht, stehen alte Steinfiguren aus heidnischer Zeit. Augustiner haben dort ein Kloster begonnen.' },
+  { id: 'oppeln', name: 'Oppeln', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 17.93, lat: 50.67, produces: ['getreide', 'fleisch'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Die Burg auf der Insel in der Oder, im Osten Schlesiens.' },
+  { id: 'ratibor', name: 'Ratibor', type: 'burg', faction: 'grosspolen', clear: 7, realm: 'pl', lon: 18.20, lat: 50.09, produces: ['getreide', 'holz'], demands: ['salz', 'wein', 'eisen'],
+    desc: 'Der Sitz Herzog Mieszkos, den man Kropfbein nennt, an der oberen Oder, wo der Weg nach Mähren beginnt.' },
+  // ---------------- Pruzzen, Kuren und die Bernsteinküste
+  { id: 'tuwangste', name: 'Tuwangste', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 20.50, lat: 54.70, produces: ['bernstein', 'felle', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgwall der Samländer am Pregel. Die Krieger hier tragen Bernstein, und Fremde lassen sie nur zum Handeln an den Fluss.' },
+  { id: 'bernsteinkueste', name: 'Bernsteinstrand', type: 'lager', faction: 'balten', clear: 3, realm: 'pr', lon: 20.05, lat: 54.88, produces: ['bernstein', 'wachs', 'felle'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Nach den Herbststürmen holen die Samländer mit Keschern den Bernstein aus der Brandung. Die Kaufleute zahlen ihn mit Gold auf.' },
+  { id: 'romowe', name: 'Romowe', type: 'einsiedelei', feature: 'eibe', faction: 'kirche', clear: 3, realm: 'pr', lon: 21.15, lat: 54.35, produces: [], demands: [],
+    desc: 'Der heilige Hain der Pruzzen mit der alten Eiche, in der ihre Götter wohnen. Kein Christ darf ihn betreten, und doch erzählen die Mönche von einem weisen Mann, der dort lebt.' },
+  { id: 'pomesanien', name: 'Burgwall in Pomesanien', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 19.40, lat: 53.80, produces: ['fleisch', 'felle', 'holz'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgwall der Pomesanier östlich der Weichsel. Von hier ziehen sie über den Fluss ins Kulmerland.' },
+  { id: 'galinden', name: 'Burgwall der Galinder', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 21.25, lat: 53.88, produces: ['felle', 'wachs', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Zwischen den Seen Masurens hausen die Galinder. Ihre Raubzüge reichen bis Płock.' },
+  { id: 'sudauen', name: 'Burgwall der Sudauer', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 22.55, lat: 54.15, produces: ['felle', 'pelze', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Die Jatwinger, die die Pruzzen Sudauer nennen, sind die wildesten unter den Stämmen. Erst vor zwei Jahren zog Kasimir gegen sie.' },
+  { id: 'apuole', name: 'Apuolė', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 21.60, lat: 56.25, produces: ['felle', 'bernstein', 'fleisch'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Die große Burg der Kuren. Ihre Seeräuber fahren bis nach Schweden und Dänemark.' },
+  { id: 'kurland', name: 'Fischer der Kurischen Nehrung', type: 'lager', faction: 'balten', clear: 3, realm: 'pr', lon: 21.05, lat: 55.55, produces: ['stockfisch', 'bernstein', 'felle'], demands: ['salz', 'getreide', 'eisen'],
+    desc: 'Auf den wandernden Dünen zwischen Haff und Meer leben Fischer und Bernsteinsammler.' },
+  { id: 'medvegalis', name: 'Medvėgalis', type: 'halle', faction: 'balten', clear: 7, realm: 'pr', lon: 22.45, lat: 55.60, produces: ['pelze', 'felle', 'wachs'], demands: ['salz', 'eisen', 'getreide'],
+    desc: 'Ein Burgberg der Schamaiten in den Wäldern. Weiter im Osten herrschen die Fürsten der Litauer.' },
+  // ---------------- Gotland und Mähren
+  { id: 'visby', name: 'Visby', type: 'markt', faction: 'gilde', clear: 7, realm: 'pr', lon: 18.30, lat: 57.64, port: true, produces: ['pelze', 'wachs', 'stockfisch', 'teer'], demands: ['wolle', 'wein', 'salz', 'getreide'],
+    desc: 'Der Handelsplatz der Gotländer, wo sich die Kaufleute aus Lübeck mit den Russen aus Nowgorod treffen. Hier gibt es Pelze aus dem fernen Osten.' },
+  { id: 'olmuetz', name: 'Olmütz', type: 'burg', faction: 'kaiser', clear: 7, realm: 'de', lon: 17.25, lat: 49.59, produces: ['getreide', 'wein'], demands: ['salz', 'eisen', 'wolle'],
+    desc: 'Die Burg der mährischen Fürsten an der March, mit dem Bischofssitz. Die Straße von Prag nach Krakau führt hier vorbei.' },
   // ---------------- Schottland (König Wilhelm der Löwe; Richard hat den Schotten ihre Freiheit für Silber zurückverkauft)
   { id: 'edinburgh', name: 'Edinburgh', type: 'stadt', cityR: 13, faction: 'schotten', clear: 8, realm: 'sc', lon: -3.19, lat: 55.95, landmarks: [{ kind: 'tower', name: 'Burg auf dem Felsen', grey: true }], produces: ['wolle', 'felle', 'salz'], demands: ['wein', 'getreide', 'eisen', 'holz'],
     desc: 'Die Burg auf dem schwarzen Felsen und darunter die Häuser bis hinab nach Holyrood. Englische Truppen sind erst vor ein paar Jahren abgezogen.' },
@@ -1175,12 +1324,16 @@ export const FERRIES = [
   { a: 'nyborg', b: 'koebenhavn', cost: 6, hours: 16, ship: 'Kogge' },
   { a: 'koebenhavn', b: 'helsingborg', cost: 3, hours: 4, ship: 'Fährboot' },
   { a: 'luebeck', b: 'koebenhavn', cost: 10, hours: 30, ship: 'Kogge' },
+  // Ostsee: Danzig, Gotland und Lübeck
+  { a: 'danzig', b: 'luebeck', cost: 12, hours: 40, ship: 'Kogge' },
+  { a: 'danzig', b: 'visby', cost: 8, hours: 26, ship: 'Kogge' },
+  { a: 'visby', b: 'luebeck', cost: 12, hours: 44, ship: 'Kogge' },
 ];
 
 // ---------------------------------------------------------------- Nordseehandel (nordsee.js)
 // Häfen an der Ostküste, in Flandern, im Reich und in Dänemark, von denen Koggen über die Nordsee fahren. Hier gibt es
 // auch etwas Fernware; in Ribe und Lübeck, wo sie herkommt, viel und billig.
-export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge', 'bremen', 'hamburg', 'ribe', 'luebeck', 'koebenhavn'];
+export const NORTH_PORTS = ['london', 'yarmouth', 'lynn', 'boston', 'grimsby', 'newcastle', 'berwick', 'aberdeen', 'brugge', 'bremen', 'hamburg', 'ribe', 'luebeck', 'koebenhavn', 'danzig', 'visby'];
 // Ziel der Nordseefahrt jenseits der Karte: Bergen (nordsee.js). Ribe und Lübeck sind seit der Karte mit dem Reich und
 // Dänemark gewöhnliche Häfen auf der Karte, mit Bernstein, Wachs, Pelzen und Teer auf dem Markt. sells: dort billig zu haben, buys: dort gefragt. detour: Umweg gegenüber der Luftlinie
 export const OVERSEAS = {
@@ -1224,10 +1377,19 @@ export const REGIONS = [
   { name: 'BÖHMEN', lon: 14.3, lat: 49.7, size: 1 }, { name: 'MEISSEN', lon: 13.1, lat: 51.3, size: 0.7 }, { name: 'BRANDENBURG', lon: 13.2, lat: 52.6, size: 0.8 },
   { name: 'POMMERN', lon: 15.0, lat: 53.75, size: 0.8 }, { name: 'RHEINLAND', lon: 7.2, lat: 50.4, size: 0.8 }, { name: 'SCHONEN', lon: 13.5, lat: 55.85, size: 0.8 },
   { name: 'JÜTLAND', lon: 9.2, lat: 56.5, size: 0.8 }, { name: 'Kattegat', lon: 11.4, lat: 56.75, size: 0.8, sea: true },
+  { name: 'POLEN', lon: 19.0, lat: 51.9, size: 1.3 }, { name: 'KLEINPOLEN', lon: 20.9, lat: 50.4, size: 0.8 }, { name: 'MASOWIEN', lon: 20.9, lat: 52.6, size: 0.8 },
+  { name: 'GROSSPOLEN', lon: 17.2, lat: 52.15, size: 0.8 }, { name: 'SCHLESIEN', lon: 16.8, lat: 50.95, size: 0.8 }, { name: 'POMMERELLEN', lon: 18.0, lat: 54.05, size: 0.7 },
+  { name: 'PREUSSEN', lon: 20.6, lat: 54.15, size: 0.9 }, { name: 'KURLAND', lon: 21.9, lat: 56.95, size: 0.8 }, { name: 'LITAUEN', lon: 22.3, lat: 55.25, size: 0.8 },
+  { name: 'MÄHREN', lon: 17.0, lat: 49.35, size: 0.8 }, { name: 'UNGARN', lon: 19.6, lat: 47.1, size: 1.2 }, { name: 'KROATIEN', lon: 15.9, lat: 45.45, size: 0.9 },
+  { name: 'BOSNIEN', lon: 17.9, lat: 44.2, size: 0.8 }, { name: 'SERBIEN', lon: 21.0, lat: 43.7, size: 0.9 }, { name: 'ALBANIEN', lon: 20.1, lat: 41.1, size: 0.8 },
+  { name: 'GRIECHENLAND', lon: 21.7, lat: 39.3, size: 0.9 }, { name: 'APULIEN', lon: 16.4, lat: 40.95, size: 0.8 }, { name: 'KALABRIEN', lon: 16.3, lat: 39.0, size: 0.8 },
+  { name: 'SIZILIEN', lon: 14.1, lat: 37.95, size: 0.8 }, { name: 'SARDINIEN', lon: 9.0, lat: 40.0, size: 0.8 }, { name: 'VALENCIA', lon: -0.9, lat: 39.4, size: 0.8 },
+  { name: 'Ostsee', lon: 19.3, lat: 56.0, size: 1, sea: true }, { name: 'Ionisches Meer', lon: 18.6, lat: 38.6, size: 0.9, sea: true },
+  { name: 'Tyrrhenisches Meer', lon: 12.2, lat: 39.6, size: 0.9, sea: true }, { name: 'Adria', lon: 17.6, lat: 42.2, size: 0.8, sea: true },
 ];
 
 // Hallen heißen je nach Land anders
-const HALL_NAME = { en: 'Sächsische Halle', wa: 'Walisische Fürstenhalle', sc: 'Halle eines Clanherrn', ir: 'Halle eines irischen Königs' };
+const HALL_NAME = { en: 'Sächsische Halle', wa: 'Walisische Fürstenhalle', sc: 'Halle eines Clanherrn', ir: 'Halle eines irischen Königs', pr: 'Burgwall der Balten' };
 export function siteTypeName(s) { return s.baron ? 'Burg eines Barons' : s.type === 'halle' && HALL_NAME[s.realm] ? HALL_NAME[s.realm] : TYPE_NAME[s.type]; }
 export const TYPE_NAME = {
   spieler: 'Dein Burgstall', stadt: 'Stadt', markt: 'Marktflecken', halle: 'Sächsische Halle', burg: 'Burg',
@@ -1254,7 +1416,7 @@ export const LOOKS = {
   pilger: { tunic: '#7d6d58', trim: '#3a2c22', hood: '#5e5040' },
 };
 // Livree der Bewaffneten je Partei: kräftig, damit man die Seiten im Gewühl unterscheidet (Waffenrock und Ring am Boden)
-export const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c', kaiser: '#2a2826', welfen: '#d0508e', daenen: '#ececec' };
+export const LIVERY = { normannen: '#d2382a', sachsen: '#3f9e32', franken: '#2c62d6', waldleute: '#8a9a2a', gilde: '#a052d0', kirche: '#e0c25a', schotten: '#1fa2b4', iren: '#e8822c', kaiser: '#2a2826', welfen: '#d0508e', daenen: '#ececec', kleinpolen: '#b0234a', grosspolen: '#7a5a36', balten: '#6f8f6a' };
 // Wappenfarben zur Wahl im Startmenü
 export const HERALDRY = [
   { id: 'blau', name: 'Königsblau', color: '#2c4f86' },

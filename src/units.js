@@ -1407,7 +1407,7 @@ export function startBattle(force = null) {
   // In Schottland und Irland ziehen Richards und Johanns Heere nicht gegeneinander
   if (site && (site.realm === 'sc' || site.realm === 'ir')) return false;
   // Im Reich und in Dänemark ziehen keine Heere der englischen und französischen Kriege
-  if (site && (site.realm === 'de' || site.realm === 'dk')) return false;
+  if (site && (site.realm === 'de' || site.realm === 'dk' || site.realm === 'pl' || site.realm === 'pr')) return false;
   const french = site && ['fr', 'fl', 'nd', 'aq', 'ok', 'rh', 'ko'].includes(site.realm);
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort

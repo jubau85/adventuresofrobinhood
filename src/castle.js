@@ -586,6 +586,8 @@ export function castleDefense() {
   if (isAlly('kaiser')) d += 10;
   if (isAlly('welfen')) d += 15;
   if (isAlly('daenen')) d += 10;
+  if (isAlly('kleinpolen')) d += 10;
+  if (isAlly('grosspolen')) d += 10;
   if (isAlly('iren')) d += 10;
   if (homeGateClosed()) d += 10;
   // Räume im Bergfried (bergfried.js): Brunnen, Wachstube, Vorbau, Wehrgang

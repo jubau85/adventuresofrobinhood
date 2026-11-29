@@ -30,8 +30,10 @@ const ATTACKER = {
   kaiser: { de: 'heer_welfen' },
   welfen: { de: 'heer_kaiser' },
   daenen: { dk: 'heer_kaiser' },
+  kleinpolen: { pl: 'heer_grosspolen' },
+  grosspolen: { pl: 'heer_kleinpolen' },
 };
-export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] };
+export const DEFENDER_NPC = { normannen: ['soldat', 'armbrust'], sachsen: ['freisasse', 'sachs_bogen'], franken: ['sergent', 'arbaletrier'], schotten: ['freisasse', 'sachs_bogen'], iren: ['freisasse', 'waldmann'], kaiser: ['reichsknecht', 'armbrust'], welfen: ['reichsknecht', 'armbrust'], daenen: ['daene', 'daene_bogen'] , kleinpolen: ['woj', 'polen_bogen'], grosspolen: ['woj', 'polen_bogen'], balten: ['pruzze', 'pruzze_bogen'] };
 
 // ---------------------------------------------------------------- Schäden und Reparatur
 export function siteBuildings(siteId) { return G.world.buildings.filter((b) => b.site === siteId && b.kind === 'house' && !(b.cons < 1)); }
@@ -151,6 +153,13 @@ export function startSiege(target = null, armyType = null, scale = null, opts = 
       if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > (target.clear || 7) + 12) from = { x, y };
     }
     if (from) path = findPath(W, from.x, from.y, camp.x, camp.y, 80000);
+    // Liegt der Anmarschpunkt jenseits eines Flusses, wäre der Weg ein weiter Umweg über die nächste Brücke: andere Seite
+    // versuchen (beim letzten Versuch wird jeder Weg genommen)
+    if (path && tries < 7) {
+      let l = 0, px = from.x, py = from.y;
+      for (const q of path) { l += Math.hypot(q.x - px, q.y - py); px = q.x; py = q.y; }
+      if (l > Math.hypot(camp.x - from.x, camp.y - from.y) * 2 + 12) path = null;
+    }
   }
   if (!path) return false;
   const sz = scale ?? ((G.fpsAvg || 60) >= 40 ? 0.8 : 0.6);

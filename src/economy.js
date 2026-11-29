@@ -56,7 +56,10 @@ export function price(site, good) {
 }
 
 export function buyPrice(site, good) {
-  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1)));
+  // Verbündete Krakauer: Salz und Blei in Polen billiger; verbündete Balten: Bernstein und Wachs bei ihnen billiger
+  const pl = site.realm === 'pl' && (good === 'salz' || good === 'blei') && isAlly('kleinpolen') ? 0.85 : 1;
+  const pr = site.realm === 'pr' && (good === 'bernstein' || good === 'wachs') && isAlly('balten') ? 0.85 : 1;
+  return Math.max(1, Math.ceil(price(site, good) * 1.08 * (isAlly('gilde') ? 0.95 : 1) * (site.realm === 'sc' && isAlly('schotten') ? 0.95 : 1) * (site.realm === 'de' && isAlly('kaiser') ? 0.95 : 1) * pl * pr));
 }
 
 export function sellPrice(site, good) {

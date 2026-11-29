@@ -36,7 +36,7 @@ export const HOSTS = {
     leaders: [
       { id: 'wulfstan', name: 'Wulfstan von Haldene', trait: 'kuehn', text: 'Ein Thane aus dem Norden, der die Vögte Prinz Johanns lieber heute als morgen aus dem Land jagen will.' },
       { id: 'godwin', name: 'Godwin Leofricson', trait: 'bedacht', text: 'Ein alter Huskarl, der jede Furt und jeden Waldweg zwischen Trent und Themse kennt.' },
-      { id: 'eadmer', name: 'Eadmer der Graue', trait: 'raeuber', text: 'Führt Freisassen und Bogenschützen aus den Wäldern. Seine Männer leben von dem, was sie den Normannen abnehmen.' },
+      { id: 'eadmer', name: 'Eadmer der Graue', acc: 'Eadmer den Grauen', dat: 'Eadmer dem Grauen', trait: 'raeuber', text: 'Führt Freisassen und Bogenschützen aus den Wäldern. Seine Männer leben von dem, was sie den Normannen abnehmen.' },
     ],
   },
   john: {
@@ -97,7 +97,7 @@ export const HOSTS = {
     army: 'heer_welfen', faction: 'welfen', th: null, title: 'Die Söhne des Löwen',
     realms: ['de'], home: ['de'], rec: 1.1, qual: 1,
     leaders: [
-      { id: 'pfalzgraf', name: 'Heinrich der Pfalzgraf', trait: 'bedacht', text: 'Der älteste Sohn Heinrichs des Löwen und Erbe von Braunschweig.' },
+      { id: 'pfalzgraf', name: 'Heinrich der Pfalzgraf', acc: 'Heinrich den Pfalzgrafen', dat: 'Heinrich dem Pfalzgrafen', trait: 'bedacht', text: 'Der älteste Sohn Heinrichs des Löwen und Erbe von Braunschweig.' },
       { id: 'otto', name: 'Otto von Braunschweig', trait: 'kuehn', text: 'Der zweite Sohn des Löwen, am Hof König Richards erzogen und begierig nach Ruhm.' },
       { id: 'blankenburg', name: 'Jordan von Blankenburg', trait: 'raeuber', text: 'Der Truchsess des Löwen, der die Grenzlande zur Mark bewacht.' },
     ],
@@ -111,12 +111,41 @@ export const HOSTS = {
       { id: 'esbern', name: 'Esbern Snare', trait: 'raeuber', text: 'Absalons Bruder, ein Seekrieger, der die wendische Küste das Fürchten gelehrt hat.' },
     ],
   },
+  // Polen: das Krakauer Seniorat gegen Mieszko den Alten; die Pruzzen plündern beide
+  kleinpolen: {
+    army: 'heer_kleinpolen', faction: 'kleinpolen', th: null, title: 'Die Krakauer Herren',
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'mikolaj', name: 'Wojewode Mikołaj', acc: 'den Wojewoden Mikołaj', dat: 'dem Wojewoden Mikołaj', trait: 'bedacht', text: 'Der Wojewode von Krakau, der mit dem Bischof für Kasimirs Sohn spricht. Er will keinen Mieszko auf dem Wawel sehen.' },
+      { id: 'goworek', name: 'Goworek von Sandomierz', trait: 'kuehn', text: 'Der Wojewode von Sandomierz, ein harter Reiterführer, der als Erster in die Schlacht reitet.' },
+      { id: 'pakoslaw', name: 'Pakosław Awdaniec', trait: 'raeuber', text: 'Ein Krakauer Herr aus altem Geschlecht, der seine Leute lieber im Land der Feinde verpflegt.' },
+    ],
+  },
+  grosspolen: {
+    army: 'heer_grosspolen', faction: 'grosspolen', th: null, title: 'Mieszko der Alte und seine Söhne',
+    realms: ['pl', 'pr'], home: ['pl'], border: { pr: 160 }, plunder: ['pr'], rec: 1.1, qual: 1,
+    leaders: [
+      { id: 'mieszko', name: 'Mieszko der Alte', acc: 'Mieszko den Alten', dat: 'Mieszko dem Alten', trait: 'bedacht', text: 'Der greise Herzog von Großpolen, der schon einmal auf dem Wawel saß und es wieder will.' },
+      { id: 'boleslaw', name: 'Bolesław von Kujawien', trait: 'kuehn', text: 'Mieszkos Sohn, Herr von Kujawien, ungeduldig und tapfer.' },
+      { id: 'kropfbein', name: 'Mieszko Kropfbein', trait: 'raeuber', text: 'Der Herzog von Ratibor aus dem schlesischen Zweig, der die Gelegenheit sucht, sein Land zu mehren.' },
+    ],
+  },
+  balten: {
+    army: 'heer_balten', faction: 'balten', th: null, title: 'Die Häuptlinge der Pruzzen',
+    realms: ['pr', 'pl'], home: ['pr'], border: { pl: 170 }, plunder: ['pl'], rec: 1.2, qual: 0.9,
+    leaders: [
+      { id: 'glande', name: 'Glande', trait: 'kuehn', text: 'Ein Häuptling der Samländer, der Bernstein gegen Schwerter tauscht und die Schwerter gegen Masowien trägt.' },
+      { id: 'auktume', name: 'Auktume', trait: 'raeuber', text: 'Ein Kriegsherr der Pomesanier, dessen Leute jedes Frühjahr über die Weichsel setzen.' },
+      { id: 'diwane', name: 'Diwane', trait: 'bedacht', text: 'Ein Ältester der Galinder, der die Pfade durch die Sümpfe kennt und nie eine offene Schlacht sucht.' },
+    ],
+  },
 };
 export const HOST_IDS = Object.keys(HOSTS);
 // Wer gegen wen kämpft (Heerführer stellen einander und belagern die Orte der Gegenseite)
 const ENEMIES = {
   richard: ['john'], john: ['richard', 'schotten', 'iren'], normandie: ['philipp'], philipp: ['normandie'],
   schotten: ['john'], iren: ['john'], kaiser: ['welfen', 'daenen'], welfen: ['kaiser'], daenen: ['kaiser'],
+  kleinpolen: ['grosspolen', 'balten'], grosspolen: ['kleinpolen', 'balten'], balten: ['kleinpolen', 'grosspolen'],
 };
 export const TRAITS = {
   kuehn: { name: 'kühn', want: [100, 140], hunt: 1.35 },
@@ -144,7 +173,8 @@ export function commanders() {
   return Object.values(heer());
 }
 export function commander(id) { return heer()[id] || (G.cmdMirror || []).find((c) => c.id === id) || null; }
-export function cmdName(c) { const l = c && LEADER[c.id]; return l ? l.name : ''; }
+// Name im Werfall, Wenfall (acc) oder Wemfall (dat): „schlägt Mieszko den Alten“, „Mann von Mieszko dem Alten“
+export function cmdName(c, kasus = 'nom') { const l = c && LEADER[c.id]; return l ? l[kasus] || l.name : ''; }
 export function hostOf(c) { return HOSTS[c.host]; }
 export function enemyHosts(h) { return ENEMIES[h] || []; }
 export function cmdHostile(a, b) { return (ENEMIES[a.host] || []).includes(b.host); }
@@ -498,11 +528,16 @@ function syncGroup(c, g) {
     if (c.st === 'zug' || c.st === 'jagd') { c.st = 'werben'; c.tgt = null; c.hunt = null; c.route = null; }
     cmdNews(c, `${cmdName(c)} ist verwundet. Sein Heer lagert, bis er wieder reiten kann.`, 'info', g);
   }
-  // Am nächsten Ort des Weges angekommen
+  // Am nächsten Ort des Weges angekommen. Vor dem Ziel eines Feldzugs reicht es, vor der Stadt zu stehen: Den Lagerplatz
+  // sucht sich die Belagerung selbst (sonst kann ein Umweg um Mauer oder Fluss das Heer hin und her schicken).
   if (c.route && c.route.length) {
     const n = siteById(c.route[0]);
+    // Hängt die Gruppe zu lange an einem Wegstück fest, zieht das Heer dieses Stück gerechnet weiter
+    if (c.legNode !== c.route[0]) { c.legNode = c.route[0]; c.legT = clock(); }
+    else if (clock() - (c.legT || 0) > 150 && !busyGroup(g)) { c.noMatNode = c.route[0]; dematerialize(c, g); return false; }
+    const goal = c.route.length === 1 && c.st === 'zug';
     if (n) {
-      if (nearSite(n, g.x, g.y)) {
+      if (nearSite(n, g.x, g.y) || (goal && Math.hypot(n.x - g.x, n.y - g.y) < (n.clear || 7) + 22)) {
         c.last = c.route.shift();
         g.path = null; g.wait = Math.min(g.wait || 0, 1);
         if (!c.route.length) cmdArrive(c);
@@ -577,7 +612,7 @@ function fieldBattle(a, b) {
   const lw = Math.round(win.men * rand(0.06, 0.16) * (0.5 + ratio)), ll = Math.round(lose.men * rand(0.45, 0.7));
   win.men = Math.max(1, win.men - lw); lose.men = Math.max(0, lose.men - ll);
   const at = placeName((a.x + b.x) / 2, (a.y + b.y) / 2);
-  cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose)}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose)} sind gefallen oder versprengt.`, 'info', win);
+  cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose, 'acc')}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose, 'dat')} sind gefallen oder versprengt.`, 'info', win);
   battleMorale(win, lose);
   won(win);
   beaten(lose, win, lose.men);
@@ -606,7 +641,7 @@ function beaten(c, by, men) {
     c.hurt = false;
     // Steht das Heer vor dir, ziehen die Reste heim (ohne Weg bleiben sie stehen, bis du fort bist)
     if (home) { const P = paths(c.host, hereNode(c)); c.route = routeFrom(P, hereNode(c), home.id); }
-    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by)}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
+    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by, 'dat')}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
     return;
   }
   c.st = 'rueckzug';
@@ -632,7 +667,7 @@ G.onArmyBattle = (wg, lg, removed) => {
     const g = MAT.get(l.id);
     if (removed && g) { g.cmdGone = true; MAT.delete(l.id); }
     const men = removed ? Math.round(l.men * rand(0.1, 0.25)) : g ? Math.round(g.members.length * (l.per || 1)) : l.men;
-    if (w) cmdNews(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l)}.`, 'info', w);
+    if (w) cmdNews(w, `Feldschlacht bei ${placeName(lg.x, lg.y)}: ${cmdName(w)} schlägt ${cmdName(l, 'acc')}.`, 'info', w);
     beaten(l, w, men);
   } else if (w && lg) cmdNews(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
 };
@@ -867,7 +902,7 @@ function hunt(c, e, verb) {
   const en = hereNodeAt(c.host, e.x, e.y);
   if (!en || !setRoute(c, en)) return;
   c.st = 'jagd'; c.hunt = e.id; c.until = G.s.day + 4;
-  cmdNews(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e)} (${e.men} Mann).`, 'info', c);
+  cmdNews(c, `${cmdName(c)} ${verb} mit ${c.men} Mann ${e.st === 'belagerung' ? `${siteById(e.tgt) ? siteById(e.tgt).name : 'der Burg'} zu Hilfe und stellt` : 'gegen'} ${cmdName(e, 'acc')} (${e.men} Mann).`, 'info', c);
 }
 function routeLen(c) {
   let l = 0, x = c.x, y = c.y;
@@ -888,7 +923,7 @@ export function statusText(c) {
     case 'werben': return c.route && c.route.length ? `Zieht nach ${s(c.route[c.route.length - 1])} und wirbt unterwegs Männer an` : c.at ? `Wirbt in ${s(c.at)} Männer an` : 'Wirbt Männer an';
     case 'zug': return `Zieht gegen ${s(c.tgt)}`;
     case 'belagerung': return `Belagert ${s(c.tgt)}`;
-    case 'jagd': { const e = commander(c.hunt); return e ? `Stellt ${cmdName(e)}` : 'Sucht den Feind'; }
+    case 'jagd': { const e = commander(c.hunt); return e ? `Stellt ${cmdName(e, 'acc')}` : 'Sucht den Feind'; }
     case 'rueckzug': return 'Geschlagen auf dem Rückzug';
     case 'gefangen': return `${c.why === 'verwundet' ? 'Verwundet' : 'In Gefangenschaft'} bis etwa Tag ${c.until}`;
     default: return '';

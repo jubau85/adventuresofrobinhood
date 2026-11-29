@@ -69,6 +69,22 @@ export const SHIRES = {
   koebenhavn: { name: 'Seeland', gold: 15, text: 'Der Hering des Sundes und der Zoll der Kaufleute: täglich 15 Gold.' },
   vordingborg: { name: 'Südseeland', weight: 0.8, def: 15, text: 'Der Ausgangspunkt der Flotten gegen die Wenden (+15 Verteidigung).' },
   helsingborg: { name: 'Schonen', goods: { salz: 5 }, text: 'Salz für den Schonenmarkt, wenn der Hering kommt: täglich 5 Salz.' },
+  // Polen und Mähren
+  sandomierz: { name: 'Sandomierz', goods: { getreide: 6 }, text: 'Die fruchtbaren Lössböden an der Weichsel: täglich 6 Getreide.' },
+  lublin: { name: 'Land Lublin', weight: 0.9, def: 15, text: 'Die Grenzmark gegen Ruthenen und Jatwinger (+15 Verteidigung).' },
+  czersk: { name: 'Südmasowien', goods: { holz: 5 }, text: 'Die Wälder an der Weichsel: täglich 5 Holz.' },
+  plock: { name: 'Masowien', goods: { wachs: 1 }, gold: 8, text: 'Honig und Wachs der Zeidler: täglich 1 Wachs und 8 Gold.' },
+  leczyca: { name: 'Łęczyca', goods: { fleisch: 5 }, text: 'Die Weiden in den Sümpfen der Bzura: täglich 5 Fleisch.' },
+  wizna: { name: 'Nordmasowien', weight: 0.85, def: 15, text: 'Die Grenze zur großen Wildnis (+15 Verteidigung).' },
+  danzig: { name: 'Pommerellen', goods: { bernstein: 1 }, gold: 10, text: 'Bernstein und der Zoll der Weichselflößer: täglich 1 Bernstein und 10 Gold.' },
+  posen: { name: 'Großpolen', goods: { getreide: 6 }, text: 'Die weiten Kornfelder um die Warthe: täglich 6 Getreide.' },
+  kalisch: { name: 'Kalisch', gold: 12, text: 'Der Markt an der Bernsteinstraße: täglich 12 Gold.' },
+  kruschwitz: { name: 'Kujawien', goods: { salz: 3, getreide: 3 }, text: 'Salzquellen und Korn: täglich 3 Salz und 3 Getreide.' },
+  santok: { name: 'Lebuser Land', weight: 0.85, def: 15, text: 'Die Grenzburg gegen Pommern und die Mark (+15 Verteidigung).' },
+  glogau: { name: 'Niederschlesien', goods: { getreide: 4 }, gold: 6, text: 'Korn und Zoll an der Oder: täglich 4 Getreide und 6 Gold.' },
+  oppeln: { name: 'Oppeln', goods: { holz: 3, fleisch: 3 }, text: 'Wälder und Weiden an der oberen Oder: täglich 3 Holz und 3 Fleisch.' },
+  ratibor: { name: 'Ratibor', goods: { eisen: 3 }, text: 'Raseneisen aus den Sümpfen: täglich 3 Eisen.' },
+  olmuetz: { name: 'Mähren', goods: { wein: 3, getreide: 3 }, text: 'Die fruchtbare Hanna und die Weinberge an der March: täglich 3 Wein und 3 Getreide.' },
   // Schottland
   roxburgh: { name: 'Teviotdale', goods: { wolle: 6 }, text: 'Die Schafweiden der Grenzabteien: täglich 6 Wolle.' },
   stirling: { name: 'Stirlingshire', weight: 0.85, def: 20, text: 'Die Brücke über den Forth: Wer sie hält, hält das Reich zusammen (+20 Verteidigung).' },
@@ -87,7 +103,7 @@ const TAX = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 const K = 4;                 // Rastergröße in Kacheln
 // Reichweite in Rastern: in England und Wales bis rund 160 km (auch Devon und Cornwall), auf dem Festland rund
 // 115 km (Flandern, die Bretagne, Lothringen und die Provence bleiben zum Teil eigene Herrschaften)
-const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10 };
+const SHIRE_REACH = { en: 50 * 10, wa: 50 * 10, nd: 36 * 10, fr: 36 * 10, aq: 36 * 10, ok: 36 * 10, de: 36 * 10, dk: 36 * 10, sc: 50 * 10, ir: 50 * 10, pl: 36 * 10 };
 
 // Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
 function scotland(lon, lat) {

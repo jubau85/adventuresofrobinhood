@@ -344,6 +344,9 @@ const COUNTER = {
   kaiser: { de: 'heer_kaiser' },
   welfen: { de: 'heer_welfen' },
   daenen: { dk: 'heer_daenen' },
+  kleinpolen: { pl: 'heer_kleinpolen' },
+  grosspolen: { pl: 'heer_grosspolen' },
+  balten: { pr: 'heer_balten', pl: 'heer_balten' },
 };
 // Angriffsstärke der früheren Herren: wächst mit der Zeit, also muss die Burg mitwachsen
 export function counterStrength() { return 45 + G.s.day * 2; }
