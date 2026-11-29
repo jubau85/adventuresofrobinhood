@@ -1578,7 +1578,8 @@ export function startBattle(force = null) {
   const [ta, tb] = french ? ['heer_normandie', 'heer_philipp'] : ['heer_john', 'heer_richard'];
   // Schlachtfeld: offenes Land 16 bis 26 Felder vom Spieler, nicht in einem Ort
   for (let k = 0; k < 160; k++) {
-    const a = Math.random() * Math.PI * 2, r = rand(16, 26);
+    // (findet sich nah dabei nichts, etwa neben einer großen Burg, weiter draußen)
+    const a = Math.random() * Math.PI * 2, r = rand(16, 26) + (k >= 80 ? 16 : 0);
     const bx = p.x + Math.cos(a) * r, by = p.y + Math.sin(a) * r;
     const t = tileAt(W, bx, by);
     if ((t !== T.GRASS && t !== T.FIELD) || landAt(W, bx, by) !== land) continue;

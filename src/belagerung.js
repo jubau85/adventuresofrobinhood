@@ -294,7 +294,7 @@ export function ledgerDay(sg, ctx) {
   if (mine && Math.random() < 0.1 + wehr * 0.04) {
     L.build.splice(L.build.indexOf(mine), 1);
     const n = Math.max(1, Math.round(ctx.aMen * 0.03));
-    say(`Die Verteidiger graben eine Gegenmine und verschütten den Stollen. ${n} Mineure bleiben unter der Erde.`);
+    say(`Die Verteidiger graben eine Gegenmine und verschütten den Stollen. ${n === 1 ? "Ein Mineur bleibt" : `${n} Mineure bleiben`} unter der Erde.`);
     ev.push({ k: 'tod', side: 'a', n, why: 'gegenmine' }, { k: 'zerstoert', id: 'stollen' });
   }
   // --- Ausfall bei Nacht (ohne dich): Mutige Besatzungen wagen ihn, solange kein Ring ums Lager geht

@@ -298,7 +298,8 @@ export function applyPeerCastles() {
     const s = W.sites.find((x) => x.id === seat);
     if (!s || s === home || s.type !== 'burg' || !b) continue;
     s.mpHome = 'peer';
-    const lv = Math.max(0, Math.min(3, b.lv | 0)), R = CASTLE_TYPES[b.ty] ? CASTLE_TYPES[b.ty].R : 4;
+    // Burgen der Mitspieler sind Grafschaftsburgen: kleinere Ringe (R0, plots.js)
+    const lv = Math.max(0, Math.min(3, b.lv | 0)), R = CASTLE_TYPES[b.ty] ? CASTLE_TYPES[b.ty].R0 : 4;
     if (s.castleLevel !== lv || (s.ringR || 4) !== R) { s.castleLevel = lv; s.ringR = R; walls = true; }
     const lay = peerLayout(s, b);
     (b.p || []).forEach((q, i) => { if (q && lay[i] && BUILDINGS[q[0]]) for (const [x, y, wx, wy, pen] of plotRects(q[0], q[1], lay[i])) rects.push({ x, y, wx, wy, pen: !!pen }); });

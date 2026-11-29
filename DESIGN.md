@@ -521,6 +521,56 @@ Standartenschlacht 1138, Legnano 1176, Arsuf 1191, Hastings 1066).
   Wegsuchen der übrigen Welt. 240 gegen 200 Mann: ein Rechenschritt rund 11 bis 15 ms im Testrechner (ohne Schlacht
   rund 9,5 ms).
 
+## Burgen und lange Belagerungen (0.8.18)
+
+Nach dem Gespräch über Belagerungen im Hochmittelalter: Gestürmt wurde selten, meist wurde ausgehungert oder verhandelt,
+und Entsatzheere hatten Zeit zu kommen (Rochester 1215, Château Gaillard 1203/04, Kenilworth 1266).
+
+- **Burg**: Start mit der Holzburg (`startCastleKind`, Ruine als harte Wahl). Ringe (`CASTLE_TYPES` in plots.js): Turm
+  R 6, Mauerring 8, Festung 10; äußerer Ring (`BUILDINGS.aussenring`, `G.s.castle.outer` 1 Palisade, 2 Festungsring)
+  liegt `RING2` = 7 Felder weiter draußen. Plätze im Band dazwischen sind Vorburg (`vorburg`), geschützt bis der Ring
+  fällt. Tore nur, wo die Straße den Ring kreuzt (`ringCrossings` in world.js); daneben wird gemauert.
+- **Garnison** (`b.garnison`, `BN_GARRISON` 3): zusätzlich zu den 10 Bannern im Feld; nur auf der Burg zu wechseln; ein
+  führender Gefährte bleibt mit (`status 'garnison'`). Im Hof Wache (`gpost`), in der Belagerung Posten (`u.post`).
+- **Belagerungsbuch** (`G.s.belag`, belagerung.js, gespeichert): Tag für Tag (`dailySiege` → `ledgerDay`):
+  - Vorräte der Verteidiger: deine Burg aus dem Lager (Besatzung + Burgsiedlung essen), sonst 5 bis 26 Tage je Ort und
+    Jahreszeit. Wasser: Brunnen (Brunnenschacht im Bergfried, Festung; andere Burgen 70 %, Städte 85 %) oder Zisterne
+    7 bis 10 Tage, Regen füllt nach. Kein Zukauf, solange deine Burg eingeschlossen ist.
+  - Angreifer: Brot 8 bis 12 Tage, Futtersuche wird mit jedem Tag weniger, im Winter kaum; dein Aufgebot kostet 0,8 Gold
+    je Mann und Tag. Ohne Brot −7 Moral und 3 % Fahnenflucht am Tag.
+  - Seuche: in der Burg ab Tag 8, mit Hunger und Durst schneller; im Lager ab Tag 5 (Ruhr), im Sommer schneller.
+  - Moral beider Seiten; Verteidiger bei 3 → Übergabe gegen freien Abzug; Angreifer bei 8, unter 30 % der Männer oder
+    nach 45 Tagen → Abzug.
+- **Mauern** je Ring Ausdauer 1; Blide am Tag 0,15 (Holz), 0,08 (Stein), 0,055 (Festung), Ausbessern 0,03 je Nacht (aus
+  Stein oder Holz des Lagers). Wer zusieht, sieht die Steine fliegen (`wallWear`), der Tag rechnet den Rest.
+- **Werke** (`SIEGE_WORKS`): Blide (40 Holz, 6 Eisen, 2 Tage, bis 3), Belagerungsring (70 Holz, 3 Tage), Graben und Wall
+  (25, 2), Sturmleitern (15, 1), Rammbock (35/8, 2), Belagerungsturm (110/12, 5), Stollen (30 Holz, 6 Fleisch als
+  Schweinefett, 7 Tage, bringt den Abschnitt zum Einsturz, im Bergfried eine Ecke). Das Heer ohne dich baut nach Plan
+  (`aiNextWork`) mit 12 Holz am Tag aus dem Umland; du zahlst aus der Ladung, was fehlt, mit Gold.
+- **Gegenwehr**: Steinwurf zerschlägt eine Blide (8 % + 4 % je Wehrstufe am Tag, 6 Steine), Brandpfeile (Teer)
+  verbrennen Turm oder Ramme (16 %), Gegenmine verschüttet den Stollen (10 % + 4 % je Wehrstufe), Ausfall bei Nacht
+  (Chance aus Kopfzahl und Moral, ein Belagerungsring −35 %).
+- **Mauervorteil** `MAUER`: offen 1,25, Palisade 2, Stein 2,5, Festung 3, Bergfried 4 (nach Einsturz 2,8). Durch die
+  Bresche bleibt 1 + (F−1)·0,45, über den Turm ·0,55, durchs Tor mit Ramme ·0,6, über Leitern F·0,95; Pech +0,25,
+  Steine +0,1. Vor Ort nimmt ein Verteidiger hinter der Mauer Schaden geteilt durch F^1,5 und teilt F^1,5 mal so viel
+  aus, Pfeile von draußen halbiert (`G.siegeCover`). Gemessen: 40 gegen 20 Kriegsknechte hinter der Palisade mit
+  Leitern: ohne Pech knapp für die Angreifer, mit Steinen und Pech abgeschlagen; durch eine Bresche klar für die
+  Angreifer. Der Sturm ist genommen, wenn die Besatzung auf 30 % fällt, abgeschlagen bei 60 % der Angreifer.
+- **Sturm-Entscheidung** des Heeres: Verhältnis `stormRatio` ≥ 1,25 (Leitern 1,5), verzweifelt (Hunger, Moral unter 25,
+  Entsatz naht) schon ab 0,95. Sonst Herold alle vier Tage (Übergabe-Chance `yieldChance`).
+- **Ring um Ring**: Fällt der äußere Ring, weicht die Besatzung hinter den inneren zurück (Vorburg brennt); fällt der
+  letzte, rettet sich, wer Platz hat, in den Bergfried (`keepCap` 12/20/30, mit Vorratskeller 16 Tage Essen,
+  Brunnenschacht Wasser). Du entkommst durch die Ausfallpforte. Sturm auf den Bergfried wird immer gerechnet.
+- **Verhandlung**: Unterhändler (du greifst an, einmal am Tag), Abzug erkaufen (du verteidigst, `bribePrice` 9 Gold je
+  Mann nach Moral), Herold an deiner Burg annehmen (weniger Plünderung, keine Brände) oder ablehnen (+4 Moral).
+- **Entsatz**: Bote zu Verbündeten (am Belagerungsring 50 % gefasst), Heer kommt in 3 bis 6 Tagen; Orte ohne dich rufen
+  ihre Partei (45 %, solange kein Ring steht). Vor Ort kämpft das Entsatzheer echt; fern wird gerechnet (Graben ×1,35).
+  Heerführer, die einen Belagerer jagen, entsetzen vor der Burg (`G.cmdReliefNear`). Du selbst kannst das Lager von
+  außen mit deinen Bannern angreifen (Bannerschlacht); siegst du, ist die Belagerung aufgehoben.
+- **Fern**: Betrifft dich die Belagerung (deine Burg, deine Seite, du führst), läuft sie Tag für Tag weiter, mit Boten
+  alle zwei Tage; sonst rechnet der Heerführer sie weiter (`G.cmdSiegeHandback`, 6 bis 12 Tage) oder sie wird gleich
+  ausgewürfelt. Spielstand-Version 10.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).
