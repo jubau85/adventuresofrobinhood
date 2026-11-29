@@ -57,7 +57,26 @@ export function war() {
   w.ended = w.ended || {};
   return w;
 }
-export function allegiance() { return war().allegiance || null; }
+// Dein Treueid und deine Heerfolge gehören dir allein (G.s.oath, G.s.support). Im Mehrspieler ist der Kriegsstand
+// gemeinsam (der Gastgeber rechnet ihn): Dort stehen die Eide der Menschen je Platz in war().oaths ('p:<Grafschaft>' →
+// { side, bonus, help }), die der Gastgeber aus ihren Meldungen nachführt (mp.js). So zählen ihre Grafschaften, ihr Ruhm
+// und ihre Heerfolge für ihre Seite, und keiner kann über den gemeinsamen Stand mehreren Herren schwören.
+export function allegiance() { return (G.s && G.s.oath) || null; }
+function ownOathKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : null; }
+export function humanOaths() { return war().oaths || {}; }
+// Was ein Mensch dem Gastgeber über seinen Eid meldet
+export function oathReport() {
+  const a = allegiance(), sup = supportActive();
+  return a ? { side: a, bonus: Math.min(30, Math.round((G.s.renown || 0) / 8)), help: sup ? { side: sup.side, until: sup.until, add: sup.add } : null } : null;
+}
+// Ältere Spielstände: Eid und Heerfolge standen im Kriegsstand (nicht beim Gast: dort ist es der Stand des Gastgebers)
+function migrateOath() {
+  const s = G.s, w = s && s.war;
+  if (!w || (G.mp && G.mp.role === 'guest')) return;
+  if (s.oath === undefined && w.allegiance) s.oath = w.allegiance;
+  if (s.support === undefined && w.support) s.support = w.support;
+  delete w.allegiance; delete w.support;
+}
 export function warLog(text, kind = 'info', loud = true) {
   const w = war();
   w.log.push({ day: G.s.day, text });
@@ -71,6 +90,8 @@ export function theaterSeats(th) { return G.world.sites.filter((s) => SHIRES[s.i
 // Wem eine Grafschaft im Krieg zählt: der Partei ihres Herrn; deine nur der Seite, der du die Treue geschworen hast
 export function sideOfOwner(th, owner) {
   if (owner === 'spieler') { const a = allegiance(); return a && THEATERS[th].sides[a] ? a : null; }
+  // Grafschaften der Mitspieler zählen für die Seite, der sie geschworen haben
+  if (typeof owner === 'string' && owner.startsWith('p:')) { const h = humanOaths()[owner]; return h && THEATERS[th].sides[h.side] ? h.side : null; }
   // Grafschaften eines Barons zählen für die Seite, der er die Treue geschworen hat
   if (isBaronOwner(owner)) { const b = baron(ownerBaron(owner)); return b && b.side && THEATERS[th].sides[b.side] ? b.side : null; }
   return Object.keys(THEATERS[th].sides).find((k) => THEATERS[th].sides[k] === owner) || null;
@@ -87,8 +108,16 @@ export function sideStrength(th, side) {
   const T = THEATERS[th], w = war();
   const seats = theaterSeats(th).filter((s) => sideOfSeat(th, s) === side).length;
   let st = T.base[side] + seats * 3 + (w.morale[side] || 0);
-  if (w.support && w.support.side === side && w.support.until >= G.s.day) st += w.support.add;
+  const sup = supportActive();
+  if (sup && sup.side === side) st += sup.add;
   if (allegiance() === side) st += Math.min(30, Math.round(G.s.renown / 8));
+  // Ruhm und Heerfolge der Mitspieler, die dieser Seite geschworen haben
+  const mine = ownOathKey();
+  for (const [k, h] of Object.entries(humanOaths())) {
+    if (k === mine || !h) continue;
+    if (h.side === side) st += Math.max(0, Math.min(30, h.bonus | 0));
+    if (h.help && h.help.side === side && h.help.until >= G.s.day) st += Math.max(0, Math.min(20, h.help.add | 0));
+  }
   st += sideStrengthBonus(th, side);
   // Die Heere der Heerführer dieser Seite (je 12 Mann ein Punkt)
   st += sideCommanderStrength(th, side);
@@ -167,22 +196,25 @@ export function armyVictory(g) {
 
 // ---------------------------------------------------------------- Deine Rolle
 export function swearTo(side) {
-  const w = war(), old = w.allegiance;
+  const old = allegiance();
   if (!ALLEGIANCE[side] || old === side) return false;
   if (old) {
     addRenown(-20);
     for (const [f, v] of Object.entries(ALLEGIANCE[old].rep)) if (v > 0) changeRep(f, -30);
     log(`Du brichst deinen Eid gegenüber ${ALLEGIANCE[old].name}. Eidbrecher sieht man nicht gern.`, 'bad');
   }
-  w.allegiance = side;
+  G.s.oath = side;
+  // Wer den Eid bricht, dessen Heerfolge für die alte Seite endet
+  if (G.s.support && G.s.support.side !== side) G.s.support = null;
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) changeRep(f, v);
+  if (G.onOath) G.onOath(side);
   warLog(`Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`, 'gold');
   G.shireTint = null;
   checkEnds();
   return true;
 }
 export function supportCost() { return SUPPORT.cost; }
-export function supportActive() { const s = war().support; return s && s.until >= G.s.day ? s : null; }
+export function supportActive() { const s = G.s && G.s.support; return s && s.until >= G.s.day ? s : null; }
 // Heerfolge: Söldner für deine Seite, eine Woche lang stärker
 export function sendSupport() {
   const side = allegiance();
@@ -190,7 +222,8 @@ export function sendSupport() {
   if (supportActive()) { log('Deine Männer stehen schon im Feld.', 'bad'); return false; }
   if (G.s.gold < SUPPORT.cost) { log('Nicht genug Gold.', 'bad'); return false; }
   G.s.gold -= SUPPORT.cost;
-  war().support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
+  G.s.support = { side, until: G.s.day + SUPPORT.days, add: SUPPORT.add };
+  if (G.onOath) G.onOath(side);
   addRenown(3);
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) if (v > 0) changeRep(f, 3);
   warLog(`Du schickst ${ALLEGIANCE[side].name} Söldner und Gold: Eine Woche lang kämpft seine Seite stärker (+${SUPPORT.add}).`, 'good');
@@ -241,14 +274,14 @@ function checkEnds() {
 }
 export function warEnded(th) { return war().ended[th] || null; }
 // Beim Start und nach dem Laden: Ausgangslage merken (zählt nicht als Sieg)
-export function initWar() { war(); checkEnds(); }
+export function initWar() { war(); migrateOath(); checkEnds(); }
 
 // ---------------------------------------------------------------- Tageswechsel
 export function dailyWar() {
   const w = war();
   // Kriegsglück verblasst langsam
   for (const k of Object.keys(w.morale)) { w.morale[k] = Math.round(w.morale[k] * 0.9); if (!w.morale[k]) delete w.morale[k]; }
-  if (w.support && w.support.until < G.s.day) w.support = null;
+  if (G.s.support && G.s.support.until < G.s.day) G.s.support = null;
   // Heere, die angekommen sind
   for (const c of [...w.campaigns]) {
     if (G.s.day < c.arrive) continue;

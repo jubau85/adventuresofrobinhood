@@ -15,7 +15,7 @@ import { SHIRES, shireOwner, claimShire, shireName, isHumanOwner } from './shire
 import { OUTER_ONLY, STACKABLE, plotLayout } from './plots.js';
 import { addRenown } from './politics.js';
 import { spawnGroup } from './units.js';
-import { sideStrength } from './war.js';
+import { sideStrength, allegiance } from './war.js';
 import { startSiege } from './siege.js';
 import { castleDefense, burnOuterPlots, plotRects, castleSite } from './castle.js';
 import { setBaronRects, rebuildStaticWalls } from './world.js';
@@ -329,7 +329,7 @@ export function baronConquered(id) {
   b.gold -= ransom; G.s.gold += ransom;
   b.feud = false; b.march = null; b.vassal = true; b.ally = true; b.rel = 20;
   b.men = Math.max(4, Math.floor(b.men * 0.3)); b.losses++;
-  const a = G.s.war && G.s.war.allegiance;
+  const a = allegiance();
   if (a) b.side = a;
   addRenown(30);
   for (const sid of baronShires(id)) claimShire(sid, 'spieler');
@@ -647,7 +647,7 @@ function baronFeudRaid(id, t, A, men) {
 // Seite wechseln: der Wendehals geht zur stärkeren Seite, andere bleiben, solange es nicht ganz schlecht steht
 function baronReconsiderSide(id, say) {
   const b = baron(id), def = BARONS[id];
-  if (b.vassal) { const a = G.s.war && G.s.war.allegiance; if (a && b.side !== a) b.side = a; return; }
+  if (b.vassal) { const a = allegiance(); if (a && b.side !== a) b.side = a; return; }
   const s = baronSite(id);
   const th = s.realm === 'nd' || s.realm === 'fr' || s.realm === 'aq' ? 'normandie' : 'england';
   const sides = th === 'normandie' ? ['richard', 'philipp'] : ['richard', 'john'];

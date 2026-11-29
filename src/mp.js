@@ -19,6 +19,7 @@ import { heldSites, holdingOf, dropHolding } from './holdings.js';
 import { applyDamage } from './siege.js';
 import { applyCons } from './dynamics.js';
 import { castleOut, applyPeerCastles, START_CASTLES } from './castle.js';
+import { ALLEGIANCE, war, oathReport } from './war.js';
 
 // Was zur gemeinsamen Welt gehört; alles andere im Spielstand gehört dem einzelnen Spieler
 export const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'damage', 'blight', 'abandoned', 'slain', 'raided',
@@ -123,9 +124,9 @@ export function mpUpdate(dt) {
   stallCredit(mp, now);
   for (const k of Object.keys(mp.t)) mp.t[k] += dt;
   if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; mp.tr.broadcast('held', heroState()); }
-  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut() }); }
+  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport() }); }
   if (mp.role === 'host') {
-    if (mp.t.hello === 0) storeCastle(mp.seat, castleOut());
+    if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); }
     if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
     if (mp.t.world >= WORLD_EVERY) { mp.t.world = 0; sendWorld(mp, false); }
     if (mp.t.market >= MARKET_EVERY) { mp.t.market = 0; sendMarkets(mp, false); }
@@ -176,7 +177,7 @@ function onMessage(mp, env) {
   const p = peer(mp, from);
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
-    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) storeCastle(p.seat, d.burg); } break;
+    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); } } break;
     case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
     case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
     case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
@@ -284,6 +285,24 @@ function storeCastle(seat, b) {
   all[seat] = clean;
   if (seat !== G.s.seat) applyPeerCastles();
 }
+
+// Gastgeber: der Treueid eines Menschen (sein Platz) im gemeinsamen Kriegsstand (war.js, humanOaths). Jeder hat genau
+// einen Eid; wer keinem mehr schwört, verschwindet aus der Liste.
+function storeOath(seat, e) {
+  if (!seat || !SHIRES[seat]) return;
+  const w = war(), all = w.oaths || (w.oaths = {}), k = `p:${seat}`;
+  let clean = null;
+  if (e && typeof e === 'object' && ALLEGIANCE[e.side]) {
+    const h = e.help && typeof e.help === 'object' && ALLEGIANCE[e.help.side] ? { side: e.help.side, until: e.help.until | 0, add: Math.max(0, Math.min(20, e.help.add | 0)) } : null;
+    clean = { side: e.side, bonus: Math.max(0, Math.min(30, e.bonus | 0)), help: h };
+  }
+  if (JSON.stringify(all[k] || null) === JSON.stringify(clean)) return;
+  if (clean) all[k] = clean; else delete all[k];
+  G.shireTint = null;
+  mpWorldSoon();
+}
+// Gleich nach dem Schwur melden (nicht erst mit dem nächsten Gruß)
+G.onOath = () => { const mp = G.mp; if (!mp) return; if (mp.role === 'host') storeOath(mp.seat, oathReport()); else mp.t.hello = HELLO_EVERY; };
 
 function applyWorld(w) {
   const s = G.s, mp = G.mp, before = { barons: JSON.stringify(s.barons || null), damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };

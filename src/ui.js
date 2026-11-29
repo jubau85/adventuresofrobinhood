@@ -43,7 +43,7 @@ import {
 } from './travels.js';
 import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
-  swearTo, sendSupport, supportCost, supportActive,
+  swearTo, sendSupport, supportCost, supportActive, humanOaths,
 } from './war.js';
 import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX } from './heerfuehrer.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
@@ -1395,6 +1395,15 @@ function warView() {
   } else {
     oath = `<p>Noch hast du niemandem die Treue geschworen. Ohne Eid zählen deine Grafschaften für keine Seite, und keine Seite kann ohne sie ganz England einen.</p>
       ${Object.entries(ALLEGIANCE).map(([k, al]) => `<div class="action"><div><b>Treueid: ${esc(al.name)}</b><p>${esc(al.text)} Ansehen: ${Object.entries(al.rep).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ')}.</p></div><button class="btn primary" data-act="warswear" data-side="${k}">Schwören</button></div>`).join('')}`;
+  }
+  // Mehrspieler: wem die anderen Menschen geschworen haben (jeder nur einem Herrn)
+  if (G.mp) {
+    const mine = G.mp.seat ? `p:${G.mp.seat}` : null;
+    const others = Object.entries(humanOaths()).filter(([k, h]) => k !== mine && h && ALLEGIANCE[h.side]).map(([k, h]) => {
+      const info = G.mpSeatInfo ? G.mpSeatInfo(k.slice(2)) : null;
+      return `<li>${esc(info ? info.name : k.slice(2))} hat ${esc(ALLEGIANCE[h.side].name)} den Treueid geschworen${h.side === a ? ' (wie du)' : ''}.</li>`;
+    }).join('');
+    oath += others ? `<ul class="warnews">${others}</ul>` : '<p class="muted">Von deinen Mitspielern hat noch keiner einen Treueid geschworen.</p>';
   }
   const news = w.log.slice(-10).reverse().map((e) => `<li><span class="muted">Tag ${e.day}</span> ${esc(e.text.replace(/^Kriegsnachricht: /, ''))}</li>`).join('');
   return `<div class="theaters">${theaters}</div>

@@ -333,6 +333,24 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   await B.waitForTimeout(500);
   await B.screenshot({ path: `${OUT}/mp_karte_B.png` });
   await ev(B, () => { const b = document.querySelector('#panel [data-act="close"], #panel .close'); if (b) b.click(); });
+  // Treueid: Jeder schwört genau einem Herrn; der gemeinsame Kriegsstand überschreibt den Eid des Gastes nicht
+  const seatA = await ev(A, () => window.__ritter.mp.seat);
+  await ev(A, () => window.__ritterDebug.swearTo('richard'));
+  const swB = await ev(B, () => { const r = window.__ritterDebug.swearTo('john'); window.__ritter.s.gold += 300; return r; });
+  await B.waitForTimeout(4500);
+  const oathB = await ev(B, () => { const G = window.__ritter; window.__ritterDebug.openPanel('map', null, 'krieg'); const t = document.querySelector('#panel-body').textContent; return { oath: G.s.oath, peer: (G.s.war.oaths || {})[`p:${G.mp.seat}`], all: G.s.war.oaths, swear: [...document.querySelectorAll('#panel-body [data-act="warswear"]')].map((b) => b.dataset.side), text: t }; });
+  const oathA = await ev(A, () => { const G = window.__ritter, s = G.world.sites.find((x) => x.id === 'chester'); return { oath: G.s.oath, b: (G.s.war.oaths || {})['p:chester'], sideChester: window.__ritterDebug.sideOfSeat('england', s) }; });
+  ok(swB && oathB.oath === 'john' && oathA.oath === 'richard' && oathA.b && oathA.b.side === 'john' && oathA.sideChester === 'john' && oathB.all && oathB.all[`p:${seatA}`] && oathB.all[`p:${seatA}`].side === 'richard',
+    `Treueide getrennt: A ${oathA.oath}, B ${oathB.oath}; der Gastgeber kennt Bs Eid (${JSON.stringify(oathA.b)}), Cheshire zählt für ${oathA.sideChester}`);
+  ok(oathB.swear.length === 1 && oathB.swear[0] === 'richard' && /Aldric hat König Richard den Treueid geschworen/.test(oathB.text), `B kann nur noch den Eid brechen (${oathB.swear.join(', ')}) und sieht As Eid`);
+  const dupB = await ev(B, () => window.__ritterDebug.swearTo('john'));
+  ok(dupB === false, 'Ein zweiter Schwur auf denselben Herrn geht nicht');
+  await ev(B, () => window.__ritterDebug.sendSupport());
+  await B.waitForTimeout(3500);
+  const helpA = await ev(A, () => (window.__ritter.s.war.oaths || {})['p:chester']);
+  const helpB = await ev(B, () => ({ sup: window.__ritter.s.support, after: !!(window.__ritter.s.support) }));
+  ok(helpA && helpA.help && helpA.help.side === 'john' && helpB.sup && helpB.sup.side === 'john', `Bs Heerfolge kommt beim Gastgeber an (${JSON.stringify(helpA)}) und bleibt bei B (${JSON.stringify(helpB.sup)})`);
+  await ev(B, () => { const b = document.querySelector('#panel [data-act="close"], #panel .close'); if (b) b.click(); });
   // Chat
   await ev(A, () => window.__ritter.mpChat('Seid gegrüßt!'));
   await B.waitForTimeout(800);
