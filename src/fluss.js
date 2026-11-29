@@ -17,6 +17,8 @@ function navigable(line, k) { const q = line.pts[k]; return !!q && q[3] >= 0.2; 
 export function updateRiverBarges(dt) {
   const W = G.world, p = G.s && G.s.player;
   if (!W || !p || !W.riverLines) return;
+  // Auf dem Eis fährt kein Kahn
+  if (W.frozen) { BARGES.length = 0; return; }
   bargeT -= dt;
   if (bargeT <= 0) {
     bargeT = 2.5;

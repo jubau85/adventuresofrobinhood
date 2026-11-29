@@ -96,6 +96,7 @@ let lowCv = null, lowCtx = null;
 let chunksVisible = 24;
 const chunkCache = new Map();
 let cacheSeason = -1;
+let partLook = '';                 // Aussehen (Schnee ja/nein, Bäume), mit dem Burgen und Häuser zuletzt gebaut wurden
 let sprites = null, spriteSeason = -1;
 let staticParts = [];
 let castleParts = [];
@@ -156,7 +157,7 @@ function lookPal() {
   palKey = key; palCache = o;
   return o;
 }
-function lookKey() { return `${seasonIndex()}|${snowLevel()}|${G.s ? fieldStage() : ''}`; }
+function lookKey() { return `${seasonIndex()}|${snowLevel()}|${G.s ? fieldStage() : ''}|${G.world && G.world.frozen ? 1 : 0}`; }
 
 // ---------------------------------------------------------------- Grundformen
 function poly(c, pts, fill) {
@@ -4153,6 +4154,8 @@ function nearCamp(W, i, j) {
 }
 function groundTex(W, t, look, i, j) {
   const N = W.N, k = j * N + i;
+  // Zugefrorene Flüsse und Seen: geschlossenes Eis (das Meer friert nicht zu)
+  if ((t === T.WATER || t === T.BRIDGE) && W.frozen && !W.sea[k] && ART.eis) return 'eis';
   if (t === T.WATER || t === T.BRIDGE) return W.sea[k] ? 'wasser_meer' : look >= 3 ? 'wasser_winter' : 'wasser_fluss';
   if (t === T.FIELD) return fieldStage();
   if (look === 3 && tileSnow >= 1 && t !== T.SAND) return ART.schnee ? 'schnee' : TEX[3][t];
@@ -4772,8 +4775,8 @@ function drawFords(c, W, x0, y0, ox, oy, season) {
         c.fillStyle = season === 3 ? '#c9cdd0' : '#86827a'; c.beginPath(); c.ellipse(sx, sy, rr * 1.3, rr * 0.72, 0, 0, Math.PI * 2); c.fill();
         c.fillStyle = season === 3 ? '#eef2f4' : '#aba79c'; c.beginPath(); c.ellipse(sx - 0.5, sy - 0.6, rr * 0.75, rr * 0.4, 0, 0, Math.PI * 2); c.fill();
       }
-      // Wellen flussab hinter den Steinen
-      if (r() < 0.6) {
+      // Wellen flussab hinter den Steinen (nicht auf dem Eis)
+      if (r() < 0.6 && !W.frozen) {
         const [wx, wy] = P0(f.bx + dx * s + f.ux * 0.75, f.by + dy * s + f.uy * 0.75);
         c.strokeStyle = 'rgba(240,248,252,0.55)'; c.lineWidth = 1;
         c.beginPath(); c.moveTo(wx - 3, wy); c.quadraticCurveTo(wx, wy - 1.5, wx + 3, wy); c.stroke();
@@ -5021,6 +5024,8 @@ const WAGONS = {
   gaukler: { body: '#7a522c', top: null, stripes: ['#c8402e', '#ecd9a0'], len: 1.1, w: 0.6, h: 10 },
   // Bauernkarren: offener Kasten mit Säcken und Fässern (verkehr.js)
   karren: { body: '#7a5a36', top: null, open: true, load: ['#c9b27a', '#a88c5a', '#6b4a2a'], len: 0.85, w: 0.5, h: 5 },
+  // Handelskarren der Händler: höhere Bordwände, Kisten, Tuchballen und Fässer, hinten eine Plane über der Ware
+  handel: { body: '#6a4a2c', top: null, trade: true, load: ['#8a6a44', '#d8ccb0', '#5a3a22', '#7a3b2a', '#a8915e', '#3f5a7a'], cover: '#bfb08a', len: 1.05, w: 0.58, h: 6 },
 };
 function drawWagon(c, u, x, y) {
   const Wg = WAGONS[u.wagon] || WAGONS.kutsche, z = zAt(u.x, u.y);
@@ -5046,7 +5051,20 @@ function drawWagon(c, u, x, y) {
       c.beginPath(); c.ellipse(px, py, alongX ? 3.4 : 2.0, 3.6, 0, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     drawBox(c, cx, cy, wx, wy, 2, '#4a3422', z0 - 1);         // Fahrgestell
-    if (Wg.open) {
+    if (Wg.trade) {
+      // Handelskarren: Kasten mit Bordwänden, vorn Kisten und Ballen in zwei Reihen, hinten unter der Plane
+      drawBox(c, cx, cy, wx, wy, Wg.h, Wg.body, z0, 'plank');
+      const L = Wg.load, seed = (u.id || 1) * 7;
+      for (let i = 0; i < 4; i++) {
+        const a = (i % 2 ? 0.2 : -0.2), b = i < 2 ? -0.2 : 0.2;      // längs, quer
+        const sx = alongX ? cx + a * wx : cx + b * wx, sy = alongX ? cy + b * wy : cy + a * wy;
+        const hh = 3.5 + ((seed + i * 3) % 3) * 1.2;
+        drawBox(c, sx, sy, alongX ? wx * 0.34 : wx * 0.4, alongX ? wy * 0.4 : wy * 0.34, hh, L[(seed + i) % L.length], z0 + Wg.h, i === 0 || i === 3 ? 'plank' : undefined);
+      }
+      // Plane über dem hinteren Drittel (gegen die Fahrtrichtung)
+      const rx = cx - (alongX ? fx * wx * 0.32 : 0), ry = cy - (alongX ? 0 : fy * wy * 0.32);
+      drawBox(c, rx, ry, alongX ? wx * 0.36 : wx * 1.02, alongX ? wy * 1.02 : wy * 0.36, 5.5, Wg.cover, z0 + Wg.h);
+    } else if (Wg.open) {
       // Offener Karren: niedrige Bordwände, darauf Säcke und ein Fass
       drawBox(c, cx, cy, wx, wy, Wg.h, Wg.body, z0, 'plank');
       const L = Wg.load;
@@ -6420,7 +6438,7 @@ export function releaseRender() {
   for (const cv of [canvas]) if (cv) { cv.width = 1; cv.height = 1; }
 }
 
-export function onSeasonChanged() { chunkCache.clear(); minimapBase = null; G.castleDirty = true; }
+export function onSeasonChanged() { chunkCache.clear(); partCache.clear(); minimapBase = null; G.castleDirty = true; G.staticDirty = true; partLook = ''; }
 
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {
@@ -6468,7 +6486,13 @@ export function render() {
   workSounds = [];
   if (!G.world || !G.s) return;
   ensureSprites();
-  if (cacheSeason !== lookKey()) { chunkCache.clear(); cacheSeason = lookKey(); }
+  if (cacheSeason !== lookKey()) {
+    chunkCache.clear(); cacheSeason = lookKey();
+    // Schnee kommt oder geht (auch mitten in der Jahreszeit): Burgen, Häuser und Palisaden mit oder ohne Schnee neu bauen,
+    // sonst bleiben die Winterbilder bis zum nächsten Jahreszeitenwechsel stehen
+    const look = `${lookSeason()}|${treeSeason()}`;
+    if (look !== partLook) { partLook = look; partCache.clear(); G.castleDirty = true; G.staticDirty = true; minimapBase = null; }
+  }
   if (G.castleDirty) { castleParts = buildPlayerCastle(); G.castleDirty = false; }
   if (G.staticDirty) { staticParts = buildStaticParts(); G.staticDirty = false; }
   lights = [];
@@ -6743,6 +6767,7 @@ const MINI_COL = [
   ['#3a6680', '#7f8a50', '#5c5a36', '#8a8660', '#9e8662', '#8a6e48', '#8a6a42', '#c4b48a'],
 ];
 
+const ICE_MINI = [198, 216, 226];
 function buildMinimap() {
   const W = G.world, N = W.N, M = W.M;
   const cv = makeCanvas(N, N);
@@ -6754,7 +6779,8 @@ function buildMinimap() {
     let f = 1;
     if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
     else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * M + i] - W.vh[(j + 1) * M + i + 1]) / 14));
-    const col = cols[t], o = k * 4;
+    // Zugefrorene Flüsse und Seen hell wie Eis
+    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : cols[t], o = k * 4;
     img.data[o] = Math.min(255, col[0] * f); img.data[o + 1] = Math.min(255, col[1] * f); img.data[o + 2] = Math.min(255, col[2] * f); img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);

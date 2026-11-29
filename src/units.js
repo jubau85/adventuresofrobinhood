@@ -6,7 +6,7 @@ import {
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -189,7 +189,8 @@ function wantsRun(u) {
 }
 export function unitSpeed(u) {
   const t = tileAt(G.world, u.x, u.y);
-  let s = u.st.speed * TERRAIN_SPEED[t];
+  // Auf dem Eis eines zugefrorenen Flusses geht es langsam
+  let s = u.st.speed * (t === T.WATER ? (iceAt(G.world, u.x, u.y) ? 0.6 : 0) : TERRAIN_SPEED[t]);
   // Durch die Furt watet man langsam, auch zu Pferd
   if (t === T.BRIDGE && fordAt(G.world, u.x, u.y)) s *= 0.4;
   if (u.mounted && u.st.horse) s *= (1 + u.st.horse.speed) * (t === T.FOREST ? 0.72 : 1);
@@ -1159,7 +1160,7 @@ export function updateGroups(dt) {
       }
     }
     const t = tileAt(G.world, g.x, g.y);
-    const sp = gt.speed * TERRAIN_SPEED[t] * dt * WALK * (t === T.BRIDGE && fordAt(G.world, g.x, g.y) ? 0.4 : 1);
+    const sp = gt.speed * (t === T.WATER && iceAt(G.world, g.x, g.y) ? 0.6 : TERRAIN_SPEED[t]) * dt * WALK * (t === T.BRIDGE && fordAt(G.world, g.x, g.y) ? 0.4 : 1);
     const dx = target.x - g.x, dy = target.y - g.y, d = Math.hypot(dx, dy);
     if (d <= sp + 0.02) {
       g.x = target.x; g.y = target.y; g.pathI++;
@@ -1191,9 +1192,23 @@ export function spawnPeasants() { spawnVillagers(); }
 // ---------------------------------------------------------------- Seefahrt
 // Fähren verbinden England mit Frankreich und Flandern. Die Überfahrt kostet Gold je Kopf und Zeit.
 // Fähren übers Meer und Flussschiffe auf den großen Flüssen (world.js, buildRiverRoutes)
+// Fähren übers Meer und Flussschiffe (auf zugefrorenen Flüssen fährt kein Kahn)
 export function ferryRoutes(siteId) {
-  return [...FERRIES, ...((G.world && G.world.riverRoutes) || [])].filter((f) => f.a === siteId || f.b === siteId).map((f) => ({ ...f, to: f.a === siteId ? f.b : f.a }));
+  const river = G.world && !G.world.frozen ? G.world.riverRoutes || [] : [];
+  return [...FERRIES, ...river].filter((f) => f.a === siteId || f.b === siteId).map((f) => ({ ...f, to: f.a === siteId ? f.b : f.a }));
 }
+// Tauwetter: Wer auf dem Eis steht, rettet sich ans nächste Ufer (weather.js)
+G.onThaw = () => {
+  const W = G.world;
+  const out = (o) => {
+    if (!o || tileAt(W, o.x, o.y) !== T.WATER) return;
+    const q = nearestWalkable(W, Math.floor(o.x), Math.floor(o.y), 14);
+    if (q) { o.x = q.x + 0.5; o.y = q.y + 0.5; o.path = null; }
+  };
+  for (const u of G.units || []) out(u);
+  for (const g of G.groups || []) out(g);
+  if (G.s) out(G.s.player);
+};
 
 export function ferryCost(route) {
   const from = siteById(route.a), to = siteById(route.b);

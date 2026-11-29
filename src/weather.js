@@ -30,6 +30,8 @@ function chooseWeather() {
 export function initWeather() {
   if (!G.s.weather) G.s.weather = { kind: 'klar', int: 0.5, until: absHours() + rand(3, 8) };
   if (G.s.snow === undefined) G.s.snow = seasonIndex() === 3 ? 0.5 : 0;
+  if (G.s.ice === undefined) G.s.ice = seasonIndex() === 3 && G.s.snow >= 0.5 ? 0.6 : 0;
+  if (G.world) G.world.frozen = (G.s.ice || 0) >= ICE_HOLDS;
 }
 
 function change(w) {
@@ -58,6 +60,24 @@ function advance(dh) {
     G.s.snow = Math.max(0, before - dh * melt);
   }
   if (before >= 0.3 && G.s.snow < 0.3 && se === 0 && G.s.flags.thaw !== yearOf()) { G.s.flags.thaw = yearOf(); log('Tauwetter: Der Schnee schmilzt, die Bäche schwellen an.', 'gold'); }
+  // Eis auf Flüssen und Seen: wächst bei Frost im Winter (in drei, vier Tagen trägt es), Regen und Frühling tauen es.
+  // Ab einer halben Eisdecke trägt es Mensch und Pferd (world.js, W.frozen)
+  const ice0 = G.s.ice || 0;
+  if (se === 3) G.s.ice = Math.max(0, Math.min(1, ice0 + dh * (w.kind === 'regen' ? -0.03 : w.kind === 'schnee' ? 0.018 : (h < 8 || h > 18 ? 0.016 : 0.008))));
+  else G.s.ice = Math.max(0, ice0 - dh * (se === 0 ? 0.03 : 0.2));
+  syncIce();
+}
+// Die Welt kennt den Frost: zugefrorene Flüsse tragen; wer beim Tauwetter auf dem Eis steht, rettet sich ans Ufer
+const ICE_HOLDS = 0.5;
+G.syncIce = () => syncIce();
+export function syncIce() {
+  const W = G.world;
+  if (!W || !G.s) return;
+  const frozen = (G.s.ice || 0) >= ICE_HOLDS;
+  if (!!W.frozen === frozen) return;
+  W.frozen = frozen;
+  if (frozen) log('Die Flüsse sind zugefroren! Das Eis trägt jetzt Mensch und Pferd, nur das Meer bleibt offen.', 'gold');
+  else { log('Das Eis auf den Flüssen bricht auf. Wer jetzt noch drüber will, braucht eine Brücke, eine Furt oder ein Boot.', 'info'); if (G.onThaw) G.onThaw(); }
 }
 
 export function updateWeather(dt) {

@@ -586,7 +586,9 @@ function harbourActions(site) {
   // Übers Meer nur von Häfen; Flussschiffe legen an jeder Stadt, jedem Markt und jeder Burg am großen Fluss an
   const routes = ferryRoutes(site.id).filter((r) => r.river || site.port);
   const north = isNorthPort(site);
-  if (!routes.length && !north) return '';
+  // Zugefrorener Fluss: Die Kähne liegen fest (ferryRoutes lässt sie weg)
+  const iced = G.world.frozen && (G.world.riverRoutes || []).some((r) => r.a === site.id || r.b === site.id);
+  if (!routes.length && !north) return iced ? '<h3>Anlegestelle</h3><p class="muted">Der Fluss ist zugefroren, die Kähne liegen im Eis fest. Übers Eis kommst du jetzt aber zu Fuß.</p>' : '';
   const sea = routes.filter((r) => !r.river), river = routes.filter((r) => r.river);
   const row = (r) => {
     const to = siteById(r.to), cost = ferryCost(r);

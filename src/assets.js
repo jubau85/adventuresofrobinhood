@@ -23,6 +23,8 @@ const ART_FILES = {
   weg_winter: 'assets/boden/weg_winter.jpg',
   wasser_winter: 'assets/boden/wasser_winter.jpg',
   schnee: 'assets/boden/schnee.jpg',
+  // Zugefrorene Flüsse und Seen (aus wasser_winter: geschlossene Eisdecke mit Rissen)
+  eis: 'assets/boden/eis.jpg',
   // Paket 2: Sommerböden, Wasser, Fels, Küste, Äcker im Jahreslauf, Wege, Pflaster, Schlamm
   wiese_fruehling: 'assets/boden/wiese_fruehling.jpg',
   heide_sommer: 'assets/boden/heide_sommer.jpg',

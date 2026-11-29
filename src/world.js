@@ -116,12 +116,17 @@ export function groundZ(W, x, y) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-// Kann eine Figur hier stehen? Wasser, Mauern und gesperrte Felder nicht, Gebäude genau geprüft.
+// Eis: Im Winter frieren Flüsse und Seen zu (weather.js setzt W.frozen), das Meer nicht. Dann trägt das Eis.
+export function iceTile(W, i) { return !!W.frozen && W.tiles[i] === T.WATER && !W.sea[i]; }
+export function iceAt(W, x, y) { const i = Math.floor(x), j = Math.floor(y); return i >= 0 && j >= 0 && i < W.N && j < W.N && iceTile(W, j * W.N + i); }
+const openWater = (W, i) => W.tiles[i] === T.WATER && !iceTile(W, i);
+
+// Kann eine Figur hier stehen? Wasser (außer Eis), Mauern und gesperrte Felder nicht, Gebäude genau geprüft.
 // animal: Weidetiere dürfen in ihren Pferch.
 export function isWalkable(W, x, y, animal = false) {
   if (x < 0.3 || y < 0.3 || x > W.N - 0.3 || y > W.N - 0.3) return false;
   const i = Math.floor(y) * W.N + Math.floor(x);
-  if (W.tiles[i] === T.WATER) return false;
+  if (openWater(W, i)) return false;
   if (W.block[i] && !(animal && W.penTile && W.penTile[i])) return false;
   return !inObstacle(W, x, y, animal);
 }
@@ -453,7 +458,7 @@ export function nearestWalkable(W, tx, ty, maxR = 8, fx = tx + 0.5, fy = ty + 0.
       if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
       const x = tx + ox, y = ty + oy;
       if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) continue;
-      if (W.tiles[y * N + x] === T.WATER || (W.block && W.block[y * N + x])) continue;
+      if (openWater(W, y * N + x) || (W.block && W.block[y * N + x])) continue;
       const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy);
       if (d < bd) { bd = d; best = { x, y }; }
     }
@@ -467,12 +472,12 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
   const N = W.N;
   const cl = (v) => Math.max(0, Math.min(N - 1, Math.floor(v)));
   let sx = cl(fx), sy = cl(fy), gx = cl(tx), gy = cl(ty);
-  if (W.tiles[sy * N + sx] === T.WATER || W.block[sy * N + sx]) {
+  if (openWater(W, sy * N + sx) || W.block[sy * N + sx]) {
     const a = nearestWalkable(W, sx, sy, 3);
     if (!a) return null;
     sx = a.x; sy = a.y;
   }
-  if (W.tiles[gy * N + gx] === T.WATER || W.block[gy * N + gx]) {
+  if (openWater(W, gy * N + gx) || W.block[gy * N + gx]) {
     const a = nearestWalkable(W, gx, gy, 8, tx, ty);
     if (!a) return null;
     gx = a.x; gy = a.y; tx = gx + 0.5; ty = gy + 0.5;
@@ -482,7 +487,9 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
   const tiles = W.tiles, extra = W.extraCost, block = W.block;
   const far = Math.hypot(gx - sx, gy - sy);
   const hMul = far > 140 ? 0.95 : far > 70 ? 0.8 : 0.6;
-  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : TERRAIN_COST[tiles[i]] + extra[i]), { hMul, maxIter });
+  // Übers Eis geht es langsam und vorsichtig, aber es geht
+  const ice = !!W.frozen, sea = W.sea;
+  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : ice && tiles[i] === T.WATER && !sea[i] ? 2.2 : TERRAIN_COST[tiles[i]] + extra[i]), { hMul, maxIter });
   if (!idx) return null;
   const pts = [];
   let pdx = 0, pdy = 0;
@@ -2140,3 +2147,5 @@ function placeTrees(W, rng) {
     }
   }
 }
+// Für Tests
+if (typeof window !== 'undefined') window.__ritterW = { isWalkable, findPath, iceAt };

@@ -22,7 +22,7 @@ import { castleOut, applyPeerCastles, START_CASTLES } from './castle.js';
 import { ALLEGIANCE, war, oathReport } from './war.js';
 
 // Was zur gemeinsamen Welt gehört; alles andere im Spielstand gehört dem einzelnen Spieler
-export const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'damage', 'blight', 'abandoned', 'slain', 'raided',
+export const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'ice', 'damage', 'blight', 'abandoned', 'slain', 'raided',
   'graves', 'pendingDead', 'deadDay', 'freedAt', 'cons', 'worldSig', 'barons', 'baronLog', 'war', 'shires', 'walls', 'siteLevel',
   'siteFaction', 'mines', 'tourney', 'lastTourney', 'hanging', 'campState', 'mpCastles', 'startCastle', 'pvp', 'landfrieden'];
 const MARKET_KEYS = ['towns'];
@@ -314,6 +314,7 @@ function applyWorld(w) {
   if (JSON.stringify(s.damage || null) !== before.damage) applyDamage();
   if (JSON.stringify(s.cons || null) !== before.cons) applyCons();
   if (JSON.stringify(s.mpCastles || null) !== castles) applyPeerCastles();
+  if (G.syncIce) G.syncIce();
   G.shireTint = null;
   G.staticDirty = true;
   syncHoldings();
