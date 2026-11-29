@@ -30,6 +30,7 @@ import { siteColor } from './holdings.js';
 import { tripPos } from './travels.js';
 import { campaignArrows } from './war.js';
 import { commanderMarks, commanders, cmdName } from './heerfuehrer.js';
+import { bannerFlags } from './banner.js';
 
 // Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
 // und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
@@ -5267,7 +5268,7 @@ function drawFigureBody(c, u, L, m) {
   drawWeapon(c, u, yb);
   c.strokeStyle = OUTLINE; c.lineWidth = 0.9;
   if (u.eq.schild) {
-    const sc = u.kind === 'player' || u.kind === 'companion' ? '#d8b54a' : L.trim;
+    const sc = u.kind === 'player' || u.kind === 'companion' || u.kind === 'soldat' ? '#d8b54a' : L.trim;
     c.fillStyle = shade(tunic, 1.1);
     c.beginPath(); c.moveTo(1.5, yb - 15); c.lineTo(7, yb - 15); c.lineTo(7, yb - 9); c.lineTo(4.2, yb - 5.5); c.lineTo(1.5, yb - 9); c.closePath(); c.fill(); c.stroke();
     c.fillStyle = sc; c.fillRect(3.8, yb - 14.5, 1.2, 8); c.fillRect(1.8, yb - 12, 5, 1.1);
@@ -5508,7 +5509,7 @@ function wappenSchabracke(tg, mask, lage, sx, sy, CW, CH, arms) {
 // Wappen des Reiters: du und dein Gefolge, die Mitspieler und ihre Leute, die Barone und ihre Heere
 function riderArms(u) {
   if (u.arms) return u.arms;
-  if (u.kind === 'player' || u.kind === 'companion' || u.kind === 'preview') return (G.s && G.s.arms) || null;
+  if (u.kind === 'player' || u.kind === 'companion' || u.kind === 'soldat' || u.kind === 'preview') return (G.s && G.s.arms) || null;
   const pe = u.peer != null && G.mp && G.mp.peers && G.mp.peers.get(u.peer);
   if (pe && pe.arms) return pe.arms;
   const b = u.group && u.group.baron && BARONS[u.group.baron];
@@ -6513,6 +6514,44 @@ export function screenToGround(px, py) {
 
 // Für Tests: Weltpunkt auf dem Bildschirm
 export function tileToScreen(x, y) { return toScreen(x, y); }
+// Fahnen der Banner (banner.js): Stange über dem Bannerträger, Tuch in den Farben des Herrn mit seinem Wappenbild, in
+// der Schlacht darunter die Moral (grün bis rot); ein fliehendes Banner hängt schief
+function drawBannerFlags(ctx, z) {
+  const list = bannerFlags();
+  if (!list.length) return;
+  const { w, h } = G.view;
+  ctx.save();
+  ctx.font = `bold ${Math.round(11 * Math.min(1.3, Math.max(0.8, z)))}px "Alegreya Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  for (const f of list) {
+    const sp = toScreen(f.x, f.y);
+    if (sp.x < -60 || sp.y < -80 || sp.x > w + 60 || sp.y > h + 80) continue;
+    const k = Math.max(0.7, Math.min(1.5, z)), top = sp.y - 64 * k, base = sp.y - 22 * k, x = sp.x + 7 * k;
+    const lean = f.flee ? 0.35 : 0;
+    ctx.strokeStyle = '#3a2614'; ctx.lineWidth = 2 * k;
+    ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x + lean * 30 * k, top); ctx.stroke();
+    const cw = 22 * k, ch = 14 * k, tx = x + lean * 30 * k, ph = G.time * 3 + f.x;
+    ctx.beginPath();
+    ctx.moveTo(tx, top);
+    for (let i = 1; i <= 6; i++) { const q = i / 6; ctx.lineTo(tx + q * cw, top + Math.sin(ph + q * 3) * 1.6 * k * q); }
+    for (let i = 6; i >= 0; i--) { const q = i / 6; ctx.lineTo(tx + q * cw, top + ch + Math.sin(ph + q * 3) * 1.6 * k * q + (f.flee ? q * 4 * k : 0)); }
+    ctx.closePath();
+    ctx.fillStyle = (f.arms && f.arms.field) || f.color || '#7a2a24'; ctx.fill();
+    ctx.strokeStyle = f.side === 0 ? '#d8b54a' : 'rgba(30,18,10,0.9)'; ctx.lineWidth = 1.2 * k; ctx.stroke();
+    if (f.arms) { try { drawCharge(ctx, f.arms, tx + cw * 0.5, top + ch * 0.52, ch * 0.9); } catch (e) { /* Wappenbild fehlt */ } }
+    if (f.morale != null) {
+      const bw = cw, by = top + ch + 4 * k, m = Math.max(0, Math.min(1, f.morale));
+      ctx.fillStyle = 'rgba(20,12,6,0.8)'; ctx.fillRect(tx - 1, by - 1, bw + 2, 4 * k + 2);
+      ctx.fillStyle = m > 0.5 ? '#7cc45a' : m > 0.3 ? '#e0b030' : '#d8503a'; ctx.fillRect(tx, by, bw * m, 4 * k);
+    }
+    if (f.label) {
+      ctx.strokeStyle = 'rgba(20,10,5,0.85)'; ctx.lineWidth = 3; ctx.strokeText(f.label, tx + cw / 2, top - 4 * k);
+      ctx.fillStyle = '#f4e6c4'; ctx.fillText(f.label, tx + cw / 2, top - 4 * k);
+    }
+  }
+  ctx.restore();
+}
+
 function toScreen(x, y) {
   const { w, h } = G.view, cam = G.cam;
   return { x: (isoX(x, y) - cam.x) * cam.zoom + w / 2, y: (isoY(x, y) - zAt(x, y) - cam.y) * cam.zoom + h / 2 };
@@ -6711,6 +6750,7 @@ export function render() {
     ctx.fillStyle = f.color; ctx.fillText(f.text, sp.x, y);
   }
   ctx.globalAlpha = 1;
+  drawBannerFlags(ctx, z);
 
   // Tag und Nacht: sanft über das fertige Bild, in allen Grafikstufen gleich gut lesbar
   drawDayNight(ctx, w, h, p, cam, z);

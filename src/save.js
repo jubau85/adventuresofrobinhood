@@ -8,6 +8,7 @@ import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
 import { makeUnit, spawnGroup, rebuildUnits, spawnPeasants } from './units.js';
 import { ensureTownStock } from './economy.js';
+import { troopSaveData, bannerSaveData, restoreTroops } from './banner.js';
 
 function unitData(u) {
   return {
@@ -27,6 +28,9 @@ export function serialize() {
       ...s,
       player: unitData(s.player),
       companions: s.companions.map(unitData),
+      // Truppen und Banner (banner.js), ohne die Leihtruppen einer Probeschlacht
+      troops: troopSaveData(unitData),
+      banners: bannerSaveData(),
       castle: { ...s.castle, recruits: s.castle.recruits.map(unitData) },
     },
     groups: G.groups.filter((g) => !g.army && !g.defender && !g.mirror).map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, home: g.home, provoked: g.provoked, questId: g.questId, members: g.members.map(unitData) })),
@@ -44,6 +48,7 @@ export function deserialize(json) {
   s.player = makeUnit(s.player);
   s.companions = s.companions.map((c) => makeUnit(c));
   s.castle.recruits = (s.castle.recruits || []).map((c) => makeUnit(c));
+  s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;
   G.s = s;
   G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null;

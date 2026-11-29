@@ -113,6 +113,36 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #prompt kbd { color: var(--gold); opacity: 1; margin-right: 4px; }
 #prompt .warn { color: #ff9a80; }
 
+/* ---------------------------------------------------------------- Schlachtleiste (Banner) */
+#battlebar {
+  position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); top: calc(50px + env(safe-area-inset-top, 0px));
+  width: max-content; max-width: min(880px, calc(100% - 440px)); padding: 6px 10px; border-radius: 6px;
+  background: rgba(24, 16, 10, 0.92); border: 1px solid var(--gold-deep); color: var(--parchment);
+  font-size: 13px; display: flex; flex-direction: column; gap: 5px; user-select: none;
+}
+#battlebar .brow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#battlebar button {
+  font: inherit; padding: 3px 8px; border-radius: 4px; border: 1px solid rgba(216, 181, 74, 0.4);
+  background: rgba(60, 40, 22, 0.9); color: var(--parchment); cursor: pointer;
+}
+#battlebar button:hover { border-color: var(--gold); }
+#battlebar button.on { background: var(--gold-deep); color: #1a1008; border-color: var(--gold); }
+#battlebar kbd { color: var(--gold); margin-right: 4px; font-size: 11px; }
+#battlebar button.on kbd { color: #1a1008; }
+#battlebar .blabel { font-family: var(--font-head); color: var(--gold); margin-right: 4px; }
+#battlebar .sep { width: 8px; }
+#battlebar .muted { opacity: 0.75; margin-left: 6px; }
+#battlebar .bchip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 7px; border-radius: 4px; font-size: 12px;
+  background: rgba(50, 34, 20, 0.85); position: relative; border: 1px solid transparent;
+}
+#battlebar .bchip.side1 { background: rgba(74, 26, 18, 0.88); }
+#battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
+#battlebar .bchip.flee { opacity: 0.5; }
+#battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }
+#battlebar .mor i { display: block; height: 100%; }
+@media (max-width: 1100px) { #battlebar { max-width: calc(100% - 24px); top: auto; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); font-size: 12px; } }
+
 /* ---------------------------------------------------------------- Befehlsleiste */
 #toolbar {
   position: absolute; z-index: 5; left: 0; right: 0; bottom: 0;

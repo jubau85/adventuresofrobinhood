@@ -433,6 +433,54 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Ruhende Bauten (Häuser, Kirchen, Mauerstücke) werden einmal in Bildpuffer gezeichnet und danach nur noch kopiert; bei sehr nahem Zoom wird direkt gezeichnet
 - `tools/build.mjs` bündelt die Module zu einer einzigen HTML-Datei und prüft dabei doppelte Namen
 
+## Banner, Werben und Formationen (0.8.16, Probe)
+
+Statt jede Einheit wie in einem Echtzeitstrategiespiel zu steuern, sammelt sich das Heer unter **Bannern** (banner.js). Der
+Spieler führt nur sein eigenes; die übrigen führen Gefährten, die nach Plan und Charakter selbst entscheiden.
+
+- **Werben** (`TROOPS` in data.js, `troopOffers`, `hireTroops`): Ortsart bestimmt, wer dient (Dorf, Marktflecken, Halle:
+  Aufgebot und Bogner; Stadt: Söldner und Fachleute; Abtei: Feldgeistlicher; Burg: Sergeanten, selten Ritter mit
+  Ansehen 10); einige Reiche haben Eigenes (Wales Langbogner, Norden Axtkämpfer); auf der eigenen Burg Aufgebot und Dorfbogner zu 80 %,
+  ab Stufe 2 Speerknechte und Sergeanten, ab Stufe 3 Ritter. Vorrat je Ort und Woche
+  (`G.s.towns[id].troops`), Preisnachlass bei gutem Ansehen. Sold täglich (`payTroopWages`, in `dailyBalance` als „Sold
+  der Truppen“); fehlt das Geld, läuft ein Viertel davon. Wird der Held gefangen, zerstreuen sich die Truppen.
+- **Banner** (`G.s.banners`: id, lead 'held' oder Kennung eines Gefährten, form, plan; `G.s.troops`: Einheiten der Art
+  `soldat` mit tt und banner): höchstens 24 Mann; im Marsch Blöcke hinter dem Helden (`updateTroops`), fern (Fähre,
+  Heimkehr) gleich wieder bei ihm. Gespeichert wird ohne Laufzeitdaten (`troopSaveData`, `bannerSaveData`).
+- **Charakter** (`persOf`): ruhm, mut, zucht je 0 bis 1, fest aus der Kennung des Gefährten (alte Spielstände brauchen
+  nichts). Ruhmsüchtig und eigensinnig: prescht vor (Wahrscheinlichkeit ruhm·(1−zucht)·0,12 je Entscheidung), sucht
+  feindliche Ritter und nimmt sie öfter gefangen; zaghaft: weicht bei Moral unter 45 zurück und zögert; gehorsam: hält
+  den Plan.
+- **Schlacht** (`G.bb`): beginnt, wenn ein feindlicher Haufen ab sechs Mann auf 26 Felder herankommt oder dich angreift
+  (nicht bei Belagerungen, Turnieren, im Mehrspieler). Feindliche Gruppen werden nach Fußvolk (je bis 20), Schützen (18)
+  und Reitern (14) geteilt; wer mit ihnen im Kampf lag und dir nicht feind ist, kämpft als Verbündeter mit. Aufstellung:
+  Fußvolk nebeneinander, Schützen dahinter, Reiter auf den Flügeln; deine Gefährten nach Plan neben, links, rechts oder
+  hinter deinem Banner. Die Zeit steht still, bis der Spieler fortfährt (Q), Zeitlupe X (halbe Zeit).
+- **Formationen** (`FORMS`): Abstand, Tempo, Angriff, Schutz, Schilddeckung, Pfeilschaden, Ausweichen, Ansturmwucht,
+  Leine (wie weit einer seinen Platz verlässt). Wirksam nur bei Zusammenhalt (mindestens die Hälfte an ihren Plätzen,
+  der Getroffene selbst an seinem Platz). Schildwall: Block ×1,8, Ansturm von vorn bricht (Wucht weg, Schaden ×0,6,
+  Speerträger stoßen zurück), Pfeile ×0,75, aber Tempo 0,4 und Rücken ×1,25. Keil: Angriff ×1,25, hebt die gegenseitige
+  Deckung eines Schildwalls auf, erster Aufprall −14 Moral (Schildwall) oder −9, aber Pfeile ×1,3, Flanke ×1,2. Locker:
+  40 % der Pfeile gehen vorbei, Ansturm ×1,4, Schutz ×0,85. Speer und Lanze zu Fuß gegen Reiter ×1,5.
+- **Schilde** (`block` in ITEMS): Wahrscheinlichkeit, einen Treffer von vorn abzufangen (von der Seite 45 %, von hinten
+  nie): Pfeile bleiben stecken, Hiebe richten nur 30 % an. Gilt überall, nicht nur in der Bannerschlacht.
+- **Moral**: Anfang 52 + 3 je Führerstufe + Güte der Leute + 15 mit Geistlichem, Aufgebot −10, Ritter +8. Je Gefallenem
+  −48/Anfangsstärke (mit Geistlichem drei Viertel), Rücken −0,3, Flanke −0,08, Ansturm −1,1 (mal Wucht), Führer −20,
+  fliehender Nachbar −8 (Feind +5). Erholung +1,2 je halbe Sekunde ohne Treffer, Held in der Nähe und Segen mehr.
+  Unter 35 wankt (Schaden ±12 %), unter 18 Flucht; Sammeln, wenn sechs Sekunden kein Feind nah ist und der Führer lebt
+  (beim eigenen Banner der Held).
+- **Tempo**: Schaden ×0,36 zusätzlich zu COMBAT_PACE, Abklingzeit ×1,25. Ein Banner rückt im Schritt seines langsamsten
+  Mannes vor und wartet, wenn die Reihen nicht folgen.
+- **Ende**: Hat eine Seite kein Banner mehr im Feld, entscheidet sie sich (Sieg: Lösegeld der Gefangenen, Ruhm, Beute bei
+  Verlusten ab 40 %, Überlebende steigen mit 30 % eine Stufe). Fern vom Helden wird ausgewürfelt.
+- **Prüfung** (`bannerDuel`, je zwei Läufe, Spielzeit bis zur Entscheidung):
+  - 12 Speerknechte halten gegen 6 Ritter im Ansturm: im Schildwall fallen 1 bis 3, die Ritter fliehen nach 37 bis
+    51 s; in Linie fallen 5 bis 6 (Sieg nach gut einer Minute); in lockerer Ordnung einmal Flucht, einmal knapper Sieg.
+  - 12 Schwertknechte greifen 12 Speerknechte im Schildwall an: im Keil gebrochen nach 34 bis 51 s, in Linie erst nach
+    56 bis 67 s.
+  - 12 Speerknechte halten unter dem Beschuss von 10 Armbrustern: Keil bricht nach 76 s, lockere Ordnung nach gut
+    zwei Minuten, Schildwall erst nach knapp fünf Minuten.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

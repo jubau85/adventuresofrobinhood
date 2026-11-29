@@ -29,6 +29,7 @@ import { spawnGroup, rebuildUnits, partyMembers, computeStats } from './units.js
 import { nearestWalkable } from './world.js';
 import { mpCommand, mpAddCommand, mpSeatOf } from './mp.js';
 import { family } from './familie.js';
+import { bannerAbort, troopsScatter } from './banner.js';
 
 // ---------------------------------------------------------------- Wer hält, wer gehört zu wem
 export function myKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler'; }
@@ -141,6 +142,9 @@ G.onHeroDown = (killer) => {
   p.x = site.x + 0.5; p.y = site.y + 0.5;
   // Das Gefolge entkommt und schlägt sich nach Hause durch
   for (const c of partyMembers()) { c.status = 'garnison'; c.path = null; c.hp = Math.max(1, Math.round(c.st.maxHp * 0.3)); }
+  // Die Bannerschlacht ist verloren, die Truppen zerstreuen sich (banner.js)
+  if (G.bb) bannerAbort(1);
+  troopsScatter();
   for (const o of G.groups) { o.engaged = false; o.path = null; }
   rebuildUnits();
   log(`Du bist gefangen! ${cap(holderName(by))} ${by === 'raeuber' ? 'schleppen' : 'bringen'} dich nach ${site.name}. Lösegeld: ${G.s.captive.ransom} Gold. Dein Gefolge hat sich nach ${homeName()} durchgeschlagen.`, 'bad');

@@ -25,6 +25,7 @@ import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tac
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
+import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopGone, bannerAbort } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
@@ -41,9 +42,10 @@ export function computeStats(u) {
   const a = ITEMS[u.eq.ruestung];
   if (a) { def += a.def; speed *= 1 - (a.slow || 0); }
   const s = ITEMS[u.eq.schild];
-  if (s) def += s.def;
+  if (s) { def += s.def; speed *= 1 - (s.slow || 0); }
   const horse = ITEMS[u.eq.pferd] || null;
-  u.st = { maxHp: Math.round(hp), atk, def, range, cd, speed, ranged, horse, armorDef: a ? a.def : 0, shield: s ? s.def : 0 };
+  // block: wie oft der Schild einen Treffer von vorn abfängt (größere Schilde öfter, applyHit)
+  u.st = { maxHp: Math.round(hp), atk, def, range, cd, speed, ranged, horse, armorDef: a ? a.def : 0, shield: s ? s.def : 0, block: s ? s.block || 0 : 0 };
   if (u.hp > u.st.maxHp) u.hp = u.st.maxHp;
   if (!horse) u.mounted = false;
   return u.st;
@@ -54,7 +56,7 @@ export function xpNeeded(level) { return 40 + level * 30; }
 export function makeUnit(o) {
   const u = {
     id: o.id ?? uid(), kind: o.kind,
-    team: o.team ?? (o.kind === 'player' || o.kind === 'companion' ? 'player' : 'neutral'),
+    team: o.team ?? (o.kind === 'player' || o.kind === 'companion' || o.kind === 'soldat' ? 'player' : 'neutral'),
     name: o.name ?? CLASSES[o.cls].name, cls: o.cls, level: o.level ?? 1, xp: o.xp ?? 0,
     eq: Object.assign({ waffe: null, ruestung: null, schild: null, pferd: null }, o.eq || {}),
     x: o.x ?? 0, y: o.y ?? 0, facing: 1, dirX: 0.7, dirY: 0.7, mounted: !!o.mounted,
@@ -110,7 +112,7 @@ export function heraldLook(color, light = false) {
 
 export function unitLook(u) {
   if (u.lookObj) return u.lookObj;
-  if (u.kind === 'player' || u.kind === 'companion') return heraldLook(playerColor(), u.kind === 'companion');
+  if (u.kind === 'player' || u.kind === 'companion' || u.kind === 'soldat') return heraldLook(playerColor(), u.kind !== 'player');
   return LOOKS[u.look] || LOOKS.bauer;
 }
 
@@ -159,6 +161,8 @@ export function partyMembers() { return G.s.companions.filter((c) => c.status ==
 export function rebuildUnits() {
   const list = [G.s.player];
   for (const c of partyMembers()) { c.dead = false; list.push(c); }
+  // Deine Truppen in ihren Bannern (banner.js)
+  for (const u of G.s.troops || []) if (!u.dead) list.push(u);
   for (const g of G.groups) for (const m of g.members) list.push(m);
   if (G.peasants.some((v) => v.dead)) G.peasants = G.peasants.filter((v) => !v.dead);
   for (const p of G.peasants) list.push(p);
@@ -180,6 +184,8 @@ export function placeNear(u, x, y, spread = 1.5) {
 export const WALK = 0.55;
 function wantsRun(u) {
   if (u.kind === 'peasant') return !!u.flee || !!(u.task && u.task.speed >= 1.4);
+  // Im Banner läuft nur, wer muss (Ansturm, Flucht, zurück an seinen Platz): sonst marschiert die Reihe im Schritt
+  if (u.bnr) return !!u.bnRun || !!u.catchUp;
   if (u.combatT > 0 || u.attackTarget) return true;
   if (u.kind === 'player') return (!!u.runClick || !!G.input.shift) && (!!u.path || !!G.input.dx || !!G.input.dy);
   if (u.kind === 'companion') return !!G.s.player.run || !!u.catchUp;
@@ -325,6 +331,8 @@ export function groupHostile(g) {
 
 export function isEnemy(a, b) {
   if (b.dead || a.dead) return false;
+  // Bannerschlacht (banner.js): Feind ist, wer auf der anderen Seite steht
+  if (a.bnr && b.bnr && G.bb) return a.bnr.side !== b.bnr.side;
   // Mehrspieler: Figuren der Mitspieler (pvp.js entscheidet nach Fehde, Bande oder Ziel)
   if (a.team === 'remote' || b.team === 'remote') return !!G.remoteFoe && G.remoteFoe(a, b);
   if (a.team === 'player') return !!(b.group && b.group.engaged) || raidVictim(b);
@@ -450,18 +458,29 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   }
   if (t.team === 'player' && cheatOn('god')) { t.flash = 0.12; G.fx.push({ kind: 'text', x: t.x, y: t.y, text: '0', color: '#c8d8e8', t: 0, dur: 0.8 }); return; }
   const face = shieldFacing(t, ox, oy), sh = t.st.shield || 0;
+  // Bannerschlacht (banner.js): Formation, Führer, Moral, Speer gegen Reiter, Schildwall gegen Ansturm
+  const bm = G.bb ? bannerHit(a, t, face, ranged, charge) : null;
+  if (bm) charge = bm.charge;
   // Zählung für die Auswertung (Testmodus): Treffer von vorn, von der Seite, von hinten, Ansturm, abgefangen
-  const hs = G.hitStats || (G.hitStats = { vorn: 0, seite: 0, hinten: 0, ansturm: 0, schild: 0 });
+  const hs = G.hitStats || (G.hitStats = { vorn: 0, seite: 0, hinten: 0, ansturm: 0, schild: 0, vorbei: 0, pariert: 0 });
   hs[face === 1 ? 'vorn' : face ? 'seite' : 'hinten']++; if (charge) hs.ansturm++;
-  // Ein Pfeil von vorn bleibt oft im Schild stecken
-  if (ranged && sh && face === 1 && Math.random() < 0.06 + sh * 0.04) {
+  const show = a.team === 'player' || t.team === 'player';
+  // Lockere Ordnung: manch ein Pfeil fliegt durch die Lücken
+  if (ranged && bm && bm.dodge && Math.random() < bm.dodge) { hs.vorbei = (hs.vorbei || 0) + 1; if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'vorbei', color: '#c8d0d8', t: 0, dur: 0.7 }); return; }
+  // Der Schild fängt Treffer von vorn ab, von der Seite seltener: ein großer Schild öfter als ein kleiner, im Schildwall
+  // deckt einer den anderen. Pfeile bleiben stecken, Hiebe gleiten ab.
+  const blk = (t.st.block || 0) * (bm ? bm.blockMul : 1) * (face === 1 ? 1 : face ? 0.45 : 0);
+  if (ranged && blk && Math.random() < Math.min(0.85, blk)) {
     sfxAt('pfeilholz', t.x, t.y, 0.7);
     t.combatT = 5; hs.schild++;
-    if (a.team === 'player' || t.team === 'player') G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
+    if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
     return;
   }
+  const parried = !ranged && blk > 0 && Math.random() < Math.min(0.7, blk * 0.6);
   if (a.team === 'player' && t.group) engageGroup(t.group, 'ich');
-  const { dmg, crit } = calcDamage(a, t, face, charge);
+  let { dmg, crit } = calcDamage(a, t, face, charge);
+  if (bm) dmg = Math.max(1, Math.round(dmg * bm.mul));
+  if (parried) { dmg = Math.max(1, Math.round(dmg * 0.3)); crit = false; hs.pariert = (hs.pariert || 0) + 1; }
   // Für die Schlachtführung: Wann hat es zuletzt Treffer gegeben?
   if (t.group && t.group.tac) t.group.tac.lastHit = G.time;
   if (a.group && a.group.tac) a.group.tac.lastHit = G.time;
@@ -474,7 +493,12 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   const col = t.team === 'player' ? '#ff8a6a' : crit || charge ? '#ffd84a' : face === 0 ? '#ffb070' : '#fff4d8';
   G.fx.push({ kind: 'text', x: t.x, y: t.y, text: crit || charge ? `${dmg}!` : String(dmg), color: col, t: 0, dur: 1.0 });
   if (G.onHit) G.onHit(t, dmg, crit || charge);
-  if (charge && (a.team === 'player' || t.team === 'player')) G.fx.push({ kind: 'text', x: t.x, y: t.y - 0.6, text: 'Ansturm!', color: '#ffd84a', t: 0, dur: 1.2 });
+  if (charge && show) G.fx.push({ kind: 'text', x: t.x, y: t.y - 0.6, text: 'Ansturm!', color: '#ffd84a', t: 0, dur: 1.2 });
+  // Ein Ansturm von vorn in Schildwall und Speere: Die Speerträger stoßen zurück
+  if (bm && bm.counter && !a.dead && !t.dead && t.hp > 0) {
+    if (show) G.fx.push({ kind: 'text', x: a.x, y: a.y - 0.6, text: 'In die Speere!', color: '#ffb070', t: 0, dur: 1.2 });
+    applyHit(t, a, false, t.x, t.y, false);
+  }
   if (t.hp <= 0) unitDown(t, a);
 }
 
@@ -566,6 +590,9 @@ function unitDown(t, killer) {
   // Gefangenschaft (gefangen.js): Truppen nehmen dich oder einen Gefährten manchmal gefangen; holt ein Mensch einen
   // Heerführer vom Pferd, ist der sein Gefangener
   if (t.kind === 'player') { if (G.onHeroDown && G.onHeroDown(killer)) return; playerDefeated(); return; }
+  // Im Banner: Moral, Führer, Gefangennahme (banner.js); ein Mann deiner Truppen verlässt das Heer
+  const caught = t.bnr && G.bb ? bannerDown(t, killer) : false;
+  if (t.kind === 'soldat') troopGone(t);
   if (t.kind === 'companion' && G.onCompanionDown && G.onCompanionDown(t, killer)) return;
   if (t.cmdLead && killer && G.onCmdLeadDown) G.onCmdLeadDown(t, killer);
   if (t.kind === 'companion') {
@@ -577,7 +604,7 @@ function unitDown(t, killer) {
     G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 6, ...corpseOf(t) });
     return;
   }
-  G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 25, ...corpseOf(t) });
+  if (!caught) G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 25, ...corpseOf(t) });
   const g = t.group;
   // Auswertung der Feldschlacht (Testmodus): wer fällt durch wen
   if (g && g.tac && killer && killer.group) { const ks = G.killStats || (G.killStats = {}); const k = `${killer.group.type}:${killer.role || '?'}>${t.role || '?'}`; ks[k] = (ks[k] || 0) + 1; }
@@ -609,7 +636,7 @@ function groupDestroyed(g) {
   if (G.onGroupDestroyed) G.onGroupDestroyed(g);
   // Mehrspieler: Den letzten Schlag hat ein Mitspieler geführt, Beute und Ehre gehen an ihn (mpwelt.js)
   if (g.lastKiller && g.lastKiller.team === 'remote' && G.onRemoteVictory) G.onRemoteVictory(g, items);
-  else victorySpoils(g.type, items, g.baron, !!g.questId);
+  else if (!g.probe) victorySpoils(g.type, items, g.baron, !!g.questId);
   onQuestGroupDestroyed(g);
   if (G.onQuestDone && g.questOwner) G.onQuestDone(g);
   const i = G.groups.indexOf(g);
@@ -642,6 +669,8 @@ export function victorySpoils(type, items, baronId = null, quest = false) {
 
 function playerDefeated() {
   const p = G.s.player;
+  // Mitten in der Bannerschlacht: Sie ist verloren
+  if (G.bb) bannerAbort(1);
   const lost = Math.floor(G.s.gold * 0.2);
   G.s.gold -= lost;
   for (const k of Object.keys(G.s.cargo)) G.s.cargo[k] = Math.floor(G.s.cargo[k] / 2);
@@ -685,7 +714,7 @@ function formationSlot(k) {
 export function updateUnits(dt) {
   const p = G.s.player;
   // Alle, die gerade kämpfen können: nur sie kommen als Gegner in Frage
-  G.combatants = G.units.filter((o) => !o.dead && (o.team === 'player' || (o.group && (o.group.engaged || o.group.feud))));
+  G.combatants = G.units.filter((o) => !o.dead && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
   // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
   if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
   // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zehntausend
@@ -724,6 +753,7 @@ export function updateUnits(dt) {
   }
   const party = partyMembers();
   party.forEach((c, k) => { if (!c.dead) updateCompanion(c, k, dt); });
+  updateTroops(dt);
   const others = !!(G.remoteUnits && G.remoteUnits.length);
   for (const g of G.groups) {
     // Gespiegelte Gruppen (beim Gast) bewegt der Gastgeber (mpwelt.js); im Mehrspieler zählen alle Menschen in der Nähe
@@ -731,7 +761,7 @@ export function updateUnits(dt) {
     const hd = others ? humanDist(g.x, g.y) : Math.hypot(g.x - p.x, g.y - p.y), near = hd < 55, far = hd > 110;
     for (let k = 0; k < g.members.length; k++) {
       const m = g.members[k];
-      if (near || g.engaged || g.feud) updateGroupMember(m, g, k, dt);
+      if (near || g.engaged || g.feud || g.bb) updateGroupMember(m, g, k, dt);
       else {
         // Ganz fern genügt die Aufstellung ohne Prüfung; auf dem Weg heran werden die Plätze geprüft
         const o = g.army ? armyOffset(g, k) : memberOffset(k);
@@ -826,6 +856,8 @@ function updateCompanion(u, k, dt) {
   const order = G.s.order;
   const watch = companionWatch(k);
   if (watch) { u.mounted = false; chaseTo(u, watch.x, watch.y, dt, 0.3); return; }
+  // Führt der Gefährte ein Banner in der Schlacht, steht er bei seinen Leuten (banner.js)
+  if (u.bnr && G.bb) { u.mounted = !!u.st.horse; updateBannerMember(u, dt); return; }
   u.mounted = p.mounted && !!u.st.horse;
   let enemy = null;
   if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5);
@@ -875,6 +907,7 @@ function updateDefender(m, g, dt) {
 }
 
 function updateGroupMember(m, g, k, dt) {
+  if (m.bnr && G.bb) { updateBannerMember(m, dt); return; }
   if (g.defender && m.post) { updateDefender(m, g, dt); return; }
   if (g.tac) { updateTacMember(m, g, dt); return; }
   if (g.engaged || g.feud) {
@@ -1130,6 +1163,8 @@ export function updateGroups(dt) {
       if (Math.hypot(g.vx, g.vy) > 6) { g.vx = 0; g.vy = 0; }
     }
     g._lx = g.x; g._ly = g.y;
+    // In der Bannerschlacht führen die Banner (banner.js)
+    if (g.bb) { const l = g.members[0]; g.x = l.x; g.y = l.y; continue; }
     const gt = GROUP_TYPES[g.type];
     const lead = g.members[0];
     if (g.army) updateArmy(g, p);
@@ -1202,6 +1237,7 @@ export function updateGroups(dt) {
       g.x += (dx / d) * sp; g.y += (dy / d) * sp;
     }
   }
+  updateBannerBattle(dt);
   updateSiege(dt);
 }
 
@@ -1318,7 +1354,7 @@ function checkFeuds() {
   // Eine Kopie: Wird unterwegs eine Gruppe aufgelöst (removeGroup leert ihre Mitglieder), verschiebt sich nichts
   const gs = G.groups.slice();
   const p = G.s.player;
-  const free = (g) => g.members.length && !g.mirror && !g.feud && !g.engaged && !((g.peace || 0) > G.time);
+  const free = (g) => g.members.length && !g.mirror && !g.feud && !g.engaged && !g.bb && !((g.peace || 0) > G.time);
   const grid = new Map();
   gs.forEach((g, i) => {
     if (!free(g)) return;
@@ -1365,7 +1401,7 @@ function checkFeuds() {
   // Helfer: Freunde in der Nähe greifen deine Angreifer an, Feinde schließen sich ihnen an
   if (!inCombat() || p.dead) return;
   for (const h of gs) {
-    if (!h.members.length || h.engaged || h.feud || h.questId || h.army || h.defender) continue;
+    if (!h.members.length || h.engaged || h.feud || h.bb || h.questId || h.army || h.defender) continue;
     const d = Math.hypot(h.x - p.x, h.y - p.y);
     if (d > 28) continue;
     const ht = GROUP_TYPES[h.type];

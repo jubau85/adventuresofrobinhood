@@ -15,6 +15,7 @@ import { SHIRES, ownedShires, shireGoods, shireDef, shireRenown, ownsHomeShire, 
 import { holdingIncome, holdingCosts, holdingGoods } from './holdings.js';
 import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, plotLayout } from './plots.js';
 import { artKnown } from './assets.js';
+import { troopWages, payTroopWages } from './banner.js';
 
 // Deine Heimburg: Ashcombe, im Mehrspieler die Burg deiner Grafschaft (G.s.seat). Beide sind dieselbe Burg mit
 // Bauplätzen, Bergfried, Burgart, Lager, Rittersaal, Pacht, Marktgeld und Überfällen. Die Grafschaftsburg steht schon als
@@ -615,6 +616,9 @@ export function dailyBalance() {
   const costs = [];
   const wages = G.s.companions.reduce((a, c) => a + (c.wage || 0), 0);
   if (wages) costs.push(['Sold', wages]);
+  // Sold der Truppen in deinen Bannern (banner.js), mit Verpflegung
+  const tw = troopWages();
+  if (tw) costs.push(['Sold der Truppen', tw]);
   costs.push(...holdingCosts());
   // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft). Er wird
   // angeschrieben und einmal im Vierteljahr vom Steuereintreiber geholt (verkehr.js)
@@ -674,6 +678,7 @@ export function dailyCastle() {
       }
     }
   }
+  payTroopWages();
   for (const [k, v] of Object.entries(bal.prod)) if (v) G.s.castle.storage[k] = (G.s.castle.storage[k] || 0) + v;
 
   // Verpflegung aus dem Burglager: erst Getreide, dann Fleisch, der Rest wird zugekauft

@@ -40,6 +40,7 @@ import './mpwelt.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
+import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -672,9 +673,13 @@ function toggleRide() {
 
 function setOrder(o) {
   G.s.order = o;
-  if (o === 'halten') for (const c of partyMembers()) c.holdPos = { x: c.x, y: c.y };
+  if (o === 'halten') { for (const c of partyMembers()) c.holdPos = { x: c.x, y: c.y }; troopsHold(); }
+  // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
+  if (G.bb) { bannerOrder(o); log({ folgen: 'Dein Banner: Folgt mir!', halten: 'Dein Banner: Stellung halten!', angriff: 'Dein Banner: Vorwärts, greift an!' }[o]); return; }
   log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!' }[o]);
 }
+
+G.setOrder = setOrder;
 
 function cycleOrder() {
   const o = ['folgen', 'halten', 'angriff'];
@@ -754,6 +759,10 @@ function onKey(e) {
     case '1': setOrder('folgen'); break;
     case '2': setOrder('halten'); break;
     case '3': setOrder('angriff'); break;
+    // Bannerschlacht: Formation deines Banners, Zeit anhalten, Zeitlupe
+    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); break;
+    case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
+    case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
     case 't': toggleFast(); break;
     case 'l': toggleMusic(); break;
     case 'k': toggleSfx(); break;
@@ -930,13 +939,14 @@ function frameBody(now) {
     abroadCheck();
     readInput();
     // Im Mehrspieler läuft die Welt weiter, auch wenn jemand eine Tafel offen hat
-    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt;
+    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused();
     if (G.loadingArt) G.loadFrames = (G.loadFrames || 0) + 1;
     prefetchArt(dt);
     if (running) {
       if (G.fast && inCombat()) { G.fast = false; log('Der Zeitraffer endet. Kampf!', 'bad'); }
       const steps = G.fast ? 4 : 1;
-      for (let k = 0; k < steps; k++) step(dt);
+      const sdt = dt * bannerTimeScale();
+      for (let k = 0; k < steps; k++) step(sdt);
       updateFx(dt);
       checkNearSite();
       checkPois(dt);
@@ -1096,4 +1106,4 @@ window.__ritter = G;
 window.__ritterCastle = castleSite;
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
-window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); } };
+window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

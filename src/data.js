@@ -270,10 +270,14 @@ export const ITEMS = {
   schuppenpanzer: { name: 'Schuppenpanzer', slot: 'ruestung', def: 8, slow: 0.08, price: 340, tier: 2 },
   kettenruestung: { name: 'Kettenrüstung mit Topfhelm', slot: 'ruestung', def: 12, slow: 0.1, price: 720, tier: 3 },
 
-  holzschild: { name: 'Holzschild', slot: 'schild', def: 1, price: 15, tier: 1 },
-  rundschild: { name: 'Rundschild', slot: 'schild', def: 2, price: 45, tier: 1 },
-  drachenschild: { name: 'Normannischer Langschild', slot: 'schild', def: 4, price: 160, tier: 2 },
-  wappenschild: { name: 'Wappenschild', slot: 'schild', def: 6, price: 390, tier: 3 },
+  // block: wie oft der Schild einen Treffer von vorn abfängt (Pfeil bleibt stecken, Hieb gleitet ab). Je größer der Schild,
+  // desto öfter; im Schildwall deckt einer den anderen (banner.js). Von der Seite halb so oft, von hinten nie.
+  holzschild: { name: 'Holzschild', slot: 'schild', def: 1, block: 0.12, price: 15, tier: 1 },
+  rundschild: { name: 'Rundschild', slot: 'schild', def: 2, block: 0.2, price: 45, tier: 1 },
+  drachenschild: { name: 'Normannischer Langschild', slot: 'schild', def: 4, block: 0.32, price: 160, tier: 2 },
+  wappenschild: { name: 'Wappenschild', slot: 'schild', def: 6, block: 0.28, price: 390, tier: 3 },
+  // Pavese: mannshoher Setzschild der Stadtmilizen und Armbrustschützen, schwer zu tragen
+  pavese: { name: 'Pavese', slot: 'schild', def: 4, block: 0.5, slow: 0.08, price: 140, tier: 2 },
 
   klepper: { name: 'Klepper', slot: 'pferd', speed: 0.45, atk: 1, def: 0, price: 120, tier: 1 },
   zelter: { name: 'Zelter', slot: 'pferd', speed: 0.7, atk: 1, def: 1, price: 320, tier: 2 },
@@ -306,6 +310,82 @@ export const CLASSES = {
   soldat: { name: 'Soldat', hp: 46, atk: 4, def: 2, speed: 1.38 },
   zivil: { name: 'Zivilist', hp: 22, atk: 1, def: 0, speed: 1.2 },
 };
+
+// Truppen zum Werben (banner.js). where: Ortsarten, in denen es sie gibt; realms: nur in diesen Reichen; stock: so viele
+// warten dort je Woche; chance: Wahrscheinlichkeit, dass überhaupt jemand da ist; rep: nötiges Ansehen beim Herrn
+export const TROOPS = {
+  aufgebot: {
+    name: 'Bauernaufgebot', one: 'Bauer', pl: 'Bauern', where: ['dorf', 'markt', 'halle'], cls: 'bauer', eq: { waffe: 'speer', schild: 'holzschild' }, look: 'bauer',
+    cost: 10, wage: 1, lv: [1, 2], stock: [5, 10],
+    desc: 'Bauern mit Speer und kleinem Holzschild. Billig und zahlreich, aber schnell entmutigt.',
+  },
+  dorfbogner: {
+    name: 'Dorfbogner', one: 'Bogner', where: ['dorf', 'markt', 'halle'], cls: 'schuetze', eq: { waffe: 'kurzbogen' }, look: 'bauer',
+    cost: 18, wage: 2, lv: [1, 2], stock: [1, 4],
+    desc: 'Jäger und Hirten mit dem Kurzbogen, ohne Rüstung. Gegen Schilde richten sie wenig aus.',
+  },
+  langbogner: {
+    name: 'Walisische Langbogner', one: 'Langbogner', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['wa'], cls: 'waldlaeufer', eq: { waffe: 'langbogen', ruestung: 'lederwams' }, look: 'wald',
+    cost: 55, wage: 4, lv: [2, 3], stock: [1, 4],
+    desc: 'Die Bogner aus den walisischen Tälern schießen weit und schnell.',
+  },
+  axtkaempfer: {
+    name: 'Axtkämpfer', one: 'Axtkämpfer', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['dk', 'no', 'se', 'sc', 'ir'], cls: 'soldat', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, look: 'sachsen',
+    cost: 50, wage: 3, lv: [2, 3], stock: [2, 5],
+    desc: 'Männer des Nordens mit der langen Axt: Im Keil schlagen sie Lücken in jede Reihe.',
+  },
+  speerknecht: {
+    name: 'Speerknechte', one: 'Speerknecht', where: ['stadt', 'markt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild' }, look: 'soldat',
+    cost: 45, wage: 3, lv: [1, 3], stock: [3, 8],
+    desc: 'Söldner mit Speer und großem Langschild: das Rückgrat jedes Schildwalls, gut gegen Reiter.',
+  },
+  schwertknecht: {
+    name: 'Schwertknechte', one: 'Schwertknecht', where: ['stadt'], cls: 'reisiger', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'rundschild' }, look: 'soldat',
+    cost: 60, wage: 4, lv: [2, 3], stock: [2, 6],
+    desc: 'Erfahrene Söldner mit Schwert und Rundschild. Stark im Handgemenge und im Keil.',
+  },
+  armbruster: {
+    name: 'Armbrustschützen', one: 'Armbrustschütze', where: ['stadt'], cls: 'armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, look: 'soldat',
+    cost: 75, wage: 5, lv: [1, 3], stock: [1, 5],
+    desc: 'Fachleute aus der Stadt: Der Bolzen schlägt durch Kettenhemden, das Spannen dauert.',
+  },
+  pavesier: {
+    name: 'Pavesenträger', one: 'Pavesenträger', where: ['stadt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'pavese' }, look: 'soldat',
+    cost: 70, wage: 4, lv: [1, 3], stock: [0, 3],
+    desc: 'Hinter der mannshohen Pavese bleibt fast jeder Pfeil stecken. Langsam, aber eine Mauer.',
+  },
+  priester: {
+    name: 'Feldgeistlicher', one: 'Feldgeistlicher', pl: 'Feldgeistliche', where: ['abtei'], cls: 'zivil', eq: {}, look: 'pilger', priest: true,
+    cost: 90, wage: 3, lv: [1, 1], stock: [0, 1], chance: 0.7,
+    desc: 'Segnet vor der Schlacht sein Banner: mehr Mut zu Beginn, Verluste wiegen leichter. Er kämpft nicht und bleibt hinten.',
+  },
+  sergeant: {
+    name: 'Berittene Sergeanten', one: 'Sergeant', where: ['burg'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, look: 'soldat',
+    cost: 170, wage: 8, lv: [2, 3], stock: [0, 2], chance: 0.7,
+    desc: 'Reiter ohne Ritterwürde. Schnell an der Flanke und gut gegen Schützen.',
+  },
+  ritter: {
+    name: 'Ritter', one: 'Ritter', where: ['burg'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, sidearm: 'langschwert', look: 'soldat',
+    cost: 480, wage: 18, lv: [3, 5], stock: [1, 1], chance: 0.4, rep: 10,
+    desc: 'Selten und teuer. Im Ansturm mit eingelegter Lanze bricht ein Ritter jede lockere Reihe, gegen einen Schildwall voller Speere aber nicht.',
+  },
+};
+export const TROOP_IDS = Object.keys(TROOPS);
+
+// Formationen eines Banners (banner.js). col, row: Abstand nebeneinander und zwischen den Reihen; speed: Marschtempo;
+// atk, def: Angriff und Schutz; block: wie gut die Schilde decken; arrows: Schaden durch Pfeile; dodge: Pfeile, die
+// vorbeigehen; charged: Wucht eines Reiteransturms; leash: wie weit einer seinen Platz für einen Gegner verlässt
+export const FORMS = {
+  linie: { name: 'Linie', key: '4', col: 0.9, row: 0.95, speed: 0.85, atk: 1, def: 1, block: 1, arrows: 1, charged: 1, leash: 2.2,
+    text: 'Reihen hinter Reihen. Ausgewogen, ohne besondere Stärke.' },
+  schildwall: { name: 'Schildwall', key: '5', col: 0.62, row: 0.72, speed: 0.4, atk: 0.85, def: 1.1, block: 1.8, arrows: 0.75, charged: 0.4, leash: 1.0, brace: true,
+    text: 'Schild an Schild: Pfeile und Reiter prallen ab, aber langsam und an den Flanken verwundbar. Ein Keil bricht ihn auf.' },
+  keil: { name: 'Keil', key: '6', col: 0.8, row: 0.85, speed: 0.8, atk: 1.25, def: 0.9, block: 0.9, arrows: 1.3, charged: 1.25, leash: 2.6, impact: true,
+    text: 'Spitze voran: bricht Schildwall und Linie auf, aber Pfeile und Reiter von der Seite treffen schwer.' },
+  locker: { name: 'Lockere Ordnung', key: '7', col: 1.6, row: 1.6, speed: 1, atk: 0.9, def: 0.85, block: 0.8, arrows: 1, dodge: 0.4, charged: 1.4, leash: 3,
+    text: 'Weit auseinander: Pfeile gehen oft vorbei, doch gegen Reiter und Keil hält sie nicht.' },
+};
+export const FORM_IDS = Object.keys(FORMS);
 
 // Vorlagen für Einheiten der KI-Gruppen
 export const NPC_TYPES = {
@@ -513,6 +593,11 @@ export const GROUP_TYPES = {
     members: [['ritter_n', 6, 6], ['soldat', 20, 20], ['armbrust', 12, 12], ['soeldner', 12, 12]],
     gold: [320, 560], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['en', 'wa'],
     kill: { normannen: -14, sachsen: 12 },
+  },
+  // Gegner der Probeschlacht (banner.js): wird nur dort aufgestellt, nie von selbst
+  probe: {
+    name: 'Das fremde Heer', nom: 'Das fremde Heer', acc: 'das fremde Heer', pl: false, faction: null, army: true, hostile: true,
+    members: [['soldat', 1, 1]], gold: [0, 0], count: 0, spawn: 'army', speed: 1, livery: '#8a2a24',
   },
   heer_richard: {
     name: 'Das Heer der Getreuen König Richards', nom: 'Das Heer der Getreuen', acc: 'das Heer der Getreuen', pl: false, faction: 'sachsen', army: true,

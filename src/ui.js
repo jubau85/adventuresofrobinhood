@@ -4,8 +4,13 @@ import { G, log, homeName, playerColor, versionText } from './state.js';
 import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
-  OVERSEAS, NORTH_PORTS, KOGGE,
+  OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS,
 } from './data.js';
+import {
+  bannerList, troopsOf, bannerById, bannerLeader, bannerName, persOf, persText, persHint, troopOffers, hireTroops, freeCaptains,
+  newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
+  bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, probeBattle, troopList,
+} from './banner.js';
 import {
   OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
   buyKogge, sellKogge, stowAll, unloadAll, holdOf, holdFree, holdLoad, osGoods, osMarket, osBuyPrice, osSellPrice, osBuy, osSell, osHave, osFree,
@@ -97,6 +102,87 @@ export function updateHUD() {
   if (fast) fast.classList.toggle('on', G.fast);
   const now = performance.now();
   for (const el of byId('log').children) el.classList.toggle('old', now - Number(el.dataset.t) > 25000);
+  renderBattleBar();
+}
+
+// ---------------------------------------------------------------- Schlachtleiste (banner.js)
+export function renderBattleBar(force = false) {
+  const el = byId('battlebar');
+  if (!el) return;
+  const h = bannerHud();
+  if (!h) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el._h = ''; } return; }
+  el.hidden = false;
+  const own = h.banners.find((b) => b.key === 'eigen' && b.state !== 'aufgerieben');
+  const fb = (f) => `<button class="${own && own.formId === f ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
+  const ob = (o, label, key) => `<button class="${own && own.order === o ? 'on' : ''}" data-bact="order" data-o="${o}"><kbd>${key}</kbd>${label}</button>`;
+  const chip = (b) => `<div class="bchip side${b.side}${b.state === 'flieht' || b.state === 'aufgerieben' ? ' flee' : ''}"${b.key === 'gefolge' ? ` data-bact="plan" data-id="${b.id}" title="Klicken: Plan ändern (${esc(b.pers)})"` : ''}><span class="swatch" style="--c:${b.color}"></span><b>${esc(b.name)}</b><span>${b.men}/${b.start} · ${esc(b.form)}${b.coh < 0.5 && b.state !== 'flieht' ? ' (aufgelöst)' : ''} · ${esc(b.state)}${b.key === 'gefolge' ? ` · Plan: ${esc(PLANS[b.plan] ? PLANS[b.plan].name : b.plan)}` : ''}</span><i class="mor"><i style="width:${b.morale}%;background:${b.morale > 50 ? '#7cc45a' : b.morale > 30 ? '#e0b030' : '#d8503a'}"></i></i></div>`;
+  const html = `<div class="brow">${own ? `<span class="blabel">Dein Banner</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ob('folgen', 'Folgen', '1')}${ob('halten', 'Halten', '2')}${ob('angriff', 'Angriff', '3')}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
+    <div class="brow">${h.banners.filter((b) => b.side === 0).map(chip).join('')}</div>
+    <div class="brow">${h.banners.filter((b) => b.side === 1).map(chip).join('')}</div>`;
+  if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
+}
+
+// ---------------------------------------------------------------- Truppen werben (banner.js)
+function troopView(site) {
+  const offers = troopOffers(site);
+  if (!offers) return '<p class="muted">Hier wirbt niemand Truppen.</p>';
+  const bl = bannerList();
+  const to = bannerById(G.ui.bnTo) ? Number(G.ui.bnTo) : bl[0].id;
+  const opts = bl.map((b) => `<option value="${b.id}" ${b.id === to ? 'selected' : ''}>${esc(bannerName(b))} (${troopsOf(b.id).length}/${BN_MAX})</option>`).join('');
+  const cards = offers.map((o) => {
+    const u = troopSample(o.id), t = o.t, sh = u.eq.schild ? ITEMS[u.eq.schild] : null;
+    const gear = ['waffe', 'ruestung', 'schild', 'pferd'].filter((k) => u.eq[k]).map((k) => ITEMS[u.eq[k]].name).join(', ') || 'ohne Ausrüstung';
+    const can = !o.why && o.n > 0 && G.s.gold >= o.cost;
+    return `<article class="recruit">
+      <header><b>${esc(t.name)}</b><span class="muted">Stufe ${t.lv[0]}${t.lv[1] > t.lv[0] ? `–${t.lv[1]}` : ''} · ${o.n ? `${o.n} bereit` : 'niemand da'}</span></header>
+      <p>${esc(t.desc)}</p>
+      <p class="muted">${unitStatsLine(u)} · ${esc(gear)}${sh ? ` (Schild deckt ${Math.round((sh.block || 0) * 100)} %)` : ''}</p>
+      <div class="chips">${goldChip(o.cost)}<span class="chip">Sold ${t.wage}/Tag</span></div>
+      ${o.why ? `<p class="warn">${esc(o.why)}</p>` : ''}
+      <div class="row"><button class="btn primary" data-act="thire" data-id="${o.id}" data-n="1" ${can ? '' : 'disabled'}>Werben</button>${o.n > 1 ? `<button class="btn" data-act="thire" data-id="${o.id}" data-n="5" ${can ? '' : 'disabled'}>5 werben</button><button class="btn" data-act="thire" data-id="${o.id}" data-n="99" ${can ? '' : 'disabled'}>alle</button>` : ''}</div>
+    </article>`;
+  }).join('');
+  return `<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold (mit Verpflegung). Die Leute füllen sich jede Woche neu auf.</p>
+    <p class="meta">Gold <b>${fmt(G.s.gold)}</b> · Sold aller Truppen <b>${fmt(troopWages())}</b> am Tag · Werben für <select data-field="bn.to">${opts}</select></p>
+    <div class="rgrid">${cards}</div>`;
+}
+
+// ---------------------------------------------------------------- Banner verwalten (banner.js)
+function bannerView() {
+  const bl = bannerList();
+  const cards = bl.map((b) => {
+    const men = troopsOf(b.id), own = b.lead === 'held', lead = own ? G.s.player : bannerLeader(b);
+    const counts = {};
+    for (const u of men) counts[u.tt] = (counts[u.tt] || 0) + 1;
+    const wage = men.reduce((a, u) => a + (u.probe ? 0 : u.wage || 0), 0);
+    const rows = Object.entries(counts).map(([tt, n]) => `<tr><th scope="row">${esc(TROOPS[tt].name)}</th><td class="num">${n}</td>
+      <td class="btns">${bl.length > 1 ? `<button class="btn sm" data-act="bnmove" data-b="${b.id}" data-t="${tt}" data-n="1" title="ins nächste Banner">1 →</button><button class="btn sm" data-act="bnmove" data-b="${b.id}" data-t="${tt}" data-n="99" title="alle ins nächste Banner">alle →</button>` : ''}<button class="btn sm" data-act="bndismiss" data-b="${b.id}" data-t="${tt}" data-n="1">entlassen</button></td></tr>`).join('');
+    const pers = !own && (lead || b.chief) ? (b.chief ? b.chief.pers : persOf(lead)) : null;
+    const plan = own ? '' : `<label class="field-inline">Plan in der Schlacht <select data-field="bn.plan.${b.id}">${PLAN_IDS.map((id) => `<option value="${id}" ${b.plan === id ? 'selected' : ''}>${esc(PLANS[id].name)}</option>`).join('')}</select></label> <span class="muted">${esc(PLANS[b.plan] ? PLANS[b.plan].text : '')}</span>`;
+    const form = own ? `<label class="field-inline">Formation zu Beginn <select data-field="bn.form.${b.id}">${FORM_IDS.map((id) => `<option value="${id}" ${b.form === id ? 'selected' : ''}>${esc(FORMS[id].name)}</option>`).join('')}</select></label>` : '';
+    return `<article class="quest">
+      <header><span class="swatch" style="--c:${playerColor()}"></span><b>${esc(bannerName(b))}</b><span class="muted">${men.length}/${BN_MAX} Mann${wage ? ` · Sold ${wage}/Tag` : ''}</span></header>
+      ${pers ? `<p><b>Charakter:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
+      ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
+      <div class="row">${plan}${form}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
+      ${rows ? `<div class="table-wrap"><table class="market"><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Truppen. Werben kannst du in Dörfern, Marktflecken, Städten, Abteien und auf Burgen (Reiter „Truppen werben“).</p>'}
+    </article>`;
+  }).join('');
+  const free = freeCaptains();
+  const add = free.length
+    ? `<div class="action"><div><b>Neues Banner</b><p>Ein Gefährte aus deinem Gefolge führt es. Sein Charakter bestimmt, wie selbstständig er in der Schlacht handelt.</p></div><div class="row">${free.map((c) => `<button class="btn" data-act="bnnew" data-u="${c.id}">${esc(c.name)} <span class="muted">(${esc(persText(persOf(c)))})</span></button>`).join('')}</div></div>`
+    : '<p class="muted">Für ein weiteres Banner brauchst du einen Gefährten im Gefolge, der noch keines führt.</p>';
+  const forms = FORM_IDS.map((id) => `<li><b>${FORMS[id].key} · ${esc(FORMS[id].name)}:</b> ${esc(FORMS[id].text)}</li>`).join('');
+  const probe = G.mp ? '' : `<h3>Probeschlacht</h3>
+    <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen. Beute und Lösegeld gibt es nicht.</p>
+    <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button></div>`;
+  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte. Höchstens ${BN_MAX} Mann je Banner. Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+    ${cards}${add}
+    <h3>In der Schlacht</h3>
+    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Die Gefährten handeln nach ihrem Plan und ihrem Charakter; ein Klick auf ihr Banner in der Schlachtleiste schaltet den Plan weiter.</p>
+    <ul class="plain">${forms}</ul>
+    <p class="muted">Stein, Schere, Papier: Schildwall schlägt Reiter und Schützen, Keil schlägt Schildwall, Reiter in Flanke und Rücken schlagen Keil, lockere Ordnung und Schützen. Große Schilde fangen mehr ab als kleine. Eine Formation wirkt nur, solange die Reihen geschlossen stehen.</p>
+    ${probe}`;
 }
 
 export function renderLog() {
@@ -264,7 +350,10 @@ function townPanel() {
     };
   }
   const tabs = [['info', 'Übersicht'], ['markt', 'Markt'], ['waren', 'Ausrüster'], ['auftraege', `Aufträge (${town.quests.length + relevantQuests(site).length})`]];
+  // Truppen werben (banner.js): Bauern im Dorf, Söldner in der Stadt, Geistliche in der Abtei, Ritter auf der Burg
+  if (troopOffers(site)) tabs.push(['truppen', 'Truppen werben']);
   let body = '';
+  if (G.ui.tab === 'truppen') body = troopView(site);
   if (G.ui.tab === 'info') body = (SHIRES[site.id] ? shireCard(site.id) : '') + townInfo(site);
   if (G.ui.tab === 'markt') body = marketTable(site);
   if (G.ui.tab === 'waren') body = shopView(site);
@@ -794,8 +883,11 @@ function castlePanel() {
   if (G.s.castle.level >= 1) tabs.push(['bergfried', 'Bergfried']);
   tabs.push(['familie', 'Familie']);
   const site = castleSite();
+  // Aufgebot aus den eigenen Dörfern, Sergeanten und Ritter, wenn die Burg groß genug ist (banner.js)
+  if (site && troopOffers(site)) tabs.push(['truppen', 'Truppen']);
   let body = '';
   switch (G.ui.tab) {
+    case 'truppen': body = troopView(site); break;
     case 'ausbau': body = homeShireNote() + gateAction() + castleBuild(); break;
     case 'bergfried': body = keepView(); break;
     case 'familie': body = familyView(); break;
@@ -1061,6 +1153,7 @@ function partyView(atCastle) {
     <div class="detail">
       <header><h3>${esc(u.name)}</h3><span class="muted">${CLASSES[u.cls].name} · Stufe ${u.level} · ${xp}${u.wage ? ` · Sold ${u.wage}/Tag` : ''}</span></header>
       <p class="stats">${unitStatsLine(u)} · Lebenskraft ${Math.ceil(u.hp)}</p>
+      ${isPlayer ? '' : `<p class="muted"><b>Charakter:</b> ${esc(persText(persOf(u)))}. Als Bannerführer ${esc(persHint(persOf(u)))}.</p>`}
       <div class="slots">${slots}</div>
       ${moves ? `<div class="row">${moves}</div>` : ''}
       <h4>Aus der Truhe anlegen</h4>
@@ -1072,12 +1165,13 @@ function partyView(atCastle) {
 function partyPanel() {
   const atCastle = isHomeBase(G.nearSite);
   const n = trips().length;
-  const tabs = [['gefolge', 'Gefolge'], ['reisen', `Reisen & Handel${n ? ` (${n})` : ''}`]];
+  const men = troopList().filter((u) => !u.dead).length;
+  const tabs = [['gefolge', 'Gefolge'], ['banner', `Banner & Truppen${men ? ` (${men})` : ''}`], ['reisen', `Reisen & Handel${n ? ` (${n})` : ''}`]];
   if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'gefolge';
   return {
-    title: G.ui.tab === 'reisen' ? 'Reisen & Handel' : 'Gefolge & Ausrüstung',
+    title: G.ui.tab === 'reisen' ? 'Reisen & Handel' : G.ui.tab === 'banner' ? 'Banner & Truppen' : 'Gefolge & Ausrüstung',
     sub: `Gold ${fmt(G.s.gold)} · Befehl: ${{ folgen: 'Folgen', halten: 'Stellung halten', angriff: 'Angriff' }[G.s.order]}`,
-    tabs, body: G.ui.tab === 'reisen' ? travelView() : partyView(atCastle),
+    tabs, body: G.ui.tab === 'reisen' ? travelView() : G.ui.tab === 'banner' ? bannerView() : partyView(atCastle),
   };
 }
 
@@ -1915,6 +2009,12 @@ const ACTIONS = {
   campbuy: (d) => buyAtCamp(G.ui.arg, d.good, Number(d.n)),
   camphire: (d) => hireAtCamp(G.ui.arg, Number(d.i)),
   mercHire: (d) => hireInTown(G.ui.arg, Number(d.i)),
+  thire: (d) => hireTroops(G.ui.panel === 'castle' ? castleSite() : G.ui.arg, d.id, Number(d.n), Number(G.ui.bnTo) || bannerList()[0].id),
+  bnnew: (d) => newBanner(d.u),
+  bndisband: (d) => confirmDialog('Das Banner auflösen? Seine Truppen gehen zu deinem Banner, soweit dort Platz ist.', 'Auflösen', () => { disbandBanner(d.b); refreshPanel(); }),
+  bnmove: (d) => moveTroops(d.b, d.t, Number(d.n), 'next'),
+  bndismiss: (d) => dismissTroops(d.b, d.t, Number(d.n)),
+  probe: (d) => { closePanel(); probeBattle(d.k); },
   sellstore: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg, r = sellStored(site, d.good, 9999); if (r.sold) log(`Aus dem Lager verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
   sellstoreall: () => {
     const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg;
@@ -2018,6 +2118,20 @@ const ACTIONS = {
 
 export function initUI() {
   G.onLog = renderLog;
+  // Schlachtleiste (banner.js): sofort beim Drücken, weil sie sich laufend erneuert
+  const bar = byId('battlebar');
+  if (bar) bar.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-bact]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const a = b.dataset.bact;
+    if (a === 'form') bannerFormKey(b.dataset.f);
+    else if (a === 'order') { if (G.setOrder) G.setOrder(b.dataset.o); }
+    else if (a === 'pause') log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold');
+    else if (a === 'slow') log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold');
+    else if (a === 'plan') bannerCyclePlan(b.dataset.id);
+    renderBattleBar(true);
+  });
   // Ein Klick auf eine Meldung öffnet die Chronik
   byId('log').addEventListener('click', (e) => { if (e.target.closest('.msg') && G.started) openPanel('chronik'); });
   G.rumor = rumor;
@@ -2036,6 +2150,8 @@ export function initUI() {
     const parts = el.dataset.field.split('.');
     const val = el.type === 'checkbox' ? el.checked : el.value;
     if (parts[0] === 'f') (G.ui.form = G.ui.form || {})[parts[1]] = val;
+    // Banner (banner.js): Ziel beim Werben, Plan und Formation
+    else if (parts[0] === 'bn') { if (parts[1] === 'to') G.ui.bnTo = val; else if (parts[1] === 'plan') setBannerPlan(parts[2], val); else if (parts[1] === 'form') setBannerForm(parts[2], val); }
     else if (parts[0] === 'q') { const qf = (G.ui.qf = G.ui.qf || {}); (qf[parts[1]] = qf[parts[1]] || {})[parts[2]] = val; }
     refreshPanel();
   });
