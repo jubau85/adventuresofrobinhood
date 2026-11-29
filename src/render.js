@@ -7,9 +7,9 @@ import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
-import { groundZ, tileAt, PAL_GATE, chunkObjs } from './world.js';
+import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings } from './world.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout } from './castle.js';
-import { ringR, CASTLE_TYPES } from './plots.js';
+import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
@@ -557,7 +557,11 @@ function drawCityWallPiece(c, o) {
 // Schaden eines Mauerstücks an (x, y): Nahe der Bresche wächst er mit jedem Treffer. Ist die Bresche offen,
 // liegt dort nur noch Schutt. Nach der Belagerung wird vermauert, solange steht ein Gerüst.
 function wallHit(site, x, y) {
-  const st = G.s && G.s.walls && G.s.walls[site.id];
+  const W0 = G.s && G.s.walls;
+  if (!W0) return null;
+  // Deine Burg mit äußerem Ring: dessen Bresche steht unter „ort/a“ (siege.js)
+  const a = W0[site.id], o = W0[`${site.id}/a`];
+  const st = a && o ? (Math.hypot(x - a.bx, y - a.by) < Math.hypot(x - o.bx, y - o.by) ? a : o) : a || o;
   if (!st) return null;
   const d = Math.hypot(x - st.bx, y - st.by);
   if (d > 2.4) return null;
@@ -1231,6 +1235,138 @@ function drawTrebuchet(c, tr, site) {
   c.strokeStyle = '#6b4a2a'; c.lineWidth = 3; c.beginPath(); c.moveTo(cw[0], cw[1]); c.lineTo(tip[0], tip[1]); c.stroke();
   c.fillStyle = '#4a3a2a'; c.fillRect(cw[0] - 5, cw[1], 10, 9);
   c.strokeStyle = '#c9b48a'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0] + 3, tip[1] + 8); c.stroke();
+}
+
+// ---------------------------------------------------------------- Belagerungswerke (belagerung.js)
+// Wo die Werke im Lager stehen: zur Burg hin, links und rechts der Bliden
+function siegeSpot(sg, id) {
+  const a = Math.atan2(sg.site.y - sg.camp.y, sg.site.x - sg.camp.x), cx = sg.camp.x, cy = sg.camp.y;
+  const at = (d, l) => ({ x: cx + Math.cos(a) * d + Math.cos(a + Math.PI / 2) * l, y: cy + Math.sin(a) * d + Math.sin(a + Math.PI / 2) * l });
+  if (id === 'ramme') return at(1.0, 5.2);
+  if (id === 'turm') return at(0.2, -5.4);
+  if (id === 'leitern') return at(-0.8, 4.2);
+  if (id === 'stollen') { const dd = Math.hypot(sg.site.x - cx, sg.site.y - cy); return at(Math.max(2, dd - wallRadius(sg) - 2.2), 1.5); }
+  if (id === 'blide') { const n = Math.min(2, sg.L.works.blide || 0), t = (sg.tres || [sg.tre])[n] || sg.tre; return { x: t.x, y: t.y }; }
+  return at(0, 0);
+}
+function wallRadius(sg) {
+  const L = sg.L, r = L && L.rings && L.rings[L.ring];
+  if (r && r.R) return r.R;
+  return sg.site.ringR || (sg.site.clear ? sg.site.clear - 1.5 : 5);
+}
+function siegeWorkParts(sg) {
+  const L = sg.L, out = [], s = sg.site;
+  const add = (x, y, f, dd = 0) => out.push({ x, y, d: x + y + dd, z: zAt(x, y), f });
+  const st = sg.stage === 'sturm', ps = sg.passage;
+  // Belagerungsring: angespitzte Pfähle rundum (im Bau: so weit, wie die Zimmerleute sind)
+  const ringB = L.build.find((b) => b.id === 'ring');
+  const ringK = L.works.ring ? 1 : ringB ? 1 - ringB.left / WORKS_DAYS.ring : 0;
+  if (ringK > 0) {
+    const R = wallRadius(sg) + 4.5, n = Math.round(R * 4.2), a0 = Math.atan2(sg.camp.y - s.y, sg.camp.x - s.x);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      if (t > ringK) break;
+      const a = a0 + Math.PI * 0.18 + t * Math.PI * 1.64;
+      const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+      if (!isWalkable(G.world, x, y)) continue;
+      add(x, y, (c) => drawStakes(c, x, y, a));
+    }
+  }
+  // Graben und Wall um das Lager (flach, unter allem)
+  const grabB = L.build.find((b) => b.id === 'graben');
+  if (L.works.graben || grabB) {
+    const k = L.works.graben ? 1 : 1 - grabB.left / WORKS_DAYS.graben;
+    out.push({ x: sg.camp.x, y: sg.camp.y, d: -1e6, z: zAt(sg.camp.x, sg.camp.y), f: (c) => drawCampDitch(c, sg, k) });
+  }
+  // Rammbock: im Lager, im Sturm vor dem Tor
+  if (L.works.ramme) {
+    const w = sg.walls, at = st && sg.entry === 'ramme' && w && w.gateOut ? w.gateOut : siegeSpot(sg, 'ramme');
+    add(at.x, at.y, (c) => drawRam(c, at.x, at.y, sg, st && sg.entry === 'ramme'));
+  }
+  // Belagerungsturm: im Lager, im Sturm an der Mauer
+  if (L.works.turm) {
+    const at = st && sg.entry === 'turm' && ps ? { x: ps.x + (sg.camp.x - ps.x) * 0.06, y: ps.y + (sg.camp.y - ps.y) * 0.06 } : siegeSpot(sg, 'turm');
+    add(at.x, at.y, (c) => drawSiegeTower(c, at.x, at.y, st && sg.entry === 'turm'), 0.6);
+  }
+  // Leitern: im Sturm an der Mauer, sonst gestapelt im Lager
+  if (st && sg.entry === 'leitern' && ps) for (let k = -1; k <= 1; k++) { const x = ps.x + k * 0.5, y = ps.y - k * 0.5; add(x, y, (c) => drawLadder(c, x, y, true), 0.3); }
+  else if (L.works.leitern) { const at = siegeSpot(sg, 'leitern'); add(at.x, at.y, (c) => drawLadder(c, at.x, at.y, false)); }
+  // Werke im Bau: Gerüst, Balken und Zimmerleute; der Stollen mit Aushub und Stützbalken
+  for (const b of L.build) {
+    if (b.id === 'ring' || b.id === 'graben') continue;
+    const at = siegeSpot(sg, b.id), k = 1 - b.left / (WORKS_DAYS[b.id] || 2);
+    if (b.id === 'stollen') add(at.x, at.y, (c) => drawMineEntry(c, at.x, at.y, k));
+    else add(at.x, at.y, (c) => { drawScaffoldPoles(c, at.x, at.y, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 20 + 50 * k : 14 + 16 * k); drawTimberPile(c, at.x + 0.9, at.y + 0.5); });
+  }
+  return out;
+}
+const WORKS_DAYS = { blide: 2, ring: 3, graben: 2, leitern: 1, ramme: 2, turm: 5, stollen: 7 };
+function drawStakes(c, x, y, a) {
+  const tx = Math.cos(a + Math.PI / 2) * 0.32, ty = Math.sin(a + Math.PI / 2) * 0.32;
+  c.strokeStyle = '#5e4128'; c.lineWidth = 2;
+  c.beginPath();
+  for (let k = -1; k <= 1; k++) { const [px, py] = P(x + tx * k, y + ty * k, 0); c.moveTo(px, py); c.lineTo(px + Math.cos(a) * 2, py - 11 - (k === 0 ? 2 : 0)); }
+  const [a0, b0] = P(x - tx * 1.3, y - ty * 1.3, 5), [a1, b1] = P(x + tx * 1.3, y + ty * 1.3, 5);
+  c.moveTo(a0, b0); c.lineTo(a1, b1);
+  c.stroke();
+}
+function drawCampDitch(c, sg, k) {
+  const a0 = Math.atan2(sg.site.y - sg.camp.y, sg.site.x - sg.camp.x) + Math.PI;
+  c.strokeStyle = 'rgba(58,44,30,0.55)'; c.lineWidth = 5;
+  c.beginPath();
+  const n = 40;
+  for (let i = 0; i <= n * k; i++) {
+    const a = a0 - Math.PI * 0.85 + (i / n) * Math.PI * 1.7, x = sg.camp.x + Math.cos(a) * 6.5, y = sg.camp.y + Math.sin(a) * 6.5;
+    const [px, py] = P(x, y, 0);
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.stroke();
+  c.strokeStyle = 'rgba(120,96,64,0.6)'; c.lineWidth = 2; c.stroke();
+}
+// Widder unter einem Schutzdach aus Brettern und Häuten; im Sturm schwingt er
+function drawRam(c, x, y, sg, busy) {
+  drawShadow(c, x, y, 1.4, 0.8, 18, 0.2);
+  const sw = busy ? Math.sin(G.time * 6) * 0.18 : 0;
+  const a = Math.atan2(sg.site.y - y, sg.site.x - y * 0 - x);
+  const hx = Math.cos(a) * (0.9 + sw), hy = Math.sin(a) * (0.9 + sw);
+  const [r0, r1] = P(x - hx, y - hy, 7), [r2, r3] = P(x + hx, y + hy, 7);
+  c.strokeStyle = '#4b3420'; c.lineWidth = 4; c.beginPath(); c.moveTo(r0, r1); c.lineTo(r2, r3); c.stroke();
+  c.fillStyle = '#3a3a3a'; c.beginPath(); c.arc(r2, r3, 3, 0, Math.PI * 2); c.fill();
+  drawBox(c, x, y, 1.2, 0.8, 12, '#6e5034', 6);
+  const [px, py] = P(x, y, 20);
+  c.fillStyle = '#8a7a60'; c.beginPath(); c.moveTo(px - 16, py + 6); c.lineTo(px, py - 4); c.lineTo(px + 16, py + 6); c.closePath(); c.fill();
+}
+// Belagerungsturm: drei Geschosse aus Balken, mit nassen Häuten behängt, Fallbrücke oben
+function drawSiegeTower(c, x, y, atWall) {
+  drawShadow(c, x, y, 1.5, 1.5, 70, 0.22);
+  drawBox(c, x, y, 1.3, 1.3, 64, '#7a5a38', 0, 'wood');
+  c.strokeStyle = '#4a3420'; c.lineWidth = 1.2;
+  for (const z of [20, 42]) { const [a0, b0] = P(x - 0.65, y + 0.65, z), [a1, b1] = P(x + 0.65, y + 0.65, z), [a2, b2] = P(x + 0.65, y - 0.65, z); c.beginPath(); c.moveTo(a0, b0); c.lineTo(a1, b1); c.lineTo(a2, b2); c.stroke(); }
+  c.fillStyle = 'rgba(120,92,60,0.85)';
+  const [h0, h1] = P(x - 0.65, y + 0.65, 50), [h2, h3] = P(x + 0.65, y + 0.65, 50), [h4, h5] = P(x + 0.65, y + 0.65, 30), [h6, h7] = P(x - 0.65, y + 0.65, 30);
+  c.beginPath(); c.moveTo(h0, h1); c.lineTo(h2, h3); c.lineTo(h4, h5); c.lineTo(h6, h7); c.closePath(); c.fill();
+  for (const [wx, wy] of [[-0.55, 0.55], [0.55, 0.55], [0.55, -0.55]]) { const [a, b] = P(x + wx, y + wy, 0); c.fillStyle = '#3a2a1a'; c.beginPath(); c.arc(a, b - 3, 3.5, 0, Math.PI * 2); c.fill(); }
+  if (atWall) { const [a, b] = P(x, y - 0.65, 64), [d, e] = P(x, y - 1.4, 58); c.strokeStyle = '#6e5034'; c.lineWidth = 5; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
+}
+function drawLadder(c, x, y, up) {
+  const [a, b] = P(x, y, 0), h = up ? 44 : 4;
+  c.strokeStyle = '#7a5a36'; c.lineWidth = 1.6;
+  if (!up) { for (let k = 0; k < 3; k++) { const [p0, p1] = P(x - 0.8, y + k * 0.12, k * 2), [q0, q1] = P(x + 0.8, y + k * 0.12, k * 2); c.beginPath(); c.moveTo(p0, p1); c.lineTo(q0, q1); c.stroke(); } return; }
+  c.beginPath(); c.moveTo(a - 4, b); c.lineTo(a - 2, b - h); c.moveTo(a + 4, b); c.lineTo(a + 6, b - h);
+  for (let k = 1; k < 7; k++) { const z = (k / 7) * h; c.moveTo(a - 4 + (z / h) * 2, b - z); c.lineTo(a + 4 + (z / h) * 2, b - z); }
+  c.stroke();
+}
+// Stolleneingang: Aushub, Stützbalken, ein Schutzdach
+function drawMineEntry(c, x, y, k) {
+  const [px, py] = P(x, y, 0);
+  c.fillStyle = '#6a5640'; c.beginPath(); c.ellipse(px + 10, py + 2, 12 + k * 8, 5 + k * 3, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#1e1810'; c.beginPath(); c.ellipse(px - 4, py, 6, 3, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#5a3e26'; c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(px - 10, py); c.lineTo(px - 8, py - 12); c.moveTo(px + 2, py); c.lineTo(px, py - 12); c.moveTo(px - 11, py - 12); c.lineTo(px + 3, py - 12); c.stroke();
+}
+function drawTimberPile(c, x, y) {
+  c.strokeStyle = '#7a5a36'; c.lineWidth = 2.4;
+  for (let k = 0; k < 3; k++) { const [a0, b0] = P(x - 0.5, y + k * 0.1, k * 2.2), [a1, b1] = P(x + 0.5, y + k * 0.1, k * 2.2); c.beginPath(); c.moveTo(a0, b0); c.lineTo(a1, b1); c.stroke(); }
 }
 
 function drawSiegeShot(c, sh) {
@@ -2331,7 +2467,8 @@ function holzRing(site, R, kit = HOLZ_KIT) {
   const set = new Set(ring.map(([x, y]) => y * N + x)), tileAt = (x, y) => W.tiles[y * N + x];
   const inside = (x, y) => Math.abs(x - tx) < R && Math.abs(y - ty) < R;
   const corner = (x, y) => Math.abs(x - tx) === R && Math.abs(y - ty) === R;
-  let gates = ring.filter(([x, y]) => !corner(x, y) && (tileAt(x, y) === T.ROAD || tileAt(x, y) === T.BRIDGE));
+  // Deine Burg: Tore nur, wo die Straße den Ring kreuzt (world.js); sonst jedes Straßenfeld im Ring
+  let gates = site.type === 'spieler' ? ringCrossings(W, site, R) : ring.filter(([x, y]) => !corner(x, y) && (tileAt(x, y) === T.ROAD || tileAt(x, y) === T.BRIDGE));
   if (!gates.length) gates = [[tx, ty + R]];
   const gk = new Set(gates.map(([x, y]) => y * N + x));
   return ring.filter(([x, y]) => tileAt(x, y) !== T.WATER).map(([x, y]) => {
@@ -2382,8 +2519,10 @@ function drawHolzGateDoors(c, x, y, gate, sc = 1) {
   const m0 = pt((u0 + u1) / 2, 0), m1 = pt((u0 + u1) / 2, h); c.moveTo(m0[0], m0[1]); c.lineTo(m1[0], m1[1]);
   c.stroke();
 }
-function castlePieces(site, level, bannerCol, R = 4) {
+// opts.ringOnly: nur der Mauerring mit Türmen und Tor, ohne Bergfried und Halle (äußerer Ring deiner Burg)
+function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
   const parts = [];
+  const ringOnly = !!opts.ringOnly;
   const cx = site.x, cy = site.y;
   const z0 = groundZ(G.world, cx, cy);
   const add = (x, y, f, bias = 0) => parts.push({ x, y, d: x + y + bias, z: z0, f });
@@ -2441,7 +2580,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     }
     // Motte: Holzturm auf dem Erdhügel, Treppe zum Tor hin; sie steht im freien Block des Hofs, gezeichnet nach ihrem
     // unteren Feld (Mitte der Burg)
-    add(cx, cy, (c) => {
+    if (!ringOnly) add(cx, cy, (c) => {
       const id = hbPick('motte_treppe_sw');
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1.5, cy - 1.5, 62, 30, 0.75); return; }
       if (artPending('hb_motte_treppe_sw')) return;
@@ -2467,7 +2606,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
         drawBox(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, p.tower || p.gate ? 46 : 30, stone, 0, 'stone');
       }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
     }
-    add(cx, cy, (c) => {
+    if (!ringOnly) add(cx, cy, (c) => {
       const id = sbPick('donjon');
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1, cy - 1, 70, 44, 0.85); return; }
       if (artPending('sb_donjon')) return;
@@ -2500,7 +2639,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     } else {
       for (const gx of [-1.15, 1.15]) add(cx + gx, cy + R, (c) => { drawBox(c, cx + gx, cy + R, 0.5, 0.5, 34, wood, 0, 'plank'); drawPyramid(c, cx + gx, cy + R, 0.5, 0.5, 34, 8, ROOFS.wood); });
     }
-    add(cx - 1.2, cy - 1.2, (c) => {
+    if (!ringOnly) add(cx - 1.2, cy - 1.2, (c) => {
       drawShadow(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 70);
       // Holzhalle mit Schindeldach als Haupthaus der Holzburg
       if (p5(c, 'burg_holzhalle', cx - 1.2, cy - 1.2, 0.85)) {
@@ -2563,6 +2702,7 @@ function castlePieces(site, level, bannerCol, R = 4) {
     for (let k = 1; k < 6; k++) { const a = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 4), d = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 14); c.moveTo(a[0], a[1]); c.lineTo(d[0], d[1]); }
     c.stroke();
   }, 0.2);
+  if (ringOnly) return parts;
   if (level >= 3) {
     for (const [x, y] of [[cx, cy - R], [cx - R, cy]]) add(x, y, (c) => { if (p5(c, p5dmg('burg_stein_turm', dmgStage(wallHit(site, x, y))), x, y, 1.15)) return; drawBox(c, x, y, 1.1, 1.1, 56, stone, 0, 'stone'); drawPyramid(c, x, y, 1.1, 1.1, 56, 24, ROOFS.slate); }, 0.3);
   }
@@ -3635,6 +3775,8 @@ function buildPlayerCastle() {
   // Teilen, nach ihrer Stufe und ihrem Mauerring); hier kommen Bauplätze, Gebäude und Baustellen dazu
   const seat = s.type !== 'spieler';
   const parts = seat ? [] : castlePieces(s, C.level, playerColor(), ringR());
+  // Äußerer Ring (Vorburg): Palisade oder Festungsring aus denselben Bausteinen, ohne Bergfried
+  if (!seat && C.outer) parts.push(...castlePieces(s, C.outer >= 2 ? 2 : 1, playerColor(), outerR(), { ringOnly: true }));
   const z0 = groundZ(G.world, s.x, s.y);
   const add = (x, y, f) => parts.push({ x, y, d: x + y, z: z0, f });
   // Flache Dinge (Äcker, hintere Zäune) liegen unter allem, was auf ihnen steht
@@ -3679,6 +3821,15 @@ function buildPlayerCastle() {
     if (b.prop) parts.push({ x: b.prop.x, y: b.prop.y, d: b.prop.x + b.prop.y, z: groundZ(G.world, b.prop.x, b.prop.y), f: (c) => drawProp(c, b.prop) });
   }
 
+  // Äußerer Ring im Bau: Gerüste wachsen rundherum
+  if (con && con.id === 'aussenring') {
+    const ring = holzRing(s, ringR() + RING2);
+    ring.forEach((p, i) => add(p.x, p.y, (c) => {
+      const pr = conProgress(), k = i / ring.length;
+      if (k > pr) return;
+      drawScaffold(c, p.x, p.y, 1.05, 1.05, 18 + 26 * Math.min(1, (pr - k) * 5));
+    }));
+  }
   // Burg im Ausbau
   if (con && con.id === 'burg') {
     if (con.level === 1 && artKnown('hb_palisade_x_aussen')) {
@@ -6680,7 +6831,10 @@ export function render() {
     const sg = G.siege;
     if (sg.stage !== 'anmarsch') {
       for (const t of sg.tents) if (inView(t.x, t.y)) objs.push({ d: t.x + t.y, z: zAt(t.x, t.y), f: (c) => drawTent(c, { x: t.x, y: t.y, wx: 0.9, wy: 0.9, color: armyColor(sg.army) }) });
-      if (inView(sg.tre.x, sg.tre.y)) objs.push({ d: sg.tre.x + sg.tre.y, z: zAt(sg.tre.x, sg.tre.y), f: (c) => drawTrebuchet(c, sg.tre, sg.site) });
+      // Bliden: so viele, wie gebaut sind (ohne Belagerungsbuch, etwa im alten Ablauf, eine)
+      const tres = sg.tres || [sg.tre], nb = sg.L ? (sg.L.inKeep ? 0 : Math.min(3, sg.L.works.blide || 0)) : 1;
+      for (let k = 0; k < Math.min(nb, tres.length); k++) { const tr = tres[k]; if (inView(tr.x, tr.y)) objs.push({ d: tr.x + tr.y, z: zAt(tr.x, tr.y), f: (c) => drawTrebuchet(c, tr, sg.site) }); }
+      if (sg.L) for (const o of siegeWorkParts(sg)) if (inView(o.x, o.y)) objs.push(o);
     }
     for (const sh of sg.shots) objs.push({ d: 1e6, z: 0, f: (c) => drawSiegeShot(c, sh) });
   }

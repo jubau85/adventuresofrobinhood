@@ -48,6 +48,10 @@ function siegeOut() {
     gates: w ? w.gates : null, st: w ? { bx: w.st.bx, by: w.st.by, dmg: w.st.dmg || 0, open: !!w.st.open } : null, sq: w ? !!w.square : false, gc: !!sg.gatesClosed,
     army: sg.army ? sg.army.id : 0, at: sg.army ? sg.army.type : '', af: sg.army ? sg.army.faction || null : null, def: sg.def ? sg.def.id : 0,
     lead: sg.leadSeat || (sg.lead ? G.mp.seat : null), sides: sg.sides || {}, storm: !!sg.storm,
+    // Belagerungsbuch (belagerung.js) für Tafel und Bild der Werke
+    led: sg.L ? { day0: sg.L.day0, works: sg.L.works, build: sg.L.build, rings: sg.L.rings, ring: sg.L.ring, inKeep: sg.L.inKeep, keepBroken: sg.L.keepBroken, keepMen: sg.L.keepMen,
+      aMor: Math.round(sg.L.aMor), dMor: Math.round(sg.L.dMor), aSick: sg.L.aSick, dSick: sg.L.dSick, aFood: sg.L.aFood, food: sg.L.food, water: sg.L.water, news: sg.L.news.slice(-4), relief: sg.L.relief ? { day: sg.L.relief.day, name: sg.L.relief.name } : null } : null,
+    psg: sg.passage ? { kind: sg.passage.kind, x: sg.passage.x, y: sg.passage.y } : null, entry: sg.entry || null, nb: sg.tres ? sg.tres.map((t) => [+t.x.toFixed(1), +t.y.toFixed(1), Math.min(60, G.time - t.fired)]) : null,
   };
 }
 let worldT = 0;
@@ -173,6 +177,10 @@ function applySiegeMirror(d) {
   sg.lead = d.lead === me; sg.leadSeat = d.lead || null;
   sg.side = (d.sides && d.sides[me]) || sg.side || (sg.lead ? 'att' : null);
   sg.storm = !!d.storm;
+  sg.L = d.led && typeof d.led === 'object' && d.led.works ? { ...d.led, news: Array.isArray(d.led.news) ? d.led.news : [], build: Array.isArray(d.led.build) ? d.led.build : [], rings: Array.isArray(d.led.rings) ? d.led.rings : [] } : null;
+  sg.passage = d.psg && typeof d.psg === 'object' ? { kind: String(d.psg.kind), x: numW(d.psg.x), y: numW(d.psg.y), tiles: [] } : null;
+  sg.entry = typeof d.entry === 'string' ? d.entry : null;
+  sg.tres = Array.isArray(d.nb) ? d.nb.slice(0, 3).map(([x, y, age]) => ({ x: numW(x), y: numW(y), fired: G.time - numW(age, 60) })) : [sg.tre];
   if (d.gates) {
     const R = site.type === 'spieler' ? 4 : site.ringR || 4, rr = site.cityWall ? Math.max(4, (site.clear || 8) - 1.5) : R - 0.6;
     sg.walls = { gates: d.gates, st: d.st || { bx: site.x, by: site.y, dmg: 0, open: false }, square: !!d.sq, inside: d.sq ? (x, y) => Math.abs(x - site.x) < rr && Math.abs(y - site.y) < rr : (x, y) => Math.hypot(x - site.x, y - site.y) < rr };

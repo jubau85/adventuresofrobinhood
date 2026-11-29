@@ -511,6 +511,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   if (a.team === 'player' && t.group) engageGroup(t.group, 'ich');
   let { dmg, crit } = calcDamage(a, t, face, charge);
   if (bm) dmg = Math.max(1, Math.round(dmg * bm.mul));
+  // Hinter der Mauer: Wer verteidigt, nimmt weniger und teilt mehr aus (siege.js, Mauervorteil im Sturm)
+  if (G.siege && G.siegeCover) { const cv = G.siegeCover(a, t); if (cv !== 1) dmg = Math.max(1, Math.round(dmg * cv)); }
   if (parried) { dmg = Math.max(1, Math.round(dmg * 0.3)); crit = false; hs.pariert = (hs.pariert || 0) + 1; }
   // Für die Schlachtführung: Wann hat es zuletzt Treffer gegeben?
   if (t.group && t.group.tac) t.group.tac.lastHit = G.time;
@@ -1135,8 +1137,10 @@ function chooseDest(g) {
     return;
   }
   if (g.army && g.siege && !g.siegeDone && G.siege && G.siege.army === g) {
-    dest = G.siege.stage === 'anmarsch' ? G.siege.camp : null;
-    if (!dest) { g.wait = 99999; return; }
+    // Anmarsch ins Lager; im Sturm zum Einstieg (Bresche, Turm, Tor); danach zurück ins Lager
+    const sg = G.siege;
+    dest = sg.stage === 'anmarsch' ? sg.camp : sg.stage === 'sturm' && g.stormTo ? g.stormTo : Math.hypot(g.x - sg.camp.x, g.y - sg.camp.y) > 4 ? sg.camp : null;
+    if (!dest) { g.wait = sg.stage === 'sturm' ? 3 : 99999; return; }
   } else if (g.army && g.foe && g.foe.members.length && G.groups.includes(g.foe)) {
     // Unterwegs aufgehalten (etwa von einer Streife): weiter dem Feind entgegen
     dest = { x: g.foe.x, y: g.foe.y };
@@ -1228,7 +1232,8 @@ export function updateGroups(dt) {
       const f = g.feud;
       g.x = lead.x; g.y = lead.y;
       if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender ? 60 : 26)) endFeud(g);
-      else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70) resolveFeud(g, f);
+      // (Eine Belagerung rechnet selbst, wann sie nur noch gerechnet wird: siege.js)
+      else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70 && !siegeOwned(g) && !siegeOwned(f)) resolveFeud(g, f);
       if (!g.engaged) continue;
     }
     if (g.engaged) {
@@ -1481,6 +1486,8 @@ export function endFeud(g) {
   if (f && f.feud === g) { f.feud = null; f.path = null; f.wait = f.defender ? 99999 : rand(2, 5); f.peace = G.time + 20; }
 }
 
+// Heer, Besatzung und Entsatz einer laufenden Belagerung
+function siegeOwned(g) { const sg = G.siege; return !!sg && !!g && (g === sg.army || g === sg.def || g === sg.reliefG); }
 // Fern vom Spieler wird eine Fehde einfach ausgewürfelt
 function resolveFeud(a, b) {
   const win = strength(a) >= strength(b) ? a : b, lose = win === a ? b : a;

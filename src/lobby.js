@@ -198,7 +198,7 @@ function renderLobbyParts() {
   }
   drawLobbyMapNow(v);
   const seat = v.seats.find((x) => x.id === me.seat);
-  const sc = START_CASTLES[v.start] || START_CASTLES.ruine;
+  const sc = START_CASTLES[v.start] || START_CASTLES.holzburg;
   set('lb-seatinfo', seat ? `<p><b>${esc(seat.name)}</b>, Sitz auf der Burg ${esc(seat.castle)} (${esc(seat.realm)}).</p><p>${esc(seat.text)}</p><p class="lb-sub">Bisher halten ${esc(seat.lord)} die Burg. Du beginnst als ihr Herr, die Abgaben der Grafschaft gehören dir. Die Burg ist zu Beginn eine ${esc(sc.name)}, und du baust sie aus wie eine eigene.</p>` : '');
   const diffName = (LOBBY_DIFF.find((d) => d[0] === v.difficulty) || LOBBY_DIFF[0])[1];
   // Schwierigkeit und Anfangsburg stellt der Gastgeber für alle ein

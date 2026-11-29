@@ -32,6 +32,9 @@ import { isWalkable, tileAt, landAt } from './world.js';
 import { endTactics } from './tactics.js';
 import { addRenown, changeRep, isAlly } from './politics.js';
 import { siegeStatus } from './siege.js';
+import { castleSite } from './castle.js';
+import { ringR } from './plots.js';
+import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef } from './heerfuehrer.js';
 import { BARONS } from './barons.js';
 
@@ -241,7 +244,7 @@ export function freeVeterans() {
 }
 // cid: Kennung eines Gefährten oder 'u' + Kennung eines Veteranen
 export function newBanner(cid) {
-  if (bannerList().filter((b) => !b.probe).length >= BN_BANNERS) { log(`Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen.`, 'bad'); return null; }
+  if (bannerList().filter((b) => !b.probe && !b.garnison).length >= BN_BANNERS) { log(`Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen. Leg eines in die Garnison deiner Burg.`, 'bad'); return null; }
   const id = Math.max(1, ...bannerList().map((b) => b.id)) + 1;
   let b;
   if (String(cid).startsWith('u')) {
@@ -308,6 +311,72 @@ export function troopGone(u) {
 function troopDismiss(u) {
   if (u.issued && u.issued.length) for (const id of u.issued) if (ITEMS[id]) G.s.inventory.push(id);
   troopGone(u);
+}
+
+// ---------------------------------------------------------------- Garnison
+// Bis zu drei Banner bleiben als Garnison auf deiner Burg, zusätzlich zu den zehn im Feld. Sie ziehen nicht mit, halten
+// Wache im Hof und verteidigen die Burg bei einer Belagerung auf den Posten hinter der Mauer (siege.js).
+export const BN_GARRISON = 3;
+export function garrisonBanners() { return bannerList().filter((b) => b.garnison); }
+export function isGarrisonTroop(u) { return !!u && !!u.banner && garrisonBanners().some((b) => b.id === u.banner); }
+export function garrisonTroops() {
+  const ids = garrisonBanners().map((b) => b.id);
+  return ids.length ? troopList().filter((u) => !u.dead && ids.includes(u.banner)) : [];
+}
+function atHomeCastle() {
+  const s = castleSite(), p = G.s.player;
+  return !!s && Math.hypot(p.x - s.x, p.y - s.y) < ringR() + 10;
+}
+export function garrisonBlock(bid, on) {
+  const b = bannerById(bid);
+  if (!b || b.probe) return 'Dieses Banner gibt es nicht.';
+  if (b.lead === 'held') return 'Dein eigenes Banner ziehst du selbst mit dir.';
+  if (!castleSite() || !G.s.castle.level) return 'Ohne Burg gibt es keine Garnison.';
+  if (!atHomeCastle()) return 'Banner legst du auf deiner Burg in die Garnison und holst sie dort wieder ab.';
+  if (G.bb) return 'Nicht mitten in der Schlacht.';
+  if (on && garrisonBanners().length >= BN_GARRISON) return `Mehr als ${BN_GARRISON} Banner fasst deine Burg nicht.`;
+  if (!on && bannerList().filter((x) => !x.probe && !x.garnison).length >= BN_BANNERS) return `Im Feld führst du schon ${BN_BANNERS} Banner.`;
+  return null;
+}
+export function setGarrison(bid, on) {
+  const why = garrisonBlock(bid, on);
+  if (why) { log(why, 'bad'); return false; }
+  const b = bannerById(bid), c = G.s.companions.find((x) => x.id === b.lead);
+  b.garnison = !!on;
+  // Ein Gefährte, der das Banner führt, bleibt mit ihm auf der Burg
+  if (c) c.status = on ? 'garnison' : c.status === 'garnison' ? 'party' : c.status;
+  for (const u of troopsOf(b.id)) { u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; if (!on) placeNear(u, G.s.player.x, G.s.player.y, 2.5); }
+  log(on ? `${bannerName(b)} bleibt als Garnison auf der Burg.` : `${bannerName(b)} verlässt die Garnison und zieht wieder mit dir.`, 'good');
+  rebuildUnits();
+  return true;
+}
+// Wache im Hof; in der Belagerung auf dem Posten (u.post, siege.js): Schützen schießen über die Mauer, Nahkämpfer
+// stellen sich nur Feinden, die schon drinnen sind
+function garrisonTick(u, dt) {
+  const s = castleSite();
+  if (!s) return;
+  u.mounted = false;
+  const sg = G.siege, inside = sg && sg.site === s && sg.walls ? sg.walls.inside : null;
+  if (u.post) {
+    const e = nearestEnemy(u, 16);
+    if (e) {
+      const d = Math.hypot(e.x - u.x, e.y - u.y);
+      if (d <= u.st.range + 0.15) { if (u.cd <= 0) attack(u, e); return; }
+      if (!u.st.ranged && (!inside || inside(e.x, e.y))) { troopEngage(u, e, dt); return; }
+    }
+    if (Math.hypot(u.post.x - u.x, u.post.y - u.y) > 0.35) chaseTo(u, u.post.x, u.post.y, dt, 0.3, 1.1);
+    return;
+  }
+  if (!u.gpost) {
+    const L = garrisonTroops(), k = Math.max(0, L.indexOf(u));
+    const x = s.x - 2.6 + (k % 8) * 0.75, y = s.y + 2.6 + Math.floor(k / 8) * 0.75;
+    const t = isWalkable(G.world, x, y) ? null : nearestWalkable(G.world, Math.floor(x), Math.floor(y), 4);
+    u.gpost = isWalkable(G.world, x, y) ? { x, y } : t ? { x: t.x + 0.5, y: t.y + 0.5 } : { x: s.x, y: s.y + 2 };
+  }
+  if (Math.hypot(u.x - s.x, u.y - s.y) > 60) { u.x = u.gpost.x; u.y = u.gpost.y; u.path = null; return; }
+  const e = nearestEnemy(u, 8);
+  if (e) { troopEngage(u, e, dt); return; }
+  if (Math.hypot(u.gpost.x - u.x, u.gpost.y - u.y) > 0.4) chaseTo(u, u.gpost.x, u.gpost.y, dt, 0.3);
 }
 
 // ---------------------------------------------------------------- Bannerträger
@@ -407,7 +476,8 @@ export function dailyTroops() {
     u.wounded--;
     if (u.wounded > 0) continue;
     u.wounded = 0; u.dead = false; u.hp = Math.round(u.st.maxHp * 0.7);
-    placeNear(u, G.s.player.x, G.s.player.y, 2.5);
+    if (isGarrisonTroop(u) && castleSite()) { u.gpost = null; placeNear(u, castleSite().x, castleSite().y + 2.5, 2); }
+    else placeNear(u, G.s.player.x, G.s.player.y, 2.5);
     back++;
   }
   if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.`, 'good'); rebuildUnits(); }
@@ -444,13 +514,16 @@ export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x
 export function updateTroops(dt) {
   const L = troopList();
   if (!L.length) return;
+  const gar = new Set(garrisonBanners().map((b) => b.id));
+  if (gar.size) for (const u of L) if (!u.dead && gar.has(u.banner) && !u.bnr) garrisonTick(u, dt);
   if (G.bb) {
-    for (const u of L) if (!u.dead) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
+    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
     return;
   }
   const p = G.s.player, hx = G.pHead ? G.pHead.x : p.dirX || 0.7, hy = G.pHead ? G.pHead.y : p.dirY || 0.7;
   let back = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
   for (const b of bannerList()) {
+    if (b.garnison) continue;
     const list = L.filter((u) => u.banner === b.id && !u.dead);
     if (!list.length) continue;
     const w = clamp(Math.ceil(Math.sqrt(list.length * 1.4)), 3, 6);
@@ -653,8 +726,14 @@ function bnCanFight() {
   const p = G.s.player;
   if (p.dead || p.hidden) return false;
   const sg = siegeStatus();
-  if (sg && Math.hypot(sg.x - p.x, sg.y - p.y) < 70) return false;
-  return troopList().some((u) => !u.dead && Math.hypot(u.x - p.x, u.y - p.y) < 40);
+  if (sg && Math.hypot(sg.x - p.x, sg.y - p.y) < 70 && !bnReliefOk()) return false;
+  return troopList().some((u) => !u.dead && !isGarrisonTroop(u) && Math.hypot(u.x - p.x, u.y - p.y) < 40);
+}
+// Entsatz: Von außen darfst du mit deinen Bannern das Heer vor einer belagerten Burg angreifen (nicht aus der Burg heraus)
+function bnReliefOk() {
+  const sg = G.siege, p = G.s.player;
+  if (!sg || sg.mirror || sg.stage !== 'belagerung' || !sg.army || sg.lead || sg.side === 'att') return false;
+  return !(sg.walls && sg.walls.inside(p.x, p.y));
 }
 let bnCheckT = 0;
 function bnCheckStart(dt) {
@@ -663,7 +742,7 @@ function bnCheckStart(dt) {
   bnCheckT = 0.5;
   if (!bnCanFight()) return;
   const p = G.s.player;
-  const fit = (g) => !g.mirror && !g.defender && !g.siege && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
+  const fit = (g) => !g.mirror && !g.defender && (!g.siege || (G.siege && g === G.siege.army && bnReliefOk())) && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
   // Ein feindlicher Haufen in Sicht: Die Banner werden entrollt, ehe er heran ist
   if (!(G.s.safeTime > 0)) {
     for (const g of G.groups) {
@@ -681,6 +760,7 @@ export function startBannerBattle(foes, opts = {}) {
   const bb = G.bb = { t: 0, banners: [], groups: [], prisoners: [], fallen: [0, 0], probe: !!opts.probe, pause: false, slow: false, said: {}, joinT: 2, endT: 0, checkT: 0 };
   // Deine Banner: deins und die deiner Gefährten
   for (const sb of bannerList()) {
+    if (sb.garnison) continue;
     const men = troopsOf(sb.id).filter((u) => Math.hypot(u.x - p.x, u.y - p.y) < 45);
     if (!men.length) continue;
     const own = sb.lead === 'held', lead = bannerLeader(sb);
@@ -1507,6 +1587,8 @@ function bnEnd(bb, win) {
     } else { g.feud = null; g.path = null; g.wait = rand(3, 6); g.peace = G.time + 30; }
   }
   if (win === 1) G.s.safeTime = 12;
+  // Entsatz: Hast du das Heer vor einer belagerten Burg geschlagen, ist die Belagerung aufgehoben (siege.js)
+  if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
   // Wer mitten in der Schlacht die Seiten gewechselt hat, wird sich daran erinnern lassen müssen
@@ -1524,7 +1606,7 @@ function bnEnd(bb, win) {
     G.s.banners = bannerList().filter((b) => !b.probe);
     log(`Die Probeschlacht ist vorbei. ${n ? `Die ${n} Leihtruppen ziehen ab. ` : ''}Beute, Lösegeld und Ruhm gibt es bei einer Probe nicht.`);
   }
-  for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40) placeNear(u, p.x, p.y, 2.5); }
+  for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40 && !isGarrisonTroop(u)) placeNear(u, p.x, p.y, 2.5); }
   rebuildUnits();
 }
 // Erfahrung nach der Schlacht: jeder Mann, der dabei war, das Banner selbst (Ruf, Siegesehren, erbeutete Fahnen), die

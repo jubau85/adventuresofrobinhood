@@ -540,7 +540,7 @@ export function mpLobbyHost(opts, profile, ev = {}) {
   mp.phase = 'lobby'; mp.ev = ev;
   mp.profile = { ...profile, ...cleanProfile(profile, profile) };
   mp.seat = freeSeat(mp, mp.id, profile.seat);
-  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'ruine', barone: lobbyBarons(profile.barone), chat: [] };
+  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'holzburg', barone: lobbyBarons(profile.barone), chat: [] };
   mp.lan = opts.lan || null;
   G.mp = mp;
   lobbyChanged(mp);
@@ -703,7 +703,7 @@ export function lobbyView() {
   const others = st.players.filter((p) => p.id !== mp.id);
   const seatBy = new Map(others.map((p) => [p.seat, p.name])), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
-    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'ruine', barone: lobbyBarons(st.barone), players: st.players, me: mine,
+    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'holzburg', barone: lobbyBarons(st.barone), players: st.players, me: mine,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),
     allReady: st.players.every((p) => p.ready), chat: mp.lobby.chat,

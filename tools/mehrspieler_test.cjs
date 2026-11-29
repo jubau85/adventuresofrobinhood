@@ -90,12 +90,12 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   ok(profB && profB.female && profB.arms.charge === 'hirsch' && profB.arms.metal === 'silber' && profB.color !== colA, `A kennt Bridas Wappen (${JSON.stringify(profB)})`);
   ok(await A.evaluate(() => [...document.querySelectorAll('#lb-seat option')].some((o) => o.value === 'chester' && o.disabled)), 'Cheshire ist für A gesperrt');
   ok(/Brida: Bin bereit!/.test(lobbyA.chat), 'Chat in der Lobby kommt an');
-  // Burg zu Beginn: Vorgabe Ruine, der Gastgeber stellt für alle die Holzburg ein
+  // Burg zu Beginn: Vorgabe Holzburg (die Ruine ist die harte Wahl), der Gastgeber stellt für alle die Holzburg ein
   const startDef = await A.evaluate(() => window.__ritter.mp.lobby.start);
   await A.click('[data-lb="burgstart"][data-v="holzburg"]');
   await B.waitForFunction(() => /Burg zu Beginn: Holzburg/.test(document.getElementById('lb-diff').textContent), null, { timeout: 10000 }).catch(() => {});
   const startB = await B.evaluate(() => document.getElementById('lb-diff').textContent);
-  ok(startDef === 'ruine' && /Burg zu Beginn: Holzburg/.test(startB), `Burg zu Beginn: Vorgabe ${startDef}, der Gastgeber wählt die Holzburg, B sieht es`);
+  ok(startDef === 'holzburg' && /Burg zu Beginn: Holzburg/.test(startB), `Burg zu Beginn: Vorgabe ${startDef}, der Gastgeber wählt die Holzburg, B sieht es`);
   // Barone: Der Gastgeber legt die Anzahl fest (Vorgabe 6), B sieht sie
   const barDef = await A.evaluate(() => window.__ritter.mp.lobby.barone);
   await A.click('[data-lb="barone"][data-v="4"]');

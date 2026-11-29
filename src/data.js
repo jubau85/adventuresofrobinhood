@@ -19,7 +19,7 @@ export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 9;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
+export const SAVE_VERSION = 10;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -905,6 +905,15 @@ export const BUILDINGS = {
       { name: 'Festung', cost: { gold: 2400, stein: 160, eisen: 40 }, days: 4, need: { renown: 70, allies: 1 }, eff: 'Eine Festung, die man in ganz England kennt. +2 Gefolge.' },
     ],
   },
+  // Äußerer Ring (Vorburg, Festungsring) um die Kernburg: erst Palisade, dann Steinmauer. Was dazwischen liegt, ist bei einer
+  // Belagerung geschützt; ein Angreifer muss erst diesen Ring brechen, dann den inneren.
+  aussenring: {
+    name: 'Äußerer Ring', desc: 'Ein zweiter Mauerring um die Kernburg. Die Vorburg dazwischen ist bei einer Belagerung geschützt, und der Feind muss zwei Ringe brechen.', levels: [
+      { name: 'kein äußerer Ring', eff: 'Nur die Kernburg ist ummauert.' },
+      { name: 'Palisade der Vorburg', cost: { gold: 320, holz: 90 }, days: 3, eff: 'Eine Palisade mit Tor und Ecktürmen um die Vorburg.' },
+      { name: 'Festungsring', cost: { gold: 1400, stein: 220, holz: 20 }, days: 5, need: { renown: 40 }, eff: 'Eine Steinmauer mit Türmen und Torhaus um die Vorburg.' },
+    ],
+  },
   halle: {
     name: 'Rittersaal', desc: 'Hier melden sich Leute, die dir dienen wollen.', levels: [
       null,
@@ -1037,7 +1046,7 @@ export const FOOD_PRICE = 3;
 // ---------------------------------------------------------------- Siedlungen
 export const SETTLEMENTS = [
   // ---------------- England (in Yorkshire etwas auseinandergezogen, damit jeder Ort Platz hat)
-  { id: 'ashcombe', name: 'Ashcombe', type: 'spieler', faction: null, clear: 11, realm: 'en', lon: -1.81, lat: 53.62, produces: [], demands: [],
+  { id: 'ashcombe', name: 'Ashcombe', type: 'spieler', faction: null, clear: 21, realm: 'en', lon: -1.81, lat: 53.62, produces: [], demands: [],
     desc: 'Dein Erbe: ein verfallener Burgstall am Rand der Pennines. Der Vogt hat dir nur die Steine gelassen.' },
   { id: 'york', name: 'York', type: 'stadt', cityR: 15, faction: 'gilde', clear: 8, realm: 'en', lon: -0.95, lat: 54.05, landmarks: [{ kind: 'kathedrale', name: 'York Minster', len: 4.2, westTowers: 2, central: 'turm' }, { kind: 'motte', name: 'Burghügel von York', wooden: true }], produces: ['wolle', 'bier', 'salz'], demands: ['eisen', 'holz', 'wein', 'fleisch', 'felle', 'blei'],
     desc: 'Die größte Stadt des Nordens. Flämische Wollhändler, Zünfte und ein Erzbischof, der überall mitredet.' },

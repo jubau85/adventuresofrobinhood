@@ -930,7 +930,8 @@ function pickTarget(c) {
   return { s: t.s, kind: t.kind, route: routeFrom(P, from, t.s.id) };
 }
 function beginSiege(c, s) {
-  c.st = 'belagerung'; c.tgt = s.id; c.at = null; c.until = G.s.day + randInt(2, 3);
+  // Eine Belagerung dauert: Bis Hunger, Bliden oder Stollen sie entscheiden, hat die Gegenseite Zeit für den Entsatz
+  c.st = 'belagerung'; c.tgt = s.id; c.at = null; c.until = G.s.day + randInt(6, 12);
   const g = MAT.get(c.id);
   if ((g || humanDist(s.x, s.y) < 90) && !G.siege && !G.battle && realSiege(c, s)) return;
   if (g) dematerialize(c, g);
@@ -977,7 +978,46 @@ export function cmdSiegeOver(sg, how, quiet = false) {
     if (!c.at) { const o = nearestOwn(c); if (o) setRoute(c, o.id); }
   } else beaten(c, null, c.men);
 }
-// Gerechnete Belagerung: nach zwei, drei Tagen fällt die Entscheidung
+// siege.js: Du entfernst dich von einer Belagerung, die dich nichts angeht: Der Heerführer belagert gerechnet weiter
+G.cmdSiegeHandback = (sg) => {
+  const c = heer()[sg.cmd];
+  if (!c) return false;
+  const army = sg.army, ok = army && G.groups.includes(army);
+  c.men = Math.max(1, Math.round((ok ? army.members.length : 0) * (c.per || 1)));
+  if (ok) { c.x = army.x; c.y = army.y; army.cmdGone = true; MAT.delete(c.id); removeGroup(army); }
+  c.st = 'belagerung'; c.tgt = sg.site.id; c.at = null;
+  c.until = Math.max(c.until || 0, G.s.day + randInt(2, 6));
+  return true;
+};
+// siege.js: Entsatz für eine Burg vor deinen Augen: ein feindlicher Heerführer, der den Belagerer stellen will und
+// vor der Burg angekommen ist (vis: seine Stärke im Maßstab der sichtbaren Männer)
+G.cmdReliefNear = (sg) => {
+  const c = heer()[sg.cmd];
+  if (!c) return null;
+  const s = sg.site;
+  for (const e of commanders()) {
+    if (!active(e) || e.st !== 'jagd' || e.hunt !== c.id || !cmdHostile(c, e)) continue;
+    if (Math.hypot(e.x - s.x, e.y - s.y) > 30 * MAP_S) continue;
+    return { c: e, vis: e.men / (c.per || 1), name: cmdName(e), q: HOSTS[e.host].qual || 1 };
+  }
+  return null;
+};
+G.cmdReliefDone = (e, win, lossFrac) => {
+  e.men = Math.max(0, Math.round(e.men * (1 - Math.min(0.9, Math.max(0, lossFrac)))));
+  if (win) won(e); else beaten(e, null, e.men);
+};
+// siege.js: nach dem Laden gehört das Heer vor der Burg wieder seinem Heerführer
+G.cmdAdoptArmy = (cid, army, s) => {
+  const c = heer()[cid];
+  if (!c || !army.members.length) return false;
+  army.cmd = c.id;
+  makeLead(army.members[0], c);
+  c.per = Math.max(1, c.men) / army.members.length;
+  MAT.set(c.id, army);
+  c.st = 'belagerung'; c.tgt = s.id;
+  return true;
+};
+// Gerechnete Belagerung: nach ein, zwei Wochen fällt die Entscheidung
 function resolveSiege(c) {
   const H = HOSTS[c.host], s = siteById(c.tgt);
   const kind = s && targetKind(H, s);

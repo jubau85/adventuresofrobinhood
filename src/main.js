@@ -22,7 +22,7 @@ import { initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport } fr
 import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer.js';
 import { initBarons, applyBarons, dailyBarons, DIFFICULTY, barons, declareFeud, changeBaronRel, baronConquered, BARONS } from './barons.js';
 import { endSiegeNow } from './siege.js';
-import { applyDamage, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
+import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
@@ -207,6 +207,8 @@ function startWorld() {
   applyPeerCastles();
   initWar();
   initCommanders();
+  // Eine Belagerung, die beim Speichern lief, geht weiter (siege.js)
+  restoreSiege();
   applyCons();
   initWeather();
   resetRender();
@@ -484,6 +486,9 @@ function checkNearSite() {
   if (pp && posternNear()) {
     G.pendingPostern = null;
     usePostern();
+    // Zwei Ringe: Liegt noch ein Tor dazwischen, geht es dort weiter
+    const pt2 = posternRoute(pp.x, pp.y);
+    if (pt2 && setPlayerPath(pt2.x, pt2.y)) { G.pendingPostern = pp; return; }
     if (setPlayerPath(pp.x, pp.y)) { G.pendingSite = pp.site; G.pendingBuild = pp.build || null; }
     return;
   }

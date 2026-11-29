@@ -13,7 +13,7 @@ import { startSiege, homeGateClosed } from './siege.js';
 import { cheatOn } from './cheats.js';
 import { SHIRES, ownedShires, shireGoods, shireDef, shireRenown, ownsHomeShire, claimShire } from './shires.js';
 import { holdingIncome, holdingCosts, holdingGoods } from './holdings.js';
-import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, plotLayout } from './plots.js';
+import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, outerR, plotLayout } from './plots.js';
 import { artKnown } from './assets.js';
 import { troopWages, payTroopWages, dailyTroops } from './banner.js';
 
@@ -114,7 +114,10 @@ export function villageSpots(s) {
     const x = Math.floor(s.x + Math.cos(a) * d) + 0.5, y = Math.floor(s.y + Math.sin(a) * d) + 0.5;
     const t = tileAt(W, x, y);
     if (t === T.WATER || t === T.ROAD || t === T.BRIDGE || t === T.FOREST) continue;
-    if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) < R + 2) continue;
+    const m = Math.max(Math.abs(x - s.x), Math.abs(y - s.y));
+    if (m < R + 2) continue;
+    // Nicht auf dem Band des äußeren Rings (auch solange er nicht steht)
+    if (s.type === 'spieler' && Math.abs(m - (R + 7)) <= 1.4) continue;
     if (y - s.y > R && Math.abs(x - s.x) < 2.5) continue;
     if (onPlot(x, y)) continue;
     if (spots.some((o) => Math.hypot(o.x - x, o.y - y) < 1.9)) continue;
@@ -215,7 +218,7 @@ export function pastureOf(L, p) {
 // Mauern und Burggebäude neu eintragen (nach Ausbau, Laden, Schummeln)
 export function refreshCastleBlock() {
   syncSeatSite();
-  setPlayerWalls(G.world, G.s.castle.level >= 1, castleObstacles(), ringR());
+  setPlayerWalls(G.world, G.s.castle.level >= 1, castleObstacles(), ringR(), outerR());
 }
 
 // Die Grafschaftsburg zeigt Stufe und Mauerring deiner Burg: world.js zeichnet und sperrt danach Mauern und Bergfried
@@ -235,12 +238,12 @@ export function syncSeatSite() {
 // Wie die Heimburg anfängt (Wahl beim Spielstart, im Mehrspieler für alle gleich): als Ruine wie Ashcombe, als
 // Holzburg mit dem Nötigsten oder als ausgebaute Steinburg
 export const START_CASTLES = {
-  ruine: { name: 'Ruine', level: 0, plots: [], text: 'Ein verfallener Burgstall. Alles baust du selbst auf, vom Holzfällerlager bis zum Bergfried.' },
+  ruine: { name: 'Ruine', level: 0, plots: [], text: 'Für Hartgesottene: ein verfallener Burgstall. Alles baust du selbst auf, vom Holzfällerlager bis zum Bergfried.' },
   holzburg: { name: 'Holzburg', level: 1, plots: [['halle', 1], ['holzfaeller', 1], ['felder', 1]], text: 'Palisade und hölzerner Bergfried, dazu ein Rittersaal, ein Holzfällerlager und ein Acker.' },
   steinburg: { name: 'Steinburg', level: 2, plots: [['halle', 2], ['kaserne', 2], ['schmiede', 1], ['stall', 1], ['felder', 1]], text: 'Steinmauern und Bergfried, Rittersaal und Unterkunft auf Stufe 2, Schmiede, Stall und ein Acker.' },
 };
 export const START_IDS = Object.keys(START_CASTLES);
-export function startCastleKind(k) { return START_CASTLES[k] ? k : 'ruine'; }
+export function startCastleKind(k) { return START_CASTLES[k] ? k : 'holzburg'; }
 // Die Heimburg auf den gewählten Stand bringen (Burgstufe, Turmburg, Gebäude auf ihren Plätzen)
 export function applyStartCastle(kind) {
   const k = startCastleKind(kind), def = START_CASTLES[k], C = G.s.castle, s = castleSite();
@@ -329,7 +332,10 @@ export function buildInfo(id, i = null) {
   const def = BUILDINGS[id];
   const res = { id, def, cur: 0, next: 1, lv: null, ok: false, reasons: [], plot: i };
   if (id === 'burg') res.cur = G.s.castle.level;
-  else {
+  else if (id === 'aussenring') {
+    res.cur = G.s.castle.outer || 0;
+    if (seatSite()) { res.reasons.push('Die Grafschaftsburg hat keinen Platz für einen zweiten Ring'); return res; }
+  } else {
     const plots = castlePlots(), lay = castleLayout(), here = i !== null ? plots[i] : null;
     if (i === null || !lay[i]) { res.reasons.push('Kein Bauplatz'); return res; }
     if (here && here.id !== id) { res.reasons.push('Der Platz ist belegt'); return res; }
@@ -344,7 +350,7 @@ export function buildInfo(id, i = null) {
   if (!lv) { res.reasons.push('Höchste Stufe erreicht'); return res; }
   const c = G.s.castle.construction;
   if (c) res.reasons.push('Die Baumeister sind beschäftigt');
-  if (id !== 'burg' && res.next > G.s.castle.level + 1) res.reasons.push(`Braucht zuerst ${BUILDINGS.burg.levels[res.next - 1].name}`);
+  if (id === 'aussenring' ? res.next > G.s.castle.level : id !== 'burg' && res.next > G.s.castle.level + 1) res.reasons.push(`Braucht zuerst ${BUILDINGS.burg.levels[Math.min(3, id === 'aussenring' ? res.next : res.next - 1)].name}`);
   if (lv.need) {
     if (lv.need.renown && G.s.renown < lv.need.renown) res.reasons.push(`Braucht ${lv.need.renown} Ruhm`);
     if (lv.need.allies && alliesCount() < lv.need.allies) res.reasons.push(`Braucht ${lv.need.allies} Verbündete`);
@@ -378,8 +384,8 @@ export function startBuild(id, i = null) {
   if (!info.ok) { log(info.reasons[0], 'bad'); return false; }
   pay(info.lv.cost);
   const con = { id, level: info.next, done: G.s.day + info.lv.days, days: info.lv.days };
-  if (id !== 'burg') con.plot = i;
-  return begin(con, id === 'burg' ? info.lv.name : `${info.def.name} Stufe ${info.next}`);
+  if (id !== 'burg' && id !== 'aussenring') con.plot = i;
+  return begin(con, id === 'burg' || id === 'aussenring' ? info.lv.name : `${info.def.name} Stufe ${info.next}`);
 }
 
 // Abgebrannt: Ausbessern kostet etwas Gold und Holz und einen Tag
@@ -469,6 +475,10 @@ export function finishConstruction() {
     addRenown(5 * c.level);
     spawnPeasants();
     rebuildUnits();
+  } else if (c.id === 'aussenring') {
+    G.s.castle.outer = c.level;
+    log(c.level === 1 ? `Die Palisade der Vorburg steht. Was zwischen den Ringen liegt, ist jetzt geschützt.` : `Der Festungsring steht: Steinmauer, Türme und Torhaus um die Vorburg.`, 'gold');
+    addRenown(4 * c.level);
   } else if (c.id === 'umbau') {
     applyTypeChange(c.type);
     spawnPeasants();
@@ -494,11 +504,12 @@ export function finishConstruction() {
 }
 
 // Vor der Mauer: Belagerer und Plünderer brennen Gebäude nieder (frac: Anteil)
-export function burnOuterPlots(frac, by) {
+export function burnOuterPlots(frac, by, vorburg = false) {
   const plots = castlePlots(), lay = castleLayout(), hit = [];
   for (let i = 0; i < plots.length; i++) {
     const p = plots[i];
-    if (!p || p.dmg || lay[i].inner || Math.random() >= frac) continue;
+    // In der Vorburg hinter dem äußeren Ring kommen die Belagerer erst heran, wenn der Ring gefallen ist (vorburg)
+    if (!p || p.dmg || lay[i].inner || (vorburg ? !lay[i].vorburg : lay[i].vorburg && G.s.castle.outer) || Math.random() >= frac) continue;
     p.dmg = 1; hit.push(BUILDINGS[p.id].name);
   }
   if (hit.length) {
@@ -581,7 +592,7 @@ export const FIELD_SEASON = [0, 0, 3, 0];
 
 // ---------------------------------------------------------------- Werte
 export function castleDefense() {
-  let d = [5, 25, 55, 90][G.s.castle.level] + (G.s.castle.level ? CASTLE_TYPES[castleType()].def : 0) + bSum('wehr', [0, 15, 35, 60]) + shireDef();
+  let d = [5, 25, 55, 90][G.s.castle.level] + (G.s.castle.level ? CASTLE_TYPES[castleType()].def : 0) + bSum('wehr', [0, 15, 35, 60]) + shireDef() + [0, 20, 45][G.s.castle.outer || 0];
   for (const c of G.s.companions) if (c.status === 'garnison') d += (c.st.atk + c.st.def) * 1.5;
   if (isAlly('sachsen')) d += 20;
   if (isAlly('schotten')) d += 15;
@@ -690,7 +701,11 @@ export function dailyCastle() {
     hungry -= k; eaten += k;
   }
   let bought = 0;
-  if (hungry > 0) {
+  // Belagert: Kein Händler kommt durch, zukaufen geht nicht
+  if (hungry > 0 && homeBesieged()) {
+    log('Hunger in deinem Gefolge! Die Burg ist eingeschlossen, kein Händler kommt durch.', 'bad');
+    for (const u of [G.s.player, ...partyMembers()]) u.hp = Math.max(1, Math.round(u.hp * 0.85));
+  } else if (hungry > 0) {
     const cost = hungry * FOOD_PRICE;
     if (G.s.gold >= cost) { G.s.gold -= cost; bought = hungry; }
     else {

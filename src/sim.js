@@ -6,7 +6,7 @@ import { dailyEconomy } from './economy.js';
 import { dailyCastle } from './castle.js';
 import { dailyQuests, alliesCount } from './politics.js';
 import { maintainGroups } from './units.js';
-import { dailyRepairs } from './siege.js';
+import { dailyRepairs, dailySiege } from './siege.js';
 import { dailyCommanders, passCommanders } from './heerfuehrer.js';
 import { dailyBurials } from './life.js';
 import { replenishAnimals } from './animals.js';
@@ -108,6 +108,8 @@ function newDay() {
   replenishAnimals();
   // Feldschlachten und Belagerungen entstehen durch die Heerführer
   dailyCommanders();
+  // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
+  dailySiege();
   dailyDynamics();
   dailyTourney();
   dailyJustice();

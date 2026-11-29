@@ -8,34 +8,48 @@ import { G } from './state.js';
 import { T, BUILDINGS } from './data.js';
 import { tileAt } from './world.js';
 
+// R: Mauerring der Kernburg (Felder von der Mitte); im Mehrspieler stehen die Grafschaftsburgen in der Welt und behalten
+// ihre alte Größe (R0, inner0, outer0). Seit der doppelten Karte ist um Ashcombe Platz für eine weite Burg: Im Hof stehen
+// genug Werkstätten und Unterkünfte, und eine Besatzung von vielen Bannern hat Raum. Der äußere Ring liegt RING2 Felder
+// weiter draußen (BUILDINGS.aussenring).
 export const CASTLE_TYPES = {
-  turm: { name: 'Turmburg', R: 4, inner: 4, outer: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
-  ring: { name: 'Ringburg', R: 5, inner: 8, outer: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
-  festung: { name: 'Festung', R: 6, inner: 12, outer: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
+  turm: { name: 'Turmburg', R: 6, R0: 4, inner: 6, inner0: 4, outer: 16, outer0: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
+  ring: { name: 'Ringburg', R: 8, R0: 5, inner: 12, inner0: 8, outer: 12, outer0: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
+  festung: { name: 'Festung', R: 10, R0: 6, inner: 18, inner0: 12, outer: 8, outer0: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
 };
+export const RING2 = 7;
 export const TYPE_IDS = Object.keys(CASTLE_TYPES);
 // Äcker, Weiden, Holzfäller und Steinbruch brauchen Land vor der Mauer
 export const OUTER_ONLY = { felder: 1, schafzucht: 1, holzfaeller: 1, steinbruch: 1 };
 // Mehrfach baubar (die Erträge addieren sich); alles andere gibt es nur einmal
 export const STACKABLE = { felder: 1, schafzucht: 1, holzfaeller: 1, steinbruch: 1, wehr: 1 };
-export const PLOT_BUILDINGS = Object.keys(BUILDINGS).filter((id) => id !== 'burg');
+export const PLOT_BUILDINGS = Object.keys(BUILDINGS).filter((id) => id !== 'burg' && id !== 'aussenring');
 
 export function castleType() { const t = G.s && G.s.castle && G.s.castle.type; return CASTLE_TYPES[t] ? t : 'turm'; }
-export function ringR(type = castleType()) { return CASTLE_TYPES[type].R; }
+// Mehrspieler: Die Grafschaftsburgen stehen in der Welt und behalten ihre Größe
+function seatCastles() { return !!(G.s && G.s.seat); }
+export function ringR(type = castleType()) { const d = CASTLE_TYPES[type]; return seatCastles() ? d.R0 : d.R; }
+// Äußerer Ring (nur deine eigene Burg Ashcombe): 0, wenn keiner gebaut ist
+export function outerR(type = castleType()) { return !seatCastles() && G.s && G.s.castle && G.s.castle.outer ? ringR(type) + RING2 : 0; }
 
 // Lage der Plätze, je Burgart einmal berechnet. Kachelversatz zur Burgmitte: Die Mauer liegt auf ±R, innen bleiben
 // der Bergfried (−3 … 0 in beiden Richtungen) und der Weg vom Tor (x −1 … 0) frei. Davor bleibt ein Feld Abstand zur
 // Mauer, zwischen den Plätzen ein Weg, und die Straße zum Tor bleibt offen. Wasser, Straßen und Wald sind tabu.
 export function plotLayout(s, type = castleType()) {
-  const key = `plots_${type}`;
+  const seat = seatCastles(), R = ringR(type), key = `plots_${type}_${R}`;
   if (s[key]) return s[key];
-  const def = CASTLE_TYPES[type], R = def.R, W = G.world;
+  const d0 = CASTLE_TYPES[type], W = G.world;
+  const def = { inner: seat ? d0.inner0 : d0.inner, outer: seat ? d0.outer0 : d0.outer };
+  // Das Band des äußeren Rings bleibt frei, auch solange er noch nicht steht (sonst müssten Gebäude beim Bau umziehen)
+  const R2 = seat ? 0 : R + RING2;
   const used = new Set(), K = (x, y) => `${x},${y}`;
   const out = [];
   const take = (x0, y0, n, inner) => {
     for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) used.add(K(x, y));
     const c = (n - 1) / 2;
-    out.push({ i: out.length, dx: x0 + c, dy: y0 + c, x: s.x + x0 + c, y: s.y + y0 + c, size: n, inner, x0, y0 });
+    // In der Vorburg: zwischen Kernburg und äußerem Ring
+    const vorburg = !inner && !!R2 && Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x0 + n - 1), Math.abs(y0 + n - 1)) < R2 - 1;
+    out.push({ i: out.length, dx: x0 + c, dy: y0 + c, x: s.x + x0 + c, y: s.y + y0 + c, size: n, inner, vorburg, x0, y0 });
   };
   // Innen: alle 2 × 2-Lagen, nach Abstand zur Mitte des Hofs; wer zuerst passt, bekommt den Platz
   const freeIn = (x, y) => !(x >= -3 && x <= 0 && y >= -3 && y <= 0) && !((x === -1 || x === 0) && y >= 0) && Math.max(Math.abs(x), Math.abs(y)) <= R - 1;
@@ -55,9 +69,9 @@ export function plotLayout(s, type = castleType()) {
     if (W.blockStatic && W.blockStatic[(s.ty + y) * W.N + s.tx + x]) return false;
     return true;
   };
-  const freeOut = (x, y) => Math.max(Math.abs(x), Math.abs(y)) >= R + 2 && !(y > R && x >= -2 && x <= 1);
+  const freeOut = (x, y) => { const m = Math.max(Math.abs(x), Math.abs(y)); return m >= R + 2 && !(y > R && x >= -2 && x <= 1) && !(R2 && Math.abs(m - R2) <= 1); };
   const candOut = [];
-  const M = R + 15;
+  const M = R + 15 + (R2 ? 3 : 0);
   for (let y = -M; y <= M - 2; y++) for (let x = -M; x <= M - 2; x++) candOut.push([x, y]);
   candOut.sort((a, b) => Math.hypot(a[0] + 1, a[1] + 1) - Math.hypot(b[0] + 1, b[1] + 1) || a[1] - b[1] || a[0] - b[0]);
   const nIn = out.length;

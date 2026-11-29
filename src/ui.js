@@ -11,6 +11,7 @@ import {
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, probeBattle, troopList,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
+  setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON,
 } from './banner.js';
 import {
   OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
@@ -38,7 +39,8 @@ import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
 } from './dynamics.js';
 import { tourneyAt, canJoin, joinTourney } from './tournament.js';
-import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege } from './siege.js';
+import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock } from './siege.js';
+import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import {
   holdingOf, isHeld, isOwnSite, heldSites, ORDERS, ORDER_IDS, WORKS, castellanOf, holdingEff, worksDone, nextWork, holdingDefense, holdingIncome,
   setHoldingOrder, appointCastellan, recallCastellan, repairCostHolding, repairHolding, RECRUIT, recruitHolding, workCost, payWork,
@@ -205,12 +207,13 @@ function bannerView() {
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
-      <div class="row">${plan}${form}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
+      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}
+      <div class="row">${plan}${form}${own || b.probe ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
       ${rows ? `<div class="table-wrap"><table class="market"><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Truppen. Werben kannst du in Dörfern, Marktflecken, Städten, Abteien und auf Burgen (Reiter „Truppen werben“) und auf deiner eigenen Burg.</p>'}
     </article>`;
   }).join('');
-  const free = freeCaptains(), vetsFree = freeVeterans().slice(0, 6), full = bl.filter((b) => !b.probe).length >= BN_BANNERS;
-  const add = full ? `<p class="muted">Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen.</p>`
+  const free = freeCaptains(), vetsFree = freeVeterans().slice(0, 6), full = bl.filter((b) => !b.probe && !b.garnison).length >= BN_BANNERS;
+  const add = full ? `<p class="muted">Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen. Bis zu ${BN_GARRISON} weitere bleiben als Garnison auf deiner Burg.</p>`
     : free.length || vetsFree.length
       ? `<div class="action"><div><b>Neues Banner</b><p>Ein Gefährte aus deinem Gefolge führt es, oder ein Veteran steigt aus den eigenen Reihen zum Hauptmann auf. Sein Charakter bestimmt, wie selbstständig er handelt. Höchstens ${BN_BANNERS} Banner.</p></div><div class="row">${free.map((c) => `<button class="btn" data-act="bnnew" data-u="${c.id}">${esc(c.name)} <span class="muted">(${esc(persText(persOf(c)))})</span></button>`).join('')}${vetsFree.map((u) => `<button class="btn" data-act="bnnew" data-u="u${u.id}">Hauptmann ${esc(u.name)} <span class="muted">(${esc(RANKS[troopRank(u)].name)}, ${esc(persText(persOf(u)))})</span></button>`).join('')}</div></div>`
       : '<p class="muted">Für ein weiteres Banner brauchst du einen Gefährten im Gefolge, der noch keines führt, oder einen Veteranen, der Hauptmann werden kann.</p>';
@@ -218,7 +221,7 @@ function bannerView() {
   const probe = G.mp ? '' : `<h3>Probeschlacht</h3>
     <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen, und sie gewinnen keine Erfahrung. Beute und Lösegeld gibt es nicht.</p>
     <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button><button class="btn" data-act="probe" data-k="entsatz">Mit Entsatz und Verrat</button></div>`;
-  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner. Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${garrisonBanners().length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
     ${cards}${add}
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
@@ -581,48 +584,112 @@ function hermitPanel(site) {
 // Belagerung: Lage und Seitenwahl (im Feldlager oder in der belagerten Stadt)
 function siegeStageText(sg) {
   if (sg.stage === 'anmarsch') return 'Das Heer ist auf dem Anmarsch.';
-  const w = sg.walls;
-  if (sg.stage === 'sturm') return w ? 'Sturm! Die Angreifer drängen durch die Bresche.' : 'Sturm! Die Angreifer rennen gegen die Verteidiger an.';
-  if (!w) return 'Das Trebuchet beschießt die Häuser.';
-  return w.st.open ? 'Die Mauer ist gebrochen, durch die Bresche sieht man in die Gassen.' : `Das Trebuchet hämmert auf die Mauer (Schaden ${Math.round((w.st.dmg || 0) * 100)} %).`;
+  const L = sg.L, w = sg.walls;
+  if (sg.stage === 'sturm') return `Sturm ${esc(ENTRY_NAME[sg.entry] || '')}! Von der Mauer fallen Steine und heißes Pech.`;
+  if (L && L.inKeep) return `Die Mauern sind gefallen. ${L.keepMen || 0} Mann halten sich im Bergfried${L.keepBroken ? ' hinter der Kreuzmauer, eine Ecke ist eingestürzt' : ''}.`;
+  if (!w) return 'Das Lager schließt den Ort ein.';
+  return w.st.open ? 'Die Mauer ist gebrochen, durch die Bresche sieht man in die Gassen. Gestürmt wird, wenn die Übermacht reicht.' : 'Die Belagerer schließen den Ort ein und warten auf Hunger, Durst und Seuche.';
+}
+// Lage beider Seiten aus dem Belagerungsbuch (belagerung.js)
+function siegeLedgerHtml(info) {
+  const L = info.L, sg = info.sg;
+  const days = (v) => (v === -1 ? 'Brunnen' : v <= 0 ? '<span class="neg">aufgezehrt</span>' : `${Math.floor(v)} ${Math.floor(v) === 1 ? 'Tag' : 'Tage'}`);
+  const mor = (v) => `<span class="${v < 30 ? 'neg' : v > 65 ? 'pos' : ''}">${Math.round(v)}</span>`;
+  const built = SIEGE_WORK_IDS.filter((id) => L.works[id]).map((id) => `${L.works[id] > 1 ? `${L.works[id]} × ` : ''}${esc(SIEGE_WORKS[id].name)}`);
+  const bau = L.build.map((b) => `${esc(SIEGE_WORKS[b.id].name)} (noch ${b.left} ${b.left === 1 ? 'Tag' : 'Tage'})`);
+  const r = info.ratio, ent = info.entry;
+  const stormLine = info.sg.mirror ? '' : !ent ? 'Kein Weg hinein: Erst eine Bresche, ein Turm, eine Ramme oder Leitern.'
+    : `${esc(ENTRY_NAME[ent])}: Mauervorteil ${info.factor.toFixed(1).replace('.', ',')}fach, Kräfte ${r.toFixed(2).replace('.', ',')} : 1 (${r >= 1.25 ? '<span class="pos">die Angreifer sind deutlich überlegen</span>' : r >= 0.95 ? 'etwa Patt, ein blutiges Glücksspiel' : '<span class="neg">die Verteidiger sind im Vorteil</span>'})`;
+  const st = info.stocks;
+  return `<dl class="facts">
+    <dt>Belagerer</dt><dd><b>${info.aMen}</b> Mann · Moral ${mor(L.aMor)} · Seuche ${pct(L.aSick)} · Brot für ${days(L.aFood)}</dd>
+    <dt>Verteidiger</dt><dd><b>${info.dMen}</b> Mann · Moral ${mor(L.dMor)} · Seuche ${pct(L.dSick)} · Essen für ${days(info.food)} · Wasser: ${days(L.inKeep ? L.keepWater : L.water)}</dd>
+    <dt>Mauer</dt><dd>${esc(info.wall)}${L.rings.length > 1 && !L.inKeep ? ` · ${L.ring === 0 ? 'dahinter noch die Kernburg' : 'die Vorburg ist gefallen'}` : ''}${L.keepCap && !L.inKeep ? ` · Bergfried für ${L.keepCap} Mann` : ''}</dd>
+    <dt>Werke</dt><dd>${built.length ? built.join(', ') : 'keine'}${bau.length ? `; im Bau: ${bau.join(', ')}` : ''}</dd>
+    ${st ? `<dt>Kriegsgerät</dt><dd>${st.stein} Steine · ${st.pech} Pech · ${st.brand} Brandpfeile${info.home ? ' (aus deinem Burglager)' : ''}</dd>` : ''}
+    ${stormLine ? `<dt>Sturm</dt><dd>${stormLine}</dd>` : ''}
+    ${L.relief ? `<dt>Entsatz</dt><dd>${esc(L.relief.name)}, erwartet ${L.relief.day <= G.s.day ? 'jetzt' : `in ${L.relief.day - G.s.day} ${L.relief.day - G.s.day === 1 ? 'Tag' : 'Tagen'}`}</dd>` : ''}
+  </dl>
+  ${L.news.length ? `<h3>Tagebuch der Belagerung</h3><ul class="plain">${L.news.slice().reverse().map((n) => `<li><span class="muted">Tag ${n.day - L.day0 + 1}:</span> ${esc(n.text)}</li>`).join('')}</ul>` : ''}`;
+}
+// Was du je nach Seite tun kannst
+function siegeRoleActions(info) {
+  const sg = info.sg, L = info.L, out = [];
+  const wait = '<div class="action"><div><b>Einen Tag abwarten</b><p>Eine Belagerung dauert. Über Nacht wirken Hunger, Seuche, Bliden und Stollen.</p></div><button class="btn" data-act="swait">Abwarten</button></div>';
+  if (info.role === 'att') {
+    if (sg.lead && !sg.mirror) {
+      const cards = SIEGE_WORK_IDS.map((id) => {
+        const w = SIEGE_WORKS[id], why = workBlock(id), pr = workPrice(id);
+        const have = L.works[id] || 0, inb = L.build.filter((b) => b.id === id).length;
+        const cost = Object.entries(w.cost).map(([k, v]) => `<span class="chip">${v} ${esc(k === 'fleisch' ? 'Fleisch (Schweinefett)' : k[0].toUpperCase() + k.slice(1))}</span>`).join('');
+        return `<article class="bcard${have ? ' built' : ''}"><header><b>${esc(w.name)}</b><span class="lvl">${have}${w.max > 1 ? `/${w.max}` : ''}${inb ? ' · im Bau' : ''}</span></header><p class="muted">${esc(w.text)}</p>
+          <div class="chips">${cost}<span class="chip">${w.days} ${w.days === 1 ? 'Tag' : 'Tage'}</span>${pr.gold ? `<span class="chip">Fehlendes gegen ${fmt(pr.gold)} Gold</span>` : ''}</div>
+          <button class="btn${why ? '' : ' primary'}" data-act="swork" data-id="${id}" ${why ? 'disabled' : ''}>${why ? esc(why) : 'Bauen'}</button></article>`;
+      }).join('');
+      out.push(`<h3>Belagerungswerke</h3><p class="muted">Holz und Eisen kommen aus deiner Ladung; was fehlt, schlagen und schmieden Leute aus dem Umland gegen Gold.</p><div class="bgrid">${cards}</div>`);
+    }
+    if (canCallStorm()) {
+      const r = info.ratio;
+      out.push(`<div class="action"><div><b>Zum Sturm blasen</b><p>${L.inKeep ? 'Sturm auf den Bergfried: Treppe um Treppe, eng und blutig.' : `${esc(ENTRY_NAME[info.entry] || '')}.`} ${r < 1 ? '<span class="neg">Die Verteidiger sind im Vorteil: Das kostet viele Männer und gelingt wohl nicht.</span>' : r < 1.25 ? 'Das wird ein Glücksspiel.' : 'Die Übermacht sollte reichen.'}</p></div><button class="btn danger" data-act="ssturm">Sturm!</button></div>`);
+    } else if (sg.stage === 'sturm') out.push('<div class="notice bad"><p>Der Sturm läuft! Ist die Besatzung auf ein Drittel geschmolzen, ist der Ring genommen; verliert das Heer zu viele, bricht es ab.</p></div>');
+    if (!sg.mirror) out.push(`<div class="action"><div><b>Unterhändler schicken</b><p>Freier Abzug mit Waffen und Ehre, Schonung für die Bewohner, wenn sie übergeben. Hunger, Durst, eine Bresche und Hoffnungslosigkeit machen sie geneigt. Aussicht heute: etwa ${pct(info.yieldP)}.</p></div><button class="btn" data-act="stalk" ${L.talked === G.s.day ? 'disabled' : ''}>Verhandeln</button></div>`);
+    if (!sg.mirror) out.push(wait);
+    if (sg.lead) out.push('<div class="action"><div><b>Belagerung aufgeben</b><p>Die Söldner ziehen ab, das Handgeld ist fort.</p></div><button class="btn" data-act="sabort">Aufgeben</button></div>');
+    return out.join('');
+  }
+  if (info.role === 'def') {
+    if (L.offer && L.offer.day === G.s.day && info.home) out.push(`<div class="notice bad"><p><b>Ein Herold vor dem Tor:</b> „Übergebt die Burg, und ihr zieht frei ab, mit Waffen und Ehre.“ Nimmst du an, plündern sie weniger und brennen nichts nieder.</p><div class="row"><button class="btn danger" data-act="sherald" data-y="1">Übergeben</button><button class="btn primary" data-act="sherald" data-y="0">Ablehnen</button></div></div>`);
+    if (!sg.mirror) {
+      const hb = siegeHelpBlock();
+      out.push(`<div class="action"><div><b>Boten um Hilfe schicken</b><p>${info.home ? 'Deine Verbündeten' : 'Die Herren dieses Ortes'} schicken ein Entsatzheer, wenn der Bote durchkommt. Steht ein Belagerungsring, wird er oft gefasst.</p>${hb ? `<p class="muted">${esc(hb)}</p>` : ''}</div><button class="btn" data-act="shelp" ${hb ? 'disabled' : ''}>Bote</button></div>`);
+      if (sg.stage === 'belagerung' && !L.inKeep) out.push(`<div class="action"><div><b>Ausfall wagen</b><p>Bei Nacht hinaus und die Werke in Brand stecken: Turm, Ramme oder Blide. Ein Belagerungsring fängt ihn oft ab.</p></div><button class="btn" data-act="ssally" ${G.s.day - L.sallied < 2 ? 'disabled' : ''}>Ausfall</button></div>`);
+      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
+      out.push(wait);
+    }
+    out.push('<p class="muted">Von außen kannst du das Lager mit deinen Bannern angreifen: Schlägst du das Heer, ist die Burg entsetzt.</p>');
+  }
+  return out.join('');
 }
 function siegePanel() {
   const sg = G.siege, st = siegeStatus();
   if (!sg) return { title: 'Belagerung', tabs: [], body: '<div class="notice"><p>Die Belagerung ist vorbei.</p></div>' };
   const s = sg.site, off = sideOffer();
   const inside = G.ui.panel === 'town';
+  const info = siegeInfo();
+  const ledger = info ? siegeLedgerHtml(info) : '';
+  const roleAct = info ? siegeRoleActions(info) : '';
+  const dayT = info ? ` · Tag ${info.day}` : '';
   if (sg.lead) {
     const allies = sg.army.members.filter((m) => m.ally).length;
     return {
-      title: `Deine Belagerung von ${s.name}`,
+      title: `Deine Belagerung von ${s.name}${dayT}`,
       sub: `${ownerSwatch('spieler')}Dein Aufgebot gegen ${swatch(s.faction)}${esc(s.name)}`,
       tabs: [],
       body: `<div class="cols">
         <div>
-          <p class="lede">Dein Feldlager vor ${esc(s.name)}: Zelte, Feuer und das Knarren des Trebuchets. ${esc(sg.stage === 'anmarsch' ? 'Dein Aufgebot ist noch auf dem Weg ins Lager.' : siegeStageText(sg))}</p>
-          <dl class="facts">
-            <dt>Dein Aufgebot</dt><dd><b>${st.att}</b> Mann${allies ? `, davon ${allies} von deinen Verbündeten` : ''}</dd>
-            <dt>Besatzung</dt><dd>${swatch(s.faction)}${sg.def ? `<b>${st.def}</b> Mann` : 'hinter den Mauern'} · ${repPill(s.faction)}</dd>
-            <dt>Zu gewinnen</dt><dd>Burg und Grafschaft ${esc(SHIRES[s.id] ? SHIRES[s.id].name : '')}</dd>
-          </dl>
+          <p class="lede">Dein Feldlager vor ${esc(s.name)}: Zelte, Feuer, Zimmerleute und Mineure. ${esc(sg.stage === 'anmarsch' ? 'Dein Aufgebot ist noch auf dem Weg ins Lager.' : '')}${sg.stage === 'anmarsch' ? '' : siegeStageText(sg)}</p>
+          ${allies ? `<p class="muted">Davon ${allies} Mann von deinen Verbündeten.</p>` : ''}
+          ${ledger}
+          <p class="muted">Zu gewinnen: Burg und Grafschaft ${esc(SHIRES[s.id] ? SHIRES[s.id].name : '')}. Hinter der Mauer wiegt ein Verteidiger zwei bis drei Angreifer auf: Stürme nur mit deutlicher Übermacht, sonst hungere sie aus oder verhandle.</p>
         </div>
-        <div class="actions">${siegeActions()}</div>
+        <div class="actions">${roleAct}</div>
       </div>`,
     };
   }
+  const own = isOwnSite(s);
   return {
-    title: `Belagerung von ${st.name}`,
-    sub: `${swatch(off.fa)}${esc(st.army)} gegen ${swatch(off.fs)}${esc(s.name)}`,
+    title: `Belagerung von ${st.name}${dayT}`,
+    sub: `${swatch(off.fa)}${esc(st.army)} gegen ${own ? ownerSwatch('spieler') : swatch(off.fs)}${esc(st.name)}`,
     tabs: [],
     body: `<div class="cols">
       <div>
-        <p class="lede">${inside ? `Die Tore von ${esc(s.name)} sind verrammelt, hinter der Mauer steht die Besatzung. ` : 'Zelte, Feuer und das Knarren des Trebuchets. '}${siegeStageText(sg)}</p>
-        <dl class="facts">
+        <p class="lede">${inside ? `Die Tore von ${esc(s.name)} sind verrammelt, hinter der Mauer steht die Besatzung. ` : own ? '' : 'Zelte, Feuer und das Knarren der Bliden. '}${siegeStageText(sg)}</p>
+        ${ledger || `<dl class="facts">
           <dt>Belagerer</dt><dd>${swatch(off.fa)}${esc(st.army)}: <b>${st.att}</b> Mann · ${repPill(off.fa)}</dd>
           <dt>Verteidiger</dt><dd>${swatch(off.fs)}${sg.def ? `Besatzung: <b>${st.def}</b> Mann` : 'Die Besatzung hinter den Mauern'} · ${repPill(off.fs)}</dd>
-        </dl>
+        </dl>`}
       </div>
-      <div class="actions">${inside ? letterActions(s) : ''}${siegeActions()}</div>
+      <div class="actions">${inside ? letterActions(s) : ''}${roleAct}${own ? '' : siegeActions()}</div>
     </div>`,
   };
 }
@@ -640,9 +707,9 @@ function siegeActions() {
   }
   const s = sg.site, off = sideOffer(), fa = FACTIONS[off.fa].short, fs = FACTIONS[off.fs].short;
   if (sg.side) {
-    const storm = canCallStorm() ? `<div class="action"><div><b>Zum Sturm blasen</b><p>${sg.walls && !sg.walls.st.open ? 'Die Mauer hält noch. Auf dein Zeichen wirft das Trebuchet ohne Pause, und sobald die Bresche offen ist, stürmen alle.' : 'Der Hauptmann wartet auf dein Zeichen. Dann stürmen alle durch die Bresche.'}</p></div><button class="btn danger" data-act="ssturm">Sturm!</button></div>` : '';
+    const storm = '';
     const what = sg.side === 'def'
-      ? `Du kämpfst für ${esc(s.name)}. ${sg.walls ? 'Die Besatzung bleibt hinter der Mauer und hält die Bresche. Am Tor lassen dich die Wachen durch die Pforte ein und aus (E).' : 'Kämpf mit der Besatzung gegen das Heer.'} Hält die Stadt, dankt sie dir.`
+      ? `Du kämpfst für ${esc(s.name)}. ${sg.walls ? 'Die Besatzung bleibt hinter der Mauer. Am Tor lassen dich die Wachen durch die Pforte ein und aus (E).' : 'Kämpf mit der Besatzung gegen das Heer.'} Hält die Stadt, bis die Belagerer aufgeben oder Entsatz kommt, dankt sie dir.`
       : `Du dienst im Heer vor ${esc(s.name)}. Die Besatzung greift dich an, wo sie dich sieht. Fällt die Stadt, bekommst du deinen Beuteanteil.`;
     return `<h3>Belagerung</h3><div class="notice ${sg.side === 'def' ? 'good' : ''}"><p>${what}</p></div>${storm}`;
   }
@@ -1000,13 +1067,13 @@ function gateAction() {
 function buildCard(id, i = null) {
   const info = buildInfo(id, i);
   const def = BUILDINGS[id];
-  const isBurg = id === 'burg';
+  const isBurg = id === 'burg' || id === 'aussenring';
   const name = isBurg ? `${def.levels[info.cur].name}` : def.name;
   const now = isBurg ? def.levels[info.cur].eff : info.cur ? def.levels[info.cur].eff : 'Noch nicht errichtet';
   const nextName = isBurg && info.lv ? `Ausbau zur ${info.lv.name}` : 'Nächste Stufe';
   const btnLabel = info.ok ? (info.cur || isBurg ? 'Ausbauen' : 'Errichten') : esc(info.reasons[0]);
   return `<article class="bcard${info.cur ? ' built' : ''}">
-    <header><b>${esc(name)}</b><span class="lvl">${isBurg ? `Stufe ${info.cur}/3` : `${info.cur}/3`}</span></header>${!isBurg && STACKABLE[id] ? '<p class="muted small">Mehrfach baubar: Die Erträge addieren sich.</p>' : ''}${!isBurg && OUTER_ONLY[id] ? '<p class="muted small">Nur vor der Mauer.</p>' : ''}
+    <header><b>${esc(name)}</b><span class="lvl">${isBurg ? `Stufe ${info.cur}/${def.levels.length - 1}` : `${info.cur}/3`}</span></header>${!isBurg && STACKABLE[id] ? '<p class="muted small">Mehrfach baubar: Die Erträge addieren sich.</p>' : ''}${!isBurg && OUTER_ONLY[id] ? '<p class="muted small">Nur vor der Mauer.</p>' : ''}
     ${def.desc ? `<p class="muted">${esc(def.desc)}</p>` : ''}
     <p><span class="label">Jetzt</span> ${esc(now)}</p>
     ${info.lv ? `<p><span class="label">${nextName}</span> ${esc(info.lv.eff)}</p>
@@ -1020,7 +1087,7 @@ function castleBuild() {
   const bal = dailyBalance();
   const inc = bal.income.reduce((a, [, v]) => a + v, 0), cost = bal.costs.reduce((a, [, v]) => a + v, 0);
   const con = c.construction;
-  const conText = conNote(con) + (homeBesieged() ? '<div class="notice bad"><p>Feinde lagern vor der Burg: Vor der Mauer ruht die Arbeit, nur der Hof erzeugt noch etwas.</p></div>' : '');
+  const conText = conNote(con) + (homeBesieged() ? '<div class="notice bad"><p>Feinde lagern vor der Burg: Vor der Mauer ruht die Arbeit, nur der Hof erzeugt noch etwas. Kein Händler kommt durch.</p><div class="row"><button class="btn primary" data-act="spanel">Belagerungstafel</button></div></div>' : '');
   const st = c.storage;
   return `${conText}
     <div class="summary">
@@ -1033,6 +1100,7 @@ function castleBuild() {
     </div>
     <h3>Bergfried</h3>
     <div class="bgrid one">${buildCard('burg')}</div>
+    ${seatSite() ? '' : `<h3>Äußerer Ring</h3><div class="bgrid one">${buildCard('aussenring')}</div>`}
     ${castleTypeSection()}
     ${plotList(true)}
     ${plotList(false)}`;
@@ -1994,6 +2062,15 @@ const ACTIONS = {
     confirmDialog(`Wirklich gegen ${sg.site.name} ziehen? Die ${FACTIONS[sg.site.faction].name} werden dir das übel nehmen (Ansehen −8 sofort, −6, wenn die Stadt fällt), und die Besatzung greift dich an.`, 'Dienen', () => { joinSiege('att'); refreshPanel(); });
   },
   ssturm: () => callStorm(),
+  swork: (d) => { buildSiegeWork(d.id); refreshPanel(); },
+  stalk: () => { siegeTalk(); if (G.siege) refreshPanel(); else closePanel(); },
+  sbribe: () => { siegeBribe(); if (G.siege) refreshPanel(); else closePanel(); },
+  sherald: (d) => { const yes = d.y === '1'; if (yes) confirmDialog('Die Burg wirklich übergeben? Die Feinde nehmen Gold und Vorräte, brennen aber nichts nieder.', 'Übergeben', () => { answerHerald(true); closePanel(); }); else { answerHerald(false); refreshPanel(); } },
+  ssally: () => { siegeSally(); refreshPanel(); },
+  shelp: () => { siegeAskHelp(); refreshPanel(); },
+  swait: () => { passHours(24); if (G.siege) refreshPanel(); else closePanel(); },
+  spanel: () => openPanel('siege'),
+  bngarnison: (d) => { setGarrison(Number(d.b), d.on === '1'); refreshPanel(); },
   tor: () => {
     const sg = G.siege;
     if (homeGateClosed() && sg && sg.site.type === 'spieler' && sg.stage !== 'anmarsch') {

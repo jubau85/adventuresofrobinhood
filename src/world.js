@@ -152,6 +152,36 @@ export function wallRing(W, s, R) {
   return out;
 }
 
+// Tore eines Rings deiner Burg: die Straßenfelder, an denen die Straße den Ring kreuzt (innen oder außen liegt auch
+// Straße). Läuft die Straße ein Stück am Ring entlang, wird dort gemauert; ohne Kreuzung bleibt das mittlere
+// Straßenfeld das Tor.
+export function ringCrossings(W, s, R) {
+  const N = W.N, road = (x, y) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; };
+  const seen = new Set(), all = [], out = [];
+  for (const [x, y] of wallRing(W, s, R)) {
+    const i = y * N + x;
+    if (seen.has(i) || !road(x, y)) continue;
+    seen.add(i);
+    const dx = x - s.tx, dy = y - s.ty;
+    if (Math.abs(dx) === R && Math.abs(dy) === R) continue;
+    all.push([x, y]);
+    const [ox, oy] = Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    if (road(x + ox, y + oy) || road(x - ox, y - oy)) out.push([x, y]);
+  }
+  if (!out.length && all.length) out.push(all[Math.floor(all.length / 2)]);
+  return out;
+}
+// Ring deiner Burg sperren: alles außer den Toren (und Wasser, Brücken)
+function blockRing(W, arr, s, R) {
+  const N = W.N, gates = new Set(ringCrossings(W, s, R).map(([x, y]) => y * N + x));
+  for (const [x, y] of wallRing(W, s, R)) {
+    if (x < 0 || y < 0 || x >= N || y >= N) continue;
+    const i = y * N + x, t = W.tiles[i];
+    if (gates.has(i) || t === T.BRIDGE || t === T.WATER) continue;
+    arr[i] = 1;
+  }
+}
+
 function blockTiles(W, arr, list) {
   const N = W.N;
   for (const [x, y] of list) {
@@ -402,10 +432,12 @@ export function palisadeBand(s, withGate) {
 // Mauern von Ashcombe (ab der Holzburg) ein- oder ausschalten. rects: Grundflächen der Burggebäude
 // (Bergfried, Saal, Türme, Hütten, Pferche ...), die castle.js je nach Ausbau liefert; ohne Angabe
 // bleiben die alten. Sie sperren auch Straßenfelder (ein Wachturm kann am Weg stehen).
-export function setPlayerWalls(W, on, rects, R) {
+export function setPlayerWalls(W, on, rects, R, R2) {
   const N = W.N;
   W.playerWalls = on;
   if (R) W.playerR = R;
+  // Äußerer Ring der Burg (0: keiner)
+  if (R2 !== undefined) W.playerR2 = R2;
   if (rects) W.playerRects = rects;
   // Gebäude deiner Burg, der Burgen der Barone (barons.js) und der Burgen deiner Mitspieler (castle.js) zusammen
   if (rects || W.baronDirty) {
@@ -420,7 +452,8 @@ export function setPlayerWalls(W, on, rects, R) {
   W.dynBlock = new Uint8Array(N * N);
   if (on) {
     const s = W.sites.find((x) => x.type === 'spieler');
-    if (s) { blockTiles(W, W.block, wallRing(W, s, W.playerR || 4)); blockTiles(W, W.dynBlock, wallRing(W, s, W.playerR || 4)); }
+    if (s) { blockRing(W, W.block, s, W.playerR || 4); blockRing(W, W.dynBlock, s, W.playerR || 4); }
+    if (s && W.playerR2) { blockRing(W, W.block, s, W.playerR2); blockRing(W, W.dynBlock, s, W.playerR2); }
   }
   for (const o of W.castleObs || []) for (const [x, y] of obstacleTiles(W, o, false)) {
     const i = y * N + x;
@@ -1222,7 +1255,8 @@ function waterDist(W, cx, cy, r) {
 function siteGap(a, b) {
   const lager = a.type === 'lager' || b.type === 'lager';
   // Die eigene Burg und die Burgen der Barone brauchen Platz für ihre Bauplätze
-  if (a.type === 'spieler' || b.type === 'spieler' || a.baron || b.baron || a.plotSeat || b.plotSeat) return lager ? 18 : 26;
+  if (a.type === 'spieler' || b.type === 'spieler') return lager ? 30 : 44;
+  if (a.baron || b.baron || a.plotSeat || b.plotSeat) return lager ? 18 : 26;
   if (lager) return 16;
   return a.clear + b.clear + 2;
 }
