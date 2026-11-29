@@ -256,6 +256,7 @@ export function startOwnSiege(s, n) {
   const why = besiegeBlock(s, n);
   if (why) { log(why, 'bad'); return false; }
   // Mehrspieler-Gast: Der Gastgeber stellt das Aufgebot auf und rechnet die Belagerung (mpwelt.js)
+  if (G.onBreach) G.onBreach(s, 'belagerung');
   if (G.mpOwnSiege && G.mpOwnSiege(s, n, levyCost(n))) return true;
   const human = isHumanOwner(shireOwner(s.id));
   const helpers = siegeHelpers(s);

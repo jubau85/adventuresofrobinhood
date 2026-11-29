@@ -58,7 +58,7 @@ export function makeUnit(o) {
     name: o.name ?? CLASSES[o.cls].name, cls: o.cls, level: o.level ?? 1, xp: o.xp ?? 0,
     eq: Object.assign({ waffe: null, ruestung: null, schild: null, pferd: null }, o.eq || {}),
     x: o.x ?? 0, y: o.y ?? 0, facing: 1, dirX: 0.7, dirY: 0.7, mounted: !!o.mounted,
-    status: o.status ?? null, woundedDays: o.woundedDays ?? 0, wage: o.wage ?? 0, cost: o.cost ?? 0, seat: o.seat ?? null,
+    status: o.status ?? null, woundedDays: o.woundedDays ?? 0, captive: o.captive ?? null, wage: o.wage ?? 0, cost: o.cost ?? 0, seat: o.seat ?? null,
     look: o.look ?? null, npcType: o.npcType ?? null, female: !!o.female,
     tunic: o.tunic ?? null, hair: o.hair ?? pick(HAIR),
     cd: Math.random() * 0.6, target: null, attackTarget: null, path: null, pathI: 0,
@@ -562,7 +562,11 @@ function corpseOf(t) {
 function unitDown(t, killer) {
   t.dead = true;
   t.hp = 0;
-  if (t.kind === 'player') { playerDefeated(); return; }
+  // Gefangenschaft (gefangen.js): Truppen nehmen dich oder einen Gefährten manchmal gefangen; holt ein Mensch einen
+  // Heerführer vom Pferd, ist der sein Gefangener
+  if (t.kind === 'player') { if (G.onHeroDown && G.onHeroDown(killer)) return; playerDefeated(); return; }
+  if (t.kind === 'companion' && G.onCompanionDown && G.onCompanionDown(t, killer)) return;
+  if (t.cmdLead && killer && G.onCmdLeadDown) G.onCmdLeadDown(t, killer);
   if (t.kind === 'companion') {
     t.status = 'verwundet';
     t.woundedDays = 4;
@@ -660,6 +664,8 @@ export function provokeGroup(g) {
   if (g.mirror && G.onMirrorProvoke) G.onMirrorProvoke(g);
   if (g.faction) changeRep(g.faction, -5);
   log(`Du greifst ${gt.acc} an!`, 'bad');
+  // Ein Angriff auf Truppen, Reisende oder Steuereintreiber einer Partei bricht den Landfrieden (landfrieden.js)
+  if (G.onBreach && (g.faction || gt.faction) && (g.faction || gt.faction) !== 'waldleute' && g.type !== 'banditen') G.onBreach(g, 'angriff');
 }
 
 // ---------------------------------------------------------------- Formation

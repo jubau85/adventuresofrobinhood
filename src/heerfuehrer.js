@@ -147,6 +147,7 @@ const ENEMIES = {
   schotten: ['john'], iren: ['john'], kaiser: ['welfen', 'daenen'], welfen: ['kaiser'], daenen: ['kaiser'],
   kleinpolen: ['grosspolen', 'balten'], grosspolen: ['kleinpolen', 'balten'], balten: ['kleinpolen', 'grosspolen'],
 };
+export function hostEnemies(h) { return ENEMIES[h] || []; }
 export const TRAITS = {
   kuehn: { name: 'kühn', want: [100, 140], hunt: 1.35 },
   bedacht: { name: 'bedacht', want: [160, 200], hunt: 0.75 },
@@ -361,6 +362,8 @@ function hookMp() {
     G.cmdMirror = d.l.slice(0, 60).filter((r) => r && LEADER[r.id]).map((r) => ({
       id: r.id, host: LEADER[r.id].host, x: +r.x || 0, y: +r.y || 0, men: Math.max(0, Math.min(MEN_MAX, +r.men || 0)), st: String(r.st || 'werben'),
       at: r.at || null, tgt: r.tgt || null, hunt: r.hunt || null, until: +r.until || 0, wins: +r.wins || 0, losses: +r.losses || 0, route: null,
+      why: typeof r.why === 'string' ? r.why : null, captor: typeof r.captor === 'string' ? r.captor : null, heldAt: typeof r.heldAt === 'string' ? r.heldAt : null,
+      since: +r.since || 0, offer: +r.offer || 0,
     }));
   });
 }
@@ -382,7 +385,8 @@ export function updateCommanders(dt) {
     sendT -= dt;
     if (sendT <= 0) {
       sendT = 2;
-      mpBroadcast('heerfuehrer', { l: list.map((c) => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), men: c.men, st: c.st, at: c.at, tgt: c.tgt, hunt: c.hunt, until: c.until, wins: c.wins, losses: c.losses })) });
+      mpBroadcast('heerfuehrer', { l: list.map((c) => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), men: c.men, st: c.st, at: c.at, tgt: c.tgt, hunt: c.hunt, until: c.until, wins: c.wins, losses: c.losses,
+        why: c.why || null, captor: c.captor || null, heldAt: c.heldAt || null, since: c.since || 0, offer: c.offer || 0 })) });
     }
   }
 }
@@ -515,6 +519,10 @@ function syncGroup(c, g) {
   c.men = Math.max(1, Math.min(MEN_MAX, Math.round(g.members.length * (c.per || 1))));
   // Der Heerführer selbst ist vom Pferd gestürzt: Gewinnt sein Heer, lagert es ein paar Tage, bis er wieder reiten kann;
   // verliert es, gerät er in Gefangenschaft oder wird verwundet vom Feld getragen (beaten)
+  if (c.capBy && c.st !== 'gefangen' && !g.members.some((m) => m.cmdLead)) {
+    beaten(c, null, Math.round(g.members.length * (c.per || 1)));
+    return true;
+  }
   if (!c.hurt && c.st !== 'gefangen' && !g.members.some((m) => m.cmdLead)) {
     c.hurt = true;
     const p = G.s.player;
@@ -635,13 +643,23 @@ function beaten(c, by, men) {
   c.losses = (c.losses || 0) + 1;
   c.men = Math.max(0, men);
   c.tgt = null; c.hunt = null; c.peace = clock() + 60;
-  if (c.hurt || c.men < 12 || Math.random() < 0.15) {
+  // Hat ein Mensch den Heerführer selbst vom Pferd geholt, ist er dessen Gefangener (gefangen.js)
+  const human = c.capBy || null;
+  if (human || c.hurt || c.men < 12 || Math.random() < 0.15) {
     const home = MAT.has(c.id) && nearestOwn(c, true);
-    c.st = 'gefangen'; c.until = G.s.day + randInt(12, 20); c.why = c.hurt || (c.men < 12 && Math.random() < 0.5) ? 'verwundet' : 'gefangen'; c.route = null; c.men = 0;
-    c.hurt = false;
+    c.st = 'gefangen'; c.until = G.s.day + randInt(12, 20); c.why = human ? 'gefangen' : c.hurt || (c.men < 12 && Math.random() < 0.5) ? 'verwundet' : 'gefangen'; c.route = null; c.men = 0;
+    c.hurt = false; c.capBy = null;
+    // Wer ihn hält und wo (bis seine Partei das Lösegeld zahlt; einen Menschen fragt sie erst, gefangen.js)
+    if (c.why === 'gefangen') {
+      c.captor = human || (by ? `h:${by.host}` : null);
+      c.heldAt = c.captor && G.cmdPrison ? G.cmdPrison(c, c.captor) : null;
+      c.since = G.s.day; c.offer = 0;
+      if (human) c.until = 1e9;
+      if (c.captor && G.cmdCaptured) G.cmdCaptured(c, c.captor);
+    }
     // Steht das Heer vor dir, ziehen die Reste heim (ohne Weg bleiben sie stehen, bis du fort bist)
     if (home) { const P = paths(c.host, hereNode(c)); c.route = routeFrom(P, hereNode(c), home.id); }
-    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${by ? `in die Gefangenschaft von ${cmdName(by, 'dat')}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
+    cmdNews(c, c.why === 'gefangen' ? `${cmdName(c)} ist ${human ? (human === 'spieler' || (G.mp && human === `p:${G.mp.seat}`) ? 'in deine Gefangenschaft' : 'in die Gefangenschaft eines fremden Ritters') : by ? `in die Gefangenschaft von ${cmdName(by, 'dat')}` : 'in Gefangenschaft'} geraten. Bis das Lösegeld gezahlt ist, führt er kein Heer.` : `${cmdName(c)} ist schwer verwundet und führt vorerst kein Heer.`, 'info', c);
     return;
   }
   c.st = 'rueckzug';
@@ -671,6 +689,24 @@ G.onArmyBattle = (wg, lg, removed) => {
     beaten(l, w, men);
   } else if (w && lg) cmdNews(w, `${cmdName(w)} hat bei ${placeName(lg.x, lg.y)} ${GROUP_TYPES[lg.type] ? GROUP_TYPES[lg.type].acc : 'den Feind'} geschlagen.`, 'info', w);
 };
+// Gefangenschaft (gefangen.js): Ein Heerführer wechselt in die Hand eines anderen (Lösegeld, Befreiung) oder kommt frei.
+// text: true = die übliche Nachricht (Lösegeld oder genesen), ein Text = diese Nachricht, null = keine
+export function holdCommander(c, by, site) {
+  c.st = 'gefangen'; c.why = 'gefangen'; c.captor = by; c.heldAt = site ? site.id : c.heldAt || c.home; c.since = G.s.day; c.offer = 0;
+  c.until = by && (by === 'spieler' || by.startsWith('p:')) ? 1e9 : G.s.day + randInt(12, 20);
+  c.men = 0; c.route = null; c.tgt = null; c.hunt = null;
+}
+export function freeCommander(c, text) {
+  const H = HOSTS[c.host];
+  const home = siteById(c.home), s = home && recruitRate(H, home) ? home : pick(graph(c.host).nodes.filter((q) => recruitRate(H, q))) || home;
+  if (!s) return false;
+  const why = c.why;
+  c.st = 'werben'; c.men = randInt(20, 35); c.at = s.id; c.x = s.x; c.y = s.y; c.route = null; c.stay = G.s.day + 2; c.until = 0;
+  c.captor = null; c.heldAt = null; c.offer = 0; c.capBy = null; c.why = null;
+  if (text === true) cmdNews(c, `${cmdName(c)} ist ${why === 'gefangen' ? 'gegen Lösegeld frei' : 'genesen'} und sammelt in ${s.name} wieder Männer.`, 'info', s);
+  else if (text) cmdNews(c, `${text} ${cmdName(c)} sammelt in ${s.name} wieder Männer.`, 'info', s);
+  return true;
+}
 // Heerfolge eines Menschen (war.js): Söldner stoßen zu den Heerführern einer Partei, am meisten zum schwächsten
 export function reinforceHost(hostId, men) {
   const list = commanders().filter((c) => c.host === hostId && c.st !== 'gefangen').sort((a, b) => a.men - b.men);
@@ -840,10 +876,7 @@ export function dailyCommanders() {
     if (!H) continue;
     if (c.st === 'gefangen') {
       if (G.s.day < c.until) continue;
-      const home = siteById(c.home), s = home && recruitRate(H, home) ? home : pick(graph(c.host).nodes.filter((q) => recruitRate(H, q))) || home;
-      if (!s) { c.until = G.s.day + 1; continue; }
-      c.st = 'werben'; c.men = randInt(20, 35); c.at = s.id; c.x = s.x; c.y = s.y; c.route = null; c.stay = G.s.day + 2;
-      cmdNews(c, `${cmdName(c)} ist ${c.why === 'gefangen' ? 'gegen Lösegeld frei' : 'genesen'} und sammelt in ${s.name} wieder Männer.`, 'info', s);
+      if (!freeCommander(c, true)) c.until = G.s.day + 1;
       continue;
     }
     // Männer anwerben: am Ort voll, unterwegs ein paar Freiwillige

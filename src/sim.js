@@ -80,6 +80,9 @@ function guestDay() {
   dailyNordsee();
   dailyHoldings(false);
   dailyQuests();
+  if (G.dailyCaptives) G.dailyCaptives(false);
+  if (G.dailyLandfrieden) G.dailyLandfrieden(false);
+  if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();
   // Gruppen der Welt kommen vom Gastgeber (mpwelt.js)
   replenishAnimals();
   if (seasonIndex() !== before && G.onSeason) G.onSeason();
@@ -111,6 +114,10 @@ function newDay() {
   dailyMines();
   dailyRepairs();
   dailyBurials();
+  // Gefangene: Flucht, Lösegeld, Austausch (gefangen.js); Landfrieden (landfrieden.js)
+  if (G.dailyCaptives) G.dailyCaptives(true);
+  if (G.dailyLandfrieden) G.dailyLandfrieden(true);
+  if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();
   const now = seasonIndex();
   if (now !== before) {
     log(`Der ${SEASONS[now]}${now === 0 ? ` des Jahres ${yearOf()}` : ''} beginnt.`, 'gold');

@@ -447,6 +447,8 @@ export function declareFeud(id, byBaron = false) {
   const b = baron(id);
   b.feud = true; b.ally = false; b.feudSince = G.s.day;
   b.rel = Math.min(b.rel, -50);
+  // Sagst du die Fehde an, brichst du einen Landfrieden, der dort gilt (landfrieden.js)
+  if (!byBaron && G.onBreach) G.onBreach(baronSite(id), 'fehde');
   // Lebt dein Kind als Pfand an seinem Hof, wird es seine Geisel (familie.js)
   if (G.familyFeud) G.familyFeud(id);
   if (byBaron) log(`${BARONS[id].name} sagt dir die Fehde an! Seine Männer werden gegen ${homeName()} und deine Burgen ziehen. Du darfst nun auch seine Burg belagern.`, 'bad');
@@ -521,8 +523,8 @@ export function dailyBarons() {
   };
   for (const id of BARON_IDS) {
     const b = baron(id), def = BARONS[id], tr = BARON_TRAIT[def.trait];
-    // Sitzt ein Mitspieler auf dieser Burg (mp.js), ruht die KI
-    if (!b || b.gone || b.human || !baronSite(id)) continue;
+    // Sitzt ein Mitspieler auf dieser Burg (mp.js) oder ist der Baron gefangen (gefangen.js), ruht die KI
+    if (!b || b.gone || b.human || b.captive || !baronSite(id)) continue;
     // Einkommen und Sold
     const inc = baronIncome(id), up = baronUpkeep(id);
     b.gold += inc - up;
@@ -542,7 +544,8 @@ export function dailyBarons() {
         anwerben: b.men < menCap(id) ? 0.7 * tr.baronRecruit * (b.feud || b.march ? 1.8 : 1) : 0,
         auftrag: 0.55 * tr.quest,
         handel: 0.5 * tr.trade,
-        krieg: !b.march && b.men >= 30 && G.s.day >= 8 && G.s.day - (b.lastWar || -99) >= 10 ? 0.14 * tr.war : 0,
+        // Im Landfrieden ziehen nur Rebellen in den Krieg (landfrieden.js)
+        krieg: !b.march && b.men >= 30 && G.s.day >= 8 && G.s.day - (b.lastWar || -99) >= 10 && (def.trait === 'rebell' || !(G.lfAt && G.lfAt(baronSite(id)))) ? 0.14 * tr.war : 0,
       };
       // Klug: zuerst Burg und Einkommen, Krieg nur mit genug Männern
       if (smart && b.gold > (baronCost('burg', Math.min(3, b.level + 1)) || 9e9) * 0.8 && !b.con) w.bauen *= 2.5;
@@ -570,7 +573,12 @@ export function dailyBarons() {
     // Verschwägert oder mit deinem Kind als Pfand an seinem Hof: keine Fehde (familie.js)
     const kin = !!(G.familyKin && G.familyKin(id));
     if (!b.feud && !b.vassal && !b.ally && !kin && b.rel <= D.feudAt && G.s.day >= D.feudDay && Math.random() < 0.15 * tr.war) declareFeud(id, true);
-    if (b.feud && !b.march && b.men >= 14 && G.s.day - b.lastRaid >= 5 && Math.random() < 0.3 * tr.war) baronPlanFeud(id, say);
+    const peace = G.lfAt && G.lfAt(baronSite(id));
+    if (b.feud && !b.march && b.men >= 14 && G.s.day - b.lastRaid >= 5 && Math.random() < 0.3 * tr.war * (peace ? (def.trait === 'rebell' ? 0.5 : 0) : 1)) {
+      // Ein Rebell bricht den Landfrieden und zahlt Buße
+      if (peace) { const fine = Math.min(b.gold, 200); b.gold -= fine; say(id, `${def.name} bricht den Landfrieden und zahlt ${fine} Gold Buße.`, 'info'); }
+      baronPlanFeud(id, say);
+    }
     // Das Verhältnis kühlt ab oder erholt sich langsam
     if (!b.feud && b.rel < 0 && Math.random() < 0.3) b.rel++;
   }
@@ -765,7 +773,9 @@ function baronResolveMarch(id, say) {
     say(id, `${def.name} hat ${t.name} erobert. Die Grafschaft ${shireName(t.id)} gehört jetzt ihm.`, 'info', true);
   } else {
     b.losses++;
-    say(id, `${def.name} ist vor ${t.name} gescheitert und hat ${lost} Mann verloren.`, 'info', loud);
+    // Manchmal gerät er selbst in Gefangenschaft (gefangen.js)
+    if (G.baronMaybeCaptured && G.baronMaybeCaptured(id, t)) say(id, `${def.name} ist vor ${t.name} gescheitert und in Gefangenschaft geraten. Sein Haus muss Lösegeld aufbringen.`, 'bad', true);
+    else say(id, `${def.name} ist vor ${t.name} gescheitert und hat ${lost} Mann verloren.`, 'info', loud);
   }
 }
 

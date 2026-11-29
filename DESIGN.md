@@ -432,3 +432,36 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - Gelände in 8 × 8-Chunks vorgerendert (Auflösung passend zum Zoom), Objekte pro Bild nach Tiefe sortiert
 - Ruhende Bauten (Häuser, Kirchen, Mauerstücke) werden einmal in Bildpuffer gezeichnet und danach nur noch kopiert; bei sehr nahem Zoom wird direkt gezeichnet
 - `tools/build.mjs` bündelt die Module zu einer einzigen HTML-Datei und prüft dabei doppelte Namen
+
+## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
+- Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
+  Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).
+- Gefangennahme: Heerführer im Kampf Heer gegen Heer (wie bisher 15 % oder bei wenig Männern, jetzt mit Halter und Kerker);
+  fällt der Heerführer selbst durch einen Menschen, ist er dessen Gefangener (c.capBy, beaten). Baron: 25 %, wenn sein
+  Heerzug scheitert. Gefährte: 30 %, wenn er gegen Truppen einer Partei, eines Barons oder Wegelagerer fällt. Held: 60 %
+  gegen Heere, 50 % gegen Barone, 40 % gegen Streifen, 35 % gegen Wegelagerer; nicht in Belagerungen und nicht im
+  Kampf zwischen Menschen.
+- Lösegeld: Held 150 + 60 je Stufe + Ruhm (höchstens 2500), Gefährte 60 + 35 je Stufe, Kind 250, Baron 300 + 200 je
+  Burgstufe, Heerführer 250 + 25 je Sieg (höchstens 700). Parteien zahlen für ihre Heerführer nach 12 bis 20 Tagen,
+  Barone, sobald ihr Haus das Geld hat (frühestens nach 15 bis 25 Tagen). Hält ein Mensch jemanden, bietet dessen Seite
+  nach 3 Tagen Lösegeld.
+- Flucht, täglich gewürfelt: Grundwert (Held 5 %, Gefährte 4 %, Heerführer und Barone 3 %, bei Menschen 2 %), +0,4 % je
+  Tag, −2 % bei Wegelagerern (leichter), +1,5 % in einer Festung (schwerer), höchstens 25 %. Im Mittel sitzt der Held
+  etwa acht Tage.
+- Austausch: Parteien tauschen Heerführer von selbst; du tauschst deinen Mann gegen einen Gefangenen der anderen Seite.
+- Beziehungen: Gefangennahme durch dich −10 bei seiner Partei (Ruhm +8); zurückgeben +20 (Ruhm +5), ohne Lösegeld
+  freilassen +15 (Ruhm +3), Lösegeld nehmen −3, als Geisel behalten −8 und jede Woche −2; Baron entsprechend +35/+30/−5/−25.
+  Lösegeld zahlen +2 beim Halter, Kerker stürmen −15 beim Halter (Baron −25).
+- Der Held im Kerker: p.dead und p.hidden, jede Tafel führt in den Kerker (außer Menü, Chronik, Hilfe, Politik); im
+  Mehrspieler sehen die anderen ihn nicht (cap im Heldenstand). Frei: vor dem Tor des Ortes, nach der Flucht mit wenig Leben.
+- Mehrspieler: Heerführer und Barone rechnet der Gastgeber; ein Gast schickt 'geisel' (kaufen, befreien, freilassen,
+  loesegeld, tausch) und bekommt Gold und Ansehen bei sich. Der Spiegel der Heerführer trägt captor, heldAt, since, offer.
+- Landfrieden (landfrieden.js): Reich, Dänemark, Schottland und Polen; England und Frankreich erst nach entschiedenem Krieg.
+  Jeden Tag 1,2 % je Land, 40 bis 80 Tage (G.s.landfrieden, gemeinsam). Bruch: Angriff 1, Mitspieler-Fehde 1, Belagerung 2,
+  Fehde gegen einen Baron 2, Kerker stürmen 2 Punkte; je Punkt −8 Ansehen beim König; ab 3 Punkten Krieg (Ansehen −70).
+  Barone planen im Landfrieden keine Heerzüge und Fehden, Rebellen schon (Buße bis 200 Gold).
+- Politik, Reiter „Übersicht“: Kriege der Heere und Belagerungen, Landfrieden, Fehden und Feinde, Bündnisse, Vasallen,
+  Treueid, Eide der Mitspieler, Seiten der Barone, Gefangene mit Knöpfen.
+- Treueid nach Land (war.js, OATH_BY_REALM), Heerfolge abseits der Kriegsschauplätze: 40 Mann für die Heerführer des
+  Herrn (reinforceHost). Steuereintreiber je Partei (verkehr.js, TAX_CAPITALS). Keine Ziele im Mehrspieler.
+

@@ -1,0 +1,443 @@
+// Gefangenschaft und Geiseln. Gefangen werden können:
+// - Heerführer (heerfuehrer.js): von einem feindlichen Heerführer in der Feldschlacht oder von einem Menschen, der den
+//   Heerführer selbst vom Pferd holt. Stand am Heerführer: c.captor (wer ihn hält), c.heldAt (wo), c.until (wann seine
+//   Partei das Lösegeld zahlt; bei Menschen nie von selbst), c.offer (Lösegeld, das seine Partei einem Menschen bietet).
+// - Barone (barons.js): wenn ihr Heerzug vor einer Burg scheitert. Stand: b.captive = { by, at, since, until, ransom, offer }.
+//   Solange er gefangen ist, ruht seine KI.
+// - Deine Gefährten: Fallen sie gegen Truppen einer Partei, eines Barons oder gegen Wegelagerer, werden sie manchmal
+//   gefangen statt verwundet (status 'gefangen', u.captive).
+// - Du selbst (G.s.captive): Dann sitzt du im Kerker und kannst nicht mitspielen, bis du dich freikaufst oder fliehst; die
+//   Gelegenheit zur Flucht wird jeden Tag neu gewürfelt.
+// - Deine Kinder als Geiseln eines Barons (familie.js).
+// Wer hält: 'h:<Heer>' (die Partei eines Heerführers), 'f:<Partei>', 'b:<Baron>', 'raeuber', 'spieler' (du im
+// Einzelspiel), 'p:<Grafschaft>' (ein Mensch im Mehrspieler).
+// Freikommen: Lösegeld, Austausch gegen einen Gefangenen der anderen Seite, Flucht (jeden Tag gewürfelt) oder Befreiung.
+// Wer einen fremden Gefangenen freikauft oder befreit, gibt ihn seinen Leuten zurück (Dank und Ansehen) oder behält ihn
+// selbst als Geisel (Groll). Alles wirkt auf die Beziehungen: Ansehen bei den Parteien, Verhältnis zu den Baronen.
+// Im Mehrspieler rechnet der Gastgeber die Heerführer und Barone; die Gäste schicken ihm ihre Entscheidungen (Befehl
+// 'geisel'). Eigene Gefährten und der eigene Held gehören jedem selbst.
+
+import { G, log, homeName } from './state.js';
+import { FACTIONS, GROUP_TYPES } from './data.js';
+import { rand, randInt, pick } from './rng.js';
+import { changeRep, addRenown } from './politics.js';
+import { siteById } from './economy.js';
+import { HOSTS, commanders, commander, cmdName, holdCommander, freeCommander } from './heerfuehrer.js';
+import { BARONS, BARON_IDS, baron, baronSite, changeBaronRel } from './barons.js';
+import { castleSite } from './castle.js';
+import { spawnGroup, rebuildUnits, partyMembers, computeStats } from './units.js';
+import { nearestWalkable } from './world.js';
+import { mpCommand, mpAddCommand, mpSeatOf } from './mp.js';
+import { family } from './familie.js';
+
+// ---------------------------------------------------------------- Wer hält, wer gehört zu wem
+export function myKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler'; }
+export function isMine(by) { return by === 'spieler' || (!!G.mp && by === `p:${G.mp.seat}`); }
+const isHuman = (by) => by === 'spieler' || (typeof by === 'string' && by.startsWith('p:'));
+export function holderFaction(by) {
+  if (typeof by !== 'string') return null;
+  if (by.startsWith('h:')) return HOSTS[by.slice(2)] ? HOSTS[by.slice(2)].faction : null;
+  if (by.startsWith('f:')) return FACTIONS[by.slice(2)] ? by.slice(2) : null;
+  return null;
+}
+export function holderName(by, kasus = 'nom') {
+  if (typeof by !== 'string') return 'Unbekannte';
+  if (isMine(by)) return kasus === 'dat' ? 'dir' : 'du';
+  if (by.startsWith('h:')) { const H = HOSTS[by.slice(2)], F = H && FACTIONS[H.faction]; return F ? `${kasus === 'dat' ? 'den' : 'die'} ${F.short}` : 'ein Heer'; }
+  if (by.startsWith('f:')) { const F = FACTIONS[by.slice(2)]; return F ? `${kasus === 'dat' ? 'den' : 'die'} ${F.short}` : 'Fremde'; }
+  if (by.startsWith('b:')) return BARONS[by.slice(2)] ? BARONS[by.slice(2)].name : 'ein Baron';
+  if (by.startsWith('p:')) { const i = G.mpSeatInfo && G.mpSeatInfo(by.slice(2)); return i ? i.name : 'ein Mitspieler'; }
+  if (by === 'raeuber') return kasus === 'dat' ? 'Wegelagerern' : 'Wegelagerer';
+  return 'Unbekannte';
+}
+// Wer einen Menschen im Mehrspieler getroffen hat (Treffer eines Mitspielers): seine Grafschaft
+function humanKeyOf(u) {
+  if (!u) return null;
+  if (u.team === 'player') return myKey();
+  if (u.team === 'remote' && u.peer && G.mp) { const seat = mpSeatOf(u.peer); return seat ? `p:${seat}` : null; }
+  return null;
+}
+// Die Partei, die hinter einer Gruppe steht (für Gefangennahmen durch ihre Truppen)
+function captorOfGroup(g) {
+  if (!g) return null;
+  const gt = GROUP_TYPES[g.type] || {};
+  if (g.cmd) { const c = commander(g.cmd); if (c) return `h:${c.host}`; }
+  if (g.baron || gt.baron) return `b:${g.baron || gt.baron}`;
+  if (g.type === 'banditen' || gt.faction === 'waldleute') return 'raeuber';
+  const f = g.faction || gt.faction;
+  return f && FACTIONS[f] && f !== 'kirche' && f !== 'gilde' ? `f:${f}` : null;
+}
+// Wo jemand festgehalten wird: Burg oder Stadt des Halters in der Nähe, bei Wegelagerern ihr Lager
+function prisonFor(by, x, y) {
+  const W = G.world, near = (list) => list.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0] || null;
+  if (by.startsWith('b:')) return baronSite(by.slice(2));
+  if (by === 'spieler') return castleSite();
+  if (by.startsWith('p:')) return siteById(by.slice(2));
+  if (by === 'raeuber') return near(W.sites.filter((s) => s.type === 'lager')) || near(W.sites.filter((s) => s.type === 'burg'));
+  // Burgen und Städte der Partei; nicht die Burgen der Menschen, der Barone oder deine eroberten
+  const free = (s) => !s.mpHome && !s.baron && !(G.s.holdings && G.s.holdings[s.id]);
+  const f = holderFaction(by);
+  const own = W.sites.filter((s) => (s.type === 'burg' || s.type === 'stadt') && s.faction === f && free(s));
+  return near(own) || near(W.sites.filter((s) => s.type === 'burg' && free(s)));
+}
+
+// ---------------------------------------------------------------- Lösegeld
+export function ransomFor(kind, ref) {
+  if (kind === 'held') { const p = G.s.player; return Math.min(2500, 150 + p.level * 60 + Math.round(G.s.renown || 0)); }
+  if (kind === 'gefaehrte') { const u = G.s.companions.find((c) => c.id === ref); return 60 + (u ? u.level : 1) * 35; }
+  if (kind === 'kind') return 250;
+  if (kind === 'baron') { const b = baron(ref); return 300 + (b ? b.level : 1) * 200; }
+  if (kind === 'heerfuehrer') { const c = commander(ref); return Math.min(700, 250 + ((c && c.wins) || 0) * 25); }
+  return 200;
+}
+// Fluchtchance am Tag: Wegelagerer bewachen schlecht, eine Festung gut; wer lange sitzt, findet eher eine Lücke
+function escapeChance(by, since, base = 0.03) {
+  const site = prisonFor(by, 0, 0);
+  const walls = by === 'raeuber' ? -0.02 : site && site.castleLevel >= 3 ? 0.015 : 0;
+  return Math.max(0.01, Math.min(0.25, base - walls + Math.max(0, G.s.day - (since || G.s.day)) * 0.004));
+}
+
+// ---------------------------------------------------------------- Alle Gefangenen und Geiseln (für die Politik-Tafel)
+// { kind, ref, name, owner (wem er gehört), by (wer hält), at (Ort), since, until, ransom, offer, mine (gehört dir),
+//   held (du hältst ihn) }
+export function captiveList() {
+  const out = [];
+  for (const c of commanders()) {
+    if (c.st !== 'gefangen' || c.why !== 'gefangen' || !c.captor) continue;
+    out.push({ kind: 'heerfuehrer', ref: c.id, name: cmdName(c), owner: HOSTS[c.host] ? HOSTS[c.host].title : c.host, ownerF: HOSTS[c.host] && HOSTS[c.host].faction,
+      by: c.captor, at: c.heldAt, since: c.since, until: isHuman(c.captor) ? null : c.until, ransom: ransomFor('heerfuehrer', c.id), offer: c.offer || 0, held: isMine(c.captor) });
+  }
+  for (const id of BARON_IDS) {
+    const b = baron(id), k = b && b.captive;
+    if (!k) continue;
+    out.push({ kind: 'baron', ref: id, name: BARONS[id].name, owner: 'sein Haus', by: k.by, at: k.at, since: k.since, until: isHuman(k.by) ? null : k.until, ransom: k.ransom, offer: k.offer || 0, held: isMine(k.by) });
+  }
+  for (const u of G.s.companions) {
+    if (u.status !== 'gefangen' || !u.captive) continue;
+    out.push({ kind: 'gefaehrte', ref: u.id, name: u.name, owner: 'dein Gefolge', by: u.captive.by, at: u.captive.at, since: u.captive.since, ransom: u.captive.ransom, mine: true });
+  }
+  if (G.s.captive) out.push({ kind: 'held', ref: 'held', name: G.s.player.name, owner: 'du', by: G.s.captive.by, at: G.s.captive.at, since: G.s.captive.since, ransom: G.s.captive.ransom, mine: true });
+  for (const ch of (family().children || [])) {
+    if (ch.state !== 'geisel' || !ch.at) continue;
+    out.push({ kind: 'kind', ref: ch.name, name: ch.name, owner: 'deine Familie', by: `b:${ch.at}`, at: (baronSite(ch.at) || {}).id, since: ch.since, ransom: ransomFor('kind'), mine: true });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- Gefangennahme
+// Du bist gefallen: Truppen einer Partei, eines Barons oder Wegelagerer nehmen dich manchmal gefangen (units.js)
+G.onHeroDown = (killer) => {
+  const p = G.s.player, g = killer && killer.group;
+  // Nicht in Belagerungen und taktischen Feldschlachten (dort gilt der Ausgang der Schlacht) und nicht gegen Menschen
+  if (!g || G.s.captive || G.siege || G.battle || (killer && killer.team === 'remote')) return false;
+  const by = captorOfGroup(g);
+  if (!by) return false;
+  const chance = g.cmd || g.army ? 0.6 : by === 'raeuber' ? 0.35 : by.startsWith('b:') ? 0.5 : 0.4;
+  if (Math.random() >= chance) return false;
+  const site = prisonFor(by, p.x, p.y);
+  if (!site) return false;
+  G.s.captive = { by, at: site.id, since: G.s.day, ransom: ransomFor('held') };
+  p.dead = true; p.hidden = true; p.path = null; p.attackTarget = null; p.mounted = false;
+  p.x = site.x + 0.5; p.y = site.y + 0.5;
+  // Das Gefolge entkommt und schlägt sich nach Hause durch
+  for (const c of partyMembers()) { c.status = 'garnison'; c.path = null; c.hp = Math.max(1, Math.round(c.st.maxHp * 0.3)); }
+  for (const o of G.groups) { o.engaged = false; o.path = null; }
+  rebuildUnits();
+  log(`Du bist gefangen! ${cap(holderName(by))} ${by === 'raeuber' ? 'schleppen' : 'bringen'} dich nach ${site.name}. Lösegeld: ${G.s.captive.ransom} Gold. Dein Gefolge hat sich nach ${homeName()} durchgeschlagen.`, 'bad');
+  if (G.openKerker) G.openKerker();
+  return true;
+};
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+// Ein Gefährte fällt: manchmal gefangen statt verwundet (units.js)
+G.onCompanionDown = (u, killer) => {
+  const g = killer && killer.group;
+  if (!g || G.battle || (killer && killer.team === 'remote')) return false;
+  const by = captorOfGroup(g);
+  if (!by || Math.random() >= 0.3) return false;
+  const site = prisonFor(by, u.x, u.y);
+  if (!site) return false;
+  u.status = 'gefangen'; u.dead = false; u.hp = Math.max(1, Math.round(u.st.maxHp * 0.3)); u.path = null;
+  u.captive = { by, at: site.id, since: G.s.day, ransom: ransomFor('gefaehrte', u.id) };
+  log(`${u.name} ist ${by === 'raeuber' ? 'Wegelagerern' : holderName(by, 'dat')} in die Hände gefallen und sitzt in ${site.name} gefangen. Lösegeld: ${u.captive.ransom} Gold (Politik, Reiter „Übersicht“).`, 'bad');
+  rebuildUnits();
+  return true;
+};
+
+// Den Heerführer selbst hat ein Mensch vom Pferd geholt: Er wird dessen Gefangener (heerfuehrer.js liest c.capBy)
+G.onCmdLeadDown = (t, killer) => {
+  const g = t.group, c = g && g.cmd && commander(g.cmd);
+  const by = humanKeyOf(killer);
+  if (!c || !by) return;
+  c.capBy = by;
+};
+// heerfuehrer.js: ein Heerführer ist gefangen; wo er sitzt
+G.cmdPrison = (c, by) => { const s = prisonFor(by, c.x, c.y); return s ? s.id : c.home; };
+G.cmdCaptured = (c, by) => {
+  if (!isHuman(by)) return;
+  const F = HOSTS[c.host] && HOSTS[c.host].faction;
+  if (isMine(by)) {
+    if (F) changeRep(F, -10);
+    addRenown(8);
+    log(`Du hast ${cmdName(c, 'acc')} gefangen genommen! Er sitzt jetzt in ${(siteById(c.heldAt) || {}).name || homeName()}. Seine Leute werden Lösegeld bieten (Politik, Reiter „Übersicht“).`, 'gold');
+  }
+};
+// Ein Baron scheitert vor einer Burg: manchmal gerät er in Gefangenschaft (barons.js)
+G.baronMaybeCaptured = (id, site) => {
+  const b = baron(id);
+  if (!b || b.captive || Math.random() >= 0.25) return false;
+  const f = site.faction && FACTIONS[site.faction] ? site.faction : null;
+  const by = f ? `f:${f}` : null;
+  if (!by) return false;
+  b.captive = { by, at: site.id, since: G.s.day, until: G.s.day + randInt(15, 25), ransom: ransomFor('baron', id) };
+  b.march = null;
+  return true;
+};
+
+// ---------------------------------------------------------------- Tageslauf
+// world: Heerführer und Barone (Einzelspiel und Gastgeber); immer: eigener Held und Gefährten
+G.dailyCaptives = (world) => {
+  if (world) dailyWorldCaptives();
+  // Gefährten: Flucht
+  for (const u of G.s.companions) {
+    if (u.status !== 'gefangen' || !u.captive) continue;
+    if (Math.random() < escapeChance(u.captive.by, u.captive.since, 0.04)) {
+      u.status = 'garnison'; u.captive = null; computeStats(u); u.hp = Math.round(u.st.maxHp * 0.5);
+      log(`${u.name} ist aus der Gefangenschaft entkommen und wieder in ${homeName()}!`, 'good');
+    }
+  }
+  // Du selbst: jeden Tag eine neue Gelegenheit
+  const k = G.s.captive;
+  if (k) {
+    k.chance = escapeChance(k.by, k.since, 0.05);
+    if (Math.random() < k.chance) freeHero('flucht');
+    else if (G.openKerker) G.openKerker();
+  }
+};
+function dailyWorldCaptives() {
+  const list = commanders().filter((c) => c.st === 'gefangen' && c.why === 'gefangen' && c.captor);
+  for (const c of list) {
+    if (c.st !== 'gefangen') continue;
+    // Flucht
+    if (Math.random() < escapeChance(c.captor, c.since, isHuman(c.captor) ? 0.02 : 0.03)) {
+      const was = c.captor;
+      freeCommander(c, `${cmdName(c)} ist aus der Gefangenschaft ${was.startsWith('h:') ? `bei ${holderName(was, 'dat')}` : ''} entkommen.`);
+      if (isMine(was)) log(`${cmdName(c)} ist dir entkommen!`, 'bad');
+      continue;
+    }
+    // Ein Mensch hält ihn: Seine Partei bietet nach ein paar Tagen Lösegeld
+    if (isHuman(c.captor) && !c.offer && G.s.day - (c.since || G.s.day) >= 3) {
+      c.offer = ransomFor('heerfuehrer', c.id);
+      if (isMine(c.captor)) log(`${HOSTS[c.host].title} bieten ${c.offer} Gold Lösegeld für ${cmdName(c, 'acc')} (Politik, Reiter „Übersicht“).`, 'gold');
+    }
+    // Austausch: Hält seine Partei einen Heerführer der Partei, die ihn hält, kommen beide frei
+    if (c.captor.startsWith('h:')) {
+      const other = list.find((o) => o !== c && o.st === 'gefangen' && o.captor === `h:${c.host}` && o.host === c.captor.slice(2));
+      if (other) {
+        freeCommander(c, `Austausch: ${cmdName(c)} und ${cmdName(other)} kommen frei.`);
+        freeCommander(other, null);
+      }
+    }
+  }
+  for (const id of BARON_IDS) {
+    const b = baron(id), k = b && b.captive;
+    if (!k) continue;
+    if (Math.random() < escapeChance(k.by, k.since, 0.03)) { freeBaron(id, `${BARONS[id].name} ist aus der Gefangenschaft entkommen.`); if (isMine(k.by)) log(`${BARONS[id].name} ist dir entkommen! Er wird dir das nicht vergessen.`, 'bad'); continue; }
+    if (isHuman(k.by)) { if (!k.offer && G.s.day - k.since >= 3) { k.offer = k.ransom; if (isMine(k.by)) log(`Das Haus von ${BARONS[id].name} bietet ${k.offer} Gold Lösegeld.`, 'gold'); } continue; }
+    // Seine Leute zahlen, sobald das Geld beisammen ist
+    if (G.s.day >= (k.until || 0) && b.gold >= k.ransom) { b.gold -= k.ransom; freeBaron(id, `${BARONS[id].name} ist gegen ${k.ransom} Gold Lösegeld frei.`); }
+  }
+}
+function freeBaron(id, text) {
+  const b = baron(id);
+  if (!b) return;
+  b.captive = null;
+  if (text) log(text, 'info');
+}
+
+// Du kommst frei: durch Flucht oder Lösegeld; du stehst vor dem Tor, wo man dich hielt
+export function freeHero(how) {
+  const k = G.s.captive, p = G.s.player;
+  if (!k) return;
+  const site = siteById(k.at) || castleSite();
+  G.s.captive = null;
+  p.dead = false; p.hidden = false;
+  const at = nearestWalkable(G.world, Math.floor(site.x), Math.floor(site.y + (site.clear || 6) + 3), 14) || { x: Math.floor(site.x), y: Math.floor(site.y + 8) };
+  p.x = at.x + 0.5; p.y = at.y + 0.5; p.path = null;
+  p.hp = Math.max(1, Math.round(p.st.maxHp * (how === 'flucht' ? 0.35 : 0.6)));
+  G.s.safeTime = 20;
+  rebuildUnits();
+  if (how === 'flucht') log(`Du bist aus dem Kerker von ${site.name} entkommen! Jetzt schnell fort von hier.`, 'gold');
+  else log(`Du bist gegen Lösegeld frei und stehst vor dem Tor von ${site.name}.`, 'good');
+  if (G.closeKerker) G.closeKerker();
+}
+
+// ---------------------------------------------------------------- Was du tun kannst
+// Ausführen beim Gastgeber (oder im Einzelspiel): Heerführer und Barone gehören zur gemeinsamen Welt
+function worldOp(who, op, kind, ref) {
+  if (kind === 'heerfuehrer') {
+    const c = commander(ref);
+    if (!c || c.st !== 'gefangen' || !c.captor) return { ok: false, msg: 'Er ist nicht mehr gefangen.' };
+    if (op === 'kaufen' || op === 'befreien') { if (isHuman(c.captor)) return { ok: false, msg: 'Ein Mensch hält ihn.' }; holdCommander(c, who, prisonFor(who, c.x, c.y)); return { ok: true }; }
+    if (c.captor !== who) return { ok: false, msg: 'Du hältst ihn nicht.' };
+    if (op === 'freilassen' || op === 'loesegeld' || op === 'tausch') { freeCommander(c, null); return { ok: true, gold: op === 'loesegeld' ? (c.offer || ransomFor('heerfuehrer', c.id)) : 0 }; }
+  }
+  if (kind === 'baron') {
+    const b = baron(ref), k = b && b.captive;
+    if (!k) return { ok: false, msg: 'Er ist nicht mehr gefangen.' };
+    if (op === 'kaufen' || op === 'befreien') { if (isHuman(k.by)) return { ok: false, msg: 'Ein Mensch hält ihn.' }; b.captive = { by: who, at: (prisonFor(who, 0, 0) || {}).id, since: G.s.day, ransom: k.ransom }; return { ok: true }; }
+    if (k.by !== who) return { ok: false, msg: 'Du hältst ihn nicht.' };
+    if (op === 'freilassen' || op === 'loesegeld' || op === 'tausch') { const gold = op === 'loesegeld' ? Math.min(b.gold, k.offer || k.ransom) : 0; if (gold) b.gold -= gold; b.captive = null; return { ok: true, gold }; }
+  }
+  return { ok: false, msg: 'Das geht nicht.' };
+}
+function run(op, kind, ref, done) {
+  if (G.mp && G.mp.role === 'guest' && (kind === 'heerfuehrer' || kind === 'baron')) { mpCommand('geisel', { op, kind, ref }, (r) => done(r || { ok: false })); return; }
+  done(worldOp(myKey(), op, kind, ref));
+}
+mpAddCommand('geisel', (mp, from, a) => {
+  const seat = mpSeatOf(from);
+  if (!seat || typeof a.ref !== 'string') return { ok: false };
+  return worldOp(`p:${seat}`, String(a.op), String(a.kind), a.ref);
+});
+function ownerFaction(kind, ref) {
+  if (kind === 'heerfuehrer') { const c = commander(ref); return c && HOSTS[c.host] ? HOSTS[c.host].faction : null; }
+  return null;
+}
+function nameOf(kind, ref) { return kind === 'heerfuehrer' ? cmdName(commander(ref) || { id: ref }) : kind === 'baron' ? BARONS[ref].name : String(ref); }
+function payTo(by, gold) { const f = holderFaction(by); if (f) changeRep(f, 2); if (by.startsWith('b:')) changeBaronRel(by.slice(2), 4); G.s.gold -= gold; }
+
+// Lösegeld für einen der Deinen (Held, Gefährte, Kind)
+export function ransomOwn(kind, ref) {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref && q.mine);
+  if (!it) return false;
+  if (G.s.gold < it.ransom) { log(`Für das Lösegeld fehlen dir ${it.ransom - G.s.gold} Gold.`, 'bad'); return false; }
+  payTo(it.by, it.ransom);
+  if (kind === 'held') { freeHero('loesegeld'); return true; }
+  if (kind === 'gefaehrte') { const u = G.s.companions.find((c) => c.id === ref); u.status = 'garnison'; u.captive = null; log(`Du zahlst ${it.ransom} Gold. ${u.name} kommt nach ${homeName()} zurück.`, 'good'); return true; }
+  if (kind === 'kind') { const ch = family().children.find((c) => c.name === ref && c.state === 'geisel'); if (ch) { ch.state = 'daheim'; ch.at = null; log(`Du zahlst ${it.ransom} Gold. ${ch.name} ist frei und kommt heim.`, 'good'); } return true; }
+  return false;
+}
+// Austausch: Du gibst einen deiner Gefangenen her, der zur Seite des Halters gehört, und bekommst deinen Mann zurück
+export function exchangeFor(kind, ref) {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref && q.mine);
+  if (!it) return false;
+  const pawn = swapCandidate(it.by);
+  if (!pawn) { log(`Du hältst niemanden, den ${holderName(it.by)} gegen ${it.name} tauschen würden.`, 'bad'); return false; }
+  run('tausch', pawn.kind, pawn.ref, (r) => {
+    if (!r.ok) { log(r.msg || 'Der Austausch ist gescheitert.', 'bad'); return; }
+    if (kind === 'gefaehrte') { const u = G.s.companions.find((c) => c.id === ref); u.status = 'garnison'; u.captive = null; }
+    if (kind === 'kind') { const ch = family().children.find((c) => c.name === ref); if (ch) { ch.state = 'daheim'; ch.at = null; } }
+    if (kind === 'held') freeHero('loesegeld');
+    log(`Austausch: ${pawn.name} geht zurück, ${it.name} ist frei.`, 'good');
+    if (G.refreshPanel) G.refreshPanel();
+  });
+  return true;
+}
+// Wen du hältst, der zur Seite dieses Halters gehört
+export function swapCandidate(by) {
+  const f = holderFaction(by);
+  return captiveList().find((q) => q.held && ((q.kind === 'heerfuehrer' && f && q.ownerF === f) || (q.kind === 'baron' && by === `b:${q.ref}`))) || null;
+}
+// Einen fremden Gefangenen freikaufen (Lösegeld an den, der ihn hält): danach zurückgeben oder behalten
+export function buyOther(kind, ref) {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref && !q.held && !q.mine);
+  if (!it) return false;
+  if (G.s.gold < it.ransom) { log(`Für das Lösegeld fehlen dir ${it.ransom - G.s.gold} Gold.`, 'bad'); return false; }
+  run('kaufen', kind, ref, (r) => {
+    if (!r.ok) { log(r.msg || 'Das geht nicht.', 'bad'); return; }
+    payTo(it.by, it.ransom);
+    log(`Du zahlst ${holderName(it.by, 'dat')} ${it.ransom} Gold für ${it.name}. Jetzt ist er in deiner Hand.`, 'gold');
+    if (G.askReturnOrKeep) G.askReturnOrKeep(kind, ref);
+  });
+  return true;
+}
+// Gewaltsam befreien: Vor dem Ort stellt sich dir die Wache; fällt sie, ist der Gefangene frei
+export function breakOut(kind, ref) {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref);
+  const site = it && siteById(it.at), p = G.s.player;
+  if (!site) return false;
+  if (Math.hypot(site.x - p.x, site.y - p.y) > 30) { log(`Dafür musst du vor ${site.name} stehen.`, 'bad'); return false; }
+  const f = holderFaction(it.by);
+  const type = it.by === 'raeuber' ? 'banditen' : it.by.startsWith('b:') ? `heer_${it.by.slice(2)}` : f ? guardType(f) : 'patrouille';
+  const g = spawnGroup(GROUP_TYPES[type] ? type : 'patrouille', { near: { x: site.x, y: site.y + (site.clear || 6) + 2, r: 4, rMin: 1 } });
+  if (!g) { log('Die Wache lässt sich nicht blicken.', 'bad'); return false; }
+  g.jail = { kind, ref, by: it.by };
+  g.engaged = true; g.provoked = true;
+  if (f) changeRep(f, -15);
+  if (it.by.startsWith('b:')) changeBaronRel(it.by.slice(2), -25, 'Du hast seinen Kerker gestürmt');
+  if (G.onBreach) G.onBreach(site, 'kerker');
+  log(`Du stürmst den Kerker von ${site.name}! Die Wache stellt sich dir.`, 'bad');
+  return true;
+}
+function guardType(f) {
+  for (const [k, gt] of Object.entries(GROUP_TYPES)) if (gt.spawn === 'patrol' && gt.faction === f) return k;
+  return 'patrouille';
+}
+// Die Wache am Kerker ist gefallen (units.js, groupDestroyed)
+const prevDestroyed = G.onGroupDestroyed;
+G.onGroupDestroyed = (g) => {
+  if (prevDestroyed) prevDestroyed(g);
+  if (!g.jail) return;
+  const { kind, ref } = g.jail;
+  if (kind === 'gefaehrte') { const u = G.s.companions.find((c) => c.id === ref); if (u && u.status === 'gefangen') { u.status = 'party'; u.captive = null; u.x = G.s.player.x; u.y = G.s.player.y; rebuildUnits(); log(`${u.name} ist frei und schließt sich dir wieder an!`, 'gold'); } return; }
+  if (kind === 'kind') { const ch = family().children.find((c) => c.name === ref); if (ch) { ch.state = 'daheim'; ch.at = null; log(`${ch.name} ist frei! Du bringst ${ch.female ? 'sie' : 'ihn'} heim.`, 'gold'); } return; }
+  run('befreien', kind, ref, (r) => {
+    if (!r.ok) { log(r.msg || 'Der Gefangene ist fort.', 'bad'); return; }
+    log(`Der Kerker ist offen: ${nameOf(kind, ref)} ist in deiner Hand.`, 'gold');
+    if (G.askReturnOrKeep) G.askReturnOrKeep(kind, ref);
+  });
+};
+// Zurückgeben: Er geht zu seinen Leuten, sie danken es dir
+export function giveBack(kind, ref) {
+  run('freilassen', kind, ref, (r) => {
+    if (!r.ok) { log(r.msg || 'Das geht nicht.', 'bad'); return; }
+    const f = ownerFaction(kind, ref);
+    if (f) changeRep(f, 20);
+    if (kind === 'baron') changeBaronRel(ref, 35, 'Du hast ihn freigelassen');
+    addRenown(5);
+    log(`${nameOf(kind, ref)} geht frei zu den Seinen. Man wird dir das nicht vergessen.`, 'good');
+    if (G.refreshPanel) G.refreshPanel();
+  });
+}
+// Behalten: Er bleibt deine Geisel (sein Lager grollt)
+export function keepCaptive(kind, ref) {
+  const f = ownerFaction(kind, ref);
+  if (f) changeRep(f, -8);
+  if (kind === 'baron') changeBaronRel(ref, -25, 'Du hältst ihn als Geisel');
+  log(`${nameOf(kind, ref)} bleibt deine Geisel und sitzt in ${(castleSite() || {}).name || homeName()}.`, 'info');
+}
+// Einen, den du hältst: freilassen (ohne Lösegeld) oder gegen das gebotene Lösegeld
+export function releaseHeld(kind, ref, forGold) {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref && q.held);
+  if (!it) return false;
+  run(forGold ? 'loesegeld' : 'freilassen', kind, ref, (r) => {
+    if (!r.ok) { log(r.msg || 'Das geht nicht.', 'bad'); return; }
+    const f = ownerFaction(kind, ref), gold = forGold ? (r.gold || it.offer || it.ransom) : 0;
+    if (forGold) {
+      G.s.gold += gold;
+      if (f) changeRep(f, -3);
+      if (kind === 'baron') changeBaronRel(ref, -5, 'Du hast Lösegeld genommen');
+      log(`Du nimmst ${gold} Gold Lösegeld. ${it.name} reitet heim.`, 'gold');
+    } else {
+      if (f) changeRep(f, 15);
+      if (kind === 'baron') changeBaronRel(ref, 30, 'Du hast ihn ohne Lösegeld freigelassen');
+      addRenown(3);
+      log(`Du lässt ${it.name} ohne Lösegeld frei. Großmut spricht sich herum.`, 'good');
+    }
+    if (G.refreshPanel) G.refreshPanel();
+  });
+  return true;
+}
+
+// Wer lange eine Geisel hält, macht sich ihr Lager zum Feind (wöchentlich ein wenig)
+G.weeklyHostageGrudge = () => {
+  for (const it of captiveList()) {
+    if (!it.held) continue;
+    const f = ownerFaction(it.kind, it.ref);
+    if (f) changeRep(f, -2);
+    if (it.kind === 'baron') changeBaronRel(it.ref, -3);
+  }
+};
+
+if (typeof window !== 'undefined') window.__ritterGefangen = { captiveList, ransomOwn, exchangeFor, buyOther, breakOut, giveBack, keepCaptive, releaseHeld, freeHero, ransomFor, holdCommander, freeCommander };

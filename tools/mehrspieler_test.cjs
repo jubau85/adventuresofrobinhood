@@ -369,6 +369,31 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   const helpB = await ev(B, () => ({ sup: window.__ritter.s.support, after: !!(window.__ritter.s.support) }));
   ok(helpA && helpA.help && helpA.help.side === 'john' && helpB.sup && helpB.sup.side === 'john', `Bs Heerfolge kommt beim Gastgeber an (${JSON.stringify(helpA)}) und bleibt bei B (${JSON.stringify(helpB.sup)})`);
   await ev(B, () => { const b = document.querySelector('#panel [data-act="close"], #panel .close'); if (b) b.click(); });
+  // Gefangenschaft: B wird gefangen (für A unsichtbar), kauft sich frei; B kauft einen gefangenen Heerführer über den
+  // Gastgeber frei und gibt ihn zurück
+  const capB = await ev(B, () => {
+    const G = window.__ritter, p = G.s.player;
+    const g = window.__ritterDebug.spawnGroup('patrouille', { near: { x: p.x, y: p.y, r: 8, rMin: 4 } });
+    let n = 0; while (!G.s.captive && n < 80) { n++; p.dead = true; G.onHeroDown({ group: g, team: 'neutral' }); if (!G.s.captive) p.dead = false; }
+    return { cap: G.s.captive, panel: G.ui.panel };
+  });
+  await A.waitForTimeout(1200);
+  const seenCap = await ev(A, () => { const u = (window.__ritter.remoteUnits || []).find((x) => x.rk === 'held'); return u ? { hidden: !!u.hidden, dead: !!u.dead } : null; });
+  await ev(B, () => { const G = window.__ritter; G.s.gold = 4000; window.__ritterDebug.openPanel('kerker'); document.querySelector('#panel-body [data-act="kfrei"]').click(); });
+  await A.waitForTimeout(1200);
+  const seenFree = await ev(A, () => { const u = (window.__ritter.remoteUnits || []).find((x) => x.rk === 'held'); return u ? { hidden: !!u.hidden, dead: !!u.dead } : null; });
+  ok(capB.cap && capB.panel === 'kerker' && seenCap && seenCap.hidden && seenFree && !seenFree.hidden && !seenFree.dead, `B gefangen (${JSON.stringify(capB.cap)}), für A unsichtbar ${JSON.stringify(seenCap)}, nach dem Lösegeld wieder da ${JSON.stringify(seenFree)}`);
+  const cmdId = await ev(A, () => { const G = window.__ritter, c = Object.values(G.s.heer).find((q) => q.host === 'kaiser' && q.st !== 'gefangen'); window.__ritterGefangen.holdCommander(c, 'h:welfen', G.world.sites.find((s) => s.id === 'braunschweig')); return c.id; });
+  await B.waitForTimeout(2600);
+  const cmdSeen = await ev(B, (id) => { const it = window.__ritterGefangen.captiveList().find((q) => q.ref === id); return it ? { by: it.by, at: it.at } : null; }, cmdId);
+  await ev(B, (id) => { window.__ritterGefangen.buyOther('heerfuehrer', id); }, cmdId);
+  await B.waitForTimeout(1200);
+  const askB = await ev(B, () => !document.getElementById('dialog').hidden && /in deiner Hand/.test(document.getElementById('dialog-text').textContent));
+  const heldA = await ev(A, (id) => window.__ritter.s.heer[id].captor, cmdId);
+  await ev(B, () => document.getElementById('dialog-yes').click());
+  await A.waitForTimeout(1200);
+  const freeA = await ev(A, (id) => window.__ritter.s.heer[id].st, cmdId);
+  ok(cmdSeen && cmdSeen.by === 'h:welfen' && askB && heldA === 'p:chester' && freeA === 'werben', `Heerführer bei den Welfen: B sieht ihn (${JSON.stringify(cmdSeen)}), kauft ihn frei (beim Gastgeber ${heldA}) und gibt ihn zurück (${freeA})`);
   // Chat
   await ev(A, () => window.__ritter.mpChat('Seid gegrüßt!'));
   await B.waitForTimeout(800);

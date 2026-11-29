@@ -219,6 +219,8 @@ function startWorld() {
   byId('title').hidden = true;
   renderLog();
   updateHUD();
+  // Im Kerker gespeichert: weiter im Kerker (gefangen.js)
+  if (G.s.captive) { p.dead = true; p.hidden = true; if (G.openKerker) G.openKerker(); }
 }
 
 // Startmenü: Wappenfarben, Figur und Vorschau

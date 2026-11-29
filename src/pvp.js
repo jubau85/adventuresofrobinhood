@@ -113,7 +113,12 @@ function diploNews(a, b, st, was) {
 }
 
 const done = (r) => { if (r && !r.ok && r.msg) log(r.msg, 'bad'); };
-export function pvpDeclareFeud(seat) { mpCommand('diplo', { to: seat, st: 'fehde' }, done); }
+export function pvpDeclareFeud(seat) {
+  // Eine Fehde unter Rittern bricht den Landfrieden, der in deinem Land gilt (landfrieden.js)
+  const home = G.world && G.world.sites.find((s) => s.id === (G.mp && G.mp.seat));
+  if (home && G.onBreach) G.onBreach(home, 'pvp');
+  mpCommand('diplo', { to: seat, st: 'fehde' }, done);
+}
 export function pvpOffer(seat, st) {
   mpCommand('angebot', { to: seat, st }, (r) => { if (r && r.ok) log(`Du bietest ${humanName(seat)} ${st === 'frieden' ? 'Frieden' : 'ein Bündnis'} an. Jetzt liegt es an ${humanName(seat)}.`, 'gold'); else done(r); });
 }

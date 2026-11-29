@@ -45,7 +45,9 @@ import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
   swearTo, sendSupport, supportCost, supportActive, humanOaths, oathChoices, oathLand, oathNom, isWarSide,
 } from './war.js';
-import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX } from './heerfuehrer.js';
+import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX, hostEnemies } from './heerfuehrer.js';
+import { captiveList, holderName, ransomOwn, exchangeFor, swapCandidate, buyOther, breakOut, giveBack, keepCaptive, releaseHeld } from './gefangen.js';
+import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
@@ -139,6 +141,8 @@ const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 
 export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
   if (kind === 'town' && arg && isHomeBase(arg)) { kind = 'castle'; arg = null; tab = null; }
+  // Im Kerker gibt es nur den Kerker (und Menü, Chronik, Hilfe, Politik) (gefangen.js)
+  if (G.s && G.s.captive && !['kerker', 'menu', 'chronik', 'help', 'politics'].includes(kind)) { kind = 'kerker'; arg = null; tab = null; }
   G.ui.panel = kind;
   G.ui.arg = arg;
   G.ui.tab = tab || DEFAULT_TAB[kind];
@@ -153,6 +157,8 @@ export function openPanel(kind, arg = null, tab = null) {
 export function closePanel() {
   // In der Fremde bleibt die Tafel offen, bis du heimfährst (nordsee.js)
   if (G.s && G.s.abroad && G.ui.panel === 'see') return;
+  // Im Kerker führt jede Tafel zurück in den Kerker
+  if (G.s && G.s.captive) { if (G.ui.panel !== 'kerker') openPanel('kerker'); return; }
   G.ui.panel = null;
   byId('panel').hidden = true;
 }
@@ -163,6 +169,16 @@ export function panelOpen() { return !!G.ui.panel; }
 G.uiPanel = (kind) => { if (kind) openPanel(kind); else closePanel(); };
 // Aus anderen Modulen (pvp.js): offene Tafel neu zeichnen
 G.uiRefresh = () => { if (G.ui && G.ui.panel) refreshPanel(); };
+G.refreshPanel = () => { if (G.ui && G.ui.panel) refreshPanel(); };
+// Gefangenschaft (gefangen.js)
+G.openKerker = () => { if (G.ui.panel === 'kerker') refreshPanel(); else openPanel('kerker'); };
+G.closeKerker = () => { if (G.ui.panel === 'kerker') { G.ui.panel = null; byId('panel').hidden = true; } };
+G.askReturnOrKeep = (kind, ref) => {
+  const it = captiveList().find((q) => q.kind === kind && q.ref === ref);
+  const name = it ? it.name : 'Der Gefangene';
+  confirmDialog(`${name} ist jetzt in deiner Hand. Gibst du ihn seinen Leuten zurück (sie danken es dir, Ruhm +5) oder behältst du ihn als Geisel (sie grollen dir, aber du kannst später Lösegeld verlangen)?`,
+    'Zurückgeben', () => giveBack(kind, ref), () => keepCaptive(kind, ref), { label: 'Als Geisel behalten', fn: () => keepCaptive(kind, ref) });
+};
 export function refreshPanel() {
   if (!G.ui.panel) return;
   const body = byId('panel-body');
@@ -174,7 +190,7 @@ export function refreshPanel() {
 function renderPanel() {
   const k = G.ui.panel;
   const out = ({
-    town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel,
+    town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
     map: mapPanel, menu: menuPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
   })[k]();
   byId('panel-title').textContent = out.title;
@@ -997,7 +1013,7 @@ function rosterButton(u) {
   const sel = selectedUnit() === u;
   const hp = Math.round((u.hp / u.st.maxHp) * 100);
   const tr = u.status === 'reise' ? travelerTrip(u) : null;
-  const where = tr ? ` · unterwegs ${esc(towardText(tripPos(tr).to))}` : u.status === 'kastellan' ? ` · Kastellan in ${esc((siteById(u.seat) || {}).name || '?')}` : u.status === 'verwundet' ? ` · verwundet (${u.woundedDays} T.)` : ` · ${hp} %`;
+  const where = tr ? ` · unterwegs ${esc(towardText(tripPos(tr).to))}` : u.status === 'kastellan' ? ` · Kastellan in ${esc((siteById(u.seat) || {}).name || '?')}` : u.status === 'verwundet' ? ` · verwundet (${u.woundedDays} T.)` : u.status === 'gefangen' && u.captive ? ` · gefangen in ${esc((siteById(u.captive.at) || {}).name || '?')}` : ` · ${hp} %`;
   return `<button class="ros${sel ? ' sel' : ''}" data-act="sel" data-u="${u.id}"><b>${esc(u.name)}</b><span>${CLASSES[u.cls].name} · St. ${u.level}${where}</span></button>`;
 }
 
@@ -1038,6 +1054,7 @@ function partyView(atCastle) {
       ${wnd.length ? `<h4>Verwundet</h4>${wnd.map(rosterButton).join('')}` : ''}
       ${cas.length ? `<h4>Kastellane</h4>${cas.map(rosterButton).join('')}` : ''}
       ${away.length ? `<h4>Unterwegs</h4>${away.map(rosterButton).join('')}` : ''}
+      ${G.s.companions.some((c) => c.status === 'gefangen') ? `<h4>In Gefangenschaft</h4>${G.s.companions.filter((c) => c.status === 'gefangen').map(rosterButton).join('')}` : ''}
     </aside>
     <div class="detail">
       <header><h3>${esc(u.name)}</h3><span class="muted">${CLASSES[u.cls].name} · Stufe ${u.level} · ${xp}${u.wage ? ` · Sold ${u.wage}/Tag` : ''}</span></header>
@@ -1188,7 +1205,9 @@ function questsPanel() {
 }
 
 // ---------------------------------------------------------------- Politik
+const POL_TABS = [['list', 'Parteien'], ['uebersicht', 'Übersicht']];
 function politicsPanel() {
+  if (G.ui.tab === 'uebersicht') return { title: 'Politik', sub: 'Wer mit wem Krieg führt, in Fehde liegt oder verbündet ist, wer wen gefangen hält, wo Landfrieden gilt', tabs: POL_TABS, body: overviewView() };
   const cards = FACTION_IDS.map((f) => {
     const F = FACTIONS[f];
     const v = G.s.rep[f];
@@ -1203,10 +1222,91 @@ function politicsPanel() {
     </article>`;
   }).join('');
   return {
-    title: 'Politik', sub: `Verbündete ${alliesCount()} · Ab ${ALLY_AT} verbündet, ab ${HOSTILE_AT} feindlich`, tabs: [],
+    title: 'Politik', sub: `Verbündete ${alliesCount()} · Ab ${ALLY_AT} verbündet, ab ${HOSTILE_AT} feindlich`, tabs: POL_TABS,
     body: `<p class="hint">Wer einer Fraktion hilft, verärgert ihre Rivalen. Überfälle auf Patrouillen, Steuereintreiber oder Händler haben Folgen, im Guten wie im Schlechten.</p><div class="fgrid">${cards}</div>`,
   };
 }
+
+// ---------------------------------------------------------------- Politik: Übersicht
+// Kriege der Parteien, Landfrieden, deine Fehden und Feinde, Bündnisse und Eide, Gefangene und Geiseln
+const KIND_LABEL = { heerfuehrer: 'Heerführer', baron: 'Baron', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind' };
+const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+function overviewView() {
+  const p = G.s.player, a = allegiance();
+  const li = (t) => `<li>${t}</li>`;
+  const sw = (f) => (FACTIONS[f] ? `<span class="swatch" style="--c:${FACTIONS[f].color}"></span>` : '');
+  // Kriege der Heere
+  const seen = new Set(), wars = [];
+  for (const h of HOST_IDS) for (const e of hostEnemies(h)) { const k = [h, e].sort().join('|'); if (seen.has(k) || !HOSTS[e]) continue; seen.add(k); wars.push([h, e]); }
+  const warRows = wars.map(([x, y]) => li(`${sw(HOSTS[x].faction)}${esc(HOSTS[x].title)} <b>gegen</b> ${sw(HOSTS[y].faction)}${esc(HOSTS[y].title)}`)).join('');
+  const sieges = commanders().filter((c) => c.st === 'belagerung' && c.tgt).map((c) => li(`${esc(cmdName(c))} belagert ${esc((siteById(c.tgt) || {}).name || '?')}.`)).join('');
+  // Landfrieden
+  const lf = landfriedenList();
+  const lfRows = lf.filter((q) => q.active || q.breaches || q.war).map((q) => li(`${q.active ? `<b>Landfrieden ${esc(q.in)}</b>, ausgerufen von ${esc(q.king)}, bis Tag ${q.until}.` : `${esc(capFirst(q.name))}: kein Landfrieden mehr.`}${q.breaches ? ` Deine Brüche: ${q.breaches} von ${LF_WAR_AT}.` : ''}${q.war ? ` <b>${esc(capFirst(q.king))} hat dir den Krieg erklärt.</b>` : ''}`)).join('');
+  // Fehden und Feinde
+  const feuds = [];
+  for (const id of BARON_IDS) { const b = baron(id); if (b && b.feud) feuds.push(li(`Du liegst in Fehde mit <b>${esc(BARONS[id].name)}</b>.`)); }
+  for (const pl of pvpPlayers()) if (pl.st === 'fehde') feuds.push(li(`Du liegst in Fehde mit <b>${esc(pl.name)}</b>.`));
+  for (const f of FACTION_IDS) if (isHostileFaction(f)) feuds.push(li(`${sw(f)}Die ${esc(FACTIONS[f].name)} sind dir feind.`));
+  // Bündnisse und Eide
+  const allies = [];
+  if (a) allies.push(li(`Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen.`));
+  for (const f of FACTION_IDS) if (isAlly(f)) allies.push(li(`${sw(f)}Die ${esc(FACTIONS[f].name)} sind deine Verbündeten.`));
+  for (const id of BARON_IDS) { const b = baron(id); if (b && b.vassal) allies.push(li(`<b>${esc(BARONS[id].name)}</b> ist dein Vasall.`)); else if (b && b.ally) allies.push(li(`<b>${esc(BARONS[id].name)}</b> ist dein Verbündeter.`)); }
+  for (const pl of pvpPlayers()) if (pl.st === 'buendnis') allies.push(li(`Bündnis mit <b>${esc(pl.name)}</b>.`));
+  const others = [];
+  if (G.mp) {
+    const mine = G.mp.seat ? `p:${G.mp.seat}` : null;
+    for (const [k, h] of Object.entries(humanOaths())) if (k !== mine && h && ALLEGIANCE[h.side]) { const info = G.mpSeatInfo ? G.mpSeatInfo(k.slice(2)) : null; others.push(li(`${esc(info ? info.name : k.slice(2))} hat ${esc(ALLEGIANCE[h.side].name)} geschworen.`)); }
+  }
+  for (const id of BARON_IDS) { const b = baron(id); if (b && b.side && SIDE_NAME[b.side]) others.push(li(`${esc(BARONS[id].name)} hält zu ${esc(SIDE_NAME[b.side])}.`)); }
+  // Gefangene und Geiseln
+  const caps = captiveList();
+  const capRow = (q) => {
+    const site = siteById(q.at), where = site ? site.name : 'unbekannt';
+    const near = site && Math.hypot(site.x - p.x, site.y - p.y) < 30;
+    const btn = (act, label, dis = false, cls = '') => `<button class="btn sm ${cls}" data-act="${act}" data-k="${q.kind}" data-r="${esc(String(q.ref))}"${dis ? ' disabled' : ''}>${label}</button>`;
+    let acts = '';
+    if (q.mine && q.kind !== 'held') {
+      acts += btn('cpay', `Lösegeld ${fmt(q.ransom)}`, G.s.gold < q.ransom, 'primary');
+      const swp = swapCandidate(q.by);
+      if (swp) acts += btn('cswap', `Tauschen gegen ${esc(swp.name)}`);
+      acts += near ? btn('cbreak', 'Kerker stürmen', false, 'danger') : btn('cgo', 'Hinreisen');
+    } else if (q.held) {
+      if (q.offer) acts += btn('chgold', `Lösegeld nehmen (${fmt(q.offer)})`, false, 'primary');
+      acts += btn('chfree', 'Freilassen');
+    } else if (!q.mine && !q.by.startsWith('p:')) {
+      acts += btn('cbuy', `Freikaufen (${fmt(q.ransom)})`, G.s.gold < q.ransom);
+      acts += near ? btn('cbreak', 'Kerker stürmen', false, 'danger') : btn('cgo', 'Hinreisen');
+    }
+    const who = q.held ? `deine Geisel in ${esc(where)}` : `gefangen bei ${esc(holderName(q.by, 'dat'))} in ${esc(where)}`;
+    const when = `${q.since ? `seit Tag ${q.since}` : ''}${q.until && q.until < 1e8 ? `, Lösegeld erwartet um Tag ${q.until}` : ''}`;
+    return `<div class="action"><div><b>${esc(q.name)}</b> <span class="muted">(${KIND_LABEL[q.kind]}${q.kind === 'heerfuehrer' && FACTIONS[q.ownerF] ? `, ${esc(FACTIONS[q.ownerF].name)}` : ''})</span><p>${capFirst(who)}${when ? `, ${when}` : ''}.</p></div><div class="btns">${acts}</div></div>`;
+  };
+  const block = (title, rows, empty) => `<h3>${title}</h3>${rows ? `<ul class="warnews">${rows}</ul>` : `<p class="muted">${empty}</p>`}`;
+  return `<p class="hint">Gefangene kommen gegen Lösegeld frei, im Austausch oder durch Flucht (jeden Tag gewürfelt). Wer einen fremden Gefangenen freikauft oder befreit, gibt ihn zurück oder behält ihn als Geisel; beides wirkt auf die Beziehungen.</p>
+    <h3>Gefangene und Geiseln</h3>${caps.length ? `<div class="captives">${caps.map(capRow).join('')}</div>` : '<p class="muted">Niemand ist gerade in Gefangenschaft.</p>'}
+    ${block('Kriege', warRows + sieges, 'Kein Krieg.')}
+    ${block('Landfrieden', lfRows, 'Nirgends gilt gerade Landfrieden. Die Könige rufen ihn von Zeit zu Zeit aus; wer ihn bricht, verliert ihr Wohlwollen, und wer es dreimal tut, bekommt Krieg.')}
+    ${block('Deine Fehden und Feinde', feuds.join(''), 'Du liegst mit niemandem in Fehde.')}
+    ${block('Deine Bündnisse und Eide', allies.join(''), 'Noch hast du keine Verbündeten und keinen Treueid.')}
+    ${others.length ? block('Wer zu wem hält', others.join(''), '') : ''}`;
+}
+
+// Der Kerker: Wer gefangen ist, kann nichts tun als warten, sich freikaufen oder tauschen (gefangen.js)
+function kerkerPanel() {
+  const k = G.s.captive;
+  if (!k) return { title: 'Frei', sub: '', tabs: [], body: '<p>Du bist frei.</p>' };
+  const site = siteById(k.at) || {}, days = G.s.day - k.since, ch = Math.round((k.chance || 0.05) * 100);
+  const swp = swapCandidate(k.by);
+  const body = `<div class="notice bad"><p>Du sitzt ${days ? `seit ${days} Tag${days === 1 ? '' : 'en'}` : 'seit heute'} im Kerker von <b>${esc(site.name || '?')}</b>, gefangen von ${esc(holderName(k.by, 'dat'))}. Solange du hier sitzt, kannst du nichts tun: kein Gefolge führen, nicht reisen, nicht kämpfen. Dein Gefolge wartet in ${esc(homeName())}.</p></div>
+    <div class="action"><div><b>Freikaufen</b><p>Lösegeld: ${fmt(k.ransom)} Gold. Dein Verwalter zahlt aus der Burgkasse (${fmt(G.s.gold)} Gold).</p></div><button class="btn primary" data-act="kfrei"${G.s.gold < k.ransom ? ' disabled' : ''}>${fmt(k.ransom)} Gold</button></div>
+    ${swp ? `<div class="action"><div><b>Austausch</b><p>Du hältst ${esc(swp.name)}. ${esc(capFirst(holderName(k.by)))} würden ihn gegen dich tauschen.</p></div><button class="btn" data-act="kswap">Tauschen</button></div>` : ''}
+    ${G.mp ? `<p class="muted">Die Tage vergehen mit der Partie. Jeden Morgen ergibt sich vielleicht eine Gelegenheit zur Flucht (etwa ${ch} %).</p>`
+    : `<div class="action"><div><b>Abwarten</b><p>Jeden Tag ergibt sich vielleicht eine Gelegenheit zur Flucht (etwa ${ch} %), und je länger du sitzt, desto eher findest du eine Lücke.</p></div><div class="btns"><button class="btn" data-act="kwait" data-d="1">Einen Tag</button><button class="btn" data-act="kwait" data-d="7">Eine Woche</button></div></div>`}`;
+  return { title: 'Im Kerker', sub: `${site.name || ''} · gefangen von ${holderName(k.by, 'dat')}`, tabs: [], body };
+}
+const capRef = (d) => (d.k === 'gefaehrte' ? Number(d.r) : d.r);
 
 // ---------------------------------------------------------------- Karte
 // Laufende Ereignisse mit Richtung und „Hinreisen“
@@ -1857,6 +1957,17 @@ const ACTIONS = {
     confirmDialog(allegiance() ? `Den Eid brechen und zu ${al.name} wechseln? Das kostet Ruhm und Freunde.` : `${al.name} den Treueid schwören? Seine Feinde werden auch deine.`, allegiance() ? 'Wechseln' : 'Schwören', () => { swearTo(d.side); refreshPanel(); });
   },
   warsupport: () => sendSupport(),
+  // Gefangenschaft (gefangen.js)
+  kfrei: () => { ransomOwn('held', 'held'); },
+  kswap: () => { exchangeFor('held', 'held'); },
+  kwait: (d) => { const n = Math.max(1, Math.min(7, Number(d.d) || 1)); for (let i = 0; i < n && G.s.captive; i++) passHours(24); if (G.s.captive) refreshPanel(); },
+  cpay: (d) => { ransomOwn(d.k, capRef(d)); refreshPanel(); },
+  cswap: (d) => { exchangeFor(d.k, capRef(d)); refreshPanel(); },
+  cbuy: (d) => { buyOther(d.k, capRef(d)); refreshPanel(); },
+  cbreak: (d) => confirmDialog('Den Kerker stürmen? Die Wache stellt sich dir, und wer dort herrscht, wird dir das übelnehmen. Gilt Landfrieden, brichst du ihn.', 'Stürmen', () => { if (breakOut(d.k, capRef(d))) closePanel(); }),
+  cgo: (d) => { const it = captiveList().find((q) => q.kind === d.k && String(q.ref) === String(d.r)), s = it && siteById(it.at); if (s) { closePanel(); travelTo({ x: s.x, y: s.y + (s.clear || 6) + 2 }, null); } },
+  chgold: (d) => { releaseHeld(d.k, capRef(d), true); refreshPanel(); },
+  chfree: (d) => { releaseHeld(d.k, capRef(d), false); refreshPanel(); },
   wargo: (d) => { const s = siteById(d.s); if (s) travelTo({ x: s.x, y: s.y + 6 }, null); },
   cmdgo: (d) => { const x = +d.x, y = +d.y; if (Number.isFinite(x) && Number.isFinite(y)) travelTo({ x, y: y + 4 }, null); },
   tquest: (d) => { const f = (G.ui.qf || {})[d.q] || {}; startTrip({ kind: 'auftrag', quest: Number(d.q), who: [f.who, f.e1, f.e2].filter(Boolean) }); },
