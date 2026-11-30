@@ -29,6 +29,7 @@ import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from '
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
 import { updateCheats, cheatDo } from './cheats.js';
+import { fixedWidth } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
@@ -420,6 +421,13 @@ function loadGame() {
   }
 }
 
+G.onResize = () => resize();
+G.toggleFullscreen = () => {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  } catch (e) { log('Vollbild ist hier nicht möglich.', 'bad'); }
+};
 G.saveGame = (auto) => {
   if (G.s && G.s.testfeld) { if (!auto) log('Im Testfeld wird nicht gespeichert. Dein Spielstand bleibt, wie er ist.', 'bad'); return; }
   if (mpGuest()) { if (!auto) log('Im Mehrspieler sichert der Gastgeber die Welt.', 'bad'); return; }
@@ -928,6 +936,8 @@ function bindInput() {
 // in Schritten bis zur einfachen Auflösung; läuft es lange flüssig, wieder schärfer
 let resT = 0, resUpT = 0;
 function adaptResolution(dt) {
+  // Feste Auflösung aus den Optionen: nicht nachregeln
+  if (fixedWidth()) return;
   resT += dt;
   if (resT < 2) return;
   resT = 0;
@@ -940,6 +950,10 @@ function resize() {
   const r = viewCanvas.getBoundingClientRect();
   let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2) - (G.dprCut || 0));
   while (dpr > 1 && r.width * r.height * dpr * dpr > 9e6) dpr = Math.max(1, dpr - 0.25);
+  // Feste Auflösung (Optionen): so viele Bildpunkte in der Breite, das Bild wird auf das Fenster gestreckt; höchstens
+  // 16384 Bildpunkte je Seite (Grenze der Browser)
+  const fw = fixedWidth();
+  if (fw && r.width > 0) dpr = Math.min(fw / r.width, 16384 / Math.max(1, r.width), 16384 / Math.max(1, r.height));
   G.view.w = r.width; G.view.h = r.height; G.view.dpr = dpr;
   viewCanvas.width = Math.round(r.width * dpr);
   viewCanvas.height = Math.round(r.height * dpr);

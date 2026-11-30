@@ -642,3 +642,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .testfeld { margin-top: 10px; padding: 10px 12px; border: 1px dashed rgba(90, 60, 30, 0.45); border-radius: 6px; background: rgba(255, 248, 230, 0.35); }
 .testfeld .hint { margin-bottom: 8px !important; }
 .testfeld .row { flex-wrap: wrap; gap: 6px; }
+/* Optionen */
+.optionen h3 { margin: 10px 0 2px; font-size: 16px; }
+.optionen .gfx.wrap { flex-wrap: wrap; row-gap: 6px; }
+.menu.optionen { max-width: 760px; }
+.menu.optionen .hint { max-width: 680px; }

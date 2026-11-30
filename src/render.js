@@ -15,6 +15,7 @@ import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
 import { HERO3D, FIG3D } from './figuren.js';
+import { showLifeBars, showHitNumbers } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
@@ -5390,7 +5391,8 @@ function drawFigure(c, u, x, y) {
     c.globalAlpha = 1;
   }
   c.restore();
-  if ((u.combatT > 0 || u.hp < u.st.maxHp * 0.999) && u.kind !== 'peasant') {
+  // Lebensbalken nur, wenn in den Optionen eingeschaltet; sonst zeigen Blut und Dreck die Wunden (modelCell)
+  if (showLifeBars() && (u.combatT > 0 || u.hp < u.st.maxHp * 0.999) && u.kind !== 'peasant') {
     const w = 18, top = y + (m ? -44 : -32) * FIG;
     c.fillStyle = 'rgba(20,12,8,0.75)'; c.fillRect(x - w / 2 - 1, top - 1, w + 2, 4);
     c.fillStyle = u.team === 'player' || u.friendly ? '#7bc15a' : '#d9533f';
@@ -5511,8 +5513,8 @@ function modelReady(key) {
   }
   return modelHas(key, 'stehen') && modelHas(key, 'gehen');
 }
-function modelCell(key, anim, dir, frame, color) {
-  const ck = `${key}|${anim}|${dir}|${frame}|${color}`;
+function modelCell(key, anim, dir, frame, color, hurt = 0, hv = 0) {
+  const ck = `${key}|${anim}|${dir}|${frame}|${color}|${hurt}|${hv}`;
   let cv = fig3dCache.get(ck);
   if (cv) { fig3dCache.delete(ck); fig3dCache.set(ck, cv); return cv; }
   const { M, art } = model3d(key);
@@ -5532,9 +5534,44 @@ function modelCell(key, anim, dir, frame, color) {
     tg.globalCompositeOperation = 'source-over';
     g.drawImage(fig3dTmp, 0, 0);
   }
+  if (hurt) paintWounds(g, M, anim, dir, frame, hurt, hv);
   fig3dCache.set(ck, cv);
   while (fig3dCache.size > 1400) fig3dCache.delete(fig3dCache.keys().next().value);
   return cv;
+}
+
+// Wunden: Wer die Hälfte seines Lebens verloren hat, ist blutig und verdreckt (hurt 1), wer kaum noch steht, noch mehr
+// (hurt 2). Flecken an festen Stellen relativ zur Hüfte (sie gehen mit dem Körper mit), nur auf der Figur selbst
+// (source-atop); drei Muster (hv), damit nicht jeder gleich aussieht.
+const WOUND_SPOTS = [0, 1, 2].map((v) => {
+  let h = 2166136261 ^ (v * 7919);
+  const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const out = [];
+  // Blut am Leib und an den Armen, Dreck an Beinen und Saum
+  for (let k = 0; k < 14; k++) {
+    const blood = k % 3 !== 2;
+    out.push({ blood, x: (r() - 0.5) * (blood ? 16 : 18), y: blood ? -26 + r() * 30 : 6 + r() * 30, rx: 1.6 + r() * (blood ? 3 : 4.5), ry: 1.2 + r() * (blood ? 4.5 : 2.5), a: r() * 3.1, lvl: k < 7 ? 1 : 2 });
+  }
+  return out;
+});
+function paintWounds(g, M, anim, dir, frame, hurt, hv) {
+  const A = M.bewegungen[anim], arr = M.punkte && M.punkte[`${anim}|Hips`], i = (dir * A.bilder + frame) * 2;
+  const hx = M.fusspunkt[0] + (arr && arr[i] !== undefined ? arr[i] : 0), hy = M.fusspunkt[1] + (arr && arr[i + 1] !== undefined ? arr[i + 1] : -M.figur_px * 0.5);
+  const s = M.figur_px / 90;
+  g.save();
+  g.globalCompositeOperation = 'source-atop';
+  if (hurt > 1) { g.fillStyle = 'rgba(40,24,12,0.2)'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
+  for (const p of WOUND_SPOTS[hv % 3]) {
+    if (p.lvl > hurt) continue;
+    g.fillStyle = p.blood ? `rgba(${hurt > 1 ? 110 : 125},12,10,${hurt > 1 ? 0.72 : 0.6})` : `rgba(66,48,28,${hurt > 1 ? 0.55 : 0.42})`;
+    g.beginPath(); g.ellipse(hx + p.x * s, hy + p.y * s, p.rx * s, p.ry * s, p.a, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+function hurtLevel(u) {
+  if (!u.st || !u.st.maxHp || u.kind === 'preview') return 0;
+  const f = u.hp / u.st.maxHp;
+  return f <= 0.25 ? 2 : f <= 0.5 ? 1 : 0;
 }
 
 // Welches Modell eine Figur trägt: Held nach Rüstung, Ritterin für Frauen in Waffen, Fußsoldat nach Rüstung,
@@ -5900,7 +5937,8 @@ function drawModel3d(c, u, L, m, key) {
   const { anim, frame } = u._pose || modelAnim(u, key, m);
   const dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const color = u.tunic || L.tunic || (u.kind === 'player' || u.kind === 'preview' ? playerColor() : '#8a6e4b');
-  const cell = modelCell(key, anim, dir, frame, color);
+  const hurt = u._snap ? 0 : hurtLevel(u), hv = (u.id || 0) % 3;
+  const cell = modelCell(key, anim, dir, frame, color, hurt, hv);
   if (!cell) return null;
   const f = u.facing || 1, k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
   const pt = (which) => modelPoint(key, anim, dir, frame, which);
@@ -5922,7 +5960,7 @@ function drawModel3d(c, u, L, m, key) {
       if (u._snap) c.translate(-ox, -oy);   // Vorlage: der Fußpunkt des Reiters bleibt am Ursprung
       // Das abgewandte Bein hängt hinter dem Pferdeleib: erst den ganzen Reiter, dann das Pferd, darüber den Reiter
       // ohne dieses Bein (reiten_nah). So schaut es nur unter dem Bauch hervor, wie es sein soll.
-      near = modelHas(key, 'reiten_nah') ? modelCell(key, 'reiten_nah', dir, frame, color) : null;
+      near = modelHas(key, 'reiten_nah') ? modelCell(key, 'reiten_nah', dir, frame, color, hurt, hv) : null;
       if (near) c.drawImage(lodOf(cell, c, k), ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
       paintHorse(c, horse);
     }
@@ -6308,7 +6346,7 @@ function drawCorpse3d(c, f, x, y) {
   if (fg.t0 == null) fg.t0 = f.t;
   const { M } = model3d(fg.key), A = M.bewegungen[fg.anim];
   const frame = Math.min(A.bilder - 1, Math.floor(((f.t - fg.t0) / FALL_T) * A.bilder));
-  const cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color);
+  const cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color, 2, fg.dir % 3);
   if (!cell) return false;
   const k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, (f.t - fg.t0) / FALL_T);
   c.save(); c.translate(x, y); c.scale(FIG * 1.14, FIG * 1.14);
@@ -6986,9 +7024,12 @@ export function render() {
 
   ctx.font = 'bold 13px "Alegreya Sans", sans-serif';
   ctx.textAlign = 'center';
+  // Trefferzahlen (12, 12!) nur, wenn in den Optionen eingeschaltet; Rufe wie „Ansturm!“ oder „Schild“ bleiben
+  const nums = showHitNumbers();
   for (const f of G.fx) {
     if (f.kind !== 'text') continue;
     if (f.t < 0) continue;
+    if (!nums && /^\d+!?$/.test(f.text)) continue;
     const sp = toScreen(f.x, f.y);
     const y = sp.y - (34 + f.t * 26) * z;
     ctx.globalAlpha = Math.max(0, 1 - f.t / f.dur);

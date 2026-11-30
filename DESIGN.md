@@ -746,6 +746,12 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   (`testDay` in sim.js); `G.saveGame` speichert nicht, die große Karte (M) bleibt zu. Die Probe stellt der Testmodus auf
   (`cheatDo`: Heer, Feldschlacht, Belagerungen; `probeBattle('entsatz')`), bei „Deine Burg wird belagert“ geht das
   zweite Banner in die Garnison.
+- **Optionen** (`src/optionen.js`, localStorage `ritter-optionen`): `aufloesung` 'auto' oder Breite in Bildpunkten
+  (main.js `resize`: dpr = Breite / Fensterbreite, höchstens 16384 je Seite; `adaptResolution` regelt dann nicht nach),
+  `lebensbalken` und `trefferzahlen` (Standard aus; Trefferzahlen = Texte aus Ziffern mit optionalem „!“, Rufe wie
+  „Ansturm!“ bleiben). Wunden (render.js `paintWounds`): ab hp ≤ 50 % Stufe 1 (7 Flecken: Blut an Leib und Armen, Dreck
+  an Beinen), ab ≤ 25 % Stufe 2 (14 Flecken, dunkler, dazu ein Schmutzschleier), in den Zellen-Cache eingebacken,
+  Lage relativ zum Hüftpunkt des Bildes, drei Muster nach `id % 3`; Gefallene immer Stufe 2.
 - **Neue Meshy-Bewegungen** (`tools/meshy_animationen.py`, 214 Credits: je Figur ein neues Skelett aus dem Archiv
   `quellen/meshy`, dann Bewegungen aus der Bibliothek): Kampf für Held, Ritterin, Soldat, Jäger (Combat_Stance →
   `kampfhaltung`, Block1 → `abwehr`, Sword_Parry → `parade`, Shield_Push_Left → `schildstoss`, Charged_Slash →

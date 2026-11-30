@@ -61,6 +61,7 @@ import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
+import { AUFLOESUNGEN, opts, setOpt } from './optionen.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -356,7 +357,7 @@ export function closeDialog(accept) {
 }
 
 // ---------------------------------------------------------------- Tafeln
-const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
+const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', optionen: 'o', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
 
 export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
@@ -411,7 +412,7 @@ function renderPanel() {
   const k = G.ui.panel;
   const out = ({
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
-    map: mapPanel, menu: menuPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
+    map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
   })[k]();
   byId('panel-title').textContent = out.title;
   byId('panel-sub').innerHTML = out.sub || '';
@@ -1981,15 +1982,7 @@ function menuPanel() {
       <button class="btn primary" data-act="resume">Weiterspielen</button>
       <button class="btn" data-act="save">Speichern</button>
       <button class="btn" data-act="loadgame" ${info ? '' : 'disabled'}>Spielstand laden</button>
-      <div class="gfx" role="group" aria-label="Grafik">
-        <span class="label">Grafik</span>
-        ${[['klar', 'Klar'], ['pixel', 'Pixel'], ['retro', 'Retro']].map(([m, n]) => `<button class="btn sm${G.gfx === m ? ' primary' : ''}" data-act="gfx" data-mode="${m}" aria-pressed="${G.gfx === m}">${n}</button>`).join('')}
-      </div>
-      <div class="gfx" role="group" aria-label="Ton">
-        <span class="label">Ton</span>
-        <button class="btn sm${G.musicOn && G.musicOn() ? ' primary' : ''}" data-act="music" aria-pressed="${!!(G.musicOn && G.musicOn())}">Musik ${G.musicOn && G.musicOn() ? 'an' : 'aus'}</button>
-        <button class="btn sm${G.sfxOn && G.sfxOn() ? ' primary' : ''}" data-act="sfx" aria-pressed="${!!(G.sfxOn && G.sfxOn())}">Geräusche ${G.sfxOn && G.sfxOn() ? 'an' : 'aus'}</button>
-      </div>
+      <button class="btn" data-act="optionen">Optionen</button>
       ${mpMenu()}
       <button class="btn" data-act="help">Steuerung & Tipps</button>
       <button class="btn" data-act="chronik">Chronik</button>
@@ -1998,6 +1991,39 @@ function menuPanel() {
     </div>
     <p class="hint">Das Spiel speichert jeden Morgen von selbst, aber nur in diesem Browser.</p>
     <p class="hint">A Knight's Tale · ${esc(versionText())}</p>`,
+  };
+}
+
+// Optionen: Grafik (Stil, Auflösung, Vollbild), Ton, Anzeige (Lebensbalken, Trefferzahlen, Meldungen, Schlachtleiste).
+// Gilt für diesen Browser bzw. diese Desktop-App (optionen.js), nicht für den Spielstand.
+function optionenPanel() {
+  const o = opts(), seg = (act, list, cur, attr = 'v') => list.map(([v, n, t]) => `<button class="btn sm${String(cur) === String(v) ? ' primary' : ''}" data-act="${act}" data-${attr}="${v}" aria-pressed="${String(cur) === String(v)}"${t ? ` title="${esc(t)}"` : ''}>${esc(n)}</button>`).join('');
+  const onoff = (k) => seg('opt', [['1', 'an'], ['0', 'aus']], o[k] ? '1' : '0').replaceAll('data-act="opt"', `data-act="opt" data-k="${k}"`);
+  const v = G.view, px = `${Math.round(v.w * v.dpr)} × ${Math.round(v.h * v.dpr)}`;
+  const fs = !!document.fullscreenElement;
+  return {
+    title: 'Optionen', sub: 'Gilt für dieses Gerät, nicht für den Spielstand', tabs: [],
+    body: `<div class="menu optionen">
+      <h3>Grafik</h3>
+      <div class="gfx" role="group" aria-label="Stil"><span class="label">Stil</span>
+        ${[['klar', 'Klar'], ['pixel', 'Pixel'], ['retro', 'Retro']].map(([m, n]) => `<button class="btn sm${G.gfx === m ? ' primary' : ''}" data-act="gfx" data-mode="${m}" aria-pressed="${G.gfx === m}">${n}</button>`).join('')}</div>
+      <div class="gfx wrap" role="group" aria-label="Auflösung"><span class="label">Auflösung (Breite)</span>
+        ${seg('res', AUFLOESUNGEN, o.aufloesung)}</div>
+      <p class="hint">${esc((AUFLOESUNGEN.find(([k]) => k === String(o.aufloesung)) || AUFLOESUNGEN[0])[2])}. Gezeichnet wird jetzt mit ${px} Bildpunkten. Mehr Bildpunkte sind schärfer, kosten aber Rechenzeit; auf einem großen oder breiten Bildschirm lohnt WQHD, UltraWide oder 4K, auf einem schwachen Laptop eine kleinere Breite.</p>
+      <div class="gfx" role="group" aria-label="Vollbild"><span class="label">Vollbild</span>
+        <button class="btn sm${fs ? ' primary' : ''}" data-act="vollbild" aria-pressed="${fs}">${fs ? 'an' : 'aus'}</button></div>
+      <h3>Ton</h3>
+      <div class="gfx" role="group" aria-label="Ton"><span class="label">Ton</span>
+        <button class="btn sm${G.musicOn && G.musicOn() ? ' primary' : ''}" data-act="music" aria-pressed="${!!(G.musicOn && G.musicOn())}">Musik ${G.musicOn && G.musicOn() ? 'an' : 'aus'}</button>
+        <button class="btn sm${G.sfxOn && G.sfxOn() ? ' primary' : ''}" data-act="sfx" aria-pressed="${!!(G.sfxOn && G.sfxOn())}">Geräusche ${G.sfxOn && G.sfxOn() ? 'an' : 'aus'}</button></div>
+      <h3>Anzeige im Spiel</h3>
+      <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
+      <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
+      <p class="hint">Ohne Balken und Zahlen siehst du es den Kämpfern an: Wer die Hälfte seines Lebens verloren hat, ist blutig und verdreckt, wer kaum noch steht, noch mehr. Dein eigenes Leben steht immer oben in der Leiste.</p>
+      <div class="gfx" role="group" aria-label="Meldungen"><span class="label">Meldungen (V)</span>${seg('logm', [['alle', 'alle'], ['wichtig', 'nur wichtige'], ['aus', 'aus']], logMode())}</div>
+      <div class="gfx" role="group" aria-label="Schlachtleiste"><span class="label">Schlachtleiste (Tab)</span>${seg('bbs', [['voll', 'voll'], ['klein', 'klein'], ['aus', 'aus']], battleBarSize())}</div>
+      <button class="btn" data-act="menu">Zurück zum Menü</button>
+    </div>`,
   };
 }
 
@@ -2346,7 +2372,14 @@ const ACTIONS = {
   cheatdo: (d) => { cheatDo(d.do); updateHUD(); },
   music: () => { if (G.toggleMusic) G.toggleMusic(); },
   sfx: () => { if (G.toggleSfx) G.toggleSfx(); },
-  gfx: (d) => { if (G.setGfx) G.setGfx(d.mode); },
+  gfx: (d) => { if (G.setGfx) G.setGfx(d.mode); if (G.ui.panel === 'optionen') renderPanel(); },
+  optionen: () => openPanel('optionen'),
+  menu: () => openPanel('menu'),
+  res: (d) => { setOpt('aufloesung', d.v); renderPanel(); },
+  opt: (d) => { setOpt(d.k, d.v === '1'); renderPanel(); },
+  vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
+  logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
+  bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },
   newgame: () => confirmDialog('Ein neues Spiel beginnen? Der aktuelle Fortschritt geht verloren, wenn du nicht gespeichert hast.', 'Neues Spiel', () => { closePanel(); if (G.showTitle) G.showTitle(); }),
 };
 
