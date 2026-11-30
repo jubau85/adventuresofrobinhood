@@ -1,0 +1,209 @@
+{
+ "soldat": {
+  "rig": {
+   "id": "01a22aa6-d42d-72c6-a6f9-df6de84e7ef2",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-d5bd-7771-9403-3773bc1b75ec",
+   "status": "SUCCEEDED",
+   "actions": [
+    89,
+    138,
+    147,
+    220,
+    242,
+    9,
+    184,
+    189
+   ],
+   "credits": 24
+  }
+ },
+ "held": {
+  "rig": {
+   "id": "01a22aa7-7748-72c5-aa99-98ff9a0c6641",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-d481-70fa-b20b-d9981dce643b",
+   "status": "SUCCEEDED",
+   "actions": [
+    89,
+    138,
+    147,
+    220,
+    242,
+    9,
+    184,
+    189
+   ],
+   "credits": 24
+  }
+ },
+ "ritterin": {
+  "rig": {
+   "id": "01a22aa7-8b44-732b-82c0-022b902478a8",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-d6d0-70c8-8983-649deaf951f8",
+   "status": "SUCCEEDED",
+   "actions": [
+    89,
+    138,
+    147,
+    220,
+    242,
+    9,
+    184,
+    189
+   ],
+   "credits": 24
+  }
+ },
+ "jaeger": {
+  "rig": {
+   "id": "01a22aa7-9f6c-7605-9a07-d254a5f42116",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-d7de-7330-8d3b-74a7d514626c",
+   "status": "SUCCEEDED",
+   "actions": [
+    89,
+    138,
+    147,
+    220,
+    242,
+    9,
+    184,
+    189
+   ],
+   "credits": 24
+  }
+ },
+ "bauer": {
+  "rig": {
+   "id": "01a22aa7-b536-7623-84e5-f1e63f7b737d",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-d8f8-72c2-8728-d6933e9dc8f8",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "frau": {
+  "rig": {
+   "id": "01a22aa7-c90c-708a-97e9-26c023877e79",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-da07-7048-bc32-6ba63d1aadbd",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "kind": {
+  "rig": {
+   "id": "01a22aa7-e29b-7645-b11e-1f15272a15ae",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-db08-773c-9d1a-b06f6a816b89",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "buerger": {
+  "rig": {
+   "id": "01a22aa7-f81d-7798-ae1a-973fbaafcc8b",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-dc13-762b-9e55-1744ae9ddb56",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "handwerker": {
+  "rig": {
+   "id": "01a22aa8-177a-7194-a07e-8a08fbfa9b1b",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-dd0a-7165-b1d9-3f979a4be184",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "geistlicher": {
+  "rig": {
+   "id": "01a22aa8-2eb6-73bb-b755-60f5b10fb65c",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-de29-737d-8081-20474610b84d",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ },
+ "bettler": {
+  "rig": {
+   "id": "01a22aa8-434d-760c-9a49-61085f974a66",
+   "status": "SUCCEEDED",
+   "credits": 5
+  },
+  "anim": {
+   "id": "01a22aa8-df2b-7002-8739-b5a1d4b068b1",
+   "status": "SUCCEEDED",
+   "actions": [
+    188,
+    111,
+    404
+   ],
+   "credits": 9
+  }
+ }
+}
