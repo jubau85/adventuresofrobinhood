@@ -61,7 +61,7 @@ import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
-import { AUFLOESUNGEN, opts, setOpt } from './optionen.js';
+import { AUFLOESUNGEN, SCHLACHTGROESSEN, opts, setOpt } from './optionen.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -2025,6 +2025,10 @@ function optionenPanel() {
       <h3>Anzeige im Spiel</h3>
       <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
+      <div class="gfx" role="group" aria-label="Bildrate"><span class="label">Bildrate (F3)</span>${onoff('fps')}</div>
+      <h3>Schlachten</h3>
+      <div class="gfx wrap" role="group" aria-label="Schlachtgröße"><span class="label">Schlachtgröße</span>${seg('optv', SCHLACHTGROESSEN, o.schlacht).replaceAll('data-act="optv"', 'data-act="optv" data-k="schlacht"')}</div>
+      <p class="hint">${esc((SCHLACHTGROESSEN.find(([k]) => k === o.schlacht) || SCHLACHTGROESSEN[0])[2])}. So viele Figuren stehen leibhaftig im Feld, wenn Heere aufeinandertreffen. Die Bildrate (F3) zeigt, was dein Rechner schafft.</p>
       <p class="hint">Ohne Balken und Zahlen siehst du es den Kämpfern an: Wer die Hälfte seines Lebens verloren hat, ist blutig und verdreckt, wer kaum noch steht, noch mehr. Dein eigenes Leben steht immer oben in der Leiste.</p>
       <div class="gfx" role="group" aria-label="Meldungen"><span class="label">Meldungen (V)</span>${seg('logm', [['alle', 'alle'], ['wichtig', 'nur wichtige'], ['aus', 'aus']], logMode())}</div>
       <div class="gfx" role="group" aria-label="Schlachtleiste"><span class="label">Schlachtleiste (Tab)</span>${seg('bbs', [['voll', 'voll'], ['klein', 'klein'], ['aus', 'aus']], battleBarSize())}</div>
@@ -2383,6 +2387,7 @@ const ACTIONS = {
   menu: () => openPanel('menu'),
   res: (d) => { setOpt('aufloesung', d.v); renderPanel(); },
   opt: (d) => { setOpt(d.k, d.v === '1'); renderPanel(); },
+  optv: (d) => { setOpt(d.k, d.v); renderPanel(); },
   vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
   bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },

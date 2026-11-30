@@ -624,7 +624,8 @@ function bnLayout(b) {
 function bnSlotPos(b, m) {
   const s = m.bslot || { l: 0, f: 0 };
   const x = b.ax - b.fy * s.l + b.fx * s.f, y = b.ay + b.fx * s.l + b.fy * s.f;
-  if (isWalkable(G.world, x, y)) { m._bs = { x, y }; return m._bs; }
+  // Ohne neues Objekt je Bild und Mann (bei 1000 Mann spürbar für die Speicherbereinigung)
+  if (isWalkable(G.world, x, y)) { if (m._bs) { m._bs.x = x; m._bs.y = y; } else m._bs = { x, y }; return m._bs; }
   return m._bs || { x: b.ax, y: b.ay };
 }
 
@@ -845,8 +846,16 @@ function bnDist(a, b) { return Math.hypot(a.ax - b.ax, a.ay - b.ay); }
 function bnSay(b, key, text, kind = 'info') {
   if (b.said[key]) return;
   b.said[key] = true;
-  const p = G.s.player;
-  if (Math.hypot(b.ax - p.x, b.ay - p.y) < 70) log(text, kind, true);
+  const p = G.s.player, bb = G.bb, d = Math.hypot(b.ax - p.x, b.ay - p.y);
+  if (d >= 70) return;
+  // Fremde Banner (Verbündete und Feinde): in großen Schlachten nur, was nahe bei dir geschieht, und höchstens eine
+  // Meldung alle paar Sekunden, sonst gehen deine eigenen Banner in der Flut unter
+  if (bb && b.key !== 'eigen' && b.key !== 'gefolge') {
+    const many = bb.banners.length > 12;
+    if ((many && d > 35) || bb.t - (bb.sayT ?? -99) < (many ? 3 : 1.2)) return;
+    bb.sayT = bb.t;
+  }
+  log(text, kind, true);
 }
 function bnWho(b) { return b.key === 'eigen' ? 'Dein Banner' : b.key === 'gefolge' ? b.name.replace('Banner von ', '') + 's Banner' : b.name; }
 

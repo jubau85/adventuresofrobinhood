@@ -48,6 +48,15 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .hud-stats, .hud-time { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
 .stat { display: inline-flex; align-items: center; gap: 6px; }
 .stat b { font-weight: 700; letter-spacing: 0.01em; }
+/* Bildraten-Anzeige (F3) */
+#fps {
+  position: absolute; z-index: 6; right: max(12px, env(safe-area-inset-right, 0px)); top: 246px; pointer-events: none; white-space: pre;
+  font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #e8f0d8;
+  background: rgba(12, 10, 8, 0.72); border: 1px solid rgba(216, 181, 74, 0.35); border-radius: 4px; padding: 4px 7px;
+}
+#fps.gut { border-left: 4px solid #7cc45a; }
+#fps.mittel { border-left: 4px solid #e0b030; }
+#fps.schlecht { border-left: 4px solid #d8503a; }
 #hud-hp-wrap.low b { color: #ff8a6a; }
 .hud-time { font-family: var(--font-head); font-size: 16px; color: var(--parchment); }
 #hud-clock { color: var(--gold); }

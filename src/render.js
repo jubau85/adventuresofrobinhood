@@ -97,6 +97,8 @@ function armyColor(g) { return g.baron ? baronColor(g.baron) : g.own || !g.facti
 let canvas = null, ctx = null;
 let lowCv = null, lowCtx = null;
 let chunksVisible = 24;
+// Für die Bildraten-Anzeige (main.js): gezeigte Figuren, gezeichnete Dinge, neu gemalte Figurenbilder je Bild
+export const renderStats = { figs: 0, objs: 0, cells: 0, horses: 0, lods: 0 };
 const chunkCache = new Map();
 let cacheSeason = -1;
 let partLook = '';                 // Aussehen (Schnee ja/nein, Bäume), mit dem Burgen und Häuser zuletzt gebaut wurden
@@ -806,12 +808,12 @@ function drawTribune(c, x, y, col, crowd) {
       if (modelReady(key) && modelHas(key, anim)) {
         const M = FIG3D[key], mv = M.bewegungen[anim];
         const frame = up ? Math.floor(G.time * mv.bilder / mv.dauer + seed) % mv.bilder : Math.floor(G.time * 0.6 + seed) % mv.bilder;
-        const cell = modelCell(key, anim, 0, frame, color);
+        const kk = heroK(M) * 0.92, cell = modelCell(key, anim, 0, frame, color, 0, 0, cellLevel(screenScale(c) * kk));
         if (cell) {
-          const kk = heroK(M) * 0.92, CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
+          const CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
           // Sitzende sitzen auf der Bank, Stehende stehen davor auf der Stufe
           const fy = sy - (anim === 'sitzen' ? 1 : 3);
-          c.drawImage(lodOf(cell, c, kk), sx - M.fusspunkt[0] * kk, fy - M.fusspunkt[1] * kk, CW * kk, CH * kk);
+          c.drawImage(cell, sx - M.fusspunkt[0] * kk, fy - M.fusspunkt[1] * kk, CW * kk, CH * kk);
           continue;
         }
       }
@@ -4208,8 +4210,11 @@ function drawTreeObj(c, o) {
     const sh = treeShadow(big ? 'big' : long ? 'long' : 'small'), k = o.s * f * 0.5, sw = sh.width * k, shh = sh.height * k;
     c.drawImage(sh, x + (big ? 10 : long ? 0 : 4) * o.s * f - sw / 2, y - 1 - shh / 2, sw, shh);
   }
-  c.drawImage(sp.cvs, x - sp.ax * o.s, y - sp.ay * o.s, w, h);
+  // Weit herausgezoomt eine verkleinerte Stufe (lodAt), sonst die volle Leinwand
+  c.drawImage(worldSS ? lodAt(sp.cvs, worldSS * o.s * (sp.k || 1)) : sp.cvs, x - sp.ax * o.s, y - sp.ay * o.s, w, h);
 }
+// Bildschirmmaßstab der Weltebene in diesem Bild (render), für Bäume und Bodenkacheln
+let worldSS = 0;
 
 // ---------------------------------------------------------------- Gelände
 function getPatchNoise() {
@@ -4982,6 +4987,21 @@ function drawFords(c, W, x0, y0, ox, oy, season) {
   c.restore();
 }
 
+// Weit herausgezoomt: die Bodenkachel halb (lv 1) oder ein Viertel so groß (lv 2), aus der vollen verkleinert. Sonst
+// würden Dutzende großer Kacheln je Bild stark verkleinert gezeichnet (teuer, und es flimmert).
+function getChunkLod(cx, cy, lv) {
+  const key = (cy * G.world.CN + cx) * 8 + 4 + lv;
+  let ch = chunkCache.get(key);
+  if (ch) { chunkCache.delete(key); chunkCache.set(key, ch); return ch; }
+  const src = getChunk(cx, cy, 1), d = 1 << lv;
+  const cvs = makeCanvas(Math.max(1, Math.ceil(src.cvs.width / d)), Math.max(1, Math.ceil(src.cvs.height / d)));
+  const g = cvs.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src.cvs, 0, 0, cvs.width, cvs.height);
+  ch = { ...src, cvs };
+  chunkCache.set(key, ch);
+  return ch;
+}
 // Je näher die Kamera, desto feiner werden die Kacheln gerendert (Speicher bleibt begrenzt)
 function getChunk(cx, cy, cs = 1) {
   const key = (cy * G.world.CN + cx) * 8 + cs;
@@ -4991,7 +5011,7 @@ function getChunk(cx, cy, cs = 1) {
   chunkCache.set(key, ch);
   // Speicher für Bodenkacheln begrenzen (rund 40 Millionen Bildpunkte), aber nie weniger als gerade sichtbar
   const px = CHUNK * TW * cs * (CHUNK * TH + PAD_TOP + 4) * cs;
-  const max = Math.max(chunksVisible + 6, Math.floor(40e6 / px));
+  const max = Math.max(chunksVisible * 2 + 6, Math.floor(40e6 / px));
   while (chunkCache.size > max) chunkCache.delete(chunkCache.keys().next().value);
   return ch;
 }
@@ -5119,13 +5139,15 @@ function drawGeg(c, name, ang = 0, sc = 1, color = null, dir = null) {
   const spr = figSprite(id, color || '#808080');
   if (!spr) return false;
   const s = (UPM / g[3]) * sc;
-  c.save();
+  // Gedreht und wieder zurück statt save/restore (bei 1000 Figuren spürbar); beim Malen einer Figur ist ihr Maßstab bekannt
   if (ang) c.rotate(ang);
-  const im = lodOf(spr.mips[0], c, s);
+  const im = figSS != null ? lodAt(spr.mips[0], figSS * s) : lodOf(spr.mips[0], c, s);
   c.drawImage(im, -g[0] * s, -g[1] * s, spr.w * s, spr.h * s);
-  c.restore();
+  if (ang) c.rotate(-ang);
   return true;
 }
+// Bildschirmmaßstab der Figur, die gerade gemalt wird (drawModel3d), sonst null
+let figSS = null;
 // Waffe -> Bild und Größe (Kurzschwert, Ritterschwert und die langen Bögen nach dem Vorbild der gemalten)
 const WEAPON_GEG = {
   knueppel: ['knueppel', 1], kurzschwert: ['langschwert', 0.74], langschwert: ['langschwert', 1], ritterschwert: ['langschwert', 1.12],
@@ -5164,14 +5186,17 @@ function drawWeapon(c, u, by) {
     return;
   }
   const sw = u.swing > 0 ? (u.swing / (u.swingT || 0.3)) : 0;
-  c.save();
-  c.translate(4, by - 12);
   const wg = WEAPON_GEG[u.eq.waffe];
   if (wg) {
     // Bogen senkrecht (Bauch nach vorn), Armbrust waagerecht, Speer schräg vor, Hiebwaffen holen aus und schlagen zu
     const ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? (sw > 0 ? -0.16 : -0.9) : -1.2 + sw * 2.0;
-    if (drawGeg(c, wg[0], ang, wg[1])) { c.restore(); return; }
+    c.translate(4, by - 12);
+    const ok = drawGeg(c, wg[0], ang, wg[1]);
+    c.translate(-4, 12 - by);
+    if (ok) return;
   }
+  c.save();
+  c.translate(4, by - 12);
   switch (it.kind) {
     case 'bogen':
       c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.7;
@@ -5342,6 +5367,31 @@ function drawWagon(c, u, x, y) {
 }
 // Aus dem Sattel geworfen (Turnier): die Figur kippt nach hinten und liegt auf der Seite im Sand
 let drawingDown = false;
+// Schatten und Ring unter einer Figur als Bildchen (je Art und Farbe eines): Pfade füllen und umranden kostet bei
+// 1000 Figuren viel mehr als ein Bild
+const RING_W = 40, RING_H = 16, RING_R = 6, ringCache = new Map();
+function ringSprite(m, ring) {
+  const k = `${m ? 1 : 0}|${ring}`;
+  let cv = ringCache.get(k);
+  if (cv) return cv;
+  cv = makeCanvas(RING_W * RING_R, RING_H * RING_R);
+  const g = cv.getContext('2d');
+  g.scale(RING_R, RING_R); g.translate(RING_W / 2, RING_H / 2);
+  g.fillStyle = 'rgba(20,30,10,0.3)';
+  g.beginPath(); g.ellipse(m ? 0 : 3, 0, m ? 16 : 8, m ? 6 : 3.4, 0, 0, Math.PI * 2); g.fill();
+  if (ring === 'held' || ring === 'gefaehrte') {
+    g.strokeStyle = ring === 'held' ? 'rgba(255,214,90,0.9)' : 'rgba(150,190,255,0.7)'; g.lineWidth = 1.4;
+    g.beginPath(); g.ellipse(0, 0, m ? 16 : 10, m ? 6 : 4.4, 0, 0, Math.PI * 2); g.stroke();
+  } else if (ring[0] === 'm') {
+    g.strokeStyle = ring.slice(1); g.lineWidth = 1.8;
+    g.beginPath(); g.ellipse(0, 0, m ? 16 : 10, m ? 6 : 4.4, 0, 0, Math.PI * 2); g.stroke();
+  } else if (ring[0] === 'l') {
+    g.strokeStyle = ring.slice(1); g.globalAlpha = 0.85; g.lineWidth = 1.6;
+    g.beginPath(); g.ellipse(0, 0, m ? 15 : 9, m ? 5.6 : 4, 0, 0, Math.PI * 2); g.stroke();
+  }
+  ringCache.set(k, cv);
+  return cv;
+}
 function drawFigure(c, u, x, y) {
   if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
   if (u.quench) smithQuench(`v${u.id}`, u.x, u.y, u.id);
@@ -5356,28 +5406,17 @@ function drawFigure(c, u, x, y) {
   }
   const L = unitLook(u);
   const m = u.mounted && u.st.horse;
-  c.save();
+  const key = modelFor(u, m);
+  // 3D-Figuren ohne save/restore (bei 1000 Figuren spürbar): Lage merken und am Ende wieder setzen
+  const T0 = key ? c.getTransform() : null;
+  if (!key) c.save();
   c.translate(x, y);
   c.scale(FIG, FIG);
-  c.fillStyle = 'rgba(20,30,10,0.3)';
-  c.beginPath(); c.ellipse(m ? 0 : 3, 0, m ? 16 : 8, m ? 6 : 3.4, 0, 0, Math.PI * 2); c.fill();
-  if (u.kind === 'player' || u.kind === 'companion') {
-    c.strokeStyle = u.kind === 'player' ? 'rgba(255,214,90,0.9)' : 'rgba(150,190,255,0.7)';
-    c.lineWidth = 1.4;
-    c.beginPath(); c.ellipse(0, 0, m ? 16 : 10, m ? 6 : 4.4, 0, 0, Math.PI * 2); c.stroke();
-  }
-  else if (u.kind === 'remote') {
-    // Held eines Mitspielers: Ring in seiner Wappenfarbe
-    c.strokeStyle = u.tunic || '#d8c080'; c.lineWidth = 1.8;
-    c.beginPath(); c.ellipse(0, 0, m ? 16 : 10, m ? 6 : 4.4, 0, 0, Math.PI * 2); c.stroke();
-  }
-  else if (u.livery && !u.dead) {
-    // Ring in der Farbe der Partei: im Getümmel sieht man sofort, wer zu wem gehört
-    c.strokeStyle = u.livery; c.globalAlpha = 0.85; c.lineWidth = 1.6;
-    c.beginPath(); c.ellipse(0, 0, m ? 15 : 9, m ? 5.6 : 4, 0, 0, Math.PI * 2); c.stroke();
-    c.globalAlpha = 1;
-  }
-  const key = modelFor(u, m);
+  // Schatten und Ring (Held gold, Gefährten hellblau, Mitspieler in seiner Farbe, sonst in der Farbe der Partei: im
+  // Getümmel sieht man sofort, wer zu wem gehört), als fertiges Bildchen
+  const ring = u.kind === 'player' ? 'held' : u.kind === 'companion' ? 'gefaehrte' : u.kind === 'remote' ? `m${u.tunic || '#d8c080'}` : u.livery && !u.dead ? `l${u.livery}` : '';
+  const rs = ringSprite(!!m, ring);
+  c.drawImage(rs, -RING_W / 2, -RING_H / 2, RING_W, RING_H);
   const sc = u.small && !key ? 0.8 : 1.14;
   c.scale((u.facing || 1) * sc, sc);
   // Handgemalte Figur, wo es eine gibt (bisher dein Ritter zu Fuß), sonst gezeichnet
@@ -5390,7 +5429,7 @@ function drawFigure(c, u, x, y) {
     c.beginPath(); c.ellipse(0, yb - 13, 6, 10, 0, 0, Math.PI * 2); c.fill();
     c.globalAlpha = 1;
   }
-  c.restore();
+  if (T0) c.setTransform(T0); else c.restore();
   // Lebensbalken nur, wenn in den Optionen eingeschaltet; sonst zeigen Blut und Dreck die Wunden (modelCell)
   if (showLifeBars() && (u.combatT > 0 || u.hp < u.st.maxHp * 0.999) && u.kind !== 'peasant') {
     const w = 18, top = y + (m ? -44 : -32) * FIG;
@@ -5483,7 +5522,20 @@ function drawFigureBody(c, u, L, m) {
 // dreht sich um 45° gegen den Uhrzeigersinn (von oben gesehen): Richtung d schaut nach (sin d·45°, cos d·45°).
 // Die Hauptkleidung ist grau gemalt; die Maske sagt, wo sie ist, und das Spiel färbt sie je Figur ein.
 // Modelle: der Held (HERO3D, Bilder held_<stufe>_…) und alle übrigen Figuren (FIG3D, Bilder fig3d_<modell>_…).
-const fig3dCache = new Map();
+// Bildspeicher nach Bildpunkten (das am längsten nicht gebrauchte Bild fliegt zuerst raus). Figuren und Pferde haben je
+// einen eigenen, damit viele Reiter nicht die Bilder des Fußvolks verdrängen.
+function pxCache(budget) { return { m: new Map(), px: 0, budget }; }
+function pcGet(pc, k) { const v = pc.m.get(k); if (v) { pc.m.delete(k); pc.m.set(k, v); } return v; }
+function pcSet(pc, k, cv) {
+  pc.m.set(k, cv); pc.px += cv.width * cv.height;
+  while (pc.px > pc.budget && pc.m.size > 1) { const [ok, ov] = pc.m.entries().next().value; pc.m.delete(ok); pc.px -= ov.width * ov.height; }
+}
+// Stufe eines Figurenbildes nach seiner Größe auf dem Schirm: 0 voll, 1 halb, 2 ein Viertel, 3 ein Achtel. Das Bild wird
+// gleich in dieser Größe gemalt (nicht erst voll und dann verkleinert): Es flimmert nicht, braucht ein Viertel bis ein
+// Vierundsechzigstel des Speichers, und so passen auch bei 1000 Figuren alle nötigen Bilder hinein.
+function screenScale(c) { const t = c.getTransform(); return Math.hypot(t.a, t.b); }
+function cellLevel(sc) { return sc >= 0.62 ? 0 : sc >= 0.31 ? 1 : sc >= 0.16 ? 2 : 3; }
+const figCache = pxCache(40e6), horseCache = pxCache(24e6);
 let fig3dTmp = null;
 function model3d(key) {
   if (key.startsWith('held_')) return { M: HERO3D[key.slice(5)], art: key };
@@ -5513,30 +5565,37 @@ function modelReady(key) {
   }
   return modelHas(key, 'stehen') && modelHas(key, 'gehen');
 }
-function modelCell(key, anim, dir, frame, color, hurt = 0, hv = 0) {
-  const ck = `${key}|${anim}|${dir}|${frame}|${color}|${hurt}|${hv}`;
-  let cv = fig3dCache.get(ck);
-  if (cv) { fig3dCache.delete(ck); fig3dCache.set(ck, cv); return cv; }
+// lv: Stufe (cellLevel); verkleinert sieht man das Muster der Wunden nicht mehr (dann gibt es nur eines), ganz klein
+// auch nicht mehr, wie schwer einer verwundet ist (weniger verschiedene Bilder, weniger neu zu malen)
+function modelCell(key, anim, dir, frame, color, hurt = 0, hv = 0, lv = 0) {
+  if (lv >= 1) hv = 0;
+  if (lv >= 3 && hurt) hurt = 1;
+  const ck = `${key}|${anim}|${dir}|${frame}|${color}|${hurt}|${hv}|${lv}`;
+  let cv = pcGet(figCache, ck);
+  if (cv) return cv;
   const { M, art } = model3d(key);
   const base = ART[`${art}_${anim}`], mask = ART[`${art}_${anim}_maske`];
   if (!base) return null;
+  renderStats.cells++;
   const CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, sx = frame * CW, sy = dir * CH;
-  cv = makeCanvas(CW, CH);
+  const d = 1 << lv, w = Math.max(1, Math.ceil(CW / d)), h = Math.max(1, Math.ceil(CH / d));
+  cv = makeCanvas(w, h);
   const g = cv.getContext('2d');
-  g.drawImage(base, sx, sy, CW, CH, 0, 0, CW, CH);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(base, sx, sy, CW, CH, 0, 0, w, h);
   if (mask) {
-    if (!fig3dTmp || fig3dTmp.width !== CW || fig3dTmp.height !== CH) fig3dTmp = makeCanvas(CW, CH);
+    if (!fig3dTmp || fig3dTmp.width !== w || fig3dTmp.height !== h) fig3dTmp = makeCanvas(w, h);
     const tg = fig3dTmp.getContext('2d');
-    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, CW, CH);
-    tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
-    tg.globalCompositeOperation = 'multiply'; tg.fillStyle = color; tg.fillRect(0, 0, CW, CH);
-    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, sx, sy, CW, CH, 0, 0, CW, CH);
+    tg.imageSmoothingQuality = 'high';
+    tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, w, h);
+    tg.drawImage(mask, sx, sy, CW, CH, 0, 0, w, h);
+    tg.globalCompositeOperation = 'multiply'; tg.fillStyle = color; tg.fillRect(0, 0, w, h);
+    tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, sx, sy, CW, CH, 0, 0, w, h);
     tg.globalCompositeOperation = 'source-over';
     g.drawImage(fig3dTmp, 0, 0);
   }
-  if (hurt) paintWounds(g, M, anim, dir, frame, hurt, hv);
-  fig3dCache.set(ck, cv);
-  while (fig3dCache.size > 1400) fig3dCache.delete(fig3dCache.keys().next().value);
+  if (hurt) { g.save(); g.scale(w / CW, h / CH); paintWounds(g, M, anim, dir, frame, hurt, hv); g.restore(); }
+  pcSet(figCache, ck, cv);
   return cv;
 }
 
@@ -5560,7 +5619,7 @@ function paintWounds(g, M, anim, dir, frame, hurt, hv) {
   const s = M.figur_px / 90;
   g.save();
   g.globalCompositeOperation = 'source-atop';
-  if (hurt > 1) { g.fillStyle = 'rgba(40,24,12,0.2)'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
+  if (hurt > 1) { g.fillStyle = 'rgba(40,24,12,0.2)'; g.fillRect(0, 0, M.breite || M.zelle, M.hoehe || M.zelle); }
   for (const p of WOUND_SPOTS[hv % 3]) {
     if (p.lvl > hurt) continue;
     g.fillStyle = p.blood ? `rgba(${hurt > 1 ? 110 : 125},12,10,${hurt > 1 ? 0.72 : 0.6})` : `rgba(66,48,28,${hurt > 1 ? 0.55 : 0.42})`;
@@ -5677,8 +5736,8 @@ function modelPoint(key, anim, dir, frame, which) {
 // Verkleinerte Stufen beim Herauszoomen: Zellen in voller Auflösung flimmern sonst, wenn sie stark verkleinert gemalt werden.
 // scale: Bildschirm-Pixel je Zellen-Pixel (aus der Zeichenmatrix und dem Maßstab k der Figur)
 const lodMap = new WeakMap();
-function lodOf(cv, c, k) {
-  const t = c.getTransform(), sc = Math.hypot(t.a, t.b) * k;
+function lodOf(cv, c, k) { return lodAt(cv, screenScale(c) * k); }
+function lodAt(cv, sc) {
   if (sc >= 0.62) return cv;
   const want = sc < 0.16 ? 3 : sc < 0.31 ? 2 : 1;
   let l = lodMap.get(cv);
@@ -5686,6 +5745,7 @@ function lodOf(cv, c, k) {
   let src = cv;
   for (let i = 0; i < want; i++) {
     if (!l[i]) {
+      renderStats.lods++;
       const w = Math.max(1, Math.round(src.width / 2)), h = Math.max(1, Math.round(src.height / 2));
       const d = makeCanvas(w, h), g = d.getContext('2d');
       g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h); l[i] = d;
@@ -5757,15 +5817,28 @@ function riderArms(u) {
   return (b && b.arms) || null;
 }
 
-function horseCell(kind, anim, dir, frame, color, arms = null) {
+function horseCell(kind, anim, dir, frame, color, arms = null, lv = 0) {
   const lage = kind === 'ross' && arms && arms.charge ? ART[`pferd3d_ross_${anim}_lage`] : null;
   if (kind === 'ross' && arms && arms.charge && !lage) wantArt(`pferd3d_ross_${anim}_lage`);
-  const key = `${kind}|${anim}|${dir}|${frame}|${color}${lage ? `|${arms.field}|${arms.metal}|${arms.charge}` : ''}`;
-  let cv = fig3dCache.get(key);
-  if (cv) { fig3dCache.delete(key); fig3dCache.set(key, cv); return cv; }
+  const base0 = `${kind}|${anim}|${dir}|${frame}|${color}${lage ? `|${arms.field}|${arms.metal}|${arms.charge}` : ''}`, key = `${base0}|${lv}`;
+  let cv = pcGet(horseCache, key);
+  if (cv) return cv;
+  // Verkleinert: aus dem vollen Bild (das gemerkt bleibt), so wird die Schabracke nicht für jede Stufe neu gemalt
+  if (lv > 0) {
+    const full = horseCell(kind, anim, dir, frame, color, arms, 0);
+    if (!full) return null;
+    const d = 1 << lv, w = Math.max(1, Math.ceil(full.width / d)), h = Math.max(1, Math.ceil(full.height / d));
+    cv = makeCanvas(w, h);
+    const g = cv.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(full, 0, 0, w, h);
+    if (horseCache.m.has(`${base0}|0`)) pcSet(horseCache, key, cv);
+    return cv;
+  }
   const base = ART[`pferd3d_${kind}_${anim}`], mask = ART[`pferd3d_${kind}_${anim}_maske`];
   if (!base || !mask) return null;
   const M = HORSE3D[kind], CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, sx = frame * CW, sy = dir * CH;
+  renderStats.horses++;
   const tmp = makeCanvas(CW, CH), tg = tmp.getContext('2d');
   let keep = true;
   if (lage) {
@@ -5780,26 +5853,27 @@ function horseCell(kind, anim, dir, frame, color, arms = null) {
   const g = cv.getContext('2d');
   g.drawImage(base, sx, sy, CW, CH, 0, 0, CW, CH);
   g.drawImage(tmp, 0, 0);
-  if (keep) fig3dCache.set(key, cv);
-  while (fig3dCache.size > 600) fig3dCache.delete(fig3dCache.keys().next().value);
+  if (keep) pcSet(horseCache, key, cv);
   return cv;
 }
 const dirIndex = (dx, dy) => ((Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) % 8) + 8) % 8;
 // Bild und Sattelpunkt eines Pferdes (Ursprung am Boden unter dem Rumpf)
-function horseFrame(kind, anim, dir, phase, color, arms = null) {
+// ss: Bildschirmmaßstab der Zeichenfläche (screenScale); ohne ihn das volle Bild, verkleinert beim Zeichnen (lodOf)
+function horseFrame(kind, anim, dir, phase, color, arms = null, ss = null) {
   const M = HORSE3D[kind];
   if (!M.bewegungen[anim] || !ART[`pferd3d_${kind}_${anim}`]) anim = 'stehen';
   const A = M.bewegungen[anim];
   const frame = ((Math.floor(phase * A.bilder) % A.bilder) + A.bilder) % A.bilder;
-  const cell = horseCell(kind, anim, dir, frame, color, arms);
+  const k = FIG3D_H / M.figur_px, lv = ss == null ? null : cellLevel(ss * k);
+  const cell = horseCell(kind, anim, dir, frame, color, arms, lv || 0);
   if (!cell) return null;
-  const k = FIG3D_H / M.figur_px, pts = M.sattel[anim], hd = M.kopf && M.kopf[anim], i = (dir * A.bilder + frame) * 2;
+  const pts = M.sattel[anim], hd = M.kopf && M.kopf[anim], i = (dir * A.bilder + frame) * 2;
   return {
-    cell, k, x0: -M.fusspunkt[0] * k, y0: -M.fusspunkt[1] * k, w: (M.breite || M.zelle) * k, h: (M.hoehe || M.zelle) * k, dir,
+    cell, k, lv, x0: -M.fusspunkt[0] * k, y0: -M.fusspunkt[1] * k, w: (M.breite || M.zelle) * k, h: (M.hoehe || M.zelle) * k, dir,
     sx: pts[i] * k, sy: pts[i + 1] * k, hx: hd ? hd[i] * k : null, hy: hd ? hd[i + 1] * k : null,
   };
 }
-function paintHorse(c, h) { c.drawImage(lodOf(h.cell, c, h.k), h.x0, h.y0, h.w, h.h); }
+function paintHorse(c, h) { c.drawImage(h.lv == null ? lodOf(h.cell, c, h.k) : h.cell, h.x0, h.y0, h.w, h.h); }
 // Von vorn und schräg vorn (Richtung 0 bis 2) stehen Kopf und Hals vor dem Reiter: nach ihm noch einmal malen,
 // beschnitten auf eine Kapsel vom Kopf ein Stück zum Sattel hin
 function paintHorseHead(c, h) {
@@ -5938,12 +6012,16 @@ function drawModel3d(c, u, L, m, key) {
   const dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const color = u.tunic || L.tunic || (u.kind === 'player' || u.kind === 'preview' ? playerColor() : '#8a6e4b');
   const hurt = u._snap ? 0 : hurtLevel(u), hv = (u.id || 0) % 3;
-  const cell = modelCell(key, anim, dir, frame, color, hurt, hv);
+  const ss = screenScale(c), k = heroK(M), lv = cellLevel(ss * k);
+  const cell = modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell) return null;
-  const f = u.facing || 1, k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
+  const f = u.facing || 1, CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
   const pt = (which) => modelPoint(key, anim, dir, frame, which);
-  c.save();
+  // Ohne save/restore (bei 1000 Figuren spürbar): gespiegelt und am Ende zurück; nur Vorlagen verschieben mehr
+  const snap = !!u._snap;
+  if (snap) c.save();
   c.scale(f, 1);   // die Richtung steckt im Bild, nicht spiegeln
+  figSS = ss;
   // Zu Pferd: Pferd malen, Reiter mit der Hüfte auf den Sattel
   let ox = 0, oy = 0, horse = null, near = null;
   if (m) {
@@ -5951,7 +6029,7 @@ function drawModel3d(c, u, L, m, key) {
     if (horseReady(kind)) {
       const { anim: ha, phase } = horseGait(u);
       const hc = kind === 'ross' ? (u.tunic || L.tunic || playerColor()) : HORSES[u.eq.pferd] || '#7a5232';
-      horse = horseFrame(kind, ha, dir, phase, hc, kind === 'ross' ? riderArms(u) : null);
+      horse = horseFrame(kind, ha, dir, phase, hc, kind === 'ross' ? riderArms(u) : null, ss);
     }
     if (horse) {
       const hip = pt('Hips') || { x: 0, y: -22 };
@@ -5960,19 +6038,24 @@ function drawModel3d(c, u, L, m, key) {
       if (u._snap) c.translate(-ox, -oy);   // Vorlage: der Fußpunkt des Reiters bleibt am Ursprung
       // Das abgewandte Bein hängt hinter dem Pferdeleib: erst den ganzen Reiter, dann das Pferd, darüber den Reiter
       // ohne dieses Bein (reiten_nah). So schaut es nur unter dem Bauch hervor, wie es sein soll.
-      near = modelHas(key, 'reiten_nah') ? modelCell(key, 'reiten_nah', dir, frame, color, hurt, hv) : null;
-      if (near) c.drawImage(lodOf(cell, c, k), ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
+      near = modelHas(key, 'reiten_nah') ? modelCell(key, 'reiten_nah', dir, frame, color, hurt, hv, lv) : null;
+      if (near) c.drawImage(cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
       paintHorse(c, horse);
     }
   }
   // Waffe, Schild und Werkzeug: von hinten gesehen hinter dem Körper, sonst davor
   const back = dir >= 4 && dir <= 6;
+  // Ganz klein (unter etwa 19 Bildpunkten) sieht man Schwert und Schild nicht mehr; nur Lanzen bleiben
+  const tiny = lv >= 3 && !u._snap;
   const gear = () => {
     const sgn = (u.dirX ?? 0) - (u.dirY ?? 1) >= 0 ? 1 : -1;
     const rh = pt('RightHand'), lh = pt('LeftHand');
-    if (u.eq && u.eq.schild && lh) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
+    const lance = u.lance || (u.eq && ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].lance);
+    if (tiny && !lance) return;
+    if (u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
     if (rh && ((u.eq && u.eq.waffe) || u.lance)) {
-      c.save(); c.translate(ox + rh.x, oy + rh.y); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.restore();
+      const hx = ox + rh.x, hy = oy + rh.y;
+      c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
     }
     if (u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
@@ -5982,12 +6065,13 @@ function drawModel3d(c, u, L, m, key) {
   if (back) gear();
   if (painted) drawCapeCell(c, painted.back, ox, oy);
   else if (capeHip && !capeOver) drawCape(c, u, capeHip, ox, oy, dir, !!horse, color);
-  c.drawImage(lodOf(near || cell, c, k), ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
+  c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
   if (painted) drawCapeCell(c, painted.front, ox, oy);
   else if (capeHip && capeOver) drawCape(c, u, capeHip, ox, oy, dir, !!horse, color);
   if (!back) gear();
   if (horse) paintHorseHead(c, horse);
-  c.restore();
+  figSS = null;
+  if (snap) c.restore(); else c.scale(f, 1);
   const head = pt('Hips');
   return (head ? oy + head.y : -10) - 2;
 }
@@ -6057,10 +6141,15 @@ function drawHandGear(c, u, rh, lh, sgn, anim, dir = null) {
 function drawHeroShield(c, u, L, x, y, sgn, inner = false, dir = null) {
   const it = ITEMS[u.eq.schild];
   const col = u.tunic || playerColor(), trim = '#d8b54a';
-  c.save(); c.translate(x, y); c.scale(sgn, 1);
   // Gemalter Schild: von vorn die Schauseite (Wappenschild in der Farbe des Trägers), von hinten Riemen und Griff
   const sg = SHIELD_GEG[u.eq.schild];
-  if (sg && drawGeg(c, inner ? `${sg}_innen` : sg, 0, 0.85, u.tunic || (L && L.tunic) || col, dir)) { c.restore(); return; }
+  if (sg) {
+    c.translate(x, y); c.scale(sgn, 1);
+    const ok = drawGeg(c, inner ? `${sg}_innen` : sg, 0, 0.85, u.tunic || (L && L.tunic) || col, dir);
+    c.scale(sgn, 1); c.translate(-x, -y);
+    if (ok) return;
+  }
+  c.save(); c.translate(x, y); c.scale(sgn, 1);
   c.strokeStyle = OUTLINE; c.lineWidth = 0.8;
   c.fillStyle = it && it.def >= 4 ? shade(col, 1.05) : '#8a6440';
   if (it && (u.eq.schild === 'rundschild' || u.eq.schild === 'holzschild')) {
@@ -6346,13 +6435,13 @@ function drawCorpse3d(c, f, x, y) {
   if (fg.t0 == null) fg.t0 = f.t;
   const { M } = model3d(fg.key), A = M.bewegungen[fg.anim];
   const frame = Math.min(A.bilder - 1, Math.floor(((f.t - fg.t0) / FALL_T) * A.bilder));
-  const cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color, 2, fg.dir % 3);
+  const k = heroK(M), cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color, 2, fg.dir % 3, cellLevel(screenScale(c) * FIG * 1.14 * k));
   if (!cell) return false;
-  const k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, (f.t - fg.t0) / FALL_T);
+  const CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, (f.t - fg.t0) / FALL_T);
   c.save(); c.translate(x, y); c.scale(FIG * 1.14, FIG * 1.14);
   c.globalAlpha = Math.min(1, (f.dur - f.t) / 3);
   c.fillStyle = 'rgba(20,30,10,0.26)'; c.beginPath(); c.ellipse(0, 0, 8 + 5 * lie, 3.4, 0, 0, Math.PI * 2); c.fill();
-  c.drawImage(lodOf(cell, c, k), -M.fusspunkt[0] * k, -M.fusspunkt[1] * k, CW * k, CH * k);
+  c.drawImage(cell, -M.fusspunkt[0] * k, -M.fusspunkt[1] * k, CW * k, CH * k);
   c.restore();
   return true;
 }
@@ -6904,6 +6993,7 @@ export function render() {
     wc.fillStyle = '#1a2018'; wc.fillRect(0, 0, pw, ph);
   }
   wc.setTransform(ws * z, 0, 0, ws * z, ws * (w / 2 - cam.x * z), ws * (h / 2 - cam.y * z));
+  worldSS = ws * z;
 
   const c1 = screenToWorld(0, 0, cam, w, h), c2 = screenToWorld(w, 0, cam, w, h), c3 = screenToWorld(0, h, cam, w, h), c4 = screenToWorld(w, h, cam, w, h);
   const minX = Math.min(c1.x, c2.x, c3.x, c4.x) - 3, maxX = Math.max(c1.x, c2.x, c3.x, c4.x) + 6;
@@ -6920,8 +7010,9 @@ export function render() {
   cacheMax = Math.max(Math.floor(300 / (cacheScale * cacheScale)), Math.ceil(cacheUsed * 1.3) + 20);
   cacheUsed = 0;
   let nVis = 0;
+  const glv = low ? 0 : z * dpr < 0.31 ? 2 : z * dpr < 0.62 ? 1 : 0;
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-    const ch = getChunk(cx, cy, cs);
+    const ch = glv ? getChunkLod(cx, cy, glv) : getChunk(cx, cy, cs);
     nVis++;
     if (ch.x > isoR || ch.x + ch.w < isoL || ch.y > isoB || ch.y + ch.h < isoT) continue;
     wc.drawImage(ch.cvs, ch.x, ch.y, ch.w, ch.h);
@@ -7000,8 +7091,10 @@ export function render() {
   for (const g of funeralProps()) if (inView(g.x, g.y)) objs.push({ d: g.x + g.y - 0.4, z: zAt(g.x, g.y), f: (c) => drawOpenGrave(c, g) });
   for (const f of G.fx) if (f.kind === 'staub' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 1, z: zAt(f.x, f.y), f: (c) => { const k = f.t / f.dur, [px, py] = P(f.x, f.y, 10); c.globalAlpha = Math.max(0, 0.7 * (1 - k)); c.fillStyle = f.col || '#8a7a66'; c.beginPath(); c.arc(px, py - k * 14, 8 + k * 22, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } });
   for (const part of castleParts) if (inView(part.x, part.y)) objs.push(part);
+  let nFig = 0;
   for (const u of G.units) {
     if (u.hidden || (u.dead && u.kind !== 'player') || !inView(u.x, u.y)) continue;
+    nFig++;
     objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y)), box: [u.x - 0.15, u.x + 0.15, u.y - 0.15, u.y + 0.15] });
   }
   // Helden der Mitspieler (mp.js)
@@ -7016,6 +7109,7 @@ export function render() {
   }
   for (const f of G.fx) if (f.kind === 'kadaver' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCarcass(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
   for (const f of G.fx) if (f.kind === 'corpse' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCorpse(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
+  renderStats.figs = nFig; renderStats.objs = objs.length;
   for (const o of sortObjects(objs)) { baseZ = o.z || 0; o.f(wc); }
   baseZ = 0;
 

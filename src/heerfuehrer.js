@@ -13,6 +13,7 @@
 // Heerführer), rueckzug (geschlagen, zieht heim), gefangen (gefangen oder verwundet, kommt später wieder)
 
 import { G, log } from './state.js';
+import { battleScale } from './optionen.js';
 import { FACTIONS, GROUP_TYPES, FERRIES, DAY_LEN, dirText, MAP_S } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { SHIRES, shireOwner, shireName } from './shires.js';
@@ -618,8 +619,10 @@ function cmdArrive(c) {
 // ---------------------------------------------------------------- Leibhaftig im Land
 // Figuren eines leibhaftigen Heeres: führst du selbst ein Heer (banner.js), stehen bis zu 200 im Feld, damit Schlachten
 // Banner gegen Banner in voller Größe ausgefochten werden; sonst 70 (bei schwacher Bildrate 45)
+// Mit größerer Schlachtgröße (Optionen) entsprechend mehr; bei schwacher Bildrate weniger
 function visCap() {
-  const f = G.fpsAvg || 60, own = (G.s && G.s.troops ? G.s.troops.filter((u) => !u.dead).length : 0);
+  const f = G.fpsAvg || 60, own = (G.s && G.s.troops ? G.s.troops.filter((u) => !u.dead).length : 0), k = battleScale();
+  if (k > 1) return Math.round(100 * k * (f >= 30 ? 1 : f >= 20 ? 0.6 : 0.4));
   return f >= 40 ? 70 + Math.min(130, own) : f >= 28 ? 70 : 45;
 }
 function busyGroup(g) { return !!(g.engaged || g.feud || g.tac || g.siege || g.bb || g.bbMarch || (g.foe && g.foe.members && g.foe.members.length)); }

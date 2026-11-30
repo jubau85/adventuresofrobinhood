@@ -29,10 +29,10 @@ import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from '
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
 import { updateCheats, cheatDo } from './cheats.js';
-import { fixedWidth } from './optionen.js';
+import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
-import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
@@ -342,7 +342,7 @@ function buildSetupForm() {
 // einer Sekunde, dann stellt der Testmodus (cheats.js) die Probe auf. Nichts wird gespeichert.
 const TESTFELD = {
   feldschlacht: 'Feldschlacht', entsatz: 'Schlacht mit Entsatz und Verrat', belagertwerden: 'Deine Burg wird belagert',
-  belagern: 'Du belagerst eine Burg', frei: 'Freies Testfeld',
+  belagern: 'Du belagerst eine Burg', frei: 'Freies Testfeld', grossschlacht: 'Große Feldschlacht',
 };
 function startTestfeld(kind, o) {
   startAudio();
@@ -353,13 +353,14 @@ function startTestfeld(kind, o) {
     newGame({ ...o, start, seed: 4711, test: kind, castleName: 'Ashcombe' });
     const p = G.s.player, N = G.world.N;
     // Feldschlacht und Probe: mitten aufs offene Feld; Belagerung deiner Burg: in die Burg
-    if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
+    if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei' || kind === 'grossschlacht') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
     for (const c of G.s.companions) if (c.status === 'party') placeNear(c, p.x, p.y, 1.5);
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y);
     // Die Probe „Entsatz und Verrat“ bringt ihre eigenen Leute mit; mit dem Testheer dazu wäre sie entschieden, ehe
     // Verrat und Entsatz etwas ausmachen
     if (kind !== 'entsatz') cheatDo('heer');
     if (kind === 'feldschlacht') cheatDo('feldschlacht');
+    else if (kind === 'grossschlacht') testBigBattle();
     else if (kind === 'entsatz') probeBattle('entsatz');
     else if (kind === 'belagertwerden') {
       // Das zweite Banner (Ritter und Sergeanten) bleibt als Garnison in der Burg
@@ -372,6 +373,23 @@ function startTestfeld(kind, o) {
     else log('Testfeld: Dein Heer steht auf dem Feld. Im Testmodus (F9) findest du alle Proben.', 'gold');
     rebuildUnits();
   }, 30);
+}
+
+// Große Feldschlacht im Testfeld: zu Prinz Johns Heer sieben weitere normannische Heere, an deiner Seite sieben
+// sächsische, zusammen etwa 1000 Mann (für Bildrate und Ablauf großer Schlachten; Bildrate mit F3)
+function testBigBattle() {
+  cheatDo('feldschlacht');
+  const p = G.s.player, foe = G.groups.find((g) => g.testFoe) || { x: p.x + 24, y: p.y };
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const a = spawnGroup('heer_john', { pos: { x: foe.x + 4 + (i % 2) * 5, y: foe.y - 16 + i * 5 }, scale: 1.2 });
+    if (a) { a.provoked = true; a.testFoe = true; n += a.members.length; }
+    const b = spawnGroup('heer_richard', { pos: { x: p.x - 6 - (i % 2) * 5, y: p.y - 16 + i * 5 }, scale: 1.2 });
+    if (b) n += b.members.length;
+  }
+  if (!opts().fps) setOpt('fps', true);
+  rebuildUnits();
+  log(`Testfeld: Große Feldschlacht, ${G.units.filter((u) => !u.dead && u.kind !== 'player').length} Mann im Feld. Oben links die Bildrate (F3 blendet sie aus).`, 'gold');
 }
 
 function updateMusicButtons() {
@@ -821,6 +839,8 @@ function onKey(e) {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (k === 'escape') { if (panelOpen() && !(G.s.abroad && G.ui.panel === 'see')) closePanel(); else openPanel('menu'); e.preventDefault(); return; }
   if (k === 'f9') { togglePanel('cheat'); e.preventDefault(); return; }
+  // Bildraten-Anzeige ein und aus (auch in den Optionen)
+  if (k === 'f3') { setOpt('fps', !opts().fps); e.preventDefault(); return; }
   // Meldungen und Schlachtleiste ein- und ausblenden
   if (k === 'v' && !panelOpen()) { cycleLogMode(); e.preventDefault(); return; }
   if (k === 'tab' && G.bb) { cycleBattleBar(); e.preventDefault(); return; }
@@ -1034,6 +1054,28 @@ function frame(now) {
   try { frameBody(now); } catch (e) { showFault(e); }
 }
 
+// Bildraten-Anzeige (F3, Optionen): Bilder je Sekunde, das langsamste Bild, Rechenzeit der Welt und Zeichenzeit je
+// Bild, Figuren und gezeichnete Dinge. Gemessen wird immer (kostet nichts), gezeigt nur auf Wunsch.
+const perf = { sim: 0, draw: 0, frames: 0, worst: 0, t: 0 };
+let fpsEl = null;
+function perfTick(dt) {
+  perf.frames++; perf.t += dt; perf.worst = Math.max(perf.worst, dt);
+  if (perf.t < 0.5) return;
+  const n = perf.frames;
+  // Neu gemalte Figuren-, Pferde- und Verkleinerungsbilder je Sekunde (viele davon heißt: der Bildspeicher reicht nicht)
+  const rs = renderStats, per = (v) => Math.round(v / perf.t);
+  G.perf = { fps: n / perf.t, worst: perf.worst * 1000, sim: perf.sim / n, draw: perf.draw / n, units: G.units.length, figs: rs.figs, objs: rs.objs, cells: per(rs.cells), horses: per(rs.horses), lods: per(rs.lods), cache: rs.cache };
+  rs.cells = 0; rs.horses = 0; rs.lods = 0;
+  perf.sim = 0; perf.draw = 0; perf.frames = 0; perf.worst = 0; perf.t = 0;
+  const on = showFps() && G.started;
+  if (!on) { if (fpsEl) fpsEl.hidden = true; return; }
+  if (!fpsEl) { fpsEl = document.createElement('div'); fpsEl.id = 'fps'; document.body.appendChild(fpsEl); }
+  const P = G.perf, f = Math.round(P.fps);
+  fpsEl.hidden = false;
+  fpsEl.className = f >= 50 ? 'gut' : f >= 30 ? 'mittel' : 'schlecht';
+  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
+}
+
 let last = performance.now(), hudT = 0, miniT = 0;
 function frameBody(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
@@ -1052,7 +1094,9 @@ function frameBody(now) {
       if (G.fast && inCombat()) { G.fast = false; log('Der Zeitraffer endet. Kampf!', 'bad'); }
       const steps = G.fast ? 4 : 1;
       const sdt = dt * bannerTimeScale();
+      const ts = performance.now();
       for (let k = 0; k < steps; k++) step(sdt);
+      perf.sim += performance.now() - ts;
       updateFx(dt);
       checkNearSite();
       checkPois(dt);
@@ -1087,7 +1131,10 @@ function frameBody(now) {
     drawTitleScreen();
     return;
   }
+  const tr = performance.now();
   render();
+  perf.draw += performance.now() - tr;
+  perfTick(dt);
   playWork(workEmitters());
   soundscape(dt);
 }

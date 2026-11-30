@@ -1,6 +1,7 @@
 // Einheiten, Gefolge, KI-Gruppen und Kampf.
 
 import { G, uid, log, homeName, playerColor } from './state.js';
+import { battleScale } from './optionen.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
@@ -354,35 +355,52 @@ export function isEnemy(a, b) {
   return !!(gb && gb !== ga && (ga.feud === gb || gb.feud === ga));
 }
 
-// Raster der Kämpfenden (in jedem Bild neu, ab 80 Figuren): In großen Schlachten sucht jeder nur in seiner Umgebung
+// Raster der Kämpfenden (in jedem Bild neu, ab 80 Figuren): In großen Schlachten sucht jeder nur in seiner Umgebung.
+// In der Bannerschlacht je ein Raster für jede Seite (Banner der Seite 0 und 1) und eines für alle übrigen (der Held,
+// Verräter, Leute ohne Banner): Wer in einem Banner steht, schaut nur bei der Gegenseite und den übrigen nach, nicht
+// zwischen seinen eigenen dicht stehenden Kameraden.
 const CGRID = 4;
 function buildCombatGrid() {
   const list = G.combatants;
   if (!list || list.length < 80) { G.cgrid = null; return; }
-  const m = new Map();
+  const all = new Map(), s0 = new Map(), s1 = new Map(), rest = new Map(), bb = !!G.bb;
+  const put = (m, k, o) => { const l = m.get(k); if (l) l.push(o); else m.set(k, [o]); };
   for (const o of list) {
     const k = Math.floor(o.x / CGRID) * 8192 + Math.floor(o.y / CGRID);
-    const l = m.get(k);
-    if (l) l.push(o); else m.set(k, [o]);
+    put(all, k, o);
+    if (bb) put(o.bnr && !o.traitor ? (o.bnr.side === 0 ? s0 : s1) : rest, k, o);
   }
-  G.cgrid = m;
+  G.cgrid = { all, side: bb ? [s0, s1] : null, rest };
 }
+function scanGrid(m, u, from, x0, x1, y0, y1, bd2, best, cheap) {
+  for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+    const l = m.get(cx * 8192 + cy);
+    if (!l) continue;
+    for (let i = 0; i < l.length; i++) {
+      const o = l[i];
+      if (o === u || o.dead) continue;
+      const dx = o.x - from.x, dy = o.y - from.y, d2 = dx * dx + dy * dy;
+      if (d2 < bd2 && (cheap || isEnemy(u, o))) { bd2 = d2; best = o; }
+    }
+  }
+  scanBest = best; return bd2;
+}
+let scanBest = null;
 export function nearestEnemy(u, radius, from = u) {
   let best = null, bd = radius;
   const grid = G.cgrid;
   if (grid && radius <= 26) {
     const x0 = Math.floor((from.x - radius) / CGRID), x1 = Math.floor((from.x + radius) / CGRID);
     const y0 = Math.floor((from.y - radius) / CGRID), y1 = Math.floor((from.y + radius) / CGRID);
-    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-      const l = grid.get(cx * 8192 + cy);
-      if (!l) continue;
-      for (const o of l) {
-        if (o === u || o.dead) continue;
-        const d = Math.hypot(o.x - from.x, o.y - from.y);
-        if (d < bd && isEnemy(u, o)) { bd = d; best = o; }
-      }
+    let bd2 = radius * radius;
+    if (grid.side && u.bnr && !u.traitor && !u.dead) {
+      // Die Gegenseite: jeder dort ist Feind; dazu die übrigen (der Held, Verräter) mit der genauen Prüfung
+      bd2 = scanGrid(grid.side[1 - (u.bnr.side ? 1 : 0)], u, from, x0, x1, y0, y1, bd2, null, true); best = scanBest;
+      bd2 = scanGrid(grid.rest, u, from, x0, x1, y0, y1, bd2, best, false); best = scanBest;
+      return best;
     }
-    return best;
+    scanGrid(grid.all, u, from, x0, x1, y0, y1, bd2, null, false);
+    return scanBest;
   }
   for (const o of G.combatants || G.units) {
     if (o === u || !isEnemy(u, o)) continue;
@@ -1721,12 +1739,14 @@ function updateTowers(dt) {
 // Du kannst zuschauen oder eingreifen. Nur ein Heer, dessen Fraktion dir feindlich ist, greift auch dich an.
 // Höchstzahl beider Heere zusammen, nach Bildrate
 function battleCap() {
-  const f = G.fpsAvg || 60;
+  const f = G.fpsAvg || 60, k = battleScale();
+  if (k > 1) return Math.round(200 * k * (f >= 30 ? 1 : f >= 20 ? 0.6 : 0.4));
   return f >= 40 ? 140 : f >= 30 ? 100 : 70;
 }
 // Heerstärke: je Seite 30 bis 100 Mann, unabhängig voneinander (Kriegsglück); zusammen nicht mehr als battleCap
 function battleSizes() {
-  let na = randInt(30, 100), nb = randInt(30, 100);
+  const s = battleScale();
+  let na = randInt(Math.round(30 * s), Math.round(100 * s)), nb = randInt(Math.round(30 * s), Math.round(100 * s));
   const k = Math.min(1, battleCap() / (na + nb));
   return [Math.max(15, Math.round(na * k)), Math.max(15, Math.round(nb * k))];
 }

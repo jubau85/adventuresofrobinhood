@@ -10,7 +10,13 @@ export const AUFLOESUNGEN = [
   ['1280', '1280', 'HD'], ['1600', '1600', 'HD+'], ['1920', '1920', 'Full HD'], ['2560', '2560', 'WQHD'],
   ['3440', '3440', 'UltraWide'], ['3840', '3840', '4K'], ['5120', '5120', '5K'], ['7680', '7680', '8K'],
 ];
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false };
+// Schlachtgröße: wie viele Figuren eines Heeres leibhaftig im Feld stehen (heerfuehrer.js visCap, units.js battleCap)
+export const SCHLACHTGROESSEN = [
+  ['normal', 'Normal', 'bis etwa 200 Figuren je Schlacht, weniger bei schwacher Bildrate'],
+  ['gross', 'Groß', 'bis etwa 500 Figuren je Schlacht'],
+  ['riesig', 'Riesig', 'bis etwa 1000 Figuren je Schlacht; braucht einen kräftigen Rechner'],
+];
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal' };
 
 export function opts() {
   if (!G.opt) {
@@ -30,3 +36,7 @@ export function setOpt(k, v) {
 export function fixedWidth() { const a = opts().aufloesung; return a === 'auto' ? 0 : Number(a) || 0; }
 export function showLifeBars() { return !!opts().lebensbalken; }
 export function showHitNumbers() { return !!opts().trefferzahlen; }
+// Bildraten-Anzeige oben links (F3)
+export function showFps() { return !!opts().fps; }
+// Faktor der Schlachtgröße: 1 normal, 2,5 groß, 5 riesig
+export function battleScale() { return { gross: 2.5, riesig: 5 }[opts().schlacht] || 1; }

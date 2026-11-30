@@ -3,8 +3,11 @@
 # Schatten auf dem Boden (Schattenfänger), damit das Haus im Gelände steht statt aufgesetzt zu wirken.
 #
 # Aufruf (Blender als Python-Modul):
-#   /opt/blender-venv/bin/python tools/haus_baukasten.py -- <ausgabe-ordner> <gegend|alle> [--richtungen 0,2] [--samples 24]
-# Ausgabe je Haus: <gegend>_<haus>_<richtung>.png (Zelle --zelle, Fußpunkt = Mitte der Grundfläche) und haeuser.json.
+#   /opt/blender-venv/bin/python tools/haus_baukasten.py -- <ausgabe-ordner> <gegend|alle> [--samples 24] [--winter 1]
+#     [--nur kate,langhaus]
+# Ausgabe je Haus: <gegend>_<haus>.png (und <gegend>_<haus>_winter.png mit Schnee auf dem Dach), haeuser.json mit
+# Fußpunkt (Mitte der Grundfläche), Rauchpunkt, Grundfläche und Höhe. tools/haus_packen.py schneidet zu und schreibt
+# die Tabellen fürs Spiel. Die Länge L liegt längs der x-Achse des Spiels, die Tür auf der Seite zur Kamera links vorn.
 # Maßstab wie im Spiel: ein Feld ist 3,3 m, 1,8 m Mensch = 64 Bildpunkte bei 3 Bildpunkten je Weltpixel.
 # Die Gegenden (Bauregeln) stehen unten in GEGENDEN; die Liste der Bauweisen steht in DESIGN.md.
 
@@ -20,6 +23,8 @@ while k < len(argv):
 CELL = int(opt.get('zelle', 768))
 PX_M = float(opt.get('pxm', 41.0))           # Bildpunkte je Meter (waagerecht im Bild der Kamera)
 DIRS = [int(x) for x in opt.get('richtungen', '0').split(',')]
+WINTER = opt.get('winter', '1') != '0'
+NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 SAMPLES = int(opt.get('samples', 24))
 os.makedirs(OUT, exist_ok=True)
 
@@ -147,6 +152,12 @@ def mat(kind):
         nt.links.new(ramp(nt, n.outputs['Fac'], tone), bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 0.5, 0.02)
     elif kind == 'dunkel':
         bsdf.inputs['Base Color'].default_value = (0.04, 0.03, 0.02, 1)
+    elif kind == 'schnee':
+        # Schnee auf dem Dach: weiß mit bläulichen Schatten in den Mulden, weich gewellt
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.6; n.inputs['Detail'].default_value = 6
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        nt.links.new(ramp(nt, n.outputs['Fac'], [(0.35, (0.80, 0.84, 0.90)), (0.65, (0.95, 0.96, 0.98))]), bsdf.inputs['Base Color'])
+        bsdf.inputs['Roughness'].default_value = 0.75; bump(nt, bsdf, n.outputs['Fac'], 0.35, 0.05)
     MATS[kind] = m
     return m
 
@@ -324,31 +335,33 @@ def tower(spec):
     return apex[2]
 
 # ---------------------------------------------------------------- Gegenden (Bauregeln, Proben)
-# L, D, H in Metern; ein Feld im Spiel sind 3,3 m.
+# L, D, H in Metern; ein Feld im Spiel sind 3,3 m. Die Häuser haben die Grundflächen der Häuser im Spiel (gut 2,5 bis
+# 5,5 m), Türen und Traufen in Menschengröße.
 GEGENDEN = {
     'england': {
-        'kate': dict(L=6.5, D=4.4, H=2.0, wall='lehm', roof='stroh', form='walm', pitch=50, over=0.55, thick=0.35, sockel='bruchstein', fenster=[1.8], rauch='stroh', rauchx=0.6),
-        'langhaus': dict(L=12.5, D=5.0, H=2.1, wall='bruchstein', roof='stroh', form='sattel', pitch=47, over=0.45, thick=0.35, tuerx=-2.0, fenster=[1.6, 4.0], rauch='bruchstein', rauchx=-2.5),
-        'fachwerkhalle': dict(L=10.0, D=6.0, H=2.8, wall='putz', roof='schindel', form='sattel', pitch=45, over=0.4, thick=0.12, sockel='bruchstein', fachwerk=True, fenster=[-3.0, 2.8], rauch='holz'),
-        'steinhaus': dict(L=8.0, D=6.0, H=5.2, wall='quader', roof='steinplatten', form='sattel', pitch=40, over=0.25, thick=0.14, fenster=[-2.4, 2.4], fensterz=3.4, tuerx=0.0),
+        'kate': dict(L=4.4, D=3.3, H=2.3, wall='lehm', roof='stroh', form='walm', pitch=48, over=0.32, thick=0.3, sockel='bruchstein', tuerx=-0.7, fenster=[1.1], rauch='stroh', rauchx=0.5),
+        'langhaus': dict(L=5.4, D=3.1, H=2.3, wall='bruchstein', roof='stroh', form='sattel', pitch=47, over=0.32, thick=0.3, tuerx=-1.2, fenster=[1.4], rauch='bruchstein', rauchx=-1.6),
+        'fachwerkhaus': dict(L=4.6, D=3.6, H=2.6, wall='putz', roof='schindel', form='sattel', pitch=45, over=0.35, thick=0.12, sockel='bruchstein', fachwerk=True, tuerx=-0.2, fenster=[-1.5, 1.4], rauch='holz', rauchx=1.0),
+        'steinhaus': dict(L=4.4, D=3.4, H=4.4, wall='quader', roof='steinplatten', form='sattel', pitch=40, over=0.22, thick=0.14, fenster=[-1.3, 1.3], fensterz=2.9, tuerx=0.0),
     },
     'nord': {
-        'hallenhaus': dict(L=16.0, D=9.0, H=1.9, wall='lehm', roof='reet', form='kruppelwalm', pitch=48, over=0.7, thick=0.45, sockel='granit', fachwerk=True, tuerbreite=0.9, tuerx=-4.0, tor_giebel=(3.0, 3.2), fenster=[-6.0, 2.0, 5.0], fensterz=0.9),
-        'kate': dict(L=7.0, D=5.0, H=1.9, wall='lehm', roof='reet', form='kruppelwalm', pitch=50, over=0.55, thick=0.4, sockel='granit', fachwerk=True, fenster=[2.0], fensterz=0.8),
-        'speicher': dict(L=4.2, D=4.0, H=2.6, wall='holz', roof='reet', form='walm', pitch=50, over=0.5, thick=0.35, sockel='granit', tuerbreite=0.8),
-        'backsteinhaus': dict(L=8.0, D=6.5, H=5.0, wall='backstein', roof='reet', form='sattel', pitch=50, over=0.35, thick=0.35, fenster=[-2.2, 2.2], fensterz=3.2),
+        'hallenhaus': dict(L=5.6, D=4.2, H=2.3, wall='lehm', roof='reet', form='kruppelwalm', pitch=48, over=0.35, thick=0.4, sockel='granit', fachwerk=True, tuerbreite=0.9, tuerx=-1.8, tor_giebel=(1.7, 1.9), fenster=[0.4, 1.9], fensterz=1.1),
+        'kate': dict(L=4.2, D=3.3, H=2.3, wall='lehm', roof='reet', form='kruppelwalm', pitch=50, over=0.32, thick=0.35, sockel='granit', fachwerk=True, tuerx=-0.8, fenster=[1.0], fensterz=1.1),
+        'speicher': dict(L=3.0, D=2.8, H=2.4, wall='holz', roof='reet', form='walm', pitch=50, over=0.3, thick=0.3, sockel='granit', tuerbreite=0.8),
+        'backsteinhaus': dict(L=4.6, D=3.6, H=4.4, wall='backstein', roof='reet', form='sattel', pitch=50, over=0.3, thick=0.3, fenster=[-1.3, 1.3], fensterz=2.9),
     },
     'italien': {
-        'casa': dict(L=8.5, D=6.0, H=4.6, wall='bruchstein', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, fenster=[-2.5, 2.5], fensterz=3.0),
-        'casa_putz': dict(L=7.0, D=6.0, H=4.2, wall='kalk', roof='rundziegel', form='walm', pitch=20, over=0.4, thick=0.12, sockel='kalkstein', fenster=[-2.0, 2.0], fensterz=2.6),
-        'backsteinhaus': dict(L=9.0, D=6.5, H=5.6, wall='backstein', roof='rundziegel', form='sattel', pitch=22, over=0.35, thick=0.12, fenster=[-2.8, 0.0, 2.8], fensterz=3.6, tuerx=-1.2),
-        'turm': dict(turm=True, L=5.0, D=5.0, H=19.0, wall='kalkstein', roof='rundziegel', pitch=18, schlitze=[7.0, 11.0, 15.0]),
+        'casa': dict(L=4.6, D=3.4, H=4.0, wall='bruchstein', roof='rundziegel', form='sattel', pitch=20, over=0.3, thick=0.12, fenster=[-1.4, 1.4], fensterz=2.6),
+        'casa_putz': dict(L=4.2, D=3.4, H=3.6, wall='kalk', roof='rundziegel', form='walm', pitch=20, over=0.35, thick=0.12, sockel='kalkstein', fenster=[-1.2, 1.2], fensterz=2.3),
+        'backsteinhaus': dict(L=5.0, D=3.6, H=4.8, wall='backstein', roof='rundziegel', form='sattel', pitch=22, over=0.3, thick=0.12, fenster=[-1.6, 0.2, 1.7], fensterz=3.2, tuerx=-0.8),
+        'turm': dict(turm=True, L=3.0, D=3.0, H=13.0, wall='kalkstein', roof='rundziegel', pitch=18, schlitze=[5.0, 8.0, 10.5]),
     },
 }
 
 # ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
 def scene_for(spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    # Häuser in Spielgröße passen in eine kleinere Zelle (der Rand wird beim Packen ohnehin abgeschnitten)
     sc = bpy.context.scene; MATS.clear()
     root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
     top = tower(spec) if spec.get('turm') else house(spec)
@@ -363,11 +376,11 @@ def scene_for(spec):
     cam.location = target + Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))) * 60
     cam.rotation_euler = (math.radians(90) - el, 0, az)
     tall = spec.get('turm')
-    cell = 1280 if tall else CELL
+    cell = 768 if tall else int(opt.get('zelle', 448))
     cam.data.ortho_scale = cell / PX_M
     cam.data.clip_start, cam.data.clip_end = 0.1, 200
     # Der Fußpunkt (Mitte der Grundfläche) sitzt im unteren Drittel der Zelle (beim Turm noch tiefer)
-    cam.data.shift_y = 0.36 if tall else 0.22
+    cam.data.shift_y = 0.34 if tall else 0.2
     sun = bpy.data.objects.new('sonne', bpy.data.lights.new('sonne', 'SUN')); sc.collection.objects.link(sun)
     sun.data.energy = float(opt.get('sonne', 4.6)); sun.data.angle = math.radians(6)
     sun.rotation_euler = (math.radians(50), 0, math.radians(-60))
@@ -377,6 +390,7 @@ def scene_for(spec):
     world.node_tree.nodes['Background'].inputs[0].default_value = (0.62, 0.60, 0.56, 1)
     world.node_tree.nodes['Background'].inputs[1].default_value = float(opt.get('umgebung', 0.8))
     r = sc.render; r.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+    if opt.get('threads'): r.threads_mode = 'FIXED'; r.threads = int(opt['threads'])
     r.resolution_x = r.resolution_y = cell; r.film_transparent = True
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'
     sc.view_settings.view_transform = 'Standard'
@@ -387,19 +401,29 @@ def main():
     regions = list(GEGENDEN) if WHICH == 'alle' else WHICH.split(',')
     meta = {}
     for g in regions:
-        for name, spec in GEGENDEN[g].items():
-            sc, root, cam, top = scene_for(spec)
-            for d in DIRS:
-                root.rotation_euler = (0, 0, math.radians(90 * (d // 2)))
+        for name, spec0 in GEGENDEN[g].items():
+            if NUR and name not in NUR: continue
+            for winter in ([False, True] if WINTER else [False]):
+                spec = dict(spec0)
+                if winter: spec['roof'] = 'schnee'
+                sc, root, cam, top = scene_for(spec)
                 bpy.context.view_layer.update()
-                fx, fy, _ = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
-                out = os.path.join(OUT, f'{g}_{name}_{d}.png')
-                sc.render.filepath = out
-                bpy.ops.render.render(write_still=True)
                 cell = sc.render.resolution_x
-                meta[f'{g}_{name}_{d}'] = {'fusspunkt': [round(fx * cell, 1), round((1 - fy) * cell, 1)], 'zelle': cell, 'pxm': PX_M,
-                                           'grund': [spec['L'], spec['D']], 'hoehe': round(top, 2)}
-                print('fertig', g, name, d, flush=True)
+                def px(v):
+                    fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
+                    return [round(fx * cell, 1), round((1 - fy) * cell, 1)]
+                key = f'{g}_{name}' + ('_winter' if winter else '')
+                sc.render.filepath = os.path.join(OUT, key + '.png')
+                bpy.ops.render.render(write_still=True)
+                L, D = spec['L'], spec['D']
+                rauch = None
+                if spec.get('rauch') and spec.get('form', 'sattel') not in ('flach', 'pult'):
+                    ridge = spec['H'] + (D / 2) * math.tan(math.radians(spec.get('pitch', 45)))
+                    rauch = px((spec.get('rauchx', L * 0.2), 0, ridge + 0.4))
+                meta[key] = {'fusspunkt': px((0, 0, 0)), 'zelle': cell, 'pxm': PX_M, 'grund': [L, D], 'hoehe': round(top, 2), 'rauch': rauch,
+                             # Ecken der Grundfläche im Bild (zur Prüfung)
+                             'ecken': [px((-L / 2, -D / 2, 0)), px((L / 2, -D / 2, 0)), px((L / 2, D / 2, 0)), px((-L / 2, D / 2, 0))]}
+                print('fertig', key, flush=True)
     json.dump(meta, open(os.path.join(OUT, 'haeuser.json'), 'w'), indent=1)
 
 main()
