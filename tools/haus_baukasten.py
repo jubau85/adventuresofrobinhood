@@ -74,8 +74,8 @@ def mat(kind):
         n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 0.35; n2.inputs['Detail'].default_value = 4; nt.links.new(uv.outputs['UV'], n2.inputs['Vector'])
         mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY_ADD'; mx.inputs[1].default_value = 0.8
         nt.links.new(n.outputs['Fac'], mx.inputs[0]); nt.links.new(n2.outputs['Fac'], mx.inputs[2])
-        stops = [(0.45, (0.36, 0.28, 0.15)), (0.75, (0.60, 0.48, 0.27)), (1.05, (0.74, 0.63, 0.38))] if kind == 'stroh' else \
-                [(0.45, (0.34, 0.31, 0.22)), (0.75, (0.52, 0.48, 0.35)), (1.05, (0.64, 0.59, 0.44))]
+        stops = [(0.45, (0.28, 0.21, 0.11)), (0.75, (0.52, 0.41, 0.22)), (1.05, (0.68, 0.57, 0.33))] if kind == 'stroh' else \
+                [(0.45, (0.27, 0.25, 0.18)), (0.75, (0.45, 0.41, 0.30)), (1.05, (0.58, 0.53, 0.40))]
         straw = ramp(nt, mx.outputs[0], stops)
         # Moos und Wetterflecken (grünlich-grau), großflächig
         m3 = nt.nodes.new('ShaderNodeTexNoise'); m3.inputs['Scale'].default_value = 0.5; m3.inputs['Detail'].default_value = 3; nt.links.new(uv.outputs['UV'], m3.inputs['Vector'])
@@ -221,14 +221,18 @@ def house(spec):
             dx, dy = (b[0] - a[0]) / Lw, (b[1] - a[1]) / Lw
             for i in range(n + 1):
                 px, py = a[0] + dx * Lw * i / n, a[1] + dy * Lw * i / n
-                box(F, px, py, 0, 0.2 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else 0.2, H, 'balken')
-            for z in (0.05, H * 0.55, H - 0.12):
+                box(F, px, py, 0, 0.2 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else 0.2, H - 0.25, 'balken')
+            # Rähm knapp unter der Traufe, damit nichts durchs Dach sticht
+            for z in (0.05, H * 0.55, H - 0.4):
                 box(F, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, abs(b[0] - a[0]) + 0.1 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else abs(b[1] - a[1]) + 0.1, 0.14, 'balken')
         F.done()
     # Tür und Läden auf der Vorderseite (y0, zur Kamera)
     T = Mesh('tuer'); e = 0.06
     dw, dh = spec.get('tuerbreite', 1.0), min(spec.get('tuerhoehe', 1.8), H - 0.15)
     tx = spec.get('tuerx', 0.0)
+    if spec.get('tor_giebel'):
+        gw, gh = spec['tor_giebel']
+        T.quad([(x1 + e, -gw / 2, 0), (x1 + e, gw / 2, 0), (x1 + e, gw / 2, gh), (x1 + e, -gw / 2, gh)], [(0, 0), (gw, 0), (gw, gh), (0, gh)], 'tuer')
     T.quad([(tx - dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, dh), (tx - dw / 2, y0 - e, dh)], [(0, 0), (dw, 0), (dw, dh), (0, dh)], 'tuer')
     for fx in spec.get('fenster', []):
         fz = spec.get('fensterz', H * 0.55)
@@ -329,7 +333,7 @@ GEGENDEN = {
         'steinhaus': dict(L=8.0, D=6.0, H=5.2, wall='quader', roof='steinplatten', form='sattel', pitch=40, over=0.25, thick=0.14, fenster=[-2.4, 2.4], fensterz=3.4, tuerx=0.0),
     },
     'nord': {
-        'hallenhaus': dict(L=16.0, D=9.0, H=1.9, wall='lehm', roof='reet', form='walm', pitch=48, over=0.7, thick=0.45, sockel='granit', fachwerk=True, tuerbreite=2.8, tuerhoehe=2.6, fenster=[-5.0, 5.0], fensterz=0.9),
+        'hallenhaus': dict(L=16.0, D=9.0, H=1.9, wall='lehm', roof='reet', form='kruppelwalm', pitch=48, over=0.7, thick=0.45, sockel='granit', fachwerk=True, tuerbreite=0.9, tuerx=-4.0, tor_giebel=(3.0, 3.2), fenster=[-6.0, 2.0, 5.0], fensterz=0.9),
         'kate': dict(L=7.0, D=5.0, H=1.9, wall='lehm', roof='reet', form='kruppelwalm', pitch=50, over=0.55, thick=0.4, sockel='granit', fachwerk=True, fenster=[2.0], fensterz=0.8),
         'speicher': dict(L=4.2, D=4.0, H=2.6, wall='holz', roof='reet', form='walm', pitch=50, over=0.5, thick=0.35, sockel='granit', tuerbreite=0.8),
         'backsteinhaus': dict(L=8.0, D=6.5, H=5.0, wall='backstein', roof='reet', form='sattel', pitch=50, over=0.35, thick=0.35, fenster=[-2.2, 2.2], fensterz=3.2),
