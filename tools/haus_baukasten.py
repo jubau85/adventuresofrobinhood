@@ -1,0 +1,401 @@
+# Haus-Baukasten: Häuser des 12. Jahrhunderts aus Bauteilen (Wände, Dach, Tür, Läden, Balken, Sockel) mit erzeugten
+# Materialien je Bauweise, gerendert mit derselben Kamera und Sonne wie die Figuren (tools/sprites.py), dazu der
+# Schatten auf dem Boden (Schattenfänger), damit das Haus im Gelände steht statt aufgesetzt zu wirken.
+#
+# Aufruf (Blender als Python-Modul):
+#   /opt/blender-venv/bin/python tools/haus_baukasten.py -- <ausgabe-ordner> <gegend|alle> [--richtungen 0,2] [--samples 24]
+# Ausgabe je Haus: <gegend>_<haus>_<richtung>.png (Zelle --zelle, Fußpunkt = Mitte der Grundfläche) und haeuser.json.
+# Maßstab wie im Spiel: ein Feld ist 3,3 m, 1,8 m Mensch = 64 Bildpunkte bei 3 Bildpunkten je Weltpixel.
+# Die Gegenden (Bauregeln) stehen unten in GEGENDEN; die Liste der Bauweisen steht in DESIGN.md.
+
+import bpy, bmesh, sys, os, json, math
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+OUT, WHICH = argv[0], argv[1]
+opt = {}
+k = 2
+while k < len(argv):
+    opt[argv[k].lstrip('-')] = argv[k + 1]; k += 2
+CELL = int(opt.get('zelle', 768))
+PX_M = float(opt.get('pxm', 41.0))           # Bildpunkte je Meter (waagerecht im Bild der Kamera)
+DIRS = [int(x) for x in opt.get('richtungen', '0').split(',')]
+SAMPLES = int(opt.get('samples', 24))
+os.makedirs(OUT, exist_ok=True)
+
+# ---------------------------------------------------------------- Materialien
+def node_mat(name):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputMaterial'); bsdf = nt.nodes.new('ShaderNodeBsdfPrincipled')
+    nt.links.new(bsdf.outputs[0], out.inputs[0])
+    uv = nt.nodes.new('ShaderNodeTexCoord')
+    return m, nt, bsdf, uv
+
+# Farben stehen hier als sRGB (wie im Malprogramm); Blender rechnet linear
+def L(c): return tuple(max(0.0, x) ** 2.2 for x in c)
+
+def ramp(nt, fac, stops):
+    r = nt.nodes.new('ShaderNodeValToRGB'); cr = r.color_ramp
+    cr.elements[0].position, cr.elements[0].color = stops[0][0], (*L(stops[0][1]), 1)
+    cr.elements[1].position, cr.elements[1].color = stops[-1][0], (*L(stops[-1][1]), 1)
+    for p, c in stops[1:-1]:
+        e = cr.elements.new(p); e.color = (*L(c), 1)
+    nt.links.new(fac, r.inputs[0])
+    return r.outputs[0]
+
+def scaled_uv(nt, uv, sx, sy):
+    mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (sx, sy, 1)
+    nt.links.new(uv.outputs['UV'], mp.inputs['Vector']); return mp.outputs[0]
+
+def bump(nt, bsdf, h, strength=0.4, dist=0.02):
+    b = nt.nodes.new('ShaderNodeBump'); b.inputs['Strength'].default_value = strength; b.inputs['Distance'].default_value = dist
+    nt.links.new(h, b.inputs['Height']); nt.links.new(b.outputs[0], bsdf.inputs['Normal'])
+
+def grime(nt, uv, col, dark=(0.34, 0.28, 0.20), height=0.9):
+    # Schmutz und Feuchte von unten (v = Höhe in Metern an der Wand)
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(uv.outputs['UV'], sep.inputs[0])
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0; mr.inputs['From Max'].default_value = height
+    mr.inputs['To Min'].default_value = 0.75; mr.inputs['To Max'].default_value = 0
+    nt.links.new(sep.outputs['Y'], mr.inputs['Value'])
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+    nt.links.new(mr.outputs[0], mix.inputs['Factor']); nt.links.new(col, mix.inputs[6]); mix.inputs[7].default_value = (*L(dark), 1)
+    return mix.outputs[2]
+
+MATS = {}
+def mat(kind):
+    if kind in MATS: return MATS[kind]
+    m, nt, bsdf, uv = node_mat(kind)
+    bsdf.inputs['Roughness'].default_value = 0.9
+    if kind in ('stroh', 'reet'):
+        # Halme laufen den Hang hinab (v), quer dazu fein gestreift
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 8
+        nt.links.new(scaled_uv(nt, uv, 9, 0.7), n.inputs['Vector'])
+        n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 0.35; n2.inputs['Detail'].default_value = 4; nt.links.new(uv.outputs['UV'], n2.inputs['Vector'])
+        mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY_ADD'; mx.inputs[1].default_value = 0.8
+        nt.links.new(n.outputs['Fac'], mx.inputs[0]); nt.links.new(n2.outputs['Fac'], mx.inputs[2])
+        stops = [(0.45, (0.36, 0.28, 0.15)), (0.75, (0.60, 0.48, 0.27)), (1.05, (0.74, 0.63, 0.38))] if kind == 'stroh' else \
+                [(0.45, (0.34, 0.31, 0.22)), (0.75, (0.52, 0.48, 0.35)), (1.05, (0.64, 0.59, 0.44))]
+        straw = ramp(nt, mx.outputs[0], stops)
+        # Moos und Wetterflecken (grünlich-grau), großflächig
+        m3 = nt.nodes.new('ShaderNodeTexNoise'); m3.inputs['Scale'].default_value = 0.5; m3.inputs['Detail'].default_value = 3; nt.links.new(uv.outputs['UV'], m3.inputs['Vector'])
+        moss = ramp(nt, m3.outputs['Fac'], [(0.55, (0, 0, 0)), (0.7, (1, 1, 1))])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(moss, mix.inputs['Factor'])
+        nt.links.new(straw, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.30, 0.32, 0.20)), 1)
+        nt.links.new(mix.outputs[2], bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 1.0, 0.06)
+    elif kind in ('lehm', 'putz', 'kalk'):
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.2; n.inputs['Detail'].default_value = 10
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        base = {'lehm': [(0.3, (0.56, 0.47, 0.34)), (0.7, (0.68, 0.59, 0.45))], 'putz': [(0.3, (0.70, 0.65, 0.55)), (0.7, (0.80, 0.75, 0.64))],
+                'kalk': [(0.3, (0.80, 0.78, 0.72)), (0.7, (0.88, 0.86, 0.80))]}[kind]
+        c = ramp(nt, n.outputs['Fac'], base)
+        nt.links.new(grime(nt, uv, c), bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 0.25, 0.03)
+    elif kind in ('bruchstein', 'kalkstein', 'granit'):
+        v = nt.nodes.new('ShaderNodeTexVoronoi'); v.feature = 'DISTANCE_TO_EDGE'; v.inputs['Scale'].default_value = 1
+        nt.links.new(scaled_uv(nt, uv, 3.2, 4.2), v.inputs['Vector'])
+        vc = nt.nodes.new('ShaderNodeTexVoronoi'); vc.inputs['Scale'].default_value = 1; nt.links.new(scaled_uv(nt, uv, 3.2, 4.2), vc.inputs['Vector'])
+        tone = {'bruchstein': [(0.0, (0.36, 0.33, 0.28)), (0.5, (0.52, 0.48, 0.41)), (1.0, (0.62, 0.57, 0.48))],
+                'kalkstein': [(0.0, (0.54, 0.49, 0.40)), (0.5, (0.64, 0.59, 0.49)), (1.0, (0.72, 0.68, 0.58))],
+                'granit': [(0.0, (0.40, 0.40, 0.40)), (0.5, (0.55, 0.54, 0.52)), (1.0, (0.66, 0.64, 0.60))]}[kind]
+        stone = ramp(nt, vc.outputs['Color'], tone)
+        mortar = nt.nodes.new('ShaderNodeMath'); mortar.operation = 'LESS_THAN'; mortar.inputs[1].default_value = 0.06
+        nt.links.new(v.outputs['Distance'], mortar.inputs[0])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(mortar.outputs[0], mix.inputs['Factor'])
+        nt.links.new(stone, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.42, 0.39, 0.33)), 1)
+        nt.links.new(grime(nt, uv, mix.outputs[2]), bsdf.inputs['Base Color']); bump(nt, bsdf, v.outputs['Distance'], 0.8, 0.04)
+    elif kind in ('quader', 'backstein'):
+        b = nt.nodes.new('ShaderNodeTexBrick'); nt.links.new(uv.outputs['UV'], b.inputs['Vector'])
+        if kind == 'quader':
+            b.inputs['Scale'].default_value = 1; b.inputs['Brick Width'].default_value = 0.7; b.inputs['Row Height'].default_value = 0.35
+            b.inputs['Mortar Size'].default_value = 0.012; b.inputs['Color1'].default_value = (*L((0.70, 0.65, 0.54)), 1); b.inputs['Color2'].default_value = (*L((0.62, 0.58, 0.48)), 1)
+            b.inputs['Mortar'].default_value = (*L((0.55, 0.51, 0.43)), 1)
+        else:
+            b.inputs['Scale'].default_value = 1; b.inputs['Brick Width'].default_value = 0.3; b.inputs['Row Height'].default_value = 0.09
+            b.inputs['Mortar Size'].default_value = 0.012; b.inputs['Color1'].default_value = (*L((0.58, 0.30, 0.20)), 1); b.inputs['Color2'].default_value = (*L((0.48, 0.24, 0.16)), 1)
+            b.inputs['Mortar'].default_value = (*L((0.66, 0.62, 0.54)), 1)
+        nt.links.new(grime(nt, uv, b.outputs['Color']), bsdf.inputs['Base Color']); bump(nt, bsdf, b.outputs['Fac'], 0.5, 0.02)
+    elif kind in ('schindel', 'schiefer', 'steinplatten'):
+        b = nt.nodes.new('ShaderNodeTexBrick'); nt.links.new(uv.outputs['UV'], b.inputs['Vector'])
+        w, h, c1, c2, mo = {'schindel': (0.16, 0.12, (0.36, 0.30, 0.23), (0.28, 0.23, 0.17), (0.12, 0.10, 0.08)),
+                            'schiefer': (0.22, 0.13, (0.24, 0.26, 0.30), (0.18, 0.20, 0.24), (0.10, 0.10, 0.12)),
+                            'steinplatten': (0.45, 0.28, (0.50, 0.49, 0.44), (0.40, 0.40, 0.36), (0.18, 0.17, 0.15))}[kind]
+        b.inputs['Brick Width'].default_value = w; b.inputs['Row Height'].default_value = h; b.inputs['Mortar Size'].default_value = 0.008
+        b.inputs['Color1'].default_value = (*L(c1), 1); b.inputs['Color2'].default_value = (*L(c2), 1); b.inputs['Mortar'].default_value = (*L(mo), 1)
+        b.inputs['Bias'].default_value = 0.2
+        nt.links.new(b.outputs['Color'], bsdf.inputs['Base Color']); bump(nt, bsdf, b.outputs['Fac'], 0.7, 0.02)
+    elif kind == 'rundziegel':
+        # Mönch und Nonne: Rinnen quer zur Traufe (u), Stoßkanten den Hang hinab (v)
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(uv.outputs['UV'], sep.inputs[0])
+        mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = 6.2832 / 0.26; nt.links.new(sep.outputs['X'], mu.inputs[0])
+        si = nt.nodes.new('ShaderNodeMath'); si.operation = 'SINE'; nt.links.new(mu.outputs[0], si.inputs[0])
+        wv = nt.nodes.new('ShaderNodeMapRange'); wv.inputs['From Min'].default_value = -1; wv.inputs['From Max'].default_value = 1; nt.links.new(si.outputs[0], wv.inputs['Value'])
+        st = nt.nodes.new('ShaderNodeTexBrick'); st.inputs['Brick Width'].default_value = 0.26; st.inputs['Row Height'].default_value = 0.42; st.inputs['Mortar Size'].default_value = 0.01
+        nt.links.new(uv.outputs['UV'], st.inputs['Vector'])
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 3; nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        c = ramp(nt, n.outputs['Fac'], [(0.3, (0.58, 0.32, 0.20)), (0.7, (0.72, 0.44, 0.28))])
+        shade = ramp(nt, wv.outputs[0], [(0.0, (0.55, 0.55, 0.55)), (0.6, (1, 1, 1)), (1.0, (1, 1, 1))])
+        mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1.0
+        nt.links.new(c, mul.inputs[6]); nt.links.new(shade, mul.inputs[7])
+        nt.links.new(mul.outputs[2], bsdf.inputs['Base Color'])
+        add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'; nt.links.new(wv.outputs[0], add.inputs[0]); nt.links.new(st.outputs['Fac'], add.inputs[1])
+        bump(nt, bsdf, add.outputs[0], 1.0, 0.05)
+    elif kind in ('holz', 'balken', 'tuer', 'block'):
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 6
+        nt.links.new(scaled_uv(nt, uv, 2, 40) if kind != 'block' else scaled_uv(nt, uv, 3, 30), n.inputs['Vector'])
+        tone = {'holz': [(0.3, (0.26, 0.19, 0.12)), (0.7, (0.42, 0.32, 0.21))], 'balken': [(0.3, (0.14, 0.10, 0.07)), (0.7, (0.24, 0.18, 0.12))],
+                'tuer': [(0.3, (0.20, 0.14, 0.09)), (0.7, (0.32, 0.23, 0.15))], 'block': [(0.3, (0.30, 0.22, 0.14)), (0.7, (0.48, 0.37, 0.24))]}[kind]
+        nt.links.new(ramp(nt, n.outputs['Fac'], tone), bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 0.5, 0.02)
+    elif kind == 'dunkel':
+        bsdf.inputs['Base Color'].default_value = (0.04, 0.03, 0.02, 1)
+    MATS[kind] = m
+    return m
+
+# ---------------------------------------------------------------- Geometrie
+class Mesh:
+    def __init__(self, name):
+        self.bm = bmesh.new(); self.uv = self.bm.loops.layers.uv.new('UV'); self.mats = []; self.name = name
+    def quad(self, pts, uvs, m):
+        if m not in self.mats: self.mats.append(m)
+        vs = [self.bm.verts.new(p) for p in pts]
+        f = self.bm.faces.new(vs); f.material_index = self.mats.index(m)
+        for l, t in zip(f.loops, uvs): l[self.uv].uv = t
+        return f
+    def done(self, solid=0.0):
+        me = bpy.data.meshes.new(self.name); self.bm.normal_update(); self.bm.to_mesh(me); self.bm.free()
+        for m in self.mats: me.materials.append(mat(m))
+        ob = bpy.data.objects.new(self.name, me); bpy.context.scene.collection.objects.link(ob)
+        if solid:
+            s = ob.modifiers.new('dicke', 'SOLIDIFY'); s.thickness = solid; s.offset = -1
+            bv = ob.modifiers.new('rund', 'BEVEL'); bv.width = min(0.08, solid * 0.4); bv.segments = 2
+        return ob
+
+def wall(M, a, b, z0, z1, m, top=None):
+    # Wand von a nach b (Grundriss), außen nach links von a->b gesehen; top: Giebelspitze (Mitte, Höhe)
+    ax, ay = a; bx, by = b; L = math.hypot(bx - ax, by - ay)
+    if top is None:
+        M.quad([(ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1)], [(0, z0), (L, z0), (L, z1), (0, z1)], m)
+    else:
+        mx, my, zt = top
+        M.quad([(ax, ay, z0), (bx, by, z0), (bx, by, z1), (ax, ay, z1)], [(0, z0), (L, z0), (L, z1), (0, z1)], m)
+        f = M.bm.faces.new([M.bm.verts.new((ax, ay, z1)), M.bm.verts.new((bx, by, z1)), M.bm.verts.new((mx, my, zt))])
+        f.material_index = M.mats.index(m)
+        for l, t in zip(f.loops, [(0, z1), (L, z1), (L / 2, zt)]): l[M.uv].uv = t
+
+def box(M, cx, cy, z0, sx, sy, sz, m):
+    x0, x1, y0, y1, z1 = cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2, z0 + sz
+    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))): wall(M, a, b, z0, z1, m)
+    M.quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], [(0, 0), (sx, 0), (sx, sy), (0, sy)], m)
+
+def house(spec):
+    """spec: L (Länge, x), D (Tiefe, y), H (Traufhöhe), wall, roof (Material), form (sattel, walm, kruppelwalm, pult,
+    flach), pitch (Grad), over (Überstand), thick (Dachdicke), sockel (Material oder None), fachwerk, tuer (Seite),
+    fenster, rauch (Rauchloch), turm (Wohnturm)"""
+    L, D, H = spec['L'], spec['D'], spec['H']
+    x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
+    pitch = math.radians(spec.get('pitch', 45)); t = math.tan(pitch); over = spec.get('over', 0.4)
+    form = spec.get('form', 'sattel'); wm = spec['wall']; rm = spec['roof']
+    W = Mesh('wand')
+    ridge = H + (D / 2) * t
+    gable = form in ('sattel', 'kruppelwalm')
+    for a, b, g in (((x0, y0), (x1, y0), False), ((x1, y0), (x1, y1), gable), ((x1, y1), (x0, y1), False), ((x0, y1), (x0, y0), gable)):
+        if g and form == 'kruppelwalm':
+            # Giebelwand als Fünfeck bis unter den kleinen Walm
+            zg = H + (D / 2) * t * 0.7; yo = (ridge - zg) / t
+            wall(W, a, b, 0, H, wm)
+            ax_, ay_ = a; bx_, by_ = b; sx = 1 if ay_ < by_ else -1
+            pts = [(ax_, ay_, H), (bx_, by_, H), (bx_, sx * yo, zg), (ax_, -sx * yo, zg)]
+            f = W.bm.faces.new([W.bm.verts.new(p) for p in pts]); f.material_index = W.mats.index(wm)
+            for l, (px, py, pz) in zip(f.loops, pts): l[W.uv].uv = (abs(py - ay_), pz)
+            continue
+        zt = ridge if form == 'sattel' else H + (D / 2) * t * 0.7
+        wall(W, a, b, 0, H, wm, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, zt) if g else None)
+    W.done()
+    # Sockel aus Bruchstein
+    if spec.get('sockel'):
+        S = Mesh('sockel'); box(S, 0, 0, -0.1, L + 0.12, D + 0.12, 0.45, spec['sockel']); S.done()
+    # Fachwerk: Ständer, Riegel, Streben vor der Wand
+    if spec.get('fachwerk'):
+        F = Mesh('fachwerk'); e = 0.03
+        for (a, b) in (((x0, y0 - e), (x1, y0 - e)), ((x1 + e, y0), (x1 + e, y1)), ((x1, y1 + e), (x0, y1 + e)), ((x0 - e, y1), (x0 - e, y0))):
+            Lw = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(2, round(Lw / 1.6))
+            dx, dy = (b[0] - a[0]) / Lw, (b[1] - a[1]) / Lw
+            for i in range(n + 1):
+                px, py = a[0] + dx * Lw * i / n, a[1] + dy * Lw * i / n
+                box(F, px, py, 0, 0.2 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else 0.2, H, 'balken')
+            for z in (0.05, H * 0.55, H - 0.12):
+                box(F, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, abs(b[0] - a[0]) + 0.1 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else abs(b[1] - a[1]) + 0.1, 0.14, 'balken')
+        F.done()
+    # Tür und Läden auf der Vorderseite (y0, zur Kamera)
+    T = Mesh('tuer'); e = 0.06
+    dw, dh = spec.get('tuerbreite', 1.0), min(spec.get('tuerhoehe', 1.8), H - 0.15)
+    tx = spec.get('tuerx', 0.0)
+    T.quad([(tx - dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, dh), (tx - dw / 2, y0 - e, dh)], [(0, 0), (dw, 0), (dw, dh), (0, dh)], 'tuer')
+    for fx in spec.get('fenster', []):
+        fz = spec.get('fensterz', H * 0.55)
+        T.quad([(fx - 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz + 0.5), (fx - 0.3, y0 - e, fz + 0.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
+        T.quad([(fx + 0.3, y0 - e * 1.5, fz), (fx + 0.62, y0 - e * 1.5, fz), (fx + 0.62, y0 - e * 1.5, fz + 0.5), (fx + 0.3, y0 - e * 1.5, fz + 0.5)], [(0, 0), (0.3, 0), (0.3, 0.5), (0, 0.5)], 'holz')
+    for fy in spec.get('fenster_seite', []):
+        fz = spec.get('fensterz', H * 0.55)
+        T.quad([(x1 + e, fy - 0.3, fz), (x1 + e, fy + 0.3, fz), (x1 + e, fy + 0.3, fz + 0.5), (x1 + e, fy - 0.3, fz + 0.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
+    T.done()
+    # Dach
+    R = Mesh('dach')
+    ex0, ex1, ey0, ey1 = x0 - over, x1 + over, y0 - over, y1 + over
+    ze = H - over * t
+    if form == 'flach':
+        R.quad([(ex0, ey0, H + 0.2), (ex1, ey0, H + 0.2), (ex1, ey1, H + 0.2), (ex0, ey1, H + 0.2)], [(0, 0), (L, 0), (L, D), (0, D)], rm)
+    elif form == 'pult':
+        zt = H + D * t
+        sl = math.hypot(D + 2 * over, (D + 2 * over) * t)
+        R.quad([(ex0, ey0, ze), (ex1, ey0, ze), (ex1, ey1, zt + over * t), (ex0, ey1, zt + over * t)], [(0, sl), (L + 2 * over, sl), (L + 2 * over, 0), (0, 0)], rm)
+    else:
+        sl = math.hypot(D / 2 + over, (D / 2 + over) * t)
+        if form == 'sattel':
+            rx0, rx1 = ex0, ex1
+        elif form == 'walm':
+            rx0, rx1 = x0 + D / 2, x1 - D / 2
+        else:  # Krüppelwalm: der Walm nur oben
+            rx0, rx1 = x0 + D * 0.15, x1 - D * 0.15
+        rx0, rx1 = min(rx0, 0), max(rx1, 0)
+        top = (0, ridge)
+        # vorn und hinten
+        if form == 'kruppelwalm':
+            zg = H + (D / 2) * t * 0.7; yoff = (ridge - zg) / t
+            for sgn in (-1, 1):
+                ys = ey0 if sgn < 0 else ey1
+                pts = [(ex0, ys, ze), (ex1, ys, ze), (ex1, sgn * yoff, zg), (rx1, 0, ridge), (rx0, 0, ridge), (ex0, sgn * yoff, zg)]
+                if sgn > 0: pts = pts[::-1]
+                if rm not in R.mats: R.mats.append(rm)
+                f = R.bm.faces.new([R.bm.verts.new(p) for p in pts]); f.material_index = R.mats.index(rm)
+                for l, (px, py, pz) in zip(f.loops, pts): l[R.uv].uv = (px - ex0, (ridge - pz) / math.sin(pitch))
+            for sgn, xe, rx in ((1, ex1, rx1), (-1, ex0, rx0)):
+                pts = [(xe, -yoff, zg), (xe, yoff, zg), (rx, 0, ridge)] if sgn > 0 else [(xe, yoff, zg), (xe, -yoff, zg), (rx, 0, ridge)]
+                f = R.bm.faces.new([R.bm.verts.new(p) for p in pts]); f.material_index = R.mats.index(rm)
+                for l, (px, py, pz) in zip(f.loops, pts): l[R.uv].uv = (py, (ridge - pz) / math.sin(pitch))
+        else:
+            R.quad([(ex0, ey0, ze), (ex1, ey0, ze), (rx1, 0, ridge), (rx0, 0, ridge)], [(0, sl), (ex1 - ex0, sl), (rx1 - ex0, 0), (rx0 - ex0, 0)], rm)
+            R.quad([(ex1, ey1, ze), (ex0, ey1, ze), (rx0, 0, ridge), (rx1, 0, ridge)], [(0, sl), (ex1 - ex0, sl), (ex1 - rx0, 0), (ex1 - rx1, 0)], rm)
+        if form == 'walm':
+            zh = ridge if form == 'walm' else H + (D / 2) * t * 0.7
+            for sgn, xe, rx in ((1, ex1, rx1), (-1, ex0, rx0)):
+                # Walmfläche als Dreieck (beim Krüppelwalm oben, die Giebelwand darunter)
+                if form == 'walm':
+                    pts = [(xe, ey0 if sgn > 0 else ey1, ze), (xe, ey1 if sgn > 0 else ey0, ze), (rx, 0, ridge)]
+                else:
+                    zg = zh
+                    hx = x1 + 0.05 if sgn > 0 else x0 - 0.05
+                    yoff = (ridge - zg) / t
+                    pts = [(hx, -yoff, zg), (hx, yoff, zg), (rx, 0, ridge)]
+                f = R.bm.faces.new([R.bm.verts.new(p) for p in (pts if sgn > 0 else pts)])
+                if rm not in R.mats: R.mats.append(rm)
+                f.material_index = R.mats.index(rm)
+                for l, (px, py, pz) in zip(f.loops, pts): l[R.uv].uv = (py, (ridge - pz) / math.sin(pitch))
+    R.done(solid=spec.get('thick', 0.25))
+    # Rauchloch bzw. kleiner Schornsteinaufsatz am First
+    if spec.get('rauch') and form not in ('flach', 'pult'):
+        C = Mesh('rauch'); box(C, spec.get('rauchx', L * 0.2), 0, ridge - 0.1, 0.5, 0.5, 0.45, 'holz' if spec['rauch'] == 'holz' else spec['rauch']); C.done()
+    return ridge
+
+def tower(spec):
+    # Wohn- bzw. Geschlechterturm: hoher Steinschaft, Zeltdach oder flach mit Zinnen
+    L, D, H = spec['L'], spec['D'], spec['H']
+    T = Mesh('turm'); x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
+    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))): wall(T, a, b, 0, H, spec['wall'])
+    T.done()
+    O = Mesh('oeffnungen'); e = 0.05
+    for z in spec.get('schlitze', []):
+        O.quad([(-0.15, y0 - e, z), (0.15, y0 - e, z), (0.15, y0 - e, z + 0.9), (-0.15, y0 - e, z + 0.9)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
+        O.quad([(x1 + e, -0.15, z + 1.5), (x1 + e, 0.15, z + 1.5), (x1 + e, 0.15, z + 2.4), (x1 + e, -0.15, z + 2.4)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
+    O.quad([(-0.5, y0 - e, 3.2), (0.5, y0 - e, 3.2), (0.5, y0 - e, 5.0), (-0.5, y0 - e, 5.0)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'tuer')
+    O.done()
+    R = Mesh('turmdach'); t = math.tan(math.radians(spec.get('pitch', 22))); o = 0.3
+    ex0, ex1, ey0, ey1 = x0 - o, x1 + o, y0 - o, y1 + o
+    apex = (0, 0, H + (D / 2 + o) * t)
+    for p, q in (((ex0, ey0), (ex1, ey0)), ((ex1, ey0), (ex1, ey1)), ((ex1, ey1), (ex0, ey1)), ((ex0, ey1), (ex0, ey0))):
+        f = R.bm.faces.new([R.bm.verts.new((p[0], p[1], H)), R.bm.verts.new((q[0], q[1], H)), R.bm.verts.new(apex)])
+        if spec['roof'] not in R.mats: R.mats.append(spec['roof'])
+        Lq = math.hypot(q[0] - p[0], q[1] - p[1])
+        for l, uv in zip(f.loops, [(0, 2), (Lq, 2), (Lq / 2, 0)]): l[R.uv].uv = uv
+    R.done(solid=0.15)
+    return apex[2]
+
+# ---------------------------------------------------------------- Gegenden (Bauregeln, Proben)
+# L, D, H in Metern; ein Feld im Spiel sind 3,3 m.
+GEGENDEN = {
+    'england': {
+        'kate': dict(L=6.5, D=4.4, H=2.0, wall='lehm', roof='stroh', form='walm', pitch=50, over=0.55, thick=0.35, sockel='bruchstein', fenster=[1.8], rauch='stroh', rauchx=0.6),
+        'langhaus': dict(L=12.5, D=5.0, H=2.1, wall='bruchstein', roof='stroh', form='sattel', pitch=47, over=0.45, thick=0.35, tuerx=-2.0, fenster=[1.6, 4.0], rauch='bruchstein', rauchx=-2.5),
+        'fachwerkhalle': dict(L=10.0, D=6.0, H=2.8, wall='putz', roof='schindel', form='sattel', pitch=45, over=0.4, thick=0.12, sockel='bruchstein', fachwerk=True, fenster=[-3.0, 2.8], rauch='holz'),
+        'steinhaus': dict(L=8.0, D=6.0, H=5.2, wall='quader', roof='steinplatten', form='sattel', pitch=40, over=0.25, thick=0.14, fenster=[-2.4, 2.4], fensterz=3.4, tuerx=0.0),
+    },
+    'nord': {
+        'hallenhaus': dict(L=16.0, D=9.0, H=1.9, wall='lehm', roof='reet', form='walm', pitch=48, over=0.7, thick=0.45, sockel='granit', fachwerk=True, tuerbreite=2.8, tuerhoehe=2.6, fenster=[-5.0, 5.0], fensterz=0.9),
+        'kate': dict(L=7.0, D=5.0, H=1.9, wall='lehm', roof='reet', form='kruppelwalm', pitch=50, over=0.55, thick=0.4, sockel='granit', fachwerk=True, fenster=[2.0], fensterz=0.8),
+        'speicher': dict(L=4.2, D=4.0, H=2.6, wall='holz', roof='reet', form='walm', pitch=50, over=0.5, thick=0.35, sockel='granit', tuerbreite=0.8),
+        'backsteinhaus': dict(L=8.0, D=6.5, H=5.0, wall='backstein', roof='reet', form='sattel', pitch=50, over=0.35, thick=0.35, fenster=[-2.2, 2.2], fensterz=3.2),
+    },
+    'italien': {
+        'casa': dict(L=8.5, D=6.0, H=4.6, wall='bruchstein', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, fenster=[-2.5, 2.5], fensterz=3.0),
+        'casa_putz': dict(L=7.0, D=6.0, H=4.2, wall='kalk', roof='rundziegel', form='walm', pitch=20, over=0.4, thick=0.12, sockel='kalkstein', fenster=[-2.0, 2.0], fensterz=2.6),
+        'backsteinhaus': dict(L=9.0, D=6.5, H=5.6, wall='backstein', roof='rundziegel', form='sattel', pitch=22, over=0.35, thick=0.12, fenster=[-2.8, 0.0, 2.8], fensterz=3.6, tuerx=-1.2),
+        'turm': dict(turm=True, L=5.0, D=5.0, H=19.0, wall='kalkstein', roof='rundziegel', pitch=18, schlitze=[7.0, 11.0, 15.0]),
+    },
+}
+
+# ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
+def scene_for(spec):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene; MATS.clear()
+    root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
+    top = tower(spec) if spec.get('turm') else house(spec)
+    for o in list(sc.objects):
+        if o is not root and o.parent is None: o.parent = root
+    # Boden, der nur den Schatten fängt
+    bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0)); g = bpy.context.active_object; g.is_shadow_catcher = True
+    cam = bpy.data.objects.new('kamera', bpy.data.cameras.new('kamera')); sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.type = 'ORTHO'
+    el, az = math.radians(30), math.radians(45)
+    target = Vector((0, 0, 0))
+    cam.location = target + Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))) * 60
+    cam.rotation_euler = (math.radians(90) - el, 0, az)
+    tall = spec.get('turm')
+    cell = 1280 if tall else CELL
+    cam.data.ortho_scale = cell / PX_M
+    cam.data.clip_start, cam.data.clip_end = 0.1, 200
+    # Der Fußpunkt (Mitte der Grundfläche) sitzt im unteren Drittel der Zelle (beim Turm noch tiefer)
+    cam.data.shift_y = 0.36 if tall else 0.22
+    sun = bpy.data.objects.new('sonne', bpy.data.lights.new('sonne', 'SUN')); sc.collection.objects.link(sun)
+    sun.data.energy = float(opt.get('sonne', 4.6)); sun.data.angle = math.radians(6)
+    sun.rotation_euler = (math.radians(50), 0, math.radians(-60))
+    rim = bpy.data.objects.new('gegenlicht', bpy.data.lights.new('gegenlicht', 'SUN')); sc.collection.objects.link(rim)
+    rim.data.energy = float(opt.get('gegenlicht', 1.2)); rim.data.angle = math.radians(20); rim.rotation_euler = (math.radians(-55), 0, math.radians(45))
+    world = bpy.data.worlds.new('welt'); sc.world = world; world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs[0].default_value = (0.62, 0.60, 0.56, 1)
+    world.node_tree.nodes['Background'].inputs[1].default_value = float(opt.get('umgebung', 0.8))
+    r = sc.render; r.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+    r.resolution_x = r.resolution_y = cell; r.film_transparent = True
+    r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'
+    sc.view_settings.view_transform = 'Standard'
+    return sc, root, cam, top
+
+def main():
+    from bpy_extras.object_utils import world_to_camera_view
+    regions = list(GEGENDEN) if WHICH == 'alle' else WHICH.split(',')
+    meta = {}
+    for g in regions:
+        for name, spec in GEGENDEN[g].items():
+            sc, root, cam, top = scene_for(spec)
+            for d in DIRS:
+                root.rotation_euler = (0, 0, math.radians(90 * (d // 2)))
+                bpy.context.view_layer.update()
+                fx, fy, _ = world_to_camera_view(sc, cam, Vector((0, 0, 0)))
+                out = os.path.join(OUT, f'{g}_{name}_{d}.png')
+                sc.render.filepath = out
+                bpy.ops.render.render(write_still=True)
+                cell = sc.render.resolution_x
+                meta[f'{g}_{name}_{d}'] = {'fusspunkt': [round(fx * cell, 1), round((1 - fy) * cell, 1)], 'zelle': cell, 'pxm': PX_M,
+                                           'grund': [spec['L'], spec['D']], 'hoehe': round(top, 2)}
+                print('fertig', g, name, d, flush=True)
+    json.dump(meta, open(os.path.join(OUT, 'haeuser.json'), 'w'), indent=1)
+
+main()
