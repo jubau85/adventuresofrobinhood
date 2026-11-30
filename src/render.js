@@ -5487,14 +5487,27 @@ function model3d(key) {
   if (key.startsWith('held_')) return { M: HERO3D[key.slice(5)], art: key };
   return { M: FIG3D[key], art: `fig3d_${key}` };
 }
-function modelHas(key, anim) { const md = model3d(key); return !!(md.M && md.M.bewegungen[anim] && ART[`${md.art}_${anim}`]); }
-// Bögen eines Modells beim ersten Bedarf laden (alle Bewegungen samt Masken)
+// Kampf und Sterben (zweite Runde Meshy-Bewegungen) lädt ein Modell erst, wenn eine seiner Figuren kämpft oder in
+// Gefahr ist: dann alle zusammen. So belegen Wachen und Dorfleute im Frieden keinen Speicher dafür.
+const LAZY3D = new Set(['kampfhaltung', 'abwehr', 'parade', 'schildstoss', 'wuchthieb', 'fallen_vor', 'fallen_rueck', 'sterben']);
+const lazyAsked = new Set();
+function modelHas(key, anim) {
+  const md = model3d(key);
+  if (!md.M || !md.M.bewegungen[anim]) return false;
+  if (ART[`${md.art}_${anim}`]) return true;
+  if (LAZY3D.has(anim) && !lazyAsked.has(key)) {
+    lazyAsked.add(key);
+    for (const a in md.M.bewegungen) if (LAZY3D.has(a)) { wantArt(`${md.art}_${a}`); wantArt(`${md.art}_${a}_maske`); }
+  }
+  return false;
+}
+// Bögen eines Modells beim ersten Bedarf laden (alle Bewegungen samt Masken, außer Kampf und Sterben)
 const modelAsked = new Set();
 function modelReady(key) {
   if (!modelAsked.has(key)) {
     modelAsked.add(key);
     const md = model3d(key);
-    if (md.M) for (const a in md.M.bewegungen) { wantArt(`${md.art}_${a}`); wantArt(`${md.art}_${a}_maske`); }
+    if (md.M) for (const a in md.M.bewegungen) if (!LAZY3D.has(a)) { wantArt(`${md.art}_${a}`); wantArt(`${md.art}_${a}_maske`); }
   }
   return modelHas(key, 'stehen') && modelHas(key, 'gehen');
 }
@@ -5571,6 +5584,8 @@ function modelAnim(u, key, m) {
   const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder }; };
   if (m) return { anim: 'reiten', frame: 0 };
   const it = ITEMS[u.eq && u.eq.waffe];
+  // In Gefahr: Kampf- und Sterbebewegungen dieses Modells schon laden (modelHas)
+  if (u.combatT > 0 || u.flash > 0 || u.flee > 0) { has('kampfhaltung'); has('sterben'); }
   if (u.swing > 0) {
     // Meshy-Bewegung nach Waffe: Bogen spannen, mit der Armbrust kurz anlegen, Speer und Lanze stoßen, Axt, Hammer und
     // Keule hauen, das Schwert schlägt (wer die Bewegung nicht hat, schlägt wie mit dem Schwert)
@@ -6281,19 +6296,21 @@ const FALL_T = 1.0;
 function drawCorpse3d(c, f, x, y) {
   const fg = f.fig;
   if (fg.key === undefined) {
-    const u = fg.unit, key = u ? modelFor(u, false) : null;
-    const anim = key && (modelHas(key, fg.fall) ? fg.fall : modelHas(key, 'sterben') ? 'sterben' : modelHas(key, 'fallen_rueck') ? 'fallen_rueck' : null);
-    // Erst wenn das Modell geladen ist, festlegen; die Bögen der neuen Bewegungen kommen nach
-    if (key && !anim) return false;
-    fg.key = anim ? key : null; fg.anim = anim; fg.dir = dirIndex(fg.dirX, fg.dirY);
+    const u = fg.unit, key = u ? modelFor(u, false) : null, B = key && model3d(key).M.bewegungen;
+    const anim = B && (B[fg.fall] ? fg.fall : B.sterben ? 'sterben' : B.fallen_rueck ? 'fallen_rueck' : null);
+    fg.key = anim ? key : null; fg.anim = anim; fg.dir = dirIndex(fg.dirX, fg.dirY); fg.t0 = null;
     fg.color = (u && u.tunic) || (f.look && f.look.tunic) || '#8a6e4b'; fg.unit = null;
   }
   if (!fg.key) return false;
+  // Noch nicht geladen (meist schon beim ersten Hieb angefordert): einen Augenblick nichts, dann der Sturz;
+  // kommt der Bogen nicht, der gemalte Tote
+  if (!modelHas(fg.key, fg.anim)) { if (f.t < 1.5) return true; fg.key = null; return false; }
+  if (fg.t0 == null) fg.t0 = f.t;
   const { M } = model3d(fg.key), A = M.bewegungen[fg.anim];
-  const frame = Math.min(A.bilder - 1, Math.floor((f.t / FALL_T) * A.bilder));
+  const frame = Math.min(A.bilder - 1, Math.floor(((f.t - fg.t0) / FALL_T) * A.bilder));
   const cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color);
   if (!cell) return false;
-  const k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, f.t / FALL_T);
+  const k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, (f.t - fg.t0) / FALL_T);
   c.save(); c.translate(x, y); c.scale(FIG * 1.14, FIG * 1.14);
   c.globalAlpha = Math.min(1, (f.dur - f.t) / 3);
   c.fillStyle = 'rgba(20,30,10,0.26)'; c.beginPath(); c.ellipse(0, 0, 8 + 5 * lie, 3.4, 0, 0, Math.PI * 2); c.fill();
