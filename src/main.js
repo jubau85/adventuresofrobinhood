@@ -356,7 +356,9 @@ function startTestfeld(kind, o) {
     if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
     for (const c of G.s.companions) if (c.status === 'party') placeNear(c, p.x, p.y, 1.5);
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y);
-    cheatDo('heer');
+    // Die Probe „Entsatz und Verrat“ bringt ihre eigenen Leute mit; mit dem Testheer dazu wäre sie entschieden, ehe
+    // Verrat und Entsatz etwas ausmachen
+    if (kind !== 'entsatz') cheatDo('heer');
     if (kind === 'feldschlacht') cheatDo('feldschlacht');
     else if (kind === 'entsatz') probeBattle('entsatz');
     else if (kind === 'belagertwerden') {

@@ -812,7 +812,11 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Aufträge, Weltgruppen und Verkehr; der Tageswechsel rechnet nur Burg, Belagerung, Reparaturen, Begräbnisse und Tiere
   (`testDay` in sim.js); `G.saveGame` speichert nicht, die große Karte (M) bleibt zu. Die Probe stellt der Testmodus auf
   (`cheatDo`: Heer, Feldschlacht, Belagerungen; `probeBattle('entsatz')`), bei „Deine Burg wird belagert“ geht das
-  zweite Banner in die Garnison.
+  zweite Banner in die Garnison. „Entsatz und Verrat“ ohne das Testheer (sonst 90 gegen 35 und schon entschieden):
+  46 gegen 35, nach etwa 20 s 46 gegen 47, Verrat 38 gegen 51, Entsatz 66 gegen 53. Wulfric zögert in der Probe
+  jetzt auch erst (ab 25 s, sobald das zweite Heer da ist, spätestens ab 75 s) und läuft 12 s später über; stehst du
+  näher als 10 Felder bei ihm, bleibt er. Große Rufe (`fx.big`) über dem Banner: „zögert …“, „Verrat!“, „Entsatz!“,
+  „Neue Feinde!“.
 - **Optionen** (`src/optionen.js`, localStorage `ritter-optionen`): `aufloesung` 'auto' oder Breite in Bildpunkten
   (main.js `resize`: dpr = Breite / Fensterbreite, höchstens 16384 je Seite; `adaptResolution` regelt dann nicht nach),
   `lebensbalken` und `trefferzahlen` (Standard aus; Trefferzahlen = Texte aus Ziffern mit optionalem „!“, Rufe wie

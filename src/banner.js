@@ -964,6 +964,7 @@ function bnJoin(bb, g, side) {
   if (side === 0) { g.engaged = false; g.foes = null; }
   for (const b of bb.banners.slice(n0)) { b.mode = b.role === 'reiter' ? 'sturm' : 'vorruecken'; b.committed = true; b.deployT = 0; }
   const ref = bannerCenter() || g;
+  G.fx.push({ kind: 'text', x: g.x, y: g.y, text: side === 0 ? 'Entsatz!' : 'Neue Feinde!', color: side === 0 ? '#ffd84a' : '#ff6a4a', t: 0, dur: 5, big: true });
   log(`${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'greifen' : 'greift'} in die Schlacht ein${side === 0 ? ' – an deiner Seite!' : '!'} (${dirText(ref, g).replace(/^\d+ Meilen /, '')})`, side === 0 ? 'gold' : 'bad');
 }
 function bnSidePower(bb, side) { return bb.banners.filter((b) => b.side === side && bnActive(b)).reduce((a, b) => a + b.members.length * (0.5 + b.morale / 100), 0); }
@@ -1013,13 +1014,22 @@ function bnOwnTraitor(bb) {
     if (b.side !== 0 || b.key !== 'gefolge' || (!b.sb && !b.traitorProbe) || !bnActive(b) || b.state === 'flucht' || b.members.length < 3) continue;
     if (!p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 10) continue;
     let go = false;
-    if (b.traitorProbe) go = bb.t > 40 && (bb.banners.some((o) => o.side === 1 && o.group && o.group.label === 'Das zweite fremde Heer') || bb.t > 90);
-    else {
-      const v = bannerLoyalty(b.sb);
-      if (v >= 0.45 || ratio > 0.85) continue;
+    // Probe: Ist das zweite feindliche Heer heran (spätestens nach 75 s), zögert Wulfric und läuft 12 s später über,
+    // wenn du nicht bei ihm stehst
+    const probeReady = b.traitorProbe && bb.t > 25 && (bb.banners.some((o) => o.side === 1 && o.group && o.group.label === 'Das zweite fremde Heer') || bb.t > 75);
+    if (b.traitorProbe && !probeReady) continue;
+    const v = b.traitorProbe ? 0 : bannerLoyalty(b.sb);
+    if (b.traitorProbe) go = b.zoegerT != null && bb.t - b.zoegerT > 12;
+    else if (v >= 0.45 || ratio > 0.85) continue;
+    {
       // Erst ein Zeichen: Er zögert und schaut zum Feind hinüber
-      if (b.zoegerT == null) { b.zoegerT = bb.t; log(`${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad'); continue; }
-      go = bb.t - b.zoegerT > 15 && Math.random() < (0.45 - v) * 1.2;
+      if (b.zoegerT == null) {
+        b.zoegerT = bb.t;
+        log(`${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad');
+        G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: `${b.leadName} zögert …`, color: '#ffb070', t: 0, dur: 4, big: true });
+        continue;
+      }
+      if (!b.traitorProbe) go = bb.t - b.zoegerT > 15 && Math.random() < (0.45 - v) * 1.2;
     }
     if (go) { bnBetray(b, bb); return; }
   }
@@ -1037,6 +1047,8 @@ function bnBetray(b, bb) {
     if (o.side === 0) o.morale -= bnDist(o, b) < 25 ? 10 : 4; else o.morale = Math.min(100, o.morale + 6);
   }
   bb.traitor = { name: who, n, sb: b.sb };
+  // Über dem Banner gut sichtbar, auch wenn die Meldungen ausgeschaltet sind
+  G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: `Verrat! ${who}`, color: '#ff6a4a', t: 0, dur: 5, big: true });
   log(`Verrat! ${who} läuft mit seinem Banner (${n} Mann) zu ${foeName} über und fällt deinen Leuten in die Seite! Seine Leute tragen jetzt die Farben des Feindes.`, 'bad');
 }
 // Nach der Schlacht: Der Verräter und seine Leute sind fort, sein Banner und sein Zubehör auch

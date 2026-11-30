@@ -7031,6 +7031,15 @@ export function render() {
     if (f.t < 0) continue;
     if (!nums && /^\d+!?$/.test(f.text)) continue;
     const sp = toScreen(f.x, f.y);
+    // Große Rufe (Verrat, Entsatz): größer und langsamer steigend
+    if (f.big) {
+      const y = sp.y - (46 + f.t * 10) * z;
+      ctx.font = 'bold 20px "Alegreya Sans", sans-serif'; ctx.globalAlpha = Math.max(0, Math.min(1, (f.dur - f.t) / 1.2));
+      ctx.strokeStyle = 'rgba(20,10,5,0.9)'; ctx.lineWidth = 4; ctx.strokeText(f.text, sp.x, y);
+      ctx.fillStyle = f.color; ctx.fillText(f.text, sp.x, y);
+      ctx.font = 'bold 13px "Alegreya Sans", sans-serif';
+      continue;
+    }
     const y = sp.y - (34 + f.t * 26) * z;
     ctx.globalAlpha = Math.max(0, 1 - f.t / f.dur);
     ctx.strokeStyle = 'rgba(20,10,5,0.85)'; ctx.lineWidth = 3; ctx.strokeText(f.text, sp.x, y);
