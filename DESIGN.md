@@ -406,6 +406,73 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 
 ## Ausbauplan
 
+### Entwurf: Regionale Bauweisen (12. Jahrhundert)
+Heute nimmt jedes Haus in ganz Europa eines von gut einem Dutzend gemalter Bilder (York, sächsisches Dorf; Flandern
+hat eigene), gewählt nach Dach und Wand; dazu die Baukästen für Holzburg, Steinburg und Stadtmauer. Die Liste unten
+sammelt (aus dem Gedächtnis, Jahreszahlen gerundet, vor dem Bauen noch einmal prüfen), wie um 1150 bis 1200 in den
+Reichen des Spiels gebaut wurde: Alltagsbauten (die meisten Häuser waren Holz,
+Lehm, Flechtwerk und Stroh, aber in jeder Gegend anders) und die Bauten, an denen man eine Gegend sofort erkennt.
+
+| Gegend (Reiche im Spiel) | Häuser auf dem Land und in der Stadt | Dächer | Kennzeichen, Wahrzeichen |
+| --- | --- | --- | --- |
+| **England** (en) | Pfosten- und Firstsäulenbau (Cruck) mit Flechtwerk und Lehm; im Norden und in den Pennines Langhäuser aus Bruchstein (Mensch und Vieh unter einem Dach); in Städten Holzhäuser, reiche Kaufleute in Steinhäusern (Jew's House in Lincoln) | Stroh und Reet, Holzschindeln, Steinplatten im Bergland, Blei auf Kirchen | Normannische Kirchen mit Rundbogen und Zickzackfries, gedrungene Türme; Motte mit Holzturm, Steinkeeps (Rochester, Tower) |
+| **Wales** (wa) | kleine Häuser auf Steinsockel, Flechtwerk, Grassoden; Hallen der Fürsten (llys) aus Holz | Stroh, Grassoden | walisische Burgen meist Erde und Holz, normannische Grenzburgen aus Stein |
+| **Schottland** (sc) | Tiefland wie Nordengland; im Hochland niedrige Häuser aus Stein und Torf mit dicken Mauern, Seilnetz und Steinen auf dem Dach; Crannogs (Pfahlbauten in Seen) | Heide- und Strohdach, mit Steinen beschwert | kleine romanische Kapellen (St Margaret's), Motten der Anglonormannen, alte Brochs als Ruinen |
+| **Irland** (ir) | Flechtwerkhäuser, rund und eckig; Ringwälle (Rath, aus Stein: Cashel), Crannogs; Dublin, Waterford, Limerick als Wikingerstädte aus Flechtwerk | Stroh, Reet | Klöster mit **Rundtürmen** und **Hochkreuzen**, steinerne Oratorien mit steilem Steindach, irische Romanik (Cormac's Chapel 1134); nach 1169 normannische Motten |
+| **Normandie, Frankreich** (nd, fr) | Fachwerk mit Lehm, Stroh; in Kalksteingegenden Steinhäuser; in Paris Holz- und Steinhäuser | Stroh, Schindeln, flache Ziegel, Schiefer | heller Caen-Stein, große Abteien, rechteckige Donjons; um Paris die **frühe Gotik** (Saint-Denis 1144, Notre-Dame ab 1163), Spitzbogen |
+| **Flandern** (fl) | Holz und Stroh, in Städten erste Steinhäuser mit Treppengiebel; Backstein erst gegen 1200 | Stroh, Ziegel | Tournai-Stein (blaugrau), Gravensteen in Gent (1180), Tuchhallen später |
+| **Anjou, Aquitanien** (aq) | heller Tuffstein an der Loire, Steinhäuser; südlich der Loire Mauerwerk mit Kalkputz | **Schiefer** im Anjou; im Süden **flache Dächer mit Mönch-und-Nonne-Ziegeln** | Fassaden der Poitou-Romanik mit reichem Figurenschmuck, Fontevraud |
+| **Toulouse, Provence** (ok) | Toulouse **Backstein** (rosa), Provence heller Kalkstein, Dörfer auf Hügeln, eng und befestigt | flach, römische Rundziegel | Saint-Sernin, Zisterzienser (Le Thoronet, Sénanque), Burgdörfer der Katharer |
+| **Korsika** (ko) | Granit- und Schieferhäuser, Wohntürme | Steinplatten, Rundziegel | kleine pisanische Kirchen mit farbigem Stein |
+| **Reichsland West, Rheinland** (rh) | Pfosten- und Ständerbau mit Lehm, erstes Fachwerk; in Köln, Trier, Mainz Steinhäuser | **Schiefer** an Rhein und Mosel, Stroh | Kaiserdome aus rotem Sandstein (Speyer, Worms, Mainz), Weinorte |
+| **Norddeutschland** (de, Sachsen, Westfalen) | große **Hallenhäuser** (Wohnstallhaus) aus Pfosten und Flechtwerk unter einem riesigen Walmdach; Pfalzen (Goslar) | Stroh, Reet, tief heruntergezogen | **Backsteinromanik** beginnt: Jerichow (ab 1148), Ratzeburg, Lübecker Dom (1173) |
+| **Süddeutschland, Bayern, Schwaben** (de) | Ständer- und Blockbau; im Voralpenland Blockhäuser | Legschindeln mit Steinen beschwert, flach; Stroh | romanische Klosterkirchen (Regensburg, Freising), Höhenburgen mit **rundem oder viereckigem Bergfried** |
+| **Ostdeutschland, Elbe und Saale** (de) | slawische Blockhäuser, **Rundlinge** im Wendland; neue Siedlerdörfer (Straßen- und Angerdörfer) aus Holz | Stroh, Schindeln | slawische Burgwälle aus Holz und Erde; Wartburg mit steinernem Palas (um 1160) |
+| **Dänemark** (dk) | Langhäuser aus Holz mit Stroh oder Grassoden | Stroh, Grassoden | ab 1160 **Backstein** (Ringsted, Waldemarsmauer am Danewerk, Roskilde ab etwa 1170); Granitquaderkirchen in Jütland; **Rundkirchen** auf Bornholm |
+| **Schweden** (se) | **Blockhäuser** mit verkämmten Ecken | Grassoden, Holz | Steinkirchen auf Gotland und in Sigtuna, Rundkirchen |
+| **Norwegen** (no) | Blockhäuser (Laftehus), Speicher auf Pfosten (Stabbur) | **Grassoden** | **Stabkirchen** (Urnes um 1130, Borgund um 1180) mit Drachenköpfen |
+| **Niederlande** (nl) | Häuser auf **Wurten** (Hügeln) in Friesland, Langhäuser aus Holz, Plaggen und Lehm | Reet | Tuffsteinkirchen (Rheintuff), romanische Kirchen in Utrecht; Backstein ab etwa 1200 |
+| **Österreich** (at) | Block- und Steinhäuser im Gebirge, Ständerbau im Donauland | Schindeln, Stroh | Stifte (Klosterneuburg, Heiligenkreuz 1133), Höhenburgen |
+| **Hochburgund, Schweiz** (ch) | Blockhäuser auf Steinsockel in den Alpen, Steinhäuser im Jura | flache Schindeldächer mit Steinen | cluniazensische Kirchen (Payerne, Romainmôtier), Zähringerstädte (Freiburg 1157, Bern 1191) |
+| **Polen** (pl) | **Blockhäuser** (zrąb), Flechtwerk; befestigte **Grody** mit Kastenwällen aus Holz und Erde | Stroh, Schindeln | erste romanische Steinkirchen (Tum 1161, Strzelno, Płock), Rotunden, Wawel in Krakau |
+| **Prußen** (pr) | Blockhäuser, Burgberge aus Holz und Erde | Stroh, Rinde | heilige Haine, keine Steinbauten |
+| **Ungarn** (hu) | **halb eingetiefte Grubenhäuser**, Lehm- und Flechtwerkhäuser, in der Tiefebene viel Schilf | Schilf, Stroh | Erdburgen der Gespane (Holz, Lehm, Stein), Steinkirchen und Abteien (Pannonhalma), Königssitze Esztergom und Székesfehérvár |
+| **Italien Nord** (it) | Stein- und Backsteinhäuser; in den Städten **Geschlechtertürme** der Adelsfamilien | flach, Rundziegel | lombardische Romanik mit Backstein und Lisenen (Sant'Ambrogio), **Campanile**; Pisa mit weiß-grünem Marmor (Turm ab 1173), Florenz, Venedig byzantinisch auf Pfählen |
+| **Sizilien, Süditalien** (si) | Steinhäuser, verputzt und gekalkt, Innenhöfe, flache Dächer | flach, Rundziegel, Terrassen | **normannisch-arabische** Bauten (Palermo: rote Kuppeln, Zisa 1165, Monreale 1174 mit Mosaiken), apulische Romanik aus weißem Kalkstein (Bari, Trani) |
+| **Kastilien, León** (ka, le) | **Lehmziegel und Stampflehm** (Tapial) auf der Hochebene, Steinhäuser im Norden | rote Hohlziegel | Romanik am Jakobsweg (San Isidoro, Frómista), Grenzburgen, Stadtmauer von Ávila |
+| **Aragón, Navarra** (ar, na) | Steinhäuser in den Pyrenäen | steil, Schiefer und Steinplatten | Kathedrale von Jaca, San Juan de la Peña, erste Backsteinbauten im Ebro-Tal |
+| **Portugal** (pt) | Granit im Norden, gekalkte Häuser im Süden | Rundziegel | **Wehrkathedralen** (Lissabon 1147, Coimbra), Burg Guimarães |
+| **al-Andalus** (an) | **Stampflehm**, gekalkte Häuser um einen Innenhof, Dachterrassen | flach, Terrassen, Ziegel | Hufeisenbogen, Minarette (Giralda in Sevilla ab 1184), Alcazaba, Moschee von Córdoba, **Schöpfräder** (Norias), Gärten |
+
+Was durch ganz Europa geht und in jede Gegend gehört: Zisterzienserklöster (schlicht, ohne Türme), Pfarrkirchen der
+Romanik, Holzkirchen auf dem Land, Wassermühlen, ab etwa 1180 die ersten **Bockwindmühlen** in England und der
+Normandie, Backöfen, Speicher, Brunnen, Viehpferche, Flechtzäune.
+
+**Warum die Häuser heute aufgesetzt wirken:** eingemaltes Licht, das nicht zur Sonne des Spiels passt, eigene
+Perspektive, nur ein schwacher Kastenschatten und kein Übergang am Boden (das Gras läuft bis an die Wand), überall
+dieselben Bilder.
+
+**Vorschläge zur Umsetzung:**
+1. **Bodenanschluss für alle Gebäude (sofort, ohne neue Bilder):** weicher Schlagschatten und Kontaktschatten nach der
+   Sonne des Spiels, festgetretene Erde und Matsch um das Haus und vor der Tür, ein Trampelpfad zum Weg, Kleinzeug
+   (Holzstoß, Zaun, Kräuterbeet, Mist), Farbe und Helligkeit an Tageszeit und Jahreszeit angeglichen. Das hilft jedem
+   Bild, auch den künftigen.
+2. **Blender-Baukasten für die Alltagshäuser (empfohlen):** Häuser als einfache 3D-Modelle, in Blender aus Bauteilen
+   erzeugt (Grundriss, Wand, Dachform und Neigung, Überstand, Giebel oder Walm, Tür, Läden, Rauchloch oder Kamin,
+   Anbau), mit Texturen je Bauweise: Stroh, Reet, Schindel, Steinplatte, Schiefer, Rundziegel, Flechtwerk mit Lehm,
+   Fachwerk, Bruchstein, Quader, Backstein, Blockbalken, Stampflehm, Kalkputz. Gerendert mit **derselben Kamera und
+   derselben Sonne wie die Figuren**, je Haus zwei Ansichten (gespiegelt vier), dazu ein Schattenbild für den Boden,
+   Winterbild (Schnee auf dem Dach), Schadensstufen und Brand. Eine Gegend ist dann nur ein Satz Regeln (welche Wände,
+   welche Dächer, welche Formen, wie oft); die Liste oben wird zu solchen Sätzen. So wie Stadtmauer und Steinburg schon
+   entstanden sind. Kostet keine Meshy-Credits, nur Rechenzeit.
+3. **Meshy nur für Wahrzeichen:** Stabkirche, Rundturm mit Hochkreuz, Campanile und Geschlechterturm, normannisch-
+   arabische Kuppelkirche, Minarett, Rundkirche, Grubenhaus, Stabbur, Wassermühle, Bockwindmühle, Noria. Als
+   unbewegte Modelle (Text-zu-3D mit Textur, etwa 20 bis 30 Credits je Stück), danach in Blender gerendert wie die
+   Häuser. **Animiert** werden in Blender nur die Teile, die sich bewegen (Mühlrad, Flügel, Schöpfrad, Rauch, Fahnen),
+   so wie bei Karren und Blide; ein Skelett wie bei den Figuren braucht kein Gebäude.
+4. Reihenfolge: Bodenanschluss, dann der Baukasten mit drei Probegegenden (England, Norddeutschland, Italien Nord),
+   Bilder zum Abnicken, dann alle Gegenden, zuletzt die Wahrzeichen mit Meshy (Credits vorher absprechen).
+
 ### Entwurf: KI-Grundmodelle nach vier Farbenergien
 Jede KI (Barone, Heerführer, Bannerführer und Gefährten, Burgherren und Kastellane, Stadtherren, später auch der
 Ersatz für einen fehlenden Mitspieler) bekommt eine **Wesensart** aus vier Farben auf zwei Achsen: extrovertiert
