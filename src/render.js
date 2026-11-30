@@ -6816,6 +6816,11 @@ function drawBannerFlags(ctx, z) {
     for (let i = 6; i >= 0; i--) { const q = i / 6; ctx.lineTo(tx + q * cw, top + ch + Math.sin(ph + q * 3) * 1.6 * k * q + (f.flee ? q * 4 * k : 0)); }
     ctx.closePath();
     ctx.fillStyle = (f.arms && f.arms.field) || f.color || '#7a2a24'; ctx.fill();
+    // Gewählt (Befehle gehen an dieses Banner): heller Rand und ein Zeichen über der Stange
+    if (f.sel) {
+      ctx.save(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3.2 * k; ctx.shadowColor = 'rgba(255,220,120,0.9)'; ctx.shadowBlur = 8 * k; ctx.stroke(); ctx.restore();
+      ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.moveTo(tx - 4 * k, top - 9 * k); ctx.lineTo(tx + 4 * k, top - 9 * k); ctx.lineTo(tx, top - 3 * k); ctx.closePath(); ctx.fill();
+    }
     ctx.strokeStyle = f.side === 0 ? '#d8b54a' : 'rgba(30,18,10,0.9)'; ctx.lineWidth = 1.2 * k; ctx.stroke();
     if (f.traitor) {
       // Verräter: das Wappenbild gestürzt (Zeichen der Schande), darüber ein schwarzer Schrägbalken
@@ -6840,6 +6845,20 @@ function drawBannerFlags(ctx, z) {
     }
   }
   ctx.restore();
+}
+
+// Klick auf eine Fahne deiner Banner (main.js): Welches Banner ist gemeint?
+export function bannerFlagAtScreen(px, py) {
+  let best = null, bd = Infinity;
+  const k = Math.max(0.7, Math.min(1.5, G.cam.zoom));
+  for (const f of bannerFlags()) {
+    if (!f.cmd || f.down) continue;
+    const sp = toScreen(f.x, f.y), x0 = sp.x + 2 * k, x1 = sp.x + 34 * k, y0 = sp.y - 80 * k, y1 = sp.y - 20 * k;
+    if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+    const d = Math.hypot(px - (sp.x + 18 * k), py - (sp.y - 56 * k));
+    if (d < bd) { bd = d; best = f.id; }
+  }
+  return best;
 }
 
 function toScreen(x, y) {

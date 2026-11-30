@@ -165,6 +165,9 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #battlebar .bchip.side1 { background: rgba(74, 26, 18, 0.88); }
 #battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
 #battlebar .bchip.flee { opacity: 0.5; }
+#battlebar .bchip.sel { border: 1px solid var(--gold); background: rgba(96, 68, 28, 0.95); box-shadow: 0 0 6px rgba(255, 220, 120, 0.45); }
+#battlebar .bchip button.plan { padding: 0 4px; font-size: 10px; margin-left: 2px; opacity: 0.85; }
+#battlebar .selwho { color: #fff0c8; font-weight: bold; margin-right: 6px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #battlebar .bchip em { color: var(--gold); font-style: normal; }
 #battlebar .brow + .brow { max-height: 120px; overflow-y: auto; }
 #battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }
@@ -804,8 +807,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = 'fdeec1cef9';
-window.__aktVersion = '0.8.22';
+window.__aktBuild = 'c7c4a83f14';
+window.__aktVersion = '0.8.23';
 (function () {
 'use strict';
 
@@ -11237,6 +11240,24 @@ function bnRefSpot(r, l, f) {
 
 // ---------------------------------------------------------------- Schlacht: Lauf
 function bnActive(b) { return !b.gone && b.state !== 'flucht' && b.members.length > 0; }
+function bnRunning(o) { return !o.gone && o.state === 'flucht' && o.members.length > 0; }
+// Ziel noch gültig: kämpfend, oder fliehend, wenn das Banner nachsetzen soll
+function bnTgtOk(b, o) { return !!o && (bnActive(o) || (!!b.pursue && bnRunning(o))); }
+// Stärke im Nahkampf: Köpfe, Mut und Atem
+function bnPow(x) { return x.members.length * (0.5 + x.morale / 100) * (1.15 - (x.fat || 0) / 300); }
+// Güte der Leute: Bauern wenig, Ritter viel, zu Pferd mehr
+const CLS_Q = { ritter: 1, reisiger: 0.7, soldat: 0.55, knecht: 0.4, waldlaeufer: 0.4, schuetze: 0.35, armbruster: 0.4, bandit: 0.3, bauer: 0.1, zivil: 0.05 };
+function bnQual(x) {
+  let s = 0, n = 0;
+  for (const m of x.members) { if (m.priest) continue; n++; s += Math.min(1, (CLS_Q[m.cls] ?? 0.4) + (m.st.horse ? 0.25 : 0)); }
+  return n ? s / n : 0.4;
+}
+// Furcht vor einem Gegner (0 bis 1): schlechtere Leute gegen bessere (Bauern gegen Ritter), Übermacht, wenig Mut
+function bnFear(b, tg) {
+  if (!tg) return 0;
+  const qd = bnQual(tg) - bnQual(b), sr = bnPow(tg) / Math.max(0.5, bnPow(b));
+  return clamp((qd * 0.95 + (sr - 1) * 0.3 + (50 - b.morale) / 90) * (1.25 - b.pers.mut * 0.6), 0, 1);
+}
 function bnDist(a, b) { return Math.hypot(a.ax - b.ax, a.ay - b.ay); }
 function bnSay(b, key, text, kind = 'info') {
   if (b.said[key]) return;
@@ -11453,6 +11474,8 @@ function bnBetray(b, bb) {
   const foeName = foes.length ? foes[0].name.split(':')[0] : 'dem Feind';
   const who = b.leadName, n = b.members.length;
   b.side = 1; b.key = 'feind'; b.traitor = true; b.tgt = null; b.committed = true; b.mode = 'vorruecken'; b.state = 'bereit'; b.selfWill = false;
+  // Deine Befehle gelten für ihn nicht mehr
+  b.ord = null; b.pend = null; b.pursue = false; b.ordForm = null;
   b.color = foes.length ? foes[0].color : '#8a2a24';
   b.name = `Verräter ${who}`;
   for (const m of b.members) { m.tgt = null; m.traitor = true; m.tunic = b.color; m.livery = b.color; }
@@ -11612,6 +11635,7 @@ function bnPickTarget(b, foes, sideRef) {
     let s = bnDist(o, b);
     if (b.role === 'reiter') { if (o.role === 'schuetze') s -= 12; if (o.form === 'schildwall' && !b.selfWill) s += 18; if (o.state === 'kampf') s -= 6; }
     if (b.role === 'fuss' && o.role === 'reiter') s += 6;
+    if (b.pursue && o.state === 'flucht') s -= 10;
     // Flankenbanner suchen sich Feinde auf ihrer Seite
     if (sideRef && (b.plan === 'links' || b.plan === 'rechts')) {
       const lat = (-(o.ax - sideRef.ax) * sideRef.fy + (o.ay - sideRef.ay) * sideRef.fx) * (b.plan === 'rechts' ? 1 : -1);
@@ -11657,12 +11681,23 @@ function bnPlanSpot(b, own, bb) {
 
 function bnThink(b, bb) {
   if (b.gone) return;
-  const foes = bb.banners.filter((o) => o.side !== b.side && bnActive(o));
+  let foes = bb.banners.filter((o) => o.side !== b.side && bnActive(o));
+  // Nachsetzen: Fliehende gehören zu den Zielen, aber nicht bis ans Ende der Welt
+  if (b.pursue) {
+    const p = G.s.player, far = Math.hypot(b.ax - p.x, b.ay - p.y) > 48;
+    if (far) {
+      b.pursue = false; b.tgt = null;
+      if (b.key === 'eigen') b.order = 'folgen'; else { b.ord = 'folgen'; b.plan = 'mitte'; b.committed = false; }
+      bnSay(b, `zurueckv${Math.floor(bb.t / 30)}`, `${bnWho(b)} lässt von der Verfolgung ab und kehrt zurück.`);
+    } else foes = foes.concat(bb.banners.filter((o) => o.side !== b.side && bnRunning(o)));
+  }
   if (b.state === 'flucht' || !foes.length) return;
-  b.tgt = b.tgt && bnActive(b.tgt) && Math.random() < 0.8 ? b.tgt : null;
+  b.tgt = b.tgt && bnTgtOk(b, b.tgt) && Math.random() < 0.8 ? b.tgt : null;
   const own = bb.banners.find((o) => o.side === 0 && o.key === 'eigen' && !o.gone) || null;
   const sideRef = b.side === 0 ? own || (bb.ref && bb.ref[0]) : bb.ref && bb.ref[1];
   if (!b.tgt) b.tgt = bnPickTarget(b, foes, sideRef);
+  // Ein Befehl, den der Führer erst nicht befolgen wollte: Ab und zu fasst er sich ein Herz (oder sieht es ein)
+  if (b.pend && bb.t - b.pend.t > 4) bnRetryOrder(b, bb);
   // Frontwechsel: Wer im Nahkampf angegriffen wird (auch in Flanke oder Rücken), wendet sich dem Angreifer zu
   const flanked = b.hitBy && bnActive(b.hitBy) && bb.t - (b.hitByT ?? -99) < 3 && b.role !== 'schuetze';
   if (flanked && b.hitBy !== b.tgt && b.key !== 'eigen') {
@@ -11674,7 +11709,7 @@ function bnThink(b, bb) {
   if (b.state === 'kampf') b.fightT += BN_THINK; else b.fightT = 0;
   // Dein Banner folgt deinen Befehlen
   if (b.key === 'eigen') {
-    b.mode = b.order === 'halten' ? 'halten' : b.order === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
+    b.mode = b.order === 'halten' ? 'halten' : b.order === 'verfolgen' ? 'sturm' : b.order === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
     return;
   }
   if (b.deployT > 0) { b.deployT -= BN_THINK; if (b.key === 'gefolge') b.spot = bnPlanSpot(b, own, bb); b.mode = 'stellung'; if (b.deployT > 0 && d > 12) return; }
@@ -11684,18 +11719,27 @@ function bnThink(b, bb) {
   if (b.forceMode) { b.mode = b.forceMode; b.committed = true; if (b.forceMode === 'halten' && !b.hx) { b.hx = b.ax; b.hy = b.ay; } return; }
   const arrows = bb.t - b.arrowT < 4;
   // Ruhmsüchtige mit wenig Zucht stürmen ohne Befehl los
-  if (!b.committed && !b.selfWill && P.ruhm > 0.55 && P.zucht < 0.5 && d < 30 && Math.random() < P.ruhm * (1 - P.zucht) * 0.12) {
+  // (Ritter sind ungeduldiger als Fußknechte: Wer auf Ruhm aus ist, wartet nicht gern auf ein Zeichen)
+  const hot = Math.min(1, P.ruhm + (bnQual(b) > 0.75 ? 0.12 : 0));
+  if (!b.committed && !b.selfWill && hot > 0.55 && P.zucht < 0.5 && d < 30 && Math.random() < hot * (1 - P.zucht) * (b.ord === 'halten' || b.ord === 'folgen' ? 0.06 : 0.12)) {
     b.selfWill = true; b.committed = true;
+    if (b.ord === 'halten' || b.ord === 'folgen') { b.ord = null; b.pend = null; bnSay(b, 'vorb', `${b.leadName} hält es nicht mehr aus und stürmt los, obwohl du Halten befohlen hast!`, 'bad'); bnTag(b, 'stürmt los!', '#ff9a5a'); }
     if (b.key === 'gefolge') bnSay(b, 'vor', `${b.leadName} prescht mit seinem Banner vor, ohne auf dich zu warten. Er will den Ruhm für sich!`, 'bad');
     else bnSay(b, 'vor', `${b.name} prescht ungestüm vor!`);
   }
   // Zaghafte weichen zurück, wenn es schlecht steht; wer wankt, zieht sich zurück und ordnet die Reihen, statt gleich zu
   // fliehen; wer erschöpft ist, holt Atem (und der Gegner, wenn er selbst müde ist, auch). Danach geht es wieder vor.
+  // Wer die Oberhand hat (mehr Leute, mehr Mut, mehr Atem als sein Gegner, oder der Gegner wankt), bleibt dran: Er holt
+  // nicht mitten im Sieg Atem, und Zagen und Wanken kommen nur, wenn es auch wirklich schlecht steht.
   if (b.state === 'kampf' && b.mode !== 'rueckzug' && b.role !== 'reiter') {
-    const why = P.mut < 0.4 && b.morale < 45 && Math.random() < 0.5 ? 'zaghaft'
-      : b.morale < 32 && Math.random() < 0.35 + P.zucht * 0.3 ? 'wankt'
-        : (b.fat || 0) > 90 && Math.random() < 0.45 ? 'atem' : null;
+    const adv = tg && bnActive(tg) ? bnPow(b) / Math.max(0.5, bnPow(tg)) : 1;
+    const upper = adv >= 1.25 || (adv >= 0.9 && tg && tg.morale < b.morale - 12);
+    const why = upper ? null
+      : P.mut < 0.4 && b.morale < 45 && adv < 1 && Math.random() < 0.5 ? 'zaghaft'
+        : b.morale < 32 && Math.random() < (0.35 + P.zucht * 0.3) * (adv < 0.8 ? 1 : 0.5) ? 'wankt'
+          : (b.fat || 0) > 90 && adv < 1.1 && Math.random() < 0.45 ? 'atem' : null;
     if (why) {
+      bnTag(b, why === 'atem' ? 'holt Atem' : why === 'wankt' ? 'ordnet sich' : 'weicht', b.side === 0 ? '#ffb070' : '#d8e8a0');
       b.mode = 'rueckzug'; b.spot = bnBackSpot(b, tg, why === 'atem' ? 7 : 10); b.state = 'bereit'; b.resting = true; b.committed = false;
       bnSay(b, `zurueck${Math.floor(bb.t / 30)}`, why === 'atem' ? `${bnWho(b)} löst sich aus dem Getümmel, um Atem zu holen.` : why === 'wankt' ? `${bnWho(b)} zieht sich zurück und ordnet die Reihen.` : `${bnWho(b)} weicht zurück.`, b.side === 0 ? 'bad' : 'good');
       // Ist der Gegner selbst müde, nutzt er die Pause
@@ -11713,17 +11757,22 @@ function bnThink(b, bb) {
       bnSay(b, `zurueckin${Math.floor(bb.t / 30)}`, `${bnWho(b)} hat sich gesammelt und geht wieder vor.`, b.side === 0 ? 'good' : 'bad');
     } else { b.mode = 'halten'; if (!b.hx || bb.t - (b.restT || -99) > 30) { b.hx = b.ax; b.hy = b.ay; b.restT = bb.t; } return; }
   }
+  if (b.key === 'gefolge' && b.ord && !b.selfWill && bnFollowOrder(b, bb, own, flanked)) return;
   if (b.role === 'schuetze') return bnThinkRanged(b, bb, foes, tg, own, arrows);
   if (b.role === 'reiter') return bnThinkHorse(b, bb, foes, tg, own);
-  // Fußvolk: Formation nach Lage
+  // Fußvolk: Formation nach Lage, oder wie du sie befohlen hast (nur bei wenig Zucht und heranstürmenden Reitern
+  // macht der Führer eigenmächtig einen Schildwall)
   const shields = bnShieldShare(b) >= 0.5;
   const attacking = b.mode === 'vorruecken' || b.mode === 'sturm';
-  if ((cavThreat || (arrows && !attacking)) && shields && b.state !== 'kampf') bnSetForm(b, 'schildwall');
+  if (b.ordForm && !b.selfWill) {
+    if (cavThreat && shields && b.state !== 'kampf' && b.ordForm !== 'schildwall' && P.zucht < 0.45) { if (b.form !== 'schildwall') { bnSetForm(b, 'schildwall'); bnTag(b, 'Schildwall!', '#ffd080'); } }
+    else if (b.form !== b.ordForm) bnSetForm(b, b.ordForm, true);
+  } else if ((cavThreat || (arrows && !attacking)) && shields && b.state !== 'kampf') bnSetForm(b, 'schildwall');
   else if (attacking && tg && tg.form === 'schildwall' && (P.mut > 0.45 || P.ruhm > 0.5)) bnSetForm(b, 'keil');
   else if (attacking && b.selfWill && P.ruhm > 0.7) bnSetForm(b, 'keil');
   else if (b.form === 'schildwall' && !cavThreat && !arrows && attacking) bnSetForm(b, 'linie');
   else if (b.form === 'locker') bnSetForm(b, 'linie');
-  if (b.committed) { b.mode = 'vorruecken'; return; }
+  if (b.committed) { b.mode = b.pursue && tg && tg.state === 'flucht' ? 'sturm' : 'vorruecken'; return; }
   // Angegriffen: Der Kampf wird angenommen, gleich was der Plan sagt
   if (flanked) { b.committed = true; b.mode = 'vorruecken'; return; }
   let go = false;
@@ -11756,7 +11805,7 @@ function bnBackSpot(b, tg, dist) {
   return isWalkable(G.world, x, y) ? { x, y } : { x: b.ax, y: b.ay };
 }
 function bnThinkRanged(b, bb, foes, tg, own, arrows) {
-  bnSetForm(b, arrows ? 'locker' : 'linie');
+  if (b.ordForm && b.ordForm !== 'schildwall') bnSetForm(b, b.ordForm, true); else bnSetForm(b, arrows ? 'locker' : 'linie');
   // Nahkämpfer zu nah: zurück hinter die eigenen Reihen
   const threat = foes.find((o) => o.role !== 'schuetze' && bnDist(o, b) < Math.max(6, o.halfW + 4));
   if (threat) { b.mode = 'rueckzug'; b.spot = bnBackSpot(b, threat, 8); return; }
@@ -11776,12 +11825,15 @@ function bnThinkHorse(b, bb, foes, tg, own) {
   const exposed = foes.some((o) => o.role === 'schuetze' && o.form !== 'schildwall');
   let go = b.recharge || b.committed || fighting || bb.t > 30 || (exposed && bb.t > 12);
   if (b.key === 'gefolge' && b.plan === 'reserve') go = go && (bb.t > 120 || bb.banners.some((o) => o.side === 0 && !o.gone && o.morale < 42));
-  if (b.key === 'gefolge' && b.plan === 'halten') go = bnDist(b, tg || b) < 6;
+  if (b.key === 'gefolge' && b.plan === 'halten') go = b.selfWill || bnDist(b, tg || b) < 6;
   if (b.key === 'gefolge' && b.plan === 'sturm') go = true;
-  if (!go) { if (b.key === 'gefolge') { b.mode = 'stellung'; b.spot = bnPlanSpot(b, own, bb); } else b.mode = 'stellung'; bnSetForm(b, 'linie'); return; }
+  const of = b.ordForm && b.ordForm !== 'schildwall' ? b.ordForm : null;
+  if (!go) { if (b.key === 'gefolge') { b.mode = 'stellung'; b.spot = bnPlanSpot(b, own, bb); } else b.mode = 'stellung'; bnSetForm(b, of || 'linie', !!of); return; }
   b.recharge = false; b.committed = true;
   if (!tg) return;
-  bnSetForm(b, 'keil');
+  bnSetForm(b, of || 'keil', !!of);
+  // Hinter Fliehenden her: geradewegs, ohne Umweg über die Flanke
+  if (b.pursue && tg.state === 'flucht') { b.mode = 'sturm'; return; }
   // Von vorn in einen Schildwall reitet nur, wer nach Ruhm giert; sonst um die Flanke in den Rücken
   const front = (b.ax - tg.ax) * tg.fx + (b.ay - tg.ay) * tg.fy > 0;
   if (front && (tg.form === 'schildwall' || tg.state !== 'kampf') && !(b.selfWill && b.pers.ruhm > 0.7)) {
@@ -11809,7 +11861,7 @@ function bnGap(b, tg) {
 function bnMove(b, dt, bb) {
   const p = G.s.player, ox = b.ax, oy = b.ay;
   if (b.state === 'flucht') { const c = bnCenter(b.members); if (c) { b.ax = c.x; b.ay = c.y; } b.vx = 0; b.vy = 0; return; }
-  const tg = b.tgt && bnActive(b.tgt) ? b.tgt : null;
+  const tg = b.tgt && bnTgtOk(b, b.tgt) ? b.tgt : null;
   let want = null, mv = null, speed = b.speed;
   const toT = () => { if (!tg) return null; const dx = tg.ax - b.ax, dy = tg.ay - b.ay, d = Math.hypot(dx, dy) || 1; return { x: dx / d, y: dy / d, d }; };
   switch (b.mode) {
@@ -12278,27 +12330,192 @@ function bannerShow() {
 
 // ---------------------------------------------------------------- Bedienung (main.js, ui.js)
 function ownBanner() { return G.bb ? G.bb.banners.find((b) => b.key === 'eigen' && !b.gone) || null : null; }
-// Befehl an dein Banner (1 Folgen, 2 Halten, 3 Angriff)
-function bannerOrder(o) {
-  const b = ownBanner();
-  if (!b) return;
-  // Im Lärm hört keiner Befehle; man richtet sich nach dem Banner. Liegt es am Boden, kommt kein Befehl an.
-  if (b.flag !== 'oben') { log(b.flag === 'unten' ? 'Dein Banner liegt am Boden: Im Lärm sieht niemand, was du willst. Erst wenn es wieder steht, folgen sie.' : 'Dein Banner ist verloren: Deine Leute sehen nicht mehr, wohin es geht.', 'bad'); return; }
-  b.order = o;
-  if (o === 'halten') { b.hx = b.ax; b.hy = b.ay; }
-  b.mode = o === 'halten' ? 'halten' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
-  if (o === 'angriff') { const foes = G.bb.banners.filter((x) => x.side === 1 && bnActive(x)); b.tgt = bnPickTarget(b, foes, null); }
+// ---------------------------------------------------------------- Befehle an die Banner
+// Befehlen kannst du deinem Banner und denen deiner Gefolgsleute (nicht Verbündeten anderer Herren, nicht Verrätern).
+// Auswahl: ein Klick auf ein Kärtchen der Schlachtleiste oder auf eine Fahne im Feld, mit Umschalt oder Strg mehrere,
+// mit 0 alle. Ohne Auswahl gilt ein Befehl deinem Banner.
+function bnCmdable(b) { return !b.gone && b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge') && !b.traitor; }
+function bannerSelected() {
+  const bb = G.bb;
+  if (!bb) return [];
+  const sel = bb.sel ? bb.banners.filter((b) => bb.sel.has(b.id) && bnCmdable(b)) : [];
+  if (sel.length) return sel;
+  const own = ownBanner();
+  return own ? [own] : bb.banners.filter(bnCmdable);
 }
-// Formation deines Banners (4 Linie, 5 Schildwall, 6 Keil, 7 Lockere Ordnung)
-function bannerForm(f) {
-  const b = ownBanner(), sb = bannerList()[0];
-  if (FORMS[f] && sb) sb.form = f;
-  if (!b) return;
-  if (b.flag !== 'oben') { log('Ohne Banner sieht niemand dein Zeichen, die Formation zu wechseln.', 'bad'); return; }
-  if (f === 'schildwall' && bnShieldShare(b) < 0.5) { log('Zu wenige Schilde für einen Schildwall: Mindestens die Hälfte deines Fußvolks braucht einen.', 'bad'); return; }
+function bannerSelect(id, add = false) {
+  const bb = G.bb, b = bb && bb.banners.find((x) => x.id === Number(id));
+  if (!b || !bnCmdable(b)) return false;
+  const cur = new Set(bannerSelected().map((x) => x.id));
+  if (!add) bb.sel = new Set([b.id]);
+  else { if (cur.has(b.id) && cur.size > 1) cur.delete(b.id); else cur.add(b.id); bb.sel = cur; }
+  return true;
+}
+// Alle deine Banner wählen; ein zweites Mal: wieder nur dein eigenes
+function bannerSelectAll() {
+  const bb = G.bb;
+  if (!bb) return 0;
+  const all = bb.banners.filter(bnCmdable), cur = bannerSelected();
+  if (all.length > 1 && cur.length === all.length) { const own = ownBanner(); bb.sel = new Set(own ? [own.id] : [all[0].id]); log(own ? 'Befehle gehen wieder nur an dein Banner.' : `Befehle gehen an ${bnWho(all[0])}.`); return 1; }
+  bb.sel = new Set(all.map((b) => b.id));
+  log(`Befehle gehen an alle deine ${all.length} Banner.`);
+  return all.length;
+}
+// Ein kurzes Wort über dem Banner (Gehorsam, Zögern, Atem holen), damit man sieht, warum es tut, was es tut
+function bnTag(b, text, color, force = false) {
+  const bb = G.bb, p = G.s.player;
+  if (!bb || (!force && bb.t - (b.tagT ?? -99) < 3)) return;
+  if (Math.hypot(b.ax - p.x, b.ay - p.y) > 70) return;
+  b.tagT = bb.t;
+  const u = b.bearer && !b.bearer.dead && b.members.includes(b.bearer) ? b.bearer : null;
+  G.fx.push({ kind: 'text', x: u ? u.x : b.ax, y: u ? u.y : b.ay, text, color, t: 0, dur: 2.6 });
+}
+// Wie wahrscheinlich ein Bannerführer gehorcht: Zucht, Mut, Ruhmsucht, Stimmung seiner Leute und ihre Furcht vor dem
+// Gegner (Bauern vor Rittern). Wer schon kämpft und die Oberhand hat, lässt ungern ab; wer sich fürchtet, hält gern.
+function bnObeyChance(b, o) {
+  const P = b.pers, bb = G.bb;
+  const tg = b.tgt && bnActive(b.tgt) ? b.tgt : bnPickTarget(b, bb.banners.filter((x) => x.side !== b.side && bnActive(x)), null);
+  const fear = bnFear(b, tg), lead = b.lead && !b.lead.dead && b.members.includes(b.lead) ? 1 : 0.8;
+  let p;
+  if (o === 'angriff' || o === 'verfolgen') {
+    if (b.selfWill || (b.state === 'kampf' && o === 'angriff')) return { p: 1, fear, tg };
+    p = 0.5 + P.zucht * 0.3 + P.mut * 0.25 + P.ruhm * 0.15 + (b.morale - 50) / 120 - fear * 0.8 + (o === 'verfolgen' ? 0.15 : 0);
+  } else if (o === 'folgen' || o === 'halten') {
+    // Wer schon kämpft und gewinnt (oder ohnehin eigenmächtig losgestürmt ist), lässt ungern ab, wenn er Ruhm sucht
+    const hot = b.selfWill || (b.state === 'kampf' && b.morale > 45 && (!tg || bnPow(b) > bnPow(tg)));
+    const greed = hot ? Math.min(1, P.ruhm + (bnQual(b) > 0.75 ? 0.12 : 0)) * (1 - P.zucht) : 0;
+    p = 0.88 + P.zucht * 0.15 - greed * 1.3 + fear * 0.25;
+    return { p: clamp(p * lead, 0.05, 0.98), fear, tg, hot: greed > 0.15 };
+  } else p = 0.82 + P.zucht * 0.2 - (o === 'keil' ? fear * 0.35 : 0);
+  return { p: clamp(p * lead, 0.05, 0.98), fear, tg };
+}
+function bnApplyOrder(b, o) {
+  const bb = G.bb;
+  b.pend = null; b.ord = o; b.pursue = o === 'verfolgen'; b.selfWill = false;
+  if (o === 'halten') { b.plan = 'halten'; b.committed = false; b.hx = b.ax; b.hy = b.ay; b.spot = { x: b.ax, y: b.ay }; b.mode = 'halten'; }
+  else if (o === 'folgen') { b.plan = 'mitte'; b.committed = false; b.resting = false; b.mode = 'stellung'; b.spot = bnPlanSpot(b, ownBanner(), bb); }
+  else {
+    b.plan = 'sturm'; b.committed = true; b.resting = false;
+    // Reiter entscheiden beim nächsten Nachdenken, ob sie geradewegs oder um die Flanke reiten
+    b.mode = b.role === 'reiter' ? 'stellung' : b.role === 'schuetze' ? 'abstand' : b.form === 'keil' || b.pursue ? 'sturm' : 'vorruecken';
+    const foes = bb.banners.filter((x) => x.side !== b.side && (bnActive(x) || (b.pursue && bnRunning(x))));
+    b.tgt = bnPickTarget(b, foes, null) || b.tgt;
+  }
+}
+// Befehl an ein Gefolgsbanner: Er kommt an, wenn das Banner steht; ob er befolgt wird, entscheidet der Führer
+function bnGiveOrder(b, o) {
+  const bb = G.bb;
+  if (b.state === 'flucht') return { ok: false, text: `${bnWho(b)} flieht und hört keinen Befehl mehr.` };
+  if (b.flag !== 'oben') return { ok: false, text: `${bnWho(b)}: Das Banner liegt am Boden, die Männer sehen kein Zeichen.` };
+  const c = bnObeyChance(b, o);
+  if (Math.random() < c.p) { bnApplyOrder(b, o); return { ok: true }; }
+  b.pend = { o, t: bb.t, n: b.pend && b.pend.o === o ? b.pend.n : 0 };
+  if (o === 'angriff' || o === 'verfolgen') {
+    const knights = c.tg && bnQual(c.tg) > 0.7;
+    if (c.fear > 0.6 && b.morale < 24 && Math.random() < 0.4) { b.pend = null; bnRout(b, bb); return { ok: false, text: `${bnWho(b)} sieht, gegen wen es gehen soll, und läuft davon!`, tag: 'flieht!' }; }
+    if (c.fear > 0.45 && b.morale < 40 && b.role !== 'reiter') {
+      b.mode = 'rueckzug'; b.spot = bnBackSpot(b, c.tg, 8); b.resting = true; b.committed = false;
+      return { ok: false, text: `${bnWho(b)} wankt: Gegen ${knights ? 'die Ritter' : 'diesen Feind'} wollen die Männer nicht. Sie weichen zurück.`, tag: 'weicht zurück' };
+    }
+    return { ok: false, text: c.fear > 0.4 ? `${b.leadName} zögert: Seine Männer fürchten ${knights ? 'die Ritter' : 'den Feind'}.` : `${b.leadName} zögert noch.`, tag: 'zögert' };
+  }
+  // Halten oder Folgen verweigert nur, wer im Kampf die Oberhand wittert und Ruhm will; die anderen zögern nur
+  if (c.hot) { b.selfWill = true; b.committed = true; return { ok: false, text: `${b.leadName} denkt nicht daran, jetzt abzulassen: Er will den Ruhm für sich!`, tag: 'gehorcht nicht' }; }
+  return { ok: false, text: `${b.leadName} zögert: Erst will er sehen, wie es um seine Leute steht.`, tag: 'zögert' };
+}
+// Später noch einmal: Ein zögernder Führer fasst sich ein Herz, ein eigensinniger sieht es ein (höchstens ein paar Mal)
+function bnRetryOrder(b, bb) {
+  const pd = b.pend;
+  pd.t = bb.t; pd.n++;
+  if (pd.n > 4 || b.state === 'flucht') { b.pend = null; return; }
+  const c = bnObeyChance(b, pd.o);
+  if (Math.random() < c.p * 0.6 + 0.06 * pd.n) {
+    bnApplyOrder(b, pd.o);
+    bnSay(b, `herz${Math.floor(bb.t / 15)}`, pd.o === 'angriff' || pd.o === 'verfolgen' ? `${b.leadName} fasst sich ein Herz und führt sein Banner vor.` : `${b.leadName} gehorcht nun doch.`, 'good');
+    bnTag(b, 'gehorcht', '#c8f0a0', true);
+  }
+}
+// Ein befolgter Befehl gilt, bis ein neuer kommt (der Plan ist nur, was der Führer ohne Befehl tut)
+function bnFollowOrder(b, bb, own, flanked) {
+  if (b.ord === 'halten') {
+    if (!b.hx && !b.hy) { b.hx = b.ax; b.hy = b.ay; }
+    b.committed = false; b.mode = 'halten';
+    return true;
+  }
+  if (b.ord === 'folgen') {
+    // Folgen: an deiner Seite bleiben; kämpft dein Banner, kämpfen sie mit
+    if ((own && own.state === 'kampf') || flanked) return false;
+    b.committed = false; b.mode = 'stellung'; b.spot = bnPlanSpot(b, own, bb);
+    return true;
+  }
+  b.committed = true;
+  return false;
+}
+const ORDER_SAY = { folgen: 'Folgt mir!', halten: 'Stellung halten!', angriff: 'Vorwärts, greift an!', verfolgen: 'Setzt ihnen nach!' };
+const ORDER_TAG = { folgen: 'Folgen', halten: 'Halten!', angriff: 'Vorwärts!', verfolgen: 'Nachsetzen!' };
+function bnOwnOrder(b, o) {
+  // Im Lärm hört keiner Befehle; man richtet sich nach dem Banner. Liegt es am Boden, kommt kein Befehl an.
+  if (b.flag !== 'oben') return { ok: false, text: b.flag === 'unten' ? 'Dein Banner liegt am Boden: Im Lärm sieht niemand, was du willst. Erst wenn es wieder steht, folgen sie.' : 'Dein Banner ist verloren: Deine Leute sehen nicht mehr, wohin es geht.' };
+  b.order = o; b.pursue = o === 'verfolgen';
+  if (o === 'halten') { b.hx = b.ax; b.hy = b.ay; }
+  b.mode = o === 'halten' ? 'halten' : o === 'verfolgen' ? 'sturm' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
+  if (o === 'angriff' || o === 'verfolgen') { const foes = G.bb.banners.filter((x) => x.side === 1 && (bnActive(x) || (b.pursue && bnRunning(x)))); b.tgt = bnPickTarget(b, foes, null) || b.tgt; }
+  return { ok: true };
+}
+function bnSelWho(list) {
+  const all = G.bb.banners.filter(bnCmdable).length;
+  return list.length === 1 ? bnWho(list[0]) : list.length === all ? 'Alle Banner' : `${list.length} Banner`;
+}
+// Befehl an die gewählten Banner (1 Folgen, 2 Halten, 3 Vorrücken, 8 Verfolgen)
+function bannerOrder(o) {
+  if (!G.bb || !ORDER_SAY[o]) return;
+  const list = bannerSelected();
+  if (!list.length) return;
+  const no = [];
+  for (const b of list) {
+    const r = b.key === 'eigen' ? bnOwnOrder(b, o) : bnGiveOrder(b, o);
+    if (r.ok) { if (b.key !== 'eigen') bnTag(b, ORDER_TAG[o], '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
+  }
+  const okN = list.length - no.length;
+  log(`${bnSelWho(list)}: ${ORDER_SAY[o]}${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
+  for (const r of no) if (r.text) log(r.text, 'bad');
+}
+function bnOwnForm(b, f) {
+  if (b.flag !== 'oben') return { ok: false, text: 'Ohne Banner sieht niemand dein Zeichen, die Formation zu wechseln.' };
+  if (f === 'schildwall' && bnShieldShare(b) < 0.5) return { ok: false, text: 'Zu wenige Schilde für einen Schildwall: Mindestens die Hälfte deines Fußvolks braucht einen.' };
   bnSetForm(b, f, true);
   if (b.mode === 'vorruecken' && f === 'keil') b.mode = 'sturm';
-  log(`Dein Banner bildet ${f === 'schildwall' ? 'einen Schildwall' : f === 'keil' ? 'einen Keil' : f === 'locker' ? 'eine lockere Ordnung' : 'eine Linie'}. ${FORMS[f].text}`);
+  return { ok: true };
+}
+function bnGiveForm(b, f) {
+  if (b.state === 'flucht') return { ok: false, text: `${bnWho(b)} flieht und hört keinen Befehl mehr.` };
+  if (b.flag !== 'oben') return { ok: false, text: `${bnWho(b)}: Das Banner liegt am Boden, die Männer sehen kein Zeichen.` };
+  if (f === 'schildwall' && b.role !== 'fuss') return { ok: false, text: `${bnWho(b)}: ${b.role === 'reiter' ? 'Reiter' : 'Schützen'} bilden keinen Schildwall.` };
+  if (f === 'schildwall' && bnShieldShare(b) < 0.5) return { ok: false, text: `${bnWho(b)}: Zu wenige Schilde für einen Schildwall.` };
+  if (Math.random() >= bnObeyChance(b, f).p) return { ok: false, text: `${b.leadName} macht es auf seine Weise und bleibt bei ${FORMS[b.form].name === 'Linie' ? 'der Linie' : FORMS[b.form].name}.`, tag: 'eigensinnig' };
+  b.ordForm = f; b.formSaid = f; b.lockForm = false;
+  bnSetForm(b, f, true);
+  if (b.sid) setBannerForm(b.sid, f);
+  if (b.role === 'fuss' && b.mode === 'vorruecken' && f === 'keil') b.mode = 'sturm';
+  return { ok: true };
+}
+// Formation der gewählten Banner (4 Linie, 5 Schildwall, 6 Keil, 7 Lockere Ordnung)
+function bannerForm(f) {
+  const sb = bannerList()[0];
+  if (!G.bb) { if (FORMS[f] && sb) sb.form = f; return; }
+  if (!FORMS[f]) return;
+  const list = bannerSelected();
+  if (!list.length) return;
+  const no = [];
+  for (const b of list) {
+    if (b.key === 'eigen' && sb) sb.form = f;
+    const r = b.key === 'eigen' ? bnOwnForm(b, f) : bnGiveForm(b, f);
+    if (!r.ok) { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); } else if (b.key !== 'eigen') bnTag(b, FORMS[f].name, '#f4e6a0', true);
+  }
+  const art = f === 'schildwall' ? 'einen Schildwall' : f === 'keil' ? 'einen Keil' : f === 'locker' ? 'eine lockere Ordnung' : 'eine Linie';
+  const okN = list.length - no.length;
+  if (okN) log(`${bnSelWho(list)}: ${list.length === 1 ? 'bildet' : 'bilden'} ${art}.${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''} ${list.length === 1 ? FORMS[f].text : ''}`.trim());
+  for (const r of no) if (r.text) log(r.text, 'bad');
 }
 function bannerFormKey(k) { const f = Object.keys(FORMS).find((id) => FORMS[id].key === k); if (f) bannerForm(f); return !!f; }
 function bannerPause() { if (G.bb) { G.bb.pause = !G.bb.pause; return G.bb.pause; } return false; }
@@ -12312,6 +12529,8 @@ function bannerCyclePlan(id) {
   const order = ['mitte', 'links', 'rechts', 'reserve', 'halten', 'sturm'];
   const next = order[(order.indexOf(b.plan) + 1) % order.length];
   setBannerPlan(b.sid, next);
+  // Ein neuer Plan ersetzt den letzten Befehl
+  b.ord = null; b.pend = null; b.pursue = false;
   b.plan = next; b.committed = next === 'sturm' || b.selfWill; if (!b.committed) b.mode = 'stellung';
   // Gehorsame tun, was du sagst; Eigensinnige nicht immer
   if (b.pers.zucht < 0.35 && b.state === 'kampf') log(`${b.leadName} hört dich, doch er denkt nicht daran, jetzt abzulassen.`, 'bad');
@@ -12322,19 +12541,22 @@ function bannerCyclePlan(id) {
 function bannerHud() {
   const bb = G.bb;
   if (!bb) return null;
+  const sel = new Set(bannerSelected().map((b) => b.id));
   const row = (b) => ({
     id: b.id, side: b.side, key: b.key, name: b.key === 'eigen' ? 'Dein Banner' : b.name, lead: b.leadName, men: b.members.length, start: b.start,
     morale: Math.max(0, Math.round(b.morale)), form: FORMS[b.form].name, formId: b.form, plan: b.plan, coh: b.coh,
-    state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.resting ? 'sammelt sich' : (b.fat || 0) > 80 ? 'erschöpft' : b.state === 'kampf' ? 'kämpft' : MODE_TEXT[b.mode] || '',
-    pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.order, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
+    state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.resting ? 'sammelt sich' : b.pend ? 'zögert' : b.selfWill && b.key === 'gefolge' ? 'eigenmächtig' : (b.fat || 0) > 80 ? 'erschöpft' : b.state === 'kampf' ? 'kämpft' : b.pursue ? 'setzt nach' : MODE_TEXT[b.mode] || '',
+    pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.key === 'eigen' ? b.order : b.ord || null, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
+    sel: sel.has(b.id), cmd: bnCmdable(b),
   });
-  return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null };
+  return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null, selN: sel.size, cmdN: bb.banners.filter(bnCmdable).length };
 }
 
 // Fahnen über den Bannern (render.js): im Marsch über deinen Truppen, in der Schlacht über allen Bannern
 function bannerFlags() {
   const out = [];
   if (G.bb) {
+    const sel = new Set(bannerSelected().map((b) => b.id));
     for (const b of G.bb.banners) {
       if (b.gone || b.flag === 'verloren') continue;
       const label = b.traitor ? `Verräter ${b.leadName || ''}`.trim() : b.key === 'eigen' ? '' : b.key === 'gefolge' ? b.leadName : '';
@@ -12343,7 +12565,7 @@ function bannerFlags() {
       if (b.flag === 'unten' && b.flagAt) { out.push({ x: b.flagAt.x, y: b.flagAt.y, color: b.color, arms, side: b.side, morale: b.morale / 100, down: true, label, traitor: !!b.traitor }); continue; }
       const u = b.bearer && !b.bearer.dead ? b.bearer : null;
       if (!u) continue;
-      out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor });
+      out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor, id: b.id, cmd: bnCmdable(b), sel: sel.has(b.id) && G.bb.banners.filter(bnCmdable).length > 1 });
     }
     return out;
   }
@@ -33908,6 +34130,11 @@ function drawBannerFlags(ctx, z) {
     for (let i = 6; i >= 0; i--) { const q = i / 6; ctx.lineTo(tx + q * cw, top + ch + Math.sin(ph + q * 3) * 1.6 * k * q + (f.flee ? q * 4 * k : 0)); }
     ctx.closePath();
     ctx.fillStyle = (f.arms && f.arms.field) || f.color || '#7a2a24'; ctx.fill();
+    // Gewählt (Befehle gehen an dieses Banner): heller Rand und ein Zeichen über der Stange
+    if (f.sel) {
+      ctx.save(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3.2 * k; ctx.shadowColor = 'rgba(255,220,120,0.9)'; ctx.shadowBlur = 8 * k; ctx.stroke(); ctx.restore();
+      ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.moveTo(tx - 4 * k, top - 9 * k); ctx.lineTo(tx + 4 * k, top - 9 * k); ctx.lineTo(tx, top - 3 * k); ctx.closePath(); ctx.fill();
+    }
     ctx.strokeStyle = f.side === 0 ? '#d8b54a' : 'rgba(30,18,10,0.9)'; ctx.lineWidth = 1.2 * k; ctx.stroke();
     if (f.traitor) {
       // Verräter: das Wappenbild gestürzt (Zeichen der Schande), darüber ein schwarzer Schrägbalken
@@ -33932,6 +34159,20 @@ function drawBannerFlags(ctx, z) {
     }
   }
   ctx.restore();
+}
+
+// Klick auf eine Fahne deiner Banner (main.js): Welches Banner ist gemeint?
+function bannerFlagAtScreen(px, py) {
+  let best = null, bd = Infinity;
+  const k = Math.max(0.7, Math.min(1.5, G.cam.zoom));
+  for (const f of bannerFlags()) {
+    if (!f.cmd || f.down) continue;
+    const sp = toScreen(f.x, f.y), x0 = sp.x + 2 * k, x1 = sp.x + 34 * k, y0 = sp.y - 80 * k, y1 = sp.y - 20 * k;
+    if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+    const d = Math.hypot(px - (sp.x + 18 * k), py - (sp.y - 56 * k));
+    if (d < bd) { bd = d; best = f.id; }
+  }
+  return best;
 }
 
 function toScreen(x, y) {
@@ -35635,24 +35876,30 @@ function renderBattleBar(force = false) {
   const size = battleBarSize();
   el.classList.toggle('small', size !== 'voll');
   el.classList.toggle('off', size === 'aus');
+  // Befehle gehen an die gewählten Banner (Kärtchen oder Fahne anklicken, Umschalt/Strg für mehrere, 0 für alle)
+  const sel = h.banners.filter((b) => b.sel && b.state !== 'aufgerieben');
+  const short = (b) => (b.key === 'eigen' ? 'Dein Banner' : b.name.replace(/^Banner von /, ''));
+  const allSel = h.cmdN > 1 && sel.length === h.cmdN;
+  const selWho = !sel.length ? '' : sel.length === 1 ? short(sel[0]) : allSel ? 'Alle Banner' : `${sel.length} Banner`;
+  const allForm = (f) => sel.length > 0 && sel.every((b) => b.formId === f), allOrd = (o) => sel.length > 0 && sel.every((b) => b.order === o);
+  const ORD = [['folgen', 'Folgen', '1', 'Folgt mir: an deiner Seite bleiben'], ['halten', 'Halten', '2', 'Stellung halten, wo sie stehen'], ['angriff', 'Vorrücken', '3', 'Vorrücken und angreifen'], ['verfolgen', 'Verfolgen', '8', 'Fliehenden nachsetzen']];
   if (size !== 'voll') {
-    const own0 = h.banners.find((b) => b.key === 'eigen' && b.state !== 'aufgerieben');
     const kb = (on, act, data, key, title) => `<button class="${on ? 'on' : ''}" data-bact="${act}" ${data} title="${esc(title)}"><kbd>${key}</kbd></button>`;
     const mineN = h.banners.filter((b) => b.side === 0).reduce((a, b) => a + b.men, 0), foeN = h.banners.filter((b) => b.side === 1).reduce((a, b) => a + b.men, 0);
     const html = size === 'aus'
       ? `<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN}${h.pause ? ' · Pause' : ''} <kbd>Tab</kbd></button>`
-      : `<div class="brow">${h.pause ? '<span class="blabel">Pause</span>' : ''}${kb(h.pause, 'pause', '', 'Q', h.pause ? 'Weiter (Q)' : 'Pause (Q)')}${kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${own0 ? `<span class="sep"></span>${FORM_IDS.map((f) => kb(own0.formId === f, 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${kb(own0.order === 'folgen', 'order', 'data-o="folgen"', '1', 'Folgen')}${kb(own0.order === 'halten', 'order', 'data-o="halten"', '2', 'Halten')}${kb(own0.order === 'angriff', 'order', 'data-o="angriff"', '3', 'Angriff')}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
+      : `<div class="brow">${h.pause ? '<span class="blabel">Pause</span>' : ''}${kb(h.pause, 'pause', '', 'Q', h.pause ? 'Weiter (Q)' : 'Pause (Q)')}${kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${sel.length ? `<span class="sep"></span><span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(allOrd(o), 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
     if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
     return;
   }
-  const own = h.banners.find((b) => b.key === 'eigen' && b.state !== 'aufgerieben');
-  const fb = (f) => `<button class="${own && own.formId === f ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
-  const ob = (o, label, key) => `<button class="${own && own.order === o ? 'on' : ''}" data-bact="order" data-o="${o}"><kbd>${key}</kbd>${label}</button>`;
+  const fb = (f) => `<button class="${allForm(f) ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
+  const ob = ([o, label, key, t]) => `<button class="${allOrd(o) ? 'on' : ''}" data-bact="order" data-o="${o}" title="${esc(t)}"><kbd>${key}</kbd>${label}</button>`;
   const mor = (m) => `<i class="mor"><i style="width:${m}%;background:${m > 50 ? '#7cc45a' : m > 30 ? '#e0b030' : '#d8503a'}"></i></i>`;
   const flagTxt = (b) => (b.flag === 'unten' ? ' · <span class="warn">Banner am Boden</span>' : b.flag === 'verloren' ? ' · <span class="warn">Banner verloren</span>' : '');
-  const short = (b) => (b.key === 'eigen' ? 'Dein Banner' : b.name.replace(/^Banner von /, ''));
-  // Deine Seite: kurze Kärtchen; ein Klick auf ein Gefolgsbanner schaltet seinen Plan weiter
-  const chip = (b) => `<div class="bchip side${b.side}${b.state === 'flieht' || b.state === 'aufgerieben' ? ' flee' : ''}"${b.key === 'gefolge' ? ` data-bact="plan" data-id="${b.id}" title="${esc(b.name)}: ${esc(b.pers)}. Klicken: Plan ändern"` : ` title="${esc(b.name)}"`}><span class="swatch" style="--c:${b.color}"></span><b>${esc(short(b))}</b><span>${b.men}/${b.start} · ${esc(b.form)}${b.coh < 0.5 && b.state !== 'flieht' ? ' (aufgelöst)' : ''} · ${esc(b.state)}${flagTxt(b)}${b.key === 'gefolge' ? ` · <em>${esc(PLANS[b.plan] ? PLANS[b.plan].name : b.plan)}</em>` : ''}</span>${mor(b.morale)}</div>`;
+  // Deine Seite: kurze Kärtchen; ein Klick wählt das Banner für Befehle (Umschalt/Strg: dazu oder weg), der kleine Knopf
+  // schaltet den Plan eines Gefolgsbanners weiter (was es ohne Befehl tut)
+  const ORDN = { folgen: 'Befehl: Folgen', halten: 'Befehl: Halten', angriff: 'Befehl: Vorrücken', verfolgen: 'Befehl: Verfolgen' };
+  const chip = (b) => `<div class="bchip side${b.side}${b.sel ? ' sel' : ''}${b.state === 'flieht' || b.state === 'aufgerieben' ? ' flee' : ''}"${b.cmd ? ` data-bact="sel" data-id="${b.id}" title="${esc(b.name)}${b.pers ? `: ${esc(b.pers)}` : ''}. Klicken: wählen, mit Umschalt oder Strg dazu"` : ` title="${esc(b.name)}"`}><span class="swatch" style="--c:${b.color}"></span><b>${esc(short(b))}</b><span>${b.men}/${b.start} · ${esc(b.form)}${b.coh < 0.5 && b.state !== 'flieht' ? ' (aufgelöst)' : ''} · ${esc(b.state)}${flagTxt(b)}${b.key === 'gefolge' && b.order ? ` · <em>${ORDN[b.order]}</em>` : ''}</span>${b.key === 'gefolge' && b.cmd ? `<button class="plan" data-bact="plan" data-id="${b.id}" title="Plan ohne Befehl weiterschalten">${esc(PLANS[b.plan] ? PLANS[b.plan].name : b.plan)}</button>` : ''}${mor(b.morale)}</div>`;
   // Fremde Heere (Gegner und Verbündete): ein Kärtchen je Heer, mit Bannern, Männern, Fliehenden und mittlerer Moral
   const groupChips = (list) => {
     const by = new Map();
@@ -35664,7 +35911,7 @@ function renderBattleBar(force = false) {
   const march = (h.marching || []).map((m) => `<div class="bchip side${m.side}"><span class="swatch" style="--c:${m.color}"></span><b>${esc(m.name)}</b><span>${m.men} Mann · ${m.side === 0 ? 'eilt zu Hilfe' : 'zieht heran'} · etwa ${m.eta} s</span></div>`).join('');
   const mini = !!G.ui.bbMini;
   const men = (l) => l.reduce((a, b) => a + b.men, 0);
-  const html = `<div class="brow">${own ? `<span class="blabel">Dein Banner</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ob('folgen', 'Folgen', '1')}${ob('halten', 'Halten', '2')}${ob('angriff', 'Angriff', '3')}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
+  const html = `<div class="brow">${sel.length ? `<span class="blabel">Befehl an</span><span class="selwho" title="${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ORD.map(ob).join('')}${h.cmdN > 1 ? `<button class="${allSel ? 'on' : ''}" data-bact="all" title="Alle deine Banner wählen; noch einmal: nur dein eigenes"><kbd>0</kbd>Alle</button>` : ''}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
     ${mini ? `<div class="brow"><span class="muted">Deine ${mine.length} Banner: ${men(mine)} Mann${friends.length ? ` · Verbündete ${men(friends)}` : ''} · Feinde ${men(foes)}${march ? ' · Verstärkung im Anmarsch' : ''}</span></div>`
     : `<div class="brow">${mine.map(chip).join('')}</div>
     ${friends.length || foes.length ? `<div class="brow">${groupChips(friends)}${groupChips(foes)}</div>` : ''}
@@ -35800,7 +36047,7 @@ function bannerView() {
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
-    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Dein Banner folgt dir (<kbd>1</kbd>), hält die Stellung (<kbd>2</kbd>) oder greift an (<kbd>3</kbd>). Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
+    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe. Befehle gehen an die gewählten Banner (Klick auf ihr Kärtchen in der Schlachtleiste oder ihre Fahne, mit Umschalt oder Strg mehrere, <kbd>0</kbd> alle): folgen (<kbd>1</kbd>), Stellung halten (<kbd>2</kbd>), vorrücken (<kbd>3</kbd>), Fliehenden nachsetzen (<kbd>8</kbd>), Formation (<kbd>4</kbd> bis <kbd>7</kbd>). Ob ein Bannerführer gehorcht, hängt an seiner Zucht, seinem Mut und Ruhm und an der Furcht seiner Leute: Bauern vor Rittern zögern oder weichen, Ruhmsüchtige stürmen ohne Befehl los. Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
     <ul class="plain">${forms}</ul>
     <h3>Zubehör, Glaube und Aberglaube</h3>
     <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
@@ -37896,7 +38143,9 @@ function initUI() {
     e.preventDefault(); e.stopPropagation();
     const a = b.dataset.bact;
     if (a === 'form') bannerFormKey(b.dataset.f);
-    else if (a === 'order') { if (G.setOrder) G.setOrder(b.dataset.o); }
+    else if (a === 'order') { if (b.dataset.o === 'verfolgen') bannerOrder('verfolgen'); else if (G.setOrder) G.setOrder(b.dataset.o); }
+    else if (a === 'sel') bannerSelect(b.dataset.id, e.shiftKey || e.ctrlKey || e.metaKey);
+    else if (a === 'all') bannerSelectAll();
     else if (a === 'pause') log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold');
     else if (a === 'slow') log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold');
     else if (a === 'plan') bannerCyclePlan(b.dataset.id);
@@ -40842,7 +41091,8 @@ function setOrder(o) {
   G.s.order = o;
   if (o === 'halten') { for (const c of partyMembers()) c.holdPos = { x: c.x, y: c.y }; troopsHold(); }
   // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
-  if (G.bb) { bannerOrder(o); log({ folgen: 'Dein Banner: Folgt mir!', halten: 'Dein Banner: Stellung halten!', angriff: 'Dein Banner: Vorwärts, greift an!' }[o]); return; }
+  // In der Bannerschlacht gilt er den gewählten Bannern (ohne Auswahl deinem); ob sie gehorchen, entscheiden ihre Führer
+  if (G.bb) { bannerOrder(o); renderBattleBar(true); return; }
   log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!' }[o]);
 }
 
@@ -40930,7 +41180,10 @@ function onKey(e) {
     case '2': setOrder('halten'); break;
     case '3': setOrder('angriff'); break;
     // Bannerschlacht: Formation deines Banners, Zeit anhalten, Zeitlupe
-    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); break;
+    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); renderBattleBar(true); break;
+    // Bannerschlacht: Fliehenden nachsetzen, alle Banner wählen
+    case '8': if (!G.bb) return; bannerOrder('verfolgen'); renderBattleBar(true); break;
+    case '0': if (!G.bb) return; bannerSelectAll(); renderBattleBar(true); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
     case 'c': if (!G.bb) return; bannerShow(); break;
@@ -40989,6 +41242,11 @@ function bindInput() {
       const now = performance.now();
       const dbl = !!lastClick && now - lastClick.t < 400 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 28;
       lastClick = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+      // Bannerschlacht: Ein Klick auf die Fahne eines deiner Banner wählt es (mit Umschalt oder Strg dazu)
+      if (G.bb && G.started && !panelOpen() && !dialogOpen()) {
+        const id = bannerFlagAtScreen(e.clientX - r.left, e.clientY - r.top);
+        if (id && bannerSelect(id, e.shiftKey || e.ctrlKey || e.metaKey)) { lastClick = null; renderBattleBar(true); return; }
+      }
       clickWorld(e.clientX - r.left, e.clientY - r.top, dbl || e.shiftKey);
     }
   });

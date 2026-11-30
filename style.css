@@ -157,6 +157,9 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #battlebar .bchip.side1 { background: rgba(74, 26, 18, 0.88); }
 #battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
 #battlebar .bchip.flee { opacity: 0.5; }
+#battlebar .bchip.sel { border: 1px solid var(--gold); background: rgba(96, 68, 28, 0.95); box-shadow: 0 0 6px rgba(255, 220, 120, 0.45); }
+#battlebar .bchip button.plan { padding: 0 4px; font-size: 10px; margin-left: 2px; opacity: 0.85; }
+#battlebar .selwho { color: #fff0c8; font-weight: bold; margin-right: 6px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #battlebar .bchip em { color: var(--gold); font-style: normal; }
 #battlebar .brow + .brow { max-height: 120px; overflow-y: auto; }
 #battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }

@@ -833,6 +833,30 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Probe gegen Ritter: in Linie 18 eigene umgeritten, im Schildwall 4.
 - **Verräterfahne** (banner.js `bannerFlags`, render.js `drawBannerFlags`): `traitor` → Feld in der Feindfarbe,
   Wappenbild gestürzt, schwarzer Schrägbalken, Name rot.
+- **Befehle an alle Banner** (banner.js `bannerSelected`, `bannerSelect`, `bannerSelectAll`, `bannerOrder`,
+  `bannerForm`, `bnObeyChance`, `bnGiveOrder`, `bnRetryOrder`, `bnFollowOrder`; ui.js `renderBattleBar`; render.js
+  `bannerFlagAtScreen`; main.js Tasten 0 und 8, Klick auf Fahnen): Befehlbar sind Banner der Seite 0 mit `key`
+  'eigen' oder 'gefolge', nicht Verräter. `bb.sel` (Menge von Banner-Ids); leer → dein Banner, ohne eigenes alle.
+  Gefolgsbanner bekommen `ord` (folgen, halten, angriff, verfolgen), der den Plan überstimmt, bis ein neuer Plan
+  gewählt wird: halten → `mode` 'halten' an der Stelle des Befehls, nie `committed`; folgen → Planplatz „Mitte“, in den
+  Kampf nur, wenn dein Banner kämpft oder es selbst angegriffen wird; angriff/verfolgen → Plan „Sturm“. Verfolgen
+  (`pursue`): fliehende Banner zählen als Ziele (`bnTgtOk`, `bnPickTarget` −10), Fußvolk läuft (`sturm`), Reiter
+  ohne Umweg; über 48 Felder vom Helden kehren sie um (Befehl wird „folgen“). Gehorsam (Wahrscheinlichkeit, mal 0,8
+  ohne Führer): Angriff 0,5 + 0,3·Zucht + 0,25·Mut + 0,15·Ruhm + (Moral − 50)/120 − 0,8·Furcht (Verfolgen +0,15; wer
+  schon kämpft oder eigenmächtig ist: 1). Halten/Folgen 0,88 + 0,15·Zucht − 1,3·Gier + 0,25·Furcht, Gier =
+  (Ruhm, Ritter +0,12)·(1 − Zucht), nur wenn das Banner kämpft und überlegen ist. Formation 0,82 + 0,2·Zucht
+  (Keil − 0,35·Furcht). Furcht (`bnFear`) = ((Güte Gegner − Güte eigen)·0,95 + (Stärke Gegner/eigen − 1)·0,3 +
+  (50 − Moral)/90)·(1,25 − 0,6·Mut), Güte nach Klasse (Bauer 0,1 … Ritter 1, zu Pferd +0,25), Stärke `bnPow` =
+  Leute·(0,5 + Moral/100)·(1,15 − Müdigkeit/300). Verweigert: Angriff → zögert (`pend`; alle 4 s neuer Versuch mit
+  0,6·p + 0,06·n, höchstens viermal), bei Furcht > 0,45 und Moral < 40 Rückzug, bei Furcht > 0,6 und Moral < 24 in
+  40 % Flucht; Halten/Folgen → mit Gier eigenmächtig weiter (`selfWill`), sonst zögert. Ein Banner mit Befehl
+  „halten“/„folgen“ stürmt eigenmächtig mit halber Wahrscheinlichkeit des Planfalls los (Ritterbanner +0,12 Ruhm).
+  Befohlene Formation `ordForm` gilt auch für Schützen und Reiter (kein Schildwall); Fußvolk mit Zucht < 0,45 bildet
+  vor einem Reiteransturm trotzdem den Schildwall. Kurzwort über dem Banner (`bnTag`, höchstens alle 3 s,
+  Befehle immer).
+- **Kein Rückzug mitten im Sieg** (banner.js `bnThink`): Vor Zagen, Wanken und Atemholen wird die Lage gegen das Ziel
+  gerechnet, `adv` = `bnPow` eigen / `bnPow` Ziel. Überlegen (adv ≥ 1,25, oder ≥ 0,9 und das Ziel 12 Moral tiefer):
+  kein Rückzug. Sonst Zagen nur bei adv < 1, Wanken bei adv ≥ 0,8 halb so oft, Atem holen nur bei adv < 1,1.
 - **Optionen** (`src/optionen.js`, localStorage `ritter-optionen`): `aufloesung` 'auto' oder Breite in Bildpunkten
   (main.js `resize`: dpr = Breite / Fensterbreite, höchstens 16384 je Seite; `adaptResolution` regelt dann nicht nach),
   `lebensbalken` und `trefferzahlen` (Standard aus; Trefferzahlen = Texte aus Ziffern mit optionalem „!“, Rufe wie

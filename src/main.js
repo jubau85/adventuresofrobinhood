@@ -32,10 +32,10 @@ import { updateCheats, cheatDo } from './cheats.js';
 import { fixedWidth } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
-import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
-  cycleLogMode, cycleBattleBar,
+  cycleLogMode, cycleBattleBar, renderBattleBar,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn } from './mp.js';
@@ -44,7 +44,7 @@ import './mpwelt.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
+import { bannerOrder, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -750,7 +750,8 @@ function setOrder(o) {
   G.s.order = o;
   if (o === 'halten') { for (const c of partyMembers()) c.holdPos = { x: c.x, y: c.y }; troopsHold(); }
   // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
-  if (G.bb) { bannerOrder(o); log({ folgen: 'Dein Banner: Folgt mir!', halten: 'Dein Banner: Stellung halten!', angriff: 'Dein Banner: Vorwärts, greift an!' }[o]); return; }
+  // In der Bannerschlacht gilt er den gewählten Bannern (ohne Auswahl deinem); ob sie gehorchen, entscheiden ihre Führer
+  if (G.bb) { bannerOrder(o); renderBattleBar(true); return; }
   log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!' }[o]);
 }
 
@@ -838,7 +839,10 @@ function onKey(e) {
     case '2': setOrder('halten'); break;
     case '3': setOrder('angriff'); break;
     // Bannerschlacht: Formation deines Banners, Zeit anhalten, Zeitlupe
-    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); break;
+    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); renderBattleBar(true); break;
+    // Bannerschlacht: Fliehenden nachsetzen, alle Banner wählen
+    case '8': if (!G.bb) return; bannerOrder('verfolgen'); renderBattleBar(true); break;
+    case '0': if (!G.bb) return; bannerSelectAll(); renderBattleBar(true); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
     case 'c': if (!G.bb) return; bannerShow(); break;
@@ -897,6 +901,11 @@ function bindInput() {
       const now = performance.now();
       const dbl = !!lastClick && now - lastClick.t < 400 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 28;
       lastClick = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
+      // Bannerschlacht: Ein Klick auf die Fahne eines deiner Banner wählt es (mit Umschalt oder Strg dazu)
+      if (G.bb && G.started && !panelOpen() && !dialogOpen()) {
+        const id = bannerFlagAtScreen(e.clientX - r.left, e.clientY - r.top);
+        if (id && bannerSelect(id, e.shiftKey || e.ctrlKey || e.metaKey)) { lastClick = null; renderBattleBar(true); return; }
+      }
       clickWorld(e.clientX - r.left, e.clientY - r.top, dbl || e.shiftKey);
     }
   });
