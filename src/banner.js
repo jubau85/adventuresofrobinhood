@@ -1148,6 +1148,20 @@ function bnTick(bb) {
 }
 
 // Schreck, der über ein paar Sekunden auf den Mut drückt (im Takt von updateBannerBattle abgetragen)
+// Reiter brechen ins Fußvolk ein (units.js, chargeImpact): Jeder, der zu Boden geht, erschreckt sein Banner; gehen
+// mehrere kurz nacheinander zu Boden, wankt die Reihe (Durchbruch), und ein schwaches Banner gerät in Panik
+G.onShoved = (f) => {
+  const bb = G.bb, b = f.bnr && !f.bnr.gone ? f.bnr : null;
+  if (!bb || !b) return;
+  bnShock(b, 1);
+  b.shoveN = (bb.t - (b.shoveT ?? -99) < 4 ? b.shoveN || 0 : 0) + 1; b.shoveT = bb.t;
+  if (b.shoveN >= 3 && bb.t - (b.breachT ?? -99) > 10) {
+    b.breachT = bb.t;
+    bnShock(b, 5 + b.shoveN);
+    G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: 'Durchbruch!', color: b.side === 0 ? '#ff6a4a' : '#ffd84a', t: 0, dur: 4, big: true });
+    if (Math.hypot(b.ax - G.s.player.x, b.ay - G.s.player.y) < 60) log(`${b.side === 0 ? 'Die feindlichen Reiter brechen' : 'Deine Reiter brechen'} in die Reihen von ${bnWho(b)} ein! Die Männer werden umgeritten, die Reihe wankt.`, b.side === 0 ? 'bad' : 'good', true);
+  }
+};
 function bnShock(b, n) { b.mDebt = (b.mDebt || 0) + n; }
 function bnRout(b, bb) {
   b.state = 'flucht'; b.safeT = 0; b.tgt = null;
@@ -1909,12 +1923,13 @@ export function bannerFlags() {
   if (G.bb) {
     for (const b of G.bb.banners) {
       if (b.gone || b.flag === 'verloren') continue;
-      const label = b.key === 'eigen' ? '' : b.key === 'gefolge' ? b.leadName : '';
+      const label = b.traitor ? `Verräter ${b.leadName || ''}`.trim() : b.key === 'eigen' ? '' : b.key === 'gefolge' ? b.leadName : '';
+      const arms = b.traitor && b.arms ? { ...b.arms, field: b.color } : b.arms;
       // Gefallen: Das Tuch liegt am Boden, bis es einer aufhebt
-      if (b.flag === 'unten' && b.flagAt) { out.push({ x: b.flagAt.x, y: b.flagAt.y, color: b.color, arms: b.arms, side: b.side, morale: b.morale / 100, down: true, label }); continue; }
+      if (b.flag === 'unten' && b.flagAt) { out.push({ x: b.flagAt.x, y: b.flagAt.y, color: b.color, arms, side: b.side, morale: b.morale / 100, down: true, label, traitor: !!b.traitor }); continue; }
       const u = b.bearer && !b.bearer.dead ? b.bearer : null;
       if (!u) continue;
-      out.push({ x: u.x, y: u.y, color: b.color, arms: b.arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label });
+      out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor });
     }
     return out;
   }

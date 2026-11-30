@@ -6817,7 +6817,18 @@ function drawBannerFlags(ctx, z) {
     ctx.closePath();
     ctx.fillStyle = (f.arms && f.arms.field) || f.color || '#7a2a24'; ctx.fill();
     ctx.strokeStyle = f.side === 0 ? '#d8b54a' : 'rgba(30,18,10,0.9)'; ctx.lineWidth = 1.2 * k; ctx.stroke();
-    if (f.arms) { try { drawCharge(ctx, f.arms, tx + cw * 0.5, top + ch * 0.52, ch * 0.9); } catch (e) { /* Wappenbild fehlt */ } }
+    if (f.traitor) {
+      // Verräter: das Wappenbild gestürzt (Zeichen der Schande), darüber ein schwarzer Schrägbalken
+      if (f.arms) { ctx.save(); ctx.translate(tx + cw * 0.5, top + ch * 0.52); ctx.rotate(Math.PI); try { drawCharge(ctx, f.arms, 0, 0, ch * 0.9); } catch (e) { /* Wappenbild fehlt */ } ctx.restore(); }
+      // Tuch noch einmal als Umriss (drawCharge hat den Pfad ersetzt), nur darin den Balken zeichnen
+      ctx.save(); ctx.beginPath(); ctx.moveTo(tx, top);
+      for (let i = 1; i <= 6; i++) { const q = i / 6; ctx.lineTo(tx + q * cw, top + Math.sin(ph + q * 3) * 1.6 * k * q); }
+      for (let i = 6; i >= 0; i--) { const q = i / 6; ctx.lineTo(tx + q * cw, top + ch + Math.sin(ph + q * 3) * 1.6 * k * q + (f.flee ? q * 4 * k : 0)); }
+      ctx.closePath(); ctx.clip();
+      ctx.strokeStyle = 'rgba(12,8,6,0.92)'; ctx.lineWidth = 4 * k;
+      ctx.beginPath(); ctx.moveTo(tx + cw, top - 2 * k); ctx.lineTo(tx, top + ch + 4 * k); ctx.stroke();
+      ctx.restore();
+    } else if (f.arms) { try { drawCharge(ctx, f.arms, tx + cw * 0.5, top + ch * 0.52, ch * 0.9); } catch (e) { /* Wappenbild fehlt */ } }
     if (f.morale != null) {
       const bw = cw, by = top + ch + 4 * k, m = Math.max(0, Math.min(1, f.morale));
       ctx.fillStyle = 'rgba(20,12,6,0.8)'; ctx.fillRect(tx - 1, by - 1, bw + 2, 4 * k + 2);
@@ -6825,7 +6836,7 @@ function drawBannerFlags(ctx, z) {
     }
     if (f.label) {
       ctx.strokeStyle = 'rgba(20,10,5,0.85)'; ctx.lineWidth = 3; ctx.strokeText(f.label, tx + cw / 2, top - 4 * k);
-      ctx.fillStyle = '#f4e6c4'; ctx.fillText(f.label, tx + cw / 2, top - 4 * k);
+      ctx.fillStyle = f.traitor ? '#ff7a5a' : '#f4e6c4'; ctx.fillText(f.label, tx + cw / 2, top - 4 * k);
     }
   }
   ctx.restore();

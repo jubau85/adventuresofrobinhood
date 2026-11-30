@@ -484,6 +484,8 @@ export function attack(u, t) {
     u.runDist = 0;
     const hit = applyHit(u, t, false, u.x, u.y, charge ? (lance ? 'lanze' : true) : false);
     if (hit && hit.crit && !u.swingKind) u.swingKind = 'wuchthieb';
+    // Der Ansturm hat Wucht: Fußvolk prallt zurück und geht zu Boden, oder es fängt den Reiter ab (Gedränge, separate)
+    if (charge && !t.dead && !t.mounted) { const dd = Math.hypot(t.x - u.x, t.y - u.y) || 1; chargeImpact(u, t, (t.x - u.x) / dd, (t.y - u.y) / dd, unitSpeed(u)); }
     if (charge && lance) lanceMaySplinter(u);
   }
 }
@@ -848,7 +850,7 @@ export function updateUnits(dt) {
     if (Math.abs(v.x - p.x) + Math.abs(v.y - p.y) < 60) updateVillager(v, dt);
   }
   updateSayings(dt);
-  separate();
+  separate(dt);
   updateTowers(dt);
   // Regeneration außerhalb des Kampfes: mit Feldscher unterwegs schneller, im Hospiz der Burg rasch
   const hz = bLevel('hospiz'), home = castleSite();
@@ -1004,29 +1006,146 @@ function updateGroupMember(m, g, k, dt) {
 }
 
 
-function separate() {
+// ---------------------------------------------------------------- Gedränge
+// Masse für das Gedränge: 70 kg Mensch (Kinder 40), dazu Rüstung, Schild und Waffe (ITEMS.kg), zu Pferd das Pferd
+export function massOf(u) {
+  let kg = u.small ? 40 : 70;
+  const eq = u.eq || {};
+  for (const sl of ['waffe', 'ruestung', 'schild']) { const it = ITEMS[eq[sl]]; if (it && it.kg) kg += it.kg; }
+  if (u.mounted && u.st && u.st.horse) kg += u.st.horse.kg || 450;
+  return kg;
+}
+// Wie fest einer steht, wenn er in Richtung (nx, ny) gegen den Feind drückt: Schildwall stemmt sich, lockere Ordnung
+// gibt nach, wer seitlich oder von hinten gedrängt wird oder flieht, hält kaum; ein Schild vorn hilft
+function braceOf(u, nx, ny) {
+  if (u.downT > 0) return 0.15;
+  const b = u.bnr && !u.bnr.gone ? u.bnr : null;
+  if (u.flee || (b && b.state === 'flucht')) return 0.25;
+  let f = 1;
+  if (b) {
+    f *= b.form === 'schildwall' ? 1.4 : b.form === 'keil' ? 1.15 : b.form === 'locker' ? 0.75 : 1;
+    if (!u.inForm) f *= 0.85;
+    f *= 0.8 + Math.min(100, Math.max(0, b.morale || 0)) / 500;
+  }
+  if (u.eq && u.eq.schild) f *= 1.1;
+  const dot = (u.dirX ?? 0) * nx + (u.dirY ?? 1) * ny;
+  if (dot < 0.3) f *= dot < -0.3 ? 0.4 : 0.7;
+  return f;
+}
+// Gedränge (nach dem Bewegen jedes Bild):
+// - Freunde weichen einander aus wie bisher (je halb).
+// - Feinde gehen nicht durcheinander hindurch: Wer in einen Gegner hineinläuft, bleibt an ihm stehen.
+// - Stehen sich zwei im Nahkampf dicht gegenüber, drückt jeder mit Masse × Haltung, dazu die Kameraden direkt hinter
+//   ihm (bis drei, je ein Drittel ihrer Masse): Bei ähnlichem Druck ist Patt, sonst weicht der Schwächere langsam.
+// - Ein Reiter im Galopp trifft mit Masse × Tempo: Fußvolk wird zurückgeworfen und geht zu Boden, das Banner erschrickt
+//   (banner.js, bannerShoved). Ein Schildwall mit Speeren nach vorn fängt den Ansturm ab.
+const SHOVE_RANGE = 1.3, SHOVE_STALL = 0.08, SHOVE_SPEED = 0.45, CHARGE_SPEED = 2.2;
+function separate(dt = 0.016) {
   const p = G.s.player;
   const list = G.units.filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
   // Raster aus Feldern: Jeder prüft nur die Nachbarn in seinem und den angrenzenden Feldern
   const cells = new Map();
   list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 8192 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });
+  const W = G.world;
+  const moveBy = (u, dx, dy) => { if (u.kind !== 'player' && !u.tourney && isWalkable(W, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return true; } return false; };
+  // Kameraden direkt hinter u (gegen die Druckrichtung), die mitschieben
+  const support = (u, nx, ny) => {
+    const bx = u.x - nx * 0.75, by = u.y - ny * 0.75, cx = Math.floor(bx), cy = Math.floor(by);
+    let kg = 0, n = 0;
+    for (let ox = -1; ox <= 1 && n < 3; ox++) for (let oy = -1; oy <= 1 && n < 3; oy++) {
+      const l = cells.get((cx + ox) * 8192 + cy + oy);
+      if (l) for (const o of l) { if (n >= 3) break; if (o !== u && !o.dead && o.team === u.team && Math.hypot(o.x - bx, o.y - by) < 0.65 && !isEnemy(o, u)) { kg += massOf(o) * braceOf(o, nx, ny); n++; } }
+    }
+    return kg / 3;
+  };
+  const pressOf = (u, nx, ny) => (massOf(u) + support(u, nx, ny)) * braceOf(u, nx, ny);
   for (let i = 0; i < list.length; i++) {
     const a = list[i], cx = Math.floor(a.x), cy = Math.floor(a.y), near = [];
     for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const l = cells.get((cx + ox) * 8192 + cy + oy); if (l) for (const o of l) if (o._si > i) near.push(o); }
     for (const b of near) {
       const dx = b.x - a.x, dy = b.y - a.y;
-      if (Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) continue;
+      if (Math.abs(dx) > SHOVE_RANGE || Math.abs(dy) > SHOVE_RANGE) continue;
       const d = Math.hypot(dx, dy) || 0.01;
       const min = (a.mounted || b.mounted) ? 0.62 : 0.42;
-      if (d < min) {
-        const push = (min - d) * 0.5;
-        const nx = dx / d, ny = dy / d;
-        const W = G.world;
+      const foes = (a.combatT > 0 || b.combatT > 0) && isEnemy(a, b);
+      if (!foes) {
+        if (d >= min || Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) continue;
+        const push = (min - d) * 0.5, nx = dx / d, ny = dy / d;
         if (a.kind !== 'player' && isWalkable(W, a.x - nx * push, a.y - ny * push)) { a.x -= nx * push; a.y -= ny * push; }
         if (b.kind !== 'player' && isWalkable(W, b.x + nx * push, b.y + ny * push)) { b.x += nx * push; b.y += ny * push; }
+        continue;
+      }
+      if (d > SHOVE_RANGE) continue;
+      const nx = dx / d, ny = dy / d;
+      // Wie weit ist jeder in diesem Bild auf den anderen zugegangen?
+      const va = Math.max(0, (a.x - (a._sx ?? a.x)) * nx + (a.y - (a._sy ?? a.y)) * ny);
+      const vb = Math.max(0, -((b.x - (b._sx ?? b.x)) * nx + (b.y - (b._sy ?? b.y)) * ny));
+      // Ansturm: Reiter im Galopp gegen Fußvolk
+      if (d < min + 0.15 && dt > 0) {
+        if (a.mounted && !b.mounted && va / dt > CHARGE_SPEED && chargeImpact(a, b, nx, ny, va / dt)) continue;
+        if (b.mounted && !a.mounted && vb / dt > CHARGE_SPEED && chargeImpact(b, a, -nx, -ny, vb / dt)) continue;
+      }
+      if (d < min) {
+        // Niemand geht durch den Gegner hindurch: wer hineingelaufen ist, wird zurückgesetzt
+        let over = min - d;
+        const A = va + vb;
+        if (A > 0) {
+          const ra = Math.min(va, over * va / A), rb = Math.min(vb, over * vb / A);
+          if (ra > 0) moveBy(a, -nx * ra, -ny * ra);
+          if (rb > 0) moveBy(b, nx * rb, ny * rb);
+          over -= ra + rb;
+        }
+        if (over > 0.001) {
+          // Was dann noch überlappt, verteilt sich nach der Masse
+          const ma = massOf(a), mb = massOf(b), ka = mb / (ma + mb);
+          moveBy(a, -nx * over * ka, -ny * over * ka); moveBy(b, nx * over * (1 - ka), ny * over * (1 - ka));
+        }
+      }
+      // Drängen im Nahkampf: nur, wer selbst zuschlägt (keine Schützen), und dicht beieinander
+      if (a.st && b.st && !a.st.ranged && !b.st.ranged && d < SHOVE_RANGE && dt > 0) {
+        const Fa = pressOf(a, nx, ny), Fb = pressOf(b, -nx, -ny), sum = Fa + Fb;
+        if (sum <= 0) continue;
+        const sgn = (Fa - Fb) / sum;
+        if (Math.abs(sgn) <= SHOVE_STALL) continue;
+        const step = SHOVE_SPEED * ((Math.abs(sgn) - SHOVE_STALL) / (1 - SHOVE_STALL)) * dt;
+        if (sgn > 0) moveBy(b, nx * step, ny * step); else moveBy(a, -nx * step, -ny * step);
       }
     }
   }
+  // Wer am Boden liegt, bleibt liegen; Lage für das nächste Bild merken
+  for (const o of list) {
+    if (o.downBy) {
+      o.downT -= dt;
+      if (o.downT <= 0) { o.downT = 0; o.downBy = null; }
+      else { o.x = o._dx; o.y = o._dy; o.cd = Math.max(o.cd || 0, 0.2); }
+    }
+    o._sx = o.x; o._sy = o.y;
+  }
+}
+// Ein Reiter im Galopp prallt auf Fußvolk. Wucht = Masse × Tempo, dagegen steht Masse × Haltung (mit den Kameraden
+// dahinter); ein Schildwall mit Speeren nach vorn hält fünffach. Gibt true zurück, wenn der Zusammenstoß abgehandelt ist.
+function chargeImpact(r, f, nx, ny, speed) {
+  if (f.downT > 0 || f.kind === 'player') return false;
+  const fb = f.bnr && !f.bnr.gone ? f.bnr : null;
+  const it = ITEMS[f.eq && f.eq.waffe];
+  const facing = (f.dirX ?? 0) * -nx + (f.dirY ?? 1) * -ny > 0.3;
+  const spearWall = fb && fb.form === 'schildwall' && facing && it && (it.kind === 'speer' || it.kind === 'lanze');
+  const p = massOf(r) * speed, hold = (massOf(f) * 1.6) * braceOf(f, -nx, -ny) * 6 * (spearWall ? 5 : 1);
+  if (p < hold) {
+    // Abgefangen: Das Pferd scheut, der Reiter verliert seinen Schwung
+    r.runDist = 0;
+    const back = Math.min(0.4, 0.1 + (hold - p) / hold * 0.3);
+    if (r.kind !== 'player' && isWalkable(G.world, r.x - nx * back, r.y - ny * back)) { r.x -= nx * back; r.y -= ny * back; }
+    return true;
+  }
+  // Durchgebrochen: zurückgeworfen und zu Boden, der Reiter verliert etwas Schwung
+  const k = Math.min(1.1, 0.35 + (p / hold - 1) * 0.15);
+  if (isWalkable(G.world, f.x + nx * k, f.y + ny * k)) { f.x += nx * k; f.y += ny * k; }
+  f.downT = 1.3; f.downBy = 'ansturm'; f.fallT = G.time; f.downDir = nx >= 0 ? 1 : -1; f._dx = f.x; f._dy = f.y;
+  f.combatT = 5; f.path = null;
+  r.runDist = Math.max(0, (r.runDist || 0) * 0.7);
+  if (G.onShoved) G.onShoved(f, r);
+  return false;
 }
 
 // ---------------------------------------------------------------- Gruppen

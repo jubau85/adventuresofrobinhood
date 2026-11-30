@@ -273,39 +273,41 @@ export const GOOD_IDS = Object.keys(GOODS);
 export const LAND_GOODS = GOOD_IDS.filter((g) => !GOODS[g].fern);
 
 // ---------------------------------------------------------------- Ausrüstung
+// kg: Gewicht für das Gedränge in der Schlacht (units.js, massOf): Mensch 70 kg, dazu Rüstung (mit Helm), Schild, Waffe;
+// zu Pferd zählt das Pferd mit
 export const ITEMS = {
-  knueppel: { name: 'Knüppel', slot: 'waffe', kind: 'keule', atk: 2, range: 1.15, cd: 1.0, price: 8, tier: 0 },
-  kurzschwert: { name: 'Kurzschwert', slot: 'waffe', kind: 'schwert', atk: 4, range: 1.2, cd: 0.95, price: 45, tier: 1 },
-  speer: { name: 'Speer', slot: 'waffe', kind: 'speer', atk: 4, range: 1.7, cd: 1.15, price: 35, tier: 1 },
+  knueppel: { name: 'Knüppel', slot: 'waffe', kg: 1.5, kind: 'keule', atk: 2, range: 1.15, cd: 1.0, price: 8, tier: 0 },
+  kurzschwert: { name: 'Kurzschwert', slot: 'waffe', kg: 1.2, kind: 'schwert', atk: 4, range: 1.2, cd: 0.95, price: 45, tier: 1 },
+  speer: { name: 'Speer', slot: 'waffe', kg: 2, kind: 'speer', atk: 4, range: 1.7, cd: 1.15, price: 35, tier: 1 },
   // Lanze: zu Pferd im Ansturm verheerend (units.js, attack), kann dabei splittern; zu Fuß ein langer, langsamer Speer
-  lanze: { name: 'Lanze', slot: 'waffe', kind: 'lanze', atk: 5, range: 1.9, cd: 1.5, price: 120, tier: 2, lance: true },
-  kurzbogen: { name: 'Kurzbogen', slot: 'waffe', kind: 'bogen', atk: 4, range: 6, cd: 1.6, ranged: true, twoHanded: true, price: 50, tier: 1 },
-  langschwert: { name: 'Langschwert', slot: 'waffe', kind: 'schwert', atk: 7, range: 1.3, cd: 1.05, price: 150, tier: 2 },
-  streitaxt: { name: 'Streitaxt', slot: 'waffe', kind: 'axt', atk: 9, range: 1.2, cd: 1.35, price: 170, tier: 2 },
-  langbogen: { name: 'Langbogen', slot: 'waffe', kind: 'bogen', atk: 7, range: 8, cd: 1.8, ranged: true, twoHanded: true, price: 190, tier: 2 },
-  armbrust: { name: 'Armbrust', slot: 'waffe', kind: 'armbrust', atk: 10, range: 7, cd: 2.6, ranged: true, twoHanded: true, price: 210, tier: 2 },
-  ritterschwert: { name: 'Ritterschwert', slot: 'waffe', kind: 'schwert', atk: 11, range: 1.35, cd: 1.0, price: 440, tier: 3 },
-  kriegshammer: { name: 'Kriegshammer', slot: 'waffe', kind: 'hammer', atk: 14, range: 1.25, cd: 1.5, price: 480, tier: 3 },
-  eibenbogen: { name: 'Eibenbogen', slot: 'waffe', kind: 'bogen', atk: 10, range: 9, cd: 1.7, ranged: true, twoHanded: true, price: 460, tier: 3 },
+  lanze: { name: 'Lanze', slot: 'waffe', kg: 4, kind: 'lanze', atk: 5, range: 1.9, cd: 1.5, price: 120, tier: 2, lance: true },
+  kurzbogen: { name: 'Kurzbogen', slot: 'waffe', kg: 0.8, kind: 'bogen', atk: 4, range: 6, cd: 1.6, ranged: true, twoHanded: true, price: 50, tier: 1 },
+  langschwert: { name: 'Langschwert', slot: 'waffe', kg: 1.5, kind: 'schwert', atk: 7, range: 1.3, cd: 1.05, price: 150, tier: 2 },
+  streitaxt: { name: 'Streitaxt', slot: 'waffe', kg: 2.5, kind: 'axt', atk: 9, range: 1.2, cd: 1.35, price: 170, tier: 2 },
+  langbogen: { name: 'Langbogen', slot: 'waffe', kg: 1.2, kind: 'bogen', atk: 7, range: 8, cd: 1.8, ranged: true, twoHanded: true, price: 190, tier: 2 },
+  armbrust: { name: 'Armbrust', slot: 'waffe', kg: 4, kind: 'armbrust', atk: 10, range: 7, cd: 2.6, ranged: true, twoHanded: true, price: 210, tier: 2 },
+  ritterschwert: { name: 'Ritterschwert', slot: 'waffe', kg: 1.6, kind: 'schwert', atk: 11, range: 1.35, cd: 1.0, price: 440, tier: 3 },
+  kriegshammer: { name: 'Kriegshammer', slot: 'waffe', kg: 2.5, kind: 'hammer', atk: 14, range: 1.25, cd: 1.5, price: 480, tier: 3 },
+  eibenbogen: { name: 'Eibenbogen', slot: 'waffe', kg: 1.2, kind: 'bogen', atk: 10, range: 9, cd: 1.7, ranged: true, twoHanded: true, price: 460, tier: 3 },
 
-  gambeson: { name: 'Gambeson', slot: 'ruestung', def: 2, price: 30, tier: 1 },
-  lederwams: { name: 'Lederwams', slot: 'ruestung', def: 3, price: 60, tier: 1 },
-  kettenhemd: { name: 'Kettenhemd', slot: 'ruestung', def: 6, slow: 0.04, price: 230, tier: 2 },
-  schuppenpanzer: { name: 'Schuppenpanzer', slot: 'ruestung', def: 8, slow: 0.08, price: 340, tier: 2 },
-  kettenruestung: { name: 'Kettenrüstung mit Topfhelm', slot: 'ruestung', def: 12, slow: 0.1, price: 720, tier: 3 },
+  gambeson: { name: 'Gambeson', slot: 'ruestung', kg: 4, def: 2, price: 30, tier: 1 },
+  lederwams: { name: 'Lederwams', slot: 'ruestung', kg: 6, def: 3, price: 60, tier: 1 },
+  kettenhemd: { name: 'Kettenhemd', slot: 'ruestung', kg: 12, def: 6, slow: 0.04, price: 230, tier: 2 },
+  schuppenpanzer: { name: 'Schuppenpanzer', slot: 'ruestung', kg: 14, def: 8, slow: 0.08, price: 340, tier: 2 },
+  kettenruestung: { name: 'Kettenrüstung mit Topfhelm', slot: 'ruestung', kg: 22, def: 12, slow: 0.1, price: 720, tier: 3 },
 
   // block: wie oft der Schild einen Treffer von vorn abfängt (Pfeil bleibt stecken, Hieb gleitet ab). Je größer der Schild,
   // desto öfter; im Schildwall deckt einer den anderen (banner.js). Von der Seite halb so oft, von hinten nie.
-  holzschild: { name: 'Holzschild', slot: 'schild', def: 1, block: 0.12, price: 15, tier: 1 },
-  rundschild: { name: 'Rundschild', slot: 'schild', def: 2, block: 0.2, price: 45, tier: 1 },
-  drachenschild: { name: 'Normannischer Langschild', slot: 'schild', def: 4, block: 0.32, price: 160, tier: 2 },
-  wappenschild: { name: 'Wappenschild', slot: 'schild', def: 6, block: 0.28, price: 390, tier: 3 },
+  holzschild: { name: 'Holzschild', slot: 'schild', kg: 4, def: 1, block: 0.12, price: 15, tier: 1 },
+  rundschild: { name: 'Rundschild', slot: 'schild', kg: 5, def: 2, block: 0.2, price: 45, tier: 1 },
+  drachenschild: { name: 'Normannischer Langschild', slot: 'schild', kg: 7, def: 4, block: 0.32, price: 160, tier: 2 },
+  wappenschild: { name: 'Wappenschild', slot: 'schild', kg: 6, def: 6, block: 0.28, price: 390, tier: 3 },
   // Pavese: mannshoher Setzschild der Stadtmilizen und Armbrustschützen, schwer zu tragen
-  pavese: { name: 'Pavese', slot: 'schild', def: 4, block: 0.5, slow: 0.08, price: 140, tier: 2 },
+  pavese: { name: 'Pavese', slot: 'schild', kg: 12, def: 4, block: 0.5, slow: 0.08, price: 140, tier: 2 },
 
-  klepper: { name: 'Klepper', slot: 'pferd', speed: 0.45, atk: 1, def: 0, price: 120, tier: 1 },
-  zelter: { name: 'Zelter', slot: 'pferd', speed: 0.7, atk: 1, def: 1, price: 320, tier: 2 },
-  schlachtross: { name: 'Schlachtross', slot: 'pferd', speed: 0.55, atk: 4, def: 3, price: 950, tier: 3 },
+  klepper: { name: 'Klepper', slot: 'pferd', kg: 380, speed: 0.45, atk: 1, def: 0, price: 120, tier: 1 },
+  zelter: { name: 'Zelter', slot: 'pferd', kg: 420, speed: 0.7, atk: 1, def: 1, price: 320, tier: 2 },
+  schlachtross: { name: 'Schlachtross', slot: 'pferd', kg: 650, speed: 0.55, atk: 4, def: 3, price: 950, tier: 3 },
 };
 export const SLOTS = ['waffe', 'ruestung', 'schild', 'pferd'];
 export const SLOT_NAME = { waffe: 'Waffe', ruestung: 'Rüstung', schild: 'Schild', pferd: 'Pferd' };

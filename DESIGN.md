@@ -817,6 +817,22 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   jetzt auch erst (ab 25 s, sobald das zweite Heer da ist, spätestens ab 75 s) und läuft 12 s später über; stehst du
   näher als 10 Felder bei ihm, bleibt er. Große Rufe (`fx.big`) über dem Banner: „zögert …“, „Verrat!“, „Entsatz!“,
   „Neue Feinde!“.
+- **Gedränge** (units.js `separate`, `massOf`, `braceOf`, `chargeImpact`; data.js `ITEMS.kg`): Masse 70 kg (Kinder
+  40) + Waffe, Rüstung, Schild, zu Pferd das Pferd. Freunde weichen einander wie bisher je halb aus. Feinde (einer im
+  Kampf): Wer in diesem Bild auf den anderen zugegangen ist (Lage gegen `_sx/_sy` vom letzten Bild), wird um sein
+  Hineinlaufen zurückgesetzt; Restüberlappung nach Masse geteilt. Nahkämpfer näher als 1,3 Felder drücken mit
+  (Masse + Kameraden dahinter) × Haltung; Kameraden: bis drei Freunde 0,75 Felder hinter einem, je ein Drittel ihrer
+  Masse × Haltung. Haltung: Schildwall 1,4, Keil 1,15, locker 0,75, außer Ordnung ×0,85, Moral 0,8 … 1,0, Schild
+  ×1,1, seitlich ×0,7, von hinten ×0,4, Flucht 0,25, am Boden 0,15. Patt bei |Fa − Fb| / (Fa + Fb) ≤ 0,08, sonst
+  weicht der Schwächere mit bis zu 0,45 Feldern je Sekunde. Ansturm (`attack` mit `charge`, oder Zusammenprall im
+  Galopp über 2,2 Felder/s): Wucht = Masse × Tempo gegen Masse × 1,6 × Haltung × 6 (Schildwall mit Speer oder Lanze
+  nach vorn ×5). Abgefangen: Der Reiter verliert seinen Schwung und prallt zurück. Durchgebrochen: Der Fußkämpfer fliegt
+  0,35 … 1,1 Felder zurück und liegt 1,3 s (`downBy`, `downT`, kann nicht schlagen), sein Banner −1 Moral; drei
+  Umgerittene binnen 4 s: „Durchbruch!“, −(5 + Zahl) Moral (höchstens alle 10 s). Messung (Feldschlacht 52 gegen
+  59, vier Läufe): 347 bis 600 s, erste Flucht nach 39 bis 44 s, 10 bis 17 Fluchten und fast ebenso viele Sammlungen.
+  Probe gegen Ritter: in Linie 18 eigene umgeritten, im Schildwall 4.
+- **Verräterfahne** (banner.js `bannerFlags`, render.js `drawBannerFlags`): `traitor` → Feld in der Feindfarbe,
+  Wappenbild gestürzt, schwarzer Schrägbalken, Name rot.
 - **Optionen** (`src/optionen.js`, localStorage `ritter-optionen`): `aufloesung` 'auto' oder Breite in Bildpunkten
   (main.js `resize`: dpr = Breite / Fensterbreite, höchstens 16384 je Seite; `adaptResolution` regelt dann nicht nach),
   `lebensbalken` und `trefferzahlen` (Standard aus; Trefferzahlen = Texte aus Ziffern mit optionalem „!“, Rufe wie
