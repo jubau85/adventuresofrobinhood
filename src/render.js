@@ -5578,6 +5578,8 @@ function modelAnim(u, key, m) {
     if (it && it.ranged) {
       if (has('bogen')) return it.kind === 'armbrust' ? pick('bogen', 0.55 + p * 0.3) : pick('bogen', p);
     } else {
+      // Ein harter Treffer zeigt den Wuchthieb, ab und zu stößt einer mit dem Schild (units.js, attack)
+      if (u.swingKind && has(u.swingKind)) return pick(u.swingKind, p);
       const k = it && it.kind, want = k === 'speer' || k === 'lanze' ? 'stich' : k === 'axt' || k === 'hammer' || k === 'keule' ? 'hacken' : 'schlag';
       if (has(want)) return pick(want, p);
       if (has('schlag')) return pick('schlag', p);
@@ -5585,6 +5587,9 @@ function modelAnim(u, key, m) {
   }
   // Die Armbrust wird nach dem Schuss gespannt und neu geladen, solange die Abklingzeit läuft
   if (it && it.kind === 'armbrust' && u.cd > 0.05 && u.combatT > 0 && !u.moving && has('nachladen')) return pick('nachladen', 1 - u.cd / ((u.st && u.st.cd) || 2));
+  // Abgefangen (units.js, applyHit): Schild hoch oder pariert statt zusammenzucken
+  const ga = G.time - (u.guardAt ?? -9);
+  if (ga >= 0 && ga < 0.45 && has(u.guardK)) return pick(u.guardK, ga / 0.45);
   if (u.flash > 0.04 && has('getroffen')) return pick('getroffen', 1 - u.flash / 0.18);
   const dt = Math.max(0, Math.min(0.25, G.time - (u._ht ?? G.time)));
   const d = u._hx === undefined ? 0 : Math.hypot(u.x - u._hx, u.y - u._hy);
@@ -5602,6 +5607,8 @@ function modelAnim(u, key, m) {
   }
   const ph = ((u.id || 0) % 13) * 0.37;
   for (const a of ACT3D[u.act] || []) if (has(a)) return loop(a, (G.time * Math.min(1.6, Math.max(0.7, (ACT_SPEED[u.act] || 2.5) / 2.5)) + ph) / M[a].dauer);
+  // Im Gefecht und in der Bannerschlacht: Kampfhaltung statt gemütlich herumstehen
+  if ((u.combatT > 0 || (G.bb && u.bnr)) && u.kind !== 'peasant' && has('kampfhaltung')) return loop('kampfhaltung', (G.time + ph) / M.kampfhaltung.dauer);
   return loop('stehen', (G.time + ph) / M.stehen.dauer);
 }
 function modelPoint(key, anim, dir, frame, which) {
@@ -6269,7 +6276,33 @@ function drawSpeech(c, z, inView) {
   c.globalAlpha = 1;
 }
 
+// Wie lange der Sturz dauert, ehe die Figur liegen bleibt (Sekunden)
+const FALL_T = 1.0;
+function drawCorpse3d(c, f, x, y) {
+  const fg = f.fig;
+  if (fg.key === undefined) {
+    const u = fg.unit, key = u ? modelFor(u, false) : null;
+    const anim = key && (modelHas(key, fg.fall) ? fg.fall : modelHas(key, 'sterben') ? 'sterben' : modelHas(key, 'fallen_rueck') ? 'fallen_rueck' : null);
+    // Erst wenn das Modell geladen ist, festlegen; die Bögen der neuen Bewegungen kommen nach
+    if (key && !anim) return false;
+    fg.key = anim ? key : null; fg.anim = anim; fg.dir = dirIndex(fg.dirX, fg.dirY);
+    fg.color = (u && u.tunic) || (f.look && f.look.tunic) || '#8a6e4b'; fg.unit = null;
+  }
+  if (!fg.key) return false;
+  const { M } = model3d(fg.key), A = M.bewegungen[fg.anim];
+  const frame = Math.min(A.bilder - 1, Math.floor((f.t / FALL_T) * A.bilder));
+  const cell = modelCell(fg.key, fg.anim, fg.dir, frame, fg.color);
+  if (!cell) return false;
+  const k = heroK(M), CW = M.breite || M.zelle, CH = M.hoehe || M.zelle, lie = Math.min(1, f.t / FALL_T);
+  c.save(); c.translate(x, y); c.scale(FIG * 1.14, FIG * 1.14);
+  c.globalAlpha = Math.min(1, (f.dur - f.t) / 3);
+  c.fillStyle = 'rgba(20,30,10,0.26)'; c.beginPath(); c.ellipse(0, 0, 8 + 5 * lie, 3.4, 0, 0, Math.PI * 2); c.fill();
+  c.drawImage(lodOf(cell, c, k), -M.fusspunkt[0] * k, -M.fusspunkt[1] * k, CW * k, CH * k);
+  c.restore();
+  return true;
+}
 function drawCorpse(c, f, x, y) {
+  if (f.fig && drawCorpse3d(c, f, x, y)) return;
   c.save(); c.translate(x, y); c.scale(FIG, FIG); x = 0; y = 0;
   c.globalAlpha = Math.min(1, (f.dur - f.t) / 3);
   // Gemalter Gefallener: Waffenknecht (rot), Wegelagerer (grün) oder Bauer (braun), eine von vier Lagen, zufällig gespiegelt

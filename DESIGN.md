@@ -406,19 +406,64 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 
 ## Ausbauplan
 
-### Vorgemerkt: KI-Grundmodelle nach vier Farbenergien
-Jede KI (Barone, Heerführer, Bannerführer, Burgherren, später auch Mitspieler-Ersatz) bekommt eine von vier Grundarten,
-nach zwei Achsen: extrovertiert gegen introvertiert, analytisch gegen gefühlsmäßig. Die Art bestimmt ihr Handeln in
-allen Lebenslagen: Ausbau, Wirtschaft, Kampf, Diplomatie.
-- **Rot** (extrovertiert, analytisch): aggressiv, greift an, koste es was es wolle; als Verbündeter treu, verrät nicht.
-- **Blau** (introvertiert, analytisch): kämpft nur, wenn er sicher gewinnt; rechnet genau, guter Händler und Verwalter;
-  opportunistisch, kann verraten, wenn es sich lohnt.
-- **Gelb** (extrovertiert, gefühlsmäßig): geborener Diplomat; überstürzt sich aber im Kampf und kämpft auch bei
-  schlechter Lage weiter, wenn ein gutes Omen da war.
-- **Grün** (introvertiert, gefühlsmäßig): will Frieden und Ausgleich, meidet den Kampf; kann nicht Nein sagen und keine
-  Meinung vertreten, deshalb leicht umzustimmen und auch zum Verrat zu bewegen.
-Die bisherigen Charakterzüge (Ruhmsucht, Mut, Zucht der Bannerführer, Treue, Baron-Charaktere) werden auf diese vier
-Grundarten abgebildet und daraus abgeleitet. Ausarbeitung, wenn die laufenden Arbeiten fertig sind.
+### Entwurf: KI-Grundmodelle nach vier Farbenergien
+Jede KI (Barone, Heerführer, Bannerführer und Gefährten, Burgherren und Kastellane, Stadtherren, später auch der
+Ersatz für einen fehlenden Mitspieler) bekommt eine **Wesensart** aus vier Farben auf zwei Achsen: extrovertiert
+(Rot, Gelb) gegen introvertiert (Blau, Grün) und analytisch (Rot, Blau) gegen gefühlsmäßig (Gelb, Grün). Die Art
+bestimmt das Handeln in allen Lebenslagen: Kampf, Belagerung, Diplomatie, Wirtschaft, Ausbau, und wie sie auf dich
+reagiert.
+
+**Mischung statt Schublade:** Jede KI hat eine Hauptfarbe (60 bis 80 %) und eine Nebenfarbe, selten eine dritte.
+Jeder Wert unten ist die nach diesen Anteilen gewichtete Summe; dazu ein kleiner fester Zufall je Person (aus ihrer
+Kennung, wie heute `persRoll`), damit zwei Rote nicht gleich sind. Extrovertiert = Rot + Gelb, analytisch = Rot + Blau.
+
+| | **Rot** (extrovertiert, analytisch) | **Gelb** (extrovertiert, gefühlsmäßig) | **Grün** (introvertiert, gefühlsmäßig) | **Blau** (introvertiert, analytisch) |
+| --- | --- | --- | --- | --- |
+| Kurz | der Draufgänger | der Diplomat | der Friedfertige | der Rechner |
+| Angriff ab Kräfteverhältnis | 0,8 (auch unterlegen) | 1,0, mit gutem Omen 0,7 | 2,0 oder wenn angegriffen | 1,5 und sicherer Rückweg |
+| Weicht bei Moral unter | 10 (hält bis zuletzt) | 18, mit gutem Omen 8 | 28 | 30, aber geordnet |
+| Gewicht von Omen, Reliquien, Festtagen | 0,3 | 1,0 | 0,6 | 0,1 |
+| Bündnistreue | 0,95 (verrät nie) | 0,75 (nur aus Kränkung) | 0,6 (unter Druck) | 0,45 (rechnet) |
+| Nachgiebigkeit (kann nicht Nein sagen) | 0,1 | 0,5 | 0,9 | 0,2 |
+| Geschick im Handel | 0,3 (alles für Waffen) | 0,5 (Feste, Geschenke) | 0,5 (spart, hortet) | 1,0 (kauft billig, verkauft teuer) |
+| Belagerung | stürmt früh mit Leitern | stürmt nach Omen oder am Festtag | bietet Abzug oder Übergabe an | hungert aus, stürmt erst durch die Bresche |
+| Ausbau zuerst | Kaserne, Mauern, Waffenkammer | Halle, Kapelle, Turnierplatz | Felder, Mühle, Kapelle, Spital | Markt, Speicher, Werkstätten |
+| Diplomatie | Fehde schnell, Frieden erst nach Niederlage, hält sein Wort | viele Bündnisse, Gesandte, Heiraten, Feste | bietet Frieden und Tribut, gibt Forderungen nach | Verträge mit Preis, wechselt zur stärkeren Seite |
+| Was ihn für dich gewinnt | Stärke: Ruhm, Siege, ein gewonnener Zweikampf | Ehre: Lob, Geschenke, Einladungen, Turniere | Sicherheit: Schutz, Freundlichkeit, Geduld | Vorteil: Gold, Handelsrechte, Land |
+
+**Verrat**, nach Art verschieden (ersetzt die heutige Treue-Formel der Bannerführer und den `wendehals` der Barone):
+- Rot verrät nicht. Er kann im Zorn eine Fehde ansagen, aber offen.
+- Blau verrät, wenn es sich rechnet: Kräfteverhältnis gegen seine Seite und ein Angebot der anderen Seite (Gold, Land),
+  höher als das, was er bei dir verliert. Mitten in der Schlacht, wenn sie kippt (wie heute Wulfric).
+- Grün verrät unter Druck: wenn der Feind ihn bedrängt und anruft, wenn ein anderer ihn überredet, oder um Blutvergießen
+  zu beenden. Er tut es zögernd, mit Vorzeichen (er zögert, bittet um Frieden, will verhandeln).
+- Gelb verrät nur aus Kränkung (übergangen, beleidigt, ohne Anteil an Ruhm und Beute) und kommt manchmal reuig zurück.
+
+**Als Bannerführer in der Schlacht:** Rot prescht ohne Befehl vor, sucht die feindlichen Ritter und hält aus; Gelb
+greift beim guten Omen an und kämpft auch bei schlechter Lage weiter, bricht aber bei schlechtem Omen schneller; Grün
+hält sich zurück, weicht früh und lässt sich vom Feind zum Aufgeben bewegen; Blau hält sich an deinen Plan, schont seine
+Leute, weicht früh und geordnet und sammelt sich am schnellsten. Die heutigen Züge leiten sich daraus ab:
+Ruhmsucht ≈ Rot + Gelb · 0,6, Kühnheit ≈ Rot + Gelb · 0,5 − Grün · 0,5, Gehorsam ≈ Blau + Grün · 0,5 − Gelb · 0,3.
+
+**Zuordnung der bestehenden Figuren:** Barone: Kriegsherr Rot (+Blau), Rebell Rot (+Gelb), Kaufmann Blau (+Gelb),
+Wendehals Blau (+Grün), Baumeister Grün (+Blau), frommer Ritter Gelb (+Grün). Heerführer: kühn Rot (+Gelb), bedacht
+Blau (+Grün), Räuber Rot (+Blau). Gefährten und Hauptleute aus ihrer Kennung, Werber in Städten eher Blau, Sachsen
+und Waldleute eher Rot und Gelb, Mönche und Bauernsöhne eher Grün.
+
+**Was du davon siehst:** Erst nur ein Eindruck („wirkt hitzig“, „wägt jedes Wort“), nach einigen Begegnungen,
+gemeinsamen Schlachten oder einem Kundschafter die Farbe als Punkt neben dem Namen, mit den Neigungen in Worten.
+Wer die Art kennt, verhandelt besser: Dem Blauen bietest du Gold, dem Roten einen Zweikampf, dem Gelben ein Fest, dem
+Grünen Schutz.
+
+**Umsetzung in Etappen:**
+1. `src/wesen.js`: Farbtabelle wie oben, `wesen(x)` (Anteile je Person, gespeichert), `wert(x, schlüssel)`;
+   Zuordnung der Barone, Heerführer, Gefährten; Anzeige in Gefolge, Banner, Baron- und Heerführer-Tafel.
+2. Kampf: Bannerführer (`bnThink`: Angriff, Rückzug, Atemholen, Omen), Heerführer (losziehen, Schlacht suchen oder
+   meiden), Belagerer (`ledgerDay`: Sturm, Aushungern, Abzug) und Verteidiger (Übergabe).
+3. Diplomatie und Verrat: Bündnisse, Fehden, Friedensangebote, Geschenke, Seitenwechsel, Verrat in der Schlacht nach Art.
+4. Wirtschaft und Ausbau der Barone (Bauordnung, Handel, Sold, Vorräte), Kastellane deiner Burgen.
+5. Messreihen je Farbe (wie `dauer.cjs`): Rot greift auch unterlegen an und hält am längsten, Blau nur ab 1,5 und
+   verliert die wenigsten Leute, Gelb schwankt mit den Omen, Grün meidet die Schlacht und verhandelt.
 
 ### Nächste Schritte
 - **Turniere ausbauen:** Buhurt (Gruppenkampf), Bogenschießen, eigene Turniere auf der Burg ausrichten.
@@ -677,6 +722,33 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   zum Einstieg (`G.siegeSkip`), Schützen schießen auf die Mauer. Nachgestellt (Holzburg mit Vorburg, nur Grundwache,
   du drinnen): Vorburg an Tag 6, Kernburg an Tag 11, Bergfried an Tag 16. Die Messreihe zum Mauervorteil (40 gegen 20
   mit Leitern knapp genommen, 30 gegen 20 abgeschlagen, Bresche klar) ist unverändert.
+- **Dauer der Schlacht** (nach dem Spieltest „bricht nach 30 Sekunden“): Messung `dauer.cjs` (Heer aus dem Testmodus,
+  52 Mann in drei Bannern, gegen Prinz Johns Heer ×1,2, 59 Mann). Vorher: erste Flucht 12–20 s nach Berührung, oft
+  Ende nach 1–2 Minuten, weil der Held fiel und heimgetragen wurde (dann rechnet `bnAutoResolve` die ferne Schlacht ab)
+  oder gefangen wurde. Jetzt 280–350 s, je Schlacht 9–19 Fluchten und 8–18 Sammlungen.
+  - Ermüdung `b.fat` (0–100) steigt nur, solange das Banner in den letzten 3 s getroffen hat oder wurde (+1,1 je 0,5 s),
+    sonst −1 bzw. −2,5 in Ruhe; Wucht des Erschöpften ×(1 − fat/320), Erschöpfte nehmen ×(1 + fat/500).
+  - Atem holen (`bnThink`): Banner unter Moral 32 (Wahrscheinlichkeit 0,35 + Zucht · 0,3) oder über Ermüdung 90 weichen
+    zurück (`b.resting`, „sammelt sich“), bis Moral ≥ min(55, Startmoral − 5) und Ermüdung < 35 oder sie in der Flanke
+    gefasst werden; ist der Gegner ebenso erschöpft (über 55), holen beide Luft.
+  - Schreck verteilt (`bnShock` → `b.mDebt`, höchstens 2,5 Moral je 0,5 s): Führer fällt 14, Fahne fällt 11 · Reliquie,
+    Fahne verloren 16, Heerführer fällt 10 für die anderen, Keil trifft 8 (Schildwall 12), Nachbar flieht 6, Gerücht vom
+    gefallenen Herrn 22. Moral je Gefallenem 34 / max(6, Start). Flucht ab Moral 14 (vorher 20). Geflohene ohne Führer
+    sammeln sich mit 4 und mehr Mann nach 12 s mit 12 % je Prüfung. Ende erst, wenn eine Seite 22 s (eigene 18 s) lang
+    kein sammelbares Banner mehr hat.
+  - Held fällt in der Bannerschlacht: keine Gefangennahme (`G.onHeroDown` nicht bei `G.bb`), kein Heimweg;
+    `bannerRearSpot` (Mitte der eigenen Banner, 16 Felder gegen ihre Blickrichtung), 30 % Leben, 8 s Schonung.
+- **Neue Meshy-Bewegungen** (`tools/meshy_animationen.py`, 214 Credits: je Figur ein neues Skelett aus dem Archiv
+  `quellen/meshy`, dann Bewegungen aus der Bibliothek): Kampf für Held, Ritterin, Soldat, Jäger (Combat_Stance →
+  `kampfhaltung`, Block1 → `abwehr`, Sword_Parry → `parade`, Shield_Push_Left → `schildstoss`, Charged_Slash →
+  `wuchthieb`, Shot_and_Fall_Forward → `fallen_vor`, dying_backwards → `fallen_rueck`), Zivil für die sieben Leute
+  (Fall_Dead_from_Abdominal_Injury → `sterben`; `humpeln` und `zurueckweichen` liegen im Archiv, noch nicht gerendert;
+  der Sturmlauf ist schräg seitwärts und passt nicht zu acht Blickrichtungen). Gerendert wie die übrigen Bögen
+  (Zelle 168 bzw. 224, Abschnitte über `--bereich`). Im Spiel (render.js `modelAnim`): Kampfhaltung bei `combatT` oder in
+  der Bannerschlacht; `guardK`/`guardAt` aus `applyHit` (Pfeil im Schild, parierter Hieb, Hieb auf den Schild) für
+  0,45 s vor `getroffen`; `swingKind` aus `attack` (14 % Schildstoß bei Schildträgern, Wuchthieb bei kritischem Treffer
+  oder Ansturm); Tote (`corpseOf` → `fig`) stürzen in 1 s rücklings, wenn der Stoß von vorn kam, sonst vornüber, und
+  liegen im letzten Bild, solange der Gefallene liegt (sonst wie bisher die gemalten Toten).
 
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),

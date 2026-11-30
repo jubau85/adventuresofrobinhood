@@ -10,7 +10,10 @@ NAMEN = ('walking_man=gehen,walking=gehen,walking_woman=gehen,running=laufen,Idl
          'Female_Crouch_Pick_Up_Place_Side=aufheben,Male_Bend_Over_Pick_Up=aufheben,Stand_and_Drink=trinken,Cheer_with_Both_Hands_Up=jubeln,'
          'Talk_with_Hands_Open=reden,Carry_Water_Bucket_Walk=eimer,Sit_Cross_Legged_on_Floor=sitzen,Hit_Reaction=getroffen,'
          'Heavy_Hammer_Swing=haemmern,Charged_Axe_Chop=hacken,Kneel_on_One_Knee_and_Stand=knien,Wave_One_Hand=segnen,'
-         'Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,Thrust_Slash=stich,Standing_Reload=nachladen,Pull_Radish=jaeten,Skip_Forward=huepfen,happy_jump_m=springen,Sneaky_Walk=schleichen,reiten=reiten')
+         'Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,Thrust_Slash=stich,Standing_Reload=nachladen,Pull_Radish=jaeten,Skip_Forward=huepfen,happy_jump_m=springen,Sneaky_Walk=schleichen,reiten=reiten,'
+         # Zweite Runde Meshy-Bewegungen (quellen/meshy/*/aktionen_neu.glb): Kampf und Sterben
+         'Combat_Stance=kampfhaltung,Block1=abwehr,Sword_Parry=parade,Shield_Push_Left=schildstoss,Charged_Slash=wuchthieb,'
+         'Shot_and_Fall_Forward=fallen_vor,dying_backwards=fallen_rueck,Fall_Dead_from_Abdominal_Injury=sterben')
 def entry(d):
     fx, fy = d['fusspunkt']
     pts = {k: [c for p in arr for c in (round((p[0] - fx) * 2) / 2, round((p[1] - fy) * 2) / 2)] for k, arr in d.get('punkte', {}).items()}
@@ -18,8 +21,8 @@ def entry(d):
             'fusspunkt': d['fusspunkt'], 'bewegungen': {a: {'bilder': b['bilder'], 'dauer': b['dauer']} for a, b in d['bewegungen'].items()}, 'punkte': pts}
 def pack(src, dst, name, extra):
     m = json.load(open(os.path.join(src, 'sprites.json')))
-    # nur Bewegungen mit Bild; Sterben und Probebilder weglassen
-    m['bewegungen'] = {k: v for k, v in m['bewegungen'].items() if os.path.exists(os.path.join(src, f'{k}.png')) and k != 'dying_backwards'}
+    # nur Bewegungen mit Bild
+    m['bewegungen'] = {k: v for k, v in m['bewegungen'].items() if os.path.exists(os.path.join(src, f'{k}.png'))}
     json.dump(m, open(os.path.join(src, 'sprites.json'), 'w'))
     p = subprocess.run(['python3', os.path.join(R, 'tools/sprite_pack.py'), src, dst, name, '--zuschnitt', '1', '--namen', NAMEN] + extra, capture_output=True, text=True)
     if p.returncode: print(p.stderr[-800:]); raise SystemExit(1)

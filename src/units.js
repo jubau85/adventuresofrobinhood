@@ -465,6 +465,9 @@ export function attack(u, t) {
   const d = Math.hypot(t.x - u.x, t.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
   u.swing = u.swingT = swingTime(u);
+  // Welche Bewegung der Schlag zeigt (render.js): gewöhnlich nach Waffe; ein harter Treffer als Wuchthieb, wer einen
+  // Schild trägt, stößt ab und zu mit ihm (nur Bild, die Rechnung bleibt dieselbe)
+  u.swingKind = !u.st.ranged && u.eq && u.eq.schild && Math.random() < 0.14 ? 'schildstoss' : null;
   faceDir(u, t.x - u.x, t.y - u.y);
   u.combatT = 5; t.combatT = 5;
   if (u.st.ranged) {
@@ -479,7 +482,8 @@ export function attack(u, t) {
     const lance = isLance(u);
     const charge = !!(u.mounted && u.st.horse && (u.runDist || 0) > (lance ? 2.5 : 3.5));
     u.runDist = 0;
-    applyHit(u, t, false, u.x, u.y, charge ? (lance ? 'lanze' : true) : false);
+    const hit = applyHit(u, t, false, u.x, u.y, charge ? (lance ? 'lanze' : true) : false);
+    if (hit && hit.crit && !u.swingKind) u.swingKind = 'wuchthieb';
     if (charge && lance) lanceMaySplinter(u);
   }
 }
@@ -511,6 +515,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   if (ranged && blk && Math.random() < Math.min(0.85, blk)) {
     sfxAt('pfeilholz', t.x, t.y, 0.7);
     t.combatT = 5; hs.schild++;
+    t.guardK = 'abwehr'; t.guardAt = G.time;
     if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
     return;
   }
@@ -527,6 +532,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   // Pfeile klingen anders als Hiebe: in den Schild, an der Rüstung abprallend oder ins Fleisch
   const shield = sh && face > 0 && Math.random() < 0.4 * face, heavy = (t.st.armorDef || 0) >= 6;
   sfxAt(ranged ? (shield ? 'pfeilholz' : heavy ? 'pfeilmetall' : 'pfeil') : shield ? 'schild' : heavy ? 'klirren' : 'treffer', t.x, t.y, crit ? 1 : 0.8);
+  // Abgefangen: mit dem Schild gedeckt oder mit der Klinge pariert (render.js zeigt das statt des Zusammenzuckens)
+  if (parried || (shield && !ranged)) { t.guardK = sh && (shield || Math.random() < 0.6) ? 'abwehr' : 'parade'; t.guardAt = G.time; }
   t.hp -= dmg;
   t.flash = 0.18;
   t.combatT = 5;
@@ -540,6 +547,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
     applyHit(t, a, false, t.x, t.y, false);
   }
   if (t.hp <= 0) unitDown(t, a);
+  return { dmg, crit: crit || !!charge };
 }
 
 // Pfeil auf ein Tier (Jagd). Ein Pfeil zielt etwas vor ein laufendes Tier.
@@ -618,11 +626,14 @@ export function grantXp(u, amount) {
 }
 
 // Wie der Gefallene gemalt ist: Waffenknecht in Rüstung (rot), Wegelagerer und Waldläufer (grün), Bauer und Bürger (braun)
-function corpseOf(t) {
+function corpseOf(t, killer) {
   const r = t.eq && t.eq.ruestung;
+  // Für den Sturz als 3D-Bewegung (render.js): Figur, Blickrichtung, nach vorn oder rücklings
+  const fx = t.dirX ?? 0, fy = t.dirY ?? 1, front = killer ? (killer.x - t.x) * fx + (killer.y - t.y) * fy >= 0 : Math.random() < 0.6;
+  const fig = { unit: t, dirX: fx, dirY: fy, fall: front ? 'fallen_rueck' : 'fallen_vor' };
   const typ = t.cls === 'bandit' || t.cls === 'waldlaeufer' || t.look === 'bandit' || t.look === 'wald' ? 'gruen'
     : t.kind === 'peasant' || t.cls === 'zivil' || (!r && t.cls !== 'ritter' && t.cls !== 'soldat') ? 'braun' : 'rot';
-  return { typ, v: 1 + Math.floor(Math.random() * 4), flip: Math.random() < 0.5 };
+  return { typ, v: 1 + Math.floor(Math.random() * 4), flip: Math.random() < 0.5, fig };
 }
 function unitDown(t, killer) {
   t.dead = true;
@@ -641,10 +652,10 @@ function unitDown(t, killer) {
     t.hp = 1;
     t.path = null;
     log(`${t.name} ist schwer verwundet und wird nach ${homeName()} gebracht.`, 'bad');
-    G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 6, ...corpseOf(t) });
+    G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 6, ...corpseOf(t, killer) });
     return;
   }
-  if (!caught) G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 25, ...corpseOf(t) });
+  if (!caught) G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 25, ...corpseOf(t, killer) });
   const g = t.group;
   // Auswertung der Feldschlacht (Testmodus): wer fällt durch wen
   if (g && g.tac && killer && killer.group) { const ks = G.killStats || (G.killStats = {}); const k = `${killer.group.type}:${killer.role || '?'}>${t.role || '?'}`; ks[k] = (ks[k] || 0) + 1; }
