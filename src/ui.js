@@ -61,7 +61,7 @@ import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
-import { AUFLOESUNGEN, SCHLACHTGROESSEN, opts, setOpt } from './optionen.js';
+import { AUFLOESUNGEN, SCHLACHTGROESSEN, HAUSSTILE, opts, setOpt } from './optionen.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -2016,6 +2016,8 @@ function optionenPanel() {
       <div class="gfx wrap" role="group" aria-label="Auflösung"><span class="label">Auflösung (Breite)</span>
         ${seg('res', AUFLOESUNGEN, o.aufloesung)}</div>
       <p class="hint">${esc((AUFLOESUNGEN.find(([k]) => k === String(o.aufloesung)) || AUFLOESUNGEN[0])[2])}. Gezeichnet wird jetzt mit ${px} Bildpunkten. Mehr Bildpunkte sind schärfer, kosten aber Rechenzeit; auf einem großen oder breiten Bildschirm lohnt WQHD, UltraWide oder 4K, auf einem schwachen Laptop eine kleinere Breite.</p>
+      <div class="gfx" role="group" aria-label="Häuser"><span class="label">Häuser</span>${seg('optv', HAUSSTILE, o.haeuser).replaceAll('data-act="optv"', 'data-act="optv" data-k="haeuser"')}</div>
+      <p class="hint">${esc((HAUSSTILE.find(([k]) => k === o.haeuser) || HAUSSTILE[0])[2])}. Zum Vergleichen: Testfeld „Bauweisen“ im Startmenü.</p>
       <div class="gfx" role="group" aria-label="Vollbild"><span class="label">Vollbild</span>
         <button class="btn sm${fs ? ' primary' : ''}" data-act="vollbild" aria-pressed="${fs}">${fs ? 'an' : 'aus'}</button></div>
       <h3>Ton</h3>

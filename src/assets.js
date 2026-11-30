@@ -2,6 +2,31 @@
 // Der Build bettet die Dateien als data-URL ein, damit die Einzeldatei vollständig bleibt.
 
 const ART_FILES = {
+  // Häuser aus dem Blender-Baukasten (tools/haus_baukasten.py, tools/haus_packen.py)
+  haus_england_fachwerkhaus: 'assets/baukasten/england_fachwerkhaus.webp',
+  haus_england_fachwerkhaus_winter: 'assets/baukasten/england_fachwerkhaus_winter.webp',
+  haus_england_kate: 'assets/baukasten/england_kate.webp',
+  haus_england_kate_winter: 'assets/baukasten/england_kate_winter.webp',
+  haus_england_langhaus: 'assets/baukasten/england_langhaus.webp',
+  haus_england_langhaus_winter: 'assets/baukasten/england_langhaus_winter.webp',
+  haus_england_steinhaus: 'assets/baukasten/england_steinhaus.webp',
+  haus_england_steinhaus_winter: 'assets/baukasten/england_steinhaus_winter.webp',
+  haus_italien_backsteinhaus: 'assets/baukasten/italien_backsteinhaus.webp',
+  haus_italien_backsteinhaus_winter: 'assets/baukasten/italien_backsteinhaus_winter.webp',
+  haus_italien_casa: 'assets/baukasten/italien_casa.webp',
+  haus_italien_casa_putz: 'assets/baukasten/italien_casa_putz.webp',
+  haus_italien_casa_putz_winter: 'assets/baukasten/italien_casa_putz_winter.webp',
+  haus_italien_casa_winter: 'assets/baukasten/italien_casa_winter.webp',
+  haus_italien_turm: 'assets/baukasten/italien_turm.webp',
+  haus_italien_turm_winter: 'assets/baukasten/italien_turm_winter.webp',
+  haus_nord_backsteinhaus: 'assets/baukasten/nord_backsteinhaus.webp',
+  haus_nord_backsteinhaus_winter: 'assets/baukasten/nord_backsteinhaus_winter.webp',
+  haus_nord_hallenhaus: 'assets/baukasten/nord_hallenhaus.webp',
+  haus_nord_hallenhaus_winter: 'assets/baukasten/nord_hallenhaus_winter.webp',
+  haus_nord_kate: 'assets/baukasten/nord_kate.webp',
+  haus_nord_kate_winter: 'assets/baukasten/nord_kate_winter.webp',
+  haus_nord_speicher: 'assets/baukasten/nord_speicher.webp',
+  haus_nord_speicher_winter: 'assets/baukasten/nord_speicher_winter.webp',
   titel_quer: 'assets/titel/titel_quer.jpg',
   titel_hoch: 'assets/titel/titel_hoch.jpg',
   // Bilder der Vorgeschichte (Oakgen, tools/intro_bilder.py)

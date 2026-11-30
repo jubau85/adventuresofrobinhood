@@ -854,6 +854,31 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Befohlene Formation `ordForm` gilt auch für Schützen und Reiter (kein Schildwall); Fußvolk mit Zucht < 0,45 bildet
   vor einem Reiteransturm trotzdem den Schildwall. Kurzwort über dem Banner (`bnTag`, höchstens alle 3 s,
   Befehle immer).
+- **Schlachten mit 1000 Mann** (render.js `modelCell`, `horseCell`, `pxCache`, `cellLevel`, `getChunkLod`, `ringSprite`,
+  `drawTreeObj`; units.js `buildCombatGrid`, `nearestEnemy`; main.js `perfTick`; optionen.js `battleScale`): Ursache des
+  Einbruchs beim Herauszoomen war Speichermangel: Figurenbilder (224 × 224) lagen in einem Speicher für 1400 Bilder, den
+  jedes neue Pferdebild auf 600 kürzte; beim Herauszoomen kamen verkleinerte Fassungen dazu (`lodOf`), die mit ihrem Bild
+  verschwanden. Gemessen bei 470 sichtbaren Figuren: 400 bis 800 neue Figurenbilder und bis 1600 neue Verkleinerungen je
+  Sekunde. Jetzt: Stufe nach Bildschirmmaßstab (≥ 0,62 voll, ≥ 0,31 halb, ≥ 0,16 Viertel, sonst Achtel), das Bild wird
+  in dieser Größe gemalt; Speicher nach Bildpunkten (Figuren 40 Mio., Pferde 24 Mio., LRU); kleine Stufen der Pferde aus
+  dem vollen Pferdebild (die Schabracke braucht `getImageData`); ab Stufe 1 ein Wundmuster, ab Stufe 3 nur eine
+  Wundstufe. Bodenkacheln ab Maßstab < 0,62 halb, < 0,31 ein Viertel (aus der vollen Kachel verkleinert), Bäume über
+  `lodAt`. Figur: Lage merken und zurücksetzen statt `save`/`restore`, Waffe und Schild durch Hin- und Rückdrehen,
+  Schatten und Ring als Bildchen je Art und Farbe; ab Stufe 3 ohne Waffe und Schild (außer Lanzen). Raster der Kämpfenden
+  in der Bannerschlacht je Seite (`side[0]`, `side[1]`, `rest` für Held und Verräter); wer im Banner steht, prüft die
+  Gegenseite ohne `isEnemy`. Messung (Testbrowser ohne Grafikkarte, 1600 × 900): 1000 Mann 0,7 bis 2,3 → 12 bis 16 FPS,
+  Rechnen 4,3 ms (760 Mann) → 3,0 ms (878 Mann). Schlachtgröße: `visCap` 100 × Faktor (2,5 groß, 5 riesig), `battleCap`
+  200 × Faktor, beide kleiner bei FPS unter 30 bzw. 20. Bildrate (F3): je halbe Sekunde FPS, langsamstes Bild, Rechen- und
+  Zeichenzeit je Bild, gezeigte Figuren, Dinge, neue Figuren-, Pferde- und Verkleinerungsbilder je Sekunde.
+- **Häuser nach Gegend** (tools/haus_baukasten.py, tools/haus_packen.py, assets/baukasten/; render.js `kitHouse`,
+  `kitRegion`, `KIT`, `KIT_RAUCH`, `drawHouseGround`; optionen.js `houseStyle`): Häuser in Spielgröße (L × D 3 bis 5,6 m,
+  Traufe ≥ 2,3 m, Türen 1,8 m), Kamera und Sonne wie die Figuren, Schattenfänger; je Haus ein Bild (Länge längs x des
+  Spiels, Tür vorn links) und ein Winterbild (Dach aus Schnee). Gepackt: zugeschnitten, WebP, Maßstab 13,713 / 41
+  Weltpixel je Bildpunkt, Fußpunkt und Rauchpunkt in Weltpixeln. Gegend nach dem Ort des Hauses: en, wa → England; dk,
+  nl und de ab 51,3° Breite → Norddeutschland; it → Oberitalien. Wahl wie Flandern: Liste nach Stadt oder Land
+  (Scheunen als Speicher), passender Grundriss (Seitenverhältnis), fester Zufall nach Ort; Türme nur in italienischen
+  Städten (7 %, fast quadratisch). Bodenanschluss: vor allen Dingen ein weicher Erdfleck (Radialverlauf, in der
+  Bodenebene verzerrt) um jedes Haus mit Bild und einer vor der Tür. Testfeld „Bauweisen“ (main.js `testHouseShow`).
 - **Kein Rückzug mitten im Sieg** (banner.js `bnThink`): Vor Zagen, Wanken und Atemholen wird die Lage gegen das Ziel
   gerechnet, `adv` = `bnPow` eigen / `bnPow` Ziel. Überlegen (adv ≥ 1,25, oder ≥ 0,9 und das Ziel 12 Moral tiefer):
   kein Rückzug. Sonst Zagen nur bei adv < 1, Wanken bei adv ≥ 0,8 halb so oft, Atem holen nur bei adv < 1,1.

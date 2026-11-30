@@ -16,7 +16,12 @@ export const SCHLACHTGROESSEN = [
   ['gross', 'Groß', 'bis etwa 500 Figuren je Schlacht'],
   ['riesig', 'Riesig', 'bis etwa 1000 Figuren je Schlacht; braucht einen kräftigen Rechner'],
 ];
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal' };
+// Häuser: aus dem Blender-Baukasten nach Gegend (neu) oder die gemalten (alt)
+export const HAUSSTILE = [
+  ['neu', 'Baukasten', 'Häuser nach Gegend aus dem Blender-Baukasten: England, Norddeutschland, Oberitalien (die übrigen folgen)'],
+  ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
+];
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu' };
 
 export function opts() {
   if (!G.opt) {
@@ -31,6 +36,7 @@ export function setOpt(k, v) {
   opts()[k] = v;
   try { localStorage.setItem('ritter-optionen', JSON.stringify(G.opt)); } catch (e) { /* ohne Speicher */ }
   if (k === 'aufloesung' && G.onResize) G.onResize();
+  if (k === 'haeuser' && G.onLookChanged) G.onLookChanged();
 }
 // Feste Breite in Bildpunkten oder 0 für automatisch
 export function fixedWidth() { const a = opts().aufloesung; return a === 'auto' ? 0 : Number(a) || 0; }
@@ -38,5 +44,6 @@ export function showLifeBars() { return !!opts().lebensbalken; }
 export function showHitNumbers() { return !!opts().trefferzahlen; }
 // Bildraten-Anzeige oben links (F3)
 export function showFps() { return !!opts().fps; }
+export function houseStyle() { return opts().haeuser === 'alt' ? 'alt' : 'neu'; }
 // Faktor der Schlachtgröße: 1 normal, 2,5 groß, 5 riesig
 export function battleScale() { return { gross: 2.5, riesig: 5 }[opts().schlacht] || 1; }

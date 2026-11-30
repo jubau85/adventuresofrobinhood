@@ -32,7 +32,7 @@ import { updateCheats, cheatDo } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
-import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
@@ -342,7 +342,7 @@ function buildSetupForm() {
 // einer Sekunde, dann stellt der Testmodus (cheats.js) die Probe auf. Nichts wird gespeichert.
 const TESTFELD = {
   feldschlacht: 'Feldschlacht', entsatz: 'Schlacht mit Entsatz und Verrat', belagertwerden: 'Deine Burg wird belagert',
-  belagern: 'Du belagerst eine Burg', frei: 'Freies Testfeld', grossschlacht: 'Große Feldschlacht',
+  belagern: 'Du belagerst eine Burg', frei: 'Freies Testfeld', grossschlacht: 'Große Feldschlacht', haeuser: 'Bauweisen',
 };
 function startTestfeld(kind, o) {
   startAudio();
@@ -353,14 +353,15 @@ function startTestfeld(kind, o) {
     newGame({ ...o, start, seed: 4711, test: kind, castleName: 'Ashcombe' });
     const p = G.s.player, N = G.world.N;
     // Feldschlacht und Probe: mitten aufs offene Feld; Belagerung deiner Burg: in die Burg
-    if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei' || kind === 'grossschlacht') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
+    if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei' || kind === 'grossschlacht' || kind === 'haeuser') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
     for (const c of G.s.companions) if (c.status === 'party') placeNear(c, p.x, p.y, 1.5);
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y);
     // Die Probe „Entsatz und Verrat“ bringt ihre eigenen Leute mit; mit dem Testheer dazu wäre sie entschieden, ehe
     // Verrat und Entsatz etwas ausmachen
-    if (kind !== 'entsatz') cheatDo('heer');
+    if (kind !== 'entsatz' && kind !== 'haeuser') cheatDo('heer');
     if (kind === 'feldschlacht') cheatDo('feldschlacht');
     else if (kind === 'grossschlacht') testBigBattle();
+    else if (kind === 'haeuser') testHouseShow();
     else if (kind === 'entsatz') probeBattle('entsatz');
     else if (kind === 'belagertwerden') {
       // Das zweite Banner (Ritter und Sergeanten) bleibt als Garnison in der Burg
@@ -373,6 +374,25 @@ function startTestfeld(kind, o) {
     else log('Testfeld: Dein Heer steht auf dem Feld. Im Testmodus (F9) findest du alle Proben.', 'gold');
     rebuildUnits();
   }, 30);
+}
+
+// Testfeld „Bauweisen“: je Gegend die Häuser aus dem Baukasten in einer Reihe (vorn England, dann Norddeutschland,
+// hinten Oberitalien). In den Optionen „Häuser: Gemalt“ stehen an denselben Stellen die alten Bilder zum Vergleich.
+function testHouseShow() {
+  const p = G.s.player, W = G.world;
+  const rows = [['england', ['kate', 'langhaus', 'fachwerkhaus', 'steinhaus']], ['nord', ['hallenhaus', 'kate', 'speicher', 'backsteinhaus']], ['italien', ['casa', 'casa_putz', 'backsteinhaus', 'turm']]];
+  rows.forEach(([r, names], i) => names.forEach((n, j) => {
+    const [fw, fh] = kitFootprint(`${r}_${n}`) || [1.2, 1];
+    const roof = r === 'italien' ? 'tile' : 'thatch', wall = r === 'italien' ? 'stone' : n.includes('stein') ? 'stone' : 'timber';
+    const b = { kind: 'house', x: p.x + 3 + j * 3, y: p.y - 7 + i * 4.5, wx: fw, wy: fh, h: 20, rh: 12, wall, roof, chimney: false, lit: true, kit: `${r}_${n}`, kitR: r, site: null };
+    W.buildings.push(b);
+    // Keine Bäume in und gleich neben den Häusern
+    for (let y = Math.floor(b.y - fh / 2 - 1.2); y <= Math.floor(b.y + fh / 2 + 1.2); y++) for (let x = Math.floor(b.x - fw / 2 - 1.2); x <= Math.floor(b.x + fw / 2 + 1.2); x++) W.treeKeep[y * W.N + x] = Math.max(W.treeKeep[y * W.N + x], 1);
+  }));
+  W.chunkCache.clear();
+  refreshBuildingBlocks(W);
+  G.staticDirty = true;
+  log('Testfeld Bauweisen: rechts von dir in drei Reihen die Häuser aus dem Baukasten, vorn England, in der Mitte Norddeutschland, hinten Oberitalien. In den Optionen unter „Häuser“ kannst du auf die gemalten umschalten.', 'gold');
 }
 
 // Große Feldschlacht im Testfeld: zu Prinz Johns Heer sieben weitere normannische Heere, an deiner Seite sieben

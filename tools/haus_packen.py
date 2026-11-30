@@ -1,6 +1,6 @@
 # Häuser aus dem Blender-Baukasten (tools/haus_baukasten.py) fürs Spiel packen.
 #   python3 -I tools/haus_packen.py <render-ordner> <assets-ordner> [prüfbilder-ordner]
-# Schneidet jedes Bild auf seinen Inhalt zu, speichert es als WebP unter assets/haus/ und schreibt die Tabellen für
+# Schneidet jedes Bild auf seinen Inhalt zu, speichert es als WebP unter assets/baukasten/ und schreibt die Tabellen für
 # src/render.js (tabellen.js.txt): Fußpunkt in Weltpixeln und Maßstab (P5), Grundfläche in Kacheln mit Türseite (KIT)
 # und den Rauchpunkt (KIT_RAUCH). Maßstab: 41 Bildpunkte je Meter im Bild der Kamera, im Spiel sind es 13,713
 # Weltpixel (eine Kachel, 3,3 m, liegt schräg mit 32 Weltpixeln waagerecht).

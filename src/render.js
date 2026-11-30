@@ -15,7 +15,7 @@ import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
 import { HERO3D, FIG3D } from './figuren.js';
-import { showLifeBars, showHitNumbers } from './optionen.js';
+import { showLifeBars, showHitNumbers, houseStyle } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
@@ -2173,6 +2173,8 @@ function houseSprite(b) {
   // Speicher im Hafenviertel: der gemalte Speicher aus dem Paket Flandern, in allen Häfen
   if (b.speicher && ART.fl_speicher) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
+  // Häuser aus dem Baukasten nach Gegend (Optionen: Häuser), im Testfeld „Bauweisen“ fest vorgegeben
+  if (houseStyle() === 'neu') { const ks = kitHouse(b); if (ks) return ks; }
   const list = HAUS_BILDER[`${b.roof || 'thatch'}|${b.wall || 'plaster'}`];
   if (!list) return null;
   const A = Math.max(b.wx, b.wy) / Math.min(b.wx, b.wy), big = Math.max(b.wx, b.wy);
@@ -2284,12 +2286,13 @@ function preloadRepairArt() {
 // Lose Baustoffe aus Paket 6 (Steinquader, Bauholz), bei Bedarf geladen
 function eigenLoose(name) { const w = `eigen_${name}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `eigen_${name}`; return P5[id] && wantArt(id) ? id : null; }
 function drawHouseSprite(c, b, hs) {
-  drawShadow(c, b.x, b.y, b.wx, b.wy, b.h + b.rh * 0.7);
+  // Baukasten-Häuser bringen ihren Schatten im Bild mit
+  if (!hs.kit) drawShadow(c, b.x, b.y, b.wx, b.wy, b.h + b.rh * 0.7);
   if (!p5(c, hs.id, b.x, b.y, hs.sc, hs.flip)) return false;
   const empty = abandonedId(b.site), hurt = b.fire > G.time || (b.dmg || 0) >= 0.45, lit = b.lit && !empty && !hurt;
   if (lit && darkness() > 0.2) { addLight(b.x, b.y + b.wy / 2, b.h * 0.5, 22, 0.8); addLight(b.x + b.wx / 2, b.y, b.h * 0.5, 22, 0.7); }
   // Rauch aus dem gemalten Schornstein
-  const r = hs.name && (hs.fl ? FL_RAUCH : YORK_RAUCH)[hs.name], a = P5[hs.base];
+  const r = hs.name && (hs.kit ? KIT_RAUCH : hs.fl ? FL_RAUCH : YORK_RAUCH)[hs.name], a = P5[hs.base];
   if (r && a && !empty && !hurt) { const [px, py] = P(b.x, b.y, 0); b.smoke = [px + (r[0] - a[0]) * hs.sc * (hs.flip ? -1 : 1), py + (r[1] - a[1]) * hs.sc]; }
   return true;
 }
@@ -2332,6 +2335,86 @@ function flHouse(b) {
   const name = ok[Math.min(ok.length - 1, Math.floor(hash2(Math.round(b.x * 10), Math.round(b.y * 10), 7) * ok.length))];
   const f = flFit(name, b.wx, b.wy, 1.15, 0.6);
   return { id: flId(name), base: `fl_${name}`, name, fl: true, flip: f.flip, sc: f.sc };
+}
+// ---------------------------------------------------------------- Häuser aus dem Blender-Baukasten (tools/haus_baukasten.py)
+// Je Gegend Häuser des 12. Jahrhunderts in Spielgröße, gerendert mit derselben Kamera und Sonne wie die Figuren; der
+// Schatten liegt schon im Bild. Sie gelten in England und Wales, in Norddeutschland (nördlich von 51,3°), Dänemark und
+// den Niederlanden und in Oberitalien, wenn in den Optionen „Häuser: Baukasten“ gewählt ist (Standard). KIT: Grundfläche
+// in Kacheln beim Maßstab 1 und Türseite; KIT_RAUCH: Rauchpunkt im Bild (Weltpixel, wie YORK_RAUCH).
+// KIT-ANFANG (erzeugt von tools/haus_packen.py)
+Object.assign(P5, {"haus_england_fachwerkhaus":[51.84,65.76,0.33448],"haus_england_fachwerkhaus_winter":[50.17,65.76,0.33448],"haus_england_kate":[48.83,54.05,0.33448],"haus_england_kate_winter":[46.49,54.05,0.33448],"haus_england_langhaus":[53.18,62.08,0.33448],"haus_england_langhaus_winter":[50.84,62.08,0.33448],"haus_england_steinhaus":[49.5,81.48,0.33448],"haus_england_steinhaus_winter":[48.83,81.48,0.33448],"haus_italien_backsteinhaus":[60.87,80.14,0.33448],"haus_italien_backsteinhaus_winter":[74.92,80.14,0.33448],"haus_italien_casa":[54.19,69.1,0.33448],"haus_italien_casa_putz":[47.16,63.42,0.33448],"haus_italien_casa_putz_winter":[46.16,63.42,0.33448],"haus_italien_casa_winter":[52.18,69.1,0.33448],"haus_italien_turm":[42.81,172.29,0.33448],"haus_italien_turm_winter":[42.48,172.29,0.33448],"haus_nord_backsteinhaus":[56.86,90.84,0.33448],"haus_nord_backsteinhaus_winter":[53.52,90.84,0.33448],"haus_nord_hallenhaus":[63.55,66.09,0.33448],"haus_nord_hallenhaus_winter":[57.53,66.09,0.33448],"haus_nord_kate":[50.84,59.07,0.33448],"haus_nord_kate_winter":[45.82,59.07,0.33448],"haus_nord_speicher":[45.15,49.03,0.33448],"haus_nord_speicher_winter":[37.46,49.03,0.33448]});
+const KIT = {"england_fachwerkhaus":[1.39,1.09,"L"],"england_kate":[1.33,1.0,"L"],"england_langhaus":[1.64,0.94,"L"],"england_steinhaus":[1.33,1.03,"L"],"italien_backsteinhaus":[1.52,1.09,"L"],"italien_casa":[1.39,1.03,"L"],"italien_casa_putz":[1.27,1.03,"L"],"italien_turm":[0.91,0.91,"L"],"nord_backsteinhaus":[1.39,1.09,"L"],"nord_hallenhaus":[1.7,1.27,"L"],"nord_kate":[1.27,1.0,"L"],"nord_speicher":[0.91,0.85,"L"]};
+const KIT_RAUCH = {"england_fachwerkhaus":[61.54,13.61],"england_kate":[53.68,2.64],"england_langhaus":[37.66,2.51]};
+// KIT-ENDE
+const KIT_LISTEN = {
+  england: { stadt: ['steinhaus', 'fachwerkhaus', 'langhaus', 'fachwerkhaus'], land: ['kate', 'langhaus', 'kate', 'fachwerkhaus'], scheune: ['langhaus'] },
+  nord: { stadt: ['backsteinhaus', 'hallenhaus', 'kate', 'backsteinhaus'], land: ['hallenhaus', 'kate', 'hallenhaus', 'speicher'], scheune: ['speicher'] },
+  italien: { stadt: ['casa', 'casa_putz', 'backsteinhaus', 'casa'], land: ['casa', 'casa_putz'], scheune: ['casa'] },
+};
+// Gegend eines Hauses nach seinem Ort; Höfe ohne Ort nach dem nächsten Ort (bis 60 Felder)
+function kitNearSite(x, y) {
+  let best = null, bd = 60;
+  for (const s of G.world.sites) { const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } }
+  return best;
+}
+function kitRegion(b) {
+  if (b._kitR !== undefined) return b._kitR;
+  const s = siteOf(b) || kitNearSite(b.x, b.y), rl = s && s.realm;
+  let r = null;
+  if (b.kitR) r = b.kitR;
+  else if (rl === 'en' || rl === 'wa') r = 'england';
+  else if (rl === 'dk' || rl === 'nl' || (rl === 'de' && (s.lat || 0) >= 51.3)) r = 'nord';
+  else if (rl === 'it') r = 'italien';
+  return (b._kitR = r);
+}
+// Grundfläche eines Baukasten-Hauses in Kacheln (Testfeld „Bauweisen“)
+export function kitFootprint(key) { const k = KIT[key]; return k ? [k[0], k[1]] : null; }
+function kitId(key) { const w = `haus_${key}_winter`; return lookSeason() === 3 && ART[w] ? w : `haus_${key}`; }
+// Ein Haus der Gegend, dessen Grundriss zur Form des Hauses passt; welches, entscheidet der Ort des Hauses (immer dasselbe).
+// Scheunen und Schuppen (Holz, ohne Licht) als Speicher; in oberitalienischen Städten hier und da ein Geschlechterturm.
+function kitHouse(b) {
+  let key = b.kit || null;
+  if (!key) {
+    const r = kitRegion(b);
+    if (!r) return null;
+    const s = siteOf(b), town = s && (s.type === 'stadt' || s.type === 'markt'), L = KIT_LISTEN[r];
+    const v = hash2(Math.round(b.x * 10), Math.round(b.y * 10), 11), A = Math.max(b.wx, b.wy) / Math.min(b.wx, b.wy);
+    let list = b.wall === 'wood' && !b.lit ? L.scheune : town ? L.stadt : L.land;
+    if (r === 'italien' && town && v < 0.07 && A < 1.25) list = ['turm'];
+    const misfit = (n) => { const k = KIT[`${r}_${n}`]; if (!k) return 99; const a = Math.max(k[0], k[1]) / Math.min(k[0], k[1]); return Math.max(a / A, A / a); };
+    const have = list.filter((n) => ART[`haus_${r}_${n}`]);
+    if (!have.length) { for (const n of list) wantArt(`haus_${r}_${n}`); return null; }
+    let ok = have.filter((n) => misfit(n) <= 1.6);
+    if (!ok.length) ok = [have.reduce((a, n) => (misfit(n) < misfit(a) ? n : a))];
+    key = `${r}_${ok[Math.min(ok.length - 1, Math.floor(v * ok.length))]}`;
+  }
+  if (!KIT[key] || !ART[`haus_${key}`]) { wantArt(`haus_${key}`); return null; }
+  const f = fitTo(KIT, key, b.wx, b.wy, 1.2, 0.75);
+  return { id: kitId(key), base: `haus_${key}`, name: key, kit: true, flip: f.flip, sc: f.sc };
+}
+// Bodenanschluss: festgetretene Erde um jedes Haus und ein Fleck vor der Tür, damit es im Gelände steht statt auf dem
+// Gras (vor allen Dingen gezeichnet, unter Figuren und Häusern)
+let earthSpr = null;
+function earthSprite() {
+  if (earthSpr) return earthSpr;
+  const S = 64, cv = makeCanvas(S, S), g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(86,68,44,0.62)'); gr.addColorStop(0.6, 'rgba(94,75,48,0.42)'); gr.addColorStop(0.85, 'rgba(96,77,50,0.16)'); gr.addColorStop(1, 'rgba(96,77,50,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  return (earthSpr = cv);
+}
+function drawHouseGround(c, b) {
+  const hs = houseSprite(b);
+  if (!hs) return;
+  const sp = earthSprite(), [px, py] = P(b.x, b.y, 0), rx = b.wx / 2 + 0.5, ry = b.wy / 2 + 0.5;
+  const door = hs.flip ? [1, 0] : [0, 1];
+  c.save();
+  if (lookSeason() === 3) c.globalAlpha = 0.7;
+  // Einheitskreis in der Ebene: x längs (32, 16), y längs (−32, 16) Weltpixel je Kachel
+  c.transform(32 * rx, 16 * rx, -32 * ry, 16 * ry, px, py);
+  c.drawImage(sp, -1, -1, 2, 2);
+  c.drawImage(sp, door[0] * 1.0 - 0.55, door[1] * 1.0 - 0.55, 1.1, 1.1);
+  c.restore();
 }
 // Gravensteen in Gent: die Fahne in der Farbe des Herrn
 function drawGravensteen(c, b) {
@@ -6845,6 +6928,8 @@ export function releaseRender() {
 }
 
 export function onSeasonChanged() { chunkCache.clear(); partCache.clear(); minimapBase = null; G.castleDirty = true; G.staticDirty = true; partLook = ''; }
+// Optionen: andere Häuser (Baukasten oder gemalt) - alle Hausbilder neu zeichnen
+G.onLookChanged = onSeasonChanged;
 
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {
@@ -6854,7 +6939,7 @@ onArt((id) => {
   if (id.startsWith('burg_stein_mauer_')) mirrorWall(id);
   if (id.startsWith('burg_') || id.startsWith('eigen_')) { G.staticDirty = true; G.castleDirty = true; }
   // Gemalte Häuser: zwischengespeicherte Hausbilder neu zeichnen
-  if (id.startsWith('bau_') || id.startsWith('pal_') || id.startsWith('york_') || id.startsWith('fl_') || id.startsWith('ort_')) { partCache.clear(); G.staticDirty = true; }
+  if (id.startsWith('bau_') || id.startsWith('pal_') || id.startsWith('york_') || id.startsWith('fl_') || id.startsWith('ort_') || id.startsWith('haus_')) { partCache.clear(); G.staticDirty = true; }
   if (id.startsWith('york_bruecke') || id.startsWith('fl_steinbruecke') || id.startsWith('fl_kaimauer')) chunkCache.clear();
   if (id.startsWith('sm_')) G.staticDirty = true;
   if (id.startsWith('hb_')) { G.staticDirty = true; G.castleDirty = true; }
@@ -7020,6 +7105,8 @@ export function render() {
   chunksVisible = nVis;
   drawSlab(wc, minX, maxX, minY, maxY);
   drawWaterShimmer(wc, minX, maxX, minY, maxY);
+  // Erde um die Häuser (Bodenanschluss), unter allem anderen
+  for (const part of staticParts) { const b = part.b; if (b && b.kind === 'house' && !(b.cons < 1) && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY) drawHouseGround(wc, b); }
 
   // Wegmarken
   const p = G.s.player;
