@@ -129,8 +129,9 @@ export function captiveList() {
 // Du bist gefallen: Truppen einer Partei, eines Barons oder Wegelagerer nehmen dich manchmal gefangen (units.js)
 G.onHeroDown = (killer) => {
   const p = G.s.player, g = killer && killer.group;
-  // Nicht in Belagerungen und taktischen Feldschlachten (dort gilt der Ausgang der Schlacht) und nicht gegen Menschen
-  if (!g || G.s.captive || G.siege || G.battle || (killer && killer.team === 'remote')) return false;
+  // Nicht in Belagerungen, Feld- und Bannerschlachten (dort gilt der Ausgang der Schlacht: Der Held wird vom Feld getragen,
+  // die Banner kämpfen weiter) und nicht gegen Menschen
+  if (!g || G.s.captive || G.siege || G.battle || G.bb || (killer && killer.team === 'remote')) return false;
   const by = captorOfGroup(g);
   if (!by) return false;
   const chance = g.cmd || g.army ? 0.6 : by === 'raeuber' ? 0.35 : by.startsWith('b:') ? 0.5 : 0.4;

@@ -26,7 +26,7 @@ import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 import { truceBreach } from './reliquien.js';
-import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest } from './banner.js';
+import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest, bannerRearSpot } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
@@ -709,8 +709,19 @@ export function victorySpoils(type, items, baronId = null, quest = false) {
 
 function playerDefeated() {
   const p = G.s.player;
-  // Mitten in der Bannerschlacht: Der Herr ist gefallen, die Banner kämpfen ohne ihn weiter (banner.js)
-  if (G.bb) bannerHeroDown();
+  // Mitten in der Bannerschlacht: Der Herr ist gefallen, die Banner kämpfen ohne ihn weiter (banner.js). Seine Knappen
+  // tragen ihn hinter die eigenen Reihen; die Schlacht geht vor deinen Augen weiter.
+  if (G.bb) {
+    bannerHeroDown();
+    const r = bannerRearSpot();
+    p.dead = false; p.hp = Math.round(p.st.maxHp * 0.3); p.path = null; p.attackTarget = null; p.mounted = false;
+    if (r) { p.x = r.x; p.y = r.y; }
+    for (const c of partyMembers()) { if (!c.bnr) { placeNear(c, p.x, p.y, 1.5); c.path = null; } }
+    G.s.safeTime = 8;
+    log('Du gehst zu Boden. Deine Knappen tragen dich hinter die eigenen Reihen. Komm zu Atem und zeig dich deinen Leuten (C), sonst glauben sie dich tot.', 'bad');
+    rebuildUnits();
+    return;
+  }
   const lost = Math.floor(G.s.gold * 0.2);
   G.s.gold -= lost;
   for (const k of Object.keys(G.s.cargo)) G.s.cargo[k] = Math.floor(G.s.cargo[k] / 2);

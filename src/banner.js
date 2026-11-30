@@ -41,7 +41,7 @@ import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRal
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
 export const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
-const BN_PACE = 0.36;             // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
+const BN_PACE = 0.3;              // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
 const BN_CD = 1.25;               // und zwischen zwei Hieben vergeht etwas mehr Zeit als im Handgemenge
 const BN_THINK = 0.6;             // so oft entscheidet ein Bannerführer neu (Sekunden)
 const BN_START_R = 26;            // so nah muss ein feindlicher Haufen sein, damit die Banner entrollt werden
@@ -887,7 +887,7 @@ function bnFlagTick(b, bb) {
     return;
   }
   if (foes.length && !own.length && bb.t - at.t > 2) {
-    b.flag = 'verloren'; b.flagAt = null; b.morale -= 20; b.mstart = Math.min(b.mstart, 60);
+    b.flag = 'verloren'; b.flagAt = null; bnShock(b, 16); b.mstart = Math.min(b.mstart, 60);
     const cap = foes[0].o;
     (cap.trophies || (cap.trophies = [])).push(b.name);
     if (foes[0].m.kind === 'soldat') { troopGain(foes[0].m, 15); foes[0].m.deeds = (foes[0].m.deeds || 0) + 1; }
@@ -1093,14 +1093,22 @@ function bnTick(bb) {
       b.safeT = near ? 0 : (b.safeT || 0) + 0.5;
       const hero = b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 10;
       const canLead = b.key === 'eigen' ? hero : b.lead && !b.lead.dead && b.members.includes(b.lead);
-      if (canLead && b.safeT > (hero ? 3 : 6)) {
+      // Ohne Führer sammelt sie ein Sergeant, wenn sie eine Weile außer Gefahr sind und noch genug beisammen
+      if ((canLead && b.safeT > (hero ? 3 : 6)) || (b.members.length >= 4 && b.safeT > 12 && Math.random() < 0.12)) {
         b.state = 'bereit'; b.morale = Math.max(b.morale, 32); b.mode = b.key === 'eigen' ? b.order === 'halten' ? 'halten' : 'folgen' : 'halten'; b.hx = b.ax; b.hy = b.ay; b.dirty = true;
         bnSay(b, `sammeln${Math.floor(bb.t / 30)}`, b.key === 'eigen' ? 'Dein Banner sammelt sich wieder um dich.' : `${bnWho(b)} sammelt sich wieder.`, b.side === 0 ? 'good' : 'bad');
       }
       continue;
     }
-    // Erholung, wenn eine Weile nichts trifft; der Herr in der ersten Reihe und der Segen stärken
+    // Ermüdung: Wer im Handgemenge steht, wird müde (nach gut 40 Sekunden ohne Pause erschöpft), außer Gefecht erholt er sich
     const quiet = bb.t - b.hitT > 6, rumor = bb.rumor && b.side === 0;
+    // (nur wer wirklich schlägt oder geschlagen wird, wird müde; wer nur nahe steht, erholt sich)
+    if (b.state === 'kampf' && bb.t - b.hitT < 3) b.fat = Math.min(100, (b.fat || 0) + 1.1);
+    else b.fat = Math.max(0, (b.fat || 0) - (quiet ? 2.5 : 1));
+    // Ein Schreck (Führer gefallen, Banner am Boden, Keil bricht ein) sinkt über ein paar Sekunden ein, nicht auf einen Schlag
+    if (b.mDebt > 0) { const k = Math.min(b.mDebt, 2.5); b.morale -= k; b.mDebt -= k; }
+    if (b.morale < 0) b.morale = 0;
+    // Erholung, wenn eine Weile nichts trifft; der Herr in der ersten Reihe und der Segen stärken
     if (quiet && !rumor) b.morale = Math.min(b.mstart, b.morale + 1.2);
     if (b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 6) b.morale = Math.min(b.mstart + 10, b.morale + 0.35);
     if (b.priest) b.morale = Math.min(b.mstart + 10, b.morale + 0.25);
@@ -1110,13 +1118,15 @@ function bnTick(bb) {
       b.rallied = true; b.morale += 20;
       bnSay(b, 'reliquie', `${bnWho(b)}: Der Schrein mit der Reliquie wird hochgehalten, die Wankenden fassen wieder Mut!`, 'good');
     }
-    if (b.morale < 18) bnRout(b, bb);
+    if (b.morale < 14) bnRout(b, bb);
   }
   // Ende: eine Seite hat kein Banner mehr im Feld
   const act0 = bb.banners.some((b) => b.side === 0 && bnActive(b)), act1 = bb.banners.some((b) => b.side === 1 && bnActive(b));
   if (!act0 || !act1) bb.endT += 0.5; else bb.endT = 0;
-  if (!act1 && (bb.endT > 6 || !bb.banners.some((b) => b.side === 1 && !b.gone))) { bnEnd(bb, 0); return; }
-  if (!act0 && act1 && bb.endT > 4) { bnEnd(bb, 1); return; }
+  // Geflohene mit genug Leuten bekommen etwas Zeit, sich zu sammeln und zurückzukommen
+  const regroup = (side) => bb.banners.some((b) => b.side === side && b.state === 'flucht' && !b.gone && b.members.length >= 4);
+  if (!act1 && (bb.endT > (regroup(1) ? 22 : 6) || !bb.banners.some((b) => b.side === 1 && !b.gone))) { bnEnd(bb, 0); return; }
+  if (!act0 && act1 && bb.endT > (regroup(0) ? 18 : 4)) { bnEnd(bb, 1); return; }
   if (!act0 && !act1 && bb.endT > 4) { bnEnd(bb, -1); return; }
   // Kommen die Heere nicht aneinander, ziehen sie ab
   if (bb.t > 600 && bb.t - Math.max(...bb.banners.map((b) => b.hitT)) > 60) { bnEnd(bb, -1); return; }
@@ -1125,12 +1135,14 @@ function bnTick(bb) {
   if (c && Math.hypot(c.x - p.x, c.y - p.y) > 90) bnAutoResolve(bb);
 }
 
+// Schreck, der über ein paar Sekunden auf den Mut drückt (im Takt von updateBannerBattle abgetragen)
+function bnShock(b, n) { b.mDebt = (b.mDebt || 0) + n; }
 function bnRout(b, bb) {
   b.state = 'flucht'; b.safeT = 0; b.tgt = null;
   bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good');
   for (const o of bb.banners) {
     if (o === b || o.gone || bnDist(o, b) > 16) continue;
-    o.morale += o.side === b.side ? -8 : 5;
+    if (o.side === b.side) bnShock(o, 6); else o.morale += 5;
   }
 }
 
@@ -1237,13 +1249,30 @@ function bnThink(b, bb) {
     if (b.key === 'gefolge') bnSay(b, 'vor', `${b.leadName} prescht mit seinem Banner vor, ohne auf dich zu warten. Er will den Ruhm für sich!`, 'bad');
     else bnSay(b, 'vor', `${b.name} prescht ungestüm vor!`);
   }
-  // Zaghafte weichen zurück, wenn es schlecht steht
-  if (P.mut < 0.4 && b.morale < 45 && b.state === 'kampf' && b.mode !== 'rueckzug' && Math.random() < 0.5) {
-    b.mode = 'rueckzug'; b.spot = bnBackSpot(b, tg, 10); b.state = 'bereit';
-    bnSay(b, `zurueck${Math.floor(bb.t / 30)}`, `${bnWho(b)} weicht zurück.`, b.side === 0 ? 'bad' : 'good');
-    return;
+  // Zaghafte weichen zurück, wenn es schlecht steht; wer wankt, zieht sich zurück und ordnet die Reihen, statt gleich zu
+  // fliehen; wer erschöpft ist, holt Atem (und der Gegner, wenn er selbst müde ist, auch). Danach geht es wieder vor.
+  if (b.state === 'kampf' && b.mode !== 'rueckzug' && b.role !== 'reiter') {
+    const why = P.mut < 0.4 && b.morale < 45 && Math.random() < 0.5 ? 'zaghaft'
+      : b.morale < 32 && Math.random() < 0.35 + P.zucht * 0.3 ? 'wankt'
+        : (b.fat || 0) > 90 && Math.random() < 0.45 ? 'atem' : null;
+    if (why) {
+      b.mode = 'rueckzug'; b.spot = bnBackSpot(b, tg, why === 'atem' ? 7 : 10); b.state = 'bereit'; b.resting = true; b.committed = false;
+      bnSay(b, `zurueck${Math.floor(bb.t / 30)}`, why === 'atem' ? `${bnWho(b)} löst sich aus dem Getümmel, um Atem zu holen.` : why === 'wankt' ? `${bnWho(b)} zieht sich zurück und ordnet die Reihen.` : `${bnWho(b)} weicht zurück.`, b.side === 0 ? 'bad' : 'good');
+      // Ist der Gegner selbst müde, nutzt er die Pause
+      if (why === 'atem' && tg && tg.key !== 'eigen' && tg.state === 'kampf' && (tg.fat || 0) > 55 && tg.role !== 'reiter') {
+        tg.mode = 'rueckzug'; tg.spot = bnBackSpot(tg, b, 6); tg.state = 'bereit'; tg.resting = true; tg.committed = false;
+        bnSay(tg, `atem${Math.floor(bb.t / 30)}`, `Beide Reihen lösen sich voneinander: ${bnWho(tg)} holt ebenfalls Atem.`, 'info');
+      }
+      return;
+    }
   }
   if (b.mode === 'rueckzug' && Math.hypot(b.spot.x - b.ax, b.spot.y - b.ay) > 1.2) return;
+  if (b.resting) {
+    if (flanked || (b.morale >= Math.min(55, b.mstart - 5) && (b.fat || 0) < 35)) {
+      b.resting = false;
+      bnSay(b, `zurueckin${Math.floor(bb.t / 30)}`, `${bnWho(b)} hat sich gesammelt und geht wieder vor.`, b.side === 0 ? 'good' : 'bad');
+    } else { b.mode = 'halten'; if (!b.hx || bb.t - (b.restT || -99) > 30) { b.hx = b.ax; b.hy = b.ay; b.restT = bb.t; } return; }
+  }
   if (b.role === 'schuetze') return bnThinkRanged(b, bb, foes, tg, own, arrows);
   if (b.role === 'reiter') return bnThinkHorse(b, bb, foes, tg, own);
   // Fußvolk: Formation nach Lage
@@ -1535,6 +1564,9 @@ export function bannerHit(a, t, face, ranged, charge) {
   let mul = BN_PACE, blockMul = 1, dodge = 0, counter = false;
   if (ba) mul *= 1 + (ba.lvl || 1) * 0.02;
   if (bt) mul /= 1 + (bt.lvl || 1) * 0.015;
+  // Müde Arme schlagen schwächer, müde Glieder decken schlechter
+  if (ba) mul *= 1 - (ba.fat || 0) / 320;
+  if (bt) mul *= 1 + (bt.fat || 0) / 500;
   // Rang des Einzelnen: Veteranen treffen besser und decken sich besser
   if (a.kind === 'soldat') mul *= 1 + troopRank(a) * 0.04;
   if (t.kind === 'soldat') mul /= 1 + troopRank(t) * 0.04;
@@ -1575,7 +1607,7 @@ export function bannerHit(a, t, face, ranged, charge) {
   if (Fa && Fa.impact && bt && !ranged) {
     const done = ba.impact || (ba.impact = {});
     if (!done[bt.id]) {
-      done[bt.id] = true; bt.morale -= bt.form === 'schildwall' ? 14 : 9;
+      done[bt.id] = true; bnShock(bt, bt.form === 'schildwall' ? 12 : 8);
       bnSay(ba, `keil${bt.id}`, `${bnWho(ba)} bricht im Keil in ${bt.key === 'eigen' ? 'dein Banner' : bt.side === 0 ? bnWho(bt) : `die feindlichen Reihen (${bt.name})`}!`, ba.side === 0 ? 'good' : 'bad');
     }
   }
@@ -1602,10 +1634,10 @@ export function bannerDown(t, killer) {
   if (killer && killer.bnr) killer.bnr.kills = (killer.bnr.kills || 0) + 1;
   b.members = b.members.filter((m) => m !== t);
   if (!caught) bb.fallen[b.side]++;
-  b.morale -= (48 / Math.max(6, b.start)) * (b.priest ? 0.75 : 1);
+  b.morale -= (34 / Math.max(6, b.start)) * (b.priest ? 0.75 : 1);
   b.dirty = true;
   if (t === b.lead) {
-    b.morale -= 20;
+    bnShock(b, 14);
     const next = b.members.filter((m) => !m.priest && m !== b.bearer).sort((p, q) => q.level - p.level)[0] || null;
     const foeKey = b.key === 'feind' || b.key === 'freund';
     const who = t.kind === 'companion' ? `${t.name} ist schwer verwundet` : foeKey ? `${b.name}: ${b.leadFell ? 'Der Unterführer' : t.cmdLead ? t.name : 'Der Hauptmann'} ist gefallen` : `${b.leadFell ? `Der Unterführer (${b.name})` : b.leadName} ist gefallen`;
@@ -1615,14 +1647,14 @@ export function bannerDown(t, killer) {
     if (b.key !== 'eigen') { b.leadName = 'Der Unterführer'; b.lvl = Math.max(1, Math.round((b.lvl || 1) * 0.5)); }
     // Fällt ein Heerführer, geht der Ruf durch sein ganzes Heer
     if (t.cmdLead && b.group) {
-      for (const o of bb.banners) if (o.group === b.group && o !== b && !o.gone) o.morale -= 12;
+      for (const o of bb.banners) if (o.group === b.group && o !== b && !o.gone) bnShock(o, 10);
       bnSay(b, 'heerfuehrer', `Ein Ruf geht durch das feindliche Heer: ${t.name} ist gefallen!`, 'good');
     }
   }
   // Das Banner fällt: Im Lärm richtet sich jeder nach ihm, jetzt sieht es keiner mehr
   if (t === b.bearer && b.flag === 'oben') {
     b.flag = 'unten'; b.flagAt = { x: t.x, y: t.y, t: bb.t };
-    b.morale -= 15 * flagLossMul(b.sb);
+    bnShock(b, 11 * flagLossMul(b.sb));
     bnSay(b, `fahne${Math.floor(bb.t / 20)}`, b.key === 'eigen' ? 'Dein Banner ist gefallen! Im Lärm sieht niemand mehr, wohin es geht.' : `Das Banner fällt: ${b.name}!`, b.side === 0 ? 'bad' : 'good');
     b.bearer = null;
   }
@@ -1766,10 +1798,22 @@ export function bannerHeroDown() {
   bb.rumor = 'tot'; bb.rumorT = bb.t;
   for (const b of bb.banners) {
     if (b.side !== 0 || b.gone) continue;
-    b.morale -= 30;
+    bnShock(b, 22);
     if (b.key === 'eigen') { b.key = 'gefolge'; b.plan = 'halten'; b.leadName = 'Dein Bannerträger'; b.committed = false; b.mode = 'halten'; b.hx = b.ax; b.hy = b.ay; }
   }
   log('Der Herr ist gefallen! Der Ruf geht durch alle Reihen, deine Banner wanken.', 'bad');
+}
+// Wohin der gefallene Held getragen wird: hinter die eigenen Reihen (units.js, playerDefeated)
+export function bannerRearSpot() {
+  const bb = G.bb;
+  if (!bb) return null;
+  const own = bb.banners.filter((b) => b.side === 0 && bnActive(b));
+  const c = bnCenter(own.flatMap((b) => b.members));
+  if (!c) return null;
+  const fx = own.reduce((a, b) => a + b.fx, 0), fy = own.reduce((a, b) => a + b.fy, 0), l = Math.hypot(fx, fy) || 1;
+  const x = c.x - (fx / l) * 16, y = c.y - (fy / l) * 16;
+  const q = nearestWalkable(G.world, Math.floor(x), Math.floor(y), 8);
+  return q ? { x: q.x + 0.5, y: q.y + 0.5 } : null;
 }
 // Wirst du gefangen (gefangen.js): Die Schlacht ist verloren
 export function bannerAbort(win = 1) { if (G.bb) bnEnd(G.bb, win); }
@@ -1841,7 +1885,7 @@ export function bannerHud() {
   const row = (b) => ({
     id: b.id, side: b.side, key: b.key, name: b.key === 'eigen' ? 'Dein Banner' : b.name, lead: b.leadName, men: b.members.length, start: b.start,
     morale: Math.max(0, Math.round(b.morale)), form: FORMS[b.form].name, formId: b.form, plan: b.plan, coh: b.coh,
-    state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.state === 'kampf' ? 'kämpft' : MODE_TEXT[b.mode] || '',
+    state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.resting ? 'sammelt sich' : (b.fat || 0) > 80 ? 'erschöpft' : b.state === 'kampf' ? 'kämpft' : MODE_TEXT[b.mode] || '',
     pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.order, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
   });
   return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null };

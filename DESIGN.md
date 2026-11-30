@@ -406,6 +406,20 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 
 ## Ausbauplan
 
+### Vorgemerkt: KI-Grundmodelle nach vier Farbenergien
+Jede KI (Barone, Heerführer, Bannerführer, Burgherren, später auch Mitspieler-Ersatz) bekommt eine von vier Grundarten,
+nach zwei Achsen: extrovertiert gegen introvertiert, analytisch gegen gefühlsmäßig. Die Art bestimmt ihr Handeln in
+allen Lebenslagen: Ausbau, Wirtschaft, Kampf, Diplomatie.
+- **Rot** (extrovertiert, analytisch): aggressiv, greift an, koste es was es wolle; als Verbündeter treu, verrät nicht.
+- **Blau** (introvertiert, analytisch): kämpft nur, wenn er sicher gewinnt; rechnet genau, guter Händler und Verwalter;
+  opportunistisch, kann verraten, wenn es sich lohnt.
+- **Gelb** (extrovertiert, gefühlsmäßig): geborener Diplomat; überstürzt sich aber im Kampf und kämpft auch bei
+  schlechter Lage weiter, wenn ein gutes Omen da war.
+- **Grün** (introvertiert, gefühlsmäßig): will Frieden und Ausgleich, meidet den Kampf; kann nicht Nein sagen und keine
+  Meinung vertreten, deshalb leicht umzustimmen und auch zum Verrat zu bewegen.
+Die bisherigen Charakterzüge (Ruhmsucht, Mut, Zucht der Bannerführer, Treue, Baron-Charaktere) werden auf diese vier
+Grundarten abgebildet und daraus abgeleitet. Ausarbeitung, wenn die laufenden Arbeiten fertig sind.
+
 ### Nächste Schritte
 - **Turniere ausbauen:** Buhurt (Gruppenkampf), Bogenschießen, eigene Turniere auf der Burg ausrichten.
 - **Belagerungen ausbauen:** Leitern und Rammbock, Aushungern, eigene Belagerungen feindlicher Burgen mit dem Gefolge.
