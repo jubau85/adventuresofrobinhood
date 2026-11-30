@@ -28,7 +28,7 @@ import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSi
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
-import { updateCheats } from './cheats.js';
+import { updateCheats, cheatDo } from './cheats.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
@@ -43,7 +43,7 @@ import './mpwelt.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel } from './banner.js';
+import { bannerOrder, bannerFormKey, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -62,7 +62,7 @@ function newGame(opts) {
   const { name, color, female, arms, difficulty, seat } = opts;
   const start = startCastleKind(opts.start);
   const seed = opts.seed ?? ((Math.random() * 2147483647) | 0);
-  G.world = generateWorld(seed, { mp: !!seat, seats: Object.keys(SHIRES) });
+  G.world = generateWorld(seed, { mp: !!seat, seats: Object.keys(SHIRES), test: !!opts.test });
   prepareSeatLayouts();
   G.nextId = 1;
   const site = seat ? G.world.sites.find((s) => s.id === seat) : G.world.sites.find((s) => s.type === 'spieler');
@@ -83,6 +83,8 @@ function newGame(opts) {
     towns: {}, quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     player,
   };
+  // Testfeld (startTestfeld): eigene kleine Karte, nichts wird gespeichert, keine Barone, Heerführer und Weltgeschehen
+  if (opts.test) { G.s.testfeld = opts.test; G.s.cheat = { used: true }; }
   const squire = makeUnit({ kind: 'companion', cls: 'knecht', name: 'Oswin Langbein', level: 1, eq: { ...CLASSES.knecht.start }, status: 'party' });
   squire.wage = CLASSES.knecht.wage;
   placeNear(squire, player.x, player.y, 1);
@@ -94,13 +96,15 @@ function newGame(opts) {
   G.s.worldSig = worldSig(G.world);
   G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null;
   spawnPeasants();
-  maintainGroups(true);
+  if (!opts.test) maintainGroups(true);
   rebuildUnits();
   spawnAnimals();
-  for (const s of G.world.sites) refreshTownQuests(s);
+  // Im Testfeld gibt es keine Aufträge (dafür fehlen die anderen Orte)
+  if (!opts.test) for (const s of G.world.sites) refreshTownQuests(s);
   if (seat) lordStart(site);
   startWorld();
   if (seat) welcomeLord(site, name);
+  else if (opts.test) log('Testfeld: eine eigene kleine Karte mit einem weiten Feld, Ashcombe als Probeburg und Nottingham zum Belagern. Der Testmodus (F9) hat alle Proben; gespeichert wird hier nichts. Zurück geht es über das Menü (Esc) mit „Neues Spiel“.', 'gold');
   else if (start === 'ruine') {
     log(`Willkommen in ${homeName()}, ${name}. Die Burg ist eine Ruine, aber sie gehört dir.`, 'gold');
     log('Tritt an die Ruine (E) und errichte ein Holzfällerlager und einen Rittersaal. Aufträge gibt es in den Siedlungen.');
@@ -203,17 +207,19 @@ function startWorld() {
       if (q) { p.x = q.x + 0.5; p.y = q.y + 0.5; p.path = null; for (const c of (G.s.companions || []).filter((m) => m.status === 'party')) { c.x = p.x; c.y = p.y; c.path = null; } }
     }
   }
+  const test = !!G.s.testfeld;
   // Die Barone: im neuen Spiel (oder einem Spielstand ohne sie) ihre Burgen anlegen, sonst Burgstufen übertragen
-  if (!G.s.barons) initBarons(); else applyBarons();
+  // (nicht im Testfeld: dort gibt es nur Ashcombe und Nottingham)
+  if (test) G.s.barons = G.s.barons || {};
+  else if (!G.s.barons) initBarons(); else applyBarons();
   applyDamage();
   applyHoldings();
   applyPeerCastles();
-  initWar();
-  initCommanders();
+  if (!test) { initWar(); initCommanders(); }
   // Eine Belagerung, die beim Speichern lief, geht weiter (siege.js)
   restoreSiege();
   // Zollstellen einmal festlegen (die Suche nach Brücken dauert einen Augenblick)
-  tollStations();
+  if (!test) tollStations();
   applyCons();
   initWeather();
   resetRender();
@@ -311,6 +317,12 @@ function buildSetupForm() {
     },
     startGuest: (d, o) => { startAudio(); startGuest(d, o); },
   });
+  // Testfeld: kleine eigene Karte, direkt in die Probe
+  byId('btn-test').addEventListener('click', () => { const box = byId('testfeld-pick'); box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  byId('testfeld-pick').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-test]');
+    if (b && TESTFELD[b.dataset.test]) startTestfeld(b.dataset.test, formOpts());
+  });
   byId('setup-form').addEventListener('submit', (e) => {
     e.preventDefault();
     startAudio();
@@ -322,6 +334,41 @@ function buildSetupForm() {
     const seed = (Math.random() * 2147483647) | 0;
     buildWorldThen(seed, false, () => newGame({ name, castleName, color: titleColor, female: titleFemale, arms: titleArms(), difficulty: DIFFICULTY[diff] ? diff : 'leicht', start: startPick(), seed }));
   });
+}
+
+// ---------------------------------------------------------------- Testfeld
+// Aus dem Startmenü direkt in eine Probe, ohne die große Welt: Die kleine Karte (world.js testWorldSteps) steht in
+// einer Sekunde, dann stellt der Testmodus (cheats.js) die Probe auf. Nichts wird gespeichert.
+const TESTFELD = {
+  feldschlacht: 'Feldschlacht', entsatz: 'Schlacht mit Entsatz und Verrat', belagertwerden: 'Deine Burg wird belagert',
+  belagern: 'Du belagerst eine Burg', frei: 'Freies Testfeld',
+};
+function startTestfeld(kind, o) {
+  startAudio();
+  showLoading('Das Testfeld wird aufgebaut …');
+  setTimeout(() => {
+    byId('title').hidden = true;
+    const start = o.start === 'ruine' ? 'holzburg' : o.start;
+    newGame({ ...o, start, seed: 4711, test: kind, castleName: 'Ashcombe' });
+    const p = G.s.player, N = G.world.N;
+    // Feldschlacht und Probe: mitten aufs offene Feld; Belagerung deiner Burg: in die Burg
+    if (kind === 'feldschlacht' || kind === 'entsatz' || kind === 'frei') { p.x = N * 0.47 + 0.5; p.y = N * 0.5 + 0.5; }
+    for (const c of G.s.companions) if (c.status === 'party') placeNear(c, p.x, p.y, 1.5);
+    G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y);
+    cheatDo('heer');
+    if (kind === 'feldschlacht') cheatDo('feldschlacht');
+    else if (kind === 'entsatz') probeBattle('entsatz');
+    else if (kind === 'belagertwerden') {
+      // Das zweite Banner (Ritter und Sergeanten) bleibt als Garnison in der Burg
+      const b = bannerList()[1];
+      if (b) setGarrison(b.id, true);
+      const cs = G.world.sites.find((x) => x.type === 'spieler');
+      p.x = cs.x + 0.5; p.y = cs.y + 3; p.path = null;
+      cheatDo('belagertwerden');
+    } else if (kind === 'belagern') cheatDo('belagern');
+    else log('Testfeld: Dein Heer steht auf dem Feld. Im Testmodus (F9) findest du alle Proben.', 'gold');
+    rebuildUnits();
+  }, 30);
 }
 
 function updateMusicButtons() {
@@ -374,6 +421,7 @@ function loadGame() {
 }
 
 G.saveGame = (auto) => {
+  if (G.s && G.s.testfeld) { if (!auto) log('Im Testfeld wird nicht gespeichert. Dein Spielstand bleibt, wie er ist.', 'bad'); return; }
   if (mpGuest()) { if (!auto) log('Im Mehrspieler sichert der Gastgeber die Welt.', 'bad'); return; }
   const ok = saveGame();
   if (!auto) log(ok ? 'Spielstand gespeichert.' : 'Speichern ist in diesem Browser nicht möglich.', ok ? 'good' : 'bad');
@@ -735,7 +783,7 @@ function tool(name) {
     case 'party': togglePanel('party'); break;
     case 'quests': togglePanel('quests'); break;
     case 'politics': togglePanel('politics'); break;
-    case 'map': togglePanel('map'); break;
+    case 'map': if (G.s.testfeld) log('Das Testfeld ist eine eigene kleine Karte, die große Karte gibt es hier nicht.', 'bad'); else togglePanel('map'); break;
     case 'chronik': togglePanel('chronik'); break;
     case 'menu': togglePanel('menu'); break;
     case 'music': toggleMusic(); break;

@@ -612,7 +612,7 @@ let GEN_MP = false, GEN_SEATS = new Set();
 // Die Erzeugung läuft als Generator in Abschnitten: generateWorld rechnet alles auf einmal; prepareWorld gibt die Seite
 // nach jedem Abschnitt frei (Ladeleiste, Eingaben) und legt die fertige Welt bereit, die generateWorld dann nur abholt.
 let PREPARED = null;
-function worldKey(seed, opts) { return `${seed}|${opts.mp ? 1 : 0}|${(opts.seats || []).length}`; }
+function worldKey(seed, opts) { return `${seed}|${opts.mp ? 1 : 0}|${(opts.seats || []).length}|${opts.test ? 1 : 0}`; }
 export function generateWorld(seed, opts = {}) {
   if (PREPARED && PREPARED.key === worldKey(seed, opts)) { const W = PREPARED.W; PREPARED = null; return W; }
   const it = worldSteps(seed, opts);
@@ -636,6 +636,7 @@ export function prepareWorld(seed, opts = {}, onStep = null) {
   });
 }
 function* worldSteps(seed, opts) {
+  if (opts.test) return yield* testWorldSteps(seed);
   GEN_MP = !!opts.mp;
   GEN_SEATS = new Set(GEN_MP ? opts.seats || [] : []);
   const N = MAP;
@@ -724,6 +725,61 @@ function* worldSteps(seed, opts) {
   for (let i = 0; i < N * N; i++) e8[i] = Math.max(0, Math.min(255, Math.round(elev[i] * 100)));
   W.elev = e8;
   // Nur für die Erzeugung gebraucht
+  delete W.solid; delete W.vwater;
+  delete W._bgrid;
+  return W;
+}
+
+// Testfeld (Startmenü, main.js startTestfeld): eine eigene kleine Karte neben der großen Welt, in einer Sekunde gebaut.
+// In der Mitte ein weites offenes Feld für Feldschlachten, im Westen Ashcombe als Probeburg, im Osten Nottingham zum
+// Belagern; ringsum Waldsaum, keine Flüsse, kein Meer. Dieselben Bausteine wie die große Welt (Burgen, Felder, Höhen).
+export const TEST_N = 288;
+function* testWorldSteps(seed) {
+  GEN_MP = false;
+  GEN_SEATS = new Set();
+  const N = TEST_N, rng = mulberry32(seed);
+  const tiles = new Uint8Array(N * N), elev = new Float32Array(N * N), extraCost = new Uint8Array(N * N), sea = new Uint8Array(N * N);
+  const nE = makeNoise(seed * 7 + 1), nM = makeNoise(seed * 13 + 5);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, edge = Math.min(x, y, N - 1 - x, N - 1 - y), m = fbm(nM, x / 14, y / 14, 3);
+    elev[i] = 0.44 + (fbm(nE, x / 40, y / 40, 3) - 0.5) * 0.08;
+    // Waldsaum am Rand, ein paar Gehölze im Norden; die Mitte bleibt offen
+    tiles[i] = edge < 12 + m * 12 || (y < N * 0.26 && m > 0.58) ? T.FOREST : T.GRASS;
+  }
+  yield [0.2, 'Gelände'];
+  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N), test: true };
+  W.riverLines = [];
+  W.landId = labelLand(W);
+  const put = (id, x, y) => { const d = SETTLEMENTS.find((q) => q.id === id); W.sites.push({ ...d, clear: siteRadius(d), tx: x, ty: y, x: x + 0.5, y: y + 0.5, land: W.landId[y * N + x] }); };
+  put('ashcombe', Math.round(N * 0.24), Math.round(N * 0.56));
+  put('nottingham', Math.round(N * 0.8), Math.round(N * 0.44));
+  for (const s of W.sites) clearAround(W, s);
+  addShores(W);
+  buildRoads(W);
+  placeDocks(W);
+  placeFords(W);
+  buildRiverRoutes(W);
+  for (const s of W.sites) addFields(W, s, rng);
+  W.farms = [];
+  yield [0.5, 'Burgen'];
+  for (const s of W.sites) genBuildings(W, s, rng);
+  W.pois = []; W.wallRuins = [];
+  for (const s of W.sites) placeCemetery(W, s);
+  pruneLockedHouses(W);
+  W.buildings.forEach((b, i) => { b.idx = i; });
+  assignPlots(W);
+  scaleBuildings(W);
+  W.camps = [];
+  placeWayside(W);
+  yield [0.7, 'Hügel'];
+  computeHeights(W);
+  flattenSites(W);
+  yield [0.9, 'Bäume'];
+  prepareChunkObjs(W);
+  buildStaticWalls(W);
+  const e8 = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) e8[i] = Math.max(0, Math.min(255, Math.round(elev[i] * 100)));
+  W.elev = e8;
   delete W.solid; delete W.vwater;
   delete W._bgrid;
   return W;

@@ -738,6 +738,14 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
     kein sammelbares Banner mehr hat.
   - Held fällt in der Bannerschlacht: keine Gefangennahme (`G.onHeroDown` nicht bei `G.bb`), kein Heimweg;
     `bannerRearSpot` (Mitte der eigenen Banner, 16 Felder gegen ihre Blickrichtung), 30 % Leben, 8 s Schonung.
+- **Testfeld** (Startmenü, `startTestfeld` in main.js): eigene Karte `testWorldSteps` in world.js (288 × 288 Felder,
+  Seed 4711): Gras mit Waldsaum und Gehölzen im Norden, Ashcombe bei (0,24 N; 0,56 N), Nottingham bei (0,8 N; 0,44 N),
+  danach dieselben Schritte wie die große Welt (Felder, Gebäude, Friedhöfe, Höhen, Bäume, Mauern). Gemessen bis zur
+  Probe 2,3 bis 3 s statt 25 s über „Aufbrechen“. `G.s.testfeld` = Probe; ohne Barone, Krieg, Heerführer, Zollstellen,
+  Aufträge, Weltgruppen und Verkehr; der Tageswechsel rechnet nur Burg, Belagerung, Reparaturen, Begräbnisse und Tiere
+  (`testDay` in sim.js); `G.saveGame` speichert nicht, die große Karte (M) bleibt zu. Die Probe stellt der Testmodus auf
+  (`cheatDo`: Heer, Feldschlacht, Belagerungen; `probeBattle('entsatz')`), bei „Deine Burg wird belagert“ geht das
+  zweite Banner in die Garnison.
 - **Neue Meshy-Bewegungen** (`tools/meshy_animationen.py`, 214 Credits: je Figur ein neues Skelett aus dem Archiv
   `quellen/meshy`, dann Bewegungen aus der Bibliothek): Kampf für Held, Ritterin, Soldat, Jäger (Combat_Stance →
   `kampfhaltung`, Block1 → `abwehr`, Sword_Parry → `parade`, Shield_Push_Left → `schildstoss`, Charged_Slash →

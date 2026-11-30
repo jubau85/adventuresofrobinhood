@@ -73,7 +73,8 @@ function spawnLocal(h) {
 }
 
 function trafficTick(dt) {
-  if (!G.started || verkehrGast() || !G.world) return;
+  // Im Testfeld (main.js) kein Verkehr: Händler und Pilger liefen sonst mitten durch die Probe
+  if (!G.started || verkehrGast() || !G.world || G.s.testfeld) return;
   tickT -= dt; ambushT -= dt;
   if (tickT > 0) return;
   tickT = 2.5;

@@ -90,8 +90,19 @@ function guestDay() {
 }
 G.mpNewDay = () => newDay();
 
+// Testfeld (main.js startTestfeld): nur Burg, Belagerung und Begräbnisse, kein Weltgeschehen, kein Speichern
+function testDay() {
+  G.s.day++;
+  dailyCastle();
+  dailySiege();
+  dailyRepairs();
+  dailyBurials();
+  replenishAnimals();
+}
+
 function newDay() {
   if (G.mp && G.mp.role === 'guest') { guestDay(); return; }
+  if (G.s.testfeld) { testDay(); return; }
   const before = seasonIndex();
   G.s.day++;
   dailyEconomy();

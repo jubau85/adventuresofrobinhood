@@ -130,6 +130,17 @@
           <button type="button" class="btn" id="btn-continue" hidden>Weiterspielen</button>
           <button type="button" class="btn" id="btn-mp">Mehrspieler …</button>
           <button type="button" class="btn" id="btn-story">Vorgeschichte</button>
+          <button type="button" class="btn" id="btn-test">Testfeld …</button>
+        </div>
+        <div class="testfeld" id="testfeld-pick" hidden>
+          <p class="hint">Eine eigene kleine Karte zum Ausprobieren, in Sekunden geladen: ein weites Feld für Feldschlachten, Ashcombe als Probeburg (in der Burg, die oben gewählt ist) und Nottingham zum Belagern. Dein Heer mit drei Bannern steht bereit, der Testmodus (F9) hat alle weiteren Proben. Hier wird nichts gespeichert, dein Spielstand bleibt unberührt.</p>
+          <div class="row">
+            <button type="button" class="btn" data-test="feldschlacht">Feldschlacht</button>
+            <button type="button" class="btn" data-test="entsatz">Schlacht mit Entsatz und Verrat</button>
+            <button type="button" class="btn" data-test="belagertwerden">Deine Burg wird belagert</button>
+            <button type="button" class="btn" data-test="belagern">Du belagerst eine Burg</button>
+            <button type="button" class="btn" data-test="frei">Freies Feld</button>
+          </div>
         </div>
         <p class="hint" id="continue-info"></p>
       </form>
