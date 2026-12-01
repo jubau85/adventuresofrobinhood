@@ -197,6 +197,19 @@ if (RELAY) http.createServer((req, res) => { const f = path.join(ROOT, decodeURI
   const gefA = await ev(A, () => (window.__ritter.remoteUnits || []).filter((u) => u.rk === 'gefaehrte').map((u) => ({ name: u.name, seat: u.seat, x: +u.x.toFixed(1) })));
   const gefB = await ev(B, () => (window.__ritter.remoteUnits || []).filter((u) => u.rk === 'gefaehrte').map((u) => u.name));
   ok(gefA.length >= 1 && gefA[0].seat === 'chester' && gefB.length >= 1, `Jeder sieht das Gefolge des anderen (A sieht ${JSON.stringify(gefA)}, B sieht ${gefB.join(', ')})`);
+  // Truppen werben auch im Mehrspieler: B wirbt in der Stadt, A sieht die Männer neben Bridas Gefolge
+  const wirb = await ev(B, () => {
+    const G = window.__ritter, D = window.__ritterDebug, s = G.world.sites.find((x) => x.type === 'stadt');
+    const offers = D.troopOffers(s) || [], o = offers.find((x) => x.n > 0 && !x.why);
+    if (!o) return { offers: offers.length, hired: 0 };
+    G.s.gold += 5000;
+    const n = D.hireTroops(s, o.id, 3, D.bannerList()[0].id);
+    for (const u of G.s.troops || []) { u.x = G.s.player.x + 1.5; u.y = G.s.player.y + 1; }
+    return { offers: offers.length, hired: n, troop: o.id };
+  });
+  await A.waitForTimeout(2000);
+  const sehA = await ev(A, () => (window.__ritter.remoteUnits || []).filter((u) => u.rk === 'gefaehrte' && u.seat === 'chester').length);
+  ok(wirb.offers > 0 && wirb.hired >= 1 && sehA >= gefA.length + wirb.hired, `Werben im Mehrspieler: B wirbt ${wirb.hired} ${wirb.troop} (${wirb.offers} Angebote), A sieht ${sehA} Mann von B`);
   const peace0 = await ev(A, () => { const G = window.__ritter, b = G.remoteUnits.find((u) => u.rk === 'held'); return { st: window.__ritterPvp.pvpWith('chester'), foe: b ? G.remoteFoe(G.s.player, b) : null }; });
   ok(peace0.st === 'frieden' && peace0.foe === false, 'Zu Beginn gilt Frieden: Bridas Held ist kein Feind');
   // A erklärt B die Fehde

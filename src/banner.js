@@ -164,8 +164,9 @@ function siteTroopKinds(site) {
   return TROOP_IDS.filter((id) => { const t = TROOPS[id]; return t.where.includes(site.type) && (!t.realms || t.realms.includes(site.realm)); });
 }
 // Was ein Ort an Truppen bietet (null: hier nicht). Der Vorrat füllt sich jede Woche neu.
+// Auch im Mehrspieler: jeder wirbt in seiner eigenen Welt (Bestand je Ort und Woche in seinem Stand)
 export function troopOffers(site) {
-  if (!site || G.mp) return null;
+  if (!site) return null;
   const kinds = siteTroopKinds(site);
   if (!kinds.length) return null;
   const town = G.s.towns[site.id] || (G.s.towns[site.id] = {});
@@ -726,6 +727,8 @@ function bnTakeGroup(bb, g, side) {
 }
 
 // ---------------------------------------------------------------- Schlacht: Beginn
+// Im Mehrspieler keine Bannerschlacht: sie hält die Zeit an, und die läuft für alle weiter. Die Banner ziehen mit und
+// kämpfen Mann gegen Mann (updateTroops, troopEngage).
 function bnCanFight() {
   if (G.bb || G.mp || G.tour || !G.s || G.s.abroad) return false;
   const p = G.s.player;

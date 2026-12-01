@@ -3,8 +3,8 @@
 // 1) Diplomatie: Zwischen je zwei Grafschaften (Plätzen) gilt Frieden, Fehde oder Bündnis (G.s.pvp im gemeinsamen
 //    Stand, nur der Gastgeber trägt ein). Eine Fehde erklärt man allein; Frieden (nach einer Fehde) und ein Bündnis
 //    bietet man an, der andere nimmt an oder lehnt ab. Ein Bündnis kündigt man allein. Gold schickt man als Geschenk.
-// 2) Truppen: Jeder schickt viermal je Sekunde sein Gefolge und die Banden seiner Aufträge (trupp). Die anderen zeigen
-//    sie als Figuren (G.remoteUnits) mit Schüssen, Treffern und Gefallenen.
+// 2) Truppen: Jeder schickt viermal je Sekunde sein Gefolge, die Männer seiner Banner und die Banden seiner Aufträge
+//    (trupp). Die anderen zeigen sie als Figuren (G.remoteUnits) mit Schüssen, Treffern und Gefallenen.
 // 3) Treffer: Wer eine fremde Figur trifft, schickt den Schlag ihrem Besitzer (treffer). Der rechnet den Schaden mit den
 //    echten Werten (Rüstung, Schild, Burg), und alle sehen die Zahl. Banden aus Aufträgen greifen jeden Menschen an;
 //    Helden und Gefolge zweier Spieler kämpfen nur in einer Fehde gegeneinander.
@@ -152,11 +152,13 @@ G.pvpWithSeat = pvpWith;   // für holdings.js (Belagern nur in der Fehde)
 G.onQuestTaken = () => { if (G.mp && !mpGuest()) mpWorldSoon(true); };
 
 // ---------------------------------------------------------------- Truppen der Mitspieler
-// Kennung einer eigenen Figur für die anderen: 'h' der Held, 'c…' Gefolge, 'w…' (beim Gastgeber) die Gruppen der Welt
+// Kennung einer eigenen Figur für die anderen: 'h' der Held, 'c…' Gefolge, 't…' die Männer deiner Banner, 'w…' (beim
+// Gastgeber) die Gruppen der Welt
 function ridOf(u) {
   if (!u) return null;
   if (u === G.s.player) return 'h';
   if (u.kind === 'companion' && u.status === 'party') return `c${u.id}`;
+  if (u.kind === 'soldat' && u.banner != null && !u.probe) return `t${u.id}`;
   if (u.group && !u.group.mirror && mpHostRole()) return `w${u.id}`;
   return null;
 }
@@ -164,6 +166,7 @@ function localByRid(rid) {
   if (rid === 'h') return G.s.player;
   const id = Number(String(rid).slice(1));
   if (rid[0] === 'c') return G.s.companions.find((c) => c.id === id && c.status === 'party' && !c.dead) || null;
+  if (rid[0] === 't') return (G.s.troops || []).find((u) => u.id === id && !u.dead) || null;
   if (rid[0] === 'w' && mpHostRole()) { for (const g of G.groups) if (!g.mirror) for (const m of g.members) if (m.id === id) return m; }
   return null;
 }
@@ -176,6 +179,8 @@ function enc(u) {
 }
 
 let troopT = 0, sentEmpty = true;
+// Höchstens so viele Figuren je Meldung: Gefolge, Banden und bis zu zwölf Banner zu je 24 Mann
+const TRUPP_MAX = 360;
 const hitFx = [], shots = [], deaths = [];
 G.onHit = (t, dmg, crit) => { if (!G.mp) return; const rid = ridOf(t); if (!rid) return; hitFx.push([rid, dmg, crit ? 1 : 0]); if (t.hp <= 0) deaths.push(rid); };
 G.onShot = (u, t) => { if (!G.mp) return; const rid = ridOf(u); if (rid) shots.push([rid, +t.x.toFixed(1), +t.y.toFixed(1), ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].kind === 'armbrust' ? 1 : 0]); };
@@ -189,6 +194,12 @@ mpOnTick((mp, dt) => {
   troopT = 0;
   const list = [];
   for (const c of partyMembers()) if (!c.dead && !c.hidden) list.push(enc(c));
+  // Die Männer deiner Banner in deiner Nähe (die Besatzung daheim auf der Burg sehen die anderen nicht)
+  const hp = G.s.player;
+  for (const u of G.s.troops || []) {
+    if (list.length >= TRUPP_MAX) break;
+    if (!u.dead && !u.hidden && !u.probe && Math.hypot(u.x - hp.x, u.y - hp.y) < 60) list.push(enc(u));
+  }
   if (!list.length && sentEmpty && !hitFx.length && !shots.length && !deaths.length) return;
   sentEmpty = !list.length;
   mpBroadcast('trupp', { u: list, fx: hitFx.splice(0), sh: shots.splice(0), tot: deaths.splice(0) });
@@ -199,7 +210,7 @@ mpOn('trupp', (mp, from, d, p) => {
   if (!p || !d || !Array.isArray(d.u)) return;
   const T = p.troops || (p.troops = new Map()), seen = new Set();
   if (!G.remoteUnits) G.remoteUnits = [];
-  for (const r of d.u.slice(0, 80)) {
+  for (const r of d.u.slice(0, TRUPP_MAX)) {
     if (!Array.isArray(r) || typeof r[0] !== 'string' || !CLASSES[r[2]]) continue;
     const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name] = r;
     seen.add(rid);
