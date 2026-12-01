@@ -175,10 +175,24 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
 #battlebar .bchip.flee { opacity: 0.5; }
 #battlebar .bchip.sel { border: 1px solid var(--gold); background: rgba(96, 68, 28, 0.95); box-shadow: 0 0 6px rgba(255, 220, 120, 0.45); }
-#battlebar .bchip button.plan { padding: 0 4px; font-size: 10px; margin-left: 2px; opacity: 0.85; }
+#battlebar .bchip button.plan { padding: 0 3px; font-size: 9.5px; line-height: 13px; margin-left: 2px; opacity: 0.85; flex: none; }
 #battlebar .selwho { color: #fff0c8; font-weight: bold; margin-right: 6px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #battlebar .bchip em { color: var(--gold); font-style: normal; }
-#battlebar .brow + .brow { max-height: 120px; overflow-y: auto; }
+#battlebar .brow + .brow { max-height: 150px; overflow-y: auto; }
+/* Weiter/Pause: immer vorn, bei stehender Zeit hervorgehoben */
+#battlebar button.go { font-weight: 700; min-width: 86px; }
+#battlebar button.go.on { background: #c89a2a; color: #1a1008; border-color: #ffe08a; box-shadow: 0 0 8px rgba(255, 210, 100, 0.6); }
+#battlebar.off button.go { font-size: 13px; padding: 3px 12px; opacity: 1; margin-right: 6px; }
+#battlebar.off { flex-direction: row; }
+#battlebar .grow { flex: 1; }
+#battlebar .brow.cmds { border-top: 1px solid rgba(216, 181, 74, 0.25); padding-top: 4px; }
+/* Deine Banner: nummerierte Kärtchen im Raster (bis zu 12) */
+#battlebar .brow.mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 4px; }
+#battlebar .bchip.mine { display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 2px 6px 7px; min-width: 0; }
+#battlebar .bchip.mine .l1 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#battlebar .bchip.mine .l1 b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#battlebar .bchip.mine .l2 { font-size: 10.5px; opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battlebar .bchip .nr { font-size: 10px; font-weight: 700; color: #1a1008; background: var(--gold); border-radius: 3px; padding: 0 4px; line-height: 14px; }
 #battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }
 #battlebar .mor i { display: block; height: 100%; }
 @media (max-width: 1100px) { #battlebar { max-width: calc(100% - 24px); top: auto; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); font-size: 12px; } }
@@ -818,8 +832,8 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 <input id="chat-input" hidden maxlength="200" placeholder="Zu allen in der Partie sprechen … (Enter schickt, Esc schließt)" autocomplete="off">
 <div id="loading" hidden><div class="loading-card"><p>Die Welt wird gemalt …</p><div class="loading-bar"><span></span></div></div></div>
 <script>
-window.__aktBuild = '94e376bab3';
-window.__aktVersion = '0.8.24';
+window.__aktBuild = '2b9657fafd';
+window.__aktVersion = '0.8.25';
 (function () {
 'use strict';
 
@@ -10530,7 +10544,7 @@ function dailyRelics() {
 
 
 const BN_MAX = 24;         // so viele Männer stehen in einem Banner
-const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
+const BN_BANNERS = 12;     // so viele Banner kann ein Herr noch führen
 const BN_PACE = 0.3;              // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
 const BN_CD = 1.25;               // und zwischen zwei Hieben vergeht etwas mehr Zeit als im Handgemenge
 const BN_THINK = 0.6;             // so oft entscheidet ein Bannerführer neu (Sekunden)
@@ -18316,10 +18330,19 @@ function testArmy() {
   const add = (tt, n, bid) => { const out = []; for (let k = 0; k < n && bannerRoom(bid) > 0; k++) { const u = makeTroop(tt, { banner: bid }); placeNear(u, p.x, p.y, 3); troopList().push(u); out.push(u); } return out; };
   const own = bannerList()[0];
   add('speerknecht', 10, own.id); add('armbruster', 6, own.id); add('schwertknecht', 4, own.id);
-  // Zwei Hauptleute aus den eigenen Reihen mit eigenem Banner
+  // Elf Hauptleute aus den eigenen Reihen mit eigenem Banner: zusammen zwölf Banner, so viele, wie einer führen kann.
+  // Gemischt, damit Formationen, Gehorsam und Furcht etwas zu tun haben (Ritter, Bauernaufgebot, Speere, Bogen, Äxte …)
   const captain = (tt) => { const v = makeTroop(tt, { banner: own.id }); v.xp = 100; placeNear(v, p.x, p.y, 3); troopList().push(v); return newBanner('u' + v.id); };
   const b2 = captain('sergeant'); if (b2) { add('ritter', 6, b2.id); add('sergeant', 5, b2.id); }
   const b3 = captain('speerknecht'); if (b3) { add('aufgebot', 12, b3.id); add('dorfbogner', 6, b3.id); add('priester', 1, b3.id); }
+  const MORE = [
+    ['speerknecht', [['speerknecht', 12], ['pavesier', 4]]], ['speerknecht', [['langbogner', 14]]],
+    ['schwertknecht', [['axtkaempfer', 10], ['schwertknecht', 6]]], ['sergeant', [['ritter', 8]]],
+    ['speerknecht', [['aufgebot', 16]]], ['armbruster', [['armbruster', 10], ['pavesier', 5]]],
+    ['schwertknecht', [['schwertknecht', 9], ['speerknecht', 8]]], ['sergeant', [['sergeant', 10]]],
+    ['dorfbogner', [['dorfbogner', 10], ['aufgebot', 6]]],
+  ];
+  for (const [cap, parts] of MORE) { const b = captain(cap); if (!b) break; for (const [tt, n] of parts) add(tt, n, b.id); }
   // Zubehör
   const pool = extrasPool();
   const mk = (kind, extra = {}) => { G.s.extraUid = (G.s.extraUid || 0) + 1; const e = { uid: G.s.extraUid, kind, ...extra }; pool.push(e); return e.uid; };
@@ -18338,12 +18361,17 @@ function testFieldBattle() {
   const p = G.s.player, land = landAt(G.world, p.x, p.y), spot = bnOpenSpot(p.x, p.y, 22, 28, land) || bnOpenSpot(p.x, p.y, 16, 36, land);
   if (!spot) { log('Hier ist kein Platz für eine Feldschlacht. Geh auf offenes Land ohne Wald, Wasser und Häuser (etwa 30 Felder frei).', 'bad'); return; }
   if (!troopList().some((u) => !u.dead && !u.probe)) testArmy();
-  const g = spawnGroup('heer_john', { pos: spot, scale: 1.2 });
-  if (!g) { log('Das Heer ließ sich nicht aufstellen.', 'bad'); return; }
-  g.provoked = true; g.testFoe = true;
+  // So viele Haufen, wie dein Heer groß ist (je etwa 60 Mann), damit es ein ebenbürtiger Kampf wird
+  const ownN = troopList().filter((u) => !u.dead && !u.probe).length, n = Math.max(1, Math.min(6, Math.round(ownN / 60)));
+  const gs = [];
+  for (let i = 0; i < n; i++) {
+    const g = spawnGroup('heer_john', { pos: { x: spot.x + (i % 2) * 3, y: spot.y + (i - (n - 1) / 2) * 5 }, scale: 1.2 });
+    if (g) { g.provoked = true; g.testFoe = true; gs.push(g); }
+  }
+  if (!gs.length) { log('Das Heer ließ sich nicht aufstellen.', 'bad'); return; }
   rebuildUnits();
-  engageGroup(g, 'ich');
-  log(`Testmodus: Prinz Johns Heer (${g.members.length} Mann) zieht heran und greift an. Sobald es nah ist, werden die Banner entrollt; die Zeit steht still, bis du mit Q weitermachst.`, 'bad');
+  for (const g of gs) engageGroup(g, 'ich');
+  log(`Testmodus: Prinz Johns Heer (${gs.reduce((a, g) => a + g.members.length, 0)} Mann) zieht heran und greift an. Sobald es nah ist, werden die Banner entrollt; die Zeit steht still, bis du mit Q weitermachst.`, 'bad');
 }
 // Ein Heer zieht vor deine Burg
 function testHomeSiege() {
@@ -36149,23 +36177,26 @@ function renderBattleBar(force = false) {
   const selWho = !sel.length ? '' : sel.length === 1 ? short(sel[0]) : allSel ? 'Alle Banner' : `${sel.length} Banner`;
   const allForm = (f) => sel.length > 0 && sel.every((b) => b.formId === f), allOrd = (o) => sel.length > 0 && sel.every((b) => b.order === o);
   const ORD = [['folgen', 'Folgen', '1', 'Folgt mir: an deiner Seite bleiben'], ['halten', 'Halten', '2', 'Stellung halten, wo sie stehen'], ['angriff', 'Vorrücken', '3', 'Vorrücken und angreifen'], ['verfolgen', 'Verfolgen', '8', 'Fliehenden nachsetzen']];
+  const mineN = h.banners.filter((b) => b.side === 0).reduce((a, b) => a + b.men, 0), foeN = h.banners.filter((b) => b.side === 1).reduce((a, b) => a + b.men, 0);
+  // Weiter/Pause steht immer vorn und ist immer beschriftet (auch klein und ausgeblendet, solange die Zeit steht)
+  const goBtn = `<button class="go${h.pause ? ' on' : ''}" data-bact="pause" title="${h.pause ? 'Die Zeit steht still: weiter mit Q' : 'Zeit anhalten (Q)'}"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button>`;
   if (size !== 'voll') {
     const kb = (on, act, data, key, title) => `<button class="${on ? 'on' : ''}" data-bact="${act}" ${data} title="${esc(title)}"><kbd>${key}</kbd></button>`;
-    const mineN = h.banners.filter((b) => b.side === 0).reduce((a, b) => a + b.men, 0), foeN = h.banners.filter((b) => b.side === 1).reduce((a, b) => a + b.men, 0);
     const html = size === 'aus'
-      ? `<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN}${h.pause ? ' · Pause' : ''} <kbd>Tab</kbd></button>`
-      : `<div class="brow">${h.pause ? '<span class="blabel">Pause</span>' : ''}${kb(h.pause, 'pause', '', 'Q', h.pause ? 'Weiter (Q)' : 'Pause (Q)')}${kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${sel.length ? `<span class="sep"></span><span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(allOrd(o), 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
+      ? `${h.pause ? goBtn : ''}<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN} <kbd>Tab</kbd></button>`
+      : `<div class="brow">${goBtn}${kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${sel.length ? `<span class="sep"></span><span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(allOrd(o), 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
     if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
     return;
   }
   const fb = (f) => `<button class="${allForm(f) ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
   const ob = ([o, label, key, t]) => `<button class="${allOrd(o) ? 'on' : ''}" data-bact="order" data-o="${o}" title="${esc(t)}"><kbd>${key}</kbd>${label}</button>`;
   const mor = (m) => `<i class="mor"><i style="width:${m}%;background:${m > 50 ? '#7cc45a' : m > 30 ? '#e0b030' : '#d8503a'}"></i></i>`;
-  const flagTxt = (b) => (b.flag === 'unten' ? ' · <span class="warn">Banner am Boden</span>' : b.flag === 'verloren' ? ' · <span class="warn">Banner verloren</span>' : '');
-  // Deine Seite: kurze Kärtchen; ein Klick wählt das Banner für Befehle (Umschalt/Strg: dazu oder weg), der kleine Knopf
-  // schaltet den Plan eines Gefolgsbanners weiter (was es ohne Befehl tut)
-  const ORDN = { folgen: 'Befehl: Folgen', halten: 'Befehl: Halten', angriff: 'Befehl: Vorrücken', verfolgen: 'Befehl: Verfolgen' };
-  const chip = (b) => `<div class="bchip side${b.side}${b.sel ? ' sel' : ''}${b.state === 'flieht' || b.state === 'aufgerieben' ? ' flee' : ''}"${b.cmd ? ` data-bact="sel" data-id="${b.id}" title="${esc(b.name)}${b.pers ? `: ${esc(b.pers)}` : ''}. Klicken: wählen, mit Umschalt oder Strg dazu"` : ` title="${esc(b.name)}"`}><span class="swatch" style="--c:${b.color}"></span><b>${esc(short(b))}</b><span>${b.men}/${b.start} · ${esc(b.form)}${b.coh < 0.5 && b.state !== 'flieht' ? ' (aufgelöst)' : ''} · ${esc(b.state)}${flagTxt(b)}${b.key === 'gefolge' && b.order ? ` · <em>${ORDN[b.order]}</em>` : ''}</span>${b.key === 'gefolge' && b.cmd ? `<button class="plan" data-bact="plan" data-id="${b.id}" title="Plan ohne Befehl weiterschalten">${esc(PLANS[b.plan] ? PLANS[b.plan].name : b.plan)}</button>` : ''}${mor(b.morale)}</div>`;
+  const flagTxt = (b) => (b.flag === 'unten' ? ' · <span class="warn">Banner am Boden</span>' : b.flag === 'verloren' ? ' · <span class="warn">verloren</span>' : '');
+  // Deine Banner: kompakte, nummerierte Kärtchen im Raster (bis zu 12 Banner); ein Klick wählt das Banner für Befehle
+  // (Umschalt/Strg: dazu oder weg), der kleine Knopf schaltet den Plan eines Gefolgsbanners weiter (was es ohne Befehl tut)
+  const ORDN = { folgen: 'Folgen', halten: 'Halten', angriff: 'Vorrücken', verfolgen: 'Verfolgen' };
+  const PLAN_KURZ = { mitte: 'Mitte', links: 'Links', rechts: 'Rechts', reserve: 'Rückhalt', halten: 'Halten', sturm: 'Sturm' };
+  const chip = (b, i) => `<div class="bchip mine side${b.side}${b.sel ? ' sel' : ''}${b.state === 'flieht' || b.state === 'aufgerieben' ? ' flee' : ''}"${b.cmd ? ` data-bact="sel" data-id="${b.id}"` : ''} title="${esc(b.name)}${b.pers ? `: ${esc(b.pers)}` : ''} · ${b.men}/${b.start} Mann, ${esc(b.form)}, ${esc(b.state)}, Moral ${b.morale}${b.cmd ? '. Klicken: wählen, mit Umschalt oder Strg dazu' : ''}"><span class="l1"><span class="nr">${i + 1}</span><span class="swatch" style="--c:${b.color}"></span><b>${esc(short(b))}</b>${b.key === 'gefolge' && b.cmd ? `<button class="plan" data-bact="plan" data-id="${b.id}" title="Plan ohne Befehl: ${esc(PLANS[b.plan] ? `${PLANS[b.plan].name}, ${PLANS[b.plan].text}` : '')}. Klicken: weiterschalten">${esc(PLAN_KURZ[b.plan] || b.plan)}</button>` : ''}</span><span class="l2">${b.men}/${b.start} · ${esc(b.form)} · ${esc(b.state)}${flagTxt(b)}${b.key === 'gefolge' && b.order ? ` · <em>${ORDN[b.order]}</em>` : ''}</span>${mor(b.morale)}</div>`;
   // Fremde Heere (Gegner und Verbündete): ein Kärtchen je Heer, mit Bannern, Männern, Fliehenden und mittlerer Moral
   const groupChips = (list) => {
     const by = new Map();
@@ -36177,9 +36208,10 @@ function renderBattleBar(force = false) {
   const march = (h.marching || []).map((m) => `<div class="bchip side${m.side}"><span class="swatch" style="--c:${m.color}"></span><b>${esc(m.name)}</b><span>${m.men} Mann · ${m.side === 0 ? 'eilt zu Hilfe' : 'zieht heran'} · etwa ${m.eta} s</span></div>`).join('');
   const mini = !!G.ui.bbMini;
   const men = (l) => l.reduce((a, b) => a + b.men, 0);
-  const html = `<div class="brow">${sel.length ? `<span class="blabel">Befehl an</span><span class="selwho" title="${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ORD.map(ob).join('')}${h.cmdN > 1 ? `<button class="${allSel ? 'on' : ''}" data-bact="all" title="Alle deine Banner wählen; noch einmal: nur dein eigenes"><kbd>0</kbd>Alle</button>` : ''}<span class="sep"></span>` : '<span class="blabel">Schlacht</span>'}<button class="${h.pause ? 'on' : ''}" data-bact="pause"><kbd>Q</kbd>${h.pause ? 'Weiter' : 'Pause'}</button><button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button><span class="muted">Gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span></div>
+  const html = `<div class="brow">${goBtn}<button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button><button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span><span class="grow"></span><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button></div>
+    ${sel.length ? `<div class="brow cmds"><span class="blabel">Befehl an</span><span class="selwho" title="${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ORD.map(ob).join('')}${h.cmdN > 1 ? `<span class="sep"></span><button class="${allSel ? 'on' : ''}" data-bact="all" title="Alle deine Banner wählen; noch einmal: nur dein eigenes"><kbd>0</kbd>Alle</button>` : ''}</div>` : ''}
     ${mini ? `<div class="brow"><span class="muted">Deine ${mine.length} Banner: ${men(mine)} Mann${friends.length ? ` · Verbündete ${men(friends)}` : ''} · Feinde ${men(foes)}${march ? ' · Verstärkung im Anmarsch' : ''}</span></div>`
-    : `<div class="brow">${mine.map(chip).join('')}</div>
+    : `<div class="brow mine">${mine.map(chip).join('')}</div>
     ${friends.length || foes.length ? `<div class="brow">${groupChips(friends)}${groupChips(foes)}</div>` : ''}
     ${march ? `<div class="brow"><span class="blabel">Im Anmarsch</span>${march}</div>` : ''}`}`;
   if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
@@ -41009,13 +41041,13 @@ function testHouseShow() {
   log('Testfeld Bauweisen: rechts von dir in drei Reihen die Häuser aus dem Baukasten, vorn England, in der Mitte Norddeutschland, hinten Oberitalien. In den Optionen unter „Häuser“ kannst du auf die gemalten umschalten.', 'gold');
 }
 
-// Große Feldschlacht im Testfeld: zu Prinz Johns Heer sieben weitere normannische Heere, an deiner Seite sieben
-// sächsische, zusammen etwa 1000 Mann (für Bildrate und Ablauf großer Schlachten; Bildrate mit F3)
+// Große Feldschlacht im Testfeld: zu Prinz Johns Heer fünf weitere normannische Heere, an deiner Seite fünf
+// sächsische, zusammen mit deinen zwölf Bannern etwa 1000 Mann (für Bildrate und Ablauf großer Schlachten; Bildrate mit F3)
 function testBigBattle() {
   cheatDo('feldschlacht');
   const p = G.s.player, foe = G.groups.find((g) => g.testFoe) || { x: p.x + 24, y: p.y };
   let n = 0;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     const a = spawnGroup('heer_john', { pos: { x: foe.x + 4 + (i % 2) * 5, y: foe.y - 16 + i * 5 }, scale: 1.2 });
     if (a) { a.provoked = true; a.testFoe = true; n += a.members.length; }
     const b = spawnGroup('heer_richard', { pos: { x: p.x - 6 - (i % 2) * 5, y: p.y - 16 + i * 5 }, scale: 1.2 });
@@ -41477,7 +41509,8 @@ function onKey(e) {
   if (k === 'f3') { setOpt('fps', !opts().fps); e.preventDefault(); return; }
   // Meldungen und Schlachtleiste ein- und ausblenden
   if (k === 'v' && !panelOpen()) { cycleLogMode(); e.preventDefault(); return; }
-  if (k === 'tab' && G.bb) { cycleBattleBar(); e.preventDefault(); return; }
+  // Alt+Tab und Strg+Tab gehören dem Betriebssystem bzw. dem Browser, nicht der Schlachtleiste
+  if (k === 'tab' && G.bb && !e.altKey && !e.ctrlKey && !e.metaKey) { cycleBattleBar(); e.preventDefault(); return; }
   const panelKeys = { i: 'party', j: 'quests', p: 'politics', m: 'map', n: 'chronik', h: 'help' };
   if (panelKeys[k]) { if (k === 'h') togglePanel('help'); else tool(panelKeys[k]); e.preventDefault(); return; }
   if (panelOpen()) return;
