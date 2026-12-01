@@ -72,21 +72,51 @@ def mat(kind):
     if kind in MATS: return MATS[kind]
     m, nt, bsdf, uv = node_mat(kind)
     bsdf.inputs['Roughness'].default_value = 0.9
-    if kind in ('stroh', 'reet'):
+    if kind in ('stroh', 'reet', 'heide', 'schilf'):
         # Halme laufen den Hang hinab (v), quer dazu fein gestreift
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 8
         nt.links.new(scaled_uv(nt, uv, 9, 0.7), n.inputs['Vector'])
         n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 0.35; n2.inputs['Detail'].default_value = 4; nt.links.new(uv.outputs['UV'], n2.inputs['Vector'])
         mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY_ADD'; mx.inputs[1].default_value = 0.8
         nt.links.new(n.outputs['Fac'], mx.inputs[0]); nt.links.new(n2.outputs['Fac'], mx.inputs[2])
-        stops = [(0.45, (0.28, 0.21, 0.11)), (0.75, (0.52, 0.41, 0.22)), (1.05, (0.68, 0.57, 0.33))] if kind == 'stroh' else \
-                [(0.45, (0.27, 0.25, 0.18)), (0.75, (0.45, 0.41, 0.30)), (1.05, (0.58, 0.53, 0.40))]
+        stops = {'stroh': [(0.45, (0.28, 0.21, 0.11)), (0.75, (0.52, 0.41, 0.22)), (1.05, (0.68, 0.57, 0.33))],
+                 'reet': [(0.45, (0.27, 0.25, 0.18)), (0.75, (0.45, 0.41, 0.30)), (1.05, (0.58, 0.53, 0.40))],
+                 'heide': [(0.45, (0.20, 0.16, 0.12)), (0.75, (0.34, 0.27, 0.20)), (1.05, (0.44, 0.36, 0.28))],
+                 'schilf': [(0.45, (0.33, 0.30, 0.19)), (0.75, (0.55, 0.50, 0.33)), (1.05, (0.66, 0.61, 0.43))]}[kind]
         straw = ramp(nt, mx.outputs[0], stops)
         # Moos und Wetterflecken (grünlich-grau), großflächig
         m3 = nt.nodes.new('ShaderNodeTexNoise'); m3.inputs['Scale'].default_value = 0.5; m3.inputs['Detail'].default_value = 3; nt.links.new(uv.outputs['UV'], m3.inputs['Vector'])
         moss = ramp(nt, m3.outputs['Fac'], [(0.55, (0, 0, 0)), (0.7, (1, 1, 1))])
         mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(moss, mix.inputs['Factor'])
         nt.links.new(straw, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.30, 0.32, 0.20)), 1)
+        nt.links.new(mix.outputs[2], bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 1.0, 0.06)
+    elif kind == 'stampflehm':
+        # Stampflehm: waagerechte Lagen aus Erde, ocker bis rötlich
+        w = nt.nodes.new('ShaderNodeTexWave'); w.wave_type = 'BANDS'; w.bands_direction = 'Y'; w.inputs['Scale'].default_value = 1.4
+        w.inputs['Distortion'].default_value = 0.8; w.inputs['Detail'].default_value = 2; nt.links.new(uv.outputs['UV'], w.inputs['Vector'])
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 3; n.inputs['Detail'].default_value = 8; nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'FLOAT'; mx.inputs['Factor'].default_value = 0.72
+        nt.links.new(w.outputs['Fac'], mx.inputs[2]); nt.links.new(n.outputs['Fac'], mx.inputs[3])
+        c = ramp(nt, mx.outputs[0], [(0.3, (0.60, 0.46, 0.31)), (0.7, (0.69, 0.54, 0.37))])
+        nt.links.new(grime(nt, uv, c), bsdf.inputs['Base Color']); bump(nt, bsdf, mx.outputs[0], 0.4, 0.03)
+    elif kind == 'flechtwerk':
+        # Flechtwerk mit Lehm verschmiert: Ruten quer, Lehm darüber in Flecken
+        w = nt.nodes.new('ShaderNodeTexWave'); w.wave_type = 'BANDS'; w.bands_direction = 'Y'; w.inputs['Scale'].default_value = 9
+        w.inputs['Distortion'].default_value = 1.5; nt.links.new(uv.outputs['UV'], w.inputs['Vector'])
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.5; n.inputs['Detail'].default_value = 6; nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        twig = ramp(nt, w.outputs['Fac'], [(0.2, (0.30, 0.22, 0.14)), (0.8, (0.46, 0.35, 0.22))])
+        mud = ramp(nt, n.outputs['Fac'], [(0.45, (0, 0, 0)), (0.6, (1, 1, 1))])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(mud, mix.inputs['Factor'])
+        nt.links.new(twig, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.58, 0.48, 0.34)), 1)
+        nt.links.new(grime(nt, uv, mix.outputs[2]), bsdf.inputs['Base Color']); bump(nt, bsdf, w.outputs['Fac'], 0.6, 0.03)
+    elif kind == 'grassode':
+        # Grassoden: grün mit braunen Stellen, struppig
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 5; n.inputs['Detail'].default_value = 10; nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 0.6; n2.inputs['Detail'].default_value = 3; nt.links.new(uv.outputs['UV'], n2.inputs['Vector'])
+        g = ramp(nt, n.outputs['Fac'], [(0.35, (0.22, 0.30, 0.12)), (0.65, (0.36, 0.46, 0.20))])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
+        nt.links.new(ramp(nt, n2.outputs['Fac'], [(0.55, (0, 0, 0)), (0.7, (1, 1, 1))]), mix.inputs['Factor'])
+        nt.links.new(g, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.38, 0.32, 0.20)), 1)
         nt.links.new(mix.outputs[2], bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 1.0, 0.06)
     elif kind in ('lehm', 'putz', 'kalk'):
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 2.2; n.inputs['Detail'].default_value = 10
@@ -108,22 +138,27 @@ def mat(kind):
         mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(mortar.outputs[0], mix.inputs['Factor'])
         nt.links.new(stone, mix.inputs[6]); mix.inputs[7].default_value = (*L((0.42, 0.39, 0.33)), 1)
         nt.links.new(grime(nt, uv, mix.outputs[2]), bsdf.inputs['Base Color']); bump(nt, bsdf, v.outputs['Distance'], 0.8, 0.04)
-    elif kind in ('quader', 'backstein'):
+    elif kind in ('quader', 'backstein', 'tuff', 'sandstein_rot', 'backstein_rosa', 'lehmziegel'):
         b = nt.nodes.new('ShaderNodeTexBrick'); nt.links.new(uv.outputs['UV'], b.inputs['Vector'])
-        if kind == 'quader':
-            b.inputs['Scale'].default_value = 1; b.inputs['Brick Width'].default_value = 0.7; b.inputs['Row Height'].default_value = 0.35
-            b.inputs['Mortar Size'].default_value = 0.012; b.inputs['Color1'].default_value = (*L((0.70, 0.65, 0.54)), 1); b.inputs['Color2'].default_value = (*L((0.62, 0.58, 0.48)), 1)
-            b.inputs['Mortar'].default_value = (*L((0.55, 0.51, 0.43)), 1)
-        else:
-            b.inputs['Scale'].default_value = 1; b.inputs['Brick Width'].default_value = 0.3; b.inputs['Row Height'].default_value = 0.09
-            b.inputs['Mortar Size'].default_value = 0.012; b.inputs['Color1'].default_value = (*L((0.58, 0.30, 0.20)), 1); b.inputs['Color2'].default_value = (*L((0.48, 0.24, 0.16)), 1)
-            b.inputs['Mortar'].default_value = (*L((0.66, 0.62, 0.54)), 1)
+        # Breite, Höhe der Steine, zwei Farben, Fuge
+        w, h, c1, c2, mo = {
+            'quader': (0.7, 0.35, (0.70, 0.65, 0.54), (0.62, 0.58, 0.48), (0.55, 0.51, 0.43)),
+            'tuff': (0.6, 0.3, (0.86, 0.82, 0.70), (0.80, 0.76, 0.64), (0.70, 0.66, 0.56)),
+            'sandstein_rot': (0.65, 0.32, (0.62, 0.36, 0.28), (0.54, 0.30, 0.24), (0.50, 0.40, 0.34)),
+            'backstein': (0.3, 0.09, (0.58, 0.30, 0.20), (0.48, 0.24, 0.16), (0.66, 0.62, 0.54)),
+            'backstein_rosa': (0.3, 0.08, (0.80, 0.52, 0.42), (0.72, 0.45, 0.36), (0.78, 0.72, 0.62)),
+            'lehmziegel': (0.42, 0.14, (0.70, 0.56, 0.40), (0.64, 0.50, 0.35), (0.60, 0.50, 0.38)),
+        }[kind]
+        b.inputs['Scale'].default_value = 1; b.inputs['Brick Width'].default_value = w; b.inputs['Row Height'].default_value = h
+        b.inputs['Mortar Size'].default_value = 0.012; b.inputs['Color1'].default_value = (*L(c1), 1); b.inputs['Color2'].default_value = (*L(c2), 1)
+        b.inputs['Mortar'].default_value = (*L(mo), 1)
         nt.links.new(grime(nt, uv, b.outputs['Color']), bsdf.inputs['Base Color']); bump(nt, bsdf, b.outputs['Fac'], 0.5, 0.02)
-    elif kind in ('schindel', 'schiefer', 'steinplatten'):
+    elif kind in ('schindel', 'schiefer', 'steinplatten', 'flachziegel'):
         b = nt.nodes.new('ShaderNodeTexBrick'); nt.links.new(uv.outputs['UV'], b.inputs['Vector'])
         w, h, c1, c2, mo = {'schindel': (0.16, 0.12, (0.36, 0.30, 0.23), (0.28, 0.23, 0.17), (0.12, 0.10, 0.08)),
                             'schiefer': (0.22, 0.13, (0.24, 0.26, 0.30), (0.18, 0.20, 0.24), (0.10, 0.10, 0.12)),
-                            'steinplatten': (0.45, 0.28, (0.50, 0.49, 0.44), (0.40, 0.40, 0.36), (0.18, 0.17, 0.15))}[kind]
+                            'steinplatten': (0.45, 0.28, (0.50, 0.49, 0.44), (0.40, 0.40, 0.36), (0.18, 0.17, 0.15)),
+                            'flachziegel': (0.18, 0.11, (0.56, 0.30, 0.20), (0.48, 0.25, 0.17), (0.20, 0.12, 0.08))}[kind]
         b.inputs['Brick Width'].default_value = w; b.inputs['Row Height'].default_value = h; b.inputs['Mortar Size'].default_value = 0.008
         b.inputs['Color1'].default_value = (*L(c1), 1); b.inputs['Color2'].default_value = (*L(c2), 1); b.inputs['Mortar'].default_value = (*L(mo), 1)
         b.inputs['Bias'].default_value = 0.2
@@ -144,11 +179,23 @@ def mat(kind):
         nt.links.new(mul.outputs[2], bsdf.inputs['Base Color'])
         add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'; nt.links.new(wv.outputs[0], add.inputs[0]); nt.links.new(st.outputs['Fac'], add.inputs[1])
         bump(nt, bsdf, add.outputs[0], 1.0, 0.05)
-    elif kind in ('holz', 'balken', 'tuer', 'block'):
+    elif kind == 'block':
+        # Blockbau: liegende Rundhölzer (je 0,26 m), Fugen dunkel, Maserung längs
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(uv.outputs['UV'], sep.inputs[0])
+        mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = 3.1416 / 0.26; nt.links.new(sep.outputs['Y'], mu.inputs[0])
+        si = nt.nodes.new('ShaderNodeMath'); si.operation = 'SINE'; nt.links.new(mu.outputs[0], si.inputs[0])
+        ab = nt.nodes.new('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; nt.links.new(si.outputs[0], ab.inputs[0])
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 6; nt.links.new(scaled_uv(nt, uv, 1.5, 30), n.inputs['Vector'])
+        wood = ramp(nt, n.outputs['Fac'], [(0.3, (0.32, 0.23, 0.15)), (0.7, (0.50, 0.38, 0.25))])
+        sh = ramp(nt, ab.outputs[0], [(0.0, (0.25, 0.25, 0.25)), (0.35, (0.85, 0.85, 0.85)), (1.0, (1, 1, 1))])
+        mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1.0
+        nt.links.new(wood, mul.inputs[6]); nt.links.new(sh, mul.inputs[7])
+        nt.links.new(grime(nt, uv, mul.outputs[2]), bsdf.inputs['Base Color']); bump(nt, bsdf, ab.outputs[0], 1.0, 0.05)
+    elif kind in ('holz', 'balken', 'tuer'):
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 6
-        nt.links.new(scaled_uv(nt, uv, 2, 40) if kind != 'block' else scaled_uv(nt, uv, 3, 30), n.inputs['Vector'])
+        nt.links.new(scaled_uv(nt, uv, 2, 40), n.inputs['Vector'])
         tone = {'holz': [(0.3, (0.26, 0.19, 0.12)), (0.7, (0.42, 0.32, 0.21))], 'balken': [(0.3, (0.14, 0.10, 0.07)), (0.7, (0.24, 0.18, 0.12))],
-                'tuer': [(0.3, (0.20, 0.14, 0.09)), (0.7, (0.32, 0.23, 0.15))], 'block': [(0.3, (0.30, 0.22, 0.14)), (0.7, (0.48, 0.37, 0.24))]}[kind]
+                'tuer': [(0.3, (0.20, 0.14, 0.09)), (0.7, (0.32, 0.23, 0.15))]}[kind]
         nt.links.new(ramp(nt, n.outputs['Fac'], tone), bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 0.5, 0.02)
     elif kind == 'dunkel':
         bsdf.inputs['Base Color'].default_value = (0.04, 0.03, 0.02, 1)
@@ -238,13 +285,15 @@ def house(spec):
                 box(F, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, abs(b[0] - a[0]) + 0.1 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else abs(b[1] - a[1]) + 0.1, 0.14, 'balken')
         F.done()
     # Tür und Läden auf der Vorderseite (y0, zur Kamera)
-    T = Mesh('tuer'); e = 0.06
+    # Vor der Wand; mit Sockel noch vor dessen Vorderfläche (die liegt 6 cm vor der Wand), sonst kämpfen beide ums Bild
+    T = Mesh('tuer'); e = 0.09 if spec.get('sockel') else 0.06
     dw, dh = spec.get('tuerbreite', 1.0), min(spec.get('tuerhoehe', 1.8), H - 0.15)
     tx = spec.get('tuerx', 0.0)
     if spec.get('tor_giebel'):
         gw, gh = spec['tor_giebel']
         T.quad([(x1 + e, -gw / 2, 0), (x1 + e, gw / 2, 0), (x1 + e, gw / 2, gh), (x1 + e, -gw / 2, gh)], [(0, 0), (gw, 0), (gw, gh), (0, gh)], 'tuer')
-    T.quad([(tx - dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, dh), (tx - dw / 2, y0 - e, dh)], [(0, 0), (dw, 0), (dw, dh), (0, dh)], 'tuer')
+    if spec.get('tuer', True):
+        T.quad([(tx - dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, dh), (tx - dw / 2, y0 - e, dh)], [(0, 0), (dw, 0), (dw, dh), (0, dh)], 'tuer')
     for fx in spec.get('fenster', []):
         fz = spec.get('fensterz', H * 0.55)
         T.quad([(fx - 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz + 0.5), (fx - 0.3, y0 - e, fz + 0.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
@@ -306,10 +355,59 @@ def house(spec):
                 f.material_index = R.mats.index(rm)
                 for l, (px, py, pz) in zip(f.loops, pts): l[R.uv].uv = (py, (ridge - pz) / math.sin(pitch))
     R.done(solid=spec.get('thick', 0.25))
+    # Flachdach mit Brüstung (Süden): ein niedriger Mauerkranz über der Traufe
+    if form == 'flach' and spec.get('bruestung'):
+        Bm = Mesh('bruestung'); hb = spec['bruestung']
+        for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))): wall(Bm, a, b, H, H + hb, wm)
+        Bm.done(solid=0.18)
+    # Steine auf dem Dach (Legschindeln in den Alpen, Strohdächer im Hochland): Reihen kleiner Brocken auf beiden Hängen
+    if spec.get('steine') and form in ('sattel', 'walm', 'kruppelwalm'):
+        St = Mesh('steine'); seed = int(L * 1000 + D * 37)
+        def zuf(k):
+            # feste Pseudozufallszahl 0..1, damit jedes Haus bei jedem Lauf gleich aussieht
+            v = math.sin(seed * 12.9898 + k * 78.233) * 43758.5453
+            return v - math.floor(v)
+        k = 0
+        for sy in (-1, 1):
+            for row in (0.3, 0.65):
+                n = max(3, int(L / 0.8))
+                for i in range(n):
+                    k += 3
+                    yy = sy * (row + (zuf(k + 1) - 0.5) * 0.08) * (D / 2); zz = ridge - abs(yy) * t + 0.05
+                    # Beim Walm reicht die Langseite in der Höhe |yy| nur von x0 + (D/2 - |yy|) bis x1 - (D/2 - |yy|)
+                    rand = 0.4 + (D / 2 - abs(yy) if form != 'sattel' else 0)
+                    if L - 2 * rand < 0.3: continue
+                    xx = x0 + rand + i * (L - 2 * rand) / max(1, n - 1) + (zuf(k) - 0.5) * 0.2
+                    w = 0.2 + zuf(k + 2) * 0.14
+                    box(St, xx, yy, zz - 0.05, w, w * 0.85, 0.09 + zuf(k + 1) * 0.04, 'granit')
+        St.done()
     # Rauchloch bzw. kleiner Schornsteinaufsatz am First
     if spec.get('rauch') and form not in ('flach', 'pult'):
         C = Mesh('rauch'); box(C, spec.get('rauchx', L * 0.2), 0, ridge - 0.1, 0.5, 0.5, 0.45, 'holz' if spec['rauch'] == 'holz' else spec['rauch']); C.done()
     return ridge
+
+def rundhaus(spec):
+    # Rundhaus (Irland, Wales): runde Wand aus Flechtwerk oder Stein, Kegeldach aus Stroh, Tür vorn links (-y)
+    Rr, H = spec['R'], spec['H']; t = math.tan(math.radians(spec.get('pitch', 45))); over = spec.get('over', 0.35); n = 20
+    W = Mesh('wand')
+    pts = [(Rr * math.cos(2 * math.pi * k / n), Rr * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    for k in range(n): wall(W, pts[k], pts[(k + 1) % n], 0, H, spec['wall'])
+    W.done()
+    T = Mesh('tuer'); dh = min(1.75, H + 0.3)
+    T.quad([(-0.45, -Rr - 0.05, 0), (0.45, -Rr - 0.05, 0), (0.45, -Rr - 0.05, dh), (-0.45, -Rr - 0.05, dh)], [(0, 0), (0.9, 0), (0.9, dh), (0, dh)], 'tuer')
+    T.done()
+    Rm = Mesh('dach'); ro = Rr + over; ze = H - over * t; apex = H + Rr * t
+    sl = math.hypot(ro, ro * t)
+    for k in range(n):
+        a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+        p0 = (ro * math.cos(a0), ro * math.sin(a0), ze); p1 = (ro * math.cos(a1), ro * math.sin(a1), ze)
+        if spec['roof'] not in Rm.mats: Rm.mats.append(spec['roof'])
+        f = Rm.bm.faces.new([Rm.bm.verts.new(p0), Rm.bm.verts.new(p1), Rm.bm.verts.new((0, 0, apex))])
+        f.material_index = Rm.mats.index(spec['roof'])
+        u0, u1 = a0 * ro, a1 * ro
+        for l, uv in zip(f.loops, [(u0, sl), (u1, sl), ((u0 + u1) / 2, 0)]): l[Rm.uv].uv = uv
+    Rm.done(solid=spec.get('thick', 0.3))
+    return apex
 
 def tower(spec):
     # Wohn- bzw. Geschlechterturm: hoher Steinschaft, Zeltdach oder flach mit Zinnen
@@ -356,6 +454,106 @@ GEGENDEN = {
         'backsteinhaus': dict(L=5.0, D=3.6, H=4.8, wall='backstein', roof='rundziegel', form='sattel', pitch=22, over=0.3, thick=0.12, fenster=[-1.6, 0.2, 1.7], fensterz=3.2, tuerx=-0.8),
         'turm': dict(turm=True, L=3.0, D=3.0, H=13.0, wall='kalkstein', roof='rundziegel', pitch=18, schlitze=[5.0, 8.0, 10.5]),
     },
+    # Wales: kleine Häuser auf Steinsockel, Flechtwerk, Stroh und Grassoden
+    'wales': {
+        'kate': dict(L=4.2, D=3.2, H=2.2, wall='bruchstein', roof='stroh', form='walm', pitch=48, over=0.3, thick=0.3, tuerx=-0.6, fenster=[1.0], rauch='bruchstein', rauchx=0.4),
+        'langhaus': dict(L=5.4, D=3.0, H=2.2, wall='bruchstein', roof='grassode', form='sattel', pitch=40, over=0.3, thick=0.3, tuerx=-1.3, fenster=[1.3]),
+        'huette': dict(L=3.6, D=3.0, H=2.2, wall='flechtwerk', roof='stroh', form='walm', pitch=50, over=0.3, thick=0.3, sockel='bruchstein', tuerx=-0.4),
+    },
+    # Schottland: niedrige Steinhäuser mit dicken Mauern, Heidedach mit Steinen beschwert
+    'schottland': {
+        'blackhouse': dict(L=5.6, D=3.4, H=2.2, wall='bruchstein', roof='heide', form='walm', pitch=42, over=0.25, thick=0.45, steine=True, tuerx=-1.4, fenster=[1.6]),
+        'kate': dict(L=4.2, D=3.2, H=2.2, wall='bruchstein', roof='heide', form='sattel', pitch=45, over=0.25, thick=0.4, steine=True, tuerx=-0.5, rauch='bruchstein', rauchx=1.6),
+        'steinhaus': dict(L=4.4, D=3.4, H=4.2, wall='granit', roof='schiefer', form='sattel', pitch=45, over=0.22, thick=0.14, fenster=[-1.3, 1.3], fensterz=2.8),
+    },
+    # Irland: Rundhäuser aus Flechtwerk, Katen, steinerne Oratorien mit steilem Steindach
+    'irland': {
+        'rundhaus': dict(rund=True, R=1.9, L=3.8, D=3.8, H=2.0, wall='flechtwerk', roof='stroh', pitch=46, over=0.35, thick=0.35),
+        'kate': dict(L=4.4, D=3.2, H=2.2, wall='lehm', roof='stroh', form='walm', pitch=48, over=0.32, thick=0.35, tuerx=-0.6, fenster=[1.1], rauch='stroh', rauchx=0.5),
+        'oratorium': dict(L=3.6, D=2.8, H=1.2, wall='bruchstein', roof='steinplatten', form='sattel', pitch=62, over=0.1, thick=0.3, tuer=False, tor_giebel=(0.8, 1.6)),
+    },
+    # Normandie und Frankreich: Fachwerk mit steilem Stroh, Steinhäuser aus hellem Kalkstein mit Schiefer, Flachziegel
+    'frankreich': {
+        'fachwerkhaus': dict(L=4.8, D=3.6, H=2.6, wall='putz', roof='stroh', form='walm', pitch=55, over=0.35, thick=0.3, sockel='bruchstein', fachwerk=True, tuerx=-0.4, fenster=[-1.6, 1.4], rauch='bruchstein', rauchx=1.2),
+        'steinhaus': dict(L=4.4, D=3.6, H=4.4, wall='quader', roof='schiefer', form='sattel', pitch=52, over=0.2, thick=0.14, fenster=[-1.3, 1.3], fensterz=2.9),
+        'stadthaus': dict(L=4.2, D=3.4, H=4.6, wall='putz', roof='flachziegel', form='sattel', pitch=55, over=0.25, thick=0.14, sockel='kalkstein', fachwerk=True, fenster=[-1.2, 1.2], fensterz=3.0),
+    },
+    # Anjou, Poitou, Aquitanien: heller Tuffstein mit Schiefer an der Loire, im Süden gekalkt mit flachen Rundziegeln
+    'aquitanien': {
+        'tuffhaus': dict(L=4.6, D=3.6, H=3.6, wall='tuff', roof='schiefer', form='sattel', pitch=52, over=0.22, thick=0.14, fenster=[-1.3, 1.3], fensterz=2.3),
+        'hof': dict(L=5.4, D=3.8, H=3.2, wall='kalk', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, sockel='kalkstein', tuerx=-1.2, fenster=[0.6, 1.9], fensterz=2.0),
+        'bauernhaus': dict(L=4.4, D=3.4, H=3.0, wall='bruchstein', roof='rundziegel', form='walm', pitch=20, over=0.35, thick=0.12, tuerx=-0.5, fenster=[1.2], fensterz=1.8),
+    },
+    # Toulouse und Provence: rosa Backstein, heller Kalkstein, flache Dächer mit römischen Rundziegeln
+    'okzitanien': {
+        'backsteinhaus': dict(L=4.8, D=3.6, H=4.6, wall='backstein_rosa', roof='rundziegel', form='sattel', pitch=18, over=0.3, thick=0.12, fenster=[-1.5, 0.2, 1.6], fensterz=3.1, tuerx=-0.7),
+        'kalksteinhaus': dict(L=4.4, D=3.4, H=4.0, wall='kalkstein', roof='rundziegel', form='pult', pitch=16, over=0.3, thick=0.12, fenster=[-1.3, 1.3], fensterz=2.6),
+        'dorfhaus': dict(L=4.0, D=3.4, H=4.2, wall='bruchstein', roof='rundziegel', form='sattel', pitch=18, over=0.3, thick=0.12, fenster=[1.1], fensterz=2.8, tuerx=-0.6),
+    },
+    # Rheinland und Mosel: Fachwerk und Steinhäuser aus rotem Sandstein, Schiefer
+    'rheinland': {
+        'fachwerkhaus': dict(L=4.6, D=3.6, H=3.6, wall='putz', roof='schiefer', form='sattel', pitch=55, over=0.25, thick=0.14, sockel='sandstein_rot', fachwerk=True, fenster=[-1.4, 1.4], fensterz=2.3),
+        'steinhaus': dict(L=4.4, D=3.6, H=4.6, wall='sandstein_rot', roof='schiefer', form='sattel', pitch=52, over=0.2, thick=0.14, fenster=[-1.3, 1.3], fensterz=3.0),
+        'winzerhaus': dict(L=4.2, D=3.4, H=3.2, wall='kalk', roof='schiefer', form='kruppelwalm', pitch=52, over=0.25, thick=0.14, sockel='bruchstein', fenster=[1.2], fensterz=2.0, tuerx=-0.6),
+    },
+    # Süddeutschland, Österreich, Schweiz: Blockbau auf Steinsockel, flache Legschindeldächer mit Steinen, Ständerbau
+    'alpen': {
+        'blockhaus': dict(L=4.8, D=4.0, H=3.0, wall='block', roof='schindel', form='sattel', pitch=24, over=0.6, thick=0.14, sockel='bruchstein', steine=True, fenster=[-1.4, 1.4], fensterz=1.8, tuerx=-0.3),
+        'staenderhaus': dict(L=4.6, D=3.6, H=2.8, wall='putz', roof='schindel', form='sattel', pitch=48, over=0.35, thick=0.14, sockel='bruchstein', fachwerk=True, fenster=[-1.5, 1.4], tuerx=-0.2),
+        'steinhaus': dict(L=4.2, D=3.6, H=3.8, wall='bruchstein', roof='schindel', form='sattel', pitch=26, over=0.45, thick=0.14, steine=True, fenster=[-1.2, 1.2], fensterz=2.5),
+    },
+    # Osten (Elbe und Oder, Polen, Prußen): Blockhäuser mit Stroh oder Schindeln, Katen aus Flechtwerk
+    'osten': {
+        'blockhaus': dict(L=4.6, D=3.6, H=2.4, wall='block', roof='stroh', form='walm', pitch=48, over=0.35, thick=0.3, tuerx=-0.6, fenster=[1.2], fensterz=1.2),
+        'blockhaus_schindel': dict(L=4.4, D=3.4, H=2.5, wall='block', roof='schindel', form='sattel', pitch=46, over=0.3, thick=0.12, tuerx=-0.4, fenster=[1.2], fensterz=1.3),
+        'kate': dict(L=4.0, D=3.2, H=2.2, wall='flechtwerk', roof='stroh', form='walm', pitch=50, over=0.3, thick=0.3, sockel='bruchstein', tuerx=-0.5),
+    },
+    # Schweden und Norwegen: Blockhäuser mit Grassoden, Speicher auf Stelzen (Stabbur)
+    'skandinavien': {
+        'blockhaus': dict(L=4.8, D=3.8, H=2.4, wall='block', roof='grassode', form='sattel', pitch=30, over=0.4, thick=0.3, sockel='granit', tuerx=-0.6, fenster=[1.3], fensterz=1.2),
+        'stabbur': dict(L=3.0, D=2.8, H=2.0, wall='block', roof='grassode', form='sattel', pitch=32, over=0.45, thick=0.3, stelzen=0.9, tuerbreite=0.8),
+        'langhaus': dict(L=5.6, D=3.6, H=2.2, wall='holz', roof='grassode', form='sattel', pitch=30, over=0.35, thick=0.3, sockel='granit', tuerx=-1.6, fenster=[1.4], fensterz=1.2),
+    },
+    # Ungarn: halb eingetiefte Grubenhäuser, Lehmhäuser mit Schilfdach, gekalkte Häuser
+    'ungarn': {
+        'grubenhaus': dict(L=4.0, D=3.4, H=0.6, wall='lehm', roof='schilf', form='sattel', pitch=55, over=0.25, thick=0.3, tuer=False, tor_giebel=(1.0, 1.6)),
+        'lehmhaus': dict(L=4.8, D=3.4, H=2.3, wall='lehm', roof='schilf', form='walm', pitch=48, over=0.35, thick=0.35, tuerx=-0.8, fenster=[1.2], fensterz=1.2),
+        'steinhaus': dict(L=4.4, D=3.4, H=3.0, wall='kalk', roof='schindel', form='sattel', pitch=46, over=0.3, thick=0.14, sockel='bruchstein', fenster=[-1.3, 1.3], fensterz=1.8),
+    },
+    # Sizilien und Süditalien: gekalkt, flach mit Brüstung, Innenhof, flache Rundziegel
+    'sizilien': {
+        'kalkhaus': dict(L=4.6, D=3.6, H=3.4, wall='kalk', roof='kalk', form='flach', over=0.0, thick=0.15, bruestung=0.45, fenster=[-1.3, 1.3], fensterz=2.2),
+        'steinhaus': dict(L=4.4, D=3.4, H=3.8, wall='kalkstein', roof='rundziegel', form='sattel', pitch=15, over=0.3, thick=0.12, fenster=[-1.3, 1.3], fensterz=2.6),
+        'hofhaus': dict(L=5.2, D=3.8, H=3.6, wall='kalk', roof='rundziegel', form='pult', pitch=14, over=0.3, thick=0.12, sockel='kalkstein', fenster=[0.5, 1.8], fensterz=2.4, tuerx=-1.2),
+    },
+    # Kastilien und León: Stampflehm und Lehmziegel auf der Hochebene, rote Hohlziegel
+    'kastilien': {
+        'lehmhaus': dict(L=4.8, D=3.6, H=2.8, wall='stampflehm', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, sockel='bruchstein', tuerx=-0.6, fenster=[1.4], fensterz=1.7),
+        'lehmziegelhaus': dict(L=4.4, D=3.4, H=3.0, wall='lehmziegel', roof='rundziegel', form='walm', pitch=20, over=0.35, thick=0.12, fenster=[-1.2, 1.2], fensterz=1.9),
+        'steinhaus': dict(L=4.4, D=3.6, H=3.8, wall='bruchstein', roof='rundziegel', form='sattel', pitch=20, over=0.3, thick=0.12, fenster=[-1.3, 1.3], fensterz=2.5),
+    },
+    # Aragón und Navarra: Steinhäuser der Pyrenäen mit steilem Schiefer, im Tal Kalkstein mit Rundziegeln
+    'aragon': {
+        'pyrenaeenhaus': dict(L=4.6, D=3.8, H=3.6, wall='bruchstein', roof='schiefer', form='sattel', pitch=50, over=0.25, thick=0.14, fenster=[-1.3, 1.3], fensterz=2.4, rauch='bruchstein', rauchx=1.4),
+        'steinhaus': dict(L=4.4, D=3.4, H=3.8, wall='kalkstein', roof='rundziegel', form='sattel', pitch=20, over=0.3, thick=0.12, fenster=[-1.3, 1.3], fensterz=2.5),
+        'turmhaus': dict(L=3.6, D=3.4, H=5.6, wall='bruchstein', roof='schiefer', form='walm', pitch=45, over=0.2, thick=0.14, fenster=[-0.9, 0.9], fensterz=3.8),
+    },
+    # Portugal: Granit im Norden, gekalkte Häuser im Süden, Rundziegel
+    'portugal': {
+        'granithaus': dict(L=4.6, D=3.6, H=3.4, wall='granit', roof='rundziegel', form='sattel', pitch=22, over=0.3, thick=0.12, fenster=[-1.3, 1.3], fensterz=2.2),
+        'kalkhaus': dict(L=4.4, D=3.4, H=3.0, wall='kalk', roof='rundziegel', form='walm', pitch=20, over=0.35, thick=0.12, sockel='granit', tuerx=-0.5, fenster=[1.2], fensterz=1.8),
+    },
+    # al-Andalus: weiß gekalkt, Stampflehm, flache Dächer mit Brüstung (Dachterrassen)
+    'andalus': {
+        'hofhaus': dict(L=5.2, D=4.0, H=3.6, wall='kalk', roof='kalk', form='flach', over=0.0, thick=0.15, bruestung=0.5, fenster=[-1.6, 1.6], fensterz=2.4),
+        'lehmhaus': dict(L=4.4, D=3.6, H=3.2, wall='stampflehm', roof='stampflehm', form='flach', over=0.0, thick=0.15, bruestung=0.4, fenster=[1.3], fensterz=2.0, tuerx=-0.6),
+        'ziegelhaus': dict(L=4.4, D=3.4, H=3.4, wall='kalk', roof='rundziegel', form='walm', pitch=18, over=0.3, thick=0.12, fenster=[-1.2, 1.2], fensterz=2.2),
+    },
+    # Korsika: Granit und Steinplatten, hohe schmale Häuser
+    'korsika': {
+        'granithaus': dict(L=4.0, D=3.4, H=4.8, wall='granit', roof='steinplatten', form='sattel', pitch=28, over=0.2, thick=0.14, fenster=[-1.1, 1.1], fensterz=3.2),
+        'kate': dict(L=4.2, D=3.2, H=2.6, wall='granit', roof='steinplatten', form='sattel', pitch=26, over=0.25, thick=0.14, tuerx=-0.6, fenster=[1.2], fensterz=1.5),
+    },
 }
 
 # ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
@@ -364,7 +562,17 @@ def scene_for(spec):
     # Häuser in Spielgröße passen in eine kleinere Zelle (der Rand wird beim Packen ohnehin abgeschnitten)
     sc = bpy.context.scene; MATS.clear()
     root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
-    top = tower(spec) if spec.get('turm') else house(spec)
+    top = tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
+    # Auf Stelzen (Speicher im Norden): alles anheben, darunter Pfosten mit Steinplatten
+    if spec.get('stelzen'):
+        hs = spec['stelzen']
+        for o in list(sc.objects):
+            if o is not root: o.location.z += hs
+        P = Mesh('stelzen'); L2, D2 = spec['L'] / 2 - 0.25, spec['D'] / 2 - 0.25
+        for px in (-L2, 0, L2):
+            for py in (-D2, D2):
+                box(P, px, py, 0, 0.22, 0.22, hs - 0.08, 'holz'); box(P, px, py, hs - 0.1, 0.36, 0.36, 0.1, 'granit')
+        P.done(); top += hs
     for o in list(sc.objects):
         if o is not root and o.parent is None: o.parent = root
     # Boden, der nur den Schatten fängt

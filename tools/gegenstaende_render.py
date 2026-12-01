@@ -3,9 +3,10 @@
 #   aufrecht: Schilde von vorn (und <name>_innen von hinten), Waren schräg von vorn oben wie im Spiel
 # Aufruf: /opt/blender-venv/bin/python tools/gegenstaende_render.py <glb-ordner> <ziel-ordner> <name:art:meter[:griff]> ...
 #   art: lang | schild | ware;  meter: Länge (lang) oder Höhe (schild, ware) in Metern; griff: Anteil der Länge vom Griffende
+#   weitere Felder: kopf (oben | unten), achse (schräg liegendes Modell an der Längsachse aufrichten)
 import bpy, sys, os, math, json
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 SRC, DST, ITEMS = args[0], args[1], args[2:]
@@ -56,6 +57,22 @@ for spec in ITEMS:
     kopf = parts[4] if len(parts) > 4 else 'oben'   # wo Meshy den Kopf hingestellt hat (Schaufel: unten)
     sc = reset()
     obs, pts = load(name)
+    # achse: Meshy hat das Ding schräg hingelegt; Längsachse (Hauptachse der Punkte) senkrecht stellen, breiteres Ende
+    # (Klinge, Kopf) nach oben
+    if len(parts) > 5 and parts[5] == 'achse':
+        tops = [o for o in sc.objects if o.parent is None]
+        def turn(R):
+            c0 = Vector(pts.mean(0))
+            M = Matrix.Translation(c0) @ R.to_4x4() @ Matrix.Translation(-c0)
+            for o in tops: o.matrix_world = M @ o.matrix_world
+            bpy.context.view_layer.update()
+            return np.array([list(o.matrix_world @ v.co) for o in obs for v in o.data.vertices])
+        _, _, vt = np.linalg.svd(pts - pts.mean(0), full_matrices=False)
+        pts = turn(Vector(vt[0]).rotation_difference(Vector((0, 0, 1))).to_matrix())
+        z0, z1 = pts[:, 2].min(), pts[:, 2].max(); band = (z1 - z0) * 0.12; mid0 = pts.mean(0)
+        r = lambda sel: np.hypot(pts[sel, 0] - mid0[0], pts[sel, 1] - mid0[1]).max()
+        if r(pts[:, 2] < z0 + band) > r(pts[:, 2] > z1 - band):
+            pts = turn(Matrix.Rotation(math.pi, 3, 'X'))
     lo, hi = pts.min(0), pts.max(0)
     ext = hi - lo
     # Auf die gewünschte Größe bringen: lang = längste Achse, sonst Höhe (Z)

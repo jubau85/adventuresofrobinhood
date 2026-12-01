@@ -508,5 +508,35 @@
   "meter": 0.5,
   "winkel": 0,
   "ppm": 128
+ },
+ "kriegslanze_0": {
+  "art": "lang",
+  "griff": [
+   46.4,
+   12.5
+  ],
+  "meter": 3.4,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "kriegslanze_45": {
+  "art": "lang",
+  "griff": [
+   46.4,
+   27.5
+  ],
+  "meter": 3.4,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "kriegslanze_80": {
+  "art": "lang",
+  "griff": [
+   46.4,
+   37.5
+  ],
+  "meter": 3.4,
+  "winkel": 0,
+  "ppm": 128
  }
 }

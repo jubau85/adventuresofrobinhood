@@ -32,7 +32,7 @@ import { updateCheats, cheatDo } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
-import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
@@ -376,23 +376,32 @@ function startTestfeld(kind, o) {
   }, 30);
 }
 
-// Testfeld „Bauweisen“: je Gegend die Häuser aus dem Baukasten in einer Reihe (vorn England, dann Norddeutschland,
-// hinten Oberitalien). In den Optionen „Häuser: Gemalt“ stehen an denselben Stellen die alten Bilder zum Vergleich.
+// Testfeld „Bauweisen“: alle 20 Gegenden des Baukastens, je Gegend eine Reihe Häuser, vier Spalten zu je fünf Reihen
+// (von Nordwesten nach Süden). In den Optionen „Häuser: Gemalt“ stehen an denselben Stellen die alten Bilder zum Vergleich.
+const SCHAU_GEGENDEN = [
+  ['england', 'England'], ['wales', 'Wales'], ['schottland', 'Schottland'], ['irland', 'Irland'], ['nord', 'Norddeutschland, Dänemark, Niederlande'],
+  ['skandinavien', 'Schweden, Norwegen'], ['osten', 'Elbe, Oder, Polen'], ['rheinland', 'Rheinland, Mitteldeutschland'], ['alpen', 'Süddeutschland, Alpen'], ['ungarn', 'Ungarn'],
+  ['frankreich', 'Frankreich, Normandie'], ['aquitanien', 'Anjou, Aquitanien'], ['okzitanien', 'Toulouse, Provence'], ['italien', 'Oberitalien'], ['sizilien', 'Sizilien'],
+  ['korsika', 'Korsika'], ['kastilien', 'Kastilien, León'], ['aragon', 'Aragón, Navarra'], ['portugal', 'Portugal'], ['andalus', 'al-Andalus'],
+];
+const SCHAU_SUED = new Set(['italien', 'sizilien', 'korsika', 'okzitanien', 'aquitanien', 'kastilien', 'aragon', 'portugal', 'andalus']);
 function testHouseShow() {
-  const p = G.s.player, W = G.world;
-  const rows = [['england', ['kate', 'langhaus', 'fachwerkhaus', 'steinhaus']], ['nord', ['hallenhaus', 'kate', 'speicher', 'backsteinhaus']], ['italien', ['casa', 'casa_putz', 'backsteinhaus', 'turm']]];
-  rows.forEach(([r, names], i) => names.forEach((n, j) => {
+  const p = G.s.player, W = G.world, cols = [[], [], [], []];
+  SCHAU_GEGENDEN.forEach((g, i) => cols[Math.floor(i / 5)].push(g));
+  cols.forEach((col, c) => col.forEach(([r], i) => kitHousesOf(r).slice(0, 4).forEach((n, j) => {
     const [fw, fh] = kitFootprint(`${r}_${n}`) || [1.2, 1];
-    const roof = r === 'italien' ? 'tile' : 'thatch', wall = r === 'italien' ? 'stone' : n.includes('stein') ? 'stone' : 'timber';
-    const b = { kind: 'house', x: p.x + 3 + j * 3, y: p.y - 7 + i * 4.5, wx: fw, wy: fh, h: 20, rh: 12, wall, roof, chimney: false, lit: true, kit: `${r}_${n}`, kitR: r, site: null };
+    const stein = /stein|granit|kalk|tuff|turm|oratorium|pyren|blackhouse/.test(n);
+    const roof = SCHAU_SUED.has(r) ? 'tile' : 'thatch', wall = stein || SCHAU_SUED.has(r) ? 'stone' : 'timber';
+    const b = { kind: 'house', x: p.x + 3 + c * 13 + j * 3, y: p.y - 9 + i * 4.5, wx: fw, wy: fh, h: 20, rh: 12, wall, roof, chimney: false, lit: true, kit: `${r}_${n}`, kitR: r, site: null };
     W.buildings.push(b);
     // Keine Bäume in und gleich neben den Häusern
     for (let y = Math.floor(b.y - fh / 2 - 1.2); y <= Math.floor(b.y + fh / 2 + 1.2); y++) for (let x = Math.floor(b.x - fw / 2 - 1.2); x <= Math.floor(b.x + fw / 2 + 1.2); x++) W.treeKeep[y * W.N + x] = Math.max(W.treeKeep[y * W.N + x], 1);
-  }));
+  })));
   W.chunkCache.clear();
   refreshBuildingBlocks(W);
   G.staticDirty = true;
-  log('Testfeld Bauweisen: rechts von dir in drei Reihen die Häuser aus dem Baukasten, vorn England, in der Mitte Norddeutschland, hinten Oberitalien. In den Optionen unter „Häuser“ kannst du auf die gemalten umschalten.', 'gold');
+  const liste = cols.map((col, c) => `${c + 1}. Spalte: ${col.map((g) => g[1]).join(' – ')}`).join('; ');
+  log(`Testfeld Bauweisen: rechts von dir die Häuser aus dem Baukasten, je Gegend eine Reihe, vier Spalten von vorn nach hinten. ${liste}. In den Optionen unter „Häuser“ kannst du auf die gemalten umschalten.`, 'gold');
 }
 
 // Große Feldschlacht im Testfeld: zu Prinz Johns Heer fünf weitere normannische Heere, an deiner Seite fünf

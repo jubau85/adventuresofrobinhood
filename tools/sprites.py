@@ -17,6 +17,8 @@
 #   --fernbein 1         die Reithaltung als „reiten_nah“: das vom Betrachter abgewandte Bein ausgeblendet (Holdout).
 #                        Das Spiel malt erst den ganzen Reiter, dann das Pferd, dann diesen Bogen darüber.
 #   --helm <glb>         Helm (Ursprung unten, Gesicht nach -Y) passend über den Kopf setzen, fest am Kopfknochen
+#   --koerper <glb>      ein anderes Meshy-Modell mit gleichem Skelett (rig.glb) trägt die Bewegungen dieser Datei,
+#                        richtungstreu übertragen (eigene Ruhehaltung, eigene Bemalung)
 #   --punkt <a,b,...>    auch mehrere Knochen, je Name eine Liste
 #   --bereich name=a:b,… nur diesen Teil der Bewegung (Anteile 0…1), z. B. die Endhaltung eines Hinsetzens (0.97:1)
 #   --stelle <name,...>  diese Bewegungen auf der Stelle halten (Hüfte waagerecht zum Ursprung), auch ohne „walk“ im Namen
@@ -70,7 +72,64 @@ os.makedirs(out, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
+
+def umsetzen(path):
+    # --koerper: ein anderes Meshy-Modell mit demselben Skelett (gleiche Knochennamen) trägt die Bewegungen dieser Datei.
+    # Richtungstreu übertragen: jeder Knochen des neuen Körpers zeigt in jedem Bild in dieselbe Richtung wie im Original
+    # (Ruhehaltungen dürfen sich unterscheiden, etwa der Winkel der Arme in der A-Haltung). Die Hüfte folgt in der Höhe
+    # nach dem Verhältnis der Hüfthöhen. Danach gibt es nur noch den neuen Körper und die neuen Bewegungen (gleiche Namen).
+    from mathutils import Matrix, Quaternion
+    alt = list(sc.objects)
+    A = next(o for o in alt if o.type == 'ARMATURE')
+    acts = [a for a in bpy.data.actions]
+    bpy.ops.import_scene.gltf(filepath=path)
+    for a in set(bpy.data.actions) - set(acts): bpy.data.actions.remove(a)
+    B = next(o for o in sc.objects if o.type == 'ARMATURE' and o not in alt)
+    names = [b.name for b in B.data.bones if b.name in A.data.bones]
+    order = sorted(names, key=lambda n: len(B.data.bones[n].parent_recursive))
+    root = order[0]
+    hk = B.data.bones[root].head_local.length / max(1e-6, A.data.bones[root].head_local.length)
+    swing = {}
+    for n in names:
+        da = A.data.bones[n].matrix_local.to_3x3().col[1].normalized(); db = B.data.bones[n].matrix_local.to_3x3().col[1].normalized()
+        swing[n] = db.rotation_difference(da).to_matrix()      # dreht die Knochenrichtung von B in die von A (Ruhe)
+    for pb in B.pose.bones: pb.rotation_mode = 'QUATERNION'
+    B.animation_data_create()
+    for act in acts:
+        A.animation_data_create(); A.animation_data.action = act
+        if hasattr(A.animation_data, 'action_slot') and act.slots: A.animation_data.action_slot = act.slots[0]
+        nb = bpy.data.actions.new(act.name + '_neu'); B.animation_data.action = nb
+        f0, f1 = (int(round(x)) for x in act.frame_range)
+        for f in range(f0, f1 + 1):
+            sc.frame_set(f)
+            pose = {}
+            for n in order:
+                ab, bb = A.data.bones[n], B.data.bones[n]
+                pa = A.pose.bones[n].matrix
+                # Drehung: Abweichung von der Ruhe in A, angewandt auf die nach A ausgerichtete Ruhe von B
+                q = (pa.to_3x3() @ ab.matrix_local.to_3x3().inverted() @ swing[n] @ bb.matrix_local.to_3x3())
+                if bb.parent and bb.parent.name in pose:
+                    rest_rel = bb.parent.matrix_local.inverted() @ bb.matrix_local
+                    t = (pose[bb.parent.name] @ rest_rel).to_translation()
+                else:
+                    t = pa.to_translation() * hk
+                M = Matrix.Translation(t) @ q.to_4x4()
+                pose[n] = M
+                parent = pose[bb.parent.name] if bb.parent and bb.parent.name in pose else Matrix.Identity(4)
+                rest_rel = (bb.parent.matrix_local.inverted() @ bb.matrix_local) if bb.parent else bb.matrix_local
+                basis = rest_rel.inverted() @ parent.inverted() @ M
+                pbb = B.pose.bones[n]
+                loc, rot, _ = basis.decompose()
+                pbb.rotation_quaternion = rot; pbb.keyframe_insert('rotation_quaternion', frame=f)
+                if n == root: pbb.location = loc; pbb.keyframe_insert('location', frame=f)
+        B.animation_data.action = None
+    for o in alt: bpy.data.objects.remove(o, do_unlink=True)
+    for a in acts:
+        nm = a.name; bpy.data.actions.remove(a)
+        nb = bpy.data.actions.get(nm + '_neu')
+        if nb: nb.name = nm
 bpy.ops.import_scene.gltf(filepath=src)
+if opt.get('koerper'): umsetzen(opt['koerper'])
 arm = next((o for o in sc.objects if o.type == 'ARMATURE'), None)
 meshes = [o for o in sc.objects if o.type == 'MESH']
 # Hilfsobjekte ohne Bezug zum Skelett (Meshy legt manchmal eine Kugel bei) nicht rendern und nicht messen

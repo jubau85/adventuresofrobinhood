@@ -2338,18 +2338,43 @@ function flHouse(b) {
 }
 // ---------------------------------------------------------------- Häuser aus dem Blender-Baukasten (tools/haus_baukasten.py)
 // Je Gegend Häuser des 12. Jahrhunderts in Spielgröße, gerendert mit derselben Kamera und Sonne wie die Figuren; der
-// Schatten liegt schon im Bild. Sie gelten in England und Wales, in Norddeutschland (nördlich von 51,3°), Dänemark und
-// den Niederlanden und in Oberitalien, wenn in den Optionen „Häuser: Baukasten“ gewählt ist (Standard). KIT: Grundfläche
+// Schatten liegt schon im Bild. Sie gelten in allen Reichen der Karte (20 Bauweisen, Zuordnung in KIT_REICH), wenn in
+// den Optionen „Häuser: Baukasten“ gewählt ist (Standard). KIT: Grundfläche
 // in Kacheln beim Maßstab 1 und Türseite; KIT_RAUCH: Rauchpunkt im Bild (Weltpixel, wie YORK_RAUCH).
 // KIT-ANFANG (erzeugt von tools/haus_packen.py)
-Object.assign(P5, {"haus_england_fachwerkhaus":[51.84,65.76,0.33448],"haus_england_fachwerkhaus_winter":[50.17,65.76,0.33448],"haus_england_kate":[48.83,54.05,0.33448],"haus_england_kate_winter":[46.49,54.05,0.33448],"haus_england_langhaus":[53.18,62.08,0.33448],"haus_england_langhaus_winter":[50.84,62.08,0.33448],"haus_england_steinhaus":[49.5,81.48,0.33448],"haus_england_steinhaus_winter":[48.83,81.48,0.33448],"haus_italien_backsteinhaus":[60.87,80.14,0.33448],"haus_italien_backsteinhaus_winter":[74.92,80.14,0.33448],"haus_italien_casa":[54.19,69.1,0.33448],"haus_italien_casa_putz":[47.16,63.42,0.33448],"haus_italien_casa_putz_winter":[46.16,63.42,0.33448],"haus_italien_casa_winter":[52.18,69.1,0.33448],"haus_italien_turm":[42.81,172.29,0.33448],"haus_italien_turm_winter":[42.48,172.29,0.33448],"haus_nord_backsteinhaus":[56.86,90.84,0.33448],"haus_nord_backsteinhaus_winter":[53.52,90.84,0.33448],"haus_nord_hallenhaus":[63.55,66.09,0.33448],"haus_nord_hallenhaus_winter":[57.53,66.09,0.33448],"haus_nord_kate":[50.84,59.07,0.33448],"haus_nord_kate_winter":[45.82,59.07,0.33448],"haus_nord_speicher":[45.15,49.03,0.33448],"haus_nord_speicher_winter":[37.46,49.03,0.33448]});
-const KIT = {"england_fachwerkhaus":[1.39,1.09,"L"],"england_kate":[1.33,1.0,"L"],"england_langhaus":[1.64,0.94,"L"],"england_steinhaus":[1.33,1.03,"L"],"italien_backsteinhaus":[1.52,1.09,"L"],"italien_casa":[1.39,1.03,"L"],"italien_casa_putz":[1.27,1.03,"L"],"italien_turm":[0.91,0.91,"L"],"nord_backsteinhaus":[1.39,1.09,"L"],"nord_hallenhaus":[1.7,1.27,"L"],"nord_kate":[1.27,1.0,"L"],"nord_speicher":[0.91,0.85,"L"]};
-const KIT_RAUCH = {"england_fachwerkhaus":[61.54,13.61],"england_kate":[53.68,2.64],"england_langhaus":[37.66,2.51]};
+Object.assign(P5, {"haus_alpen_blockhaus":[74.92,61.41,0.33448],"haus_alpen_blockhaus_winter":[58.87,61.41,0.33448],"haus_alpen_staenderhaus":[74.92,70.44,0.33448],"haus_alpen_staenderhaus_winter":[49.84,70.44,0.33448],"haus_alpen_steinhaus":[74.92,68.77,0.33448],"haus_alpen_steinhaus_winter":[74.92,68.77,0.33448],"haus_andalus_hofhaus":[52.18,71.11,0.33448],"haus_andalus_hofhaus_winter":[52.18,71.11,0.33448],"haus_andalus_lehmhaus":[48.83,62.41,0.33448],"haus_andalus_lehmhaus_winter":[48.83,62.41,0.33448],"haus_andalus_ziegelhaus":[47.16,61.41,0.33448],"haus_andalus_ziegelhaus_winter":[46.83,61.41,0.33448],"haus_aquitanien_bauernhaus":[74.92,56.73,0.33448],"haus_aquitanien_bauernhaus_winter":[50.84,56.73,0.33448],"haus_aquitanien_hof":[53.85,63.08,0.33448],"haus_aquitanien_hof_winter":[52.85,63.08,0.33448],"haus_aquitanien_tuffhaus":[49.84,82.82,0.33448],"haus_aquitanien_tuffhaus_winter":[48.16,82.82,0.33448],"haus_aragon_pyrenaeenhaus":[74.92,82.48,0.33448],"haus_aragon_pyrenaeenhaus_winter":[51.51,82.48,0.33448],"haus_aragon_steinhaus":[49.84,66.43,0.33448],"haus_aragon_steinhaus_winter":[49.84,66.43,0.33448],"haus_aragon_turmhaus":[74.92,87.83,0.33448],"haus_aragon_turmhaus_winter":[54.85,87.83,0.33448],"haus_england_fachwerkhaus":[74.92,65.42,0.33448],"haus_england_fachwerkhaus_winter":[50.17,65.42,0.33448],"haus_england_kate":[48.83,54.05,0.33448],"haus_england_kate_winter":[46.49,54.05,0.33448],"haus_england_langhaus":[53.18,62.41,0.33448],"haus_england_langhaus_winter":[50.51,62.41,0.33448],"haus_england_steinhaus":[49.84,81.48,0.33448],"haus_england_steinhaus_winter":[49.5,81.48,0.33448],"haus_frankreich_fachwerkhaus":[52.85,64.75,0.33448],"haus_frankreich_fachwerkhaus_winter":[50.17,64.75,0.33448],"haus_frankreich_stadthaus":[74.92,95.53,0.33448],"haus_frankreich_stadthaus_winter":[50.17,95.53,0.33448],"haus_frankreich_steinhaus":[52.18,91.85,0.33448],"haus_frankreich_steinhaus_winter":[50.17,91.85,0.33448],"haus_irland_kate":[47.83,52.38,0.33448],"haus_irland_kate_winter":[45.49,52.38,0.33448],"haus_irland_oratorium":[37.13,55.06,0.33448],"haus_irland_oratorium_winter":[34.12,55.06,0.33448],"haus_irland_rundhaus":[42.48,47.03,0.33448],"haus_irland_rundhaus_winter":[36.12,47.03,0.33448],"haus_italien_backsteinhaus":[60.21,80.14,0.33448],"haus_italien_backsteinhaus_winter":[74.92,80.14,0.33448],"haus_italien_casa":[74.92,69.1,0.33448],"haus_italien_casa_putz":[47.16,63.42,0.33448],"haus_italien_casa_putz_winter":[46.83,63.42,0.33448],"haus_italien_casa_winter":[74.92,69.1,0.33448],"haus_italien_turm":[46.16,172.29,0.33448],"haus_italien_turm_winter":[46.16,172.29,0.33448],"haus_kastilien_lehmhaus":[74.92,56.39,0.33448],"haus_kastilien_lehmhaus_winter":[51.51,56.39,0.33448],"haus_kastilien_lehmziegelhaus":[74.92,56.73,0.33448],"haus_kastilien_lehmziegelhaus_winter":[50.17,56.73,0.33448],"haus_kastilien_steinhaus":[74.92,66.76,0.33448],"haus_kastilien_steinhaus_winter":[74.92,66.76,0.33448],"haus_korsika_granithaus":[74.92,79.14,0.33448],"haus_korsika_granithaus_winter":[74.92,79.14,0.33448],"haus_korsika_kate":[46.49,52.04,0.33448],"haus_korsika_kate_winter":[44.82,52.04,0.33448],"haus_nord_backsteinhaus":[74.92,90.51,0.33448],"haus_nord_backsteinhaus_winter":[56.19,90.51,0.33448],"haus_nord_hallenhaus":[63.89,66.09,0.33448],"haus_nord_hallenhaus_winter":[57.53,66.09,0.33448],"haus_nord_kate":[50.17,59.07,0.33448],"haus_nord_kate_winter":[45.82,59.07,0.33448],"haus_nord_speicher":[43.82,49.03,0.33448],"haus_nord_speicher_winter":[38.13,49.03,0.33448],"haus_okzitanien_backsteinhaus":[54.19,77.47,0.33448],"haus_okzitanien_backsteinhaus_winter":[53.85,77.47,0.33448],"haus_okzitanien_dorfhaus":[74.92,70.11,0.33448],"haus_okzitanien_dorfhaus_winter":[49.5,70.11,0.33448],"haus_okzitanien_kalksteinhaus":[57.2,82.48,0.33448],"haus_okzitanien_kalksteinhaus_winter":[57.2,82.48,0.33448],"haus_osten_blockhaus":[56.19,55.06,0.33448],"haus_osten_blockhaus_schindel":[74.92,63.42,0.33448],"haus_osten_blockhaus_schindel_winter":[49.5,63.42,0.33448],"haus_osten_blockhaus_winter":[50.17,55.06,0.33448],"haus_osten_kate":[47.16,51.04,0.33448],"haus_osten_kate_winter":[43.82,51.04,0.33448],"haus_portugal_granithaus":[74.92,62.41,0.33448],"haus_portugal_granithaus_winter":[74.92,62.41,0.33448],"haus_portugal_kalkhaus":[47.5,56.73,0.33448],"haus_portugal_kalkhaus_winter":[46.49,56.73,0.33448],"haus_rheinland_fachwerkhaus":[74.92,86.16,0.33448],"haus_rheinland_fachwerkhaus_winter":[50.51,86.16,0.33448],"haus_rheinland_steinhaus":[74.92,94.19,0.33448],"haus_rheinland_steinhaus_winter":[74.92,94.19,0.33448],"haus_rheinland_winzerhaus":[74.92,72.11,0.33448],"haus_rheinland_winzerhaus_winter":[44.15,72.11,0.33448],"haus_schottland_blackhouse":[74.92,50.71,0.33448],"haus_schottland_blackhouse_winter":[52.85,50.71,0.33448],"haus_schottland_kate":[74.92,56.73,0.33448],"haus_schottland_kate_winter":[44.15,56.73,0.33448],"haus_schottland_steinhaus":[74.92,82.15,0.33448],"haus_schottland_steinhaus_winter":[49.84,82.15,0.33448],"haus_sizilien_hofhaus":[52.51,80.14,0.33448],"haus_sizilien_hofhaus_winter":[52.18,80.14,0.33448],"haus_sizilien_kalkhaus":[47.16,65.76,0.33448],"haus_sizilien_kalkhaus_winter":[47.16,65.76,0.33448],"haus_sizilien_steinhaus":[50.17,66.76,0.33448],"haus_sizilien_steinhaus_winter":[74.92,66.76,0.33448],"haus_skandinavien_blockhaus":[74.92,55.39,0.33448],"haus_skandinavien_blockhaus_winter":[53.52,55.39,0.33448],"haus_skandinavien_langhaus":[74.92,54.05,0.33448],"haus_skandinavien_langhaus_winter":[55.86,54.05,0.33448],"haus_skandinavien_stabbur":[52.18,54.72,0.33448],"haus_skandinavien_stabbur_winter":[41.48,54.72,0.33448],"haus_ungarn_grubenhaus":[41.48,47.36,0.33448],"haus_ungarn_grubenhaus_winter":[40.81,47.36,0.33448],"haus_ungarn_lehmhaus":[51.18,53.38,0.33448],"haus_ungarn_lehmhaus_winter":[49.5,53.38,0.33448],"haus_ungarn_steinhaus":[74.92,69.1,0.33448],"haus_ungarn_steinhaus_winter":[45.15,69.1,0.33448],"haus_wales_huette":[44.15,49.03,0.33448],"haus_wales_huette_winter":[40.81,49.03,0.33448],"haus_wales_kate":[47.16,52.71,0.33448],"haus_wales_kate_winter":[44.49,52.71,0.33448],"haus_wales_langhaus":[74.92,55.72,0.33448],"haus_wales_langhaus_winter":[50.17,55.72,0.33448]});
+const KIT = {"alpen_blockhaus":[1.45,1.21,"L"],"alpen_staenderhaus":[1.39,1.09,"L"],"alpen_steinhaus":[1.27,1.09,"L"],"andalus_hofhaus":[1.58,1.21,"L"],"andalus_lehmhaus":[1.33,1.09,"L"],"andalus_ziegelhaus":[1.33,1.03,"L"],"aquitanien_bauernhaus":[1.33,1.03,"L"],"aquitanien_hof":[1.64,1.15,"L"],"aquitanien_tuffhaus":[1.39,1.09,"L"],"aragon_pyrenaeenhaus":[1.39,1.15,"L"],"aragon_steinhaus":[1.33,1.03,"L"],"aragon_turmhaus":[1.09,1.03,"L"],"england_fachwerkhaus":[1.39,1.09,"L"],"england_kate":[1.33,1.0,"L"],"england_langhaus":[1.64,0.94,"L"],"england_steinhaus":[1.33,1.03,"L"],"frankreich_fachwerkhaus":[1.45,1.09,"L"],"frankreich_stadthaus":[1.27,1.03,"L"],"frankreich_steinhaus":[1.33,1.09,"L"],"irland_kate":[1.33,0.97,"L"],"irland_oratorium":[1.09,0.85,"L"],"irland_rundhaus":[1.15,1.15,"L"],"italien_backsteinhaus":[1.52,1.09,"L"],"italien_casa":[1.39,1.03,"L"],"italien_casa_putz":[1.27,1.03,"L"],"italien_turm":[0.91,0.91,"L"],"kastilien_lehmhaus":[1.45,1.09,"L"],"kastilien_lehmziegelhaus":[1.33,1.03,"L"],"kastilien_steinhaus":[1.33,1.09,"L"],"korsika_granithaus":[1.21,1.03,"L"],"korsika_kate":[1.27,0.97,"L"],"nord_backsteinhaus":[1.39,1.09,"L"],"nord_hallenhaus":[1.7,1.27,"L"],"nord_kate":[1.27,1.0,"L"],"nord_speicher":[0.91,0.85,"L"],"okzitanien_backsteinhaus":[1.45,1.09,"L"],"okzitanien_dorfhaus":[1.21,1.03,"L"],"okzitanien_kalksteinhaus":[1.33,1.03,"L"],"osten_blockhaus":[1.39,1.09,"L"],"osten_blockhaus_schindel":[1.33,1.03,"L"],"osten_kate":[1.21,0.97,"L"],"portugal_granithaus":[1.39,1.09,"L"],"portugal_kalkhaus":[1.33,1.03,"L"],"rheinland_fachwerkhaus":[1.39,1.09,"L"],"rheinland_steinhaus":[1.33,1.09,"L"],"rheinland_winzerhaus":[1.27,1.03,"L"],"schottland_blackhouse":[1.7,1.03,"L"],"schottland_kate":[1.27,0.97,"L"],"schottland_steinhaus":[1.33,1.03,"L"],"sizilien_hofhaus":[1.58,1.15,"L"],"sizilien_kalkhaus":[1.39,1.09,"L"],"sizilien_steinhaus":[1.33,1.03,"L"],"skandinavien_blockhaus":[1.45,1.15,"L"],"skandinavien_langhaus":[1.7,1.09,"L"],"skandinavien_stabbur":[0.91,0.85,"L"],"ungarn_grubenhaus":[1.21,1.03,"L"],"ungarn_lehmhaus":[1.45,1.03,"L"],"ungarn_steinhaus":[1.33,1.03,"L"],"wales_huette":[1.09,0.91,"L"],"wales_kate":[1.27,0.97,"L"],"wales_langhaus":[1.64,0.91,"L"]};
+const KIT_RAUCH = {"aragon_pyrenaeenhaus":[88.5,14.88],"england_fachwerkhaus":[84.62,13.28],"england_kate":[53.68,2.64],"england_langhaus":[37.66,2.84],"frankreich_fachwerkhaus":[64.49,4.42],"irland_kate":[52.68,2.81],"schottland_kate":[90.44,14.62],"wales_kate":[51.04,2.68]};
 // KIT-ENDE
 const KIT_LISTEN = {
   england: { stadt: ['steinhaus', 'fachwerkhaus', 'langhaus', 'fachwerkhaus'], land: ['kate', 'langhaus', 'kate', 'fachwerkhaus'], scheune: ['langhaus'] },
   nord: { stadt: ['backsteinhaus', 'hallenhaus', 'kate', 'backsteinhaus'], land: ['hallenhaus', 'kate', 'hallenhaus', 'speicher'], scheune: ['speicher'] },
-  italien: { stadt: ['casa', 'casa_putz', 'backsteinhaus', 'casa'], land: ['casa', 'casa_putz'], scheune: ['casa'] },
+  italien: { stadt: ['casa', 'casa_putz', 'backsteinhaus', 'casa'], land: ['casa', 'casa_putz'], scheune: ['casa'], selten: 'turm', p: 0.07, nurStadt: true },
+  wales: { stadt: ['langhaus', 'kate', 'kate'], land: ['kate', 'huette', 'langhaus'], scheune: ['huette'] },
+  schottland: { stadt: ['steinhaus', 'blackhouse', 'steinhaus', 'kate'], land: ['blackhouse', 'kate'], scheune: ['blackhouse'] },
+  irland: { stadt: ['kate', 'rundhaus', 'kate'], land: ['rundhaus', 'kate', 'rundhaus'], scheune: ['rundhaus'], selten: 'oratorium', p: 0.05 },
+  frankreich: { stadt: ['stadthaus', 'steinhaus', 'stadthaus', 'fachwerkhaus'], land: ['fachwerkhaus', 'fachwerkhaus', 'steinhaus'], scheune: ['fachwerkhaus'] },
+  aquitanien: { stadt: ['tuffhaus', 'hof', 'tuffhaus'], land: ['bauernhaus', 'hof', 'bauernhaus'], scheune: ['hof'] },
+  okzitanien: { stadt: ['backsteinhaus', 'kalksteinhaus', 'dorfhaus', 'backsteinhaus'], land: ['dorfhaus', 'kalksteinhaus'], scheune: ['dorfhaus'] },
+  rheinland: { stadt: ['fachwerkhaus', 'steinhaus', 'fachwerkhaus'], land: ['winzerhaus', 'fachwerkhaus', 'winzerhaus'], scheune: ['winzerhaus'] },
+  alpen: { stadt: ['steinhaus', 'staenderhaus', 'steinhaus'], land: ['blockhaus', 'staenderhaus', 'blockhaus'], scheune: ['blockhaus'] },
+  osten: { stadt: ['blockhaus_schindel', 'blockhaus', 'blockhaus_schindel'], land: ['blockhaus', 'kate', 'blockhaus'], scheune: ['kate'] },
+  skandinavien: { stadt: ['blockhaus', 'langhaus', 'blockhaus'], land: ['langhaus', 'blockhaus'], scheune: ['stabbur'] },
+  ungarn: { stadt: ['steinhaus', 'lehmhaus', 'steinhaus'], land: ['lehmhaus', 'grubenhaus', 'lehmhaus'], scheune: ['grubenhaus'] },
+  sizilien: { stadt: ['kalkhaus', 'hofhaus', 'steinhaus', 'kalkhaus'], land: ['steinhaus', 'kalkhaus'], scheune: ['steinhaus'] },
+  kastilien: { stadt: ['steinhaus', 'lehmziegelhaus', 'steinhaus'], land: ['lehmhaus', 'lehmziegelhaus'], scheune: ['lehmhaus'] },
+  aragon: { stadt: ['steinhaus', 'turmhaus', 'steinhaus'], land: ['pyrenaeenhaus', 'steinhaus'], scheune: ['pyrenaeenhaus'] },
+  portugal: { stadt: ['granithaus', 'kalkhaus'], land: ['kalkhaus', 'granithaus'], scheune: ['granithaus'] },
+  andalus: { stadt: ['hofhaus', 'ziegelhaus', 'hofhaus', 'lehmhaus'], land: ['lehmhaus', 'ziegelhaus'], scheune: ['lehmhaus'] },
+  korsika: { stadt: ['granithaus', 'granithaus', 'kate'], land: ['kate', 'granithaus'], scheune: ['kate'] },
+};
+// Reich eines Ortes → Bauweise. Deutschland nach der Breite: Norden (Backstein, Reet), Mitte (Fachwerk, Schiefer), Süden
+// (Alpen). Flandern hat sein eigenes gemaltes Paket (flHouse) und bleibt hier außen vor.
+const KIT_REICH = {
+  en: 'england', wa: 'wales', sc: 'schottland', ir: 'irland', dk: 'nord', nl: 'nord', it: 'italien',
+  fr: 'frankreich', nd: 'frankreich', aq: 'aquitanien', ok: 'okzitanien', rh: 'rheinland', at: 'alpen', ch: 'alpen',
+  pl: 'osten', pr: 'osten', se: 'skandinavien', no: 'skandinavien', hu: 'ungarn', si: 'sizilien', ka: 'kastilien',
+  le: 'kastilien', ar: 'aragon', na: 'aragon', pt: 'portugal', an: 'andalus', ko: 'korsika',
 };
 // Gegend eines Hauses nach seinem Ort; Höfe ohne Ort nach dem nächsten Ort (bis 60 Felder)
 function kitNearSite(x, y) {
@@ -2362,13 +2387,15 @@ function kitRegion(b) {
   const s = siteOf(b) || kitNearSite(b.x, b.y), rl = s && s.realm;
   let r = null;
   if (b.kitR) r = b.kitR;
-  else if (rl === 'en' || rl === 'wa') r = 'england';
-  else if (rl === 'dk' || rl === 'nl' || (rl === 'de' && (s.lat || 0) >= 51.3)) r = 'nord';
-  else if (rl === 'it') r = 'italien';
+  else if (flemish(b)) r = null;
+  else if (rl === 'de') r = (s.lat || 0) >= 51.3 ? 'nord' : (s.lat || 0) < 49.0 ? 'alpen' : 'rheinland';
+  else if (rl) r = KIT_REICH[rl] || null;
   return (b._kitR = r);
 }
 // Grundfläche eines Baukasten-Hauses in Kacheln (Testfeld „Bauweisen“)
 export function kitFootprint(key) { const k = KIT[key]; return k ? [k[0], k[1]] : null; }
+// Alle Baukasten-Häuser einer Gegend (Testfeld „Bauweisen“)
+export function kitHousesOf(r) { return Object.keys(KIT).filter((k) => k.startsWith(`${r}_`)).map((k) => k.slice(r.length + 1)); }
 function kitId(key) { const w = `haus_${key}_winter`; return lookSeason() === 3 && ART[w] ? w : `haus_${key}`; }
 // Ein Haus der Gegend, dessen Grundriss zur Form des Hauses passt; welches, entscheidet der Ort des Hauses (immer dasselbe).
 // Scheunen und Schuppen (Holz, ohne Licht) als Speicher; in oberitalienischen Städten hier und da ein Geschlechterturm.
@@ -2380,7 +2407,11 @@ function kitHouse(b) {
     const s = siteOf(b), town = s && (s.type === 'stadt' || s.type === 'markt'), L = KIT_LISTEN[r];
     const v = hash2(Math.round(b.x * 10), Math.round(b.y * 10), 11), A = Math.max(b.wx, b.wy) / Math.min(b.wx, b.wy);
     let list = b.wall === 'wood' && !b.lit ? L.scheune : town ? L.stadt : L.land;
-    if (r === 'italien' && town && v < 0.07 && A < 1.25) list = ['turm'];
+    // Hier und da ein besonderes Haus: Geschlechterturm in oberitalienischen Städten, Oratorium aus Stein in Irland
+    if (L.selten && (town || !L.nurStadt) && v < L.p && list !== L.scheune) {
+      const k = KIT[`${r}_${L.selten}`], a = k ? Math.max(k[0], k[1]) / Math.min(k[0], k[1]) : 9;
+      if (Math.max(a / A, A / a) < 1.3) list = [L.selten];
+    }
     const misfit = (n) => { const k = KIT[`${r}_${n}`]; if (!k) return 99; const a = Math.max(k[0], k[1]) / Math.min(k[0], k[1]); return Math.max(a / A, A / a); };
     const have = list.filter((n) => ART[`haus_${r}_${n}`]);
     if (!have.length) { for (const n of list) wantArt(`haus_${r}_${n}`); return null; }
@@ -4297,7 +4328,7 @@ function drawTreeObj(c, o) {
   c.drawImage(worldSS ? lodAt(sp.cvs, worldSS * o.s * (sp.k || 1)) : sp.cvs, x - sp.ax * o.s, y - sp.ay * o.s, w, h);
 }
 // Bildschirmmaßstab der Weltebene in diesem Bild (render), für Bäume und Bodenkacheln
-let worldSS = 0;
+let worldSS = 0, worldE = 0, worldF = 0;   // Kamera: Maßstab und Verschiebung der Welt auf dem Schirm
 
 // ---------------------------------------------------------------- Gelände
 function getPatchNoise() {
@@ -5181,10 +5212,56 @@ function drawHorse(c, col, t, moving, look) {
   c.lineCap = 'butt';
 }
 
+// Kriegslanze aus dem Meshy-Modell (tools/meshy_lanze.py, gerendert wie die Handdinge) mit flatterndem Wimpel in der
+// Wappenfarbe (tools/wimpel.py: sechs Bilder einer Welle, Magenta wird umgefärbt). Aufrecht im Schritt pendelt sie leicht,
+// beim Ansturm liegt sie waagerecht in Reitrichtung und wird dabei so verkürzt, wie es der Blick von schräg oben zeigt.
+// Beim Tjost dieselbe Haltung mit der bemalten Turnierlanze (Meshy) ohne Wimpel.
+const WIMPEL = { bilder: 6, anker: [2.1, 22.3], laenge: 0.9, ppm: 128 };   // aus tools/wimpel_nach.py
+function drawLance3d(c, u, col) {
+  // Beim Tjost (u.lance) die bemalte Turnierlanze ohne Wimpel, sonst die Kriegslanze
+  const tjost = !!u.lance, dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
+  const id = `${tjost ? 'turnierlanze' : 'kriegslanze'}_${LONG_VIEW[dir]}`, g = GEG3[id];
+  if (!g || !wantArt(`g3_${id}`)) return false;
+  const spr = figSprite(`g3_${id}`, '#808080');
+  if (!spr) return false;
+  const s = UPM / g[3], down = !!u.lanceDown, mv = u.moving ? (u.run ? 1 : 0.5) : 0;
+  // Richtung des Schafts im Bild (Figur gespiegelt: vorn ist immer +x) und Verkürzung der Länge
+  let ang, fac = 1;
+  if (down) {
+    const dx = u.dirX ?? 0, dy = u.dirY ?? 1, sx = Math.abs(dx - dy), sy = (dx + dy) * 0.5, l = Math.hypot(sx, sy) || 1;
+    ang = Math.atan2(sy, sx) - 0.04; fac = Math.max(0.5, l / Math.hypot(dx, dy || 1e-6) / Math.SQRT2);
+  } else ang = -Math.PI / 2 + 0.1 + Math.sin(G.time * (u.run ? 9 : 5) + (u.id || 0)) * 0.035 * mv;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const T = c.getTransform();
+  c.transform(ca * fac, sa * fac, -sa, ca, 0, 0);
+  const im = figSS != null ? lodAt(spr.mips[0], figSS * s) : lodOf(spr.mips[0], c, s);
+  c.drawImage(im, -g[0] * s, -g[1] * s, spr.w * s, spr.h * s);
+  // Wimpel kurz unter der Spitze: aufrecht weht er nach hinten weg, eingelegt liegt er schmal am Schaft entlang
+  const tip = (spr.w - g[0]) * s, at = tip - 0.42 * UPM;
+  const f = Math.floor(G.time * (6 + 8 * mv) + (u.id || 0) * 1.7) % WIMPEL.bilder;
+  const ws = !tjost && wantArt(`wimpel_${f}`) && figSprite(`wimpel_${f}`, col);
+  if (ws && (figSS == null || figSS > 0.3)) {
+    const k = UPM / WIMPEL.ppm, wim = figSS != null ? lodAt(ws.mips[0], figSS * k) : lodOf(ws.mips[0], c, k);
+    c.setTransform(T);
+    const px = ca * at * fac, py = sa * at * fac;
+    if (down) {
+      // nach hinten längs des Schafts, schmal (das Tuch dreht sich im Fahrtwind)
+      c.transform(-ca * fac, -sa * fac, -sa * 0.5, ca * 0.5, px, py);
+    } else {
+      // vom Schaft nach hinten, im Stehen etwas kürzer und hängend
+      const len = 0.75 + 0.25 * mv, droop = (1 - mv) * 0.35;
+      c.transform(-len, droop * len, 0, 1, px, py);
+    }
+    c.drawImage(wim, -WIMPEL.anker[0] * k, -WIMPEL.anker[1] * k, ws.w * k, ws.h * k);
+  }
+  c.setTransform(T);
+  return true;
+}
 function drawLance(c, u, by) {
   const col = (u.lookObj && u.lookObj.tunic) || (u.kind === 'player' ? playerColor() : '#9a2f2a');
-  c.save();
   c.translate(3, by - 12);
+  if (!u.lanceBroken && drawLance3d(c, u, col)) { c.translate(-3, 12 - by); return; }
+  c.save();
   c.lineCap = 'round';
   if (u.lanceBroken) {
     c.strokeStyle = '#e2d4b0'; c.lineWidth = 2.4;
@@ -5203,8 +5280,8 @@ function drawLance(c, u, by) {
     const w = Math.sin(G.time * 4 + u.id) * 1.5;
     c.fillStyle = col; c.beginPath(); c.moveTo(3, -33); c.lineTo(13, -30 + w); c.lineTo(3, -27); c.closePath(); c.fill();
   }
-  c.lineCap = 'butt';
   c.restore();
+  c.translate(-3, 12 - by);
 }
 
 // ---------------------------------------------------------------- Gegenstände (tools/gegenstaende.py)
@@ -5243,7 +5320,7 @@ const TOOL_GEG = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer
 // dreht. Schilde um die Hochachse (0° Schauseite … 180° Rückseite), lange Dinge um ihre Längsachse (0° flach … 80° hochkant).
 // GEG3: Blick -> [Griff x, Griff y, Länge oder Höhe in Metern, Bildpunkte je Meter]
 // GEG3-ANFANG (erzeugt aus assets/gegenstaende3d/gegenstaende.json)
-const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
+const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"kriegslanze_0":[46.4,12.5,3.4,128],"kriegslanze_45":[46.4,27.5,3.4,128],"kriegslanze_80":[46.4,37.5,3.4,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
 // GEG3-ENDE
 const GEG3_OF = { axt: 'axt', hammer: 'hammer', hacke: 'hacke', sichel: 'sichel', holzschild: 'holzschild', rundschild: 'rundschild', langschild: 'drachenschild', wappenschild: 'wappenschild', zange: 'zange', schaufel: 'schaufel', fackel: 'fackel', spitzhacke: 'spitzhacke', sense: 'sense', saege: 'saege' };
 // Blick je Richtung der Figur (dirIndex 0 … 7: 1 zum Betrachter, 3 und 7 zur Seite, 5 vom Betrachter weg)
@@ -5475,29 +5552,76 @@ function ringSprite(m, ring) {
   ringCache.set(k, cv);
   return cv;
 }
-function drawFigure(c, u, x, y) {
-  if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
-  if (u.quench) smithQuench(`v${u.id}`, u.x, u.y, u.id);
-  if (u.downT > 0 && !drawingDown && !u.dead) {
-    const k = Math.min(1, (G.time - (u.fallT ?? G.time)) / 0.35), up = Math.max(0, 1 - u.downT / 0.6);
-    const ang = (u.downDir || -1) * 1.42 * k * (1 - up);
-    c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(x + (u.downDir || -1) * 9 * k * (1 - up), y, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
-    drawingDown = true;
-    c.save(); c.translate(x, y + 2 * k * (1 - up)); c.rotate(ang); c.translate(-x, -y);
-    try { drawFigure(c, u, x, y); } finally { c.restore(); drawingDown = false; }
-    return;
+// Schneller Weg für kleine Figuren zu Fuß (Stufe 2 und 3) in der Welt: Ring und Figur direkt in Weltkoordinaten, ohne
+// Verschieben und Skalieren; Waffe und Schild (Stufe 2) mit je einem fertig ausgerechneten setTransform statt sechs
+// einzelnen Schritten, am Ende einmal zurück auf die Kamera. Das zuletzt benutzte Figurenbild merkt sich die Figur, solange
+// Bewegung, Bild, Richtung und Farbe gleich bleiben (spart Schlüssel und Suche im Bildspeicher).
+function smallGearPrep(o, name, color, dir) {
+  const n3 = dir != null ? geg3Name(name, dir) : null;
+  const g = n3 && wantArt(`g3_${n3}`) ? GEG3[n3] : GEG[name], id = g === GEG3[n3] ? `g3_${n3}` : `geg_${name}`;
+  if (!g || !ART[id]) return false;
+  const sp = figSprite(id, color || '#808080');
+  if (!sp) return false;
+  o.sp = sp; o.g = g; return true;
+}
+const SG_W = { sp: null, g: null }, SG_S = { sp: null, g: null };
+function drawSmallGear(c, o, K, px, py, sgn, ang, sc) {
+  const ca = Math.cos(ang) * K, sa = Math.sin(ang) * K, s = (UPM / o.g[3]) * sc;
+  c.setTransform(sgn * ca, sa, -sgn * sa, ca, worldSS * px + worldE, worldSS * py + worldF);
+  c.drawImage(lodAt(o.sp.mips[0], K * s), -o.g[0] * s, -o.g[1] * s, o.sp.w * s, o.sp.h * s);
+}
+function drawFigureSmall(c, u, L, key, x, y, ring) {
+  const { M } = model3d(key), k = heroK(M), S = FIG * 1.14, lv = cellLevel(worldSS * S * k);
+  if (lv < 2 || u.kind === 'peasant' || u.bow || u.carry) return false;
+  const it = u.eq && ITEMS[u.eq.waffe];
+  if (u.lance || (it && it.lance)) return false;
+  const { anim, frame } = modelAnim(u, key, false);
+  const dir = dirIndex(u.dirX ?? 0, u.dirY ?? 1), color = u.tunic || L.tunic || '#8a6e4b', hurt = hurtLevel(u);
+  // Waffe und Schild vorbereiten (Stufe 2); fehlt ein Bild noch, malt der volle Weg (auch die gezeichneten Ersatzformen)
+  let wpn = false, shd = false, ang = 0, wsc = 1;
+  if (lv === 2) {
+    if (u.eq && u.eq.waffe) {
+      const wg = WEAPON_GEG[u.eq.waffe];
+      if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, null)) return false;
+      const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
+      ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? (sw > 0 ? -0.16 : -0.9) : -1.2 + sw * 2.0;
+      wsc = wg[1]; wpn = true;
+    }
+    if (u.eq && u.eq.schild) {
+      const sg = SHIELD_GEG[u.eq.schild], back = dir >= 4 && dir <= 6;
+      if (!sg || !smallGearPrep(SG_S, back ? `${sg}_innen` : sg, u.tunic || (L && L.tunic) || playerColor(), dir)) return false;
+      shd = true;
+    }
   }
-  const L = unitLook(u);
-  const m = u.mounted && u.st.horse;
-  const key = modelFor(u, m);
-  // 3D-Figuren ohne save/restore (bei 1000 Figuren spürbar): Lage merken und am Ende wieder setzen
+  let cv;
+  const mc = u._mc;
+  if (mc && mc.cv && !mc.cv._gone && mc.key === key && mc.anim === anim && mc.dir === dir && mc.frame === frame && mc.color === color && mc.hurt === hurt && mc.lv === lv) { cv = mc.cv; cv._t = pcTick; }
+  else {
+    cv = modelCell(key, anim, dir, frame, color, hurt, (u.id || 0) % 3, lv);
+    if (!cv) return false;
+    const o = u._mc || (u._mc = {}); o.key = key; o.anim = anim; o.dir = dir; o.frame = frame; o.color = color; o.hurt = hurt; o.lv = lv; o.cv = cv;
+  }
+  c.drawImage(ringSprite(false, ring), x - (RING_W / 2) * FIG, y - (RING_H / 2) * FIG, RING_W * FIG, RING_H * FIG);
+  const CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
+  const body = () => c.drawImage(cv, x - M.fusspunkt[0] * k * S, y - M.fusspunkt[1] * k * S, CW * k * S, CH * k * S);
+  if (!wpn && !shd) { body(); return true; }
+  // Wie gear() in drawModel3d: Handpunkte des Bildes, Spiegelung nach Blickrichtung, von hinten gesehen vor dem Körper
+  const sgn = (u.dirX ?? 0) - (u.dirY ?? 1) >= 0 ? 1 : -1, back = dir >= 4 && dir <= 6, K = worldSS * S;
+  const rh = modelPoint(key, anim, dir, frame, 'RightHand'), lh = modelPoint(key, anim, dir, frame, 'LeftHand');
+  const gear = () => {
+    if (shd && lh) drawSmallGear(c, SG_S, K, x + S * (lh.x + 1.5 * sgn), y + S * lh.y, sgn, 0, 0.85);
+    if (wpn && rh) drawSmallGear(c, SG_W, K, x + S * rh.x, y + S * rh.y, sgn, ang, wsc);
+    c.setTransform(worldSS, 0, 0, worldSS, worldE, worldF);
+  };
+  if (back) { gear(); body(); } else { body(); gear(); }
+  return true;
+}
+function drawFigureFull(c, u, L, m, key, x, y, ring) {
+  // Ganze Figur: Lage merken (3D-Figuren ohne save/restore, bei 1000 Figuren spürbar) und am Ende wieder setzen
   const T0 = key ? c.getTransform() : null;
   if (!key) c.save();
   c.translate(x, y);
   c.scale(FIG, FIG);
-  // Schatten und Ring (Held gold, Gefährten hellblau, Mitspieler in seiner Farbe, sonst in der Farbe der Partei: im
-  // Getümmel sieht man sofort, wer zu wem gehört), als fertiges Bildchen
-  const ring = u.kind === 'player' ? 'held' : u.kind === 'companion' ? 'gefaehrte' : u.kind === 'remote' ? `m${u.tunic || '#d8c080'}` : u.livery && !u.dead ? `l${u.livery}` : '';
   const rs = ringSprite(!!m, ring);
   c.drawImage(rs, -RING_W / 2, -RING_H / 2, RING_W, RING_H);
   const sc = u.small && !key ? 0.8 : 1.14;
@@ -5513,6 +5637,26 @@ function drawFigure(c, u, x, y) {
     c.globalAlpha = 1;
   }
   if (T0) c.setTransform(T0); else c.restore();
+}
+function drawFigure(c, u, x, y, fast = false) {
+  if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
+  if (u.quench) smithQuench(`v${u.id}`, u.x, u.y, u.id);
+  if (u.downT > 0 && !drawingDown && !u.dead) {
+    const k = Math.min(1, (G.time - (u.fallT ?? G.time)) / 0.35), up = Math.max(0, 1 - u.downT / 0.6);
+    const ang = (u.downDir || -1) * 1.42 * k * (1 - up);
+    c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(x + (u.downDir || -1) * 9 * k * (1 - up), y, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
+    drawingDown = true;
+    c.save(); c.translate(x, y + 2 * k * (1 - up)); c.rotate(ang); c.translate(-x, -y);
+    try { drawFigure(c, u, x, y); } finally { c.restore(); drawingDown = false; }
+    return;
+  }
+  const L = unitLook(u);
+  const m = u.mounted && u.st.horse;
+  const key = modelFor(u, m);
+  // Schatten und Ring (Held gold, Gefährten hellblau, Mitspieler in seiner Farbe, sonst in der Farbe der Partei: im
+  // Getümmel sieht man sofort, wer zu wem gehört), als fertiges Bildchen
+  const ring = u.kind === 'player' ? 'held' : u.kind === 'companion' ? 'gefaehrte' : u.kind === 'remote' ? `m${u.tunic || '#d8c080'}` : u.livery && !u.dead ? `l${u.livery}` : '';
+  if (!(fast && !G.noFastFig && key && !m && !drawingDown && !(u.flash > 0) && !wantsCape(u) && drawFigureSmall(c, u, L, key, x, y, ring))) drawFigureFull(c, u, L, m, key, x, y, ring);
   // Lebensbalken nur, wenn in den Optionen eingeschaltet; sonst zeigen Blut und Dreck die Wunden (modelCell)
   if (showLifeBars() && (u.combatT > 0 || u.hp < u.st.maxHp * 0.999) && u.kind !== 'peasant') {
     const w = 18, top = y + (m ? -44 : -32) * FIG;
@@ -5607,11 +5751,21 @@ function drawFigureBody(c, u, L, m) {
 // Modelle: der Held (HERO3D, Bilder held_<stufe>_…) und alle übrigen Figuren (FIG3D, Bilder fig3d_<modell>_…).
 // Bildspeicher nach Bildpunkten (das am längsten nicht gebrauchte Bild fliegt zuerst raus). Figuren und Pferde haben je
 // einen eigenen, damit viele Reiter nicht die Bilder des Fußvolks verdrängen.
+// Zuletzt benutzt wird nur als Bildnummer am Eintrag vermerkt (billiger als die Map bei jedem Zugriff umzusortieren);
+// erst wenn das Budget voll ist, fliegen die am längsten unbenutzten bis auf 85 % hinaus
+let pcTick = 0;
 function pxCache(budget) { return { m: new Map(), px: 0, budget }; }
-function pcGet(pc, k) { const v = pc.m.get(k); if (v) { pc.m.delete(k); pc.m.set(k, v); } return v; }
+function pcGet(pc, k) { const v = pc.m.get(k); if (v) v._t = pcTick; return v; }
 function pcSet(pc, k, cv) {
-  pc.m.set(k, cv); pc.px += cv.width * cv.height;
-  while (pc.px > pc.budget && pc.m.size > 1) { const [ok, ov] = pc.m.entries().next().value; pc.m.delete(ok); pc.px -= ov.width * ov.height; }
+  const old = pc.m.get(k);
+  if (old) { pc.px -= old.width * old.height; old._gone = true; }
+  cv._t = pcTick; pc.m.set(k, cv); pc.px += cv.width * cv.height;
+  if (pc.px <= pc.budget || pc.m.size < 2) return;
+  const all = [...pc.m].sort((a, b) => a[1]._t - b[1]._t);
+  for (const [ok, ov] of all) {
+    if (pc.px <= pc.budget * 0.85 || ov === cv) break;
+    pc.m.delete(ok); pc.px -= ov.width * ov.height; ov._gone = true;
+  }
 }
 // Stufe eines Figurenbildes nach seiner Größe auf dem Schirm: 0 voll, 1 halb, 2 ein Viertel, 3 ein Achtel. Das Bild wird
 // gleich in dieser Größe gemalt (nicht erst voll und dann verkleinert): Es flimmert nicht, braucht ein Viertel bis ein
@@ -7078,7 +7232,8 @@ export function render() {
     wc.fillStyle = '#1a2018'; wc.fillRect(0, 0, pw, ph);
   }
   wc.setTransform(ws * z, 0, 0, ws * z, ws * (w / 2 - cam.x * z), ws * (h / 2 - cam.y * z));
-  worldSS = ws * z;
+  worldSS = ws * z; worldE = ws * (w / 2 - cam.x * z); worldF = ws * (h / 2 - cam.y * z);
+  pcTick++;
 
   const c1 = screenToWorld(0, 0, cam, w, h), c2 = screenToWorld(w, 0, cam, w, h), c3 = screenToWorld(0, h, cam, w, h), c4 = screenToWorld(w, h, cam, w, h);
   const minX = Math.min(c1.x, c2.x, c3.x, c4.x) - 3, maxX = Math.max(c1.x, c2.x, c3.x, c4.x) + 6;
@@ -7182,7 +7337,7 @@ export function render() {
   for (const u of G.units) {
     if (u.hidden || (u.dead && u.kind !== 'player') || !inView(u.x, u.y)) continue;
     nFig++;
-    objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y)), box: [u.x - 0.15, u.x + 0.15, u.y - 0.15, u.y + 0.15] });
+    objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y), true), box: [u.x - 0.15, u.x + 0.15, u.y - 0.15, u.y + 0.15] });
   }
   // Helden der Mitspieler (mp.js)
   for (const u of G.remoteUnits || []) {

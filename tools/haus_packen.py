@@ -1,5 +1,7 @@
 # Häuser aus dem Blender-Baukasten (tools/haus_baukasten.py) fürs Spiel packen.
-#   python3 -I tools/haus_packen.py <render-ordner> <assets-ordner> [prüfbilder-ordner]
+#   python3 -I tools/haus_packen.py <render-ordner> <assets-ordner> [prüfbilder-ordner] [--render src/render.js]
+# Mit --render werden die Tabellen gleich zwischen // KIT-ANFANG und // KIT-ENDE in src/render.js eingetragen und mit den
+# schon vorhandenen Gegenden zusammengeführt (neue Einträge ersetzen gleichnamige).
 # Schneidet jedes Bild auf seinen Inhalt zu, speichert es als WebP unter assets/baukasten/ und schreibt die Tabellen für
 # src/render.js (tabellen.js.txt): Fußpunkt in Weltpixeln und Maßstab (P5), Grundfläche in Kacheln mit Türseite (KIT)
 # und den Rauchpunkt (KIT_RAUCH). Maßstab: 41 Bildpunkte je Meter im Bild der Kamera, im Spiel sind es 13,713
@@ -45,7 +47,31 @@ def main(src, outdir, check=None):
         f.write('const KIT = ' + json.dumps(kit, separators=(',', ':')) + ';\n')
         f.write('const KIT_RAUCH = ' + json.dumps(rauch, separators=(',', ':')) + ';\n')
     print(f'{len(p5)} Bilder, zusammen {tot // 1024} KB')
+    return p5, kit, rauch
+
+
+def eintragen(render_js, p5, kit, rauch):
+    # Vorhandene Tabellen zwischen den Marken lesen, zusammenführen und sortiert zurückschreiben
+    text = open(render_js, encoding='utf-8').read()
+    a, e = text.index('// KIT-ANFANG'), text.index('// KIT-ENDE')
+    head = text[a:text.index('\n', a) + 1]
+    alt = {'P5': {}, 'KIT': {}, 'KIT_RAUCH': {}}
+    for line in text[a:e].splitlines():
+        if line.startswith('Object.assign(P5, '): alt['P5'] = json.loads(line[len('Object.assign(P5, '):-2])
+        elif line.startswith('const KIT = '): alt['KIT'] = json.loads(line[len('const KIT = '):-1])
+        elif line.startswith('const KIT_RAUCH = '): alt['KIT_RAUCH'] = json.loads(line[len('const KIT_RAUCH = '):-1])
+    alt['P5'].update(p5); alt['KIT'].update(kit); alt['KIT_RAUCH'].update(rauch)
+    srt = lambda d: json.dumps(dict(sorted(d.items())), separators=(',', ':'))
+    neu = (head + 'Object.assign(P5, ' + srt(alt['P5']) + ');\n' + 'const KIT = ' + srt(alt['KIT']) + ';\n'
+           + 'const KIT_RAUCH = ' + srt(alt['KIT_RAUCH']) + ';\n')
+    open(render_js, 'w', encoding='utf-8').write(text[:a] + neu + text[e:])
+    print(f'{render_js}: {len(alt["KIT"])} Häuser in der Tabelle')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+    args = [x for x in sys.argv[1:]]
+    rj = None
+    if '--render' in args:
+        i = args.index('--render'); rj = args[i + 1]; del args[i:i + 2]
+    tab = main(args[0], args[1], args[2] if len(args) > 2 else None)
+    if rj: eintragen(rj, *tab)

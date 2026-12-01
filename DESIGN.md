@@ -886,6 +886,42 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   (Scheunen als Speicher), passender Grundriss (Seitenverhältnis), fester Zufall nach Ort; Türme nur in italienischen
   Städten (7 %, fast quadratisch). Bodenanschluss: vor allen Dingen ein weicher Erdfleck (Radialverlauf, in der
   Bodenebene verzerrt) um jedes Haus mit Bild und einer vor der Tür. Testfeld „Bauweisen“ (main.js `testHouseShow`).
+- **Häuser aller Gegenden** (tools/haus_baukasten.py `GEGENDEN`, render.js `KIT_LISTEN`, `KIT_REICH`): 20 Gegenden, je
+  zwei bis vier Häuser; neue Formen `rund` (Rundhaus mit Kegeldach), `stelzen` (Speicher auf Pfosten), `flach` mit
+  `bruestung`, Grubenhaus (Traufe 0,6 m, Tür im Giebel), `steine` auf Sattel- und Walmdächern (nur über den Langseiten,
+  feste Pseudozufallsgröße). Tür vor dem Sockel (9 cm statt 6 cm vor der Wand), sonst Z-Kampf mit der Sockelfläche.
+  Reich → Gegend über `KIT_REICH`; de nach Breite (≥ 51,3 Nord, < 49 Alpen, sonst Rheinland); Flandern (`flemish`)
+  ausgenommen. Seltene Häuser je Gegend (`selten`, `p`, `nurStadt`): Geschlechterturm in Oberitalien (nur Städte),
+  Oratorium in Irland. tools/haus_packen.py `--render src/render.js` trägt die Tabellen zwischen `KIT-ANFANG`/`KIT-ENDE`
+  ein und führt sie mit vorhandenen zusammen. Testfeld „Bauweisen“: `SCHAU_GEGENDEN`, vier Spalten zu fünf Reihen,
+  `kitHousesOf`.
+- **Kriegslanze und Wimpel** (tools/meshy_lanze.py, tools/gegenstaende_render.py mit Feld `achse`, tools/wimpel.py,
+  tools/wimpel_nach.py; render.js `drawLance3d`, `WIMPEL`): Meshy legte die Lanze schräg hin, `achse` richtet das Modell
+  an der Hauptachse der Punkte auf (breiteres Ende nach oben). Blicke 0/45/80 wie die übrigen langen Dinge, Griff bei
+  11 % (Lederwicklung). Aufrecht: Winkel −90° + 0,1 rad, im Gehen und Laufen leichtes Pendeln. Eingelegt: Richtung der
+  Reitrichtung im Bild (x = |dx − dy|, y = (dx + dy)/2), Länge × |Bildvektor|/√2 (0,5 … 1). Wimpel 0,9 m, Schwalbenschwanz,
+  gewellte Fläche in sechs Phasen, Magenta → `lookObj.tunic`; aufrecht nach hinten (−x, im Stehen hängend), eingelegt
+  längs des Schafts auf halbe Höhe gestaucht; ab Bildschirmmaßstab 0,3. Tjost (`u.lance`): Turnierlanze ohne Wimpel.
+  Ohne Bild bleibt die gezeichnete Lanze; die gebrochene bleibt gezeichnet.
+- **Ritter als eigenes Modell** (tools/meshy_ruestung.py, tools/sprites.py `--koerper`, tools/ritter_rendern.py,
+  tools/ritter_packen.py): Text-zu-3D in A-Haltung, Bemalung, Skelett (≈ 35 Credits je Modell); der erste Versuch kam
+  mit Plattenteilen, deshalb `ritter2` mit „nur Kette, keine Platten“. Bewegungen ohne Meshy-Kosten übertragen: gleiche
+  24 Knochen, aber Ruhehaltungen bis 24° verschieden; je Bild und Knochen Ziel-Drehung
+  `R_A,pose · R_A,ruhe⁻¹ · S · R_B,ruhe` mit S = kürzeste Drehung der Knochenrichtung von B in die von A, Hüfthöhe nach
+  dem Verhältnis der Hüfthöhen, Grundlage (`basis`) aus der Elternlage gerechnet, ohne Neuberechnung der Szene je
+  Knochen. Gleiche Bildzahlen und Schnittbereiche wie bisher (Block1 0,05–0,5, Sword_Parry 0,1–0,8, Shield_Push_Left
+  und Charged_Slash 0,2–0,8, Shot_and_Fall_Forward 0,4–0,95, dying_backwards 0,15–0,75, Thrust_Slash 0,58–0,86,
+  Charged_Axe_Chop 0,44–0,8). Gepackt als Heldenstufe `ritter` (Maske Farbton 190 für den Waffenrock).
+- **Schneller Weg für kleine Figuren** (render.js `drawFigureSmall`, `drawSmallGear`, `pcTick`): Für Figuren zu Fuß ohne
+  Umhang auf Stufe 2 und 3 (im Feld, `fast` aus der Figurenliste): Ring und Körper in Weltkoordinaten (`worldSS`,
+  `worldE`, `worldF` = Kamera), Waffe und Schild je ein `setTransform` (Kamera · Hand · Spiegelung · Drehung), danach einmal
+  zurück. Ausgenommen: Reiter, Lanzen, Bauern mit Werkzeug, Bogen am Rücken, Getragenes, Blitz, Fallende; fehlt ein
+  Waffen- oder Schildbild, nimmt die Figur den vollen Weg. `u._mc` merkt sich das letzte Zellenbild (Modell, Bewegung,
+  Bild, Richtung, Farbe, Wunden, Stufe). Bildspeicher: Zugriff setzt nur `_t = pcTick` (Bildnummer); erst über dem Budget
+  werden die ältesten bis auf 85 % entfernt (`_gone` markiert sie für die Merker). Ein Versuch, kleine Figuren samt
+  Waffe und Schild als fertige Bilder zu speichern, lief bei 1000 Mann über (über 1500 neue Bilder je Sekunde) und ist
+  verworfen. Messung (gleiche angehaltene Szene, 1312 Figuren, abwechselnd `G.noFastFig`): Zeichnen bei Zoom 1,2 58 → 54
+  ms, 0,9 56,9 → 49,9 ms, 0,55 43 → 40 ms; Bildabweichung 0,01 % der Bildpunkte.
 - **Kein Rückzug mitten im Sieg** (banner.js `bnThink`): Vor Zagen, Wanken und Atemholen wird die Lage gegen das Ziel
   gerechnet, `adv` = `bnPow` eigen / `bnPow` Ziel. Überlegen (adv ≥ 1,25, oder ≥ 0,9 und das Ziel 12 Moral tiefer):
   kein Rückzug. Sonst Zagen nur bei adv < 1, Wanken bei adv ≥ 0,8 halb so oft, Atem holen nur bei adv < 1,1.
