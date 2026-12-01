@@ -167,10 +167,24 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #battlebar .bchip[data-bact] { cursor: pointer; border-color: rgba(216, 181, 74, 0.45); border-style: dashed; }
 #battlebar .bchip.flee { opacity: 0.5; }
 #battlebar .bchip.sel { border: 1px solid var(--gold); background: rgba(96, 68, 28, 0.95); box-shadow: 0 0 6px rgba(255, 220, 120, 0.45); }
-#battlebar .bchip button.plan { padding: 0 4px; font-size: 10px; margin-left: 2px; opacity: 0.85; }
+#battlebar .bchip button.plan { padding: 0 3px; font-size: 9.5px; line-height: 13px; margin-left: 2px; opacity: 0.85; flex: none; }
 #battlebar .selwho { color: #fff0c8; font-weight: bold; margin-right: 6px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #battlebar .bchip em { color: var(--gold); font-style: normal; }
-#battlebar .brow + .brow { max-height: 120px; overflow-y: auto; }
+#battlebar .brow + .brow { max-height: 150px; overflow-y: auto; }
+/* Weiter/Pause: immer vorn, bei stehender Zeit hervorgehoben */
+#battlebar button.go { font-weight: 700; min-width: 86px; }
+#battlebar button.go.on { background: #c89a2a; color: #1a1008; border-color: #ffe08a; box-shadow: 0 0 8px rgba(255, 210, 100, 0.6); }
+#battlebar.off button.go { font-size: 13px; padding: 3px 12px; opacity: 1; margin-right: 6px; }
+#battlebar.off { flex-direction: row; }
+#battlebar .grow { flex: 1; }
+#battlebar .brow.cmds { border-top: 1px solid rgba(216, 181, 74, 0.25); padding-top: 4px; }
+/* Deine Banner: nummerierte Kärtchen im Raster (bis zu 12) */
+#battlebar .brow.mine { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 4px; }
+#battlebar .bchip.mine { display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 2px 6px 7px; min-width: 0; }
+#battlebar .bchip.mine .l1 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+#battlebar .bchip.mine .l1 b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#battlebar .bchip.mine .l2 { font-size: 10.5px; opacity: 0.88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#battlebar .bchip .nr { font-size: 10px; font-weight: 700; color: #1a1008; background: var(--gold); border-radius: 3px; padding: 0 4px; line-height: 14px; }
 #battlebar .mor { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 3px; background: rgba(0, 0, 0, 0.55); }
 #battlebar .mor i { display: block; height: 100%; }
 @media (max-width: 1100px) { #battlebar { max-width: calc(100% - 24px); top: auto; bottom: calc(104px + env(safe-area-inset-bottom, 0px)); font-size: 12px; } }

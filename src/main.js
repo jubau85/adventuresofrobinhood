@@ -395,13 +395,13 @@ function testHouseShow() {
   log('Testfeld Bauweisen: rechts von dir in drei Reihen die Häuser aus dem Baukasten, vorn England, in der Mitte Norddeutschland, hinten Oberitalien. In den Optionen unter „Häuser“ kannst du auf die gemalten umschalten.', 'gold');
 }
 
-// Große Feldschlacht im Testfeld: zu Prinz Johns Heer sieben weitere normannische Heere, an deiner Seite sieben
-// sächsische, zusammen etwa 1000 Mann (für Bildrate und Ablauf großer Schlachten; Bildrate mit F3)
+// Große Feldschlacht im Testfeld: zu Prinz Johns Heer fünf weitere normannische Heere, an deiner Seite fünf
+// sächsische, zusammen mit deinen zwölf Bannern etwa 1000 Mann (für Bildrate und Ablauf großer Schlachten; Bildrate mit F3)
 function testBigBattle() {
   cheatDo('feldschlacht');
   const p = G.s.player, foe = G.groups.find((g) => g.testFoe) || { x: p.x + 24, y: p.y };
   let n = 0;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     const a = spawnGroup('heer_john', { pos: { x: foe.x + 4 + (i % 2) * 5, y: foe.y - 16 + i * 5 }, scale: 1.2 });
     if (a) { a.provoked = true; a.testFoe = true; n += a.members.length; }
     const b = spawnGroup('heer_richard', { pos: { x: p.x - 6 - (i % 2) * 5, y: p.y - 16 + i * 5 }, scale: 1.2 });
@@ -863,7 +863,8 @@ function onKey(e) {
   if (k === 'f3') { setOpt('fps', !opts().fps); e.preventDefault(); return; }
   // Meldungen und Schlachtleiste ein- und ausblenden
   if (k === 'v' && !panelOpen()) { cycleLogMode(); e.preventDefault(); return; }
-  if (k === 'tab' && G.bb) { cycleBattleBar(); e.preventDefault(); return; }
+  // Alt+Tab und Strg+Tab gehören dem Betriebssystem bzw. dem Browser, nicht der Schlachtleiste
+  if (k === 'tab' && G.bb && !e.altKey && !e.ctrlKey && !e.metaKey) { cycleBattleBar(); e.preventDefault(); return; }
   const panelKeys = { i: 'party', j: 'quests', p: 'politics', m: 'map', n: 'chronik', h: 'help' };
   if (panelKeys[k]) { if (k === 'h') togglePanel('help'); else tool(panelKeys[k]); e.preventDefault(); return; }
   if (panelOpen()) return;

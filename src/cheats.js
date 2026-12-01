@@ -68,10 +68,19 @@ function testArmy() {
   const add = (tt, n, bid) => { const out = []; for (let k = 0; k < n && bannerRoom(bid) > 0; k++) { const u = makeTroop(tt, { banner: bid }); placeNear(u, p.x, p.y, 3); troopList().push(u); out.push(u); } return out; };
   const own = bannerList()[0];
   add('speerknecht', 10, own.id); add('armbruster', 6, own.id); add('schwertknecht', 4, own.id);
-  // Zwei Hauptleute aus den eigenen Reihen mit eigenem Banner
+  // Elf Hauptleute aus den eigenen Reihen mit eigenem Banner: zusammen zwölf Banner, so viele, wie einer führen kann.
+  // Gemischt, damit Formationen, Gehorsam und Furcht etwas zu tun haben (Ritter, Bauernaufgebot, Speere, Bogen, Äxte …)
   const captain = (tt) => { const v = makeTroop(tt, { banner: own.id }); v.xp = 100; placeNear(v, p.x, p.y, 3); troopList().push(v); return newBanner('u' + v.id); };
   const b2 = captain('sergeant'); if (b2) { add('ritter', 6, b2.id); add('sergeant', 5, b2.id); }
   const b3 = captain('speerknecht'); if (b3) { add('aufgebot', 12, b3.id); add('dorfbogner', 6, b3.id); add('priester', 1, b3.id); }
+  const MORE = [
+    ['speerknecht', [['speerknecht', 12], ['pavesier', 4]]], ['speerknecht', [['langbogner', 14]]],
+    ['schwertknecht', [['axtkaempfer', 10], ['schwertknecht', 6]]], ['sergeant', [['ritter', 8]]],
+    ['speerknecht', [['aufgebot', 16]]], ['armbruster', [['armbruster', 10], ['pavesier', 5]]],
+    ['schwertknecht', [['schwertknecht', 9], ['speerknecht', 8]]], ['sergeant', [['sergeant', 10]]],
+    ['dorfbogner', [['dorfbogner', 10], ['aufgebot', 6]]],
+  ];
+  for (const [cap, parts] of MORE) { const b = captain(cap); if (!b) break; for (const [tt, n] of parts) add(tt, n, b.id); }
   // Zubehör
   const pool = extrasPool();
   const mk = (kind, extra = {}) => { G.s.extraUid = (G.s.extraUid || 0) + 1; const e = { uid: G.s.extraUid, kind, ...extra }; pool.push(e); return e.uid; };
@@ -90,12 +99,17 @@ function testFieldBattle() {
   const p = G.s.player, land = landAt(G.world, p.x, p.y), spot = bnOpenSpot(p.x, p.y, 22, 28, land) || bnOpenSpot(p.x, p.y, 16, 36, land);
   if (!spot) { log('Hier ist kein Platz für eine Feldschlacht. Geh auf offenes Land ohne Wald, Wasser und Häuser (etwa 30 Felder frei).', 'bad'); return; }
   if (!troopList().some((u) => !u.dead && !u.probe)) testArmy();
-  const g = spawnGroup('heer_john', { pos: spot, scale: 1.2 });
-  if (!g) { log('Das Heer ließ sich nicht aufstellen.', 'bad'); return; }
-  g.provoked = true; g.testFoe = true;
+  // So viele Haufen, wie dein Heer groß ist (je etwa 60 Mann), damit es ein ebenbürtiger Kampf wird
+  const ownN = troopList().filter((u) => !u.dead && !u.probe).length, n = Math.max(1, Math.min(6, Math.round(ownN / 60)));
+  const gs = [];
+  for (let i = 0; i < n; i++) {
+    const g = spawnGroup('heer_john', { pos: { x: spot.x + (i % 2) * 3, y: spot.y + (i - (n - 1) / 2) * 5 }, scale: 1.2 });
+    if (g) { g.provoked = true; g.testFoe = true; gs.push(g); }
+  }
+  if (!gs.length) { log('Das Heer ließ sich nicht aufstellen.', 'bad'); return; }
   rebuildUnits();
-  engageGroup(g, 'ich');
-  log(`Testmodus: Prinz Johns Heer (${g.members.length} Mann) zieht heran und greift an. Sobald es nah ist, werden die Banner entrollt; die Zeit steht still, bis du mit Q weitermachst.`, 'bad');
+  for (const g of gs) engageGroup(g, 'ich');
+  log(`Testmodus: Prinz Johns Heer (${gs.reduce((a, g) => a + g.members.length, 0)} Mann) zieht heran und greift an. Sobald es nah ist, werden die Banner entrollt; die Zeit steht still, bis du mit Q weitermachst.`, 'bad');
 }
 // Ein Heer zieht vor deine Burg
 function testHomeSiege() {

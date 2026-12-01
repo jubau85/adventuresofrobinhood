@@ -870,6 +870,13 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Rechnen 4,3 ms (760 Mann) → 3,0 ms (878 Mann). Schlachtgröße: `visCap` 100 × Faktor (2,5 groß, 5 riesig), `battleCap`
   200 × Faktor, beide kleiner bei FPS unter 30 bzw. 20. Bildrate (F3): je halbe Sekunde FPS, langsamstes Bild, Rechen- und
   Zeichenzeit je Bild, gezeigte Figuren, Dinge, neue Figuren-, Pferde- und Verkleinerungsbilder je Sekunde.
+- **Zwölf Banner, Schlachtleiste** (banner.js `BN_BANNERS` 12; cheats.js `testArmy`, `testFieldBattle`; ui.js
+  `renderBattleBar`; main.js Tab): Testheer mit zwölf Bannern (rund 190 Mann), Testschlacht mit einem Haufen Prinz Johns
+  je 60 eigene Mann (höchstens sechs), Große Feldschlacht mit je fünf weiteren Heeren auf beiden Seiten. Leiste: Zeile
+  Zeit (Weiter/Pause als `button.go`, bei Pause hervorgehoben), Zeile Befehle, Raster deiner Banner (`.brow.mine`,
+  Spalten ab 196 px, Nummer, Name, Männer · Formation · Lage · Befehl, Planknopf mit Kurzname), Heere, Anmarsch. Klein:
+  eine Zeile, Weiter ausgeschrieben. Aus: bei Pause Weiter-Knopf und der Knopf zum Zurückholen. Tab mit Alt, Strg oder
+  Meta wird nicht ausgewertet.
 - **Häuser nach Gegend** (tools/haus_baukasten.py, tools/haus_packen.py, assets/baukasten/; render.js `kitHouse`,
   `kitRegion`, `KIT`, `KIT_RAUCH`, `drawHouseGround`; optionen.js `houseStyle`): Häuser in Spielgröße (L × D 3 bis 5,6 m,
   Traufe ≥ 2,3 m, Türen 1,8 m), Kamera und Sonne wie die Figuren, Schattenfänger; je Haus ein Bild (Länge längs x des

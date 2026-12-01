@@ -40,7 +40,7 @@ import { BARONS } from './barons.js';
 import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
-export const BN_BANNERS = 10;     // so viele Banner kann ein Herr noch führen
+export const BN_BANNERS = 12;     // so viele Banner kann ein Herr noch führen
 const BN_PACE = 0.3;              // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
 const BN_CD = 1.25;               // und zwischen zwei Hieben vergeht etwas mehr Zeit als im Handgemenge
 const BN_THINK = 0.6;             // so oft entscheidet ein Bannerführer neu (Sekunden)
