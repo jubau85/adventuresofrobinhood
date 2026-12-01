@@ -39,7 +39,52 @@ BAU = {
         'barrels beside the door' + ALONE,
         STYLE + 'dark weathered oak beams, off-white lime-washed daub with stains, golden-brown thatch with moss, grey '
         'stone plinth, worn wooden door with iron hinges, green leafy bush on the ale-stake'),
+    # Kirchen nach Gegend (render.js churchSprite)
+    'kirche_dorf': (
+        'small Norman village parish church around 1190, rubble stone walls with dressed stone corners, rectangular nave with '
+        'steep grey stone-slate roof, lower narrow chancel with its own roof at the east end, square stocky west tower with '
+        'small round-arched belfry openings and a low pyramid roof, small round-arched windows, round-arched south doorway '
+        'with carved zigzag moulding, flat buttresses' + ALONE,
+        STYLE + 'warm grey-beige rubble limestone, lighter dressed stone corners and arches, dark grey stone slate roof with '
+        'moss, dark oak door with iron straps'),
+    'kirche_sued': (
+        'Romanesque stone church in southern Europe around 1190, single nave with low-pitched roof of red curved clay tiles, '
+        'semicircular apse at the east end, tall slender square bell tower beside the nave with stacked round-arched double '
+        'windows and a shallow tiled roof, plain limestone walls, small round-arched windows, round-arched west portal' + ALONE,
+        STYLE + 'warm ochre and cream limestone, terracotta red curved roof tiles, weathered dark wooden door'),
+    'stabkirche': (
+        'Norwegian wooden stave church around 1190, tall stacked roofs in several tiers covered with dark tarred wooden '
+        'shingles, steep gables crowned with carved dragon heads, small roof turret with spire, open covered gallery around '
+        'the base, dark tarred vertical plank walls, carved wooden portal' + ALONE,
+        STYLE + 'dark brown and black tarred wood, reddish-brown shingles, weathered grey-brown planks, carved details'),
+    'kirche_rhein': (
+        'Romanesque German stone church around 1190, high nave with lower side aisles, red sandstone and grey stone walls with '
+        'pilaster strips and small arched friezes under the eaves, one square west tower with a pointed rhomboid helm roof of '
+        'grey slate, semicircular apse at the east end, round-arched windows, round-arched portal' + ALONE,
+        STYLE + 'red-brown sandstone and pale grey stone, dark blue-grey slate roofs, dark wooden doors'),
+    'kloster': (
+        'compact medieval Benedictine abbey around 1190, Romanesque stone abbey church with a square crossing tower, attached '
+        'square cloister with arcaded walkways around a small green garden, two-storey stone dormitory and refectory ranges '
+        'with steep roofs, all joined as one building group' + ALONE,
+        STYLE + 'pale limestone walls, grey stone slate and red tile roofs, green cloister garden, dark wooden doors'),
+    # Werkstätten und Wahrzeichen im Dorf
+    'schmiede': (
+        'medieval village blacksmith workshop around 1190, small timber-framed house of oak posts with wattle-and-daub walls, '
+        'steep thatched roof, open front under a lean-to roof sheltering a stone forge hearth with leather bellows, an anvil '
+        'on a tree stump, a water trough, tools hanging on the wall, stack of firewood and iron bars' + ALONE,
+        STYLE + 'dark oak, ochre daub, golden thatch with moss, soot-blackened stone forge with glowing embers, grey iron'),
+    'windmuehle': (
+        'medieval wooden post mill around 1190, the boxy timber mill body raised on a single great central post held by a '
+        'cross-shaped trestle with diagonal braces, four large lattice sails with wooden frames, a long tail pole at the back '
+        'and a steep ladder up to the door, clapboard walls, small gabled roof' + ALONE,
+        STYLE + 'weathered grey-brown oak and planks, pale canvas sail cloth, dark iron fittings'),
+    'langhalle': (
+        'Anglo-Saxon timber longhall around 1190, very long rectangular hall of vertical oak plank walls on a low stone '
+        'footing, steep hipped thatched roof reaching low down, carved crossed gable ends with animal heads, one large double '
+        'door in the long side, small shuttered openings, smoke louvre on the ridge' + ALONE,
+        STYLE + 'dark weathered oak planks, golden-brown thatch with moss, grey stones, carved details painted red and ochre'),
 }
+for _n, (_p, _t) in BAU.items(): assert len(_p) <= 800 and len(_t) <= 600, (_n, len(_p), len(_t))
 args = [a for a in sys.argv[2:] if a != 'vorschau']
 NUR_VORSCHAU = 'vorschau' in sys.argv[2:]
 only = args or list(BAU)
