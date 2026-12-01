@@ -5291,12 +5291,12 @@ function drawLance(c, u, by) {
 const GEG = {knueppel:[13.5,10.8,0.8,128,142.6],langschwert:[12.3,14.6,0.95,128,-44.6],kriegshammer:[13.6,21.3,0.8,128,143.1],speer:[103.9,11.7,2.1,128,-43.4],streitaxt:[14.6,23.8,0.85,128,-40.7],kurzbogen:[78.3,5.1,1.2,128,-44.3],armbrust:[34.4,53.3,0.85,128,-30.4],axt:[12.7,17.7,0.75,128,-145.6],hammer:[27.8,36.8,0.4,256,138.0],hacke:[27.0,57.5,1.1,128,-131.6],sichel:[7.5,20.1,0.5,128,-131.9],heugabel:[83.9,21.5,1.6,128,138.9],besen:[77.6,25.6,1.3,128,135.6],angelrute:[23.6,26.9,3.0,128,-39.7],wanderstab:[133.5,27.5,1.7,128,-132.5],kruecke:[152.3,31.6,1.3,128,-52.8],holzschild:[32.3,38.4,0.6,128],holzschild_innen:[32.6,38.4,0.6,128],rundschild:[45.0,51.2,0.8,128],rundschild_innen:[45.5,51.2,0.8,128],langschild:[35.2,70.4,1.1,128],langschild_innen:[34.8,70.4,1.1,128],wappenschild:[34.9,51.2,0.8,128],wappenschild_innen:[34.9,51.2,0.8,128],bettelschale:[17.9,12.8,0.1,256],krug:[25.9,35.8,0.28,256],becher:[11.9,15.4,0.12,256]};
 const UPM = FIG3D_H / 1.8;   // Figureneinheiten je Meter
 // Gegenstand an der aktuellen Stelle zeichnen: um den Griff gedreht (ang), vergrößert (sc), Magenta umgefärbt (color)
-function drawGeg(c, name, ang = 0, sc = 1, color = null, dir = null) {
+function drawGeg(c, name, ang = 0, sc = 1, color = null, dir = null, arms = null) {
   // Gibt es das Ding als Meshy-Modell, den Blick passend zur Richtung der Figur nehmen
   const n3 = geg3Name(name, dir);
   const g = n3 && wantArt(`g3_${n3}`) ? GEG3[n3] : GEG[name], id = g === GEG3[n3] ? `g3_${n3}` : `geg_${name}`;
   if (!g || !ART[id]) return false;
-  const spr = figSprite(id, color || '#808080');
+  const spr = arms && n3 ? armsSprite(id, arms, color || '#808080') : figSprite(id, color || '#808080');
   if (!spr) return false;
   const s = (UPM / g[3]) * sc;
   // Gedreht und wieder zurück statt save/restore (bei 1000 Figuren spürbar); beim Malen einer Figur ist ihr Maßstab bekannt
@@ -5333,6 +5333,18 @@ function geg3Name(name, dir) {
   return GEG3[id] && artKnown(`g3_${id}`) ? id : null;
 }
 
+// Bewegung der Figur, deren Waffe gerade gemalt wird (drawModel3d), sonst null
+let gearAnim = null;
+const REST_ANIMS = new Set(['stehen', 'gehen', 'laufen', 'reiten', 'reiten_nah', 'getroffen']);
+// Winkel der Waffe in der Hand (Figur nach vorn = +x): Bogen senkrecht, Armbrust waagerecht, Speer schräg vor; Hiebwaffen
+// in Ruhe und im Gehen mit der Klinge schräg nach vorn unten, in Kampfhaltung schräg hoch, beim Hieb ausholen und zuschlagen
+function weaponAngle(it, sw, anim) {
+  if (it.kind === 'bogen') return -Math.PI / 2;
+  if (it.kind === 'armbrust') return -0.12;
+  if (it.kind === 'speer') return sw > 0 ? -0.16 : -0.9;
+  if (!(sw > 0) && anim && REST_ANIMS.has(anim)) return 0.62;
+  return -1.2 + sw * 2.0;
+}
 function drawWeapon(c, u, by) {
   if (u.lance) { drawLance(c, u, by); return; }
   const it = ITEMS[u.eq.waffe];
@@ -5349,7 +5361,7 @@ function drawWeapon(c, u, by) {
   const wg = WEAPON_GEG[u.eq.waffe];
   if (wg) {
     // Bogen senkrecht (Bauch nach vorn), Armbrust waagerecht, Speer schräg vor, Hiebwaffen holen aus und schlagen zu
-    const ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? (sw > 0 ? -0.16 : -0.9) : -1.2 + sw * 2.0;
+    const ang = weaponAngle(it, sw, gearAnim);
     c.translate(4, by - 12);
     const ok = drawGeg(c, wg[0], ang, wg[1]);
     c.translate(-4, 12 - by);
@@ -5556,11 +5568,11 @@ function ringSprite(m, ring) {
 // Verschieben und Skalieren; Waffe und Schild (Stufe 2) mit je einem fertig ausgerechneten setTransform statt sechs
 // einzelnen Schritten, am Ende einmal zurück auf die Kamera. Das zuletzt benutzte Figurenbild merkt sich die Figur, solange
 // Bewegung, Bild, Richtung und Farbe gleich bleiben (spart Schlüssel und Suche im Bildspeicher).
-function smallGearPrep(o, name, color, dir) {
+function smallGearPrep(o, name, color, dir, arms = null) {
   const n3 = dir != null ? geg3Name(name, dir) : null;
   const g = n3 && wantArt(`g3_${n3}`) ? GEG3[n3] : GEG[name], id = g === GEG3[n3] ? `g3_${n3}` : `geg_${name}`;
   if (!g || !ART[id]) return false;
-  const sp = figSprite(id, color || '#808080');
+  const sp = arms && n3 ? armsSprite(id, arms, color || '#808080') : figSprite(id, color || '#808080');
   if (!sp) return false;
   o.sp = sp; o.g = g; return true;
 }
@@ -5584,12 +5596,12 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
       const wg = WEAPON_GEG[u.eq.waffe];
       if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, null)) return false;
       const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
-      ang = it.kind === 'bogen' ? -Math.PI / 2 : it.kind === 'armbrust' ? -0.12 : it.kind === 'speer' ? (sw > 0 ? -0.16 : -0.9) : -1.2 + sw * 2.0;
+      ang = weaponAngle(it, sw, anim);
       wsc = wg[1]; wpn = true;
     }
     if (u.eq && u.eq.schild) {
       const sg = SHIELD_GEG[u.eq.schild], back = dir >= 4 && dir <= 6;
-      if (!sg || !smallGearPrep(SG_S, back ? `${sg}_innen` : sg, u.tunic || (L && L.tunic) || playerColor(), dir)) return false;
+      if (!sg || !smallGearPrep(SG_S, back ? `${sg}_innen` : sg, u.tunic || (L && L.tunic) || playerColor(), dir, SHIELD_ARMS.has(sg) && !back ? riderArms(u) : null)) return false;
       shd = true;
     }
   }
@@ -5608,12 +5620,14 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
   // Wie gear() in drawModel3d: Handpunkte des Bildes, Spiegelung nach Blickrichtung, von hinten gesehen vor dem Körper
   const sgn = (u.dirX ?? 0) - (u.dirY ?? 1) >= 0 ? 1 : -1, back = dir >= 4 && dir <= 6, K = worldSS * S;
   const rh = modelPoint(key, anim, dir, frame, 'RightHand'), lh = modelPoint(key, anim, dir, frame, 'LeftHand');
-  const gear = () => {
-    if (shd && lh) drawSmallGear(c, SG_S, K, x + S * (lh.x + 1.5 * sgn), y + S * lh.y, sgn, 0, 0.85);
-    if (wpn && rh) drawSmallGear(c, SG_W, K, x + S * rh.x, y + S * rh.y, sgn, ang, wsc);
-    c.setTransform(worldSS, 0, 0, worldSS, worldE, worldF);
+  const shB = back || dir === 3, wpB = back || dir === 7;
+  const gear = (behind) => {
+    let moved = false;
+    if (shd && lh && shB === behind) { drawSmallGear(c, SG_S, K, x + S * (lh.x + 1.5 * sgn), y + S * lh.y, sgn, 0, 0.85); moved = true; }
+    if (wpn && rh && wpB === behind) { drawSmallGear(c, SG_W, K, x + S * rh.x, y + S * rh.y, sgn, ang, wsc); moved = true; }
+    if (moved) c.setTransform(worldSS, 0, 0, worldSS, worldE, worldF);
   };
-  if (back) { gear(); body(); } else { body(); gear(); }
+  gear(true); body(); gear(false);
   return true;
 }
 function drawFigureFull(c, u, L, m, key, x, y, ring) {
@@ -6170,8 +6184,6 @@ const TOOL3D = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer',
 // Umhang in der Wappenfarbe für die Helden der Spieler (du, die Mitspieler, die Vorschau): so erkennt man jeden in jeder
 // Rüstung an seiner Farbe. Er hängt von den Schultern bis zu den Waden (zu Pferd bis zum Sattel) und weht beim Gehen nach
 // hinten. Schaut der Held vom Betrachter weg, liegt er über dem Rücken, sonst hinter dem Körper.
-// Blickrichtung je Bildrichtung auf dem Bildschirm (x nach rechts, y nach unten)
-const CAPE_DIR = [...Array(8)].map((_, d) => { const a = d * Math.PI / 4, sx = Math.sin(a) - Math.cos(a), sy = (Math.sin(a) + Math.cos(a)) / 2, n = Math.hypot(sx, sy) || 1; return { x: sx / n, y: sy / n }; });
 const wantsCape = (u) => u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview';
 // Gemalte Umhänge (tools/umhang.py): je Körper, Bewegung und Ebene [Bilder, Zellbreite, Zellhöhe, Fußpunkt x, y, belegte
 // Zellen r0b0 r0b1 …]. Ein Bildpunkt = 26/120 Weltpixel wie bei den Heldenbögen. Ebene hinten: vor der Figur gemalt
@@ -6211,37 +6223,6 @@ function drawCapeCell(c, part, ox, oy) {
   const { cv, m } = part;
   c.drawImage(lodOf(cv, c, CAPE_K), ox - m[3] * CAPE_K, oy - m[4] * CAPE_K, m[1] * CAPE_K, m[2] * CAPE_K);
 }
-function drawCape(c, u, hip, ox, oy, dir, mounted, color) {
-  const F = CAPE_DIR[dir], H = FIG3D_H, side = Math.abs(F.x);
-  const col = /^#[0-9a-f]{6}$/i.test(color) ? color : '#7a2a22';
-  // Schultern gut ein Viertel der Figur über der Hüfte, Saum an den Waden (zu Pferd knapp unter der Hüfte, auf der Kruppe)
-  const top = oy + hip.y - H * 0.265, hem = oy + hip.y + H * (mounted ? 0.07 : 0.42);
-  const mv = u.moving ? (u.run ? 1 : 0.55) : 0, t = G.time * (u.run ? 9 : 5.5) + (u.id || 0);
-  const cx = ox + hip.x - F.x * H * 0.05;
-  const ws = H * (0.1 + 0.035 * (1 - side)), wh = H * (0.13 + 0.07 * (1 - side) + 0.04 * mv);
-  const drift = -F.x * H * (0.025 + 0.14 * mv) + Math.sin(t) * H * 0.012 * (0.3 + mv);
-  const hx = cx + drift, hy = hem - mv * H * 0.05 * (0.6 + 0.4 * Math.sin(t * 0.7)), mid = (top + hy) / 2;
-  c.save();
-  const gr = c.createLinearGradient(0, top, 0, hy);
-  gr.addColorStop(0, shade(col, 1.08)); gr.addColorStop(0.5, col); gr.addColorStop(1, shade(col, 0.6));
-  c.fillStyle = gr; c.strokeStyle = 'rgba(20,12,8,0.7)'; c.lineWidth = 0.6;
-  // Von der Mitte des Nackens über die runden Schultern nach unten, Saum leicht gewellt
-  const sh = top + H * 0.05;
-  c.beginPath();
-  c.moveTo(cx - ws * 0.45, top);
-  c.quadraticCurveTo(cx - ws * 1.05, top + H * 0.005, cx - ws * 1.08, sh);
-  c.quadraticCurveTo(cx - ws * 1.12 + drift * 0.35, mid, hx - wh, hy);
-  c.quadraticCurveTo(hx - wh * 0.5, hy + H * 0.025, hx, hy);
-  c.quadraticCurveTo(hx + wh * 0.5, hy + H * 0.025, hx + wh, hy);
-  c.quadraticCurveTo(cx + ws * 1.12 + drift * 0.35, mid, cx + ws * 1.08, sh);
-  c.quadraticCurveTo(cx + ws * 1.05, top + H * 0.005, cx + ws * 0.45, top);
-  c.closePath(); c.fill(); c.stroke();
-  // Falten, und oben ein Kragen in dunklerem Ton
-  c.strokeStyle = 'rgba(0,0,0,0.2)'; c.lineWidth = 0.55;
-  for (const f of [-0.5, 0.05, 0.55]) { c.beginPath(); c.moveTo(cx + ws * f * 0.7, sh + H * 0.02); c.quadraticCurveTo(cx + (ws + wh) * f * 0.5 + drift * 0.5, mid, hx + wh * f * 0.9, hy - H * 0.005); c.stroke(); }
-  c.fillStyle = shade(col, 0.7); c.beginPath(); c.ellipse(cx, top + H * 0.012, ws * 0.6, H * 0.016, 0, 0, Math.PI * 2); c.fill();
-  c.restore();
-}
 function drawModel3d(c, u, L, m, key) {
   const { M } = model3d(key);
   // _pose und _dir: feste Bewegung, Bild und Richtung (Vorlagen, figureSnapshot)
@@ -6280,32 +6261,34 @@ function drawModel3d(c, u, L, m, key) {
       paintHorse(c, horse);
     }
   }
-  // Waffe, Schild und Werkzeug: von hinten gesehen hinter dem Körper, sonst davor
-  const back = dir >= 4 && dir <= 6;
+  // Waffe, Schild und Werkzeug: von hinten gesehen hinter dem Körper, sonst davor; in der Seitenansicht liegt die Hand
+  // auf der abgewandten Seite hinter dem Körper (nach rechts schauend der Schild links, nach links schauend die Waffe)
+  const back = dir >= 4 && dir <= 6, shieldBehind = back || dir === 3, weaponBehind = back || dir === 7;
   // Ganz klein (unter etwa 19 Bildpunkten) sieht man Schwert und Schild nicht mehr; nur Lanzen bleiben
   const tiny = lv >= 3 && !u._snap;
-  const gear = () => {
+  const gear = (behind) => {
     const sgn = (u.dirX ?? 0) - (u.dirY ?? 1) >= 0 ? 1 : -1;
     const rh = pt('RightHand'), lh = pt('LeftHand');
     const lance = u.lance || (u.eq && ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].lance);
     if (tiny && !lance) return;
-    if (u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
-    if (rh && ((u.eq && u.eq.waffe) || u.lance)) {
+    if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
+    if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
+      gearAnim = anim;
       c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
+      gearAnim = null;
     }
-    if (u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
+    if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
   // Umhang der Spielerhelden: gemalt (hinten, Figur, vorn), wo es die Bilder gibt, sonst gezeichnet
-  const capeOn = wantsCape(u) && !u._noCape, painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
-  const capeHip = capeOn && !painted ? pt('Hips') : null, capeOver = dir >= 4 && dir <= 6;
-  if (back) gear();
+  // Der Ritter (eigenes Meshy-Modell) trägt seinen Umhang schon im Bild, in der Wappenfarbe. Für Bewegungen ohne gemalten
+  // Umhang (Hiebe, Abwehr, Fallen) gibt es keinen gezeichneten Ersatz mehr: der lag als Klotz über der Figur.
+  const capeOn = wantsCape(u) && !u._noCape && key !== 'held_ritter', painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
+  gear(true);
   if (painted) drawCapeCell(c, painted.back, ox, oy);
-  else if (capeHip && !capeOver) drawCape(c, u, capeHip, ox, oy, dir, !!horse, color);
   c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
   if (painted) drawCapeCell(c, painted.front, ox, oy);
-  else if (capeHip && capeOver) drawCape(c, u, capeHip, ox, oy, dir, !!horse, color);
-  if (!back) gear();
+  gear(false);
   if (horse) paintHorseHead(c, horse);
   figSS = null;
   if (snap) c.restore(); else c.scale(f, 1);
@@ -6382,7 +6365,7 @@ function drawHeroShield(c, u, L, x, y, sgn, inner = false, dir = null) {
   const sg = SHIELD_GEG[u.eq.schild];
   if (sg) {
     c.translate(x, y); c.scale(sgn, 1);
-    const ok = drawGeg(c, inner ? `${sg}_innen` : sg, 0, 0.85, u.tunic || (L && L.tunic) || col, dir);
+    const ok = drawGeg(c, inner ? `${sg}_innen` : sg, 0, 0.85, u.tunic || (L && L.tunic) || col, dir, SHIELD_ARMS.has(sg) && !inner ? riderArms(u) : null);
     c.scale(sgn, 1); c.translate(-x, -y);
     if (ok) return;
   }
@@ -6425,6 +6408,61 @@ function tintMagenta(g, w, h, color, loose = false) {
     }
     g.putImageData(d, 0, 0);
   } catch (e) { /* ohne Pixelzugriff bleibt Magenta stehen */ }
+}
+// Wappen auf dem Schild: Wappen- und Normannenschild tragen von vorn (Blicke 0, 45, 75) das Wappen ihres Trägers (riderArms).
+// Wo das Bild Magenta hat (die bemalbare Schauseite), kommt das Wappen hin: Feld in der Grundfarbe, das Wappenbild oben
+// mittig, schräg gesehen schmaler; Licht und Schatten des Schildes bleiben (Helligkeit des Magentas).
+const SHIELD_ARMS = new Set(['wappenschild', 'langschild']);
+function armsSprite(id, arms, color) {
+  if (!arms || !arms.field) return figSprite(id, color);
+  const im = ART[id];
+  if (!im) return null;
+  const key = `${id}|wappen|${arms.field}|${arms.metal}|${arms.charge}`;
+  let s = spriteCache.get(key);
+  if (s) return s;
+  const W = im.width, H = im.height, cv = makeCanvas(W, H), g = cv.getContext('2d');
+  g.drawImage(im, 0, 0);
+  try {
+    const d = g.getImageData(0, 0, W, H), a = d.data, shade = new Float32Array(W * H);
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let i = 0, p = 0; i < a.length; i += 4, p++) {
+      if (a[i + 3] < 8) continue;
+      const r = a[i], gg = a[i + 1], b = a[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      if (mx < 45 || mx - mn < 45 || mx === gg) continue;
+      const hue = mx === r ? (60 * ((gg - b) / (mx - mn)) + 360) % 360 : 60 * ((r - gg) / (mx - mn)) + 240;
+      if (hue < 285 || hue > 350) continue;
+      shade[p] = Math.min(1.35, mx / 255 / 0.72);
+      const x = p % W, y = (p / W) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 >= x0) {
+      // Wappen in der Größe der Schauseite malen (schräg gesehen gestaucht), dann Bildpunkt für Bildpunkt mit dem Licht
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, face = Math.max(bw, bh * 0.78);
+      const ac = makeCanvas(bw, bh), ag = ac.getContext('2d');
+      ag.fillStyle = arms.field; ag.fillRect(0, 0, bw, bh);
+      ag.save(); ag.scale(bw / face, 1);
+      drawCharge(ag, arms, face / 2, bh * 0.42, Math.min(face * 0.78, bh * 0.62));
+      ag.restore();
+      const t = ag.getImageData(0, 0, bw, bh).data;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const p = y * W + x, f = shade[p];
+        if (!f) continue;
+        const q = ((y - y0) * bw + (x - x0)) * 4, i = p * 4;
+        a[i] = Math.min(255, t[q] * f); a[i + 1] = Math.min(255, t[q + 1] * f); a[i + 2] = Math.min(255, t[q + 2] * f);
+      }
+      g.putImageData(d, 0, 0);
+    } else tintMagenta(g, W, H, color);
+  } catch (e) { tintMagenta(g, W, H, color); }
+  const mips = [cv];
+  let prev = cv;
+  while (prev.width > 24) {
+    const n = makeCanvas(Math.ceil(prev.width / 2), Math.ceil(prev.height / 2)), ng = n.getContext('2d');
+    ng.imageSmoothingQuality = 'high'; ng.drawImage(prev, 0, 0, n.width, n.height);
+    mips.push(n); prev = n;
+  }
+  s = { mips, w: W, h: H, info: null };
+  spriteCache.set(key, s);
+  return s;
 }
 function figSprite(id, color) {
   const im = ART[id];
