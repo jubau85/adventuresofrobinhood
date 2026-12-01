@@ -922,6 +922,18 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Waffe und Schild als fertige Bilder zu speichern, lief bei 1000 Mann über (über 1500 neue Bilder je Sekunde) und ist
   verworfen. Messung (gleiche angehaltene Szene, 1312 Figuren, abwechselnd `G.noFastFig`): Zeichnen bei Zoom 1,2 58 → 54
   ms, 0,9 56,9 → 49,9 ms, 0,55 43 → 40 ms; Bildabweichung 0,01 % der Bildpunkte.
+- **Sondergebäude aus Meshy** (tools/meshy_bauten.py, tools/bau_rendern.py, tools/haus_packen.py; render.js `meshyBau`,
+  `MESHY_KIRCHE`): Text zu 3D (meshy-6, 40 000 Dreiecke, Vorschau, dann Bemalung ohne PBR, je etwa 30 Credits). Gemeinsamer
+  Zusatz „single building standing alone, no ground plane …“; trotzdem kommen manche mit Bodenplatte, `--boden` löscht
+  Flächen, deren Ecken alle unter der Höhe liegen, und stellt das Modell neu mittig. `bau_rendern.py` nimmt Kamera, Sonne,
+  Gegenlicht und 41 Bildpunkte je Meter von `haus_baukasten.py`, skaliert die längere Seite auf `--laenge` (etwa die
+  Grundfläche im Spiel: Taverne 6,5 m, Kirchen 9 m, Kloster 10 m, Schmiede 6 m), Winter: Grundfarbe mit Weiß gemischt nach
+  der Flächennormale (z 0,42 … 0,62), Rauch `auto` am höchsten Punkt. Ausgabe im Format des Baukastens unter
+  `meshy_<bau>` in `KIT`, Bilder `haus_meshy_<bau>`. Eingesetzt nur mit Baukasten-Häusern: `houseSprite` (Taverne, Schmiede),
+  `churchSprite` (Kloster für Abteien, sonst `MESHY_KIRCHE[kitRegion]`, nicht in Flandern), `drawLonghall` (nicht
+  Rotherwood), `drawDeko` (Windmühle außerhalb Flanderns). Eingepasst mit `fitTo` (Kirchen 0,6 … 1,3, Häuser 0,75 … 1,2),
+  ohne zusätzlichen gezeichneten Schatten. Zweite Versuche (`…2`) für Dorfkirche (Löcher im Dach, kein Turm), Windmühle
+  (ohne Bock), Langhalle (weißes Dach) und Stabkirche (Halbmonde auf den Spitzen).
 - **Weitere Waffen** (tools/waffen_neu.py, tools/gegenstaende_render.py, data.js, units.js `shotKind`, render.js
   `weaponAngle`, `gearDir`): Dolch, Handbeil, Falchion, Streitkolben, Dänenaxt, Wurfspeer, Schleuder als einfache
   Blender-Modelle (aufrecht, Griffende bei z = 0; nur Grundfarben, weil glTF keine Knotenmuster mitnimmt), Blicke 0/45/80
