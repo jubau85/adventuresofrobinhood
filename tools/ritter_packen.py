@@ -5,7 +5,8 @@
 import json, glob, os, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.abspath(sys.argv[1])
-# Wie tools/figuren_packen.py: Farbanpassung, Namen der Bewegungen, Maske für den Waffenrock in der Wappenfarbe
+# Wie tools/figuren_packen.py: Farbanpassung und Namen der Bewegungen; die Maske für den Waffenrock in der Wappenfarbe
+# sucht den Farbton des neuen Modells (Türkis um 175°, der alte Ritter lag bei 190°)
 FARBE = ['--farbe', '1.25,1.35,1.08,0.05,0.92']
 NAMEN = ('walking_man=gehen,running=laufen,Idle=stehen,Hit_Reaction=getroffen,Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,'
          'Thrust_Slash=stich,Standing_Reload=nachladen,Charged_Axe_Chop=hacken,reiten=reiten,'
@@ -16,7 +17,7 @@ m['bewegungen'] = {k: v for k, v in m['bewegungen'].items() if os.path.exists(os
 json.dump(m, open(os.path.join(SRC, 'sprites.json'), 'w'))
 for f in glob.glob(os.path.join(R, 'assets/held/held_ritter_*.webp')): os.remove(f)
 p = subprocess.run(['python3', os.path.join(R, 'tools/sprite_pack.py'), SRC, os.path.join(R, 'assets/held'), 'held_ritter', '--zuschnitt', '1',
-                    '--namen', NAMEN, '--zelle', '224', '--qualitaet', '84', '--farbton', '190', '--breite', '16', '--hell', '0.55'] + FARBE,
+                    '--namen', NAMEN, '--zelle', '224', '--qualitaet', '84', '--farbton', '176', '--breite', '16', '--hell', '0.55'] + FARBE,
                    capture_output=True, text=True)
 if p.returncode: print(p.stderr[-800:]); raise SystemExit(1)
 d = json.loads(p.stdout.strip().splitlines()[-1])

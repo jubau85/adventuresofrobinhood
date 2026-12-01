@@ -911,7 +911,7 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   dem Verhältnis der Hüfthöhen, Grundlage (`basis`) aus der Elternlage gerechnet, ohne Neuberechnung der Szene je
   Knochen. Gleiche Bildzahlen und Schnittbereiche wie bisher (Block1 0,05–0,5, Sword_Parry 0,1–0,8, Shield_Push_Left
   und Charged_Slash 0,2–0,8, Shot_and_Fall_Forward 0,4–0,95, dying_backwards 0,15–0,75, Thrust_Slash 0,58–0,86,
-  Charged_Axe_Chop 0,44–0,8). Gepackt als Heldenstufe `ritter` (Maske Farbton 190 für den Waffenrock).
+  Charged_Axe_Chop 0,44–0,8). Gepackt als Heldenstufe `ritter` (Maske Farbton 176 ± 16 für den türkisen Waffenrock des neuen Modells, der alte lag bei 190).
 - **Schneller Weg für kleine Figuren** (render.js `drawFigureSmall`, `drawSmallGear`, `pcTick`): Für Figuren zu Fuß ohne
   Umhang auf Stufe 2 und 3 (im Feld, `fast` aus der Figurenliste): Ring und Körper in Weltkoordinaten (`worldSS`,
   `worldE`, `worldF` = Kamera), Waffe und Schild je ein `setTransform` (Kamera · Hand · Spiegelung · Drehung), danach einmal
