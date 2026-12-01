@@ -7,7 +7,8 @@
 #     [--drehen 0] [--rauch x,y,z] [--samples 24] [--winter 1] [--zelle 448]
 #   laenge: Länge der längeren Seite in Metern (das Modell wird gleichmäßig darauf skaliert)
 #   drehen: Grad um die Hochachse, bis die Tür auf der Seite links vorn liegt (Meshy schaut meist nach -y, das passt)
-#   rauch:  Schornstein in Metern nach Drehen und Skalieren (Mitte der Grundfläche = 0, 0; Boden = 0)
+#   rauch:  Schornstein in Metern nach Drehen und Skalieren (Mitte der Grundfläche = 0, 0; Boden = 0), oder auto: der
+#           höchste Punkt des Modells (Schornstein über dem First)
 # Der Schlüssel heißt wie im Baukasten <gegend>_<haus>, für Meshy-Bauten meshy_<bau>.
 import bpy, sys, os, json, math
 from mathutils import Vector, Matrix
@@ -23,7 +24,8 @@ LAENGE = float(opt.get('laenge', 10))
 DREHEN = math.radians(float(opt.get('drehen', 0)))
 SAMPLES = int(opt.get('samples', 24))
 WINTER = opt.get('winter', '1') != '0'
-RAUCH = [float(v) for v in opt['rauch'].split(',')] if opt.get('rauch') else None
+RAUCH = opt.get('rauch')
+if RAUCH and RAUCH != 'auto': RAUCH = [float(v) for v in RAUCH.split(',')]
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -45,7 +47,8 @@ def laden():
     for o in obs: o.matrix_world = M @ o.matrix_world
     bpy.context.view_layer.update()
     L, D, H = (hi.x - lo.x) * s, (hi.y - lo.y) * s, (hi.z - lo.z) * s
-    return sc, obs, L, D, H
+    top = max(((o.matrix_world @ v.co) for o in obs for v in o.data.vertices), key=lambda p: p.z)
+    return sc, obs, L, D, H, (top.x, top.y, top.z + 0.2)
 
 
 def schnee(obs):
@@ -103,7 +106,7 @@ def main():
     jp = os.path.join(OUT, 'haeuser.json')
     meta = json.load(open(jp)) if os.path.exists(jp) else {}
     for winter in ([False, True] if WINTER else [False]):
-        sc, obs, L, D, H = laden()
+        sc, obs, L, D, H, top = laden()
         if winter: schnee(obs)
         cam, cell = szene(sc)
         bpy.context.view_layer.update()
@@ -115,7 +118,7 @@ def main():
         sc.render.filepath = os.path.join(OUT, key + '.png')
         bpy.ops.render.render(write_still=True)
         meta[key] = {'fusspunkt': px((0, 0, 0)), 'zelle': cell, 'pxm': PX_M, 'grund': [round(L, 2), round(D, 2)], 'hoehe': round(H, 2),
-                     'rauch': px(RAUCH) if RAUCH else None,
+                     'rauch': px(top if RAUCH == 'auto' else RAUCH) if RAUCH else None,
                      'ecken': [px((-L / 2, -D / 2, 0)), px((L / 2, -D / 2, 0)), px((L / 2, D / 2, 0)), px((-L / 2, D / 2, 0))]}
         print('fertig', key, f'{L:.1f} x {D:.1f} x {H:.1f} m', flush=True)
     json.dump(meta, open(jp, 'w'), indent=1)

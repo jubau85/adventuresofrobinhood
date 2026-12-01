@@ -65,6 +65,8 @@ const ART_FILES = {
   haus_korsika_granithaus_winter: 'assets/baukasten/korsika_granithaus_winter.webp',
   haus_korsika_kate: 'assets/baukasten/korsika_kate.webp',
   haus_korsika_kate_winter: 'assets/baukasten/korsika_kate_winter.webp',
+  haus_meshy_taverne: 'assets/baukasten/meshy_taverne.webp',
+  haus_meshy_taverne_winter: 'assets/baukasten/meshy_taverne_winter.webp',
   haus_nord_backsteinhaus: 'assets/baukasten/nord_backsteinhaus.webp',
   haus_nord_backsteinhaus_winter: 'assets/baukasten/nord_backsteinhaus_winter.webp',
   haus_nord_hallenhaus: 'assets/baukasten/nord_hallenhaus.webp',
