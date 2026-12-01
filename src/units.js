@@ -35,10 +35,10 @@ export function computeStats(u) {
   const lv = u.level || 1;
   const m = 1 + (lv - 1) * 0.08;
   let hp = c.hp * m, atk = c.atk * m, def = c.def * (1 + (lv - 1) * 0.05);
-  let range = 1.1, cd = 1.1, speed = c.speed, ranged = false;
+  let range = 1.1, cd = 1.1, speed = c.speed, ranged = false, durch = 0;
   const w = ITEMS[u.eq.waffe];
   if (w) {
-    atk += w.atk; range = w.range; cd = w.cd; ranged = !!w.ranged;
+    atk += w.atk; range = w.range; cd = w.cd; ranged = !!w.ranged; durch = w.durch || 0;
     if (ranged && c.bow) atk *= c.bow;
   }
   const a = ITEMS[u.eq.ruestung];
@@ -47,7 +47,7 @@ export function computeStats(u) {
   if (s) { def += s.def; speed *= 1 - (s.slow || 0); }
   const horse = ITEMS[u.eq.pferd] || null;
   // block: wie oft der Schild einen Treffer von vorn abfängt (größere Schilde öfter, applyHit)
-  u.st = { maxHp: Math.round(hp), atk, def, range, cd, speed, ranged, horse, armorDef: a ? a.def : 0, shield: s ? s.def : 0, block: s ? s.block || 0 : 0 };
+  u.st = { maxHp: Math.round(hp), atk, def, range, cd, speed, ranged, durch, horse, armorDef: a ? a.def : 0, shield: s ? s.def : 0, block: s ? s.block || 0 : 0 };
   if (u.hp > u.st.maxHp) u.hp = u.st.maxHp;
   if (!horse) u.mounted = false;
   return u.st;
@@ -125,7 +125,7 @@ export function equip(u, invIndex) {
   const it = ITEMS[id];
   if (it.slot === 'schild') {
     const w = ITEMS[u.eq.waffe];
-    if (w && w.twoHanded) { log('Mit Bogen oder Armbrust lässt sich kein Schild tragen.', 'bad'); return false; }
+    if (w && w.twoHanded) { log(w.ranged ? 'Mit Bogen oder Armbrust lässt sich kein Schild tragen.' : 'Mit einer beidhändigen Waffe lässt sich kein Schild tragen.', 'bad'); return false; }
   }
   G.s.inventory.splice(invIndex, 1);
   if (u.eq[it.slot]) G.s.inventory.push(u.eq[it.slot]);
@@ -433,6 +433,8 @@ function calcDamage(a, t, face = 1, charge = false) {
   // Schild: voll von vorn, halb von der Seite, gar nicht von hinten
   const sh = t.st.shield || 0;
   def -= sh * (1 - face);
+  // Wuchtwaffen (Streitkolben, Kriegshammer, Dänenaxt) schlagen durch Kette und Helm
+  if (a.st.durch && !a.st.ranged) def -= Math.min(a.st.durch, t.st.armorDef || 0);
   if (a.team === 'player') { const b = castleBonusAt(a.x, a.y); if (b) atk *= 1 + b.atk; if (buffActive()) atk *= 1.1; }
   if (t.team === 'player') { const b = castleBonusAt(t.x, t.y); if (b) def = def * (1 + b.def) + G.s.castle.level; if (buffActive()) def *= 1.1; }
   let dmg = (atk * atk) / (atk + def * 1.5) * rand(0.8, 1.2);
@@ -474,7 +476,12 @@ function lanceMaySplinter(u) {
 }
 // Wie lange ein Hieb, Stich oder Schuss als Bewegung dauert (render.js: Meshy-Bewegungen schlag, stich, hacken,
 // bogen; die Armbrust lädt danach in der Abklingzeit nach). Nie länger als bis zum nächsten Angriff.
-const SWING_T = { schwert: 0.42, keule: 0.48, hammer: 0.5, axt: 0.5, speer: 0.45, lanze: 0.45, bogen: 0.5, armbrust: 0.25 };
+const SWING_T = { schwert: 0.42, keule: 0.48, hammer: 0.5, axt: 0.5, speer: 0.45, lanze: 0.45, bogen: 0.5, armbrust: 0.25, wurfspeer: 0.5, schleuder: 0.5 };
+// Was beim Schuss fliegt (render.js zeichnet es danach): Bolzen, Wurfspeer oder Schleuderstein, sonst ein Pfeil; Speere
+// und Steine fliegen langsamer als Pfeile
+const SHOT_OF = { armbrust: 'bolzen', wurfspeer: 'speer', schleuder: 'stein' };
+const SHOT_V = { speer: 11, stein: 13 };
+export function shotKind(u) { const it = ITEMS[u.eq && u.eq.waffe]; return (it && SHOT_OF[it.kind]) || null; }
 export function swingTime(u) {
   const it = ITEMS[u.eq && u.eq.waffe];
   return Math.min(SWING_T[it && it.kind] || 0.4, (u.cd || 1) * 0.85);
@@ -489,8 +496,9 @@ export function attack(u, t) {
   faceDir(u, t.x - u.x, t.y - u.y);
   u.combatT = 5; t.combatT = 5;
   if (u.st.ranged) {
-    sfxAt(ITEMS[u.eq.waffe].kind === 'armbrust' ? 'armbrust' : 'bogen', u.x, u.y, 0.8);
-    G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / 15), bolt: ITEMS[u.eq.waffe].kind === 'armbrust' });
+    const pk = shotKind(u);
+    sfxAt(pk === 'bolzen' ? 'armbrust' : pk ? 'hieb' : 'bogen', u.x, u.y, 0.8);
+    G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)), bolt: pk === 'bolzen', pk });
     // Mehrspieler: Die anderen sehen den Pfeil fliegen
     if (G.onShot) G.onShot(u, t);
   } else {
@@ -576,7 +584,7 @@ export function shootAnimal(u, a) {
   u.cd = u.st.cd * rand(0.92, 1.08);
   u.swing = u.swingT = swingTime(u);
   faceDir(u, a.x - u.x, a.y - u.y);
-  const dur = Math.max(0.18, d / 15);
+  const pk = shotKind(u), dur = Math.max(0.18, d / (SHOT_V[pk] || 15));
   let tx = a.x, ty = a.y;
   if (a.moving && a.goal) {
     const gd = Math.hypot(a.goal.x - a.x, a.goal.y - a.y) || 1;
@@ -584,7 +592,7 @@ export function shootAnimal(u, a) {
     tx += ((a.goal.x - a.x) / gd) * v; ty += ((a.goal.y - a.y) / gd) * v;
   }
   const dmg = Math.max(1, Math.round(u.st.atk * rand(0.8, 1.2)));
-  G.projectiles.push({ x: u.x, y: u.y, tx, ty, target: a, att: u, t: 0, dur, animal: true, dmg, bolt: ITEMS[u.eq.waffe].kind === 'armbrust' });
+  G.projectiles.push({ x: u.x, y: u.y, tx, ty, target: a, att: u, t: 0, dur, animal: true, dmg, bolt: pk === 'bolzen', pk });
 }
 
 export function updateProjectiles(dt) {

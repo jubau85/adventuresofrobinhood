@@ -5313,6 +5313,9 @@ const WEAPON_GEG = {
   knueppel: ['knueppel', 1], kurzschwert: ['langschwert', 0.74], langschwert: ['langschwert', 1], ritterschwert: ['langschwert', 1.12],
   speer: ['speer', 1], streitaxt: ['streitaxt', 1], kriegshammer: ['kriegshammer', 1], kurzbogen: ['kurzbogen', 1],
   langbogen: ['kurzbogen', 1.45], eibenbogen: ['kurzbogen', 1.5], armbrust: ['armbrust', 1],
+  // Weitere Waffen (tools/waffen_neu.py): nur als 3D-Blicke, gedreht nach der Richtung der Figur
+  dolch: ['dolch', 1], beil: ['beil', 1], falchion: ['falchion', 1], streitkolben: ['streitkolben', 1], daenenaxt: ['daenenaxt', 1],
+  wurfspeer: ['wurfspeer', 1], schleuder: ['schleuder', 1],
 };
 const SHIELD_GEG = { holzschild: 'holzschild', rundschild: 'rundschild', drachenschild: 'langschild', wappenschild: 'wappenschild' };
 const TOOL_GEG = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'heugabel', besen: 'besen' };
@@ -5320,21 +5323,24 @@ const TOOL_GEG = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer
 // dreht. Schilde um die Hochachse (0° Schauseite … 180° Rückseite), lange Dinge um ihre Längsachse (0° flach … 80° hochkant).
 // GEG3: Blick -> [Griff x, Griff y, Länge oder Höhe in Metern, Bildpunkte je Meter]
 // GEG3-ANFANG (erzeugt aus assets/gegenstaende3d/gegenstaende.json)
-const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"kriegslanze_0":[46.4,12.5,3.4,128],"kriegslanze_45":[46.4,27.5,3.4,128],"kriegslanze_80":[46.4,37.5,3.4,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
+const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"beil_0":[12.4,3.0,0.6,128],"beil_45":[12.4,3.0,0.6,128],"beil_80":[12.4,3.0,0.6,128],"daenenaxt_0":[62.1,3.0,1.62,128],"daenenaxt_45":[62.1,4.0,1.62,128],"daenenaxt_80":[62.1,4.0,1.62,128],"dolch_0":[12.6,9.0,0.38,256],"dolch_45":[12.6,8.0,0.38,256],"dolch_80":[12.7,6.0,0.38,256],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"falchion_0":[11.5,7.5,0.9,128],"falchion_45":[11.5,5.5,0.9,128],"falchion_80":[11.5,3.5,0.9,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"kriegslanze_0":[46.4,12.5,3.4,128],"kriegslanze_45":[46.4,27.5,3.4,128],"kriegslanze_80":[46.4,37.5,3.4,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"schleuder_0":[101.2,5.5,0.9,128],"schleuder_45":[101.2,5.5,0.9,128],"schleuder_80":[101.2,5.5,0.9,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"streitkolben_0":[12.8,7.5,0.665,128],"streitkolben_45":[12.8,6.5,0.665,128],"streitkolben_80":[12.8,6.5,0.665,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"wurfspeer_0":[76.2,2.0,1.48,128],"wurfspeer_45":[76.6,2.0,1.48,128],"wurfspeer_80":[76.6,2.0,1.48,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
 // GEG3-ENDE
-const GEG3_OF = { axt: 'axt', hammer: 'hammer', hacke: 'hacke', sichel: 'sichel', holzschild: 'holzschild', rundschild: 'rundschild', langschild: 'drachenschild', wappenschild: 'wappenschild', zange: 'zange', schaufel: 'schaufel', fackel: 'fackel', spitzhacke: 'spitzhacke', sense: 'sense', saege: 'saege' };
+const GEG3_OF = { axt: 'axt', hammer: 'hammer', hacke: 'hacke', sichel: 'sichel', holzschild: 'holzschild', rundschild: 'rundschild', langschild: 'drachenschild', wappenschild: 'wappenschild', zange: 'zange', schaufel: 'schaufel', fackel: 'fackel', spitzhacke: 'spitzhacke', sense: 'sense', saege: 'saege',
+  dolch: 'dolch', beil: 'beil', falchion: 'falchion', streitkolben: 'streitkolben', daenenaxt: 'daenenaxt', wurfspeer: 'wurfspeer', schleuder: 'schleuder' };
 // Blick je Richtung der Figur (dirIndex 0 … 7: 1 zum Betrachter, 3 und 7 zur Seite, 5 vom Betrachter weg)
 const SHIELD_VIEW = [45, 0, 45, 75, 135, 180, 135, 75];
 const LONG_VIEW = [45, 80, 45, 0, 45, 80, 45, 0];
 function geg3Name(name, dir) {
   const base = GEG3_OF[name.replace(/_innen$/, '')];
-  if (!base || dir == null) return null;
+  // Ohne Richtung (Vorschau, Gepäck): Dinge, die es nur als 3D-Blicke gibt, schräg von der Seite
+  if (dir == null) { if (!base || GEG[name]) return null; dir = 0; }
+  if (!base) return null;
   const id = `${base}_${(/schild/.test(base) ? SHIELD_VIEW : LONG_VIEW)[dir]}`;
   return GEG3[id] && artKnown(`g3_${id}`) ? id : null;
 }
 
 // Bewegung der Figur, deren Waffe gerade gemalt wird (drawModel3d), sonst null
-let gearAnim = null;
+let gearAnim = null, gearDir = null;
 const REST_ANIMS = new Set(['stehen', 'gehen', 'laufen', 'reiten', 'reiten_nah', 'getroffen']);
 // Winkel der Waffe in der Hand (Figur nach vorn = +x): Bogen senkrecht, Armbrust waagerecht, Speer schräg vor; Hiebwaffen
 // in Ruhe und im Gehen mit der Klinge schräg nach vorn unten, in Kampfhaltung schräg hoch, beim Hieb ausholen und zuschlagen
@@ -5342,6 +5348,11 @@ function weaponAngle(it, sw, anim) {
   if (it.kind === 'bogen') return -Math.PI / 2;
   if (it.kind === 'armbrust') return -0.12;
   if (it.kind === 'speer') return sw > 0 ? -0.16 : -0.9;
+  // Wurfspeer: schräg hoch getragen, beim Wurf über die Schulter nach vorn; die Schleuder hängt und kreist beim Schuss
+  if (it.kind === 'wurfspeer') return sw > 0 ? -0.35 - sw * 0.9 : -0.9;
+  if (it.kind === 'schleuder') return -Math.PI / 2 - sw * Math.PI * 4;
+  // Lange Hiebwaffe für beide Hände (Dänenaxt): in Ruhe aufrecht vor der Schulter statt mit dem Blatt am Boden
+  if (it.twoHanded && !(sw > 0) && anim && REST_ANIMS.has(anim)) return -1.05;
   if (!(sw > 0) && anim && REST_ANIMS.has(anim)) return 0.62;
   return -1.2 + sw * 2.0;
 }
@@ -5363,7 +5374,7 @@ function drawWeapon(c, u, by) {
     // Bogen senkrecht (Bauch nach vorn), Armbrust waagerecht, Speer schräg vor, Hiebwaffen holen aus und schlagen zu
     const ang = weaponAngle(it, sw, gearAnim);
     c.translate(4, by - 12);
-    const ok = drawGeg(c, wg[0], ang, wg[1]);
+    const ok = drawGeg(c, wg[0], ang, wg[1], null, gearDir);
     c.translate(-4, 12 - by);
     if (ok) return;
   }
@@ -5382,6 +5393,7 @@ function drawWeapon(c, u, by) {
       c.strokeStyle = '#3a3a3a'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(8, -5); c.quadraticCurveTo(10, -1, 8, 3); c.stroke();
       break;
+    case 'wurfspeer':
     case 'speer': {
       c.rotate(-0.9 + sw * 0.9);
       c.strokeStyle = '#7a5a3a'; c.lineWidth = 1.6;
@@ -5594,7 +5606,7 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
   if (lv === 2) {
     if (u.eq && u.eq.waffe) {
       const wg = WEAPON_GEG[u.eq.waffe];
-      if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, null)) return false;
+      if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, dir)) return false;
       const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
       ang = weaponAngle(it, sw, anim);
       wsc = wg[1]; wpn = true;
@@ -5938,6 +5950,8 @@ function modelAnim(u, key, m) {
     // Keule hauen, das Schwert schlägt (wer die Bewegung nicht hat, schlägt wie mit dem Schwert)
     const p = 1 - u.swing / (u.swingT || 0.3);
     if (it && it.ranged) {
+      // Wurfspeer und Schleuder: mit dem rechten Arm über die Schulter geworfen wie ein Hieb
+      if ((it.kind === 'wurfspeer' || it.kind === 'schleuder') && has('schlag')) return pick('schlag', p);
       if (has('bogen')) return it.kind === 'armbrust' ? pick('bogen', 0.55 + p * 0.3) : pick('bogen', p);
     } else {
       // Ein harter Treffer zeigt den Wuchthieb, ab und zu stößt einer mit dem Schild (units.js, attack)
@@ -6274,9 +6288,9 @@ function drawModel3d(c, u, L, m, key) {
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
     if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
-      gearAnim = anim;
+      gearAnim = anim; gearDir = dir;
       c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
-      gearAnim = null;
+      gearAnim = null; gearDir = null;
     }
     if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
@@ -7401,12 +7415,21 @@ export function render() {
     const k = pr.t / pr.dur;
     const x = pr.x + (pr.tx - pr.x) * k, y = pr.y + (pr.ty - pr.y) * k;
     const d = Math.hypot(pr.tx - pr.x, pr.ty - pr.y);
-    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.bolt ? 1.5 : 4) + zAt(x, y);
+    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.bolt ? 1.5 : pr.pk === 'speer' ? 2.6 : pr.pk === 'stein' ? 2.2 : 4) + zAt(x, y);
     const sx = isoX(x, y), sy = isoY(x, y) - zz;
     const dx = isoX(pr.tx, pr.ty) - isoX(pr.x, pr.y), dy = isoY(pr.tx, pr.ty) - isoY(pr.x, pr.y);
     const l = Math.hypot(dx, dy) || 1;
-    wc.strokeStyle = '#3a2a1a'; wc.lineWidth = 1.4;
-    wc.beginPath(); wc.moveTo(sx - (dx / l) * 7, sy - (dy / l) * 7 + (k - 0.5) * 4); wc.lineTo(sx, sy); wc.stroke();
+    if (pr.pk === 'stein') {
+      // Schleuderstein: kleiner grauer Kiesel
+      wc.fillStyle = '#6e6a62'; wc.beginPath(); wc.arc(sx, sy, 1.3, 0, Math.PI * 2); wc.fill();
+      continue;
+    }
+    // Pfeil 0,75 m, Wurfspeer 1,4 m mit Eisenspitze; der Bogen der Flugbahn kippt Spitze und Ende
+    const len = pr.pk === 'speer' ? 18 : 7, tilt = (k - 0.5) * (pr.pk === 'speer' ? 7 : 4);
+    const ex = sx - (dx / l) * len, ey = sy - (dy / l) * len + tilt;
+    wc.strokeStyle = pr.pk === 'speer' ? '#6b4a2a' : '#3a2a1a'; wc.lineWidth = pr.pk === 'speer' ? 1.3 : 1.4;
+    wc.beginPath(); wc.moveTo(ex, ey); wc.lineTo(sx, sy); wc.stroke();
+    if (pr.pk === 'speer') { wc.strokeStyle = '#a9adb2'; wc.lineWidth = 1.6; wc.beginPath(); wc.moveTo(sx - (sx - ex) * 0.16, sy - (sy - ey) * 0.16); wc.lineTo(sx, sy); wc.stroke(); }
   }
 
   // Retro-Modus: Vögel, Nacht und Schnee noch in die Pixelebene, dann Palette und Dithering

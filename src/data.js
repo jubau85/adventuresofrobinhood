@@ -287,8 +287,17 @@ export const ITEMS = {
   langbogen: { name: 'Langbogen', slot: 'waffe', kg: 1.2, kind: 'bogen', atk: 7, range: 8, cd: 1.8, ranged: true, twoHanded: true, price: 190, tier: 2 },
   armbrust: { name: 'Armbrust', slot: 'waffe', kg: 4, kind: 'armbrust', atk: 10, range: 7, cd: 2.6, ranged: true, twoHanded: true, price: 210, tier: 2 },
   ritterschwert: { name: 'Ritterschwert', slot: 'waffe', kg: 1.6, kind: 'schwert', atk: 11, range: 1.35, cd: 1.0, price: 440, tier: 3 },
-  kriegshammer: { name: 'Kriegshammer', slot: 'waffe', kg: 2.5, kind: 'hammer', atk: 14, range: 1.25, cd: 1.5, price: 480, tier: 3 },
+  kriegshammer: { name: 'Kriegshammer', slot: 'waffe', kg: 2.5, kind: 'hammer', atk: 14, range: 1.25, cd: 1.5, durch: 4, price: 480, tier: 3 },
   eibenbogen: { name: 'Eibenbogen', slot: 'waffe', kg: 1.2, kind: 'bogen', atk: 10, range: 9, cd: 1.7, ranged: true, twoHanded: true, price: 460, tier: 3 },
+  // Weitere Waffen der Zeit (tools/waffen_neu.py). durch: so viel Rüstungsschutz geht beim Treffer verloren (Wucht gegen
+  // Kette und Helm). Wurfspeere und Schleuder schießen wie Bögen, lassen aber den Schild am Arm.
+  dolch: { name: 'Dolch', slot: 'waffe', kg: 0.4, kind: 'schwert', atk: 3, range: 1.0, cd: 0.75, price: 20, tier: 0 },
+  beil: { name: 'Handbeil', slot: 'waffe', kg: 1.0, kind: 'axt', atk: 5, range: 1.1, cd: 1.1, price: 28, tier: 0 },
+  schleuder: { name: 'Schleuder', slot: 'waffe', kg: 0.3, kind: 'schleuder', atk: 3, range: 6.5, cd: 1.5, ranged: true, price: 6, tier: 0 },
+  wurfspeer: { name: 'Wurfspeere', slot: 'waffe', kg: 3, kind: 'wurfspeer', atk: 7, range: 4.5, cd: 2.4, ranged: true, price: 40, tier: 1 },
+  falchion: { name: 'Falchion', slot: 'waffe', kg: 1.4, kind: 'schwert', atk: 8, range: 1.25, cd: 1.1, price: 190, tier: 2 },
+  streitkolben: { name: 'Streitkolben', slot: 'waffe', kg: 2, kind: 'keule', atk: 9, range: 1.15, cd: 1.25, durch: 3, price: 240, tier: 2 },
+  daenenaxt: { name: 'Dänenaxt', slot: 'waffe', kg: 3, kind: 'axt', atk: 13, range: 1.5, cd: 1.65, durch: 2, twoHanded: true, price: 320, tier: 3 },
 
   gambeson: { name: 'Gambeson', slot: 'ruestung', kg: 4, def: 2, price: 30, tier: 1 },
   lederwams: { name: 'Lederwams', slot: 'ruestung', kg: 6, def: 3, price: 60, tier: 1 },
@@ -314,13 +323,13 @@ export const SLOT_NAME = { waffe: 'Waffe', ruestung: 'Rüstung', schild: 'Schild
 
 // Was die Händler je Siedlungstyp anbieten
 export const SHOPS = {
-  stadt: ['kurzschwert', 'speer', 'kurzbogen', 'langschwert', 'streitaxt', 'armbrust', 'gambeson', 'lederwams', 'kettenhemd', 'holzschild', 'rundschild', 'drachenschild', 'klepper', 'zelter'],
-  burg: ['langschwert', 'ritterschwert', 'kriegshammer', 'armbrust', 'kettenhemd', 'schuppenpanzer', 'kettenruestung', 'drachenschild', 'wappenschild', 'schlachtross'],
-  halle: ['speer', 'streitaxt', 'kurzbogen', 'langbogen', 'gambeson', 'lederwams', 'rundschild', 'klepper'],
-  dorf: ['knueppel', 'speer', 'kurzbogen', 'gambeson', 'holzschild', 'klepper'],
+  stadt: ['dolch', 'kurzschwert', 'falchion', 'streitkolben', 'speer', 'wurfspeer', 'kurzbogen', 'langschwert', 'streitaxt', 'armbrust', 'gambeson', 'lederwams', 'kettenhemd', 'holzschild', 'rundschild', 'drachenschild', 'klepper', 'zelter'],
+  burg: ['langschwert', 'ritterschwert', 'streitkolben', 'kriegshammer', 'armbrust', 'kettenhemd', 'schuppenpanzer', 'kettenruestung', 'drachenschild', 'wappenschild', 'schlachtross'],
+  halle: ['beil', 'speer', 'wurfspeer', 'streitaxt', 'daenenaxt', 'kurzbogen', 'langbogen', 'gambeson', 'lederwams', 'rundschild', 'klepper'],
+  dorf: ['knueppel', 'dolch', 'beil', 'schleuder', 'speer', 'kurzbogen', 'gambeson', 'holzschild', 'klepper'],
   abtei: ['gambeson', 'lederwams', 'holzschild', 'zelter'],
-  markt: ['kurzschwert', 'langschwert', 'gambeson', 'kettenhemd', 'rundschild', 'drachenschild', 'wappenschild', 'klepper', 'zelter', 'schlachtross'],
-  lager: ['kurzbogen', 'langbogen', 'eibenbogen', 'lederwams', 'speer'],
+  markt: ['dolch', 'kurzschwert', 'falchion', 'langschwert', 'daenenaxt', 'gambeson', 'kettenhemd', 'rundschild', 'drachenschild', 'wappenschild', 'klepper', 'zelter', 'schlachtross'],
+  lager: ['schleuder', 'kurzbogen', 'langbogen', 'eibenbogen', 'lederwams', 'speer', 'wurfspeer', 'beil'],
 };
 
 // ---------------------------------------------------------------- Einheiten
@@ -356,9 +365,19 @@ export const TROOPS = {
     desc: 'Die Bogner aus den walisischen Tälern schießen weit und schnell.',
   },
   axtkaempfer: {
-    name: 'Axtkämpfer', one: 'Axtkämpfer', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['dk', 'no', 'se', 'sc', 'ir'], cls: 'soldat', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, look: 'sachsen',
-    cost: 50, wage: 3, lv: [2, 3], stock: [2, 5], up: { to: 'sergeant', rank: 2 },
-    desc: 'Männer des Nordens mit der langen Axt: Im Keil schlagen sie Lücken in jede Reihe.',
+    name: 'Axtkämpfer', one: 'Axtkämpfer', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['dk', 'no', 'se', 'sc', 'ir'], cls: 'soldat', eq: { waffe: 'daenenaxt', ruestung: 'lederwams' }, look: 'sachsen',
+    cost: 60, wage: 4, lv: [2, 3], stock: [2, 5], up: { to: 'sergeant', rank: 2 },
+    desc: 'Männer des Nordens mit der langen Dänenaxt, beidhändig und ohne Schild: Im Keil schlagen sie Lücken in jede Reihe, Pfeile treffen sie hart.',
+  },
+  schleuderer: {
+    name: 'Schleuderer', one: 'Schleuderer', where: ['dorf', 'markt', 'halle'], cls: 'schuetze', eq: { waffe: 'schleuder' }, look: 'bauer',
+    cost: 10, wage: 1, lv: [1, 2], stock: [2, 6], up: { to: 'dorfbogner', rank: 1 },
+    desc: 'Hirtenjungen mit der Schleuder. Billig und weit, doch gegen Schild und Kettenhemd richten Steine wenig aus.',
+  },
+  speerwerfer: {
+    name: 'Speerwerfer', one: 'Speerwerfer', where: ['dorf', 'markt', 'halle'], realms: ['wa', 'ir', 'sc', 'ar', 'na', 'ka', 'le', 'pt', 'an'], cls: 'soldat', eq: { waffe: 'wurfspeer', ruestung: 'gambeson', schild: 'rundschild' }, look: 'wald',
+    cost: 30, wage: 2, lv: [1, 3], stock: [2, 5], up: { to: 'speerknecht', rank: 2 },
+    desc: 'Leichtes Fußvolk aus den Bergen mit einem Bündel Wurfspeere und Rundschild: Auf kurze Entfernung treffen die Speere hart, dann geht es ins Handgemenge.',
   },
   speerknecht: {
     name: 'Speerknechte', one: 'Speerknecht', where: ['stadt', 'markt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild' }, look: 'soldat',
@@ -436,7 +455,7 @@ export const FORM_IDS = Object.keys(FORMS);
 export const NPC_TYPES = {
   bandit: { cls: 'bandit', name: 'Wegelagerer', eq: { waffe: 'knueppel' }, lv: [1, 2], look: 'bandit' },
   bandit_bogen: { cls: 'bandit', name: 'Wilddieb', eq: { waffe: 'kurzbogen' }, lv: [1, 2], look: 'bandit' },
-  bandit_boss: { cls: 'bandit', name: 'Bandenführer', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'holzschild' }, lv: [2, 4], look: 'bandit' },
+  bandit_boss: { cls: 'bandit', name: 'Bandenführer', eq: { waffe: 'falchion', ruestung: 'lederwams', schild: 'holzschild' }, lv: [2, 4], look: 'bandit' },
   // sidearm: die Waffe, zu der ein Ritter greift, wenn seine Lanze splittert
   raubritter: { cls: 'ritter', name: 'Raubritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 4], look: 'raubritter', sidearm: 'langschwert' },
   soeldner: { cls: 'soldat', name: 'Söldner', eq: { waffe: 'streitaxt', ruestung: 'lederwams' }, lv: [2, 3], look: 'raubritter' },
@@ -456,7 +475,7 @@ export const NPC_TYPES = {
   pilger: { cls: 'zivil', name: 'Pilger', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'pilger' },
   wache: { cls: 'soldat', name: 'Söldnerwache', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, lv: [1, 2], look: 'wache' },
   waldmann: { cls: 'waldlaeufer', name: 'Waldmann', eq: { waffe: 'langbogen', ruestung: 'lederwams' }, lv: [1, 3], look: 'wald' },
-  huskarl: { cls: 'soldat', name: 'Huskarl', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [2, 3], look: 'sachsen' },
+  huskarl: { cls: 'soldat', name: 'Huskarl', eq: { waffe: 'daenenaxt', ruestung: 'kettenhemd' }, lv: [2, 3], look: 'sachsen' },
   freisasse: { cls: 'soldat', name: 'Freisasse', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },
   sachs_bogen: { cls: 'soldat', name: 'Sächsischer Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'sachsen' },
   ritter_n: { cls: 'ritter', name: 'Normannischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
@@ -490,12 +509,12 @@ export const NPC_TYPES = {
   birkebeiner: { cls: 'soldat', name: 'Birkebeiner', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'wald' },
   birke_bogen: { cls: 'waldlaeufer', name: 'Birkebeiner-Bogner', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 2], look: 'wald' },
   hirdmann: { cls: 'ritter', name: 'Hirdmann des Königs', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'klepper' }, lv: [2, 3], look: 'sachsen', sidearm: 'langschwert' },
-  oest_ritter: { cls: 'ritter', name: 'Österreichischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 4], look: 'soldat', sidearm: 'langschwert' },
+  oest_ritter: { cls: 'ritter', name: 'Österreichischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 4], look: 'soldat', sidearm: 'streitkolben' },
   oest_knecht: { cls: 'soldat', name: 'Österreichischer Knecht', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'soldat' },
   oest_armbrust: { cls: 'soldat', name: 'Österreichischer Armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 2], look: 'soldat' },
   ungar_reiter: { cls: 'ritter', name: 'Ungarischer Reiter', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'klepper' }, lv: [1, 3], look: 'sachsen', sidearm: 'kurzschwert' },
   ungar_bogen: { cls: 'soldat', name: 'Ungarischer Bogenschütze', eq: { waffe: 'kurzbogen', ruestung: 'lederwams' }, lv: [1, 3], look: 'sachsen' },
-  ungar_ritter: { cls: 'ritter', name: 'Ungarischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
+  ungar_ritter: { cls: 'ritter', name: 'Ungarischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'streitkolben' },
   zaehr_ritter: { cls: 'ritter', name: 'Zähringischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 3], look: 'soldat', sidearm: 'langschwert' },
   zaehr_knecht: { cls: 'soldat', name: 'Zähringischer Knecht', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild' }, lv: [1, 3], look: 'soldat' },
   zaehr_armbrust: { cls: 'soldat', name: 'Zähringischer Armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 2], look: 'soldat' },
@@ -518,7 +537,7 @@ export const NPC_TYPES = {
   leon_peon: { cls: 'soldat', name: 'Leonesischer Fußknecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, lv: [1, 3], look: 'franken' },
   leon_ballestero: { cls: 'soldat', name: 'Leonesischer Armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 2], look: 'franken' },
   arag_ritter: { cls: 'ritter', name: 'Aragonesischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [2, 3], look: 'franken', sidearm: 'langschwert' },
-  almogavar: { cls: 'soldat', name: 'Almogávar', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'wald' },
+  almogavar: { cls: 'soldat', name: 'Almogávar', eq: { waffe: 'wurfspeer', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'wald' },
   arag_ballestero: { cls: 'soldat', name: 'Katalanischer Armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 3], look: 'franken' },
   nav_ritter: { cls: 'ritter', name: 'Navarresischer Ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 3], look: 'franken', sidearm: 'langschwert' },
   nav_krieger: { cls: 'soldat', name: 'Navarresischer Krieger', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild' }, lv: [1, 3], look: 'sachsen' },

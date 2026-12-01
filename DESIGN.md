@@ -922,6 +922,19 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Waffe und Schild als fertige Bilder zu speichern, lief bei 1000 Mann über (über 1500 neue Bilder je Sekunde) und ist
   verworfen. Messung (gleiche angehaltene Szene, 1312 Figuren, abwechselnd `G.noFastFig`): Zeichnen bei Zoom 1,2 58 → 54
   ms, 0,9 56,9 → 49,9 ms, 0,55 43 → 40 ms; Bildabweichung 0,01 % der Bildpunkte.
+- **Weitere Waffen** (tools/waffen_neu.py, tools/gegenstaende_render.py, data.js, units.js `shotKind`, render.js
+  `weaponAngle`, `gearDir`): Dolch, Handbeil, Falchion, Streitkolben, Dänenaxt, Wurfspeer, Schleuder als einfache
+  Blender-Modelle (aufrecht, Griffende bei z = 0; nur Grundfarben, weil glTF keine Knotenmuster mitnimmt), Blicke 0/45/80
+  wie die übrigen langen Dinge. Sie gibt es nur als 3D-Blicke: `drawWeapon` und `drawFigureSmall` geben die Richtung der
+  Figur mit (`gearDir`), ohne Richtung nimmt `geg3Name` für Dinge ohne gemaltes Bild den Blick 45°. Schleuder mit Griff an
+  der Schlaufe (88 %), Schnüre 8 mm dick statt 4 mm, damit sie im Spiel sichtbar bleiben. `durch` (Streitkolben 3,
+  Kriegshammer 4, Dänenaxt 2) zieht beim Nahkampftreffer bis zu so viel vom Rüstungsschutz des Ziels ab (`calcDamage`).
+  Ruhehaltung der Dänenaxt (beidhändig) −1,05 rad (aufrecht vor der Schulter), Wurfspeer −0,9 und beim Wurf −0,35 − 0,9·sw,
+  Schleuder −π/2 hängend und beim Schuss viermal im Kreis; geworfen wird mit der Bewegung `schlag`. Geschosse tragen
+  `pk` (`bolzen`, `speer`, `stein`): Speer 18 Weltpixel mit heller Spitze, Bogenhöhe 2,6; Stein als Punkt; Fluggeschwindigkeit
+  11 bzw. 13 Felder/s statt 15. Mehrspieler: das vierte Feld der Schüsse ist 0 Pfeil, 1 Bolzen, 2 Speer, 3 Stein
+  (ältere Fassungen senden 0/1). Neue Truppen `schleuderer` (Stufe zu `dorfbogner`) und `speerwerfer` (Stufe zu
+  `speerknecht`), `axtkaempfer` mit Dänenaxt ohne Schild.
 - **Kein Rückzug mitten im Sieg** (banner.js `bnThink`): Vor Zagen, Wanken und Atemholen wird die Lage gegen das Ziel
   gerechnet, `adv` = `bnPow` eigen / `bnPow` Ziel. Überlegen (adv ≥ 1,25, oder ≥ 0,9 und das Ziel 12 Moral tiefer):
   kein Rückzug. Sonst Zagen nur bei adv < 1, Wanken bei adv ≥ 0,8 halb so oft, Atem holen nur bei adv < 1,1.

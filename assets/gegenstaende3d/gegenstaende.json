@@ -538,5 +538,215 @@
   "meter": 3.4,
   "winkel": 0,
   "ppm": 128
+ },
+ "dolch_0": {
+  "art": "lang",
+  "griff": [
+   12.6,
+   9.0
+  ],
+  "meter": 0.38,
+  "winkel": 0,
+  "ppm": 256
+ },
+ "dolch_45": {
+  "art": "lang",
+  "griff": [
+   12.6,
+   8.0
+  ],
+  "meter": 0.38,
+  "winkel": 0,
+  "ppm": 256
+ },
+ "dolch_80": {
+  "art": "lang",
+  "griff": [
+   12.7,
+   6.0
+  ],
+  "meter": 0.38,
+  "winkel": 0,
+  "ppm": 256
+ },
+ "beil_0": {
+  "art": "lang",
+  "griff": [
+   12.4,
+   3.0
+  ],
+  "meter": 0.6,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "beil_45": {
+  "art": "lang",
+  "griff": [
+   12.4,
+   3.0
+  ],
+  "meter": 0.6,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "beil_80": {
+  "art": "lang",
+  "griff": [
+   12.4,
+   3.0
+  ],
+  "meter": 0.6,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "falchion_0": {
+  "art": "lang",
+  "griff": [
+   11.5,
+   7.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "falchion_45": {
+  "art": "lang",
+  "griff": [
+   11.5,
+   5.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "falchion_80": {
+  "art": "lang",
+  "griff": [
+   11.5,
+   3.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "streitkolben_0": {
+  "art": "lang",
+  "griff": [
+   12.8,
+   7.5
+  ],
+  "meter": 0.665,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "streitkolben_45": {
+  "art": "lang",
+  "griff": [
+   12.8,
+   6.5
+  ],
+  "meter": 0.665,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "streitkolben_80": {
+  "art": "lang",
+  "griff": [
+   12.8,
+   6.5
+  ],
+  "meter": 0.665,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "daenenaxt_0": {
+  "art": "lang",
+  "griff": [
+   62.1,
+   3.0
+  ],
+  "meter": 1.62,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "daenenaxt_45": {
+  "art": "lang",
+  "griff": [
+   62.1,
+   4.0
+  ],
+  "meter": 1.62,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "daenenaxt_80": {
+  "art": "lang",
+  "griff": [
+   62.1,
+   4.0
+  ],
+  "meter": 1.62,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "wurfspeer_0": {
+  "art": "lang",
+  "griff": [
+   76.2,
+   2.0
+  ],
+  "meter": 1.48,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "wurfspeer_45": {
+  "art": "lang",
+  "griff": [
+   76.6,
+   2.0
+  ],
+  "meter": 1.48,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "wurfspeer_80": {
+  "art": "lang",
+  "griff": [
+   76.6,
+   2.0
+  ],
+  "meter": 1.48,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "schleuder_0": {
+  "art": "lang",
+  "griff": [
+   101.2,
+   5.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "schleuder_45": {
+  "art": "lang",
+  "griff": [
+   101.2,
+   5.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "schleuder_80": {
+  "art": "lang",
+  "griff": [
+   101.2,
+   5.5
+  ],
+  "meter": 0.9,
+  "winkel": 0,
+  "ppm": 128
  }
 }

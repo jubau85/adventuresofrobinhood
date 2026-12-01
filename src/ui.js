@@ -459,6 +459,7 @@ function itemStats(id) {
   if (it.slot === 'waffe' && !it.ranged && it.range > 1.3) p.push('lange Reichweite');
   if (it.speed) p.push(`Tempo +${Math.round(it.speed * 100)} %`);
   if (it.slow) p.push(`Tempo −${Math.round(it.slow * 100)} %`);
+  if (it.durch) p.push(`gegen Rüstung +${it.durch}`);
   if (it.twoHanded) p.push('beidhändig');
   return p.join(' · ');
 }

@@ -92,6 +92,9 @@ for spec in ITEMS:
     o2 = bpy.data.objects.new('fuell', l2); sc.collection.objects.link(o2)
     o2.rotation_euler = Vector((-0.4, 1.0, 0.5)).to_track_quat('Z', 'Y').to_euler()
     piv = bpy.data.objects.new('dreh', None); sc.collection.objects.link(piv); piv.location = Vector(mid)
+    # Lage des Drehpunkts erst ausrechnen lassen, sonst rutscht beim Anhängen alles um mid weg (Meshy-Modelle liegen um
+    # den Nullpunkt, da fiel es nicht auf)
+    bpy.context.view_layer.update()
     for o in obs:
         if o.parent is None: o.parent = piv; o.matrix_parent_inverse = piv.matrix_world.inverted()
     size = (max(ext) if art == 'lang' else float(np.linalg.norm(ext))) * s * 1.06

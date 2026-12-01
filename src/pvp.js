@@ -11,7 +11,7 @@
 import { G, log } from './state.js';
 import { SHIRES } from './shires.js';
 import { CLASSES, ITEMS } from './data.js';
-import { makeUnit, computeStats, applyRemoteHit, partyMembers, groupHostile, unitLook } from './units.js';
+import { makeUnit, computeStats, applyRemoteHit, partyMembers, groupHostile, unitLook, shotKind } from './units.js';
 import { mpOn, mpAddCommand, mpOnTick, mpSendTo, mpBroadcast, mpPeerOfSeat, mpSeatOf, mpWorldSoon, mpCommand, seatName, mpGuest, mpHostRole } from './mp.js';
 import { confirmDialog, dialogOpen } from './ui.js';
 
@@ -183,7 +183,9 @@ let troopT = 0, sentEmpty = true;
 const TRUPP_MAX = 360;
 const hitFx = [], shots = [], deaths = [];
 G.onHit = (t, dmg, crit) => { if (!G.mp) return; const rid = ridOf(t); if (!rid) return; hitFx.push([rid, dmg, crit ? 1 : 0]); if (t.hp <= 0) deaths.push(rid); };
-G.onShot = (u, t) => { if (!G.mp) return; const rid = ridOf(u); if (rid) shots.push([rid, +t.x.toFixed(1), +t.y.toFixed(1), ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].kind === 'armbrust' ? 1 : 0]); };
+// Geschoss als Zahl: 0 Pfeil, 1 Bolzen, 2 Wurfspeer, 3 Schleuderstein
+const SHOT_NR = { bolzen: 1, speer: 2, stein: 3 }, NR_SHOT = [null, 'bolzen', 'speer', 'stein'];
+G.onShot = (u, t) => { if (!G.mp) return; const rid = ridOf(u); if (rid) shots.push([rid, +t.x.toFixed(1), +t.y.toFixed(1), SHOT_NR[shotKind(u)] || 0]); };
 
 mpOnTick((mp, dt) => {
   if (!G.started || !G.s) return;
@@ -241,9 +243,9 @@ mpOn('trupp', (mp, from, d, p) => {
     const u = byRid(rid);
     if (u) { u.flash = 0.18; u.combatT = 5; G.fx.push({ kind: 'text', x: u.x, y: u.y, text: crit ? `${dmg | 0}!` : String(dmg | 0), color: crit ? '#ffd84a' : '#fff4d8', t: 0, dur: 1.0 }); }
   }
-  for (const [rid, tx, ty, bolt] of Array.isArray(d.sh) ? d.sh.slice(0, 40) : []) {
-    const u = byRid(rid);
-    if (u) G.projectiles.push({ x: u.x, y: u.y, tx: num(tx), ty: num(ty), target: null, visual: true, t: 0, dur: Math.max(0.18, Math.hypot(num(tx) - u.x, num(ty) - u.y) / 15), bolt: !!bolt });
+  for (const [rid, tx, ty, nr] of Array.isArray(d.sh) ? d.sh.slice(0, 40) : []) {
+    const u = byRid(rid), pk = NR_SHOT[nr | 0] || null;
+    if (u) G.projectiles.push({ x: u.x, y: u.y, tx: num(tx), ty: num(ty), target: null, visual: true, t: 0, dur: Math.max(0.18, Math.hypot(num(tx) - u.x, num(ty) - u.y) / (pk === 'speer' ? 11 : pk === 'stein' ? 13 : 15)), bolt: pk === 'bolzen', pk });
   }
   for (const rid of Array.isArray(d.tot) ? d.tot.slice(0, 40) : []) {
     const u = byRid(rid);

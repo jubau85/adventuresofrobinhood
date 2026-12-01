@@ -161,7 +161,7 @@ export function shopItems(site) {
 // Leder und Tuch. Gibt es sie am Ort nicht (oder in deiner Burg nicht im Lager), wird nichts daraus.
 export const ITEM_NEEDS = {
   ritterschwert: { stahl: 2, leder: 1 }, kriegshammer: { stahl: 2, holz: 1 }, eibenbogen: { holz: 2, leinen: 1 },
-  kettenruestung: { stahl: 3, leder: 2, tuch: 1 }, wappenschild: { holz: 1, leder: 2, farbstoff: 1 },
+  daenenaxt: { stahl: 1, holz: 1 }, kettenruestung: { stahl: 3, leder: 2, tuch: 1 }, wappenschild: { holz: 1, leder: 2, farbstoff: 1 },
 };
 function needStock(site) {
   if (site.type === 'spieler') return (g) => (G.s.castle.storage[g] || 0) + (G.s.cargo[g] || 0);
