@@ -14,6 +14,7 @@ können (neu bemalen, neu rendern, neue Bewegungen nach einem neuen Skelett).
 | `wagen/` | Karren, Kutsche, Post, Gaukler- und Handelswagen, Rad, Blide (Gestell und Arm) |
 | `gegenstaende/` | Werkzeuge, Waffen und Schilde für die Hände, die Kriegslanze (`kriegslanze.glb`, tools/meshy_lanze.py) |
 | `ruestung/<name>/` | Rüstungen als eigene Modelle (tools/meshy_ruestung.py): `rig.glb` (bemaltes Modell mit Skelett, A-Haltung), `bild.webp`. Bewegungen überträgt tools/sprites.py `--koerper` vom Helden (tools/ritter_rendern.py) |
+| `bauten/` | Sondergebäude (tools/meshy_bauten.py, Text zu 3D mit Bemalung): Taverne, Dorfkirche (zweiter Versuch), Kirche im Süden, rheinische Kirche, Stabkirche (zweiter Versuch), Kloster, Schmiede. Gerendert mit tools/bau_rendern.py, gepackt mit tools/haus_packen.py |
 
 Die Texturen sind verlustfrei als WebP gespeichert (Blender liest WebP). Die Beschreibungen, mit denen die Modelle
 erzeugt wurden, und die Nummern der Bewegungen stehen in `tools/meshy_figuren.py`; gerendert wird mit

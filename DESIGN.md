@@ -930,10 +930,10 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Grundfläche im Spiel: Taverne 6,5 m, Kirchen 9 m, Kloster 10 m, Schmiede 6 m), Winter: Grundfarbe mit Weiß gemischt nach
   der Flächennormale (z 0,42 … 0,62), Rauch `auto` am höchsten Punkt. Ausgabe im Format des Baukastens unter
   `meshy_<bau>` in `KIT`, Bilder `haus_meshy_<bau>`. Eingesetzt nur mit Baukasten-Häusern: `houseSprite` (Taverne, Schmiede),
-  `churchSprite` (Kloster für Abteien, sonst `MESHY_KIRCHE[kitRegion]`, nicht in Flandern), `drawLonghall` (nicht
-  Rotherwood), `drawDeko` (Windmühle außerhalb Flanderns). Eingepasst mit `fitTo` (Kirchen 0,6 … 1,3, Häuser 0,75 … 1,2),
-  ohne zusätzlichen gezeichneten Schatten. Zweite Versuche (`…2`) für Dorfkirche (Löcher im Dach, kein Turm), Windmühle
-  (ohne Bock), Langhalle (weißes Dach) und Stabkirche (Halbmonde auf den Spitzen).
+  `churchSprite` (Kloster für Abteien, sonst `MESHY_KIRCHE[kitRegion]`, nicht in Flandern). Eingepasst mit `fitTo`
+  (Kirchen 0,6 … 1,3, Häuser 0,75 … 1,2), ohne zusätzlichen gezeichneten Schatten. Zweite Versuche (`…2`) für Dorfkirche
+  (Löcher im Dach, kein Turm) und Stabkirche (Halbmonde auf den Spitzen) sind eingebaut; Windmühle (auch im zweiten
+  Versuch ohne Bock) und Langhalle (weißes Dach, dann eher Herrenhaus als Halle) nicht: dort bleiben die gemalten Bilder.
 - **Weitere Waffen** (tools/waffen_neu.py, tools/gegenstaende_render.py, data.js, units.js `shotKind`, render.js
   `weaponAngle`, `gearDir`): Dolch, Handbeil, Falchion, Streitkolben, Dänenaxt, Wurfspeer, Schleuder als einfache
   Blender-Modelle (aufrecht, Griffende bei z = 0; nur Grundfarben, weil glTF keine Knotenmuster mitnimmt), Blicke 0/45/80
