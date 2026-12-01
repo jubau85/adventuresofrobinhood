@@ -7,10 +7,12 @@
 #     [--drehen 0] [--rauch x,y,z] [--samples 24] [--winter 1] [--zelle 448]
 #   laenge: Länge der längeren Seite in Metern (das Modell wird gleichmäßig darauf skaliert)
 #   drehen: Grad um die Hochachse, bis die Tür auf der Seite links vorn liegt (Meshy schaut meist nach -y, das passt)
+#   boden:  Meter über dem Boden; Flächen, die ganz darunter liegen, fallen weg (Bodenplatten, die Meshy trotz der
+#           Vorgabe mitmacht)
 #   rauch:  Schornstein in Metern nach Drehen und Skalieren (Mitte der Grundfläche = 0, 0; Boden = 0), oder auto: der
 #           höchste Punkt des Modells (Schornstein über dem First)
 # Der Schlüssel heißt wie im Baukasten <gegend>_<haus>, für Meshy-Bauten meshy_<bau>.
-import bpy, sys, os, json, math
+import bpy, bmesh, sys, os, json, math
 from mathutils import Vector, Matrix
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
@@ -23,6 +25,7 @@ PX_M = 41.0                                    # wie tools/haus_baukasten.py
 LAENGE = float(opt.get('laenge', 10))
 DREHEN = math.radians(float(opt.get('drehen', 0)))
 SAMPLES = int(opt.get('samples', 24))
+BODEN = float(opt.get('boden', 0))
 WINTER = opt.get('winter', '1') != '0'
 RAUCH = opt.get('rauch')
 if RAUCH and RAUCH != 'auto': RAUCH = [float(v) for v in RAUCH.split(',')]
@@ -46,6 +49,20 @@ def laden():
     M = Matrix.Diagonal((s, s, s, 1)) @ Matrix.Translation(-mid)
     for o in obs: o.matrix_world = M @ o.matrix_world
     bpy.context.view_layer.update()
+    if BODEN > 0:
+        # Bodenplatte entfernen: Flächen, deren Ecken alle unter BODEN liegen
+        for o in obs:
+            bm = bmesh.new(); bm.from_mesh(o.data); mw = o.matrix_world
+            weg = [f for f in bm.faces if all((mw @ v.co).z < BODEN for v in f.verts)]
+            bmesh.ops.delete(bm, geom=weg, context='FACES'); bm.to_mesh(o.data); bm.free()
+        bpy.context.view_layer.update()
+        pts = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]
+        lo = Vector((min(p.x for p in pts), min(p.y for p in pts), 0)); hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+        # Wieder mittig auf die übrig gebliebene Grundfläche stellen
+        mid = Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, 0))
+        for o in obs: o.matrix_world = Matrix.Translation(-mid) @ o.matrix_world
+        bpy.context.view_layer.update()
+        s = 1.0
     L, D, H = (hi.x - lo.x) * s, (hi.y - lo.y) * s, (hi.z - lo.z) * s
     top = max(((o.matrix_world @ v.co) for o in obs for v in o.data.vertices), key=lambda p: p.z)
     return sc, obs, L, D, H, (top.x, top.y, top.z + 0.2)

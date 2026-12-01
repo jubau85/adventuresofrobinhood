@@ -83,6 +83,31 @@ BAU = {
         'footing, steep hipped thatched roof reaching low down, carved crossed gable ends with animal heads, one large double '
         'door in the long side, small shuttered openings, smoke louvre on the ridge' + ALONE,
         STYLE + 'dark weathered oak planks, golden-brown thatch with moss, grey stones, carved details painted red and ochre'),
+    # Zweite Versuche: die erste Dorfkirche hatte Löcher im Dach und keinen Turm, die Mühle stand ohne Bock auf dem Boden,
+    # die Langhalle hatte ein weißes Schindeldach, die Stabkirche Halbmonde auf den Spitzen
+    'kirche_dorf2': (
+        'small Norman village parish church around 1190 with a square stone west tower: the tower stands at the west end of '
+        'the nave, taller than the nave roof, with small round-arched belfry openings and a low pyramid roof; rectangular '
+        'nave and lower chancel with intact steep roofs of grey stone slates, no dormers, no roof windows, no holes; rubble '
+        'stone walls with dressed corners, small round-arched windows, round-arched south door' + ALONE,
+        STYLE + 'warm grey-beige rubble limestone, lighter dressed stone corners, intact dark grey stone slate roofs, '
+        'dark oak door with iron straps'),
+    'windmuehle2': (
+        'medieval post windmill around 1190 standing high on a wooden trestle: four diagonal wooden legs and two crossed '
+        'beams on the ground carry one thick vertical post, on top of the post sits the small boxy wooden mill house raised '
+        'two metres above the ground, four large lattice sails on its front face, a long tail pole and a steep ladder at '
+        'the back, no platform, no base' + ALONE,
+        STYLE + 'weathered brown oak, grey planks, pale canvas on the sails, dark iron fittings'),
+    'langhalle2': (
+        'Anglo-Saxon timber longhall around 1190, long rectangular hall of dark vertical oak planks, steep golden thatched '
+        'roof with a straight ridge and hipped ends, crossed carved bargeboards at the gable tops, one wide double door in '
+        'the middle of the long side, small shuttered window openings, low stone footing' + ALONE,
+        STYLE + 'golden-brown straw thatch with moss, dark weathered oak, grey stones, plain wooden door, no paint'),
+    'stabkirche2': (
+        'Norwegian wooden stave church around 1190, dark tarred timber, steep roofs stacked in three tiers with dark '
+        'shingles, a small central tower with a pointed spire topped by a simple cross, carved dragon heads at the gable '
+        'ends, a low covered gallery around the base, round-topped carved wooden portal, no crescents, no metal ornaments' + ALONE,
+        STYLE + 'dark brown and black tarred wood, dark brown shingles, weathered planks, simple wooden cross'),
 }
 for _n, (_p, _t) in BAU.items(): assert len(_p) <= 800 and len(_t) <= 600, (_n, len(_p), len(_t))
 args = [a for a in sys.argv[2:] if a != 'vorschau']
