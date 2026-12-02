@@ -85,6 +85,18 @@ for v, (kopf, teile, farbe) in TEILE.items():
 # Ritterin: wie ritter2, nur Kette und Topfhelm, keine Platten
 M['w_ritter'] = dict(h=1.7, p=M['ritter2']['p'].replace('knight of the Third Crusade 1190, broad-shouldered man',
                                                       'woman knight of the Third Crusade 1190, slender female build'), t=M['ritter2']['t'])
+# Neue Bemalung auf derselben Form (nur Bemalung und Skelett, etwa 15 Credits): Der Held soll in jeder Stufe dasselbe
+# Gesicht haben wie der Edelmann (helle Haut, kurzes dunkelbraunes Haar, kurzer Bart); die Schuppen sind Eisen, nicht cyan
+GESICHT = ', fair skin, short dark brown hair and a short dark brown beard'
+NEU_BEMALT = {
+    'm_gambeson2': ('m_gambeson', TEX + ', the quilted gambeson including both long padded sleeves is pure flat cyan with slightly darker '
+                    'stitch lines, brown leather belt and boots, dark grey hose' + GESICHT),
+    'm_leder2': ('m_leder', TEX + ', dark brown hardened leather with worn edges, the tunic and sleeves underneath are pure flat cyan, '
+                 'brown boots' + GESICHT),
+    'm_schuppe2': ('m_schuppe', TEX + ', the scale coat is made of dark grey iron scales with bright metal edges, not coloured, dark iron '
+                   'helmet, only the tunic skirt below the scales and the long sleeves are pure flat cyan, brown belt and boots'),
+}
+for _n, (_von, _t) in NEU_BEMALT.items(): M[_n] = dict(h=M[_von]['h'], p=M[_von]['p'], t=_t, von=_von)
 for _n, _m in M.items(): assert len(_m['p']) <= 800 and len(_m['t']) <= 600, (_n, len(_m['p']), len(_m['t']))
 args = [a for a in sys.argv[2:] if a != 'vorschau']
 NUR_VORSCHAU = 'vorschau' in sys.argv[2:]
@@ -108,6 +120,10 @@ def poll(kind, path):
             st[n][kind] = {'id': k['id'], 'status': d.get('status'), 'progress': d.get('progress'), 'd': d}
         save(); time.sleep(15)
 
+for n in only:
+    # Neue Bemalung: die Vorschau (Form) des Ausgangsmodells übernehmen statt eine neue zu bezahlen
+    if M[n].get('von') and not (st.get(n) or {}).get('preview') and (st.get(M[n]['von']) or {}).get('preview', {}).get('status') == 'SUCCEEDED':
+        st[n] = {'preview': st[M[n]['von']]['preview']}; save()
 stage('preview', '/openapi/v2/text-to-3d', lambda n, s: dict(mode='preview', prompt=M[n]['p'], ai_model='meshy-6', pose_mode='a-pose',
                                                             should_remesh=True, target_polycount=14000, topology='triangle'))
 poll('preview', '/openapi/v2/text-to-3d')
