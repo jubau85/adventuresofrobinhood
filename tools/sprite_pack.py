@@ -19,6 +19,9 @@ opt = {sys.argv[i].lstrip('-'): sys.argv[i + 1] for i in range(4, len(sys.argv) 
 CELL = int(opt.get('zelle', 112))
 # Farbe, die das Spiel umfärbt: Farbton (Grad), Spielraum, Helligkeit, ab der die Maske voll ist
 HUE, HUE_W, HELL = float(opt.get('farbton', 182)), float(opt.get('breite', 26)), float(opt.get('hell', 0.82))
+# Ab welcher Sättigung eine Fläche als Wappenfarbe gilt (sanft ansteigend über satbreite): hell beschienene Stellen eines
+# Überwurfs sind blasser, für sie die Schwelle senken
+SATMIN, SATW = float(opt.get('satmin', 0.18)), float(opt.get('satbreite', 0.2))
 QUAL = int(opt.get('qualitaet', 90))
 # Deckkraft verlustbehaftet speichern (--alpha 50 spart fast die Hälfte; 100 = verlustfrei)
 ALPHA = int(opt.get('alpha', 100))
@@ -84,7 +87,7 @@ for old, info in meta['bewegungen'].items():
     a = grade(np.asarray(im).astype(np.float32) / 255)
     hue, sat, val = hue_sat(a)
     # Gewicht „Cyan“: Farbton um 180°, kräftig genug gesättigt
-    wgt = np.clip(1 - np.abs(hue - HUE) / HUE_W, 0, 1) * np.clip((sat - 0.18) / 0.2, 0, 1) * (val > 0.12)
+    wgt = np.clip(1 - np.abs(hue - HUE) / HUE_W, 0, 1) * np.clip((sat - SATMIN) / SATW, 0, 1) * (val > 0.12)
     gray = val * 0.92
     base = a.copy()
     for c in range(3): base[..., c] = a[..., c] * (1 - wgt) + gray * wgt

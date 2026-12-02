@@ -8,12 +8,33 @@ import json, glob, os, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, KEY = os.path.abspath(sys.argv[1]), sys.argv[2]
 opt = dict(zip(sys.argv[3::2], sys.argv[4::2]))
-FARBTON, BREITE = opt.get('--farbton', '176'), opt.get('--breite', '16')
+FARBTON, BREITE = opt.get('--farbton', 'auto'), opt.get('--breite', '14')
+SATMIN, SATW = opt.get('--satmin', '0.1'), opt.get('--satbreite', '0.12')
 FARBE = ['--farbe', '1.25,1.35,1.08,0.05,0.92']
 NAMEN = ('walking_man=gehen,running=laufen,Idle=stehen,Hit_Reaction=getroffen,Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,'
          'Thrust_Slash=stich,Standing_Reload=nachladen,Charged_Axe_Chop=hacken,reiten=reiten,Cheer_with_Both_Hands_Up=jubeln,'
          'Stand_and_Drink=trinken,Combat_Stance=kampfhaltung,Block1=abwehr,Sword_Parry=parade,Shield_Push_Left=schildstoss,'
          'Charged_Slash=wuchthieb,Shot_and_Fall_Forward=fallen_vor,dying_backwards=fallen_rueck')
+def farbton_messen(src):
+    # Farbton der cyanfarbenen Flächen nach der Farbanpassung von sprite_pack.py (hell beschienenes Cyan wird dort durch
+    # das Aufhellen und Sättigen fast reines 180°-Cyan); die Maske braucht ihn, nicht den der Bemalung
+    import numpy as np
+    from PIL import Image
+    hell, satt, kon, warm, gam = [float(v) for v in FARBE[1].split(',')]
+    a = np.asarray(Image.open(os.path.join(src, 'Idle.png')).convert('RGBA')).astype(np.float32) / 255
+    al = a[..., 3].reshape(-1)
+    rgb = np.clip(a[..., :3] * hell, 0, 1) ** gam
+    rgb = np.clip((rgb - 0.5) * kon + 0.5, 0, 1)
+    lum = (rgb * np.array([0.299, 0.587, 0.114], np.float32)).sum(-1, keepdims=True)
+    rgb = np.clip(lum + (rgb - lum) * satt, 0, 1)
+    rgb = np.clip(rgb * np.array([1 + warm, 1 + warm * 0.3, 1 - warm], np.float32), 0, 1).reshape(-1, 3)[al > 0.5]
+    r, g, b = rgb[:, 0], rgb[:, 1], rgb[:, 2]; mx, mn = rgb.max(1), rgb.min(1); d = np.maximum(mx - mn, 1e-6)
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    sat = (mx - mn) / np.maximum(mx, 1e-6)
+    c = h[(sat > 0.2) & (h > 150) & (h < 235) & (mx > 0.12)]
+    return str(round(float(np.median(c)) - 2)) if len(c) > 500 else '182'
+if FARBTON == 'auto':
+    FARBTON = farbton_messen(SRC); print('Farbton', FARBTON)
 held = KEY.startswith('held_')
 name = KEY[5:] if held else KEY
 dst = os.path.join(R, 'assets/held' if held else 'assets/figuren3d')
@@ -28,7 +49,7 @@ for f in glob.glob(os.path.join(dst, pre + '*.webp')):
     if rest in bew: os.remove(f)
 x = ['--zelle', '224', '--qualitaet', '84'] if held else ['--zelle', '168', '--qualitaet', '76', '--maske-qualitaet', '60', '--alpha', '50']
 p = subprocess.run(['python3', os.path.join(R, 'tools/sprite_pack.py'), SRC, dst, f'held_{name}' if held else name, '--zuschnitt', '1',
-                    '--namen', NAMEN, '--farbton', FARBTON, '--breite', BREITE, '--hell', '0.55'] + x + FARBE, capture_output=True, text=True)
+                    '--namen', NAMEN, '--farbton', FARBTON, '--breite', BREITE, '--hell', '0.55', '--satmin', SATMIN, '--satbreite', SATW] + x + FARBE, capture_output=True, text=True)
 if p.returncode: print(p.stderr[-800:]); raise SystemExit(1)
 d = json.loads(p.stdout.strip().splitlines()[-1])
 fx, fy = d['fusspunkt']
