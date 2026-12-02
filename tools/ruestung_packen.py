@@ -4,7 +4,7 @@
 # Die Maske für die Wappenfarbe sucht den Farbton der cyanfarbenen Flächen (Meshy malt „flat cyan“ um 175°).
 # Die übrigen Stufen und Figuren bleiben, wie sie sind; die Bildeinträge in src/assets.js werden neu geschrieben.
 # Aufruf: python3 -I tools/ruestung_packen.py <sp-ordner> <schlüssel> [--farbton 176] [--breite 16]
-import json, glob, os, subprocess, sys
+import json, glob, os, re, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, KEY = os.path.abspath(sys.argv[1]), sys.argv[2]
 opt = dict(zip(sys.argv[3::2], sys.argv[4::2]))
@@ -56,6 +56,21 @@ fx, fy = d['fusspunkt']
 pts = {k: [c for q in arr for c in (round((q[0] - fx) * 2) / 2, round((q[1] - fy) * 2) / 2)] for k, arr in d.get('punkte', {}).items()}
 e = {'zelle': d['zelle'], 'breite': d.get('breite', d['zelle']), 'hoehe': d.get('hoehe', d['zelle']), 'figur_px': d['figur_px'],
      'fusspunkt': d['fusspunkt'], 'bewegungen': {a: {'bilder': b['bilder'], 'dauer': b['dauer']} for a, b in d['bewegungen'].items()}, 'punkte': pts}
+# Auf die Grundfigur ausrichten (Held: edel, sonst die Figur ohne Rüstung): Die Überzüge rendern am eigenen Skelett, dessen
+# Ursprung einige Zentimeter anders zu den Füßen liegt; der gemalte Umhang und alle Anschlüsse sind aber an die Grundfigur
+# angepasst. Gleicher Körper, gleiche Bewegung: die Hüfte im Stehen muss gleich hoch über dem Fußpunkt liegen.
+fj0 = open(os.path.join(R, 'src/figuren.js')).read()
+basis_tab, basis = ('HERO3D', 'edel') if KEY.startswith('held_') else ('FIG3D', KEY.split('_')[0])
+m0 = re.search(r"^  %s: (\{.*\}),?$" % basis, fj0[fj0.index('export const ' + basis_tab):], re.M)
+if m0 and 'stehen|Hips' in pts:
+    b0 = json.loads(m0.group(1).replace("'", '"'))
+    hb = (b0.get('punkte') or {}).get('stehen|Hips')
+    if hb:
+        dy = round((hb[1] - pts['stehen|Hips'][1]) * 2) / 2
+        if abs(dy) >= 0.5:
+            e['fusspunkt'] = [e['fusspunkt'][0], round(e['fusspunkt'][1] - dy, 1)]
+            e['punkte'] = {k: [v + dy if i % 2 else v for i, v in enumerate(arr)] for k, arr in pts.items()}
+            print('an', basis, 'ausgerichtet: Fußpunkt', -dy)
 js = lambda o: json.dumps(o, separators=(',', ':')).replace('"', "'")
 fj = os.path.join(R, 'src/figuren.js')
 lines = open(fj).read().split('\n')

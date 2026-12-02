@@ -1220,10 +1220,14 @@ function sitesFor(type) {
   return S.filter((s) => s.type !== 'einsiedelei');
 }
 
-// Ziele auf derselben Landmasse in sinnvoller Entfernung
+// Ort mit geschlossenem Tor: deine Burg (Tor zu) oder ein belagerter Ort, der seine Tore geschlossen hat
+function siteClosed(s) {
+  return (s === castleSite() && !!G.s.gateClosed) || !!(G.siege && G.siege.site === s && G.siege.gatesClosed);
+}
+// Ziele auf derselben Landmasse in sinnvoller Entfernung (ohne Orte, deren Tore geschlossen sind)
 function reachableSites(list, x, y, minD = 0, maxD = 170) {
   const l = landAt(G.world, x, y);
-  const same = list.filter((s) => s.land === l);
+  const same = list.filter((s) => s.land === l && !siteClosed(s));
   const inRange = same.filter((s) => { const d = Math.hypot(s.x - x, s.y - y); return d > minD && d < maxD; });
   return inRange.length ? inRange : same;
 }
@@ -1463,6 +1467,13 @@ export function updateGroups(dt) {
       if (!g.path) { g.wait = rand(2, 4); continue; }
     }
     const target = g.path[g.pathI];
+    // Vor einem Tor, das inzwischen geschlossen ist (gesperrtes Feld auf dem Weg), kehren Karren, Händler und Reisende
+    // um und suchen sich ein anderes Ziel, statt dagegen zu fahren und hängen zu bleiben
+    if (!g.army && !g.cmd && !g.siege && !g.rough && Math.hypot(target.x - g.x, target.y - g.y) < 3 && G.world.block[Math.floor(target.y) * G.world.N + Math.floor(target.x)]) {
+      g.path = null; g.dest = null; g.destSite = null; g.wait = rand(1, 3);
+      if (g.forced && Math.hypot(g.forced.x - g.x, g.forced.y - g.y) < 12) g.forced = null;
+      continue;
+    }
     if (g.army) {
       const dd = Math.hypot(target.x - g.x, target.y - g.y) || 1; g.dirX = (target.x - g.x) / dd; g.dirY = (target.y - g.y) / dd;
       // Die Formation dreht langsam und blickt ein paar Wegpunkte voraus, statt an jeder Ecke herumzuschwenken
