@@ -1,5 +1,5 @@
 # Grundfarbe einer Meshy-Figur für eine Tracht umfärben: das flache Cyan (die Fläche, die das Spiel sonst in der Farbe
-# des Gewands einfärbt) wird zu einer festen Farbe, z. B. Safrangelb für das Leinenhemd (léine) der Iren und Schotten.
+# des Gewands einfärbt) wird zu einer festen Farbe, z. B. Gelb für das Leinenhemd (léine) der Iren und Gälen.
 # Helligkeit und Falten der Bemalung bleiben, nur Farbton und Sättigung wechseln.
 # Aufruf: python3 -I tools/tracht_textur.py <rig.glb> <ausgabe.png> <farbe>
 #   farbe: safran | leinen | r,g,b (0 … 1)

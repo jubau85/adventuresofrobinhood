@@ -1051,6 +1051,39 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
 - **Fahnen der Mitspieler:** In der Truppenmeldung (`trupp`) steht beim Fahnenträger eines Banners der Name seines Führers; die anderen zeichnen darüber die Fahne in Farbe und Wappen des Herrn.
 - **Belagerung:** Befehl `belagerungTat` (Gast an Gastgeber, `siegeActFor`): `werk` (nur wer führt; bezahlt beim Gast, bei Ablehnung zurück), `sturm` (nur Angreifer, nur mit Weg hinein), `verhandeln` (je Spieler einmal am Tag), `abzug` (nur wer führt), `freikauf` (Verteidiger; bezahlt wird nur bei Annahme). Das Belagerungsbuch für die Tafel trägt dazu die Aussichten (Übermacht, Sturmfaktor, Übergabe, Freikauf und Preis) und den Bergfried (Wasser, Platz). Die KI des Lagers baut bei einer Gastbelagerung weiter mit, falls der Gast fern ist.
 
+## Regionale Trachten (0.8.30)
+
+- **Gegenden** (src/trachten.js `trachtOf(ort)`): `gael` (Irland; Schottland nördlich 56,1° oder westlich −4,0°, also
+  Highlands und Galloway), `kymr` (Wales), `nord` (Dänemark, Schweden, Norwegen), `ost` (Ungarn, Polen, Pommern/Preußen),
+  `maur` (al-Andalus; Sizilien westlich 14,2° und südlich 38,3°), `sued` (Italien, Kastilien, León, Aragón, Navarra,
+  Portugal, Okzitanien, Korsika, Rest des Königreichs Sizilien: nur Farben). Sonst keine Tracht (Grundfiguren).
+  `trachtAt(x, y)`: Tracht des nächsten Ortes bis 80 Felder.
+- **Farben** (`TRACHT_FARBEN`): `dress()` (life.js) gibt Bauern, Hirten, Knechten, Bäuerinnen, Mägden, Bürgern und
+  Kindern die Gewandfarbe aus der Liste ihrer Gegend und merkt sich `v.tracht`.
+- **Bildwahl** (render.js `modelFor`, `trachtFor`): Für `bauer`, `frau`, `buerger` nimmt das Spiel `<figur>_<tracht>`,
+  wenn es in FIG3D steht und geladen ist. `trachtFor(u)`: `u.tracht` aus dem Heimatort (`u.home`), sonst aus der Gegend,
+  in der die Figur zuerst gezeichnet wird (Bauern auf dem Weg, angeworbenes Aufgebot), danach fest. Kerne: Krieger der
+  Iren und Schotten ohne Panzer (Lederwams oder nichts, Schlüssel `soldat`/`soldat_leder`) in gälischer Gegend werden
+  `bauer_gael` (Bogner bleiben Jäger, wegen der Bogenbewegung). Leichte Reiter im Lederwams (`cls` ritter) sind keine
+  `held_ritter` mehr; `soldat_leder` bekommt die Fassung der Gegend für Ungarn und Sarazenen (`soldat_ungarn`,
+  `soldat_sarazen`), nicht im Norden (die Sachsen behalten ihr Lederwams).
+- **Bilder** (tools/tracht_rendern.py, tools/ruestung_teile.py `tracht()`, `mantel()`, `gewand()`): Mantel als eigenes
+  Tuch aus Ringen (Hals, über die Schultern bis außen über die Oberarme, gerade hinab, vorn offen: oben 28°, unten 62°
+  halbe Öffnung), Abwicklung in Metern (Karo des brat über UV: Wellenbänder 2,7 und 2,2 je Meter, über 0,55 hell),
+  Gewichte nach Höhe an den Rückenknochen, an den Seiten 0,6 an der Schulter und bis 0,3 am Oberarm (nach unten
+  ausblendend), unter der Hüfte wie der Rock bis 0,45 an den Beinen. `rock()` umschließt jetzt alle Punkte des Schnitts
+  (Ellipse höchstens 1,25-fach), sonst stoßen bei langen Röcken die Knie durch; `saum` legt ein Band in eigenem Stoff
+  unten an (Pelz am Mantelrock). Gestreiftes Gewand: Streifen nach dem Winkel um die Körperachse (15 je Umlauf). Die
+  Grundfarbe der Gälen: `tracht_textur.py` färbt das Cyan der Meshy-Bemalung gelb (`safran`, 0,70/0,52/0,20) mit derselben
+  Helligkeit. Kappen: `wollmuetze`, `pelzmuetze`, `kaeppchen`, `turban_zivil` (helme.py). Der Bürger im Norden behält die
+  Gugel, Frauen ihr Kopftuch (im Süden der weiße Umhang darüber). Gepackt mit tools/ruestung_packen.py wie die
+  Grundfiguren (Breite 26, Helligkeit 0,82, Sättigung ab 0,18), am Hüftpunkt der Grundfigur ausgerichtet.
+- **Quellen:** léine und brat nach den frühen irischen Rechtstexten (Senchas Már: Gelb, Schwarz, Weiß, Braun für die
+  einfachen Leute) und Gerald von Wales (Topographia Hibernica, 1188: bunte Kapuzen, Wollmäntel statt Umhängen, Hosen);
+  das Safrangelb der Bilder aus dem 16. Jahrhundert ist später, ebenso der Kilt (féileadh mór). Waliser nach Gerald (Descriptio Cambriae, 1194: dünner Mantel und Hemd).
+  Mauren nach den Cantigas de Santa María (um 1280, gestreifte Gewänder) und Ibn Saʿīd al-Maghribī (13. Jh.: Turban in
+  al-Andalus selten, außer bei Gelehrten).
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

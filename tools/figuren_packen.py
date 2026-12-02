@@ -51,7 +51,7 @@ else:
     tab = tables(); hero = tab['HERO3D']; fig.update(tab['FIG3D'])
 keys = [a for a in sys.argv[3:] if a not in ('nur-figuren', 'nur-held')]
 for f in [] if only_hero else glob.glob(os.path.join(R, 'assets/figuren3d/*.webp')):
-    if not keys or any(os.path.basename(f).startswith(k + '_') and not os.path.basename(f)[len(k) + 1:].split('_')[0] in ('leder', 'kette', 'schuppe', 'gambeson', 'ritter') for k in keys): os.remove(f)
+    if not keys or any(os.path.basename(f).startswith(k + '_') and not os.path.basename(f)[len(k) + 1:].split('_')[0] in ('leder', 'kette', 'schuppe', 'gambeson', 'ritter', 'nord', 'ungarn', 'sarazen', 'gael', 'kymr', 'ost', 'maur') for k in keys): os.remove(f)
 for sp in [] if only_hero else sorted(glob.glob(os.path.join(D, 'sp_*'))):
     key = os.path.basename(sp)[3:]
     if keys and key not in keys: continue

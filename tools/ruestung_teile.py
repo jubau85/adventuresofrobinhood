@@ -12,7 +12,7 @@
 #
 # Trachten um 1190 (tracht_<volk>_<figur>, für tools/tracht_rendern.py): Mantel (mantel) über Schultern und Rücken,
 # langer Rock (rock), Mantelrock oder Gewand mit Ärmeln (ueberzug), dazu Kopfbedeckungen aus tools/helme.py.
-#   gael  Iren und Gälen in Schottland: safrangelbes Leinenhemd (léine, Grundfarbe umgefärbt), karierter Mantel (brat)
+#   gael  Iren und Gälen in Schottland: gelbes Leinenhemd (léine, Grundfarbe umgefärbt), karierter Mantel (brat)
 #   kymr  Waliser: Kittel und kurzer Mantel aus ungefärbter Wolle
 #   nord  Skandinavien und Dänemark: Kittel, dunkler Wollmantel, Wollmütze
 #   ost   Ungarn und Polen: langer gegürteter Mantelrock mit Pelzsaum, Pelzmütze; Frauen im Schafpelz
@@ -446,7 +446,7 @@ def gewand(body, art, unten, dicke=0.02, weite=1.14, saum=None, guert=None):
 def tracht(body, volk, figur):
     mann = figur != 'frau'
     if volk == 'gael':
-        # léine (der Kittel, safrangelb umgefärbt), darüber der karierte Mantel (brat)
+        # léine (der Kittel, gelb umgefärbt), darüber der karierte Mantel (brat)
         return [mantel(body, 'brat', unten={'bauer': 0.36, 'frau': 0.32, 'buerger': 0.26}[figur])]
     if volk == 'kymr':
         return [mantel(body, 'wollmantel', unten=0.46 if mann else 0.40, weite=1.08)]

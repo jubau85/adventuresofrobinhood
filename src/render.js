@@ -15,6 +15,7 @@ import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
 import { HERO3D, FIG3D } from './figuren.js';
+import { trachtOf, trachtAt } from './trachten.js';
 import { showLifeBars, showHitNumbers, houseStyle } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
@@ -6079,21 +6080,40 @@ function modelFor(u, m) {
   if (u.kind === 'player' || u.kind === 'preview' || u.kind === 'remote') key = u.female ? RITTERIN[r] || 'ritterin' : `held_${heroVariant(u)}`;
   else if (u.kind === 'peasant') key = u.small || u.role === 'kind' ? 'kind' : u.female ? 'frau' : ROLLE3D[u.role] || 'bauer';
   else if (u.female) key = RITTERIN[r] || 'ritterin';
-  else if (r === 'kettenruestung' || u.cls === 'ritter') key = 'held_ritter';
+  // leichte Reiter im Lederwams (Ungarn, Pruzzen, Berber) sind keine Ritter in Kette und Topfhelm
+  else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams')) key = 'held_ritter';
   else if (u.cls === 'bandit' || u.cls === 'waldlaeufer' || u.look === 'bandit' || u.look === 'wald') key = r === 'kettenhemd' || r === 'schuppenpanzer' ? SOLDAT[r] : 'jaeger';
   else if (u.look === 'bauer') key = 'bauer';
   else if (u.look === 'pilger') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
   else if (u.cls === 'zivil' || u.look === 'haendler' || u.look === 'vogt') key = 'buerger';
   else if (SOLDAT[r]) key = SOLDAT[r];
   else key = u.cls === 'soldat' || u.look === 'soldat' || u.look === 'wache' || u.look === 'franken' || u.look === 'sachsen' ? 'soldat' : 'bauer';
+  // Irische Kerne und gälische Krieger ohne Panzer kämpfen im Leinenhemd mit Mantel (bauer_gael); Bogner bleiben Jäger
+  if ((key === 'soldat' || key === 'soldat_leder') && (r === 'lederwams' || !r) && u.group && (u.group.faction === 'iren' || u.group.faction === 'schotten') && trachtFor(u) === 'gael') {
+    if (FIG3D.bauer_gael && modelReady('bauer_gael')) key = 'bauer_gael';
+  }
   // Fußsoldaten nach Gegend: Spangenhelm im Norden und Osten, Spitzhelm in Ungarn, Turbanhelm bei Almohaden und Sarazenen
-  // (tools/helme.py); fehlt das Bild noch, der normannische Helm
-  if (key === 'soldat' || key === 'soldat_kette') {
-    const reg = soldRegion(u), k2 = reg && (key === 'soldat' ? `soldat_${reg}` : `soldat_kette_${reg}`);
+  // (tools/helme.py); fehlt das Bild noch, der normannische Helm. Im Lederwams nur in Ungarn und bei den Sarazenen (die
+  // Sachsen im Norden behalten ihr Lederwams)
+  if (key === 'soldat' || key === 'soldat_kette' || key === 'soldat_leder') {
+    const reg = soldRegion(u);
+    const k2 = reg && (key === 'soldat' ? `soldat_${reg}` : key === 'soldat_kette' ? `soldat_kette_${reg}` : reg !== 'nord' ? `soldat_${reg}` : null);
+    if (k2 && FIG3D[k2] && modelReady(k2)) key = k2;
+  }
+  // Regionale Tracht der Dorfleute, der Bauern auf den Wegen und im Aufgebot (src/trachten.js, tools/tracht_rendern.py):
+  // bauer_gael, frau_ost …, sobald das Bild geladen ist
+  if (key === 'bauer' || key === 'frau' || key === 'buerger') {
+    const tr = trachtFor(u), k2 = tr && `${key}_${tr}`;
     if (k2 && FIG3D[k2] && modelReady(k2)) key = k2;
   }
   if (!modelReady(key) || (m && !modelHas(key, 'reiten'))) return null;
   return key;
+}
+// Tracht einer Figur: die ihres Heimatorts, sonst die der Gegend, in der sie zuerst gezeichnet wird (Reisende,
+// angeworbene Bauern); bleibt dann bei ihr
+function trachtFor(u) {
+  if (u.tracht === undefined) u.tracht = u.home && u.home.realm ? trachtOf(u.home) : trachtAt(u.x, u.y);
+  return u.tracht;
 }
 const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
 // Angeworbene Truppen nach ihrer Art (u.tt): die Axtkämpfer aus dem Norden tragen den Spangenhelm

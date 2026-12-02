@@ -1,7 +1,7 @@
 # Rendert eine Figur der Dorfleute (Bauer, Frau, Bürger) in einer regionalen Tracht um 1190 mit allen Bewegungen, die
 # die Grundfigur im Spiel hat (FIG3D in src/figuren.js). Die Tracht kommt als Überzug aus tools/ruestung_teile.py
 # (tracht_<volk>_<figur>), dazu Kopfbedeckung (tools/helme.py, quellen/helme) und umgefärbte Grundfarbe
-# (tools/tracht_textur.py, z. B. das safrangelbe Leinenhemd der Iren).
+# (tools/tracht_textur.py, z. B. das gelbe Leinenhemd der Iren).
 # Aufruf: python3 -I tools/tracht_rendern.py <figur> <volk> <ziel-ordner sp_…> [--probe]
 #   --probe: nur Stehen, Getroffen und Gehen mit je ein, zwei Bildern zum Prüfen
 #   volk: gael, kymr, nord, ost, maur (siehe tools/ruestung_teile.py)

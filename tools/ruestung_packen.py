@@ -3,18 +3,24 @@
 #   <figur>       -> Bögen assets/figuren3d/<figur>_<bewegung>, Eintrag <figur> in FIG3D (z. B. ritterin_kette, soldat_leder)
 # Die Maske für die Wappenfarbe sucht den Farbton der cyanfarbenen Flächen (Meshy malt „flat cyan“ um 175°).
 # Die übrigen Stufen und Figuren bleiben, wie sie sind; die Bildeinträge in src/assets.js werden neu geschrieben.
-# Aufruf: python3 -I tools/ruestung_packen.py <sp-ordner> <schlüssel> [--farbton 176] [--breite 16]
+# Aufruf: python3 -I tools/ruestung_packen.py <sp-ordner> <schlüssel> [--farbton 176] [--breite 16] [--hell 0.55]
+#   Trachten der Dorfleute wie ihre Grundfiguren: --breite 26 --hell 0.82 --satmin 0.18 --satbreite 0.2
 import json, glob, os, re, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, KEY = os.path.abspath(sys.argv[1]), sys.argv[2]
 opt = dict(zip(sys.argv[3::2], sys.argv[4::2]))
 FARBTON, BREITE = opt.get('--farbton', 'auto'), opt.get('--breite', '14')
 SATMIN, SATW = opt.get('--satmin', '0.1'), opt.get('--satbreite', '0.12')
+HELL = opt.get('--hell', '0.55')
 FARBE = ['--farbe', '1.25,1.35,1.08,0.05,0.92']
 NAMEN = ('walking_man=gehen,running=laufen,Idle=stehen,Hit_Reaction=getroffen,Right_Hand_Sword_Slash=schlag,Archery_Shot=bogen,'
          'Thrust_Slash=stich,Standing_Reload=nachladen,Charged_Axe_Chop=hacken,reiten=reiten,Cheer_with_Both_Hands_Up=jubeln,'
          'Stand_and_Drink=trinken,Combat_Stance=kampfhaltung,Block1=abwehr,Sword_Parry=parade,Shield_Push_Left=schildstoss,'
-         'Charged_Slash=wuchthieb,Shot_and_Fall_Forward=fallen_vor,dying_backwards=fallen_rueck')
+         'Charged_Slash=wuchthieb,Shot_and_Fall_Forward=fallen_vor,dying_backwards=fallen_rueck,'
+         # Dorfleute in Tracht (tools/tracht_rendern.py)
+         'Walking_Woman=gehen,Male_Bend_Over_Pick_Up=aufheben,Female_Crouch_Pick_Up_Place_Side=aufheben,Heavy_Hammer_Swing=haemmern,'
+         'Pull_Radish=jaeten,Sit_Cross_Legged_on_Floor=sitzen,Talk_with_Hands_Open=reden,Carry_Water_Bucket_Walk=eimer,'
+         'Fall_Dead_from_Abdominal_Injury=sterben')
 def farbton_messen(src):
     # Farbton der cyanfarbenen Flächen nach der Farbanpassung von sprite_pack.py (hell beschienenes Cyan wird dort durch
     # das Aufhellen und Sättigen fast reines 180°-Cyan); die Maske braucht ihn, nicht den der Bemalung
@@ -49,7 +55,7 @@ for f in glob.glob(os.path.join(dst, pre + '*.webp')):
     if rest in bew: os.remove(f)
 x = ['--zelle', '224', '--qualitaet', '84'] if held else ['--zelle', '168', '--qualitaet', '76', '--maske-qualitaet', '60', '--alpha', '50']
 p = subprocess.run(['python3', os.path.join(R, 'tools/sprite_pack.py'), SRC, dst, f'held_{name}' if held else name, '--zuschnitt', '1',
-                    '--namen', NAMEN, '--farbton', FARBTON, '--breite', BREITE, '--hell', '0.55', '--satmin', SATMIN, '--satbreite', SATW] + x + FARBE, capture_output=True, text=True)
+                    '--namen', NAMEN, '--farbton', FARBTON, '--breite', BREITE, '--hell', HELL, '--satmin', SATMIN, '--satbreite', SATW] + x + FARBE, capture_output=True, text=True)
 if p.returncode: print(p.stderr[-800:]); raise SystemExit(1)
 d = json.loads(p.stdout.strip().splitlines()[-1])
 fx, fy = d['fusspunkt']

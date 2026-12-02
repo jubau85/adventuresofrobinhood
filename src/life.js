@@ -6,6 +6,7 @@ import { G, homeName, log } from './state.js';
 import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
 import { T, PEASANT_TUNICS, HAIR, GOODS, FACTIONS } from './data.js';
+import { trachtOf, TRACHT_FARBEN } from './trachten.js';
 import { isWalkable, doorOf, freeNear, chunkObjs } from './world.js';
 import { rand, pick } from './rng.js';
 import { makeUnit, placeNear, chaseTo, rebuildUnits, faceDir } from './units.js';
@@ -64,8 +65,12 @@ function dress(role, site) {
     case 'bettler': o.tunic = pick(['#7a7062', '#6e6658', '#857a66']); o.patches = true; o.crutch = Math.random() < 0.4; o.female = Math.random() < 0.3; if (o.female) o.scarf = '#a89a80'; break;
     default: break;
   }
+  // Regionale Tracht (src/trachten.js): Bauern, Mägde, Bürger und Kinder in den Farben ihrer Gegend
+  o.tracht = trachtOf(site);
+  if (o.tracht && TRACHT_ROLLEN[role] && TRACHT_FARBEN[o.tracht]) o.tunic = pick(TRACHT_FARBEN[o.tracht]);
   return o;
 }
+const TRACHT_ROLLEN = { bauer: 1, hirte: 1, knecht: 1, baeuerin: 1, magd: 1, buerger: 1, kind: 1 };
 
 // ---------------------------------------------------------------- Arbeitsplätze eines Ortes
 const spotCache = new Map();
@@ -223,6 +228,7 @@ export function makeVillager(site, role, stall = 0) {
   const o = dress(role, site);
   const v = makeUnit(o);
   for (const k of ['scarf', 'cap', 'apron', 'hat', 'small', 'helm', 'tool', 'bow', 'patches', 'crutch', 'beard', 'staff', 'baron']) if (o[k]) v[k] = o[k];
+  v.tracht = o.tracht;
   v.role = role; v.home = site; v.task = null;
   v.hair = pick(HAIR);
   v.stall = stall;
