@@ -1103,6 +1103,34 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Mauren nach den Cantigas de Santa María (um 1280, gestreifte Gewänder) und Ibn Saʿīd al-Maghribī (13. Jh.: Turban in
   al-Andalus selten, außer bei Gelehrten).
 
+## Regionaler Boden, Kolonne, Gesandtschaften (0.8.31)
+
+- **Klimazonen** (src/boden.js): von Hand gezogene Umrisse in Länge und Breite für Mittelmeer (trocken), karge Hochebenen
+  (darin), Steppe, Moor und Heide sowie Weideland. Auf einem Raster von 16 Kacheln wird gezählt, welche Zone dort liegt
+  (Ränder um gut 0,2 Grad verwirbelt), zweimal weich gezeichnet (Kastenfilter 5 × 5 Zellen): Jede Kachel hat stetige
+  Anteile. Die Zone einer Kachel entsteht aus Anteil und Rauschen in Weltkoordinaten, darum greifen die Zonen am Rand in
+  Flecken ineinander. Moor mischt Moorgras mit Heideflecken, die Trockenzone karge Erde, das Grünland hier und da Weide.
+- **Böden** (tools/boden_regional.py): aus den gemalten Böden abgeleitet, damit der Malstil bleibt: Gradient-Maps auf die
+  Helligkeit der Herbstwiese (Stroh, Steppengras, Moorgras), Terra rossa aus dem brachen Acker und Sand, Büsche als runde
+  Scheiben von oben mit Licht und Schatten (Zistrose, Rosmarin, Kermeseiche), alles mit kachelbarem Rauschen (FFT), daher
+  nahtlos. Die weichen Übergänge (softGround) kennen die neuen Böden in fester Reihenfolge.
+- **Farbe**: Die Farbe der Jahreszeit über dem Boden wird nach den Anteilen der Zonen gemischt; weil die Anteile stetig
+  sind, zeichnen sich an den Grenzen keine Rauten ab. Die Minikarte mischt ebenso.
+- **Kein Schnee im Süden**: Ist die Mittelmeerzone an einer Stelle in der Mehrheit, gilt dort der verschneite Winter als
+  grüne Regenzeit (Boden, Wege, Flüsse, Bäume). Das Wetter selbst bleibt eines für die ganze Welt.
+- **Durchblick** (render.js, treeSeeAlpha): Abstand der Baumkrone (Bildrechteck ohne den Rand) zur Mitte der Heldenfigur im
+  Bild; innen 0,26 (vor dem Helden) bis 0,5 (hinter ihm) Deckkraft, nach außen weich auf 1.
+- **Kolonne** (banner.js): Die Spur des Helden wird alle 0,3 Felder mitgeschrieben (so lang wie die Kolonne). Jeder Mann
+  hat einen festen Platz: Abstand auf der Spur (Reihe × 0,9 Felder, Banner mit 1,4 Feldern Abstand) und quer dazu
+  (Spalte × 0,8). Ist der Platz quer im Hindernis, geht er auf der Spur selbst.
+- **Gesandtschaften** (src/gesandte.js): eine eigene Gruppe „gesandtschaft“ (Kutsche wie beim Steuereintreiber, Leibwache
+  in deiner Farbe), die über die Straßen zum Ziel und zurück fährt (g.forced, Ankunft über G.onGesandtArrive). Am Hof
+  zwei Tage. Täglich (G.dailyGesandte) 8 % Gefahr eines Überfalls, abgewehrt zu 72 % mit zwei, 93 % mit vier Mann.
+  Ohne Gruppe (etwa nach dem Laden) kommt sie auf Umwegen heim. Das Modul wird von main.js zuletzt geladen (über G),
+  damit die Ladereihenfolge der übrigen Module nicht kippt.
+- **Burgtore** (world.js, ringCrossings): höchstens zwei Tore je Ring, die Kreuzungen mit der längsten Straße nach außen;
+  dieselben Felder bleiben begehbar (blockRing), auch bei fremden Burgen.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

@@ -77,6 +77,7 @@ function guestDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
   dailyHoldings(false);
   dailyQuests();
@@ -109,6 +110,7 @@ function newDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
   if (G.dailyTraffic) G.dailyTraffic();
   dailyHoldings();

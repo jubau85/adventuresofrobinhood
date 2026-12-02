@@ -52,6 +52,8 @@ import { giveAlms } from './life.js';
 import { rescueCondemned, updateJustice, canRescue, gallowsFor } from './justice.js';
 import { darkness, seasonIndex, hourOf } from './sim.js';
 import { isoX, isoY } from './iso.js';
+// Gesandtschaften (über G.gesandt und G.dailyGesandte): zuletzt geladen, damit die Reihenfolge der übrigen Module bleibt
+import './gesandte.js';
 import { heimParteien, birth } from './familie.js';
 import { bodenZone, bodenAnteile } from './boden.js';
 
@@ -701,6 +703,8 @@ function clickUnit(u) {
     return true;
   }
   const gt = GROUP_TYPES[g.type];
+  // Die Kutsche deines Hauses (gesandte.js): ein Gruß statt eines Angriffs
+  if (gt.gemahlin) { const w = g.members.find((m) => m.npcType === 'gemahlin'); log(`${w ? w.name : 'Deine Gemahlin'} winkt dir aus der Kutsche zu. Die Leibwache grüßt.`); return true; }
   // Fahrende (Gaukler, Postkutsche): erst hingehen, dann reden (reisende.js)
   if ((gt.entertain || gt.post || gt.talk || gt.tax) && G.onTravelerClick) {
     if (Math.hypot(u.x - p.x, u.y - p.y) > 5) { if (setPlayerPath(u.x, u.y)) G.pendingSite = null; return true; }

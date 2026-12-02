@@ -1493,7 +1493,7 @@ export function updateGroups(dt) {
     const dx = target.x - g.x, dy = target.y - g.y, d = Math.hypot(dx, dy);
     if (d <= sp + 0.02) {
       g.x = target.x; g.y = target.y; g.pathI++;
-      if (g.pathI >= g.path.length) { g.path = null; g.wait = rand(3, 9); if (G.onGroupArrive) G.onGroupArrive(g); }
+      if (g.pathI >= g.path.length) { g.path = null; g.wait = rand(3, 9); if (g.gesandt && G.onGesandtArrive) G.onGesandtArrive(g); else if (G.onGroupArrive) G.onGroupArrive(g); }
     } else {
       g.x += (dx / d) * sp; g.y += (dy / d) * sp;
     }

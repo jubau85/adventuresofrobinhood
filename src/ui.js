@@ -1093,8 +1093,31 @@ function familyView() {
     return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>${esc(STATE_TEXT[c.state] || c.state)}${where}${c.state === 'daheim' && childAge(c) < WARD_AGE ? ` (als Pfand ab einem halben Jahr)` : ''}</p></div>${act}</div>`;
   }).join('') : `<p class="muted">${sp ? 'Noch keine Kinder. Sie kommen mit der Zeit (in der Kemenate des Bergfrieds öfter).' : 'Kinder kommen, wenn du verheiratet bist.'}</p>`;
   const kin = BARON_IDS.filter((id) => kinWith(id)).map((id) => BARONS[id].short);
-  return `${spouse}<h3>Kinder</h3>${kids}
+  return `${spouse}${sp ? gesandtHtml(sp) : ''}<h3>Kinder</h3>${kids}
     <p class="hint">Ein Jahr hat ${YEAR_DAYS} Tage. Ein Kind kann als Pfand des Friedens an den Hof eines Barons gehen oder mit seinem Haus verlobt werden (Audienz in seiner Burg). Verschwägerte Barone sagen dir keine Fehde an und schließen schon ab einem Verhältnis von 25 ein Bündnis. Sagst du einem Baron die Fehde an, während dein Kind als Pfand bei ihm lebt, wird es seine Geisel.${kin.length ? ` Verschwägert mit: ${esc(kin.join(', '))}.` : ''}</p>`;
+}
+// Gesandtschaft (gesandte.js): Gemahlin oder Gemahl reist in der Kutsche mit Leibwache an einen Hof
+// (über G.gesandt, damit ui.js gesandte.js nicht einbinden muss: sonst ändert sich die Ladereihenfolge der Module)
+function gesandtHtml(sp) {
+  if (!G.gesandt) return '';
+  const { gesandtZiele, gesandtBlock, gesandtStatus, GESANDT_GESCHENK, GESANDT_WACHE } = G.gesandt;
+  const wer = sp.female ? 'Deine Gemahlin' : 'Dein Gemahl', st = gesandtStatus();
+  if (st) return `<h3>Gesandtschaft</h3><div class="notice"><p><b>${esc(sp.name)}</b> ist ${esc(st)}. Die Kutsche mit der Leibwache fährt über die Straßen; bei der Heimkehr bekommst du Kunde.</p></div>`;
+  const ziele = gesandtZiele();
+  if (!ziele.length) return '';
+  const F = G.ui.form || {}, key = (t) => `${t.kind}:${t.id}`;
+  const z = ziele.find((t) => key(t) === F.gsZiel) || ziele[0];
+  const wache = Number(F.gsWache) === 4 ? 4 : 2, gift = !!F.gsGeschenk;
+  const cost = GESANDT_WACHE[wache] + (gift ? GESANDT_GESCHENK : 0);
+  const why = gesandtBlock() || z.why || (G.s.gold < cost ? `Dafür fehlen dir ${cost - G.s.gold} Gold.` : null);
+  const eff = z.kind === 'baron' ? `Verhältnis zu ${BARONS[z.id].short} +${12 + (gift ? 10 : 0) + (wache >= 4 ? 2 : 0)} (jetzt ${z.rel})` : `Ansehen bei den ${FACTIONS[z.id].short} +${8 + (gift ? 7 : 0)} (jetzt ${z.rep})`;
+  return `<h3>Gesandtschaft</h3><p class="muted">${wer} kann an einen Hof reisen, in der Kutsche und mit Leibwache, und dort für dein Haus Freundschaft pflegen. Am Hof bleibt ${sp.female ? 'sie' : 'er'} zwei Tage. Unterwegs lauern Wegelagerer; mit vier Mann Leibwache ist die Reise fast sicher. Solange ${sp.female ? 'sie' : 'er'} fort ist, werden keine Kinder geboren.</p>
+    <div class="action"><div><b>Reise an einen Hof</b>
+      <p><select data-field="f.gsZiel">${ziele.map((t) => `<option value="${esc(key(t))}" ${t === z ? 'selected' : ''}>${esc(t.name)}${t.why ? ' (verschlossen)' : ''}</option>`).join('')}</select>
+      <select data-field="f.gsWache"><option value="2" ${wache === 2 ? 'selected' : ''}>2 Mann Leibwache (${GESANDT_WACHE[2]} Gold)</option><option value="4" ${wache === 4 ? 'selected' : ''}>4 Mann Leibwache (${GESANDT_WACHE[4]} Gold)</option></select>
+      <label class="field-inline"><input type="checkbox" data-field="f.gsGeschenk" ${gift ? 'checked' : ''}> Geschenk mitgeben (${GESANDT_GESCHENK} Gold)</label></p>
+      <p>${esc(eff)}, Ruhm +${gift ? 3 : 2}.</p>${why ? `<p class="warn">${esc(why)}</p>` : ''}</div>
+      <button class="btn primary" data-act="gsend" data-z="${esc(key(z))}" data-w="${wache}" data-g="${gift ? 1 : 0}" ${why ? 'disabled' : ''}>Aufbrechen (${cost} Gold)</button></div>`;
 }
 function baronFamilyBox(id) {
   const b = baron(id), def = BARONS[id], f = family();
@@ -2212,6 +2235,7 @@ const ACTIONS = {
   bward: (d) => { sendWard(Number(d.c), d.b); refreshPanel(); },
   bbetroth: (d) => { betroth(Number(d.c), d.b); refreshPanel(); },
   fmarry: (d) => { marryHouse(d.f); refreshPanel(); },
+  gsend: (d) => G.gesandt && G.gesandt.sendGesandtschaft(d.z, Number(d.w), d.g === '1'),
   frecall: (d) => { recallWard(Number(d.c)); refreshPanel(); },
   room: (d) => { startRoom(d.r); refreshPanel(); },
   bfeud: (d) => confirmDialog(`${BARONS[d.b].name} die Fehde ansagen? Er wird gegen deine Burgen ziehen, und seine Freunde sehen das ungern.`, 'Fehde', () => { declareFeud(d.b); refreshPanel(); }),

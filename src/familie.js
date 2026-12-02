@@ -189,7 +189,7 @@ function weddingBonus() { onWedding(); }
 // ---------------------------------------------------------------- Kinder
 export function dailyFamily() {
   const f = family();
-  if (f.spouse && f.children.length < MAX_CHILDREN && G.s.day - (f.lastBirth || f.spouse.day) >= 10 && Math.random() < 0.09 * keepBonus().births) birth();
+  if (f.spouse && !f.reise && f.children.length < MAX_CHILDREN && G.s.day - (f.lastBirth || f.spouse.day) >= 10 && Math.random() < 0.09 * keepBonus().births) birth();
   // Pfand: Das Verhältnis zum Baron steigt langsam weiter
   for (const c of f.children) {
     if (c.state !== 'pfand' || !c.at) continue;
