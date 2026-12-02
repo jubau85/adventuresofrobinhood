@@ -1051,6 +1051,25 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
 - **Fahnen der Mitspieler:** In der Truppenmeldung (`trupp`) steht beim Fahnenträger eines Banners der Name seines Führers; die anderen zeichnen darüber die Fahne in Farbe und Wappen des Herrn.
 - **Belagerung:** Befehl `belagerungTat` (Gast an Gastgeber, `siegeActFor`): `werk` (nur wer führt; bezahlt beim Gast, bei Ablehnung zurück), `sturm` (nur Angreifer, nur mit Weg hinein), `verhandeln` (je Spieler einmal am Tag), `abzug` (nur wer führt), `freikauf` (Verteidiger; bezahlt wird nur bei Annahme). Das Belagerungsbuch für die Tafel trägt dazu die Aussichten (Übermacht, Sturmfaktor, Übergabe, Freikauf und Preis) und den Bergfried (Wasser, Platz). Die KI des Lagers baut bei einer Gastbelagerung weiter mit, falls der Gast fern ist.
 
+## Stätten statt gezeichneter Platzhalter (0.8.30)
+
+- **Baukasten** (tools/staetten_baukasten.py, nutzt eigen_baukasten/burg_baukasten/haus_baukasten): Maßstab wie die
+  Burggebäude (3,3 m je Feld, drei Bildpunkte je Weltpixel, Kamera von rechts vorn, Sonne, Schattenfänger), Ursprung =
+  Mitte der Grundfläche im Spiel. Felsen als Ikosaeder mit Rauschen (kantig, flach schattiert, `felsblock`), Wasser matt
+  (wenig Glanz, sonst spiegelt die Sonne weiß), Zinnen um Rechtecke mit um eine Dicke gekürzter Brüstung (überlappende
+  Ecken malt Cycles schwarz). `DREHBAR` (Rammbock, Pfähle, Fischerboot) wird je Richtung d um d · 45° gedreht und heißt
+  `<name>_d<d>` (d wie `dirIndex`, Richtung 0 = Spiel +y). Varianten sommer und winter (`B.schnee`).
+- **Packen** (tools/staetten_packen.py): wie tools/eigen_packen.py (Schatten weich auslaufend, Zuschnitt, Bogen je
+  Stätte), `assets/staetten/<stätte>.webp`, Tabelle `STAETTEN_ZELLEN` (Präfix `staette_`, Bogen `staettebogen_`, erst
+  bei Bedarf geladen) und `STAETTEN_P5`.
+- **Im Spiel** (render.js `staettePick`, `drawStaette`): Winterbild im Schnee; solange das Bild lädt, zeichnet die alte
+  Funktion weiter, `onArt` baut die Teile neu. Erzgrube `stollen[_eisen|_salz]`, `halde[_eisen|_salz]`; Klause; heilige Orte
+  nach `b.feature`; Wahrzeichen nach Ort (`STAETTE_LM`: London, Edinburgh, La Rochelle, Regensburg, Paris, Waterford,
+  Cashel), sonst nach Art; Fahnen (Magenta im Bild) in der Farbe des Ortes (`siteColor`); die flämischen Bilder (Gravensteen,
+  Tuchhallen) bleiben. Abtei Glastonbury (`burned` und `scaffold`), Stonehenge, Tor. Zollhaus und Schranke, Rammbock (zur
+  Burg gedreht, im Sturm vor und zurück), Belagerungsturm mit ausgelegter Brücke an der Mauer, Leitern, Stolleneingang
+  (Aushub ab halbem Bau groß), Balkenstapel, Pfahlreihe (nach außen geneigt), Pferchzaun, Fischerboot (schaukelt).
+
 ## Regionale Trachten (0.8.30)
 
 - **Gegenden** (src/trachten.js `trachtOf(ort)`): `gael` (Irland; Schottland nördlich 56,1° oder westlich −4,0°, also
