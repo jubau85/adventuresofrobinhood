@@ -126,6 +126,15 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   font-family: var(--font-head); font-size: 16px; color: var(--parchment); white-space: nowrap; cursor: pointer;
 }
 #prompt:hover { border-color: var(--gold); }
+/* Kunde: wichtige Nachricht aus der Familie oder vom Hof (Geburt, Rückkehr von einer Reise), bis man klickt */
+#kunde {
+  position: absolute; z-index: 12; left: 50%; top: 64px; transform: translateX(-50%); width: min(460px, calc(100% - 24px));
+  padding: 12px 16px 10px; border-radius: 6px; background: var(--parchment); color: var(--ink); cursor: pointer;
+  border: 2px solid var(--gold); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); text-align: center;
+}
+#kunde b { display: block; font-family: var(--font-head); font-weight: 400; font-size: 22px; margin-bottom: 4px; }
+#kunde p { margin: 0 0 6px; font-size: 15px; line-height: 1.4; }
+#kunde .muted { font-size: 12px; }
 #prompt kbd { color: var(--gold); opacity: 1; margin-right: 4px; }
 #prompt .warn { color: #ff9a80; }
 
