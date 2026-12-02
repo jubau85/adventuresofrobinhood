@@ -924,9 +924,24 @@ function drawGallows(c, g, hanged) {
   c.restore();
 }
 
+// ---------------------------------------------------------------- Stätten aus dem Blender-Baukasten
+// tools/staetten_baukasten.py, gepackt mit tools/staetten_packen.py: Erzgruben, Klausen, heilige Orte, Wahrzeichen.
+// Fußpunkt (Mitte der Grundfläche) und Maßstab je Bild, im Schnee das Winterbild. Bis das Bild geladen ist, wird wie
+// bisher gezeichnet (onArt baut die Teile dann neu).
+const STAETTEN_P5 = {"eibe":[67.33,77.47,0.3333],"grab":[51.0,27.83,0.3333],"halde_eisen":[49.0,29.1,0.3333],"hoehle":[64.67,67.17,0.3333],"hoehle_winter":[57.67,67.17,0.3333],"klause":[45.67,44.17,0.3333],"quelle":[42.0,26.83,0.3333],"quelle_winter":[42.0,26.83,0.3333],"steine":[54.0,44.5,0.3333],"steine_winter":[53.67,44.5,0.3333],"stollen_eisen":[71.67,61.57,0.3333],"stollen_eisen_winter":[62.67,61.57,0.3333]};
+function staettePick(n) {
+  const w = `${n}_winter`, nm = lookSeason() === 3 && STAETTEN_P5[w] ? w : n, id = `staette_${nm}`;
+  if (!STAETTEN_P5[nm]) return null;
+  if (!P5[id]) P5[id] = STAETTEN_P5[nm];
+  return wantArt(id) ? id : null;
+}
+function drawStaette(c, n, x, y, sc = 1) { const id = staettePick(n); return !!id && p5(c, id, x, y, sc); }
+const erzArt = (ore) => (ore === 'eisen' ? '_eisen' : ore === 'salz' ? '_salz' : '');
+
 // ---------------------------------------------------------------- Erzgrube
 // Stollen: Felsrippe im Hang mit hölzernem Mundloch, Schienen aus Bohlen
 function drawStollen(c, b) {
+  if (drawStaette(c, 'stollen' + erzArt(b.ore), b.x, b.y)) { if (darkness() > 0.2) addLight(b.x - 0.1, b.y + b.wy / 2, 6, 20, 0.6); return; }
   const rock = '#857b6c';
   drawShadow(c, b.x, b.y, b.wx, b.wy, 30, 0.18);
   drawBox(c, b.x, b.y, b.wx, b.wy, 20, rock, 0, 'stone');
@@ -948,6 +963,7 @@ function drawStollen(c, b) {
 
 // Abraumhalde aus Gestein und Schlacke
 function drawHalde(c, b) {
+  if (drawStaette(c, 'halde' + erzArt(b.ore), b.x, b.y)) return;
   const [x, y] = P(b.x, b.y, 0);
   const base = b.ore === 'eisen' ? '#6e5a4c' : '#787470';
   c.fillStyle = 'rgba(25,35,15,0.22)'; c.beginPath(); c.ellipse(x + 4, y + 2, 34, 15, 0, 0, Math.PI * 2); c.fill();
@@ -962,6 +978,12 @@ function drawHalde(c, b) {
 // ---------------------------------------------------------------- Einsiedelei
 // Klause: runde Steinhütte mit Strohkegel
 function drawKlause(c, b) {
+  if (drawStaette(c, 'klause', b.x, b.y)) {
+    const top = P(b.x, b.y, 44);
+    if (Math.random() < 0.05) smokeEmit(top[0], top[1] - 2, 0.4);
+    if (darkness() > 0.2) addLight(b.x, b.y + b.wy / 2, 8, 26, 0.8);
+    return;
+  }
   const stone = '#9a9384';
   drawShadow(c, b.x, b.y, b.wx, b.wy, b.h + 18, 0.18);
   drawBox(c, b.x, b.y, b.wx, b.wy, b.h, stone, 0, 'stone');
@@ -976,6 +998,7 @@ function drawKlause(c, b) {
 // Der heilige Ort: Quelle, Steinkreis, Hügelgrab, Höhle oder alte Eibe
 function drawMystic(c, b) {
   const f = b.feature, t = G.time, r = mulberry32((b.idx || 7) + 99);
+  if (drawStaette(c, f, b.x, b.y)) return;
   if (f === 'quelle') {
     const [x, y] = P(b.x, b.y, 0);
     c.fillStyle = '#8f897c'; c.beginPath(); c.ellipse(x, y, 20, 10, 0, 0, Math.PI * 2); c.fill();
@@ -7345,7 +7368,7 @@ onArt((id) => {
   if (id.startsWith('burg_stein_mauer_')) mirrorWall(id);
   if (id.startsWith('burg_') || id.startsWith('eigen_')) { G.staticDirty = true; G.castleDirty = true; }
   // Gemalte Häuser: zwischengespeicherte Hausbilder neu zeichnen
-  if (id.startsWith('bau_') || id.startsWith('pal_') || id.startsWith('york_') || id.startsWith('fl_') || id.startsWith('ort_') || id.startsWith('haus_')) { partCache.clear(); G.staticDirty = true; }
+  if (id.startsWith('bau_') || id.startsWith('pal_') || id.startsWith('york_') || id.startsWith('fl_') || id.startsWith('ort_') || id.startsWith('haus_') || id.startsWith('staette_')) { partCache.clear(); G.staticDirty = true; }
   if (id.startsWith('york_bruecke') || id.startsWith('fl_steinbruecke') || id.startsWith('fl_kaimauer')) chunkCache.clear();
   if (id.startsWith('sm_')) G.staticDirty = true;
   if (id.startsWith('hb_')) { G.staticDirty = true; G.castleDirty = true; }
