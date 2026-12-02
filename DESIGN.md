@@ -928,22 +928,35 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Fenster in der Mitte der rechten Giebelwand (D ≥ 2,8 m, nicht bei Tor im Giebel), ab H ≥ 3,6 m eines im Giebel.
   Eckquader (`ECKWAND`, ohne Fachwerk) an den drei sichtbaren Ecken, je Lage lang/kurz wechselnd. Fachwerkstreben
   (`strebe`) im ersten und letzten Feld vorn und rechts. `dachdetails`: Strohfirst als Wulst (`STROHDACH`), Firststeine,
-  Sparrenköpfe vorn und Windbretter am rechten Giebel nur bei dünnen Dächern (`DUNNDACH`). Schornstein: Rauchloch mit
-  Haube bei Stroh/Holz, sonst gemauert (1,15 m) mit Abdeckplatte. `kram`: Holzstapel an der rechten Wand, Fass neben der
-  Tür, Bank unter einem Fenster, nach einer festen Zufallszahl aus L, D, H. `TINT` tönt je Haus Helligkeit ±5 % und
-  Wärme ±2,5 % (in `L()`, also für alle Farben). Rundhaus mit Türrahmen und Trittstein.
-- **Rüstungen als eigene Modelle** (tools/meshy_ruestung.py `TEILE`, `NEU_BEMALT`; tools/ruestung_rendern.py,
-  tools/ruestung_packen.py; tools/sprite_pack.py `--satmin`, `--satbreite`): Modelle `m_*` (Mann, 1,8 m) und `w_*` (Frau,
-  1,7 m) für Gambeson, Leder, Kette, Schuppe, dazu `w_ritter` (wie `ritter2`). Erst nur Vorschauen (20 Credits), dann
-  Bemalung und Skelett. `NEU_BEMALT` bemalt dieselbe Form neu (übernimmt die Vorschau, etwa 15 Credits): `m_gambeson2`,
-  `m_leder2` mit dem Gesicht des Edelmanns (helle Haut, dunkelbraunes Haar, kurzer Bart), `m_schuppe2` mit eisernen statt
-  cyanfarbenen Schuppen. Zuordnung: Held gambeson/leder/schuppe ← `m_*2`, Held kette ← `m_kette`; Soldaten leder ← `m_leder`,
-  kette ← `m_kette`, schuppe ← `m_schuppe2` (der Soldat im Gambeson bleibt); Ritterin ← `w_*`. `ruestung_rendern.py
-  <held|ritterin|soldat>` überträgt die Bewegungen der jeweiligen Figur mit `--koerper` (Held Zelle 224/120 px, Figuren
-  168/90 px; Ritterin und Soldat mit Jubeln, der Soldat auch mit Trinken). `ruestung_packen.py` misst den Farbton der
-  Wappenfläche nach der Farbanpassung (hell beschienenes Cyan wird beim Aufhellen fast reines 180°-Cyan; Median − 2,
-  Breite 14) und senkt die Sättigungsschwelle der Maske auf 0,1 (voll ab 0,22), sonst bleiben helle Stellen des
-  Überwurfs cyan.
+  Sparrenköpfe vorn und Windbretter am rechten Giebel nur bei dünnen Dächern (`DUNNDACH`). Rauch: gemauerter Schornstein
+  (1,15 m, Abdeckplatte) nur an Steinwänden (`STEINWAND`) ab H ≥ 3,8 m (zweigeschossig wie das Jew's House in Lincoln, um
+  1170), sonst Rauchloch im First (dunkle Öffnung) unter einem kleinen Satteldach aus Brettern auf zwei Stützen.
+  `kram` (nicht bei Stelzen, `kram: False` schaltet ab): Holzstapel bzw. Torfstapel (`TORF`) an der rechten Wand, Fass neben
+  der Tür, Bank unter einem Fenster mit Holzschale, Tonkrug und Becher, Bienenkörbe aus Stroh, Hackklotz mit Beil und Eimer,
+  Weidenkorb neben der Tür, Rechen an der Wand, Kräuter-/Zwiebelbündel unter der Traufe, Wäscheleine rechts (nicht im
+  Winter, nicht neben dem Garten), Blumen an der Wand (Stockrosen hoch, sonst Büsche mit Blüten; nicht im Winter);
+  nach Gegend Tonkrüge (`SUED`), Weinlaube über der Tür (`WEIN`, im Winter ohne Laub), Stockfischgestell (Skandinavien),
+  Heuschober (Osten, Ungarn). `garten`: Beet rechts neben dem Haus (wenn kein Holzstapel dort steht), Flechtzaun auf drei
+  Seiten, Reihen Kohl/Lauch/Kräuter, im Winter nur Schnee. Alles nach einer festen Zufallszahl aus L, D, H (`zuf`), die
+  Gegend kommt als `spec['gegend']`, der Winter als `spec['winter']`. `TINT` tönt je Haus Helligkeit ±5 % und Wärme
+  ±2,5 % (in `L()`, also für alle Farben). Rundhaus mit Türrahmen und Trittstein.
+- **Rüstungen als Überzug** (tools/ruestung_teile.py, tools/helme.py; tools/sprites.py `--ruestung`, `--helm`;
+  tools/ruestung_rendern.py mit `-` statt Modell; tools/ruestung_packen.py; render.js `SOLD_REGION`, `soldRegion`):
+  Die Meshy-Rüstungen (tools/meshy_ruestung.py) sahen zu sehr nach Fantasy aus und sind verworfen. Stattdessen kopiert
+  `ruestung_teile.anlegen(körper, art)` die Flächen des Körpers, deren Gewichte zu bestimmten Knochen gehören (`RUMPF`,
+  `OBERARM`, … ab einer Schwelle, um zwei Kantenringe erweitert), schiebt sie entlang der Normalen nach außen und gibt
+  ihnen ein erzeugtes Material: `kette` (feine Wellenbänder und Rauschen, Metall 0,85), `schuppe` (Ziegelmuster
+  0,034 × 0,032 aus Eisen), `gambeson` (cyan mit Steppgitter), `waffenrock` (cyan), `leder`. Arten: `kette` = Halsberge
+  bis zum Knie mit Kettenhaube (Gesicht frei) und Gürtel, `gambeson`, `leder`, `schuppe` = Kette mit Schuppen darüber,
+  `ritter` = Kette auch an Händen und Beinen, Kettenhaube, Waffenrock und Gürtel. Die Überzüge hängen am selben Skelett
+  und bewegen sich in allen Bewegungen mit. Helme (`helme.py`, Maß des Kopfes 0,25 × 0,32, Stirn bei z ≈ 0,19): `nasal`
+  (Kegelhelm, Stirnreif mit Nieten, Nasal), `spangen` (Glocke, vier Messingspangen, Reif, Nasal), `topf` (früher
+  Topfhelm, dunkel und matt, gewölbter Deckel, Sehschlitze, Kreuzband, Luftlöcher), `spitz` (hoher Spitzhelm mit Knauf),
+  `turban` (runder Helm mit Leinenwicklung). Held, Ritterin: kette/schuppe mit `nasal`, ritter mit `topf`; Soldaten:
+  kette/leder `nasal`, schuppe `spitz`, dazu `soldat_nord`/`soldat_kette_nord` (`spangen`), `_ungarn` (`spitz`),
+  `_sarazen` (`turban`). `modelFor` nimmt für `soldat`/`soldat_kette` die Fassung der Gegend, wenn `u.npcType` zu
+  `SOLD_REGION` passt und die Bögen geladen sind. `ruestung_packen.py` misst den Farbton der Wappenfläche nach der
+  Farbanpassung (Median − 2, Breite 14) und senkt die Sättigungsschwelle der Maske auf 0,1 (voll ab 0,22).
 - **Sondergebäude aus Meshy** (tools/meshy_bauten.py, tools/bau_rendern.py, tools/haus_packen.py; render.js `meshyBau`,
   `MESHY_KIRCHE`): Text zu 3D (meshy-6, 40 000 Dreiecke, Vorschau, dann Bemalung ohne PBR, je etwa 30 Credits). Gemeinsamer
   Zusatz „single building standing alone, no ground plane …“; trotzdem kommen manche mit Bodenplatte, `--boden` löscht
