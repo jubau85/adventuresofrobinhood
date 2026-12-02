@@ -946,4 +946,6 @@ def main():
                 print('fertig', key, flush=True)
     json.dump(meta, open(os.path.join(OUT, 'haeuser.json'), 'w'), indent=1)
 
-main()
+# tools/burg_baukasten.py lädt diese Datei für Materialien und Bauteile, ohne Häuser zu rendern
+if __name__ == '__main__':
+    main()
