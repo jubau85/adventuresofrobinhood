@@ -17,6 +17,7 @@
 #   --fernbein 1         die Reithaltung als „reiten_nah“: das vom Betrachter abgewandte Bein ausgeblendet (Holdout).
 #                        Das Spiel malt erst den ganzen Reiter, dann das Pferd, dann diesen Bogen darüber.
 #   --helm <glb>         Helm (Ursprung unten, Gesicht nach -Y) passend über den Kopf setzen, fest am Kopfknochen
+#   --ruestung <art>     Rüstung als Überzug auf der Figur: kette, gambeson, leder, schuppe, ritter (tools/ruestung_teile.py)
 #   --koerper <glb>      ein anderes Meshy-Modell mit gleichem Skelett (rig.glb) trägt die Bewegungen dieser Datei,
 #                        richtungstreu übertragen (eigene Ruhehaltung, eigene Bemalung)
 #   --punkt <a,b,...>    auch mehrere Knochen, je Name eine Liste
@@ -208,6 +209,16 @@ if opt.get('textur'):
                     if nd.type == 'TEX_IMAGE' and nd.image and any(l.to_socket.name == 'Base Color' for l in nd.outputs[0].links):
                         nd.image = img; n += 1
     print('Textur getauscht', n)
+
+# Rüstung als Überzug auf der Figur (tools/ruestung_teile.py): Kettenhemd, Gambeson, Lederkoller, Schuppen, Ritter.
+# Vor der Umgebungsverdeckung, damit auch die Rüstung sie bekommt
+if opt.get('ruestung') and arm:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import ruestung_teile
+    koerper = max((o for o in meshes if o.find_armature() is arm), key=lambda o: len(o.data.vertices))
+    teile = ruestung_teile.anlegen(koerper, opt['ruestung'])
+    meshes += teile
+    print('Rüstung', opt['ruestung'], len(teile), 'Teile')
 
 # Umgebungsverdeckung in die Grundfarbe multiplizieren: Falten, Gürtel, Achseln und Übergänge werden dunkler und
 # die Figur wirkt im kleinen Bild plastischer, ähnlich den gemalten Häusern

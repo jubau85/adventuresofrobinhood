@@ -4,17 +4,23 @@
 #   held     Held (Zelle 224, Figur 120 px), Bewegungen des Edelmanns
 #   ritterin Ritterin (Zelle 168, Figur 90 px), ihre Bewegungen, dazu Jubeln
 #   soldat   Fußsoldat (Zelle 168, Figur 90 px), seine Bewegungen, dazu Jubeln und Trinken
-# Aufruf: python3 -I tools/ruestung_rendern.py <figur> <rig.glb des neuen Modells> <ziel-ordner>
+# Aufruf: python3 -I tools/ruestung_rendern.py <figur> <rig.glb des neuen Modells | -> <ziel-ordner> [weitere Optionen für sprites.py]
+#   Mit - statt eines Modells trägt die Figur selbst (Held, Ritterin, Soldat) die Bewegungen; die weiteren Optionen
+#   (z. B. --ruestung kette --helm helme/nasal.glb --textur …) gehen an tools/sprites.py.
 # Danach: tools/ruestung_packen.py
 import subprocess, sys, os, time, shutil
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 Q = os.path.join(R, 'quellen/meshy')
 B = '/opt/blender-venv/bin/python'
-FIGUR, RIG, OUT = sys.argv[1], os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
+FIGUR, RIG, OUT = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
+EXTRA = sys.argv[4:]
+EIGEN = RIG == '-'
+if not EIGEN: RIG = os.path.abspath(RIG)
+else: RIG = os.path.join(Q, 'held/rig.glb' if FIGUR == 'held' else f'figuren/{FIGUR}/rig.glb')
 QUALI = ['--ss', '2', '--samples', '32', '--entrauschen', '0', '--linie', '1.2', '--schaerfe', '0.35',
          '--sonne', '4.6', '--umgebung', '0.8', '--gegenlicht', '2.5', '--ao', '0.8']
 GROESSE = {'held': ('224', '120', '1.8'), 'ritterin': ('168', '90', '1.7'), 'soldat': ('168', '90', '1.8')}[FIGUR]
-X = ['--meter', GROESSE[2], '--zelle', GROESSE[0], '--figur', GROESSE[1], '--punkt', 'RightHand,LeftHand,Hips'] + QUALI
+X = ['--meter', GROESSE[2], '--zelle', GROESSE[0], '--figur', GROESSE[1], '--punkt', 'RightHand,LeftHand,Hips'] + QUALI + EXTRA
 # Kampf- und Sterbebewegungen der zweiten Meshy-Runde: gleiche Bildzahlen und Schnittbereiche für alle Figuren
 NEU = {'Combat_Stance': (4, None), 'Block1': (3, '0.05:0.5'), 'Sword_Parry': (4, '0.1:0.8'), 'Shield_Push_Left': (4, '0.2:0.8'),
        'Charged_Slash': (5, '0.2:0.8'), 'Shot_and_Fall_Forward': (5, '0.4:0.95'), 'dying_backwards': (5, '0.15:0.75')}
@@ -49,7 +55,7 @@ if os.path.isdir(OUT) and os.path.basename(OUT).startswith('sp_'): shutil.rmtree
 os.makedirs(OUT, exist_ok=True)
 t0 = time.time()
 for fn, A in LAEUFE:
-    args = [os.path.join(Q, fn), OUT] + X + ['--koerper', RIG, '--nur', ','.join(A), '--bilder', ','.join(f'{n}={v[0]}' for n, v in A.items())]
+    args = [os.path.join(Q, fn), OUT] + X + ([] if EIGEN else ['--koerper', RIG]) + ['--nur', ','.join(A), '--bilder', ','.join(f'{n}={v[0]}' for n, v in A.items())]
     rng = ','.join(f'{n}={v[1]}' for n, v in A.items() if v[1])
     if rng: args += ['--bereich', rng]
     print(fn, flush=True); run(args)

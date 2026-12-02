@@ -5953,8 +5953,21 @@ function modelFor(u, m) {
   else if (u.cls === 'zivil' || u.look === 'haendler' || u.look === 'vogt') key = 'buerger';
   else if (SOLDAT[r]) key = SOLDAT[r];
   else key = u.cls === 'soldat' || u.look === 'soldat' || u.look === 'wache' || u.look === 'franken' || u.look === 'sachsen' ? 'soldat' : 'bauer';
+  // Fußsoldaten nach Gegend: Spangenhelm im Norden und Osten, Spitzhelm in Ungarn, Turbanhelm bei Almohaden und Sarazenen
+  // (tools/helme.py); fehlt das Bild noch, der normannische Helm
+  if (key === 'soldat' || key === 'soldat_kette') {
+    const reg = soldRegion(u), k2 = reg && (key === 'soldat' ? `soldat_${reg}` : `soldat_kette_${reg}`);
+    if (k2 && FIG3D[k2] && modelReady(k2)) key = k2;
+  }
   if (!modelReady(key) || (m && !modelHas(key, 'reiten'))) return null;
   return key;
+}
+const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
+function soldRegion(u) {
+  const t = u.npcType;
+  if (!t) return null;
+  for (const [re, r] of SOLD_REGION) if (re.test(t)) return r;
+  return null;
 }
 
 // Tätigkeit -> Bewegung (die erste, die das Modell hat); Sitzen und Knien sind feste Haltungen
@@ -6326,9 +6339,9 @@ function drawModel3d(c, u, L, m, key) {
     if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
   // Umhang der Spielerhelden: gemalt (hinten, Figur, vorn), wo es die Bilder gibt, sonst gezeichnet
-  // Der Ritter (eigenes Meshy-Modell) trägt seinen Umhang schon im Bild, in der Wappenfarbe. Für Bewegungen ohne gemalten
-  // Umhang (Hiebe, Abwehr, Fallen) gibt es keinen gezeichneten Ersatz mehr: der lag als Klotz über der Figur.
-  const capeOn = wantsCape(u) && !u._noCape && key !== 'held_ritter', painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
+  // Für Bewegungen ohne gemalten Umhang (Hiebe, Abwehr, Fallen) gibt es keinen gezeichneten Ersatz: der lag als Klotz über
+  // der Figur.
+  const capeOn = wantsCape(u) && !u._noCape, painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
   gear(true);
   if (painted) drawCapeCell(c, painted.back, ox, oy);
   c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);

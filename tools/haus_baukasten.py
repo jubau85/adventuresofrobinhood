@@ -207,6 +207,18 @@ def mat(kind):
     elif kind == 'eisen':
         bsdf.inputs['Base Color'].default_value = (0.05, 0.05, 0.05, 1); bsdf.inputs['Metallic'].default_value = 0.6
         bsdf.inputs['Roughness'].default_value = 0.6
+    elif kind in ('erde', 'kohl', 'lauch', 'kraut', 'bl_rot', 'bl_gelb', 'bl_weiss', 'bl_rosa', 'ton', 'leinen', 'leinen2', 'zwiebel', 'korb'):
+        # Garten und Hausrat: Erde, Gemüse, Blüten (Ringelblume, Rose, Malve, Kamille), Ton, Leinen, Zwiebeln, Weidenkorb
+        farbe, rau = {'erde': ((0.28, 0.20, 0.13), 1.0), 'kohl': ((0.34, 0.50, 0.30), 0.7), 'lauch': ((0.45, 0.60, 0.32), 0.7),
+                      'kraut': ((0.30, 0.42, 0.22), 0.8), 'bl_rot': ((0.72, 0.16, 0.14), 0.7), 'bl_gelb': ((0.92, 0.62, 0.12), 0.7),
+                      'bl_weiss': ((0.90, 0.88, 0.80), 0.7), 'bl_rosa': ((0.85, 0.48, 0.62), 0.7), 'ton': ((0.58, 0.36, 0.22), 0.8),
+                      'leinen': ((0.86, 0.83, 0.74), 0.9), 'leinen2': ((0.55, 0.42, 0.30), 0.9), 'zwiebel': ((0.62, 0.42, 0.20), 0.7),
+                      'korb': ((0.55, 0.42, 0.25), 0.9)}[kind]
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 8; n.inputs['Detail'].default_value = 4
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        d = tuple(c * 0.72 for c in farbe)
+        nt.links.new(ramp(nt, n.outputs['Fac'], [(0.3, d), (0.7, farbe)]), bsdf.inputs['Base Color'])
+        bsdf.inputs['Roughness'].default_value = rau
     elif kind == 'scheit':
         # Holzscheite: helle Schnittflächen, dunkle Rinde in Flecken
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 9; n.inputs['Detail'].default_value = 4
@@ -452,6 +464,9 @@ def house(spec):
     # Rauchloch bzw. kleiner Schornsteinaufsatz am First
     if spec.get('rauch') and form not in ('flach', 'pult'):
         C = Mesh('rauch'); rx_ = spec.get('rauchx', L * 0.2); rmat = spec['rauch']
+        # Um 1190 hatten Bauernhäuser keinen Schornstein: der Rauch zog durch ein Loch im Dach unter einer Haube ab. Gemauerte
+        # Schornsteine nur an zweigeschossigen Steinhäusern (wie das Jew's House in Lincoln, um 1170)
+        if rmat not in ('stroh', 'reet', 'heide', 'schilf', 'holz') and not (wm in STEINWAND and H >= 3.8): rmat = 'holz'
         if rmat in ('stroh', 'reet', 'heide', 'schilf', 'holz'):
             # Rauchloch mit kleiner Haube aus Brettern bzw. Stroh
             box(C, rx_, 0, ridge - 0.1, 0.5, 0.5, 0.4, 'holz' if rmat == 'holz' else rmat)
@@ -523,15 +538,106 @@ def kram(spec, L, D, H, x0, x1, y0, y1):
             for zr in (0.15, 0.57):
                 bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.27, depth=0.05, location=(u, y0 - 0.45, zr))
                 bpy.context.active_object.data.materials.append(mat('eisen'))
-    # Bank unter einem Fenster
+    # Bank unter einem Fenster, darauf Holzschalen, ein Tonkrug und ein Becher
     fe = spec.get('fenster', [])
-    if fe and zuf(5) < 0.55:
+    if fe and zuf(5) < 0.65:
         u = fe[int(zuf(6) * len(fe)) % len(fe)]
         if abs(u - tx) > dw / 2 + 0.8:
             box(K, u, y0 - 0.35, 0.4, 1.1, 0.3, 0.06, 'holz')
             for du in (-0.45, 0.45): box(K, u + du, y0 - 0.35, 0, 0.08, 0.25, 0.4, 'holz')
+            zyl(u - 0.3, y0 - 0.35, 0.46, 0.1, 0.05, 'holz', r1=0.07)
+            zyl(u + 0.05, y0 - 0.36, 0.46, 0.085, 0.26, 'ton', r1=0.05)
+            zyl(u + 0.32, y0 - 0.33, 0.46, 0.045, 0.1, 'holz')
+    # Bienenkörbe aus Stroh auf einem Brett (die Zeit kannte nur Strohkörbe)
+    if zuf(7) < 0.3:
+        u = x0 + 0.5 + zuf(8) * 0.4
+        if frei(u, 1.0):
+            box(K, u, y0 - 0.55, 0.35, 0.95, 0.35, 0.05, 'holz')
+            for du in (-0.3, 0.0, 0.3): box(K, u + du, y0 - 0.55, 0, 0.06, 0.06, 0.35, 'holz')
+            for du in (-0.28, 0.28): kuppel(u + du, y0 - 0.55, 0.4, 0.17, 0.32, 'stroh')
+    # Hackklotz mit Beil und ein paar Scheiten, Eimer und Weidenkorb
+    if zuf(9) < 0.55:
+        u = x1 - 0.4 - zuf(10) * 0.5
+        if frei(u, 0.7):
+            zyl(u, y0 - 0.7, 0, 0.22, 0.45, 'holz')
+            box(K, u + 0.05, y0 - 0.72, 0.45, 0.03, 0.03, 0.42, 'holz'); box(K, u + 0.05, y0 - 0.72, 0.78, 0.12, 0.03, 0.08, 'eisen')
+            zyl(u + 0.45, y0 - 0.55, 0, 0.14, 0.3, 'holz', r1=0.16)
+    if zuf(11) < 0.5:
+        u = tx + (dw / 2 + 0.35) * (-1 if zuf(4) < 0.5 else 1)
+        if x0 + 0.2 < u < x1 - 0.2: zyl(u, y0 - 0.3, 0, 0.17, 0.32, 'korb', r1=0.21)
+    # Werkzeug an die Wand gelehnt: Rechen oder Gabel
+    if zuf(12) < 0.45:
+        u = x0 + 0.3 + zuf(13) * (L - 0.6)
+        if frei(u, 0.3):
+            lehne(K, u, y0 - 0.12, 1.6, 'holz')
+            box(K, u, y0 - 0.2, 1.55, 0.36, 0.05, 0.05, 'holz')
+    # Kräuter- und Zwiebelbündel unter der Traufe (vorn)
+    if zuf(14) < 0.5 and spec.get('over', 0.3) >= 0.28:
+        for i in range(3):
+            u = x0 + 0.5 + i * 0.35 + zuf(15) * (L - 1.8)
+            if frei(u, 0.2): box(K, u, y0 - 0.12, H - 0.55, 0.1, 0.08, 0.32, 'zwiebel' if i % 2 else 'kraut')
+    # Wäscheleine zwischen zwei Pfählen rechts neben dem Haus, darauf Leinen
+    if zuf(16) < 0.3 and not spec.get('tor_giebel'):
+        yy0, yy1 = y0 + 0.2, y1 - 0.2
+        for yy in (yy0, yy1): box(K, x1 + 1.05, yy, 0, 0.06, 0.06, 1.7, 'holz')
+        box(K, x1 + 1.05, (yy0 + yy1) / 2, 1.62, 0.015, yy1 - yy0, 0.015, 'seil' if False else 'holz')
+        for i, m_ in enumerate(('leinen', 'leinen2', 'leinen')):
+            cy = yy0 + (i + 1) * (yy1 - yy0) / 4
+            box(K, x1 + 1.05, cy, 1.05, 0.02, 0.45, 0.55, m_)
+    # Blumen an der Hauswand: Malven (hoch, rosa), Ringelblumen (gelb) und Rosen (rot)
+    if zuf(17) < 0.6:
+        for i in range(3 + int(zuf(18) * 3)):
+            u = x0 + 0.3 + zuf(19 + i) * (L - 0.6)
+            if not frei(u, 0.25): continue
+            hoch = 0.9 if zuf(30 + i) < 0.4 else 0.35
+            box(K, u, y0 - 0.16, 0, 0.03, 0.03, hoch, 'kraut')
+            kuppel(u, y0 - 0.16, hoch * 0.4, 0.1, hoch * 0.5, 'kraut')
+            farbe = ('bl_rosa', 'bl_gelb', 'bl_rot', 'bl_weiss')[int(zuf(40 + i) * 4) % 4]
+            for k in range(4):
+                kuppel(u + (zuf(50 + i * 4 + k) - 0.5) * 0.16, y0 - 0.2, hoch * (0.55 + 0.4 * zuf(60 + k)), 0.035, 0.05, farbe)
     if K.mats: K.done()
     else: K.bm.free()
+    # Garten hinter dem Haus rechts: Beet mit Flechtzaun, Kohl, Lauch und Kräutern (bei Häusern ohne Holzstapel dort)
+    if zuf(1) >= 0.7 and not spec.get('tor_giebel') and D > 2.6 and spec.get('garten', True):
+        garten(x1 + 0.25, y0 + 0.2, x1 + 1.6, y1 - 0.1, zuf)
+
+def zyl(x, y, z0, r, h, m, r1=None, n=12):
+    bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if r1 is None else r1, depth=h, location=(x, y, z0 + h / 2))
+    o = bpy.context.active_object; o.data.materials.append(mat(m))
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def kuppel(x, y, z0, r, h, m):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=1, location=(x, y, z0))
+    o = bpy.context.active_object; o.scale = (r, r, h); o.data.materials.append(mat(m))
+    for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def lehne(M, x, y, h, m):
+    # schräg an die Wand gelehnter Stiel
+    M.quad([(x - 0.02, y - 0.25, 0), (x + 0.02, y - 0.25, 0), (x + 0.02, y, h), (x - 0.02, y, h)], [(0, 0), (0.04, 0), (0.04, h), (0, h)], m)
+
+def garten(xa, ya, xb, yb, zuf):
+    G = Mesh('garten')
+    box(G, (xa + xb) / 2, (ya + yb) / 2, -0.02, xb - xa, yb - ya, 0.06, 'erde')
+    # Flechtzaun ringsum: Pfosten und ein gewundenes Band aus Ruten
+    for (pa, pb) in (((xa, ya), (xb, ya)), ((xb, ya), (xb, yb)), ((xb, yb), (xa, yb))):
+        Lz = math.hypot(pb[0] - pa[0], pb[1] - pa[1]); n = max(2, int(Lz / 0.5))
+        for i in range(n + 1):
+            box(G, pa[0] + (pb[0] - pa[0]) * i / n, pa[1] + (pb[1] - pa[1]) * i / n, 0, 0.05, 0.05, 0.62, 'holz')
+        wall(G, pa, pb, 0.12, 0.55, 'flechtwerk')
+    G.done()
+    # Reihen: Kohl, Lauch, Kräuter; dazwischen ein paar Blumen
+    reihen = int((yb - ya) / 0.4)
+    for r_ in range(reihen):
+        yy = ya + 0.25 + r_ * 0.4
+        art = ('kohl', 'lauch', 'kraut', 'kohl')[r_ % 4]
+        for i in range(int((xb - xa - 0.3) / 0.3)):
+            xx = xa + 0.25 + i * 0.3 + (zuf(70 + r_ * 7 + i) - 0.5) * 0.06
+            if art == 'kohl': kuppel(xx, yy, 0.08, 0.13, 0.1, 'kohl')
+            elif art == 'lauch': zyl(xx, yy, 0.02, 0.03, 0.3, 'lauch', r1=0.005, n=6)
+            else: kuppel(xx, yy, 0.06, 0.09, 0.12, 'kraut')
+            if zuf(90 + r_ * 5 + i) < 0.15: kuppel(xx + 0.12, yy, 0.18, 0.05, 0.05, 'bl_gelb')
 
 def rundhaus(spec):
     # Rundhaus (Irland, Wales): runde Wand aus Flechtwerk oder Stein, Kegeldach aus Stroh, Tür vorn links (-y)
