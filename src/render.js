@@ -2697,8 +2697,8 @@ function holzRing(site, R, kit = HOLZ_KIT) {
   const set = new Set(ring.map(([x, y]) => y * N + x)), tileAt = (x, y) => W.tiles[y * N + x];
   const inside = (x, y) => Math.abs(x - tx) < R && Math.abs(y - ty) < R;
   const corner = (x, y) => Math.abs(x - tx) === R && Math.abs(y - ty) === R;
-  // Deine Burg: Tore nur, wo die Straße den Ring kreuzt (world.js); sonst jedes Straßenfeld im Ring
-  let gates = site.type === 'spieler' ? ringCrossings(W, site, R) : ring.filter(([x, y]) => !corner(x, y) && (tileAt(x, y) === T.ROAD || tileAt(x, y) === T.BRIDGE));
+  // Tore nur, wo die Straße den Ring kreuzt, höchstens zwei je Ring (world.js); dieselben Felder bleiben begehbar
+  let gates = ringCrossings(W, site, R);
   if (!gates.length) gates = [[tx, ty + R]];
   const gk = new Set(gates.map(([x, y]) => y * N + x));
   return ring.filter(([x, y]) => tileAt(x, y) !== T.WATER).map(([x, y]) => {

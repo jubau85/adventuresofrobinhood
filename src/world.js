@@ -152,9 +152,11 @@ export function wallRing(W, s, R) {
   return out;
 }
 
-// Tore eines Rings deiner Burg: die Straßenfelder, an denen die Straße den Ring kreuzt (innen oder außen liegt auch
+// Tore eines Burgrings: die Straßenfelder, an denen die Straße den Ring kreuzt (innen oder außen liegt auch
 // Straße). Läuft die Straße ein Stück am Ring entlang, wird dort gemauert; ohne Kreuzung bleibt das mittlere
-// Straßenfeld das Tor.
+// Straßenfeld das Tor. Höchstens zwei Tore je Ring (Haupttor und Nebentor, wie bei den Burgen der Zeit): die Straßen,
+// die am weitesten hinausführen; nebeneinander liegende Kreuzungen (breite Straße) geben ein Tor.
+const RING_GATES = 2;
 export function ringCrossings(W, s, R) {
   const N = W.N, road = (x, y) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; };
   const seen = new Set(), all = [], out = [];
@@ -169,7 +171,32 @@ export function ringCrossings(W, s, R) {
     if (road(x + ox, y + oy) || road(x - ox, y - oy)) out.push([x, y]);
   }
   if (!out.length && all.length) out.push(all[Math.floor(all.length / 2)]);
-  return out;
+  if (out.length <= 1) return out;
+  // Wie weit führt die Straße von der Kreuzung nach außen? (Feld für Feld, auch um Biegungen, höchstens 16)
+  const reach = ([x, y]) => {
+    const dx = x - s.tx, dy = y - s.ty, [ox, oy] = Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    let cx = x, cy = y, n = 0;
+    const seen2 = new Set([y * N + x]);
+    for (let k = 0; k < 16; k++) {
+      let next = null;
+      for (const [ax, ay] of [[ox, oy], [oy, ox], [-oy, -ox], [ox + oy, oy + ox], [ox - oy, oy - ox]]) {
+        const nx = cx + ax, ny = cy + ay, ki = ny * N + nx;
+        if (seen2.has(ki) || Math.max(Math.abs(nx - s.tx), Math.abs(ny - s.ty)) < R || !road(nx, ny)) continue;
+        next = [nx, ny]; seen2.add(ki); break;
+      }
+      if (!next) break;
+      [cx, cy] = next; n++;
+    }
+    return n;
+  };
+  const ranked = out.map((g) => [g, reach(g)]).sort((a, b) => b[1] - a[1]);
+  const keep = [];
+  for (const [g] of ranked) {
+    if (keep.length >= RING_GATES) break;
+    if (keep.some((k) => Math.abs(k[0] - g[0]) + Math.abs(k[1] - g[1]) < 4)) continue;
+    keep.push(g);
+  }
+  return keep;
 }
 // Ring deiner Burg sperren: alles außer den Toren (und Wasser, Brücken)
 function blockRing(W, arr, s, R) {
@@ -211,7 +238,8 @@ function markWalls(W, arr) {
   for (const s of W.sites) {
     if (s.cityWall) blockTiles(W, arr, s.cityWall);
     if (s.type === 'burg') {
-      if ((s.castleLevel ?? 2) >= 1) blockTiles(W, arr, wallRing(W, s, s.ringR || 4));
+      // Mauerring mit höchstens zwei Toren (ringCrossings): Straßen am Ring entlang werden gemauert
+      if ((s.castleLevel ?? 2) >= 1) blockRing(W, arr, s, s.ringR || 4);
       const k = burgKeep(s);
       for (const [x, y] of obstacleTiles(W, makeObstacle(s.x + k.dx, s.y + k.dy, k.w, k.w), false)) arr[y * W.N + x] = 1;
     }
