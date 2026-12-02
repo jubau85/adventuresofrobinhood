@@ -13,6 +13,21 @@ from PIL import Image
 SRC_K, OUT_K = 4.0, 3.0
 
 
+def schatten_kuerzen(im, rand=40, weich=90):
+    """Gerenderte Teile werfen lange Schatten (Türme bis an den Bildrand). Halbdurchsichtige Bildpunkte (Schatten) außerhalb
+    des Bauwerks laufen ab rand Bildpunkten über weich Bildpunkte aus; das Bauwerk selbst (Alpha ≥ 240) bleibt."""
+    import numpy as np
+    a = np.asarray(im).copy(); al = a[..., 3].astype(np.float32)
+    voll = al >= 240
+    if not voll.any(): return im
+    ys, xs = np.nonzero(voll); x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    yy, xx = np.mgrid[0:al.shape[0], 0:al.shape[1]]
+    d = np.hypot(np.maximum(0, np.maximum(x0 - xx, xx - x1)), np.maximum(0, np.maximum(y0 - yy, yy - y1)))
+    f = np.clip(1 - (d - rand) / weich, 0, 1)
+    a[..., 3] = np.where(al < 240, al * f, al).astype(np.uint8)
+    return Image.fromarray(a, 'RGBA')
+
+
 def shelf(items, maxw=2048):
     items = sorted(items, key=lambda t: -t[1].height)
     x = y = rowh = 0; W = 0; pos = {}
@@ -42,7 +57,7 @@ def main(assets, parts):
             t = teile.get(name) or teile.get(base)
             if not t: print('ohne Anker:', name); continue
             fx, fy = t['fuss']
-            im = Image.open(p).convert('RGBA')
+            im = schatten_kuerzen(Image.open(p).convert('RGBA'))
             # auf den Inhalt zuschneiden (gerenderte Teile haben leeren Rand), der Fußpunkt rückt mit
             bb = im.getchannel('A').point(lambda v: 255 if v > 3 else 0).getbbox()
             if bb:
