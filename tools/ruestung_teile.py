@@ -22,6 +22,8 @@ FUSS = {'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase'}
 HALS = {'neck'}
 KOPF = {'Head', 'head_end', 'headfront'}
 
+NORMALEN_NEU = False
+
 def srgb(c): return tuple(x ** 2.2 for x in c)
 
 def material(art):
@@ -106,6 +108,9 @@ def ueberzug(body, namen, dicke, art, ohne=None, schwelle=0.5, weiten=2):
     weg = [f for f in bm.faces if not all(v.index in nimm for v in f.verts)]
     bmesh.ops.delete(bm, geom=weg, context='FACES')
     s = sum(body.matrix_world.to_scale()) / 3
+    # Normalen einheitlich nach außen (Meshy-Netze haben stellenweise umgedrehte Flächen; die würden nach innen
+    # geschoben und ließen das Darunterliegende durchscheinen)
+    if NORMALEN_NEU: bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     for v in bm.verts: v.co += v.normal * (dicke / s)
     bm.to_mesh(neu.data); bm.free()
@@ -136,6 +141,113 @@ def guertel(body, dicke):
     z0, z1 = lo + h * 0.535, lo + h * 0.565
     return ueberzug(body, RUMPF, dicke, 'leder', ohne=lambda p: not (z0 < p.z < z1), schwelle=0.3)
 
+def rock(body, art, oben=0.555, unten=0.275, dicke=0.035, weite=1.1):
+    """Rock (Schoß des Waffenrocks) als eigener Schlauch von der Taille bis über das Knie, statt die Oberschenkel
+    nachzuzeichnen (das sähe aus wie eine Hose). Oben hängt er an der Hüfte, nach unten mehr und mehr an den
+    Oberschenkeln, vorn und hinten je zur Hälfte an beiden: so schwingt er mit den Schritten wie ein vorn und hinten
+    geschlitzter Waffenrock."""
+    sc = bpy.context.scene
+    mw = body.matrix_world; inv = mw.inverted()
+    me = body.data
+    rumpf, links, rechts = gruppen(body, RUMPF | OBERSCHENKEL), gruppen(body, {'LeftUpLeg'}), gruppen(body, {'RightUpLeg'})
+    def anteil(v, ix): return sum(g.weight for g in v.groups if g.group in ix)
+    pts = [(mw @ v.co, v) for v in me.vertices]
+    alle_z = [p.z for p, _ in pts]
+    lo, hi = min(alle_z), max(alle_z); h = hi - lo
+    koerper = [(p, v) for p, v in pts if anteil(v, rumpf) > 0.5]
+    def schnitt(zf, band=0.025):
+        z = lo + h * zf
+        sel = [p for p, _ in koerper if abs(p.z - z) < h * band]
+        xs, ys = [p.x for p in sel], [p.y for p in sel]
+        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+    lx = sum(p.x for p, v in pts if anteil(v, links) > 0.6) / max(1, sum(1 for p, v in pts if anteil(v, links) > 0.6))
+    ringe = []
+    for zf, f in ((oben, 1.0), (0.5, 1.05), (0.42, weite * 0.97), (unten, weite)):
+        cx, cy, rx, ry = schnitt(zf if zf > 0.45 else 0.47)
+        if zf <= 0.45:
+            # unten: so weit wie beide Oberschenkel auseinander stehen
+            cx2, cy2, rx2, ry2 = schnitt(min(0.40, zf + 0.06))
+            rx, ry = max(rx, rx2), max(ry, ry2)
+        ringe.append((lo + h * zf, cx, cy, rx * f + dicke, ry * f + dicke))
+    n = 28
+    bm = bmesh.new(); vs = []
+    for z, cx, cy, rx, ry in ringe:
+        vs.append([bm.verts.new(inv @ Vector((cx + rx * math.cos(2 * math.pi * k / n), cy + ry * math.sin(2 * math.pi * k / n), z))) for k in range(n)])
+    for a_, b_ in zip(vs, vs[1:]):
+        for k in range(n): bm.faces.new([a_[k], a_[(k + 1) % n], b_[(k + 1) % n], b_[k]])
+    bm.normal_update()
+    # Normalen nach außen (vom Mittelpunkt weg)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    neu = body.copy(); neu.data = bpy.data.meshes.new('rock'); bm.to_mesh(neu.data); bm.free()
+    sc.collection.objects.link(neu)
+    z_top, z_bot = ringe[0][0], ringe[-1][0]
+    cx_b, rx_b = ringe[-1][1], ringe[-1][3]
+    gl, gr = neu.vertex_groups.get('LeftUpLeg'), neu.vertex_groups.get('RightUpLeg')
+    gh = next((neu.vertex_groups.get(n_) for n_ in ('Hips', 'Spine', 'Spine01') if neu.vertex_groups.get(n_)), None)
+    if gh is None: gh = neu.vertex_groups.new(name='Hips')
+    links_plus = lx > cx_b
+    for i, v in enumerate(neu.data.vertices):
+        p = mw @ v.co
+        t = max(0.0, min(1.0, (z_top - p.z) / (z_top - z_bot)))
+        bein = 0.7 * t ** 1.2
+        seite = max(0.0, min(1.0, 0.5 + 0.9 * (p.x - cx_b) / rx_b * (1 if links_plus else -1)))
+        gh.add([i], 1.0 - bein, 'REPLACE')
+        if gl: gl.add([i], bein * seite, 'REPLACE')
+        if gr: gr.add([i], bein * (1 - seite), 'REPLACE')
+    neu.data.materials.clear(); neu.data.materials.append(material(art))
+    for p in neu.data.polygons: p.use_smooth = True
+    neu.name = 'ruestung_rock_' + art
+    return neu
+
+def leib(body, art, unten=0.545, oben=0.805, dicke=0.04):
+    """Oberteil des ärmellosen Waffenrocks als Schlauch um den Rumpf (Querschnitte der Rumpf-Ecken, ohne Arme), von der
+    Taille bis unter die Achseln, an den Rückenknochen nach der Höhe gewichtet."""
+    sc = bpy.context.scene
+    mw = body.matrix_world; inv = mw.inverted(); me = body.data
+    ix = gruppen(body, RUMPF)
+    def anteil(v, i_): return sum(g.weight for g in v.groups if g.group in i_)
+    pts = [(mw @ v.co, v) for v in me.vertices]
+    zs = [p.z for p, _ in pts]; lo, hi = min(zs), max(zs); h = hi - lo
+    rumpf = [p for p, v in pts if anteil(v, ix) > 0.6]
+    def schnitt(zf, band=0.02):
+        z = lo + h * zf
+        sel = [p for p in rumpf if abs(p.z - z) < h * band] or rumpf
+        xs, ys = [p.x for p in sel], [p.y for p in sel]
+        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+    n = 28; bm = bmesh.new(); vs = []
+    stufen = [unten + (oben - unten) * k / 5 for k in range(6)]
+    for zf in stufen:
+        cx, cy, rx, ry = schnitt(zf)
+        f = 1.0 if zf < oben - 0.03 else 0.97 if zf < oben - 0.01 else 0.82   # oben zum Hals hin eingezogen
+        vs.append([bm.verts.new(inv @ Vector((cx + (rx * f + dicke) * math.cos(2 * math.pi * k / n), cy + (ry * f + dicke) * math.sin(2 * math.pi * k / n), lo + h * zf))) for k in range(n)])
+    for a_, b_ in zip(vs, vs[1:]):
+        for k in range(n): bm.faces.new([a_[k], a_[(k + 1) % n], b_[(k + 1) % n], b_[k]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    neu = body.copy(); neu.data = bpy.data.meshes.new('leib'); bm.to_mesh(neu.data); bm.free()
+    sc.collection.objects.link(neu)
+    # Rückenknochen nach Höhe: mittlere Höhe der Ecken, die überwiegend an ihm hängen
+    knochen = []
+    for name in ('Hips', 'Spine', 'Spine01', 'Spine02'):
+        g = body.vertex_groups.get(name)
+        if not g: continue
+        zz = [p.z for p, v in pts if any(gg.group == g.index and gg.weight > 0.5 for gg in v.groups)]
+        if zz: knochen.append((sum(zz) / len(zz), name))
+    knochen.sort()
+    for i, v in enumerate(neu.data.vertices):
+        z = (mw @ v.co).z
+        if z <= knochen[0][0]: paar = [(knochen[0][1], 1.0)]
+        elif z >= knochen[-1][0]: paar = [(knochen[-1][1], 1.0)]
+        else:
+            for (z0, n0), (z1, n1) in zip(knochen, knochen[1:]):
+                if z0 <= z <= z1:
+                    t = (z - z0) / max(1e-6, z1 - z0); paar = [(n0, 1 - t), (n1, t)]; break
+        for name, w in paar:
+            (neu.vertex_groups.get(name) or neu.vertex_groups.new(name=name)).add([i], w, 'REPLACE')
+    neu.data.materials.clear(); neu.data.materials.append(material(art))
+    for p in neu.data.polygons: p.use_smooth = True
+    neu.name = 'ruestung_leib_' + art
+    return neu
+
 def anlegen(body, art):
     """Legt die Rüstung art an und gibt die neuen Netze zurück."""
     neu = []
@@ -157,6 +269,7 @@ def anlegen(body, art):
     elif art == 'ritter':
         neu.append(ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM | HAND | OBERSCHENKEL | UNTERSCHENKEL | FUSS | HALS, 0.012, 'kette'))
         neu.append(ueberzug(body, KOPF | HALS, 0.014, 'kette', ohne=gesicht(body)))
-        neu.append(ueberzug(body, RUMPF | OBERSCHENKEL, 0.03, 'waffenrock', schwelle=0.35))
+        neu.append(leib(body, 'waffenrock'))
+        neu.append(rock(body, 'waffenrock'))
         neu.append(guertel(body, 0.04))
     return neu

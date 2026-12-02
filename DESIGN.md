@@ -957,6 +957,21 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   `_sarazen` (`turban`). `modelFor` nimmt für `soldat`/`soldat_kette` die Fassung der Gegend, wenn `u.npcType` zu
   `SOLD_REGION` passt und die Bögen geladen sind. `ruestung_packen.py` misst den Farbton der Wappenfläche nach der
   Farbanpassung (Median − 2, Breite 14) und senkt die Sättigungsschwelle der Maske auf 0,1 (voll ab 0,22).
+- **Burg-Baukasten in Blender** (tools/burg_baukasten.py, lädt tools/haus_baukasten.py für Materialien, `Mesh`, `box`;
+  Packer tools/holzburg.py, tools/steinburg.py, tools/stadtmauer.py): `-- <ordner> holz|stein|stadt [--nur …]
+  [--varianten heil,winter,schaden_1,schaden_2,schaden_1_winter,schaden_2_winter]`. Ausgabe wie ein geliefertes Paket
+  (vierfache Größe, ein Feld 256 × 128 px, `holzburg.json`/`steinburg.json`/`stadtmauer.json` mit dem Fußpunkt je
+  Fassung = untere Ecke des Feldes). Spiel (gx, gy) liegt in Blender bei (gx · 3,3; −gy · 3,3). Mauern laufen durch die
+  Feldmitte (`palisade`, `mauer_stein`: Arme vom Mittelpunkt, Hof-Richtung bestimmt Wehrgang bzw. Zinnenseite), Türme
+  und Tore füllen das ganze Feld (`turm_holz` a = 1,5 m, `turm_stein` a = 1,6 m, rund 1,55 m), Motte über 4 × 4 Felder
+  (Mitte bei −1,5/−1,5), Donjon über 3 × 3 (Mitte −1/−1). Geschlossene Tore als eigene Teile `…_zu` (render.js nimmt sie
+  statt der gezeichneten Flügel: `hbDraw(…_zu)`, `sbPick`, `smPick`). `HB_TURM = HB_TOR = 1` (kein Palisadenstück mehr
+  unter Türmen). Wimpel aus reinem Magenta (`fahne`) für `tintMagenta`. Schnee wie bei `bau_rendern.py` über die
+  Flächennormale. Wichtig in Cycles: keine flächengleich überlappenden Blöcke (gibt schwarze Flecken), daher Platten
+  schmaler als die Mauer, Brüstung unter den Zinnen statt hindurch, Sockel 2 cm vor der Feldkante. Die Packer schneiden
+  auf den Inhalt zu und lassen Schatten jenseits des Bauwerks auslaufen (`schatten_kuerzen`: halbdurchsichtige Punkte
+  ab 40 px außerhalb des Bauwerks über 90 px auf null), sonst reichten die Turmschatten bis an den Bildrand. Holzburg
+  106 Bilder (2,5 MB), Steinburg 52 (2,1 MB), Stadtmauer 64 (1,8 MB).
 - **Sondergebäude aus Meshy** (tools/meshy_bauten.py, tools/bau_rendern.py, tools/haus_packen.py; render.js `meshyBau`,
   `MESHY_KIRCHE`): Text zu 3D (meshy-6, 40 000 Dreiecke, Vorschau, dann Bemalung ohne PBR, je etwa 30 Credits). Gemeinsamer
   Zusatz „single building standing alone, no ground plane …“; trotzdem kommen manche mit Bodenplatte, `--boden` löscht
