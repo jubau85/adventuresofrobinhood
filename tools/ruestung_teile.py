@@ -142,7 +142,7 @@ def guertel(body, dicke):
     z0, z1 = lo + h * 0.535, lo + h * 0.565
     return ueberzug(body, RUMPF, dicke, 'leder', ohne=lambda p: not (z0 < p.z < z1), schwelle=0.3)
 
-def rock(body, art, oben=0.555, unten=0.275, dicke=0.035, weite=1.1):
+def rock(body, art, oben=0.555, unten=0.275, dicke=0.05, weite=1.1):
     """Rock (Schoß des Waffenrocks) als eigener Schlauch von der Taille bis über das Knie, statt die Oberschenkel
     nachzuzeichnen (das sähe aus wie eine Hose). Oben hängt er an der Hüfte, nach unten mehr und mehr an den
     Oberschenkeln, vorn und hinten je zur Hälfte an beiden: so schwingt er mit den Schritten wie ein vorn und hinten
@@ -150,7 +150,8 @@ def rock(body, art, oben=0.555, unten=0.275, dicke=0.035, weite=1.1):
     sc = bpy.context.scene
     mw = body.matrix_world; inv = mw.inverted()
     me = body.data
-    rumpf, links, rechts = gruppen(body, RUMPF | OBERSCHENKEL), gruppen(body, {'LeftUpLeg'}), gruppen(body, {'RightUpLeg'})
+    # Rumpf und ganze Beine (bei Figuren mit weitem Rocksaum hängt der an den Unterschenkeln), ohne Arme
+    rumpf, links, rechts = gruppen(body, RUMPF | OBERSCHENKEL | UNTERSCHENKEL), gruppen(body, {'LeftUpLeg'}), gruppen(body, {'RightUpLeg'})
     def anteil(v, ix): return sum(g.weight for g in v.groups if g.group in ix)
     pts = [(mw @ v.co, v) for v in me.vertices]
     alle_z = [p.z for p, _ in pts]
