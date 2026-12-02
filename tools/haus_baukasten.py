@@ -38,7 +38,10 @@ def node_mat(name):
     return m, nt, bsdf, uv
 
 # Farben stehen hier als sRGB (wie im Malprogramm); Blender rechnet linear
-def L(c): return tuple(max(0.0, x) ** 2.2 for x in c)
+# Jedes Haus bekommt eine leichte eigene Tönung (scene_for setzt TINT nach Gegend und Haus), damit gleiche Häuser in
+# einem Ort nicht wie gestempelt aussehen
+TINT = [1.0, 1.0, 1.0]
+def L(c): return tuple(max(0.0, x * k) ** 2.2 for x, k in zip(c, TINT))
 
 def ramp(nt, fac, stops):
     r = nt.nodes.new('ShaderNodeValToRGB'); cr = r.color_ramp
@@ -67,6 +70,8 @@ def grime(nt, uv, col, dark=(0.34, 0.28, 0.20), height=0.9):
     nt.links.new(mr.outputs[0], mix.inputs['Factor']); nt.links.new(col, mix.inputs[6]); mix.inputs[7].default_value = (*L(dark), 1)
     return mix.outputs[2]
 
+STEINWAND = {'bruchstein', 'kalkstein', 'granit', 'quader', 'backstein', 'tuff', 'sandstein_rot', 'backstein_rosa', 'kalk', 'putz'}
+ECKWAND = {'bruchstein', 'kalkstein', 'granit', 'putz', 'kalk'}
 MATS = {}
 def mat(kind):
     if kind in MATS: return MATS[kind]
@@ -199,6 +204,15 @@ def mat(kind):
         nt.links.new(ramp(nt, n.outputs['Fac'], tone), bsdf.inputs['Base Color']); bump(nt, bsdf, n.outputs['Fac'], 0.5, 0.02)
     elif kind == 'dunkel':
         bsdf.inputs['Base Color'].default_value = (0.04, 0.03, 0.02, 1)
+    elif kind == 'eisen':
+        bsdf.inputs['Base Color'].default_value = (0.05, 0.05, 0.05, 1); bsdf.inputs['Metallic'].default_value = 0.6
+        bsdf.inputs['Roughness'].default_value = 0.6
+    elif kind == 'scheit':
+        # Holzscheite: helle Schnittflächen, dunkle Rinde in Flecken
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 9; n.inputs['Detail'].default_value = 4
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        nt.links.new(ramp(nt, n.outputs['Fac'], [(0.35, (0.30, 0.22, 0.14)), (0.5, (0.55, 0.43, 0.28)), (0.65, (0.68, 0.56, 0.38))]), bsdf.inputs['Base Color'])
+        bump(nt, bsdf, n.outputs['Fac'], 0.6, 0.02)
     elif kind == 'schnee':
         # Schnee auf dem Dach: weiß mit bläulichen Schatten in den Mulden, weich gewellt
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.6; n.inputs['Detail'].default_value = 6
@@ -244,6 +258,15 @@ def box(M, cx, cy, z0, sx, sy, sz, m):
     for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))): wall(M, a, b, z0, z1, m)
     M.quad([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)], [(0, 0), (sx, 0), (sx, sy), (0, sy)], m)
 
+def strebe(M, a, b, z0, z1, off, w=0.13, m='balken'):
+    # Schräger Balken vor der Wand von Punkt a (unten) nach b (oben), off = Versatz nach außen
+    ax, ay = a[0] - off[0] * 2, a[1] - off[1] * 2; bx, by = b[0] - off[0] * 2, b[1] - off[1] * 2
+    dx, dy = bx - ax, by - ay; Lh = math.hypot(dx, dy) or 1; ux, uy = dx / Lh, dy / Lh
+    # Breite waagerecht gemessen, damit der Balken unten und oben bündig an den Riegeln sitzt
+    hw = w / 2
+    pts = [(ax - ux * hw, ay - uy * hw, z0), (ax + ux * hw, ay + uy * hw, z0), (bx + ux * hw, by + uy * hw, z1), (bx - ux * hw, by - uy * hw, z1)]
+    M.quad(pts, [(0, 0), (w, 0), (w, Lh), (0, Lh)], m)
+
 def house(spec):
     """spec: L (Länge, x), D (Tiefe, y), H (Traufhöhe), wall, roof (Material), form (sattel, walm, kruppelwalm, pult,
     flach), pitch (Grad), over (Überstand), thick (Dachdicke), sockel (Material oder None), fachwerk, tuer (Seite),
@@ -280,28 +303,72 @@ def house(spec):
             for i in range(n + 1):
                 px, py = a[0] + dx * Lw * i / n, a[1] + dy * Lw * i / n
                 box(F, px, py, 0, 0.2 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else 0.2, H - 0.25, 'balken')
+            # Streben im ersten und letzten Feld: von der Schwelle schräg hinauf zum Ständer an der Ecke (nur vorn und rechts)
+            if abs(a[1] - y0 + e) < 1e-6 or abs(a[0] - x1 - e) < 1e-6:
+                pw = Lw / n; zt_ = min(H * 0.55, H - 0.4)
+                for i0, i1 in ((0, 1), (n, n - 1)):
+                    p0 = (a[0] + dx * Lw * i0 / n, a[1] + dy * Lw * i0 / n); p1 = (a[0] + dx * Lw * i1 / n, a[1] + dy * Lw * i1 / n)
+                    strebe(F, p1, p0, 0.12, zt_ - 0.02, (-dy * 0.03, dx * 0.03))
             # Rähm knapp unter der Traufe, damit nichts durchs Dach sticht
             for z in (0.05, H * 0.55, H - 0.4):
                 box(F, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z, abs(b[0] - a[0]) + 0.1 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else abs(b[1] - a[1]) + 0.1, 0.14, 'balken')
         F.done()
-    # Tür und Läden auf der Vorderseite (y0, zur Kamera)
+    # Tür und Fenster auf der Vorderseite (y0, zur Kamera) und der rechten Seite (x1): Rahmen, Läden, Sims, Schwelle.
     # Vor der Wand; mit Sockel noch vor dessen Vorderfläche (die liegt 6 cm vor der Wand), sonst kämpfen beide ums Bild
     T = Mesh('tuer'); e = 0.09 if spec.get('sockel') else 0.06
+    stein = wm in STEINWAND
+    rahmen = 'quader' if stein and wm != 'quader' else 'kalkstein' if wm == 'quader' else 'balken'
+    def wq(side, u0, u1, n, z0, z1, m):
+        # Fläche vor der Wand: side v = vorn (y0), r = rechts (x1); u längs der Wand, n Abstand vor der Wand
+        if side == 'v': T.quad([(u0, y0 - n, z0), (u1, y0 - n, z0), (u1, y0 - n, z1), (u0, y0 - n, z1)], [(0, z0), (u1 - u0, z0), (u1 - u0, z1), (0, z1)], m)
+        else: T.quad([(x1 + n, u0, z0), (x1 + n, u1, z0), (x1 + n, u1, z1), (x1 + n, u0, z1)], [(0, z0), (u1 - u0, z0), (u1 - u0, z1), (0, z1)], m)
+    def wb(side, u, n, z0, su, sn, sz, m):
+        if side == 'v': box(T, u, y0 - n, z0, su, sn, sz, m)
+        else: box(T, x1 + n, u, z0, sn, su, sz, m)
+    def fenster(side, u, fz, w=0.6, h=0.5):
+        wq(side, u - w / 2, u + w / 2, e, fz, fz + h, 'dunkel')
+        # Rahmen, Sims darunter, zwei offene Läden an der Wand
+        for du in (-w / 2 - 0.04, w / 2 + 0.04): wb(side, u + du, e, fz - 0.04, 0.08, 0.06, h + 0.08, rahmen)
+        wb(side, u, e, fz + h, w + 0.16, 0.06, 0.08, rahmen)
+        wb(side, u, e + 0.02, fz - 0.1, w + 0.24, 0.12, 0.07, rahmen if stein else 'holz')
+        if spec.get('laeden', True):
+            wq(side, u - w - 0.09, u - w / 2 - 0.09, e * 1.5, fz, fz + h, 'holz')
+            wq(side, u + w / 2 + 0.09, u + w + 0.09, e * 1.5, fz, fz + h, 'holz')
     dw, dh = spec.get('tuerbreite', 1.0), min(spec.get('tuerhoehe', 1.8), H - 0.15)
     tx = spec.get('tuerx', 0.0)
     if spec.get('tor_giebel'):
         gw, gh = spec['tor_giebel']
-        T.quad([(x1 + e, -gw / 2, 0), (x1 + e, gw / 2, 0), (x1 + e, gw / 2, gh), (x1 + e, -gw / 2, gh)], [(0, 0), (gw, 0), (gw, gh), (0, gh)], 'tuer')
+        wq('r', -gw / 2, gw / 2, e, 0, gh, 'tuer')
+        for du in (-gw / 2 - 0.06, gw / 2 + 0.06): wb('r', du, e, 0, 0.12, 0.1, gh + 0.1, 'balken')
+        wb('r', 0, e, gh, gw + 0.24, 0.1, 0.14, 'balken')
     if spec.get('tuer', True):
-        T.quad([(tx - dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, 0), (tx + dw / 2, y0 - e, dh), (tx - dw / 2, y0 - e, dh)], [(0, 0), (dw, 0), (dw, dh), (0, dh)], 'tuer')
-    for fx in spec.get('fenster', []):
-        fz = spec.get('fensterz', H * 0.55)
-        T.quad([(fx - 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz), (fx + 0.3, y0 - e, fz + 0.5), (fx - 0.3, y0 - e, fz + 0.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
-        T.quad([(fx + 0.3, y0 - e * 1.5, fz), (fx + 0.62, y0 - e * 1.5, fz), (fx + 0.62, y0 - e * 1.5, fz + 0.5), (fx + 0.3, y0 - e * 1.5, fz + 0.5)], [(0, 0), (0.3, 0), (0.3, 0.5), (0, 0.5)], 'holz')
-    for fy in spec.get('fenster_seite', []):
-        fz = spec.get('fensterz', H * 0.55)
-        T.quad([(x1 + e, fy - 0.3, fz), (x1 + e, fy + 0.3, fz), (x1 + e, fy + 0.3, fz + 0.5), (x1 + e, fy - 0.3, fz + 0.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
+        wq('v', tx - dw / 2, tx + dw / 2, e, 0, dh, 'tuer')
+        # Eisenbänder, Rahmen (Pfosten und Sturz), Schwelle aus Stein
+        for zb in (0.3, dh - 0.35): wb('v', tx - dw * 0.08, e + 0.01, zb, dw * 0.72, 0.02, 0.05, 'eisen')
+        for du in (-dw / 2 - 0.07, dw / 2 + 0.07): wb('v', tx + du, e - 0.02, 0, 0.14, 0.1, dh + 0.12, rahmen)
+        wb('v', tx, e - 0.02, dh, dw + 0.3, 0.12, 0.16 if rahmen == 'balken' else 0.24, rahmen)
+        wb('v', tx, e + 0.2, -0.06, dw + 0.36, 0.42, 0.13, 'granit' if wm == 'granit' else 'kalkstein')
+    for fx in spec.get('fenster', []): fenster('v', fx, spec.get('fensterz', H * 0.55))
+    # Ohne eigene Angabe bekommt die rechte Giebelseite ein Fenster (statt einer blanken Wand), hohe Häuser dazu eines
+    # im Giebel
+    seite = spec.get('fenster_seite')
+    if seite is None and not spec.get('tor_giebel') and D >= 2.8: seite = [0.0]
+    for fy in seite or []: fenster('r', fy, spec.get('fensterz', H * 0.55))
+    if H >= 3.6 and form in ('sattel', 'kruppelwalm') and not spec.get('tor_giebel'):
+        fenster('r', 0.0, H + 0.15, 0.44, 0.42)
     T.done()
+    # Eckquader an verputzten und Bruchsteinhäusern (die drei sichtbaren Ecken), wechselnd lang und kurz
+    if wm in ECKWAND and not spec.get('fachwerk'):
+        Q = Mesh('ecken'); z = 0.05 if not spec.get('sockel') else 0.38; k = 0
+        while z + 0.3 < H - 0.1:
+            # Ein Stein läuft lang auf der einen Seite und kurz auf der anderen, die nächste Lage umgekehrt
+            for cx, cy, ax in ((x0, y0, 'x'), (x1, y0, 'x'), (x1, y0, 'y'), (x1, y1, 'y')):
+                lang = (0.46 if (k + (ax == 'y')) % 2 == 0 else 0.28)
+                sx_ = 1 if cx == x0 else -1; sy_ = 1 if cy == y0 else -1
+                if ax == 'x': box(Q, cx + sx_ * lang / 2, cy - 0.025, z, lang, 0.06, 0.29, 'quader')
+                else: box(Q, cx + 0.025, cy + sy_ * lang / 2, z, 0.06, lang, 0.29, 'quader')
+            z += 0.31; k += 1
+        Q.done()
     # Dach
     R = Mesh('dach')
     ex0, ex1, ey0, ey1 = x0 - over, x1 + over, y0 - over, y1 + over
@@ -355,6 +422,7 @@ def house(spec):
                 f.material_index = R.mats.index(rm)
                 for l, (px, py, pz) in zip(f.loops, pts): l[R.uv].uv = (py, (ridge - pz) / math.sin(pitch))
     R.done(solid=spec.get('thick', 0.25))
+    dachdetails(spec, L, D, H, ridge, t, over, form, rm, x0, x1, y0, y1)
     # Flachdach mit Brüstung (Süden): ein niedriger Mauerkranz über der Traufe
     if form == 'flach' and spec.get('bruestung'):
         Bm = Mesh('bruestung'); hb = spec['bruestung']
@@ -383,8 +451,87 @@ def house(spec):
         St.done()
     # Rauchloch bzw. kleiner Schornsteinaufsatz am First
     if spec.get('rauch') and form not in ('flach', 'pult'):
-        C = Mesh('rauch'); box(C, spec.get('rauchx', L * 0.2), 0, ridge - 0.1, 0.5, 0.5, 0.45, 'holz' if spec['rauch'] == 'holz' else spec['rauch']); C.done()
+        C = Mesh('rauch'); rx_ = spec.get('rauchx', L * 0.2); rmat = spec['rauch']
+        if rmat in ('stroh', 'reet', 'heide', 'schilf', 'holz'):
+            # Rauchloch mit kleiner Haube aus Brettern bzw. Stroh
+            box(C, rx_, 0, ridge - 0.1, 0.5, 0.5, 0.4, 'holz' if rmat == 'holz' else rmat)
+            box(C, rx_, 0, ridge + 0.3, 0.62, 0.62, 0.07, 'holz')
+        else:
+            # Gemauerter Schornstein mit Abdeckplatte
+            box(C, rx_, 0, ridge - 0.4, 0.5, 0.5, 1.15, rmat)
+            box(C, rx_, 0, ridge + 0.75, 0.64, 0.64, 0.08, 'steinplatten' if rmat != 'backstein' else 'quader')
+        C.done()
+    kram(spec, L, D, H, x0, x1, y0, y1)
     return ridge
+
+DUNNDACH = {'schindel', 'schiefer', 'steinplatten', 'flachziegel', 'rundziegel'}
+STROHDACH = {'stroh', 'reet', 'heide', 'schilf', 'grassode'}
+def dachdetails(spec, L, D, H, ridge, t, over, form, rm, x0, x1, y0, y1):
+    if form in ('flach', 'pult'): return
+    K = Mesh('dachteile'); th = spec.get('thick', 0.25); ze = H - over * t
+    ex0, ex1 = x0 - over, x1 + over
+    if form == 'sattel': rx0, rx1 = ex0, ex1
+    elif form == 'walm': rx0, rx1 = min(x0 + D / 2, 0), max(x1 - D / 2, 0)
+    else: rx0, rx1 = min(x0 + D * 0.15, 0), max(x1 - D * 0.15, 0)
+    # First: beim Stroh eine dicke gebundene Wulst, bei Ziegeln und Schiefer eine Reihe Firststeine
+    if rm in STROHDACH:
+        box(K, (rx0 + rx1) / 2, 0, ridge - 0.12, rx1 - rx0 + (0.1 if form == 'sattel' else 0.3), 0.42, 0.26, rm)
+    elif rm in DUNNDACH:
+        firstm = 'flachziegel' if rm in ('flachziegel', 'rundziegel') else 'schiefer' if rm == 'schiefer' else 'steinplatten' if rm == 'steinplatten' else 'holz'
+        box(K, (rx0 + rx1) / 2, 0, ridge - 0.02, rx1 - rx0 + 0.05, 0.3, 0.12, firstm)
+    # Sparrenköpfe unter der Traufe vorn (y0) und Windbretter am rechten Giebel, nur bei dünnen Dächern
+    if rm in DUNNDACH:
+        n = max(3, int(L / 0.62))
+        for i in range(n + 1):
+            xx = x0 + 0.1 + (L - 0.2) * i / n
+            if form == 'walm' and (xx < rx0 - 0.3 or xx > rx1 + 0.3): continue
+            ys = y0 - over * 0.45; zs = ze + over * 0.55 * t - th
+            box(K, xx, ys, zs - 0.12, 0.09, over * 0.85, 0.12, 'balken')
+        if form == 'sattel':
+            # zwei schräge Bretter an der Giebelkante rechts, knapp unter dem Dachrand
+            for sg in (-1, 1):
+                ye = sg * (D / 2 + over); pts_e = (ex1 + 0.02, ye, ze); pts_r = (ex1 + 0.02, 0, ridge)
+                K.quad([(pts_e[0], pts_e[1], pts_e[2] - th - 0.16), (pts_r[0], 0, ridge - th - 0.16), (pts_r[0], 0, ridge - th + 0.02), (pts_e[0], pts_e[1], pts_e[2] - th + 0.02)],
+                       [(0, 0), (1, 0), (1, 0.2), (0, 0.2)], 'balken')
+    K.done()
+
+def kram(spec, L, D, H, x0, x1, y0, y1):
+    # Kleinkram am Haus, mit ins Bild gerendert: Holzstapel an der rechten Wand, Fass neben der Tür, Bank unter dem
+    # Fenster. Welche Dinge, entscheidet eine feste Zufallszahl des Hauses (immer gleich).
+    if spec.get('kram') is False: return
+    seed = int(L * 997 + D * 131 + H * 71)
+    def zuf(k):
+        v = math.sin(seed * 12.9898 + k * 78.233) * 43758.5453
+        return v - math.floor(v)
+    tx = spec.get('tuerx', 0.0); dw = spec.get('tuerbreite', 1.0)
+    frei = lambda u, w: all(abs(u - f) > 0.6 + w / 2 for f in spec.get('fenster', [])) and abs(u - tx) > dw / 2 + 0.3 + w / 2
+    K = Mesh('kram')
+    # Holzstapel: Scheite quer zur rechten Wand, drei Lagen, mit einem kleinen Brett darüber
+    if zuf(1) < 0.7 and not spec.get('tor_giebel') and D > 2.6:
+        y_a = y0 + 0.35 + zuf(2) * max(0, D - 2.3); n = 5
+        for lage in range(3):
+            for i in range(n - lage):
+                cy = y_a + (i + lage * 0.5) * 0.2
+                bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.09, depth=0.6, location=(x1 + 0.38, cy, 0.09 + lage * 0.16), rotation=(0, math.pi / 2, 0))
+                o = bpy.context.active_object; o.data.materials.append(mat('scheit'))
+    # Fass neben der Tür
+    if zuf(3) < 0.6:
+        u = tx + (dw / 2 + 0.55) * (1 if zuf(4) < 0.5 else -1)
+        if frei(u, 0.6) and x0 + 0.35 < u < x1 - 0.35:
+            bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.26, depth=0.72, location=(u, y0 - 0.45, 0.36))
+            o = bpy.context.active_object; o.data.materials.append(mat('holz'))
+            for zr in (0.15, 0.57):
+                bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.27, depth=0.05, location=(u, y0 - 0.45, zr))
+                bpy.context.active_object.data.materials.append(mat('eisen'))
+    # Bank unter einem Fenster
+    fe = spec.get('fenster', [])
+    if fe and zuf(5) < 0.55:
+        u = fe[int(zuf(6) * len(fe)) % len(fe)]
+        if abs(u - tx) > dw / 2 + 0.8:
+            box(K, u, y0 - 0.35, 0.4, 1.1, 0.3, 0.06, 'holz')
+            for du in (-0.45, 0.45): box(K, u + du, y0 - 0.35, 0, 0.08, 0.25, 0.4, 'holz')
+    if K.mats: K.done()
+    else: K.bm.free()
 
 def rundhaus(spec):
     # Rundhaus (Irland, Wales): runde Wand aus Flechtwerk oder Stein, Kegeldach aus Stroh, Tür vorn links (-y)
@@ -395,7 +542,12 @@ def rundhaus(spec):
     W.done()
     T = Mesh('tuer'); dh = min(1.75, H + 0.3)
     T.quad([(-0.45, -Rr - 0.05, 0), (0.45, -Rr - 0.05, 0), (0.45, -Rr - 0.05, dh), (-0.45, -Rr - 0.05, dh)], [(0, 0), (0.9, 0), (0.9, dh), (0, dh)], 'tuer')
+    # Türrahmen aus zwei Pfosten und einem Sturz, davor ein flacher Trittstein
+    for du in (-0.52, 0.52): box(T, du, -Rr - 0.06, 0, 0.13, 0.12, dh + 0.1, 'balken')
+    box(T, 0, -Rr - 0.06, dh, 1.2, 0.14, 0.14, 'balken')
+    box(T, 0, -Rr - 0.32, -0.06, 1.1, 0.42, 0.12, 'kalkstein')
     T.done()
+    kram(dict(spec, tuerx=0.0, tuerbreite=0.9, fenster=[]), 2 * Rr, 2 * Rr, H, -Rr, Rr, -Rr, Rr)
     Rm = Mesh('dach'); ro = Rr + over; ze = H - over * t; apex = H + Rr * t
     sl = math.hypot(ro, ro * t)
     for k in range(n):
@@ -561,6 +713,12 @@ def scene_for(spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     # Häuser in Spielgröße passen in eine kleinere Zelle (der Rand wird beim Packen ohnehin abgeschnitten)
     sc = bpy.context.scene; MATS.clear()
+    # Tönung je Haus: etwas heller oder dunkler, wärmer oder kühler (fest nach der Grundfläche)
+    sL, sD = spec.get('L', spec.get('R', 3)), spec.get('D', spec.get('R', 3))
+    hv = math.sin(sL * 73.1 + sD * 19.7 + spec['H'] * 5.3) * 0.5 + 0.5
+    hw = math.sin(sL * 11.3 + sD * 47.9) * 0.5 + 0.5
+    br = 0.95 + 0.1 * hv; wa = (hw - 0.5) * 0.05
+    TINT[0], TINT[1], TINT[2] = br * (1 + wa), br, br * (1 - wa)
     root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
     top = tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
     # Auf Stelzen (Speicher im Norden): alles anheben, darunter Pfosten mit Steinplatten

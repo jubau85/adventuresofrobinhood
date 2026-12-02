@@ -56,6 +56,36 @@ M['ritter2'] = dict(h=1.8, p=('knight of the Third Crusade 1190, broad-shouldere
                               'a plain sleeveless knee-length cloth surcoat in flat cyan, brown leather belt, ' + GEO),
                     t=M['ritter']['t'] + ', no white plate parts', h_=None)
 del M['ritter2']['h_']
+# Alle übrigen Rüstungen als eigene Modelle (statt umbemalter Kittel): m_ für Held und Fußsoldaten, w_ für die Ritterin.
+# Die Wappenfarbe sitzt jeweils auf einer cyanfarbenen Fläche (Gambeson, Wollrock, Überwurf), die sich einfärben lässt.
+MANN = 'broad-shouldered man, '
+FRAU = 'slender female build, '
+def ruestung(wer, teile, farbe):
+    return (wer + teile + ', ' + GEO, TEX + ', ' + farbe)
+OHNE = 'bare head with short hair, '
+OHNE_W = 'bare head with long hair in a braid, '
+NASAL = 'conical iron helmet with a nose guard worn over a mail coif, '
+TEILE = {
+    'gambeson': (OHNE, 'knee-length quilted padded gambeson with vertical stitched quilting dyed flat cyan, long padded sleeves, '
+                 'brown leather belt, dark woollen hose, leather boots',
+                 'the quilted gambeson is pure flat cyan with slightly darker stitch lines, brown leather belt and boots, dark grey hose'),
+    'leder': (OHNE, 'hip-length sleeveless jerkin of thick hardened brown leather laced at the sides, worn over a knee-length flat '
+              'cyan wool tunic with long sleeves, leather bracers, brown belt, dark hose, leather boots',
+              'dark brown hardened leather with worn edges, the tunic and sleeves underneath are pure flat cyan, brown boots'),
+    'kette': (NASAL, 'knee-length grey chainmail hauberk with long mail sleeves, over the mail a short sleeveless flat cyan cloth '
+              'tabard reaching the hips, brown leather belt, dark woollen hose and leather boots, no mail leggings, no plate armour',
+              'grey steel chainmail drawn as a fine ring pattern, dark iron helmet, the tabard is pure flat cyan, brown belt and boots'),
+    'schuppe': (NASAL, 'hip-length coat of small overlapping iron scales with short sleeves, under it a knee-length flat cyan wool '
+                'tunic with long cyan sleeves visible below the scales, brown leather belt, dark hose, leather boots, no plate armour',
+                'dark grey iron scales with bright edges, dark iron helmet, the tunic and sleeves are pure flat cyan, brown belt and boots'),
+}
+for v, (kopf, teile, farbe) in TEILE.items():
+    p_, t_ = ruestung('man-at-arms of 1190, ' + MANN + kopf, teile, farbe); M[f'm_{v}'] = dict(h=1.8, p=p_, t=t_)
+    p_, t_ = ruestung('woman-at-arms of 1190, ' + FRAU + (OHNE_W if kopf == OHNE else kopf), teile, farbe); M[f'w_{v}'] = dict(h=1.7, p=p_, t=t_)
+# Ritterin: wie ritter2, nur Kette und Topfhelm, keine Platten
+M['w_ritter'] = dict(h=1.7, p=M['ritter2']['p'].replace('knight of the Third Crusade 1190, broad-shouldered man',
+                                                      'woman knight of the Third Crusade 1190, slender female build'), t=M['ritter2']['t'])
+for _n, _m in M.items(): assert len(_m['p']) <= 800 and len(_m['t']) <= 600, (_n, len(_m['p']), len(_m['t']))
 args = [a for a in sys.argv[2:] if a != 'vorschau']
 NUR_VORSCHAU = 'vorschau' in sys.argv[2:]
 only = args or ['ritter', 'ritterin']
