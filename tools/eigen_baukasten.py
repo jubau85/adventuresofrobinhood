@@ -976,8 +976,15 @@ def wache_stein():
         box(Z, cx, cy, zp, sx, sy, 0.95, 'kalkstein')
         n = 3
         for i in range(n):
-            if k in (0, 2): box(Z, -a + 2 * a * (i + 0.5) / n, cy, zp + 0.95, 2 * a / n - 0.45, d, 0.7, 'kalkstein')
-            else: box(Z, cx, -a + 2 * a * (i + 0.5) / n, zp + 0.95, d, 2 * a / n - 0.45, 0.7, 'kalkstein')
+            # Eckzinnen als L: die Seitenzinne reicht bis in die Ecke, die vordere/hintere endet an der Seitenbrüstung
+            lo = -a + 2 * a * i / n + 0.225; hi = lo + 2 * a / n - 0.45
+            if k in (0, 2):
+                lo, hi = max(lo, -a + d), min(hi, a - d)
+                box(Z, (lo + hi) / 2, cy, zp + 0.95, hi - lo, d, 0.7, 'kalkstein')
+            else:
+                if i == 0: lo = -a
+                if i == n - 1: hi = a
+                box(Z, cx, (lo + hi) / 2, zp + 0.95, d, hi - lo, 0.7, 'kalkstein')
     M.done(); V.done()
     fk = feuerkorb(-a + 0.55, a - 0.55, zp)
     return [o for o in bpy.data.objects if o.name.startswith('vorn')], (0.3, -0.35, zp), fk, zp
