@@ -104,8 +104,10 @@ G.onGesandtArrive = (g) => {
   const r = reise();
   if (!r || r.gid !== g.id) { removeGroup(g); return; }
   if (r.phase === 'hof') { g.wait = 99999; return; }
+  // Angekommen ist sie am Platz vor dem Ziel (am Hof zwei Felder vor dem Ort, daheim vor dem Burgtor), nicht in der Mitte
   const tgt = r.phase === 'hin' ? siteById(r.site) : castleSite();
-  if (tgt && Math.hypot(g.x - tgt.x, g.y - tgt.y) > 6) { g.forced = { x: tgt.x + 0.5, y: tgt.y + (r.phase === 'hin' ? 2 : (ringR() || 4) + 2) }; g.path = null; g.wait = 0; return; }
+  const spot = tgt && { x: tgt.x + 0.5, y: tgt.y + (r.phase === 'hin' ? 2 : (ringR() || 4) + 2) };
+  if (spot && Math.hypot(g.x - spot.x, g.y - spot.y) > 4) { g.forced = spot; g.path = null; g.wait = 0; return; }
   if (r.phase === 'hin') { r.phase = 'hof'; r.until = G.s.day + AM_HOF_TAGE; g.wait = 99999; atCourt(r); return; }
   homecoming(r, g);
 };
