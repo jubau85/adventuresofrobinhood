@@ -1061,10 +1061,29 @@ function drawLooseHorse(c, f) {
 
 function drawSplinter(c, f) {
   const k = f.t;
-  const [px, py] = P(f.x + f.vx * k, f.y + f.vy * k, f.z0 + 30 * k - 50 * k * k);
-  c.globalAlpha = Math.max(0, 1 - k / f.dur);
-  c.strokeStyle = '#d8c8a0'; c.lineWidth = 1.4;
-  c.beginPath(); c.moveTo(px - 2, py - 1); c.lineTo(px + 2, py + 1); c.stroke();
+  // Flugbahn: hoch, dann in den Sand; am Boden bleibt es liegen
+  const tl = f.land || 0.8, kk = Math.min(k, tl), z = Math.max(0, f.z0 + (f.vz ?? 30) * kk - 50 * kk * kk);
+  const [px, py] = P(f.x + f.vx * kk, f.y + f.vy * kk, z);
+  c.globalAlpha = Math.max(0, Math.min(1, (f.dur - k) / 0.8));
+  if (f.stueck) {
+    // Vorderteil der Turnierlanze (dasselbe Bild wie in der Hand, ab der Bruchstelle), dreht sich im Flug
+    const g = GEG3[f.stueck], spr = g && ART[`g3_${f.stueck}`] && figSprite(`g3_${f.stueck}`, '#808080');
+    if (spr) {
+      const s = UPM / g[3] * FIG * 1.14, tip = (spr.w - g[0]) * s, bx = tip * LANCE_BRUCH, mid = (bx + tip) / 2;
+      const ang = f.rot + (k < tl ? f.spin * k : f.spin * tl);
+      c.save(); c.translate(px, py); c.rotate(ang); c.scale(1, k < tl ? 1 : 0.8);
+      c.beginPath(); c.rect(bx - mid, -g[1] * s - 2, tip - bx + 2, spr.h * s + 4); c.clip();
+      c.drawImage(lodOf(spr.mips[0], c, s), -g[0] * s - mid, -g[1] * s, spr.w * s, spr.h * s);
+      c.restore();
+      if (k >= tl && k < tl + 0.5) { c.fillStyle = `rgba(200,180,140,${0.4 * (1 - (k - tl) / 0.5)})`; c.beginPath(); c.ellipse(px, py, 10 + 14 * (k - tl), 3 + 4 * (k - tl), 0, 0, Math.PI * 2); c.fill(); }
+      c.globalAlpha = 1;
+      return;
+    }
+  }
+  // Holzspan: ein schmaler Keil, der sich dreht
+  const a = f.rot + f.spin * kk, l = f.len || 3, cs = Math.cos(a) * l, sn = Math.sin(a) * l;
+  c.fillStyle = f.col || '#d8c8a0';
+  c.beginPath(); c.moveTo(px - cs, py - sn); c.lineTo(px + cs - sn * 0.25, py + sn + cs * 0.25); c.lineTo(px + cs + sn * 0.25, py + sn - cs * 0.25); c.closePath(); c.fill();
   c.globalAlpha = 1;
 }
 
@@ -5249,9 +5268,11 @@ function drawHorse(c, col, t, moving, look) {
 // beim Ansturm liegt sie waagerecht in Reitrichtung und wird dabei so verkürzt, wie es der Blick von schräg oben zeigt.
 // Beim Tjost dieselbe Haltung mit der bemalten Turnierlanze (Meshy) ohne Wimpel.
 const WIMPEL = { bilder: 6, anker: [2.1, 22.3], laenge: 0.9, ppm: 128 };   // aus tools/wimpel_nach.py
+// Gebrochene Lanze: nur das Stück bis zur Bruchstelle (Anteil der Länge vor dem Griff), dort zersplittert
+const LANCE_BRUCH = 0.34;
 function drawLance3d(c, u, col) {
   // Beim Tjost (u.lance) die bemalte Turnierlanze ohne Wimpel, sonst die Kriegslanze
-  const tjost = !!u.lance, dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
+  const tjost = !!u.lance || !!u.lanceBroken, dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const id = `${tjost ? 'turnierlanze' : 'kriegslanze'}_${LONG_VIEW[dir]}`, g = GEG3[id];
   if (!g || !wantArt(`g3_${id}`)) return false;
   const spr = figSprite(`g3_${id}`, '#808080');
@@ -5267,6 +5288,18 @@ function drawLance3d(c, u, col) {
   const T = c.getTransform();
   c.transform(ca * fac, sa * fac, -sa, ca, 0, 0);
   const im = figSS != null ? lodAt(spr.mips[0], figSS * s) : lodOf(spr.mips[0], c, s);
+  if (u.lanceBroken) {
+    // Schaft bis zur Bruchstelle, dort helle Splitter (frisches Holz) in alle Richtungen
+    const bx = (spr.w - g[0]) * s * LANCE_BRUCH;
+    c.save(); c.beginPath(); c.rect(-g[0] * s - 2, -g[1] * s - 2, g[0] * s + bx + 2, spr.h * s + 4); c.clip();
+    c.drawImage(im, -g[0] * s, -g[1] * s, spr.w * s, spr.h * s);
+    c.restore();
+    c.lineCap = 'round';
+    const sp = [[3.6, -1.1, '#d9c69a'], [4.4, 0.2, '#c9b083'], [3.0, 1.1, '#e3d3a8'], [2.2, -1.7, '#a8875a']];
+    for (const [l, w, cl] of sp) { c.strokeStyle = cl; c.lineWidth = 0.7; c.beginPath(); c.moveTo(bx - 0.8, w * 0.3); c.lineTo(bx + l * 0.8, w); c.stroke(); }
+    c.setTransform(T);
+    return true;
+  }
   c.drawImage(im, -g[0] * s, -g[1] * s, spr.w * s, spr.h * s);
   // Wimpel kurz unter der Spitze: aufrecht weht er nach hinten weg, eingelegt liegt er schmal am Schaft entlang
   const tip = (spr.w - g[0]) * s, at = tip - 0.42 * UPM;
@@ -5292,7 +5325,7 @@ function drawLance3d(c, u, col) {
 function drawLance(c, u, by) {
   const col = (u.lookObj && u.lookObj.tunic) || (u.kind === 'player' ? playerColor() : '#9a2f2a');
   c.translate(3, by - 12);
-  if (!u.lanceBroken && drawLance3d(c, u, col)) { c.translate(-3, 12 - by); return; }
+  if (drawLance3d(c, u, col)) { c.translate(-3, 12 - by); return; }
   c.save();
   c.lineCap = 'round';
   if (u.lanceBroken) {
@@ -5700,6 +5733,20 @@ function drawFigure(c, u, x, y, fast = false) {
   if (u.wagon && !u.dead) { drawWagon(c, u, x, y); return; }
   if (u.quench) smithQuench(`v${u.id}`, u.x, u.y, u.id);
   if (u.downT > 0 && !drawingDown && !u.dead) {
+    // 3D-Figur: die Sturzbewegung (rücklings), liegen bleiben, dann rückwärts wieder auf die Beine
+    const key0 = modelFor(u, false);
+    if (key0 && modelHas(key0, 'fallen_rueck')) {
+      const n = model3d(key0).M.bewegungen.fallen_rueck.bilder, tot = u.downTotal || 1.3;
+      const fallT = Math.min(1.0, tot * 0.4), upT = Math.min(1.5, tot * 0.5), el = G.time - (u.fallT ?? G.time);
+      let fr;
+      if (u.downT < upT) { const q = 1 - u.downT / upT, e = q * q * (3 - 2 * q); fr = Math.round((n - 1) * (1 - e)); }
+      else fr = Math.min(n - 1, Math.floor((el / fallT) * n));
+      const pose = u._pose, mt = u.mounted;
+      u._pose = { anim: 'fallen_rueck', frame: Math.max(0, Math.min(n - 1, fr)) }; u.mounted = false;
+      drawingDown = true;
+      try { drawFigure(c, u, x, y); } finally { u._pose = pose; u.mounted = mt; drawingDown = false; }
+      return;
+    }
     const k = Math.min(1, (G.time - (u.fallT ?? G.time)) / 0.35), up = Math.max(0, 1 - u.downT / 0.6);
     const ang = (u.downDir || -1) * 1.42 * k * (1 - up);
     c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(x + (u.downDir || -1) * 9 * k * (1 - up), y, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
@@ -7428,7 +7475,7 @@ export function render() {
   for (const g of gallows) objs.push({ d: g.x + g.y, z: zAt(g.x, g.y), f: (c) => drawGallows(c, g, G.exec && G.exec.g === g && G.exec.hanged) });
   for (const f of G.fx) {
     if (f.kind === 'pferd' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 0.1, z: zAt(f.x, f.y), f: (c) => drawLooseHorse(c, f) });
-    else if (f.kind === 'splitter') objs.push({ d: 1e6, z: zAt(f.x, f.y), f: (c) => drawSplinter(c, f) });
+    else if (f.kind === 'splitter') objs.push({ d: f.stueck && f.t > f.land ? f.x + f.y + (f.vx + f.vy) * f.land : 1e6, z: zAt(f.x, f.y), f: (c) => drawSplinter(c, f) });
   }
   for (const g of funeralProps()) if (inView(g.x, g.y)) objs.push({ d: g.x + g.y - 0.4, z: zAt(g.x, g.y), f: (c) => drawOpenGrave(c, g) });
   for (const f of G.fx) if (f.kind === 'staub' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 1, z: zAt(f.x, f.y), f: (c) => { const k = f.t / f.dur, [px, py] = P(f.x, f.y, 10); c.globalAlpha = Math.max(0, 0.7 * (1 - k)); c.fillStyle = f.col || '#8a7a66'; c.beginPath(); c.arc(px, py - k * 14, 8 + k * 22, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } });

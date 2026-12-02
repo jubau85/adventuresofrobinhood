@@ -554,16 +554,24 @@ function resolvePass(t, m) {
   fxText(B, SHOUT[ra], ra === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   fxText(A, SHOUT[rb], rb === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   if (why) G.fx.push({ kind: 'text', x: G.s.player.x, y: G.s.player.y + 0.6, text: why, color: '#ff9a80', t: -0.4, dur: 1.8 });
-  if (ra === 'bruch' || ra === 'abwurf') { A.lanceBroken = true; splinter(t.lx, t.ly); }
-  if (rb === 'bruch' || rb === 'abwurf') { B.lanceBroken = true; splinter(t.lx, t.ly); }
+  if (ra === 'bruch' || ra === 'abwurf') { A.lanceBroken = true; splinter(t.lx, t.ly, A); }
+  if (rb === 'bruch' || rb === 'abwurf') { B.lanceBroken = true; splinter(t.lx, t.ly, B); }
   if (ra === 'abwurf') unhorse(m.b, m);
   if (rb === 'abwurf') unhorse(m.a, m);
   if (ra !== 'verfehlt' || rb !== 'verfehlt') { t.cheer = 2.2; shout(t, ra === 'abwurf' || rb === 'abwurf' ? ['Aaah!', 'Er fällt!', 'Was für ein Stoß!'] : ['Hurra!', 'Gut getroffen!', 'Noch einmal!']); }
 }
 
-function splinter(x, y) {
+// Lanzenbruch: Holzspäne fliegen, das Vorderstück der Lanze wirbelt davon und bleibt eine Weile im Sand liegen
+// (render.js zeichnet es aus dem Bild der Turnierlanze in der Blickrichtung des Reiters)
+const LONG_VIEWS = [45, 80, 45, 0, 45, 80, 45, 0];
+function splinter(x, y, u) {
   sfxAt('lanze', x, y, 1, 30);
-  for (let k = 0; k < 7; k++) G.fx.push({ kind: 'splitter', x, y, vx: rand(-2.2, 2.2), vy: rand(-1.4, 1.4), z0: 18, t: 0, dur: 0.8 });
+  const cols = ['#d9c69a', '#c9b083', '#a8875a', '#e3d3a8'];
+  for (let k = 0; k < 10; k++) G.fx.push({ kind: 'splitter', x, y, vx: rand(-2.2, 2.2), vy: rand(-1.4, 1.4), z0: 18, vz: rand(18, 40), t: 0, dur: rand(1.2, 2.2), land: rand(0.5, 0.9), rot: rand(0, 6.3), spin: rand(-14, 14), len: rand(1.0, 2.4), col: cols[k % 4] });
+  if (u) {
+    const dir = ((Math.round(Math.atan2(u.dirX ?? 0, u.dirY ?? 1) / (Math.PI / 4)) % 8) + 8) % 8, f = u.facing || 1;
+    G.fx.push({ kind: 'splitter', stueck: `turnierlanze_${LONG_VIEWS[dir]}`, x, y, vx: f * rand(0.6, 1.4), vy: -f * rand(0.2, 0.8) + rand(-0.6, 0.6), z0: 20, vz: 26, land: 0.9, t: 0, dur: 7, rot: rand(-0.4, 0.4), spin: f * rand(5, 9) });
+  }
 }
 
 function unhorse(k, m) {
@@ -571,7 +579,7 @@ function unhorse(k, m) {
   m.unhorsed = m.unhorsed || k;
   u.mounted = false; u.lance = false; u.lanceDown = false;
   // Er stürzt und bleibt liegen, bis er sich aufrappelt (render.js: liegend gezeichnet)
-  u.downT = 4.5; u.fallT = G.time; u.downDir = -(u.facing || 1);
+  u.downT = 4.5; u.downTotal = 4.5; u.fallT = G.time; u.downDir = -(u.facing || 1);
   u.moving = false; u.run = false; u.path = null; u.tRoute = null;
   G.fx.push({ kind: 'staub', x: u.x, y: u.y, t: 0, dur: 1.2 });
   G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.player ? '#7a5232' : '#3a2a22', look: k.player ? null : u.lookObj, t: 0, dur: 3 });

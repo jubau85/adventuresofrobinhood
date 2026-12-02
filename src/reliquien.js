@@ -84,7 +84,7 @@ export function extrasWages() { return extrasPool().reduce((a, e) => a + (EXTRAS
 function siteHash(s) { let h = 7; for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 function yearIdx() { return Math.floor((G.s.day - 1) / 24); }
 export function relicOffer(s) {
-  if (s.type !== 'abtei') return null;
+  if (!s || s.type !== 'abtei') return null;
   const done = (G.s.relicBought || {})[s.id];
   if (done === yearIdx()) return null;
   const h = (siteHash(s) + yearIdx() * 977) >>> 0;
@@ -96,6 +96,7 @@ export function relicOffer(s) {
 }
 export function extraOffers(s) {
   const out = [];
+  if (!s) return out;
   for (const [k, d] of Object.entries(EXTRAS)) {
     if (!d.where || !d.where.includes(s.type)) continue;
     let why = null;

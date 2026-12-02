@@ -1167,7 +1167,7 @@ function chargeImpact(r, f, nx, ny, speed) {
   // Durchgebrochen: zurückgeworfen und zu Boden, der Reiter verliert etwas Schwung
   const k = Math.min(1.1, 0.35 + (p / hold - 1) * 0.15);
   if (isWalkable(G.world, f.x + nx * k, f.y + ny * k)) { f.x += nx * k; f.y += ny * k; }
-  f.downT = 1.3; f.downBy = 'ansturm'; f.fallT = G.time; f.downDir = nx >= 0 ? 1 : -1; f._dx = f.x; f._dy = f.y;
+  f.downT = 1.3; f.downTotal = 1.3; f.downBy = 'ansturm'; f.fallT = G.time; f.downDir = nx >= 0 ? 1 : -1; f._dx = f.x; f._dy = f.y;
   f.combatT = 5; f.path = null;
   r.runDist = Math.max(0, (r.runDist || 0) * 0.7);
   if (G.onShoved) G.onShoved(f, r);
