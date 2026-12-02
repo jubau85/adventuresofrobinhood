@@ -203,7 +203,7 @@ def guertel(body, dicke, art='leder', breit=0.03):
     z0, z1 = lo + h * (0.55 - breit / 2), lo + h * (0.55 + breit / 2)
     return ueberzug(body, RUMPF, dicke, art, ohne=lambda p: not (z0 < p.z < z1), schwelle=0.3)
 
-def rock(body, art, oben=0.555, unten=0.275, dicke=0.04, weite=1.08, saum=None, saum_h=0.04):
+def rock(body, art, oben=0.555, unten=0.275, dicke=0.04, weite=1.08, saum=None, saum_h=0.04, beine=0.7, bexp=1.2):
     """Rock (Schoß des Waffenrocks) als eigener Schlauch von der Taille bis über das Knie, statt die Oberschenkel
     nachzuzeichnen (das sähe aus wie eine Hose). Oben hängt er an der Hüfte, nach unten mehr und mehr an den
     Oberschenkeln, vorn und hinten je zur Hälfte an beiden: so schwingt er mit den Schritten wie ein vorn und hinten
@@ -272,7 +272,7 @@ def rock(body, art, oben=0.555, unten=0.275, dicke=0.04, weite=1.08, saum=None, 
     for i, v in enumerate(neu.data.vertices):
         p = mw @ v.co
         t = max(0.0, min(1.0, (z_top - p.z) / (z_top - z_bot)))
-        bein = 0.7 * t ** 1.2
+        bein = beine * t ** bexp
         seite = max(0.0, min(1.0, 0.5 + 0.9 * (p.x - cx_b) / rx_b * (1 if links_plus else -1)))
         gh.add([i], 1.0 - bein, 'REPLACE')
         if gl: gl.add([i], bein * seite, 'REPLACE')
@@ -437,9 +437,10 @@ def mantel(body, art, unten=0.42, dicke=0.035, weite=1.12, arme=0.3, n=26):
     return neu
 
 def gewand(body, art, unten, dicke=0.02, weite=1.14, saum=None, guert=None):
-    # Gewand mit langen Ärmeln: Rumpf und Arme nachgezeichnet, unten als weiter Rock bis unten, dazu ein Gürtel
+    # Gewand mit langen Ärmeln: Rumpf und Arme nachgezeichnet, unten als weiter Rock bis unten, dazu ein Gürtel. Der lange
+    # Rock hängt stärker an den Beinen und ist etwas weiter, sonst stoßen beim Gehen die Knie vorn durch
     teile = [ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM, dicke, art),
-             rock(body, art, unten=unten, dicke=dicke + 0.015, weite=weite, saum=saum, saum_h=0.07)]
+             rock(body, art, unten=unten, dicke=dicke + 0.045, weite=weite, saum=saum, saum_h=0.07, beine=0.9, bexp=0.9)]
     if guert: teile.append(guertel(body, dicke + 0.028, guert, 0.04 if guert == 'schaerpe' else 0.03))
     return teile
 
