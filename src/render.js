@@ -1285,12 +1285,13 @@ function tollParts(t) {
   const out = [], hx = t.x + 1.1, hy = t.y - 0.9, s = G.world.sites.find((x) => x.id === t.site);
   const col = s ? siteColor(s) : '#8a2a24';
   const z = (x, y) => zAt(x, y);
-  out.push({ x: hx, y: hy, d: hx + hy, z: z(hx, hy), f: (c) => { drawShadow(c, hx, hy, 1, 1, 22, 0.2); drawBox(c, hx, hy, 0.9, 0.9, 16, '#8a6a46', 0, 'plank'); const [a, b] = P(hx - 0.5, hy + 0.5, 16), [d, e] = P(hx + 0.5, hy + 0.5, 16), [f, g] = P(hx + 0.5, hy - 0.5, 16), [m, n] = P(hx, hy, 28); c.fillStyle = '#6e4e30'; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(m, n); c.closePath(); c.fill(); c.fillStyle = '#5a3e26'; c.beginPath(); c.moveTo(d, e); c.lineTo(f, g); c.lineTo(m, n); c.closePath(); c.fill(); } });
+  out.push({ x: hx, y: hy, d: hx + hy, z: z(hx, hy), f: (c) => { if (drawStaette(c, 'zollhaus', hx, hy)) return; drawShadow(c, hx, hy, 1, 1, 22, 0.2); drawBox(c, hx, hy, 0.9, 0.9, 16, '#8a6a46', 0, 'plank'); const [a, b] = P(hx - 0.5, hy + 0.5, 16), [d, e] = P(hx + 0.5, hy + 0.5, 16), [f, g] = P(hx + 0.5, hy - 0.5, 16), [m, n] = P(hx, hy, 28); c.fillStyle = '#6e4e30'; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(m, n); c.closePath(); c.fill(); c.fillStyle = '#5a3e26'; c.beginPath(); c.moveTo(d, e); c.lineTo(f, g); c.lineTo(m, n); c.closePath(); c.fill(); } });
   out.push({ x: t.x, y: t.y, d: t.x + t.y + 0.2, z: z(t.x, t.y), f: (c) => drawTollBar(c, t) });
   for (const [k, dx, dy] of [[0, 0.7, 0.4], [1, -0.6, -0.5]]) { const x = t.x + dx, y = t.y + dy; out.push({ x, y, d: x + y, z: z(x, y), f: (c) => drawWorker(c, x, y, null, k * 2.1 + t.x, { role: 'wache', col, flip: k === 1 }) }); }
   return out;
 }
 function drawTollBar(c, t) {
+  if (drawStaette(c, 'schranke', t.x, t.y)) return;
   const [a, b] = P(t.x - 0.7, t.y + 0.7, 0), [d, e] = P(t.x - 0.7, t.y + 0.7, 13), [f, g] = P(t.x + 0.9, t.y - 0.9, 11);
   c.strokeStyle = '#4b3420'; c.lineWidth = 3; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke();
   const n = 6;
@@ -1362,6 +1363,7 @@ function siegeWorkParts(sg) {
 }
 const WORKS_DAYS = { blide: 2, ring: 3, graben: 2, leitern: 1, ramme: 2, turm: 5, stollen: 7 };
 function drawStakes(c, x, y, a) {
+  if (drawStaette(c, `pfaehle_d${dirIndex(Math.cos(a), Math.sin(a))}`, x, y)) return;
   const tx = Math.cos(a + Math.PI / 2) * 0.32, ty = Math.sin(a + Math.PI / 2) * 0.32;
   c.strokeStyle = '#5e4128'; c.lineWidth = 2;
   c.beginPath();
@@ -1388,6 +1390,7 @@ function drawRam(c, x, y, sg, busy) {
   drawShadow(c, x, y, 1.4, 0.8, 18, 0.2);
   const sw = busy ? Math.sin(G.time * 6) * 0.18 : 0;
   const a = Math.atan2(sg.site.y - y, sg.site.x - y * 0 - x);
+  if (drawStaette(c, `ramme_d${dirIndex(Math.cos(a), Math.sin(a))}`, x + Math.cos(a) * sw * 0.6, y + Math.sin(a) * sw * 0.6)) return;
   const hx = Math.cos(a) * (0.9 + sw), hy = Math.sin(a) * (0.9 + sw);
   const [r0, r1] = P(x - hx, y - hy, 7), [r2, r3] = P(x + hx, y + hy, 7);
   c.strokeStyle = '#4b3420'; c.lineWidth = 4; c.beginPath(); c.moveTo(r0, r1); c.lineTo(r2, r3); c.stroke();
@@ -1398,6 +1401,7 @@ function drawRam(c, x, y, sg, busy) {
 }
 // Belagerungsturm: drei Geschosse aus Balken, mit nassen Häuten behängt, Fallbrücke oben
 function drawSiegeTower(c, x, y, atWall) {
+  if (drawStaette(c, atWall ? 'belagerungsturm_bruecke' : 'belagerungsturm', x, y)) return;
   drawShadow(c, x, y, 1.5, 1.5, 70, 0.22);
   drawBox(c, x, y, 1.3, 1.3, 64, '#7a5a38', 0, 'wood');
   c.strokeStyle = '#4a3420'; c.lineWidth = 1.2;
@@ -1409,6 +1413,7 @@ function drawSiegeTower(c, x, y, atWall) {
   if (atWall) { const [a, b] = P(x, y - 0.65, 64), [d, e] = P(x, y - 1.4, 58); c.strokeStyle = '#6e5034'; c.lineWidth = 5; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); }
 }
 function drawLadder(c, x, y, up) {
+  if (drawStaette(c, up ? 'leiter_steil' : 'leitern', x, y)) return;
   const [a, b] = P(x, y, 0), h = up ? 44 : 4;
   c.strokeStyle = '#7a5a36'; c.lineWidth = 1.6;
   if (!up) { for (let k = 0; k < 3; k++) { const [p0, p1] = P(x - 0.8, y + k * 0.12, k * 2), [q0, q1] = P(x + 0.8, y + k * 0.12, k * 2); c.beginPath(); c.moveTo(p0, p1); c.lineTo(q0, q1); c.stroke(); } return; }
@@ -1418,6 +1423,7 @@ function drawLadder(c, x, y, up) {
 }
 // Stolleneingang: Aushub, Stützbalken, ein Schutzdach
 function drawMineEntry(c, x, y, k) {
+  if (drawStaette(c, k < 0.5 ? 'mineneingang_1' : 'mineneingang_2', x, y)) return;
   const [px, py] = P(x, y, 0);
   c.fillStyle = '#6a5640'; c.beginPath(); c.ellipse(px + 10, py + 2, 12 + k * 8, 5 + k * 3, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = '#1e1810'; c.beginPath(); c.ellipse(px - 4, py, 6, 3, 0, 0, Math.PI * 2); c.fill();
@@ -1425,6 +1431,7 @@ function drawMineEntry(c, x, y, k) {
   c.beginPath(); c.moveTo(px - 10, py); c.lineTo(px - 8, py - 12); c.moveTo(px + 2, py); c.lineTo(px, py - 12); c.moveTo(px - 11, py - 12); c.lineTo(px + 3, py - 12); c.stroke();
 }
 function drawTimberPile(c, x, y) {
+  if (drawStaette(c, 'balkenstapel', x, y)) return;
   c.strokeStyle = '#7a5a36'; c.lineWidth = 2.4;
   for (let k = 0; k < 3; k++) { const [a0, b0] = P(x - 0.5, y + k * 0.1, k * 2.2), [a1, b1] = P(x + 0.5, y + k * 0.1, k * 2.2); c.beginPath(); c.moveTo(a0, b0); c.lineTo(a1, b1); c.stroke(); }
 }
@@ -1483,6 +1490,8 @@ const GLASS = () => (darkness() > 0.2 ? '#ffd27a' : '#3e4a5e');
 const CATHEDRAL_K = 1.3;
 // Romanische Kathedrale: Langhaus, Querhaus, Apsis, Vierungs- und Westtürme. Optional Gerüst, Brandruine, Felsen.
 function drawCathedral(c, b) {
+  // Glastonbury nach dem Brand von 1184: Marienkapelle, Ruine und Neubau mit Gerüsten (Blender-Baukasten)
+  if (b.burned && b.scaffold && drawStaette(c, 'abtei_brand', b.x, b.y)) return;
   // Gemalte Kathedrale aus dem Paket York: das Langhaus längs, so lang wie die Kathedrale im Spiel
   if (!b.burned && ART.york_kathedrale) {
     const L = (b.len || 4) * CATHEDRAL_K, sc = L / YORK.kathedrale[1];
@@ -1701,6 +1710,7 @@ function drawClothHall(c, b) {
 
 // Glastonbury Tor: kegelförmiger Hügel mit Terrassen und Kapelle
 function drawTor(c, b) {
+  if (drawStaette(c, 'tor_huegel', b.x, b.y)) return;
   const mh = 70, R = 2.5;
   const g = P(b.x, b.y, 0), t = P(b.x, b.y, mh);
   const RX = R * 45, RY = R * 22.6;
@@ -1719,7 +1729,18 @@ function drawTor(c, b) {
   baseZ -= mh;
 }
 
+// Wahrzeichen aus dem Blender-Baukasten je Ort (sonst nach der Art); Fahnen in der Farbe des Herrn
+const STAETTE_LM = { london: 'white_tower', edinburgh: 'felsenburg', larochelle: 'hafenturm', regensburg: 'brueckturm', paris: 'louvre_bau', waterford: 'reginald', cashel: 'cashel' };
+function landmarkStaette(b) {
+  if (b.lm === 'tower' && b.grey && flemish(b)) return null;
+  if (b.lm === 'tuchhalle' && flemish(b)) return null;
+  const n = STAETTE_LM[b.site];
+  if (n && (b.lm === 'tower' || b.lm === 'rundturm' || b.lm === 'rundturm_ir')) return n;
+  return { tower: b.grey ? 'felsenburg' : 'white_tower', rundturm: b.scaffold ? 'louvre_bau' : 'reginald', rundturm_ir: 'rundturm_ir', tuchhalle: 'messehalle' }[b.lm] || null;
+}
 function drawLandmark(c, b) {
+  const st = landmarkStaette(b), sv = siteOf(b);
+  if (st) { const id = staettePick(st); if (id && p5(c, id, b.x, b.y, 1, false, (sv && siteColor(sv)) || '#a33b32')) { if (b.lm === 'tuchhalle') for (let k = 0; k < 3; k++) drawStall(c, { x: b.x - 1 + k, y: b.y + 1.5, color: ['#a33b32', '#3d6fa3', '#d6ad4c'][k] }); return null; } }
   switch (b.lm) {
     case 'kathedrale': return drawCathedral(c, b);
     case 'tower': if (b.grey && flemish(b) && drawGravensteen(c, b)) return null; return drawGreatKeep(c, b);
@@ -1734,6 +1755,7 @@ function drawLandmark(c, b) {
 
 // Stonehenge: Ring aus Sarsensteinen mit Decksteinen, innen das Hufeisen der Trilithen
 function drawStonehenge(c, b) {
+  if (drawStaette(c, 'stonehenge', b.x, b.y)) return;
   const col = '#9d988c', items = [];
   const ring = 26, R = 1.25;
   for (let k = 0; k < ring; k++) {
@@ -1947,6 +1969,7 @@ function drawFire(c, b) {
 }
 
 function drawFence(c, b) {
+  if (drawStaette(c, 'pferchzaun', b.x, b.y)) return;
   c.strokeStyle = '#6e5236'; c.lineWidth = 1.6;
   const n = Math.round((b.x2 - b.x1) / 0.5);
   for (let k = 0; k <= n; k++) {
@@ -3917,6 +3940,8 @@ function addCastleActors(add, id, L, p, dmg, sid = null, col = playerColor()) {
 // Fischerboot: kleiner Rumpf, ein Fischer am Ruder, das Netz hängt über Bord. d: Fahrtrichtung (Spiel)
 function drawFishingBoat(c, x, y, d, ph) {
   const [ux, uy] = d, vx = -uy, vy = ux, bob = Math.sin(G.time * 1.6 + ph) * 0.8;
+  const sid = staettePick(`fischerboot_d${dirIndex(ux, uy)}`);
+  if (sid) { const w0 = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.28)'; c.beginPath(); c.ellipse(w0[0], w0[1] + 1, 15, 4.5, 0, 0, Math.PI * 2); c.fill(); if (p5(c, sid, x, y, 1, false, null, bob)) return; }
   const at = (a, w, z) => P(x + ux * a + vx * w, y + uy * a + vy * w, z + bob);
   const w0 = P(x, y, 0);
   c.fillStyle = 'rgba(235,245,250,0.28)'; c.beginPath(); c.ellipse(w0[0], w0[1] + 1, 15, 4.5, 0, 0, Math.PI * 2); c.fill();

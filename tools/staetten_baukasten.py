@@ -63,6 +63,7 @@ E.NEUE.update({
     'rinde_eibe': lambda k: _zwei(k, (0.24, 0.12, 0.08), (0.42, 0.24, 0.15), 5, 1.0),
     'farn': lambda k: _zwei(k, (0.20, 0.32, 0.10), (0.36, 0.50, 0.18), 16, 0.7),
     'quellwasser': lambda k: _wasser(k),
+    'netz': lambda k: E._einfach(k, (0.42, 0.38, 0.30), skala=30),
     'huegelgras': lambda k: _zwei(k, (0.20, 0.30, 0.11), (0.30, 0.40, 0.16), 0.9, 0.25, detail=6),
     'fetzen_rot': lambda k: E._einfach(k, (0.55, 0.14, 0.10), skala=12),
     'fetzen_weiss': lambda k: E._einfach(k, (0.82, 0.80, 0.72), skala=12),
@@ -809,12 +810,10 @@ def ramme():
     for sx in (-1, 1):
         for sy in (-1, 1): box(M, sx * W / 2, sy * L_ / 2 * 0.8, 0.3, 0.18, 0.18, Hh - 0.3, 'balken')
         box(M, sx * W / 2, 0, 0.35, 0.16, L_, 0.16, 'balken'); box(M, sx * W / 2, 0, Hh - 0.12, 0.16, L_, 0.16, 'balken')
-    t = math.tan(math.radians(42)); hr = (W / 2 + 0.25) * t
-    for sx in (-1, 1):
-        M.quad([(sx * (W / 2 + 0.25), -L_ / 2 - 0.2, Hh - 0.15), (sx * (W / 2 + 0.25), L_ / 2 + 0.2, Hh - 0.15), (0, L_ / 2 + 0.2, Hh + hr - 0.15), (0, -L_ / 2 - 0.2, Hh + hr - 0.15)][::sx], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leder')
     liegend(M, (0, -L_ / 2 - 0.6, 1.0), (0, L_ / 2 - 0.2, 1.0), 0.17, 'pfahl')
     for y in (-0.8, 0.8): balken(M, (0, y, Hh - 0.1), (0, y, 1.1), 0.03, 'leinen2')
     M.done()
+    E.lok(lambda: E.satteldach(L_ + 0.3, W + 0.2, Hh, 42, 0.25, 'leder', 0.08), 0, 0, 90)
     zyl(0, -L_ / 2 - 0.6, 0.83, 0.2, 0.34, 'eisen', n=10).rotation_euler = (math.pi / 2, 0, 0)
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -836,7 +835,7 @@ def belagerungsturm(bruecke=False):
         M.quad([(-a * f, -a * f, z + 0.08), (a * f, -a * f, z + 0.08), (a * f, a * f, z + 0.08), (-a * f, a * f, z + 0.08)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'holz')
     # Verkleidung vorn und an den Seiten (Häute über Brettern)
     for sx in (-1, 1):
-        M.quad([(sx * a, -a * 0.2, 0.5), (sx * a, a, 0.5), (sx * a * 0.82, a * 0.82, Hh), (sx * a * 0.82, -a * 0.1, Hh)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leder')
+        M.quad([(sx * a, -a, 0.5), (sx * a, a, 0.5), (sx * a * 0.82, a * 0.82, Hh), (sx * a * 0.82, -a * 0.82, Hh)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leder')
     M.quad([(-a, a + 0.02, 0.5), (a, a + 0.02, 0.5), (a * 0.82, a * 0.82 + 0.02, Hh), (-a * 0.82, a * 0.82 + 0.02, Hh)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leder')
     # Leitern innen (hinten offen sichtbar)
     for z0, z1, x in ((0.5, 3.3, -0.8), (3.3, 6.1, 0.6), (6.1, Hh - 0.1, -0.5)):
@@ -876,8 +875,8 @@ def mineneingang(st=2):
     M.quad([(-0.9, -0.6, 0.02), (0.9, -0.6, 0.02), (0.9, 0.9, 0.02), (-0.9, 0.9, 0.02)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'dunkel')
     for sx in (-1, 1): box(M, sx * 0.95, 0.15, 0, 0.18, 0.18, 1.4, 'balken')
     box(M, 0, 0.15, 1.4, 2.2, 0.2, 0.2, 'balken')
-    for sx in (-1, 1): M.quad([(sx * 1.4, -1.0, 1.1), (sx * 1.4, 1.2, 1.1), (0, 1.2, 1.9), (0, -1.0, 1.9)][::sx], [(0, 0), (1, 0), (1, 1), (0, 1)], 'holz')
     M.done()
+    E.lok(lambda: E.satteldach(2.2, 2.4, 1.5, 32, 0.2, 'holz', 0.06), 0, 0.1, 90)
     r = 1.2 if st == 1 else 2.0
     o = kuppel(2.2, -0.4, 0, 1, 1, 'erde'); o.scale = (r, r * 0.8, 0.5 * r)
     E.lok(lambda: E.korb(0, 0, 'erde'), -1.6, -1.2)
@@ -932,7 +931,7 @@ def fischerboot():
         for sy in (-1, 1): balken(R, (0.0, sy * 0.2, 0.75), (0.15, sy * 1.35, 0.05), 0.04, 'holz')
         R.done()
         N = Mesh('netz')
-        N.quad([(-1.4, -0.35, 0.3), (-1.4, 0.35, 0.3), (-2.4, 0.5, 0.0), (-2.4, -0.5, 0.0)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leinen')
+        N.quad([(-1.35, -0.22, 0.3), (-1.35, 0.22, 0.3), (-1.9, 0.3, 0.02), (-1.9, -0.3, 0.02)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'netz')
         N.done()
     E.lok(bau, 0, 0, -90)
     return 1.4
