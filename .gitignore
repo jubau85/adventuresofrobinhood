@@ -3,3 +3,5 @@ node_modules/
 *.log
 __pycache__/
 *.pyc
+# Einzeldatei (über 100 MB, mit node tools/build.mjs bauen)
+dist/

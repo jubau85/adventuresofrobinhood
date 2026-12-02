@@ -6,7 +6,9 @@ Das Spiel ist ein geistiger Nachfolger der isometrischen Abenteuerspiele der fr�
 
 ## Spielen
 
-**Ohne Installation:** `dist/a-knights-tale.html` herunterladen und im Browser öffnen.
+**Windows:** das Setup „A Knight's Tale Setup <Version>.exe“ ausführen (gebaut mit `cd desktop && node build-setup.mjs`).
+
+**Ohne Installation:** `node tools/build.mjs` bündelt das Spiel mit allen Bildern und Tönen in eine einzige Datei `dist/a-knights-tale.html`, die sich im Browser öffnen lässt. Sie ist über 100 MB groß und liegt deshalb nicht mehr im Repository.
 
 **Zum Entwickeln** (Module direkt aus `src/`, ES-Module brauchen einen lokalen Server):
 
