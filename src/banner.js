@@ -517,8 +517,39 @@ export function troopsScatter() {
 export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; }
 
 // ---------------------------------------------------------------- Marsch
-// Hinter dem Helden in Blöcken: dein Banner zuerst, dahinter die der Gefährten. Ganz fern (Fähre, Seereise, Heimkehr)
-// stehen sie gleich wieder bei dir.
+// In Kolonne auf deinem Weg: Die Spur des Helden wird mitgeschrieben, jedes Banner zieht zu zweit (große zu dritt,
+// sehr große zu viert)
+// darauf hinterher, dein Banner zuerst, dann die der Gefährten mit etwas Abstand. Biegt der Weg ab, biegt die Kolonne
+// dort ab, wo du abgebogen bist. Ganz fern (Fähre, Seereise, Heimkehr) stehen sie gleich wieder bei dir.
+const TRAIL_STEP = 0.3, ROW_GAP = 0.9, COL_GAP = 0.8, BANNER_GAP = 1.4;
+function trailUpdate(p, need) {
+  let T = G.pTrail;
+  const last = T && T[0];
+  if (!T || !last || Math.hypot(p.x - last.x, p.y - last.y) > 8) {
+    // Neu (Spielbeginn, Fähre, Heimkehr): gerade nach hinten entgegen der Blickrichtung
+    const hx = p.dirX || 0.7, hy = p.dirY || 0.7, hl = Math.hypot(hx, hy) || 1;
+    T = G.pTrail = [{ x: p.x, y: p.y }];
+    for (let k = 1; k < 8; k++) T.push({ x: p.x - (hx / hl) * k, y: p.y - (hy / hl) * k });
+  } else if (Math.hypot(p.x - last.x, p.y - last.y) >= TRAIL_STEP) T.unshift({ x: p.x, y: p.y });
+  // so lang wie die Kolonne und etwas mehr
+  let len = 0, i = 1;
+  for (; i < T.length && len < need + 4; i++) len += Math.hypot(T[i].x - T[i - 1].x, T[i].y - T[i - 1].y);
+  if (T.length > i + 1) T.length = i + 1;
+  return T;
+}
+// Punkt und Richtung auf der Spur in der Entfernung d hinter dem Helden (über die Spur hinaus geradeaus weiter)
+function trailAt(T, d, cur) {
+  let acc = cur.acc, i = cur.i;
+  while (i < T.length - 1) {
+    const a = T[i], b = T[i + 1], seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (acc + seg >= d && seg > 1e-6) { const t = (d - acc) / seg; cur.acc = acc; cur.i = i; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (a.x - b.x) / seg, dy: (a.y - b.y) / seg }; }
+    acc += seg; i++;
+  }
+  cur.acc = acc; cur.i = i;
+  const a = T[Math.max(0, T.length - 2)], b = T[T.length - 1], seg = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const dx = (a.x - b.x) / seg, dy = (a.y - b.y) / seg, over = d - acc;
+  return { x: b.x - dx * over, y: b.y - dy * over, dx, dy };
+}
 export function updateTroops(dt) {
   const L = troopList();
   if (!L.length) return;
@@ -528,19 +559,25 @@ export function updateTroops(dt) {
     for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
     return;
   }
-  const p = G.s.player, hx = G.pHead ? G.pHead.x : p.dirX || 0.7, hy = G.pHead ? G.pHead.y : p.dirY || 0.7;
-  let back = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
-  for (const b of bannerList()) {
-    if (b.garnison) continue;
-    const list = L.filter((u) => u.banner === b.id && !u.dead);
-    if (!list.length) continue;
-    const w = clamp(Math.ceil(Math.sqrt(list.length * 1.4)), 3, 6);
-    list.forEach((u, i) => {
-      const col = (i % w) - (Math.min(w, list.length - Math.floor(i / w) * w) - 1) / 2, row = Math.floor(i / w);
-      const f = back + row * 0.95, l = col * 0.85;
-      troopMarch(u, { x: p.x - hx * f - hy * l, y: p.y - hy * f + hx * l }, dt);
+  const p = G.s.player;
+  const banners = bannerList().filter((b) => !b.garnison).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead) })).filter((x) => x.list.length);
+  const start = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
+  let need = start;
+  for (const x of banners) { x.w = x.list.length > 60 ? 4 : x.list.length > 24 ? 3 : 2; need += Math.ceil(x.list.length / x.w) * ROW_GAP + BANNER_GAP; }
+  const T = trailUpdate(p, need), cur = { i: 0, acc: 0 };
+  let back = start;
+  for (const { list, w } of banners) {
+    // Reiter vorn, dann Fußvolk, Schützen, der Geistliche zuletzt (die Reihenfolge bleibt fest, kein Gedränge)
+    const order = list.slice().sort((a, c) => (c.st.horse ? 1 : 0) - (a.st.horse ? 1 : 0) || (a.priest ? 1 : 0) - (c.priest ? 1 : 0) || (a.st.ranged ? 1 : 0) - (c.st.ranged ? 1 : 0) || a.id - c.id);
+    order.forEach((u, i) => {
+      const row = Math.floor(i / w), inRow = Math.min(w, order.length - row * w), col = (i % w) - (inRow - 1) / 2;
+      const q = trailAt(T, back + row * ROW_GAP, cur);
+      // quer zur Marschrichtung; liegt der Platz im Hindernis, geht er auf der Spur selbst
+      let sx = q.x - q.dy * col * COL_GAP, sy = q.y + q.dx * col * COL_GAP;
+      if (col && !isWalkable(G.world, sx, sy)) { sx = q.x; sy = q.y; }
+      troopMarch(u, { x: sx, y: sy }, dt);
     });
-    back += Math.ceil(list.length / w) * 0.95 + 1.3;
+    back += Math.ceil(order.length / w) * ROW_GAP + BANNER_GAP;
   }
 }
 function troopMarch(u, slot, dt) {
