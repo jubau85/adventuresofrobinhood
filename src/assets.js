@@ -643,6 +643,9 @@ const ART_FILES = {
   hbbogen_schaden_winter: 'assets/holzburg/schaden_winter.webp',
   // Steinburg-Baukasten (tools/steinburg.py, Stil Rochester): Ringmauer, Ecken, Turm, Torhäuser und Donjon, Bilder sb_<name>
   sbbogen_heil: 'assets/steinburg/heil.webp',
+  sbbogen_heil_winter: 'assets/steinburg/heil_winter.webp',
+  sbbogen_schaden: 'assets/steinburg/schaden.webp',
+  sbbogen_schaden_winter: 'assets/steinburg/schaden_winter.webp',
   // Gemalte Umhänge der Helden (tools/umhang.py): je Körper, Bewegung und Ebene ein Bogen, bei Bedarf geladen
   umhang_held_stehen_hinten: 'assets/umhang/held_stehen_hinten.webp',
   umhang_held_stehen_vorn: 'assets/umhang/held_stehen_vorn.webp',

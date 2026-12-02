@@ -34,10 +34,17 @@ def main(assets, parts):
             base = name
             for suf in ('_schaden_1_winter', '_schaden_2_winter', '_schaden_1', '_schaden_2', '_winter'):
                 if base.endswith(suf): base = base[:-len(suf)]; break
-            t = teile.get(base)
+            # eigener Fußpunkt je Fassung (tools/burg_baukasten.py), sonst der des Teils
+            t = teile.get(name) or teile.get(base)
             if not t: print('ohne Anker:', name); continue
             fx, fy = t['fuss']
-            im = Image.open(p).convert('RGBA'); w, h = im.size
+            im = Image.open(p).convert('RGBA')
+            # auf den Inhalt zuschneiden (gerenderte Teile haben leeren Rand), der Fußpunkt rückt mit
+            bb = im.getchannel('A').point(lambda v: 255 if v > 3 else 0).getbbox()
+            if bb:
+                x0, y0 = max(0, bb[0] - 2), max(0, bb[1] - 2)
+                im = im.crop((x0, y0, min(im.width, bb[2] + 2), min(im.height, bb[3] + 2))); fx, fy = fx - x0, fy - y0
+            w, h = im.size
             small = im.resize((round(w * k), round(h * k)), Image.LANCZOS)
             sheet = ('schaden' if '_schaden_' in name else 'heil') + ('_winter' if name.endswith('_winter') else '')
             sheets.setdefault(sheet, []).append((name, small))

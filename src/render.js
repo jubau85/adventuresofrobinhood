@@ -509,10 +509,11 @@ function cityWallParts(s) {
     parts.push({ x: o.x, y: o.y, d: o.x + o.y, z: groundZ(W, o.x, o.y), f: (c) => {
       const hit = wallHit(s, o.x, o.y);
       const stage = !hit ? 0 : hit.gone || hit.dmg >= 0.55 ? 2 : hit.dmg >= 0.12 ? 1 : 0;
-      const id = (stage && smPick(`${name}_schaden_${stage}`)) || smPick(name);
+      const zu = gate && !stage && cityGateClosed(s, x, y), zid = zu && smPick(`${name}_zu`);
+      const id = zid || (stage && smPick(`${name}_schaden_${stage}`)) || smPick(name);
       if (id) {
         p5(c, id, o.x, o.y, 1, false, siteColor(s));
-        if (gate && cityGateClosed(s, x, y)) drawCityGateDoors(c, x, y, gate);
+        if (gate && cityGateClosed(s, x, y) && !zid) drawCityGateDoors(c, x, y, gate);
         if (hit && hit.repair && stage) drawScaffold(c, o.x, o.y, 1.05, 1.05, gate || tower ? 46 : 32);
         return;
       }
@@ -2649,9 +2650,9 @@ function holzRing(site, R, kit = HOLZ_KIT) {
 }
 // Schadensstufe im Baukasten: 1 leicht, 2 schwer (die Bresche)
 const hbStage = (hit) => (!hit ? 0 : hit.gone || hit.dmg >= 0.55 ? 2 : hit.dmg >= 0.12 ? 1 : 0);
-// Ecktürme und Tortürme etwas kleiner als gemalt, damit die Motte das höchste Bauwerk bleibt und die Burg überschaut.
-// Unter ihnen liegt das Palisadenstück ihres Feldes: So stößt die Palisade weiter an die (kleineren) Turmwände.
-const HB_TURM = 0.78, HB_TOR = 0.8;
+// Die Türme aus dem Blender-Baukasten (tools/burg_baukasten.py) füllen ihr Feld und sind schon niedriger als die Motte;
+// sie stehen in voller Größe, ohne Palisadenstück darunter (das bräuchten nur verkleinerte Türme).
+const HB_TURM = 1, HB_TOR = 1;
 const hbScale = (p) => (p.tower ? HB_TURM : p.gate ? HB_TOR : 1);
 function hbDraw(c, name, x, y, stage, col, sc = 1) {
   const id = (stage && hbPick(`${name}_schaden_${stage}`)) || hbPick(name);
@@ -2731,8 +2732,11 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     for (const p of holzRing(site, R)) {
       add(p.x, p.y, (c) => {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
+        // Geschlossenes Tor: eigenes Bild mit Torflügeln, sonst die gezeichneten Flügel im offenen Tor
+        const zu = p.gate && !st && castleGateClosed(site);
+        if (zu && hbDraw(c, `${p.name}_zu`, p.x, p.y, 0, bannerCol)) return;
         if (hbPiece(c, p, st, bannerCol)) {
-          if (p.gate && !st && castleGateClosed(site)) drawHolzGateDoors(c, p.x, p.y, p.name === 'palisadentor_y' ? 'y' : 'x', HB_TOR);
+          if (zu) drawHolzGateDoors(c, p.x, p.y, p.name === 'palisadentor_y' ? 'y' : 'x', HB_TOR);
           if (hit && hit.repair && st) drawScaffold(c, p.x, p.y, 1.05, 1.05, p.gate || p.tower ? 38 : 30);
           return;
         }
@@ -2764,8 +2768,10 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
         // Bresche ohne gemaltes Schadensbild: die alten Mauerreste
         if (st === 2 && !sbPick(`${p.name}_schaden_2`) && !p.tower && !p.gate) { drawWallRuined(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, 30, stone, hit); return; }
+        const zu = p.gate && !st && castleGateClosed(site), zid = zu && sbPick(`${p.name}_zu`);
+        if (zid && p5(c, zid, p.x, p.y, 1, false, bannerCol)) return;
         if (sbPiece(c, p, st, bannerCol)) {
-          if (p.gate && !st && castleGateClosed(site)) drawHolzGateDoors(c, p.x, p.y, p.name === 'burgtor_y' ? 'y' : 'x', 1.05);
+          if (zu) drawHolzGateDoors(c, p.x, p.y, p.name === 'burgtor_y' ? 'y' : 'x', 1.05);
           if (hit && hit.repair && st) drawScaffold(c, p.x, p.y, 1.05, 1.05, p.gate || p.tower ? 52 : 44);
           return;
         }
@@ -5963,7 +5969,10 @@ function modelFor(u, m) {
   return key;
 }
 const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
+// Angeworbene Truppen nach ihrer Art (u.tt): die Axtkämpfer aus dem Norden tragen den Spangenhelm
+const TROOP_REGION = { axtkaempfer: 'nord' };
 function soldRegion(u) {
+  if (u.tt && TROOP_REGION[u.tt]) return TROOP_REGION[u.tt];
   const t = u.npcType;
   if (!t) return null;
   for (const [re, r] of SOLD_REGION) if (re.test(t)) return r;

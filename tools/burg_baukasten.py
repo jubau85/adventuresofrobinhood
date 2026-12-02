@@ -553,7 +553,9 @@ def zinnenkranz_eckig(M, cx, cy, a, z, m=WAND, dicke=0.45, breit=0.75, luecke=0.
         L_ = 2 * a; dx, dy = (x1 - x0) / L_, (y1 - y0) / L_; nx, ny = dy, -dx
         mx, my = cx + (x0 + x1) / 2 - nx * dicke / 2, cy + (y0 + y1) / 2 - ny * dicke / 2
         ang = math.atan2(dy, dx)
-        kasten_rot(M, mx, my, z, L_, dicke, 0.5, ang, m)
+        # Brüstung von dieser Ecke bis kurz vor die nächste (dort beginnt die der nächsten Seite)
+        bx_, by_ = mx - dx * dicke / 2, my - dy * dicke / 2
+        kasten_rot(M, bx_, by_, z, L_ - dicke, dicke, 0.5, ang, m)
         n = max(2, int(round(L_ / (breit + luecke))))
         pitch = L_ / n
         for i in range(n):
@@ -599,57 +601,85 @@ def schutt(M, rng, cx, cy, rad, n=14):
 
 
 def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
-    """Ringmauer: arme und hof wie bei der Palisade. Zinnen auf der Außenseite (beide: auch innen, Stadtmauer)."""
+    """Ringmauer: arme und hof wie bei der Palisade. Zinnen auf der Außenseite (beide: auf beiden Seiten, Stadtmauer).
+    Die Blöcke überlappen sich nirgends flächengleich (das gäbe in Cycles schwarze Flecken)."""
     rng = rng or random.Random(4)
     M = H.Mesh('mauer'); Z = H.Mesh('zinnen'); S = H.Mesh('schaden')
-    gesehen = set()
-    for d in arme:
-        ax, ay = d[0], -d[1]                       # Richtung in Blender
-        if d[0]: o = (0, -(1 if hof[1] > 0 else -1)) if hof[1] else (0, 1)
-        else: o = (-(1 if hof[0] > 0 else -1), 0) if hof[0] else (1, 0)
-        ox, oy = o[0], -o[1]                       # außen (Blender)
-        # Säulen von −dicke/2 bis zur Feldkante; in der Bresche niedriger und zackig
-        teile_ = [(-dicke / 2, 0.0)] + [(i * 0.33, (i + 1) * 0.33) for i in range(5)]
-        for t0, t1 in teile_:
-            h = hoehe
-            if st == 2 and t1 < 1.3: h = rng.uniform(0.8, 2.4)
-            cx, cy = ax * (t0 + t1) / 2, ay * (t0 + t1) / 2
-            sx, sy = (abs(ax) * (t1 - t0) + abs(ay) * dicke, abs(ay) * (t1 - t0) + abs(ax) * dicke)
-            H.box(M, cx, cy, 0, sx, sy, h, WAND)
-            # Sockel mit Anlauf (etwas breiter, 0,7 m hoch)
-            H.box(M, cx, cy, 0, sx + abs(ay) * 0.3, sy + abs(ax) * 0.3, 0.7, WAND)
-            if st == 2 and t1 < 1.3: continue
-            # Wehrgang oben: Platten
-            H.box(M, cx, cy, h, sx, sy, 0.06, 'steinplatten')
-        # Zinnen: Abstand 1,1 m, Mitten bei 0 und ±1,1 (passen über die Feldgrenze)
-        for sg in ((1, -1) if beide else (1,)):
-            for tc in (0.0, 1.1):
-                key = (round(ax * tc, 2), round(ay * tc, 2), sg)
-                if key in gesehen: continue
-                gesehen.add(key)
-                if st == 2 and tc < 1.3: continue
-                if st == 1 and rng.random() < 0.3: continue
-                px_, py_ = ax * tc + sg * ox * (dicke / 2 - 0.22), ay * tc + sg * oy * (dicke / 2 - 0.22)
-                sx, sy = (abs(ax) * 0.65 + abs(ay) * 0.44, abs(ay) * 0.65 + abs(ax) * 0.44)
-                H.box(Z, px_, py_, hoehe, sx, sy, 1.3, WAND)
-            # Brüstung zwischen den Zinnen
-            px_, py_ = ax * 0.825 - (ax * dicke / 4) + sg * ox * (dicke / 2 - 0.22), ay * 0.825 - (ay * dicke / 4) + sg * oy * (dicke / 2 - 0.22)
-            ln = 1.65 + dicke / 2
-            sx, sy = (abs(ax) * ln + abs(ay) * 0.44, abs(ay) * ln + abs(ax) * 0.44)
-            if st != 2: H.box(Z, px_, py_, hoehe, sx, sy, 0.55, WAND)
-            else:
-                px_, py_ = ax * 1.47 + sg * ox * (dicke / 2 - 0.22), ay * 1.47 + sg * oy * (dicke / 2 - 0.22)
-                H.box(Z, px_, py_, hoehe, abs(ax) * 0.36 + abs(ay) * 0.44, abs(ay) * 0.36 + abs(ax) * 0.44, 0.55, WAND)
-        # Schießscharte in der Außenseite, mittig im Arm
-        if st < 2:
-            schlitz(M, (ax * 0.8 + ox * dicke / 2, ay * 0.8 + oy * dicke / 2), (ax, ay), (ox, oy), 0, 2.2, 1.0)
-        if st >= 1:
-            # Brandspuren und ein Riss auf beiden Seiten
-            for sg in (1, -1):
-                p0 = (ax * rng.uniform(0.2, 1.2) + sg * ox * (dicke / 2 + 0.16), ay * rng.uniform(0.2, 1.2) + sg * oy * (dicke / 2 + 0.16))
-                zz = rng.uniform(1.0, 3.0)
-                for k in range(5):
-                    flaeche(S, p0, (ax, ay), (sg * ox, sg * oy), k * 0.08, k * 0.08 + 0.05, zz + k * 0.35, zz + k * 0.35 + 0.4, 'dunkel', 0.0)
+    E = T / 2                                       # Feldkante
+    hd, bp = dicke / 2, 0.42                        # halbe Dicke, Brüstungsdicke
+    B = [(d[0], -d[1]) for d in arme]               # Arme in Blender
+    gerade = len(B) == 2 and B[0][0] == -B[1][0] and B[0][1] == -B[1][1]
+    def block(ax, ay, t0, t1, z0, z1, m, breit=dicke, quer=0.0):
+        # Quader längs (ax, ay) von t0 bis t1, quer um quer verschoben (in der Normalen (−ay, ax)), Breite breit
+        cx, cy = ax * (t0 + t1) / 2 - ay * quer, ay * (t0 + t1) / 2 + ax * quer
+        sx, sy = abs(ax) * (t1 - t0) + abs(ay) * breit, abs(ay) * (t1 - t0) + abs(ax) * breit
+        H.box(M if m != 'zinne' else Z, cx, cy, z0, sx, sy, z1 - z0, WAND if m == 'zinne' else m)
+    bresche = (-1.1, 1.1) if st == 2 else None
+    # Mauerkörper mit Sockel und Wehrgangplatten
+    if gerade:
+        ax, ay = B[1]
+        abschn = [(-E, E)] if not bresche else [(-E, bresche[0]), (bresche[1], E)]
+        for t0, t1 in abschn:
+            block(ax, ay, t0, t1, 0, hoehe, WAND); block(ax, ay, t0, t1, hoehe, hoehe + 0.06, 'steinplatten')
+        block(ax, ay, -E + 0.02, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
+        if bresche:
+            n = 7
+            for k in range(n):
+                t0 = bresche[0] + (bresche[1] - bresche[0]) * k / n; t1 = bresche[0] + (bresche[1] - bresche[0]) * (k + 1) / n
+                hh = 0.9 + 2.6 * abs(k - (n - 1) / 2) / ((n - 1) / 2) * rng.uniform(0.6, 1.0)
+                block(ax, ay, t0, t1, 0.7, hh, WAND, dicke - 0.02 * (k % 2))
+    else:
+        H.box(M, 0, 0, 0, dicke, dicke, hoehe, WAND); H.box(M, 0, 0, hoehe, dicke, dicke, 0.06, 'steinplatten')
+        H.box(M, 0, 0, 0, dicke + 0.3, dicke + 0.3, 0.7, WAND)
+        for ax, ay in B:
+            block(ax, ay, hd, E, 0, hoehe, WAND); block(ax, ay, hd, E, hoehe, hoehe + 0.06, 'steinplatten')
+            block(ax, ay, hd + 0.15, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
+    # Brüstung und Zinnen je Seite. Außen = weg vom Hof; bei der Stadtmauer beide Seiten
+    def aussen(ax, ay):
+        # Normale (−ay, ax) zeigt nach links; außen = die Seite, die vom Hof weg zeigt (Hof in Spielkoordinaten)
+        hx, hy = (1 if hof[0] > 0 else -1 if hof[0] < 0 else 0), -(1 if hof[1] > 0 else -1 if hof[1] < 0 else 0)
+        nx, ny = -ay, ax
+        return -1 if nx * hx + ny * hy > 0 else 1
+    seiten_arm = []
+    if gerade:
+        ax, ay = B[1]
+        for sg in ((1, -1) if beide else (aussen(ax, ay),)):
+            seiten_arm.append((ax, ay, sg, -E, E))
+    else:
+        for i_, (ax, ay) in enumerate(B):
+            ox_, oy_ = B[1 - i_]
+            for sg in ((1, -1) if beide else (aussen(ax, ay),)):
+                nx, ny = -ay * sg, ax * sg
+                innen = nx * ox_ + ny * oy_ > 0     # die Seite zum anderen Arm hin
+                t0 = (hd if i_ == 0 else hd - bp) if innen else (-hd if i_ == 0 else -hd + bp)
+                seiten_arm.append((ax, ay, sg, t0, E))
+    for ax, ay, sg, t0, t1 in seiten_arm:
+        q = sg * (hd - bp / 2)
+        abschn = [(t0, t1)]
+        if bresche and gerade: abschn = [(t0, bresche[0]), (bresche[1], t1)]
+        for a0, a1 in abschn:
+            if a1 - a0 > 0.01: block(ax, ay, a0, a1, hoehe, hoehe + 0.55, 'zinne', bp, q)
+        # Zinnen (Mitten im Abstand 1,1 m, passend über die Feldgrenze), auf der Brüstung
+        for tc in (-1.1, 0.0, 1.1):
+            if tc - 0.33 < t0 - 0.01 or tc + 0.33 > t1 + 0.01: continue
+            if bresche and gerade and bresche[0] - 0.33 < tc < bresche[1] + 0.33: continue
+            if st == 1 and rng.random() < 0.3: continue
+            block(ax, ay, tc - 0.325, tc + 0.325, hoehe + 0.55, hoehe + 1.3, 'zinne', bp, q)
+    # Schießscharte auf der Außenseite
+    if st < 2:
+        ax, ay = B[-1]
+        sg = 1 if beide else aussen(ax, ay)
+        nx, ny = -ay * sg, ax * sg
+        schlitz(M, (ax * 0.55 + nx * hd, ay * 0.55 + ny * hd), (ax, ay), (nx, ny), 0, 2.3, 1.0)
+    if st >= 1:
+        # Brandspuren und Risse auf beiden Seiten
+        for sg in (1, -1):
+            ax, ay = B[0]; nx, ny = -ay * sg, ax * sg
+            t = rng.uniform(0.2, 1.2) if not gerade else rng.uniform(-1.2, 1.2)
+            p0 = (ax * t + nx * hd, ay * t + ny * hd)
+            zz = rng.uniform(1.0, 3.0)
+            for k in range(5):
+                flaeche(S, p0, (ax, ay), (nx, ny), k * 0.08, k * 0.08 + 0.05, zz + k * 0.35, zz + k * 0.35 + 0.4, 'dunkel', 0.03)
     if st == 2:
         schutt(S, rng, 0.0, 0.0, 2.0, 22)
     M.done(); Z.done()
@@ -770,7 +800,7 @@ def donjon(st=0, rng=None):
             bogen(D, p, d, n, u - 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, 'quader')
             bogen(D, p, d, n, u + 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, 'quader')
     # Vorbau vor der Seite y = −a (Spiel +y), niedriger, mit Zinnen; Treppe an seiner Front zur Tür im ersten Stock
-    vx, vy = cx - 0.6, cy - a - 1.6
+    vx, vy = cx - 0.6, cy - a - 1.55
     H.box(M, vx, vy, 0, 4.2, 3.2, 7.4, WAND)
     zinnenkranz_eckig(D, vx, vy, 1.6, 7.4, WAND, 0.35, 0.55, 0.4) if False else None
     for i in range(5):
@@ -778,12 +808,12 @@ def donjon(st=0, rng=None):
     bogen(D, (vx - 2.1, vy - 1.6), (1, 0), (0, -1), 2.9, 1.0, 4.0, 2.1, 'tuer', 0.03, 'quader')
     # Treppe: aufsteigend an der Front des Vorbaus nach rechts bis zur Tür
     T_ = H.Mesh('treppe')
-    nst = 14
+    # Stufen von links unten zum Podest vor der Tür (die Tür sitzt bei x = vx + 0,8 in 4 m Höhe)
+    x_pod = vx + 0.1
+    nst = 11; sw = (x_pod - (vx - 3.1)) / nst
     for i in range(nst):
-        x0 = vx - 2.1 + i * (2.6 / nst) - 2.0 + 2.0 * 0
-        z0 = 4.0 * (i + 1) / nst
-        H.box(T_, vx - 2.1 - 1.2 + i * 0.29, vy - 1.6 - 0.65, 0, 0.29, 1.3, z0, WAND)
-    H.box(T_, vx - 2.1 + 2.9 - 0.2, vy - 1.6 - 0.65, 0, 1.4, 1.3, 4.0, WAND)
+        H.box(T_, vx - 3.1 + (i + 0.5) * sw, vy - 1.6 - 0.66, 0, sw, 1.28, 4.0 * (i + 1) / (nst + 1), WAND)
+    H.box(T_, x_pod + 0.7, vy - 1.6 - 0.66, 0, 1.4, 1.32, 4.0, WAND)
     T_.done()
     M.done(); D.done()
     if st < 2: fahne(cx + a - 0.55, cy - a + 0.55, hoehe + 3.9, 2.4, 1.3)
