@@ -1277,15 +1277,77 @@ export function siegeInfo() {
   const L = sg.L, mirror = !!sg.mirror;
   const ctx = mirror ? { aMen: sg.army.members.length, dMen: sg.def ? sg.def.members.length : 0, qa: 1, qd: 1 } : siegeCtx(sg);
   const entry = bestEntry(L);
-  const ratio = mirror ? 0 : stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd, entry || undefined);
+  const ratio = mirror ? L.ratio || 0 : stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd, entry || undefined);
   const role = isOwnSite(sg.site) || sg.side === 'def' ? 'def' : sg.lead || sg.side === 'att' ? 'att' : null;
   return {
-    sg, L, role, day: G.s.day - L.day0 + 1, aMen: ctx.aMen, dMen: ctx.dMen, entry, ratio, factor: mirror ? 0 : stormFactor(sg, entry || undefined),
+    sg, L, role, day: G.s.day - L.day0 + 1, aMen: ctx.aMen, dMen: ctx.dMen, entry, ratio, factor: mirror ? L.factor || 0 : stormFactor(sg, entry || undefined),
     food: mirror ? L.food : foodDays(sg, ctx.dMen), wall: siegeWallText(sg), kind: activeKind(L),
     stocks: mirror ? null : { stein: defStock(sg, 'stein'), pech: defStock(sg, 'pech'), brand: defStock(sg, 'brand') },
-    yieldP: mirror ? 0 : yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeP: mirror ? 0 : bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeCost: bribePrice(sg, ctx.aMen),
+    yieldP: mirror ? L.yieldP || 0 : yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeP: mirror ? L.bribeP || 0 : bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), bribeCost: mirror ? L.bribeCost || 0 : bribePrice(sg, ctx.aMen),
     home: isHome(sg.site), inKeep: !!L.inKeep,
   };
+}
+
+// ---------------------------------------------------------------- Mehrspieler: Taten der Gäste beim Gastgeber
+// Aussichten für die Tafel der Gäste (mpwelt.js schickt sie im Belagerungsbuch mit)
+export function siegeBoardOdds(sg) {
+  if (!sg || sg.mirror || !sg.L) return null;
+  const ctx = siegeCtx(sg), entry = bestEntry(sg.L);
+  return {
+    ratio: +stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd, entry || undefined).toFixed(2), factor: +stormFactor(sg, entry || undefined).toFixed(2),
+    yieldP: +yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd).toFixed(3), bribeP: +bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd).toFixed(3), bribeCost: bribePrice(sg, ctx.aMen),
+  };
+}
+// Was ein Gast tut (Befehl belagerungTat): Werke in Auftrag geben (er führt und hat bezahlt), zum Sturm blasen,
+// verhandeln, das Lager abbrechen (er führt), den Abzug erkaufen (er verteidigt; er zahlt, wenn sie annehmen)
+export function siegeActFor(seat, act, id) {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L || !seat) return { ok: false, msg: 'Hier wird nicht mehr belagert.' };
+  const L = sg.L, side = sg.sides ? sg.sides[seat] : null, lead = sg.leadSeat === seat, att = lead || side === 'att';
+  if (act === 'werk') {
+    if (!lead) return { ok: false, msg: 'Die Werke baut, wer die Belagerung führt.' };
+    if (sg.stage === 'sturm') return { ok: false, msg: 'Gerade wird gestürmt.' };
+    if (!SIEGE_WORKS[id]) return { ok: false };
+    const why = canBuildWork(L, id);
+    if (why) return { ok: false, msg: why };
+    startWork(L, id);
+    blNews(L, `Auf Befehl ihres Herrn beginnen die Zimmerleute: ${SIEGE_WORKS[id].name}.`);
+    return { ok: true };
+  }
+  if (act === 'sturm') {
+    if (!att) return { ok: false, msg: 'Zum Sturm ruft nur, wer zu den Belagerern gehört.' };
+    if (sg.stage !== 'belagerung') return { ok: false, msg: 'Gerade wird nicht belagert.' };
+    if (L.inKeep) { stormKeep(sg); return { ok: true }; }
+    const e = bestEntry(L);
+    if (!e) return { ok: false, msg: 'Noch gibt es keinen Weg hinein: keine Bresche, keine Leitern, kein Turm und keine Ramme.' };
+    if (sg.stormNow || sg.storm) return { ok: false, msg: 'Der Sturm ist schon befohlen.' };
+    sg.stormNow = e; sg.storm = true;
+    if (sg.walls && !sg.walls.st.open) sg.shotT = Math.min(sg.shotT ?? 1, 1);
+    return { ok: true };
+  }
+  if (act === 'verhandeln') {
+    if (!att) return { ok: false, msg: 'Verhandeln kann nur, wer zu den Belagerern gehört.' };
+    if (L.talkedBy && L.talkedBy[seat] === G.s.day) return { ok: false, msg: 'Heute hat die Besatzung schon einen Unterhändler empfangen.' };
+    (L.talkedBy || (L.talkedBy = {}))[seat] = G.s.day;
+    const ctx = siegeCtx(sg), ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
+    if (Math.random() < ch) { sg.terms = true; endSiege(sg, 'gefallen'); return { ok: true }; }
+    L.dMor = Math.min(100, L.dMor + 2);
+    return { ok: false };
+  }
+  if (act === 'abzug') {
+    if (!lead) return { ok: false, msg: 'Das Lager bricht nur ab, wer die Belagerung führt.' };
+    endSiege(sg, 'abgezogen');
+    return { ok: true };
+  }
+  if (act === 'freikauf') {
+    if (side !== 'def') return { ok: false, msg: 'Den Abzug erkauft, wer die Burg verteidigt.' };
+    if (L.bribedBy && L.bribedBy[seat] === G.s.day) return { ok: false, msg: 'Der Hauptmann hat heute schon einen Boten von dir empfangen.' };
+    (L.bribedBy || (L.bribedBy = {}))[seat] = G.s.day;
+    const ctx = siegeCtx(sg), price = bribePrice(sg, ctx.aMen);
+    if (Math.random() < bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd)) { endSiege(sg, 'abgezogen'); return { ok: true, price }; }
+    return { ok: false };
+  }
+  return { ok: false };
 }
 
 // ---------------------------------------------------------------- Was du in der Belagerung tun kannst
@@ -1301,8 +1363,10 @@ export function workPrice(id) {
 }
 export function workBlock(id) {
   const sg = G.siege;
-  if (!sg || !sg.L || sg.mirror) return 'Hier wird nicht belagert.';
+  // Beim Gast (Mehrspieler) rechnet der Gastgeber die Belagerung; führt der Gast sie, gibt er die Werke in Auftrag
+  if (!sg || !sg.L || (sg.mirror && !sg.lead)) return 'Hier wird nicht belagert.';
   if (!sg.lead) return 'Die Werke baut, wer die Belagerung führt.';
+  if (sg.mirror && (sg.L.build || []).some((b) => b.pend)) return 'Der Bote ist noch unterwegs ins Lager.';
   if (sg.stage === 'sturm') return 'Gerade wird gestürmt.';
   const why = canBuildWork(sg.L, id);
   if (why) return why;
@@ -1315,8 +1379,22 @@ export function buildSiegeWork(id) {
   const sg = G.siege, pr = workPrice(id);
   for (const [k, v] of Object.entries(pr.take)) if (v) { G.s.cargo[k] -= v; if (G.s.cargo[k] <= 0) delete G.s.cargo[k]; }
   G.s.gold -= pr.gold;
-  startWork(sg.L, id);
   const w = SIEGE_WORKS[id];
+  if (sg.mirror) {
+    // Mehrspieler: Bezahlt wird hier, gebaut im Lager beim Gastgeber; sagt der Nein, kommt das Geld zurück
+    const pend = { id, left: w.days, pend: true };
+    sg.L.build.push(pend);
+    if (G.mpSiegeAct) G.mpSiegeAct('werk', id, (r) => {
+      const i = sg.L.build.indexOf(pend);
+      if (i >= 0) sg.L.build.splice(i, 1);
+      if (r && r.ok) { log(`Im Lager vor ${sg.site.name} beginnen die Zimmerleute mit ${w.name === 'Blide' ? 'einer Blide' : `dem Werk: ${w.name}`}. Fertig in ${w.days} ${w.days === 1 ? 'Tag' : 'Tagen'}.`, 'good'); return; }
+      for (const [k, v] of Object.entries(pr.take)) if (v) G.s.cargo[k] = (G.s.cargo[k] || 0) + v;
+      G.s.gold += pr.gold;
+      log((r && r.msg) || 'Das Lager nimmt den Auftrag nicht an.', 'bad');
+    });
+    return true;
+  }
+  startWork(sg.L, id);
   log(`Im Lager vor ${sg.site.name} beginnen die Zimmerleute ${id === 'leitern' ? 'mit den Sturmleitern' : id === 'stollen' ? 'den Stollen zu graben' : `mit ${w.name === 'Blide' ? 'einer Blide' : `dem ${w.name}`}`}. Fertig in ${w.days} ${w.days === 1 ? 'Tag' : 'Tagen'}.`, 'good');
   saveLedger(sg);
   return true;
@@ -1324,8 +1402,15 @@ export function buildSiegeWork(id) {
 // Unterhändler: freier Abzug für die Besatzung, wenn sie übergibt (du greifst an)
 export function siegeTalk() {
   const sg = G.siege;
-  if (!sg || !sg.L || sg.mirror || !(sg.lead || sg.side === 'att')) return false;
+  if (!sg || !sg.L || !(sg.lead || sg.side === 'att')) return false;
   const L = sg.L;
+  // Mehrspieler: Der Unterhändler geht beim Gastgeber hinüber, die Antwort kommt zurück
+  if (sg.mirror) {
+    if (L.talked === G.s.day) { log('Heute hat die Besatzung schon einen Unterhändler empfangen.', 'bad'); return false; }
+    L.talked = G.s.day;
+    if (G.mpSiegeAct) G.mpSiegeAct('verhandeln', null, (r) => log(r && r.ok ? `Dein Unterhändler kehrt zurück: ${sg.site.name} nimmt an. Freier Abzug für die Besatzung, Schonung für die Bewohner.` : (r && r.msg) || `„Holt sie euch doch!“ Die Besatzung von ${sg.site.name} schickt deinen Unterhändler zurück.`, r && r.ok ? 'gold' : 'bad'));
+    return true;
+  }
   if (L.talked === G.s.day) { log('Heute hat die Besatzung schon einen Unterhändler empfangen.', 'bad'); return false; }
   L.talked = G.s.day;
   const ctx = siegeCtx(sg), ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
@@ -1343,7 +1428,19 @@ export function siegeTalk() {
 // Abzug erkaufen (du verteidigst): Gold für das Heer, wenn es heimzieht
 export function siegeBribe() {
   const sg = G.siege;
-  if (!sg || !sg.L || sg.mirror || !(isOwnSite(sg.site) || sg.side === 'def')) return false;
+  if (!sg || !sg.L || !(isOwnSite(sg.site) || sg.side === 'def')) return false;
+  // Mehrspieler: Der Hauptmann der Belagerer steht beim Gastgeber; bezahlt wird nur, wenn er annimmt
+  if (sg.mirror) {
+    const L = sg.L, price = L.bribeCost || 0;
+    if (L.bribed === G.s.day) { log('Der Hauptmann hat heute schon einen Boten von dir empfangen.', 'bad'); return false; }
+    if (!price || G.s.gold < price) { log(`Für den Abzug verlangen sie ${price || 'viel'} Gold.`, 'bad'); return false; }
+    L.bribed = G.s.day;
+    if (G.mpSiegeAct) G.mpSiegeAct('freikauf', null, (r) => {
+      if (r && r.ok) { G.s.gold -= r.price || price; log(`Der Hauptmann der Belagerer nimmt ${r.price || price} Gold und bricht das Lager ab.`, 'gold'); }
+      else log((r && r.msg) || 'Der Hauptmann lacht: „Wozu Gold, wenn ich bald alles habe?“', 'bad');
+    });
+    return true;
+  }
   const L = sg.L, ctx = siegeCtx(sg), price = bribePrice(sg, ctx.aMen);
   if (L.bribed === G.s.day) { log('Der Hauptmann hat heute schon einen Boten von dir empfangen.', 'bad'); return false; }
   if (G.s.gold < price) { log(`Für den Abzug verlangen sie ${price} Gold.`, 'bad'); return false; }
@@ -1530,6 +1627,8 @@ export function endSiegeNow(how) { const sg = G.siege; if (!sg || sg.mirror) ret
 export function abortOwnSiege() {
   const sg = G.siege;
   if (!sg || !sg.lead) return false;
+  // Mehrspieler: Das Heer steht beim Gastgeber; er bricht das Lager ab und meldet das Ende allen
+  if (sg.mirror) { if (G.mpSiegeAct) G.mpSiegeAct('abzug', null, (r) => { if (!(r && r.ok)) log((r && r.msg) || 'Der Bote erreicht das Lager nicht.', 'bad'); }); return true; }
   endSiege(sg, 'abgezogen');
   return true;
 }
@@ -1538,13 +1637,17 @@ export function abortOwnSiege() {
 export function canCallStorm() {
   const sg = G.siege;
   if (!sg || sg.side !== 'att' || sg.stage !== 'belagerung') return false;
-  if (sg.mirror) return !sg.storm;
+  if (sg.mirror) return !sg.storm && (!sg.L || !!sg.L.inKeep || !!bestEntry(sg.L));
   return !!sg.L && !!bestEntry(sg.L) && !sg.stormNow;
 }
 export function callStorm() {
   if (!canCallStorm()) return false;
   const sg = G.siege;
-  if (sg.mirror) { sg.storm = true; if (G.onSiegeStorm) G.onSiegeStorm(); log(`Auf dein Zeichen bläst das Heer vor ${sg.site.name} zum Sturm!`, 'bad'); return true; }
+  if (sg.mirror) {
+    // Mehrspieler: Ob es einen Weg hinein gibt, weiß das Lager beim Gastgeber
+    if (G.mpSiegeAct) G.mpSiegeAct('sturm', null, (r) => { if (r && r.ok) { sg.storm = true; log(`Auf dein Zeichen bläst das Heer vor ${sg.site.name} zum Sturm!`, 'bad'); } else log((r && r.msg) || 'Das Heer bläst nicht zum Sturm.', 'bad'); });
+    return true;
+  }
   if (sg.L.inKeep) { stormKeep(sg); return true; }
   sg.stormNow = bestEntry(sg.L);
   return true;

@@ -19,6 +19,9 @@
 // Moral sinkt mit jedem Gefallenen, mit Hieben in Flanke und Rücken, mit dem Ansturm der Reiter, dem Fall des Führers; unter
 // 35 wankt ein Banner, unter 18 flieht es. Ein Führer sammelt es wieder, wenn kein Feind mehr nah ist. Die Kämpfe laufen
 // langsam (BN_PACE), und mit Q hält die Zeit an (Befehle gehen trotzdem), mit X läuft sie in Zeitlupe.
+// Im Mehrspieler läuft die Zeit weiter (sie läuft für alle): Befehle gehen live über die Schlachtleiste. Beim Gast
+// sind die Feinde Gruppen des Gastgebers (g.mirror): Sie stehen als Schattenbanner (b.shadow) in der Schlacht, mit
+// Fahne, Stärke und Lage, doch was sie tun, rechnet der Gastgeber; Treffer gehen in der Gangart der Schlacht hinüber.
 
 import { G, log, playerColor } from './state.js';
 import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T, RANKS, BANNER_RANKS, VET_EPITHETS, NAMES_M, dirText } from './data.js';
@@ -42,6 +45,9 @@ import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRal
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
 export const BN_BANNERS = 12;     // so viele Banner kann ein Herr noch führen
 const BN_PACE = 0.3;              // Schaden in der Bannerschlacht (zu COMBAT_PACE): eine Schlacht dauert Minuten
+G.bannerPace = BN_PACE;           // für Treffer über die Rechner (pvp.js)
+// Beim Gast: eine Gruppe, die der Gastgeber rechnet (mpwelt.js), steht als Schattenbanner in der Schlacht
+const bnGuestMirror = (g) => !!(g && g.mirror && G.mp && G.mp.role === 'guest');
 const BN_CD = 1.25;               // und zwischen zwei Hieben vergeht etwas mehr Zeit als im Handgemenge
 const BN_THINK = 0.6;             // so oft entscheidet ein Bannerführer neu (Sekunden)
 const BN_START_R = 26;            // so nah muss ein feindlicher Haufen sein, damit die Banner entrollt werden
@@ -699,7 +705,8 @@ const ROLE_NAME = { fuss: 'Fußvolk', schuetze: 'Schützen', reiter: 'Reiter' };
 // Eine Gruppe in Banner teilen: Fußvolk (je bis 20), Schützen (bis 18), Reiter (bis 14)
 function bnTakeGroup(bb, g, side) {
   if (bb.groups.some((x) => x.g === g)) return;
-  if (g.tac) { const f = g.feud; endTactics(g); if (f) endTactics(f); }
+  if (g.tac && !g.mirror) { const f = g.feud; endTactics(g); if (f) endTactics(f); }
+  const n0 = bb.banners.length;
   g.bb = bb; g.path = null;
   bb.groups.push({ g, side, startN: g.members.length });
   if (side === 1) engageGroup(g, 'ich');
@@ -724,13 +731,14 @@ function bnTakeGroup(bb, g, side) {
       });
     }
   }
+  // Beim Gast: Was die Gruppe tut, rechnet der Gastgeber; ihre Banner stehen nur als Schatten in der Schlacht
+  if (g.mirror) for (const b of bb.banners.slice(n0)) b.shadow = true;
 }
 
 // ---------------------------------------------------------------- Schlacht: Beginn
-// Im Mehrspieler keine Bannerschlacht: sie hält die Zeit an, und die läuft für alle weiter. Die Banner ziehen mit und
-// kämpfen Mann gegen Mann (updateTroops, troopEngage).
+// Im Mehrspieler hält die Schlacht die Zeit nicht an (die läuft für alle weiter); sonst wie allein
 function bnCanFight() {
-  if (G.bb || G.mp || G.tour || !G.s || G.s.abroad) return false;
+  if (G.bb || G.tour || !G.s || G.s.abroad) return false;
   const p = G.s.player;
   if (p.dead || p.hidden) return false;
   const sg = siegeStatus();
@@ -740,7 +748,9 @@ function bnCanFight() {
 // Entsatz: Von außen darfst du mit deinen Bannern das Heer vor einer belagerten Burg angreifen (nicht aus der Burg heraus)
 function bnReliefOk() {
   const sg = G.siege, p = G.s.player;
-  if (!sg || sg.mirror || sg.stage !== 'belagerung' || !sg.army || sg.lead || sg.side === 'att') return false;
+  if (!sg || sg.stage !== 'belagerung' || !sg.army || sg.lead || sg.side === 'att') return false;
+  // Beim Gast: Das Heer vor der Burg rechnet der Gastgeber; als Schattenbanner lässt es sich trotzdem angreifen
+  if (sg.mirror && !bnGuestMirror(sg.army)) return false;
   return !(sg.walls && sg.walls.inside(p.x, p.y));
 }
 let bnCheckT = 0;
@@ -750,7 +760,7 @@ function bnCheckStart(dt) {
   bnCheckT = 0.5;
   if (!bnCanFight()) return;
   const p = G.s.player;
-  const fit = (g) => !g.mirror && !g.defender && (!g.siege || (G.siege && g === G.siege.army && bnReliefOk())) && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
+  const fit = (g) => (!g.mirror || bnGuestMirror(g)) && !g.defender && (!g.siege || (G.siege && g === G.siege.army && bnReliefOk())) && !g.bb && g.members.length && (!g.foes || g.foes.has('ich'));
   // Ein feindlicher Haufen in Sicht: Die Banner werden entrollt, ehe er heran ist
   if (!(G.s.safeTime > 0)) {
     for (const g of G.groups) {
@@ -793,7 +803,11 @@ export function startBannerBattle(foes, opts = {}) {
   const men = (l) => l.reduce((a, b) => a + b.members.length, 0);
   log(`Die Banner werden entrollt! ${own.length} Banner mit ${men(own)} Mann gegen ${foe.length} Banner mit ${men(foe)} Mann.`, 'bad');
   for (const b of own) if (b.priest) { const pr = b.members.find((m) => m.priest); log(`Der Feldgeistliche segnet ${b.key === 'eigen' ? 'dein Banner' : b.name.replace('Banner von', 'das Banner von')}: Gott ist mit uns!`, 'good'); if (pr) pr.blessT = 4; }
-  // Die Zeit steht still, bis du die Banner aufgestellt hast
+  // Die Zeit steht still, bis du die Banner aufgestellt hast (im Mehrspieler nicht: sie läuft für alle weiter)
+  if (G.mp) {
+    log('Die Banner stellen sich auf, die Zeit läuft weiter. Formation mit 4 bis 7, Befehl mit 1 bis 3, Pläne der Gefährten in der Schlachtleiste oben.', 'gold');
+    return true;
+  }
   bb.pause = true;
   log('Die Zeit steht still. Formation mit 4 bis 7, Befehl mit 1 bis 3, Pläne der Gefährten in der Schlachtleiste. Weiter mit Q, Zeitlupe mit X.', 'gold');
   return true;
@@ -870,6 +884,7 @@ export function updateBannerBattle(dt) {
   const p = G.s.player;
   for (const b of bb.banners) {
     if (b.gone) continue;
+    if (b.shadow) { bnShadow(b, bb); continue; }
     const before = b.members.length;
     b.members = b.members.filter((m) => !m.dead && m.bnr === b);
     if (!b.members.length) { b.gone = true; bnSay(b, 'weg', `${bnWho(b)} ist aufgerieben.`, b.side === 0 ? 'bad' : 'good'); continue; }
@@ -892,7 +907,7 @@ export function updateBannerBattle(dt) {
   if (bb.joinT <= 0) {
     bb.joinT = 2;
     for (const g of G.groups) {
-      if (g.bb || g.mirror || g.defender || g.siege || !g.engaged || !g.members.length || (g.foes && !g.foes.has('ich'))) continue;
+      if (g.bb || (g.mirror && !bnGuestMirror(g)) || g.defender || g.siege || !g.engaged || !g.members.length || (g.foes && !g.foes.has('ich'))) continue;
       if (Math.hypot(g.x - p.x, g.y - p.y) > 45) continue;
       const n0 = bb.banners.length;
       bnTakeGroup(bb, g, 1);
@@ -900,6 +915,26 @@ export function updateBannerBattle(dt) {
       log(`${GROUP_TYPES[g.type].nom} ${GROUP_TYPES[g.type].pl ? 'greifen' : 'greift'} in die Schlacht ein!`, 'bad');
     }
   }
+}
+
+// Schattenbanner (beim Gast): Wer noch steht, meldet der Gastgeber; hier nur Lage, Blickrichtung, Stärke und ob es noch
+// kämpft. Wer aus der Meldung verschwindet, ist gefallen.
+function bnShadow(b, bb) {
+  const g = b.group, alive = !!g && G.groups.includes(g);
+  const before = b.members.length;
+  b.members = b.members.filter((m) => !m.dead && m.bnr === b && alive && g.members.includes(m));
+  if (b.members.length < before) { bb.fallen[b.side] += before - b.members.length; b.hitT = bb.t; }
+  if (!b.members.length) { b.gone = true; bnSay(b, 'weg', `${bnWho(b)} ist aufgerieben.`, b.side === 0 ? 'bad' : 'good'); return; }
+  const c = bnCenter(b.members);
+  if (c) { b.ax = c.x; b.ay = c.y; }
+  if (!b.bearer || !b.members.includes(b.bearer)) b.bearer = b.members.find((m) => m !== b.lead) || b.members[0];
+  const o = bnNearestFoe(b, bb.banners.filter((x) => x.side !== b.side && bnActive(x)));
+  const d = o ? bnDist(o, b) : Infinity;
+  if (o) { const dx = o.ax - b.ax, dy = o.ay - b.ay, dd = Math.hypot(dx, dy) || 1; b.fx = dx / dd; b.fy = dy / dd; }
+  // Lässt die Gruppe beim Gastgeber vom Kampf ab und zieht sich zurück, gilt das Banner als geflohen
+  b.state = !g.engaged && d > 20 ? 'flucht' : d < 6 ? 'kampf' : 'bereit';
+  if (b.state === 'kampf') b.hitT = bb.t;
+  b.morale = clamp(Math.round(b.mstart * (0.35 + 0.65 * b.members.length / Math.max(1, b.start))), 5, 100);
 }
 
 // Ein gefallenes Banner: Nach ein paar Augenblicken hebt es einer der Seinen auf; stehen dort nur Feinde, ist es erbeutet
@@ -1001,7 +1036,7 @@ function bnSidePower(bb, side) { return bb.banners.filter((b) => b.side === side
 function bnTurncoats(bb) {
   for (const entry of bb.groups) {
     const g = entry.g;
-    if (g.bbSwitched || g.probe && g.bbLoyal == null || !g.members.length) continue;
+    if (g.mirror || g.bbSwitched || g.probe && g.bbLoyal == null || !g.members.length) continue;
     const loyal = g.bbLoyal ?? 1;
     if (loyal >= 0.4) continue;
     const mine = bb.banners.filter((b) => b.group === g && !b.gone);
@@ -1127,7 +1162,7 @@ function bnTick(bb) {
   }
   if (bb.rumor === 'geruecht' && bb.t - bb.rumorT > 40) { bb.rumor = null; log('Das Gerücht verfliegt: Man hat dich im Getümmel gesehen.'); }
   for (const b of bb.banners) {
-    if (b.gone) continue;
+    if (b.gone || b.shadow) continue;
     bnFlagTick(b, bb);
     let err = 0, ok = 0, n = 0;
     for (const m of b.members) { if (m.priest) continue; const s = bnSlotPos(b, m), d = Math.hypot(s.x - m.x, s.y - m.y); err += Math.min(d, 6); n++; if (d < 1.7 || (m.tgt && d < FORMS[b.form].leash + 2)) ok++; }
@@ -1206,6 +1241,8 @@ function bnRout(b, bb) {
 
 // Fern vom Spieler: Stärke beider Seiten vergleichen, Verluste verteilen
 function bnAutoResolve(bb) {
+  // Schattenbanner rechnet der Gastgeber: ohne dich lösen sich die Reihen, entschieden wird dort
+  if (bb.banners.some((b) => b.shadow && !b.gone)) { log('Fern von dir lösen sich die Reihen; deine Banner ziehen sich zurück.', 'info'); bnEnd(bb, -1); return; }
   const pow = (side) => bb.banners.filter((b) => b.side === side && bnActive(b)).reduce((a, b) => a + b.members.reduce((x, m) => x + m.st.atk * (m.hp / m.st.maxHp + 0.3), 0) * (b.morale / 60), 0);
   const a = pow(0) * rand(0.8, 1.25), b = pow(1) * rand(0.8, 1.25), win = a >= b ? 0 : 1;
   for (const x of bb.banners) {
@@ -1785,6 +1822,8 @@ function bnEnd(bb, win) {
   if (win === 0 && !bb.probe) for (const q of bb.prisoners) ransom += q.ransom;
   for (const g of G.groups.slice()) if (g.bbMarch === bb && g.probe) removeGroup(g);
   for (const { g, side, startN } of bb.groups) {
+    // Gruppen des Gastgebers: Beute und Ehre schickt er selbst (mpwelt.js, sieg und erlegt)
+    if (g.mirror) { g.bb = null; continue; }
     if (bb.probe && (side === 1 || g.probe)) { removeGroup(g); continue; }
     if (side === 1) {
       if (win !== 1) {
@@ -1795,7 +1834,7 @@ function bnEnd(bb, win) {
   }
   if (win === 1) G.s.safeTime = 12;
   // Entsatz: Hast du das Heer vor einer belagerten Burg geschlagen, ist die Belagerung aufgehoben (siege.js)
-  if (G.siege && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
+  if (G.siege && !G.siege.mirror && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
   if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
   bnExperience(bb, win);
   bnTraitorAftermath(bb);
@@ -2113,10 +2152,12 @@ export function bannerForm(f) {
   for (const r of no) if (r.text) log(r.text, 'bad');
 }
 export function bannerFormKey(k) { const f = Object.keys(FORMS).find((id) => FORMS[id].key === k); if (f) bannerForm(f); return !!f; }
-export function bannerPause() { if (G.bb) { G.bb.pause = !G.bb.pause; return G.bb.pause; } return false; }
-export function bannerSlow() { if (G.bb) { G.bb.slow = !G.bb.slow; return G.bb.slow; } return false; }
-export function bannerPaused() { return !!(G.bb && G.bb.pause); }
-export function bannerTimeScale() { return G.bb && G.bb.slow ? 0.5 : 1; }
+// Anhalten und Zeitlupe nur allein: Im Mehrspieler läuft die Zeit für alle
+const BN_MP_TIME = 'Im Mehrspieler läuft die Zeit für alle weiter: kein Anhalten und keine Zeitlupe. Befehle gehen trotzdem sofort.';
+export function bannerPause() { if (G.mp) { if (G.bb) log(BN_MP_TIME); return false; } if (G.bb) { G.bb.pause = !G.bb.pause; return G.bb.pause; } return false; }
+export function bannerSlow() { if (G.mp) { if (G.bb) log(BN_MP_TIME); return false; } if (G.bb) { G.bb.slow = !G.bb.slow; return G.bb.slow; } return false; }
+export function bannerPaused() { return !!(G.bb && G.bb.pause && !G.mp); }
+export function bannerTimeScale() { return G.bb && G.bb.slow && !G.mp ? 0.5 : 1; }
 // Plan eines Gefolgsbanners in der Schlacht weiterschalten
 export function bannerCyclePlan(id) {
   const b = G.bb && G.bb.banners.find((x) => x.id === Number(id));
@@ -2147,7 +2188,33 @@ export function bannerHud() {
   return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null, selN: sel.size, cmdN: bb.banners.filter(bnCmdable).length };
 }
 
-// Fahnen über den Bannern (render.js): im Marsch über deinen Truppen, in der Schlacht über allen Bannern
+// Mehrspieler (pvp.js): Wer trägt gerade die Fahnen deiner Banner? (Mann → Name des Führers, beim eigenen Banner leer),
+// damit die anderen sie über deinen Leuten sehen
+G.ownBearers = () => {
+  const out = new Map();
+  if (G.bb) {
+    for (const b of G.bb.banners) if (b.side === 0 && !b.shadow && !b.gone && b.flag === 'oben' && b.bearer && !b.bearer.dead && (b.key === 'eigen' || b.key === 'gefolge')) out.set(b.bearer, b.key === 'eigen' ? '' : b.leadName || '');
+    return out;
+  }
+  for (const sb of bannerList()) {
+    if (sb.garnison || sb.probe) continue;
+    const u = bannerBearer(sb);
+    if (!u) continue;
+    const lead = sb.lead === 'held' ? null : bannerLeader(sb);
+    out.set(u, lead ? lead.name : sb.chief ? sb.chief.name : '');
+  }
+  return out;
+};
+
+// Fahnen über den Bannern (render.js): im Marsch über deinen Truppen, in der Schlacht über allen Bannern; im Mehrspieler
+// dazu die Fahnen über den Leuten der Mitspieler (Farbe und Wappen ihres Herrn)
+function remoteFlags(out) {
+  for (const u of G.remoteUnits || []) {
+    if (u.team !== 'remote' || u.flagLbl == null || u.dead) continue;
+    out.push({ x: u.x, y: u.y, color: u.flagColor || u.tunic || '#888', arms: u.flagArms || null, side: 2, morale: null, label: u.flagLbl ? `${u.flagLbl} (${u.flagOwner || ''})` : u.flagOwner || '' });
+  }
+  return out;
+}
 export function bannerFlags() {
   const out = [];
   if (G.bb) {
@@ -2162,8 +2229,9 @@ export function bannerFlags() {
       if (!u) continue;
       out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor, id: b.id, cmd: bnCmdable(b), sel: sel.has(b.id) && G.bb.banners.filter(bnCmdable).length > 1 });
     }
-    return out;
+    return G.mp ? remoteFlags(out) : out;
   }
+  if (G.mp) remoteFlags(out);
   const L = troopList();
   if (!L.length) return out;
   for (const sb of bannerList()) {

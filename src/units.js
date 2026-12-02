@@ -551,6 +551,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   if (a.team === 'player' && t.group) engageGroup(t.group, 'ich');
   let { dmg, crit } = calcDamage(a, t, face, charge);
   if (bm) dmg = Math.max(1, Math.round(dmg * bm.mul));
+  // Ein Schlag aus der Bannerschlacht eines Mitspielers (pvp.js): dort zählt die langsame Gangart der Schlacht auch
+  else if (a.paceMul) dmg = Math.max(1, Math.round(dmg * a.paceMul));
   // Hinter der Mauer: Wer verteidigt, nimmt weniger und teilt mehr aus (siege.js, Mauervorteil im Sturm)
   if (G.siege && G.siegeCover) { const cv = G.siegeCover(a, t); if (cv !== 1) dmg = Math.max(1, Math.round(dmg * cv)); }
   if (parried) { dmg = Math.max(1, Math.round(dmg * 0.3)); crit = false; hs.pariert = (hs.pariert || 0) + 1; }
@@ -617,7 +619,8 @@ export function updateProjectiles(dt) {
 // Figur gerechnet; eine Bande aus deinem Auftrag wehrt sich dann.
 export function applyRemoteHit(t, info) {
   if (!t || t.dead) return;
-  const a = { st: { atk: Math.max(1, +info.atk || 1), horse: info.hatk ? { atk: +info.hatk } : null }, mounted: !!info.hatk, team: 'remote', x: +info.x, y: +info.y, peer: info.peer || null, seat: info.seat || null, aid: info.aid || null };
+  const a = { st: { atk: Math.max(1, +info.atk || 1), horse: info.hatk ? { atk: +info.hatk } : null }, mounted: !!info.hatk, team: 'remote', x: +info.x, y: +info.y, peer: info.peer || null, seat: info.seat || null, aid: info.aid || null,
+    paceMul: info.pm > 0 && info.pm < 1 ? +info.pm : 0 };
   if (t.group) { engageGroup(t.group, info.seat || '?'); t.group.byRemote = true; }
   t.lastRemote = info.by || null;
   applyHit(a, t, !!info.r, a.x, a.y, info.c === 2 ? 'lanze' : !!info.c);

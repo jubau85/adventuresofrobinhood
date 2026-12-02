@@ -17,7 +17,7 @@ import { mpOn, mpAddCommand, mpOnTick, mpSendTo, mpSeatOf, mpWorldSoon, mpComman
 import { siteById } from './economy.js';
 import { onQuestGroupDestroyed } from './politics.js';
 import { pvpState, pvpWith, humanName } from './pvp.js';
-import { startSiege, applyWallState, sideOutcome } from './siege.js';
+import { startSiege, applyWallState, sideOutcome, siegeActFor, siegeBoardOdds } from './siege.js';
 import { SHIRES, shireOwner, isHumanOwner, claimShire, ownerColor } from './shires.js';
 import { holdings, applyHoldings, dropHolding, isOwnSite } from './holdings.js';
 import { rand } from './rng.js';
@@ -50,7 +50,9 @@ function siegeOut() {
     lead: sg.leadSeat || (sg.lead ? G.mp.seat : null), sides: sg.sides || {}, storm: !!sg.storm,
     // Belagerungsbuch (belagerung.js) für Tafel und Bild der Werke
     led: sg.L ? { day0: sg.L.day0, works: sg.L.works, build: sg.L.build, rings: sg.L.rings, ring: sg.L.ring, inKeep: sg.L.inKeep, keepBroken: sg.L.keepBroken, keepMen: sg.L.keepMen,
-      aMor: Math.round(sg.L.aMor), dMor: Math.round(sg.L.dMor), aSick: sg.L.aSick, dSick: sg.L.dSick, aFood: sg.L.aFood, food: sg.L.food, water: sg.L.water, news: sg.L.news.slice(-4), relief: sg.L.relief ? { day: sg.L.relief.day, name: sg.L.relief.name } : null } : null,
+      keepWater: sg.L.keepWater, keepCap: sg.L.keepCap, keepFood: sg.L.keepFood,
+      aMor: Math.round(sg.L.aMor), dMor: Math.round(sg.L.dMor), aSick: sg.L.aSick, dSick: sg.L.dSick, aFood: sg.L.aFood, food: sg.L.food, water: sg.L.water, news: sg.L.news.slice(-8), relief: sg.L.relief ? { day: sg.L.relief.day, name: sg.L.relief.name } : null,
+      ...(siegeBoardOdds(sg) || {}) } : null,
     psg: sg.passage ? { kind: sg.passage.kind, x: sg.passage.x, y: sg.passage.y } : null, entry: sg.entry || null, nb: sg.tres ? sg.tres.map((t) => [+t.x.toFixed(1), +t.y.toFixed(1), Math.min(60, G.time - t.fired)]) : null,
   };
 }
@@ -289,11 +291,15 @@ mpOn('seite', (mp, from, d) => {
   if (!isHost() || !sg || sg.mirror || !d || (d.side !== 'att' && d.side !== 'def')) return;
   (sg.sides || (sg.sides = {}))[mpSeatOf(from)] = d.side;
 });
-mpOn('sturm', (mp, from) => {
-  const sg = G.siege, seat = mpSeatOf(from);
-  if (!isHost() || !sg || sg.mirror || !sg.sides || sg.sides[seat] !== 'att' || sg.storm) return;
-  sg.storm = true;
-  if (sg.walls && !sg.walls.st.open) sg.shotT = Math.min(sg.shotT, 1);
+// (ältere Gäste schicken den Sturm noch als eigene Meldung)
+mpOn('sturm', (mp, from) => { if (isHost()) siegeActFor(mpSeatOf(from), 'sturm'); });
+// Was ein Gast in der Belagerung tut: Werke, Sturm, Unterhändler, Abzug, Freikauf (siege.js, siegeActFor); die Antwort
+// kommt zurück, der neue Stand mit der nächsten Meldung (gruppen)
+G.mpSiegeAct = (act, id, cb) => mpCommand('belagerungTat', { act, id: id || null }, cb);
+mpAddCommand('belagerungTat', (mp, from, a) => {
+  const seat = mpSeatOf(from);
+  if (!a || typeof a.act !== 'string') return { ok: false };
+  return siegeActFor(seat, a.act, typeof a.id === 'string' ? a.id : null);
 });
 // Ende einer Belagerung: Die Gäste rechnen ihren Lohn als Verbündete selbst (sideOutcome)
 G.onSiegeEnd = (sg, how) => { if (isHost()) mpBroadcast('belagerungEnde', { site: sg.site.id, how }); };

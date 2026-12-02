@@ -1043,6 +1043,14 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   oder Ansturm); Tote (`corpseOf` → `fig`) stürzen in 1 s rücklings, wenn der Stoß von vorn kam, sonst vornüber, und
   liegen im letzten Bild, solange der Gefallene liegt (sonst wie bisher die gemalten Toten).
 
+## Bannerschlacht und Belagerung im Mehrspieler (0.8.29)
+
+- **Zeit:** Im Mehrspieler hält die Bannerschlacht die Zeit nicht an (`bannerPaused`, `bannerTimeScale` gelten nur allein), Pause und Zeitlupe fehlen auf der Leiste. Befehle wirken ohnehin sofort; das Entrollen gibt jedem Banner acht Sekunden zum Aufstellen.
+- **Wer rechnet was:** Jeder rechnet seine eigenen Banner (wie bisher seine Truppen). Beim Gastgeber ist alles wie allein: Gruppen der Welt werden zu feindlichen Bannern (`bnTakeGroup`). Beim Gast sind die Gruppen Spiegel des Gastgebers (`g.mirror`); sie stehen als **Schattenbanner** (`b.shadow`) in der Schlacht: Mitglieder, Fahnenträger, Mitte und Blickrichtung kommen aus der Meldung, Gefallene sind, wer aus ihr verschwindet, und das Banner gilt als geflohen, wenn die Gruppe beim Gastgeber vom Kampf ablässt und abzieht. Denken, Laufen und Moral der Schatten rechnet niemand beim Gast; Beute und Erfahrung schickt der Gastgeber (`sieg`, `erlegt`). Zieht sich der Held weit zurück, löst sich die Schlacht beim Gast ohne Entscheidung auf.
+- **Treffer:** Schläge aus einer Bannerschlacht tragen die Gangart der Schlacht (`pm`, BN_PACE 0,3) über die Rechner; der Empfänger rechnet den Schaden damit. So wiegen Hiebe in beide Richtungen gleich.
+- **Fahnen der Mitspieler:** In der Truppenmeldung (`trupp`) steht beim Fahnenträger eines Banners der Name seines Führers; die anderen zeichnen darüber die Fahne in Farbe und Wappen des Herrn.
+- **Belagerung:** Befehl `belagerungTat` (Gast an Gastgeber, `siegeActFor`): `werk` (nur wer führt; bezahlt beim Gast, bei Ablehnung zurück), `sturm` (nur Angreifer, nur mit Weg hinein), `verhandeln` (je Spieler einmal am Tag), `abzug` (nur wer führt), `freikauf` (Verteidiger; bezahlt wird nur bei Annahme). Das Belagerungsbuch für die Tafel trägt dazu die Aussichten (Übermacht, Sturmfaktor, Übergabe, Freikauf und Preis) und den Bergfried (Wasser, Platz). Die KI des Lagers baut bei einer Gastbelagerung weiter mit, falls der Gast fern ist.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

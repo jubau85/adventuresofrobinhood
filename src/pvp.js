@@ -171,11 +171,13 @@ function localByRid(rid) {
   return null;
 }
 function troopKind() { return 'gefaehrte'; }
-function enc(u) {
+// bearers: Fahnenträger deiner Banner (banner.js, G.ownBearers): Name des Führers, beim eigenen Banner leer
+function enc(u, bearers) {
   const fl = (u.mounted ? 1 : 0) | (u.swing > 0 ? 2 : 0) | (u.run ? 4 : 0) | (u.female ? 8 : 0);
+  const fb = bearers && bearers.has(u) ? String(bearers.get(u) || '').slice(0, 24) : null;
   return [ridOf(u), troopKind(u), u.cls, +u.x.toFixed(2), +u.y.toFixed(2), Math.max(0, Math.round(u.hp)), Math.round(u.st.maxHp), fl,
     u.eq.waffe || null, u.eq.ruestung || null, u.eq.schild || null, u.eq.pferd || null, u.tunic || null, u.livery || null, u.look || null, u.level || 1,
-    u.group ? u.group.id : 0, u.name || ''];
+    u.group ? u.group.id : 0, u.name || '', fb];
 }
 
 let troopT = 0, sentEmpty = true;
@@ -197,10 +199,10 @@ mpOnTick((mp, dt) => {
   const list = [];
   for (const c of partyMembers()) if (!c.dead && !c.hidden) list.push(enc(c));
   // Die Männer deiner Banner in deiner Nähe (die Besatzung daheim auf der Burg sehen die anderen nicht)
-  const hp = G.s.player;
+  const hp = G.s.player, bearers = G.ownBearers ? G.ownBearers() : null;
   for (const u of G.s.troops || []) {
     if (list.length >= TRUPP_MAX) break;
-    if (!u.dead && !u.hidden && !u.probe && Math.hypot(u.x - hp.x, u.y - hp.y) < 60) list.push(enc(u));
+    if (!u.dead && !u.hidden && !u.probe && Math.hypot(u.x - hp.x, u.y - hp.y) < 60) list.push(enc(u, bearers));
   }
   if (!list.length && sentEmpty && !hitFx.length && !shots.length && !deaths.length) return;
   sentEmpty = !list.length;
@@ -214,7 +216,7 @@ mpOn('trupp', (mp, from, d, p) => {
   if (!G.remoteUnits) G.remoteUnits = [];
   for (const r of d.u.slice(0, TRUPP_MAX)) {
     if (!Array.isArray(r) || typeof r[0] !== 'string' || !CLASSES[r[2]]) continue;
-    const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name] = r;
+    const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name, fb] = r;
     seen.add(rid);
     let u = T.get(rid);
     const eq = { waffe: ITEMS[w] ? w : null, ruestung: ITEMS[ru] ? ru : null, schild: ITEMS[sc] ? sc : null, pferd: ITEMS[pf] ? pf : null };
@@ -236,6 +238,9 @@ mpOn('trupp', (mp, from, d, p) => {
     // Gefolge in der Farbe seines Herrn (Ring und Wappenrock), Banden wie sie sind
     u.livery = u.rk === 'gefaehrte' ? p.color || livery : typeof livery === 'string' ? livery : null;
     u.tunic = typeof tunic === 'string' ? tunic : u.rk === 'gefaehrte' ? p.color : null;
+    // Fahnenträger eines Banners: Fahne in Farbe und Wappen des Herrn (banner.js, bannerFlags)
+    u.flagLbl = typeof fb === 'string' ? fb.slice(0, 24) : null;
+    if (u.flagLbl != null) { u.flagColor = p.color || null; u.flagArms = p.arms && typeof p.arms === 'object' ? p.arms : null; u.flagOwner = String(p.name || '').slice(0, 24); }
   }
   for (const [rid, u] of T) if (!seen.has(rid)) { T.delete(rid); G.remoteUnits = G.remoteUnits.filter((o) => o !== u); }
   const byRid = (rid) => (rid === 'h' ? p.unit : rid[0] === 'w' ? G.mirrorMember && G.mirrorMember(Number(rid.slice(1))) : T.get(rid));
@@ -292,7 +297,9 @@ G.onRemoteHit = (a, t, ranged, ox, oy, charge) => {
   const peer = t.peer || (t.group && t.group.mirror ? G.mp.hostId : null), rid = t.rid || `w${t.id}`;
   if (!peer) return;
   const ak = a === G.s.player ? 'held' : a.kind === 'companion' ? 'gefaehrte' : 'bande';
-  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name });
+  // Wer in einer Bannerschlacht kämpft, schlägt in deren Gangart (banner.js, BN_PACE): pm verlangsamt den Schaden beim Empfänger
+  const pm = G.bb && (a.bnr || a === G.s.player) && G.bannerPace ? G.bannerPace : 0;
+  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name, pm });
 };
 mpOn('treffer', (mp, from, d) => {
   if (!d || typeof d.rid !== 'string' || !G.s) return;
