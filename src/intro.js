@@ -9,7 +9,7 @@ import { G } from './state.js';
 import { byId } from './ui.js';
 import { PIXFONT } from './pixelfont.js';
 import { drawTitleArt, drawCastle, drawKnight } from './titleart.js';
-import { startAudio, setHush, introOut, audioRunning, musicEnabled, audioBuffer } from './audio.js';
+import { startAudio, setHush, introOut, audioRunning, musicEnabled, audioBuffer, audioFailed } from './audio.js';
 import { ART } from './assets.js';
 
 const IV_STORY = [
@@ -76,7 +76,8 @@ function ivBegin(I, phase) {
     I.hint.textContent = IV_HINT; I.parts = [];
     const A = introOut(), buf = audioBuffer('intro_studio');
     I.T = buf && A ? IV_T_FILE : IV_T_SYNTH;
-    I.sting = A ? (buf ? ivStudioFile(A, buf) : ivStudioSound(A)) : null;
+    // Nur die Aufnahme; der erzeugte Klang allein, wenn sie gar nicht lädt
+    I.sting = A ? (buf ? ivStudioFile(A, buf) : audioFailed('intro_studio') ? ivStudioSound(A) : null) : null;
   }
   if (phase === 'story') { I.hint.textContent = IV_HINT; ivStartStory(I); }
 }
@@ -1065,7 +1066,8 @@ function ivStartStory(I) {
   I.lo = document.createElement('canvas'); I.lo.width = IV_LW; I.lo.height = IV_LH;
   I.loc = I.lo.getContext('2d');
   const A = introOut(), buf = audioBuffer('intro_geschichte');
-  if (A && !I.tracker) I.tracker = buf ? ivStoryFile(A, buf) : ivTracker(A);
+  // Nur die Aufnahme; lädt sie noch, setzt sie ein, sobald sie da ist (ivStory), die erzeugte Musik nur ohne Aufnahme
+  if (A && !I.tracker) I.tracker = buf ? ivStoryFile(A, buf) : audioFailed('intro_geschichte') ? ivTracker(A) : null;
   I.pics = [];
   ivSlide(I, 0);
 }
@@ -1091,6 +1093,7 @@ const ivHold = (S) => 2.6 + S.total * 0.03;
 function ivStory(I, dt) {
   const S = I.slide, F = I.F;
   S.t += dt;
+  if (!I.tracker && !I.ending && audioBuffer('intro_geschichte')) { const A = introOut(); if (A) I.tracker = ivStoryFile(A, audioBuffer('intro_geschichte')); }
   if (S.phase === 'ein' && S.t > 0.7) { S.phase = 'text'; S.t = 0; }
   else if (S.phase === 'text') { S.chars += dt * 36; if (S.chars >= S.total) { S.chars = S.total; S.phase = 'halt'; S.t = 0; } }
   else if (S.phase === 'halt' && S.t > ivHold(S)) { S.phase = 'aus'; S.t = 0; }
@@ -1353,7 +1356,6 @@ function ivStoryFile(A, buf) {
   src.loop = true; src.loopStart = M.loopStart; src.loopEnd = Math.min(M.loopEnd, buf.duration);
   const g = ac.createGain(); g.gain.value = M.gain;
   src.connect(g); g.connect(A.dry); src.start(t0);
-  const syn = ivTracker(A, false);   // nur für den Schlussakkord
   let stopped = false;
   const fade = (at, tc, after) => {
     const now = ac.currentTime;
@@ -1367,19 +1369,16 @@ function ivStoryFile(A, buf) {
     return p;
   };
   return {
-    stop(tc = 1) { if (stopped) return; stopped = true; fade(ac.currentTime, tc / 3, tc + 1.5); syn.stop(tc); },
-    // Schluss: Der große Schlag des Schlussakkords (0,75 s nach seinem Anlauf) fällt auf einen halben Takt der Aufnahme,
-    // und die Aufnahme klingt im Anlauf aus
+    stop(tc = 1) { if (stopped) return; stopped = true; fade(ac.currentTime, tc / 3, tc + 1.5); },
+    // Schluss: Die Aufnahme klingt ab dem nächsten halben Takt sanft aus (ohne erzeugten Schlussakkord darüber)
     schluss() {
       if (stopped) return;
       stopped = true;
       const hb = bar / 2, p = pos();
       let wait = M.d0 + Math.ceil((p - M.d0) / hb) * hb - p - 0.75;
       while (wait < 0.1) wait += hb;
-      const at = ac.currentTime + wait;
-      fade(at, 0.25, 3);
-      syn.finale(at);
-      syn.stop(2.4);
+      const at = ac.currentTime + wait + 0.75;
+      fade(at, 0.9, 5);
     },
   };
 }

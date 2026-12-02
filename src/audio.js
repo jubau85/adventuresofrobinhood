@@ -1,7 +1,8 @@
 // Musik, live im Browser erzeugt (Web Audio): gezupfte Laute, Flöte, Hörner, Bordun und Trommel.
 // Stimmungen: Titel (episch), Welt (Estampie im Dreiertakt), Nacht (ruhig), Kampf (Trommeln).
-// Dazu fertige Aufnahmen aus assets/musik und assets/sound (Sound-Brief): Wo es eine passende gibt,
-// spielt sie statt der erzeugten Musik. Hintergrundgeräusche laufen darunter in einer Schleife.
+// Dazu fertige Aufnahmen aus assets/musik und assets/sound (Sound-Brief): Es spielen nur noch die Aufnahmen; die
+// erzeugte Musik springt allein ein, wenn eine Aufnahme gar nicht lädt (solange sie lädt, ist es still, damit nie zwei
+// Stücke übereinander laufen). Hintergrundgeräusche laufen darunter in einer Schleife.
 // Startet erst nach einer Eingabe des Spielers, so wie Browser es verlangen.
 
 import { G } from './state.js';
@@ -284,7 +285,7 @@ const FILES = {
   intro_studio: 'assets/intro/studio.mp3',
   intro_geschichte: 'assets/intro/geschichte.mp3',
 };
-const buffers = {};
+const buffers = {}, loadFailed = {};
 let fileBus = null, want = { music: null, amb: null }, track = null, ambTrack = null, restUntil = 0;
 
 // Was gerade laufen soll: ein Musikstück und ein Hintergrund (Namen aus FILES oder null)
@@ -308,7 +309,7 @@ function loadFiles() {
     urlBytes(url)
       .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
       .then((buf) => { buffers[id] = buf; })
-      .catch(() => { /* ohne Datei geht es weiter wie bisher */ });
+      .catch(() => { loadFailed[id] = true; /* ohne Datei springt die erzeugte Musik ein */ });
   }
 }
 
@@ -647,6 +648,8 @@ export function playWork(list) {
 
 // Für den Vorspann: eine geladene Aufnahme (oder null, solange sie noch lädt oder fehlt)
 export function audioBuffer(id) { return buffers[id] || null; }
+// Lädt die Aufnahme nicht (Fehler beim Abruf oder Entpacken)? Nur dann darf erzeugte Musik sie ersetzen.
+export function audioFailed(id) { return !!loadFailed[id]; }
 
 // Für Tests: was geladen ist und was gerade läuft
 export function audioDebug() {
@@ -660,8 +663,9 @@ function tick() {
   if (hush) { nextTime = ac.currentTime + 0.3; return; }
   updateFiles();
   if (!enabled) { if (droneNodes) setDrone(false); playingMood = null; nextTime = ac.currentTime + 0.3; return; }
-  // Läuft eine Aufnahme (oder die Pause danach), schweigt die erzeugte Musik
-  if (fileMusicActive()) {
+  // Läuft eine Aufnahme (oder die Pause danach) oder lädt sie noch, schweigt die erzeugte Musik; sie ersetzt nur eine
+  // Aufnahme, die nicht geladen werden kann
+  if (fileMusicActive() || !(want.music && loadFailed[want.music])) {
     if (droneNodes) setDrone(false);
     playingMood = null;
     nextTime = ac.currentTime + 0.3;

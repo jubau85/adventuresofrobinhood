@@ -16,6 +16,7 @@ import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_M
 import { HORSE3D } from './pferde.js';
 import { HERO3D, FIG3D } from './figuren.js';
 import { trachtOf, trachtAt } from './trachten.js';
+import { bodenZone, bodenAnteile, warmAt } from './boden.js';
 import { showLifeBars, showHitNumbers, houseStyle } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
@@ -4461,7 +4462,14 @@ function ensureSprites() {
   const s = treeSeason();
   if (sprites && spriteSeason === s) return;
   spriteSeason = s;
-  sprites = {
+  spritesBare = null;
+  sprites = makeSpriteSet(s);
+}
+// Bäume im warmen Süden tragen keinen Schnee: dort im verschneiten Winter die kahlen Winterbilder
+let spritesBare = null;
+function bareSprites() { return spritesBare || (spritesBare = makeSpriteSet(4)); }
+function makeSpriteSet(s) {
+  return {
     laub: artLaub(s) || [0, 1, 2].map((v) => makeDeciduous(s, v)),
     nadel: artNadel(s) || [0, 1, 2].map((v) => makeConifer(s, v)),
     fels: artFels(s) || [0, 1, 2].map((v) => makeRock(s, v)),
@@ -4496,8 +4504,36 @@ function treeShadow(kind) {
   }
   return cv;
 }
+// Durchblick im Wald: Rund um den Helden (zu Fuß oder zu Pferd) werden die Bäume durchsichtig, so sieht man ihn und den
+// Boden, Wege und Leute ringsum auch im dichten Wald. Wie stark, hängt vom Abstand der Baumkrone zur Mitte der
+// Heldenfigur im Bild ab: innen am stärksten, nach außen weich auslaufend, darum blendet es beim Gehen ohne Sprung.
+// Bäume vor dem Helden werden stärker durchsichtig als solche hinter ihm.
+let seeThru = null;
+const SEE_VORN = 0.26, SEE_HINTEN = 0.5, SEE_R = 30, SEE_RAND = 36;
+function setSeeThru(W) {
+  const p = G.s && G.s.player;
+  if (!p || p.hidden) { seeThru = null; return; }
+  const z = groundZ(W, p.x, p.y), H = p.mounted ? 46 : 30;
+  seeThru = { d: p.x + p.y, x: isoX(p.x, p.y), y: isoY(p.x, p.y) - z - H / 2, h: H / 2 };
+}
+function treeSeeAlpha(o, left, top, w, h) {
+  const s = seeThru;
+  if (!s) return 1;
+  // Bildrechteck des Baums ohne den durchsichtigen Rand der Bilder (seitlich je ein Sechstel)
+  const l = left + w / 6, r = left + w - w / 6;
+  const dx = Math.max(l - s.x, 0, s.x - r), dy = Math.max(top - (s.y + s.h), 0, (s.y - s.h) - (top + h));
+  const dist = Math.hypot(dx, dy);
+  if (dist >= SEE_R + SEE_RAND) return 1;
+  // vorn (bis knapp hinter dem Helden) stärker, weiter hinten schwächer, dazwischen fließend
+  const dd = o.x + o.y - s.d, k = Math.max(0, Math.min(1, (dd + 1.2) / 1.2));
+  const lo = SEE_HINTEN + (SEE_VORN - SEE_HINTEN) * k;
+  if (dist <= SEE_R) return lo;
+  const u = (dist - SEE_R) / SEE_RAND;
+  return lo + (1 - lo) * u * u * (3 - 2 * u);
+}
 function drawTreeObj(c, o) {
-  const set = o.kind in sprites ? sprites[o.kind] : sprites.laub;
+  const S = spriteSeason === 3 && warmAt(G.world, o.x, o.y) ? bareSprites() : sprites;
+  const set = o.kind in S ? S[o.kind] : S.laub;
   if (!set) return;
   const sp = set[treeIndex(o, set.length)];
   const z = groundZ(G.world, o.x, o.y);
@@ -4510,7 +4546,10 @@ function drawTreeObj(c, o) {
     c.drawImage(sh, x + (big ? 10 : long ? 0 : 4) * o.s * f - sw / 2, y - 1 - shh / 2, sw, shh);
   }
   // Weit herausgezoomt eine verkleinerte Stufe (lodAt), sonst die volle Leinwand
+  const a = big ? treeSeeAlpha(o, x - sp.ax * o.s, y - sp.ay * o.s, w, h) : 1;
+  if (a < 1) c.globalAlpha = a;
   c.drawImage(worldSS ? lodAt(sp.cvs, worldSS * o.s * (sp.k || 1)) : sp.cvs, x - sp.ax * o.s, y - sp.ay * o.s, w, h);
+  if (a < 1) c.globalAlpha = 1;
 }
 // Bildschirmmaßstab der Weltebene in diesem Bild (render), für Bäume und Bodenkacheln
 let worldSS = 0, worldE = 0, worldF = 0;   // Kamera: Maßstab und Verschiebung der Welt auf dem Schirm
@@ -4652,13 +4691,25 @@ function nearCamp(W, i, j) {
   if (campMudWorld !== W) { campMudWorld = W; campMud = new Set(); for (const c of W.camps || []) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) campMud.add((c.ty + dy) * W.N + c.tx + dx); }
   return campMud.has(j * W.N + i);
 }
+// Regionale Böden je Klimazone (src/boden.js) und Aussehen der Jahreszeit (look 0 … 4); null: wie im Grünland.
+// Im warmen Süden bleibt kein Schnee liegen: dort ist der Winter die grüne Regenzeit.
+const ZTEX = {
+  trocken: ['trocken_fruehling', 'trocken_sommer', 'trocken_herbst', 'trocken_winter', 'trocken_winter'],
+  karg: ['karg', 'karg', 'karg', 'karg', 'karg'],
+  steppe: ['steppe_fruehling', 'steppe_sommer', 'steppe_herbst', null, 'steppe_herbst'],
+  moor: ['moorgras_sommer', 'moorgras_sommer', 'moorgras_herbst', null, 'moorgras_herbst'],
+  heide: ['heide_sommer', 'heide_sommer', 'heide_herbst', 'heide_winter', 'heide_herbst'],
+  weide: ['weide_fruehling', 'weide_sommer', 'weide_herbst', null, 'weide_herbst'],
+};
 function groundTex(W, t, look, i, j) {
   const N = W.N, k = j * N + i;
+  const land = t === T.GRASS || t === T.ROAD || t === T.FOREST || t === T.HILLS || t === T.FIELD;
+  const z = land ? bodenZone(W, i, j) : 'gruen', warm = z === 'trocken' || z === 'karg';
   // Zugefrorene Flüsse und Seen: geschlossenes Eis (das Meer friert nicht zu)
   if ((t === T.WATER || t === T.BRIDGE) && W.frozen && !W.sea[k] && ART.eis) return 'eis';
-  if (t === T.WATER || t === T.BRIDGE) return W.sea[k] ? 'wasser_meer' : look >= 3 ? 'wasser_winter' : 'wasser_fluss';
-  if (t === T.FIELD) return fieldStage();
-  if (look === 3 && tileSnow >= 1 && t !== T.SAND) return ART.schnee ? 'schnee' : TEX[3][t];
+  if (t === T.WATER || t === T.BRIDGE) return W.sea[k] ? 'wasser_meer' : look >= 3 && !warmAt(W, i + 0.5, j + 0.5) ? 'wasser_winter' : 'wasser_fluss';
+  if (t === T.FIELD) { const f = fieldStage(); return warm && f === 'acker_winter' ? 'acker_brach' : f; }
+  if (look === 3 && tileSnow >= 1 && t !== T.SAND && !warm) return ART.schnee ? 'schnee' : TEX[3][t];
   if (t === T.SAND) {
     // Küste: Sand, Kies oder Klippen (hoch über dem Meer, an Kreideküsten weiß)
     const coast = W.sea[k - 1] || W.sea[k + 1] || W.sea[k - N] || W.sea[k + N];
@@ -4666,8 +4717,30 @@ function groundTex(W, t, look, i, j) {
     return hash2(i >> 2, j >> 2, 611) < 0.3 ? 'kies' : 'sand';
   }
   if (t === T.HILLS && W.elev[k] > 78) return look === 3 ? 'fels_winter' : 'fels';
-  if ((t === T.GRASS || t === T.FOREST) && nearCamp(W, i, j)) return look === 3 ? TEX[3][t] : 'schlamm';
+  if ((t === T.GRASS || t === T.FOREST) && nearCamp(W, i, j)) return look === 3 && !warm ? TEX[3][t] : 'schlamm';
+  if (warm) return t === T.FOREST ? 'waldboden_trocken' : t === T.HILLS ? 'garrigue' : ZTEX[z][look] || ZTEX[z][1];
+  if (z !== 'gruen' && (t === T.GRASS || t === T.ROAD)) { const id = ZTEX[z][look]; if (id && ART[id]) return id; }
   return (TEX[look] || TEX[1])[t] || null;
+}
+// Farbe der Jahreszeit über dem gemalten Boden, nach den Anteilen der Klimazonen gemischt: Die Anteile ändern sich
+// stetig, so bleiben an den Grenzen keine Rautenkanten (je look 0 … 4; null: Farbe des Grünlands)
+const ZONE_TINT = {
+  trocken: ['#93964e', '#b49b5a', '#a08650', '#8e9258', '#8e9258'],
+  steppe: ['#8ea24e', '#bfae6a', '#a08c5c', null, '#97895e'],
+  moor: ['#7c7e4a', '#7e7c48', '#87663e', null, '#7a6c4a'],
+};
+const rgbOfHex = (hx) => { const n = parseInt(hx.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function landTint(W, base, i, j, look) {
+  const s = bodenAnteile(W, i + 0.5, j + 0.5);
+  if (s.trocken + s.steppe + s.moor < 0.004) return base;
+  let c = rgbOfHex(base);
+  for (const z of ['steppe', 'moor', 'trocken']) {
+    const w = Math.min(1, s[z]), hx = ZONE_TINT[z][look];
+    if (w < 0.004 || !hx) continue;
+    const q = rgbOfHex(hx);
+    c = [c[0] + (q[0] - c[0]) * w, c[1] + (q[1] - c[1]) * w, c[2] + (q[2] - c[2]) * w];
+  }
+  return '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
 }
 // Gemalter Weg: trocken, im Herbst und kahlen Winter Matsch, im Schnee Winterweg, in ummauerten Städten Pflaster
 let cityStreet = null, cityStreetWorld = null;
@@ -4676,7 +4749,7 @@ function roadTex(W, i, j, look) {
     cityStreetWorld = W; cityStreet = new Set();
     for (const s of W.sites) if (s.cityWall) { const R = s.clear; for (let y = Math.floor(s.y - R); y <= s.y + R; y++) for (let x = Math.floor(s.x - R); x <= s.x + R; x++) if (Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < R - 1) cityStreet.add(y * W.N + x); }
   }
-  if (look === 3) return 'weg_winter';
+  if (look === 3) return warmAt(W, i + 0.5, j + 0.5) ? 'weg' : 'weg_winter';
   if (cityStreet.has(j * W.N + i)) return 'pflaster';
   return look === 2 || look === 4 ? 'weg_matsch' : 'weg';
 }
@@ -4688,6 +4761,8 @@ let texBatch = null;
 function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
   const M = W.M, vh = W.vh, N = W.N;
   const t = W.tiles[j * N + i];
+  // Im warmen Süden liegt kein Schnee: dort zählt der verschneite Winter als kahler (grüner) Winter
+  const warmHere = season === 3 && warmAt(W, i + 0.5, j + 0.5);
   const hT = vh[j * M + i], hR = vh[j * M + i + 1], hB = vh[(j + 1) * M + i + 1], hL = vh[(j + 1) * M + i];
   const sx = isoX(i, j) + ox, sy = isoY(i, j) + oy;
   const tp = (u, v) => {
@@ -4738,11 +4813,12 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
     c.globalAlpha = isWater ? 0 : own ? (season === 4 ? 0.42 : season === 3 ? 0.08 : 0.14) : season === 2 ? 0.5 : season === 4 ? 0.66 : 0.26;
     // (den Hang zeichnet der Lichtverlauf darunter, die Farbe der Jahreszeit liegt eben darüber)
     // (eine Farbe für alles Land, sonst zeichnen sich an der Grenze zweier Bodenarten wieder die Rauten ab)
-    if (c.globalAlpha > 0) { c.beginPath(); c.moveTo(Tp[0], Tp[1]); c.lineTo(Rp[0], Rp[1]); c.lineTo(Bp[0], Bp[1]); c.lineTo(Lp[0], Lp[1]); c.closePath(); c.fillStyle = isWater ? baseOf(1) : shade(tileColor(T.GRASS, pal, pn), varF); c.fill(); }
+    if (warmHere && !isWater) c.globalAlpha = 0.14;
+    if (c.globalAlpha > 0) { c.beginPath(); c.moveTo(Tp[0], Tp[1]); c.lineTo(Rp[0], Rp[1]); c.lineTo(Bp[0], Bp[1]); c.lineTo(Lp[0], Lp[1]); c.closePath(); c.fillStyle = isWater ? baseOf(1) : shade(landTint(W, tileColor(T.GRASS, pal, pn), i, j, warmHere ? 4 : season), varF); c.fill(); }
     // Hänge auch auf der gemalten Wiese sichtbar machen: Lichtseite heller, Schattenseite dunkler, weich verlaufend
     if (!isWater && Math.max(Math.abs(lT - 1), Math.abs(lR - 1), Math.abs(lB - 1), Math.abs(lL - 1)) > 0.01) {
       c.globalAlpha = 1;
-      const tint = season === 3 ? slopeTintSnow : slopeTint;
+      const tint = season === 3 && !warmHere ? slopeTintSnow : slopeTint;
       triFill(c, Tp, Bp, Lp, lT, lB, lL, tint);
       triFill(c, Tp, Rp, Bp, lT, lR, lB, tint);
     }
@@ -4750,7 +4826,7 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
   }
 
   // Liegengebliebener Schnee in Flecken, je mehr, desto dichter die Decke (die gemalten Winterböden haben ihn schon)
-  if (tileSnow > 0 && tileSnow < 1 && !isWater && !(grassArt && season === 3)) {
+  if (tileSnow > 0 && tileSnow < 1 && !isWater && !(grassArt && season === 3) && !warmAt(W, i + 0.5, j + 0.5)) {
     const n = Math.floor(hash2(i, j, 41) * 4 * tileSnow + tileSnow * 3.2);
     c.fillStyle = 'rgba(242,246,246,0.92)';
     for (let k = 0; k < n; k++) {
@@ -5089,7 +5165,7 @@ function drawBridgeSprite(c, W, g) {
 // durchgehenden Rauschen (in Weltkoordinaten, also ohne Nähte zwischen den Chunks) nach außen gewellt und leicht weich
 // gezeichnet ist. Die Bodenarten liegen in fester Reihenfolge übereinander (Wiese unten, Schnee oben). So gehen Wald,
 // Wiese, Heide, Sand und Fels in Bögen ineinander über, und Ufer verlaufen geschwungen statt in Rautentreppen.
-const LAYER_ORDER = [/^wiese/, /^acker|^feld/, /^heide/, /^waldboden/, /^schlamm/, /^kies/, /^sand/, /^fels/, /^klippe/, /^schnee/];
+const LAYER_ORDER = [/^wiese/, /^weide/, /^steppe/, /^moorgras/, /^trocken/, /^karg/, /^acker|^feld/, /^heide/, /^garrigue/, /^waldboden/, /^schlamm/, /^kies/, /^sand/, /^fels/, /^klippe/, /^schnee/];
 const layerRank = (id) => { const k = LAYER_ORDER.findIndex((r) => r.test(id)); return k < 0 ? LAYER_ORDER.length : k; };
 let groundNoise = null;
 function softGround(c, cvs, W, x0, y0, ox, oy, cs, look) {
@@ -7388,7 +7464,7 @@ G.onLookChanged = onSeasonChanged;
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {
   if (/^(laub|nadel|busch|fels|schilf|baum|wildblumen)/.test(id)) sprites = null;
-  if (/^(wiese|heide|waldboden|acker|weg|wasser|schnee|fels|sand|kies|klippe|pflaster|schlamm)/.test(id)) { chunkCache.clear(); minimapBase = null; }
+  if (/^(wiese|heide|waldboden|acker|weg|wasser|schnee|fels|sand|kies|klippe|pflaster|schlamm|trocken|karg|garrigue|steppe|moorgras|weide)/.test(id)) { chunkCache.clear(); minimapBase = null; }
   // Burgteile: die festen Teile neu zusammenstellen (Tore und Hallen fragen beim Aufbau, ob es ein Bild gibt)
   if (id.startsWith('burg_stein_mauer_')) mirrorWall(id);
   if (id.startsWith('burg_') || id.startsWith('eigen_')) { G.staticDirty = true; G.castleDirty = true; }
@@ -7565,6 +7641,7 @@ export function render() {
 
   // Wegmarken
   const p = G.s.player;
+  setSeeThru(W);
   if (p.path && p.path.length) {
     wc.fillStyle = 'rgba(255,230,150,0.6)';
     for (let k = p.pathI; k < p.path.length; k++) { const q = p.path[k]; wc.beginPath(); wc.ellipse(isoX(q.x, q.y), isoY(q.x, q.y) - zAt(q.x, q.y), 2.5, 1.3, 0, 0, Math.PI * 2); wc.fill(); }
@@ -7825,15 +7902,42 @@ const MINI_COL = [
 ];
 
 const ICE_MINI = [198, 216, 226];
+// Klimazonen auf der Karte (src/boden.js): Gras, Wald, Hügel je look 0 … 4 (Schnee: null, dann wie im Grünland;
+// im warmen Süden gibt es keinen Schnee, dort gilt der kahle Winter)
+const MINI_ZONE = {
+  trocken: [['#94954c', '#4f6232', '#a59a6a'], ['#b8a05c', '#5a6436', '#b0a275'], ['#a68c52', '#5c5a34', '#a6966c'], null, ['#8f9355', '#506034', '#a09670']],
+  steppe: [['#8aa24a', '#3f6a2c', '#8c9259'], ['#c0ac66', '#4a6430', '#a89a62'], ['#a08a5a', '#6a5a2c', '#918259'], null, ['#97895e', '#5c5a36', '#8a8660']],
+  moor: [['#77804a', '#3f6a2c', '#7c6a4c'], ['#7e7d48', '#3d6429', '#7e6a4e'], ['#86663e', '#6a5a2c', '#7a5a44'], null, ['#7a6c4a', '#5c5a36', '#776650']],
+};
 // Auf der großen Karte ein Bildpunkt je 2 × 2 Felder (sonst wäre das Bild 6128 Punkte breit, gut 150 MB)
 function buildMinimap() {
   const W = G.world, N = W.N, M = W.M, S = N > 4000 ? 2 : 1, n = Math.ceil(N / S);
   const cv = makeCanvas(n, n);
   const g = cv.getContext('2d');
   const img = g.createImageData(n, n);
-  const cols = MINI_COL[lookSeason()].map((hx) => { const n = parseInt(hx.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; });
+  const look = lookSeason();
+  const cols = MINI_COL[look].map(rgbOfHex);
+  const zc = {};
+  for (const z of Object.keys(MINI_ZONE)) zc[z] = (MINI_ZONE[z][look] || MINI_ZONE[z][4]).map(rgbOfHex);
+  // Farben von Gras, Wald und Hügeln nach den Anteilen der Klimazonen (alle 4 Bildpunkte neu, die Anteile ändern sich langsam)
+  const mix = [null, cols[T.GRASS].slice(), cols[T.FOREST].slice(), cols[T.HILLS].slice()];
+  const zoneCols = (x, y) => {
+    const a = bodenAnteile(W, x, y), warm = a.trocken > 0.5;
+    for (let q = 1; q <= 3; q++) {
+      const t = q === 1 ? T.GRASS : q === 2 ? T.FOREST : T.HILLS;
+      let c = look === 3 && warm ? MINI_COL[4][t] ? rgbOfHex(MINI_COL[4][t]) : cols[t] : cols[t];
+      for (const z of ['steppe', 'moor', 'trocken']) {
+        const w = Math.min(1, a[z]);
+        if (w < 0.01 || (look === 3 && z !== 'trocken')) continue;
+        const k = zc[z][q - 1];
+        c = [c[0] + (k[0] - c[0]) * w, c[1] + (k[1] - c[1]) * w, c[2] + (k[2] - c[2]) * w];
+      }
+      mix[q] = c;
+    }
+  };
   for (let jj = 0; jj < n; jj++) for (let ii = 0; ii < n; ii++) {
     const i = Math.min(N - 1, ii * S), j = Math.min(N - 1, jj * S);
+    if ((ii & 3) === 0) zoneCols(i, j);
     // Wasser schlägt durch, damit schmale Flüsse auf der halben Auflösung nicht verschwinden
     let k = j * N + i;
     if (S > 1) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) { const kk = Math.min(N - 1, j + dy) * N + Math.min(N - 1, i + dx); if (W.tiles[kk] === T.WATER && !W.sea[kk]) { k = kk; break; } }
@@ -7842,7 +7946,7 @@ function buildMinimap() {
     if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
     else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * M + i] - W.vh[(j + 1) * M + i + 1]) / 14));
     // Zugefrorene Flüsse und Seen hell wie Eis
-    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : cols[t], o = (jj * n + ii) * 4;
+    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : t === T.GRASS || t === T.ROAD ? (t === T.ROAD ? cols[t] : mix[1]) : t === T.FOREST ? mix[2] : t === T.HILLS ? mix[3] : cols[t], o = (jj * n + ii) * 4;
     img.data[o] = Math.min(255, col[0] * f); img.data[o + 1] = Math.min(255, col[1] * f); img.data[o + 2] = Math.min(255, col[2] * f); img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);

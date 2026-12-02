@@ -162,6 +162,22 @@ const ART_FILES = {
   schnee: 'assets/boden/schnee.jpg',
   // Zugefrorene Flüsse und Seen (aus wasser_winter: geschlossene Eisdecke mit Rissen)
   eis: 'assets/boden/eis.jpg',
+  // Regionale Böden (tools/boden_regional.py, src/boden.js): Mittelmeer, karge Hochebenen, Steppe, Moor, Weide
+  trocken_fruehling: 'assets/boden/trocken_fruehling.jpg',
+  trocken_sommer: 'assets/boden/trocken_sommer.jpg',
+  trocken_herbst: 'assets/boden/trocken_herbst.jpg',
+  trocken_winter: 'assets/boden/trocken_winter.jpg',
+  karg: 'assets/boden/karg.jpg',
+  garrigue: 'assets/boden/garrigue.jpg',
+  waldboden_trocken: 'assets/boden/waldboden_trocken.jpg',
+  steppe_fruehling: 'assets/boden/steppe_fruehling.jpg',
+  steppe_sommer: 'assets/boden/steppe_sommer.jpg',
+  steppe_herbst: 'assets/boden/steppe_herbst.jpg',
+  moorgras_sommer: 'assets/boden/moorgras_sommer.jpg',
+  moorgras_herbst: 'assets/boden/moorgras_herbst.jpg',
+  weide_fruehling: 'assets/boden/weide_fruehling.jpg',
+  weide_sommer: 'assets/boden/weide_sommer.jpg',
+  weide_herbst: 'assets/boden/weide_herbst.jpg',
   // Paket 2: Sommerböden, Wasser, Fels, Küste, Äcker im Jahreslauf, Wege, Pflaster, Schlamm
   wiese_fruehling: 'assets/boden/wiese_fruehling.jpg',
   heide_sommer: 'assets/boden/heide_sommer.jpg',
