@@ -117,8 +117,9 @@ def _loch(kind):
     return m
 
 
-def _fels(kind):
-    # Gewachsener Kalkstein im Bruch: waagerechte Bänke, Risse, hell an den frischen Schnittflächen
+def _fels(kind, farben=((0.44, 0.42, 0.37), (0.58, 0.55, 0.48), (0.68, 0.65, 0.57)), flechten=False):
+    # Kalkstein im Bruch: waagerechte Bänke, Risse; hell an den frischen Schnittflächen, der gewachsene Fels
+    # (flechten=True) dunkler, grau-braun verwittert mit Flechten und Moos in den Fugen
     m, nt, bsdf, uv = H.node_mat(kind)
     tc = nt.nodes.new('ShaderNodeTexCoord')
     w = nt.nodes.new('ShaderNodeTexWave'); w.wave_type = 'BANDS'; w.bands_direction = 'Z'; w.inputs['Scale'].default_value = 0.45
@@ -126,7 +127,14 @@ def _fels(kind):
     n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.2; n.inputs['Detail'].default_value = 10; nt.links.new(tc.outputs['Object'], n.inputs['Vector'])
     mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'FLOAT'; mx.inputs['Factor'].default_value = 0.8
     nt.links.new(w.outputs['Fac'], mx.inputs[2]); nt.links.new(n.outputs['Fac'], mx.inputs[3])
-    c = H.ramp(nt, mx.outputs[0], [(0.3, (0.44, 0.42, 0.37)), (0.5, (0.58, 0.55, 0.48)), (0.72, (0.68, 0.65, 0.57))])
+    c = H.ramp(nt, mx.outputs[0], [(0.3, farben[0]), (0.5, farben[1]), (0.72, farben[2])])
+    if flechten:
+        f = nt.nodes.new('ShaderNodeTexNoise'); f.inputs['Scale'].default_value = 3.5; f.inputs['Detail'].default_value = 8
+        nt.links.new(tc.outputs['Object'], f.inputs['Vector'])
+        fm = H.ramp(nt, f.outputs['Fac'], [(0.55, (0, 0, 0)), (0.68, (1, 1, 1))])
+        mf = nt.nodes.new('ShaderNodeMix'); mf.data_type = 'RGBA'
+        nt.links.new(fm, mf.inputs['Factor']); nt.links.new(c, mf.inputs[6]); mf.inputs[7].default_value = (*L_((0.30, 0.34, 0.20)), 1)
+        c = mf.outputs[2]
     nt.links.new(H.grime(nt, uv, c, height=0.6), bsdf.inputs['Base Color']); H.bump(nt, bsdf, mx.outputs[0], 0.9, 0.06)
     bsdf.inputs['Roughness'].default_value = 0.95
     return m
@@ -141,6 +149,7 @@ NEUE = {
     'glut': _glut,
     'loch': lambda k: _loch(k),
     'fels': _fels,
+    'fels_alt': lambda k: _fels(k, ((0.27, 0.26, 0.23), (0.38, 0.36, 0.32), (0.47, 0.45, 0.40)), flechten=True),
     'wasser': lambda k: _einfach(k, (0.10, 0.13, 0.14), rau=0.12, skala=3),
     'wolle': lambda k: _einfach(k, (0.86, 0.82, 0.70), skala=18, bump=0.6),
     'leder': lambda k: _einfach(k, (0.32, 0.21, 0.13), rau=0.7),
@@ -995,19 +1004,29 @@ def steinbruchwand(L):
     M = Mesh('fels')
     w = [3.4, 4.6, 5.8][L - 1]; d = [2.6, 3.2, 3.8][L - 1]; h = [2.6, 3.6, 4.6][L - 1]
     # Kern: Felsrücken (hinten höher), davor die Stufen
-    box(M, 0, d * 0.25, 0, w, d * 0.5, h, 'fels')
+    box(M, 0, d * 0.25, 0, w, d * 0.5, h, 'fels_alt')
     stufen = L + 1
     for i in range(stufen):
         z1 = h * (1 - (i + 1) / (stufen + 1)); y = d * 0.25 - d * 0.5 * (i + 1) / stufen * 0.9
         box(M, -w * 0.05 * i, y, 0, w * (1 - 0.12 * i), d * 0.5 / stufen + 0.05, z1, 'fels')
     M.done()
     # Gewachsener Fels hinten und an den Seiten (rundlich), Moos
-    for sx, sy, r, hh in ((-w / 2 - 0.2, d * 0.2, 1.3, h * 0.85), (w / 2 + 0.1, d * 0.3, 1.1, h * 0.7), (0, d * 0.55, w * 0.55, h * 1.05)):
-        o = kuppel(sx, sy, 0, r, hh, 'fels'); o.scale = (r, r * 0.7, hh)
+    # (die Buckel reichen vorn bis über die Kante des Felsrückens, sonst bleibt ein schwarzer Spalt; hinten ein runder
+    # Rücken über der Bruchkante, damit der Fels nicht wie ein Kasten aussieht)
+    buckel = ((-w / 2 - 0.2, d * 0.12, 1.3, h * 0.92), (w / 2 - 0.05, d * 0.12, 1.25, h * 0.9), (0, d * 0.55, w * 0.55, h * 1.2))
+    for sx, sy, r, hh in buckel:
+        o = kuppel(sx, sy, 0, r, hh, 'fels_alt'); o.scale = (r, r * 0.7, hh)
+    def oben(x, y):
+        z = h if abs(x) <= w / 2 and 0 <= y <= d * 0.5 else 0.0
+        for sx, sy, r, hh in buckel:
+            q = ((x - sx) / r) ** 2 + ((y - sy) / (0.7 * r)) ** 2
+            if q < 1: z = max(z, hh * math.sqrt(1 - q))
+        return z
     # Gras und Buschwerk auf dem gewachsenen Fels, Schutt und Splitt am Fuß der Wand
     rng = random.Random(L * 7)
-    for i in range(9):
-        kuppel(rng.uniform(-w * 0.45, w * 0.45), d * rng.uniform(0.35, 0.7), h * rng.uniform(0.92, 1.02), rng.uniform(0.25, 0.5), rng.uniform(0.12, 0.25), 'grassode')
+    for i in range(11):
+        x, y = rng.uniform(-w * 0.45, w * 0.45), d * rng.uniform(0.3, 0.75)
+        kuppel(x, y, oben(x, y) - 0.06, rng.uniform(0.25, 0.5), rng.uniform(0.12, 0.25), 'grassode')
     S = Mesh('schutt')
     for i in range(10 + 4 * L):
         x = rng.uniform(-w * 0.45, w * 0.45); y = rng.uniform(-d * 0.35, -d * 0.1); g = rng.uniform(0.12, 0.3)
