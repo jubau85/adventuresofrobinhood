@@ -2721,7 +2721,10 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
   }
 
   if (level === 1 && artKnown('hb_palisade_x_aussen')) {
-    for (const p of holzRing(site, R)) {
+    // Die Motte steht im Norden des Hofs (Felder −3 … 0) und im Bild genau vor der Nordecke: Dort kein Eckturm (er stand
+    // sonst wie ein zweiter Turm hinter dem der Motte), sondern das Eckstück der Palisade. Die Motte ist der Hauptturm.
+    const ring = holzRing(site, R).map((p) => (!ringOnly && p.tower && p.x < cx && p.y < cy ? { ...p, tower: false, name: p.base } : p));
+    for (const p of ring) {
       add(p.x, p.y, (c) => {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
         // Geschlossenes Tor: eigenes Bild mit Torflügeln, sonst die gezeichneten Flügel im offenen Tor
