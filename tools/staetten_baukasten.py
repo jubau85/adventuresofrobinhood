@@ -747,11 +747,12 @@ def abtei_brand():
     x0, x1, b = -2.2, 11.5, 3.0
     for sy in (-1, 1):
         x = x0
-        while x < x1:
-            L_ = rng.uniform(1.4, 2.6); h = rng.uniform(1.2, 3.6) if x < 6 else rng.uniform(4.5, 6.5)
+        while x < x1 - 0.2:
+            # das letzte Stück endet an der Ostwand (überlappende Flächen malt Cycles schwarz)
+            L_ = min(rng.uniform(1.4, 2.6), x1 - x); h = rng.uniform(1.2, 3.6) if x < 6 else rng.uniform(4.5, 6.5)
             box(M, x + L_ / 2, sy * b, 0, L_ + 0.05, 1.0, h, 'quader_russ' if x < 5.5 else 'quader')
             x += L_
-    box(M, x1 + 0.5, 0, 0, 1.0, 2 * b + 1.0, 6.0, 'quader')
+    box(M, x1 + 0.5, 0, 0, 1.0, 2 * b + 1.3, 6.0, 'quader')
     for k in range(6): box(M, 1.0 + k * 1.8, 0, 0, 0.9, 0.9, rng.uniform(0.6, 2.8), 'quader_russ')
     M.done()
     R = Mesh('russ')
