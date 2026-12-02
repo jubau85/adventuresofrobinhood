@@ -142,7 +142,7 @@ def guertel(body, dicke):
     z0, z1 = lo + h * 0.535, lo + h * 0.565
     return ueberzug(body, RUMPF, dicke, 'leder', ohne=lambda p: not (z0 < p.z < z1), schwelle=0.3)
 
-def rock(body, art, oben=0.555, unten=0.275, dicke=0.05, weite=1.1):
+def rock(body, art, oben=0.555, unten=0.275, dicke=0.04, weite=1.08):
     """Rock (Schoß des Waffenrocks) als eigener Schlauch von der Taille bis über das Knie, statt die Oberschenkel
     nachzuzeichnen (das sähe aus wie eine Hose). Oben hängt er an der Hüfte, nach unten mehr und mehr an den
     Oberschenkeln, vorn und hinten je zur Hälfte an beiden: so schwingt er mit den Schritten wie ein vorn und hinten
@@ -163,14 +163,24 @@ def rock(body, art, oben=0.555, unten=0.275, dicke=0.05, weite=1.1):
         xs, ys = [p.x for p in sel], [p.y for p in sel]
         return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
     lx = sum(p.x for p, v in pts if anteil(v, links) > 0.6) / max(1, sum(1 for p, v in pts if anteil(v, links) > 0.6))
+    oben_ix = gruppen(body, RUMPF)
+    nur_rumpf = [(p, v) for p, v in pts if anteil(v, oben_ix) > 0.5]
+    def schnitt2(zf, menge, band=0.018):
+        z = lo + h * zf
+        sel = [p for p, _ in menge if abs(p.z - z) < h * band] or [p for p, _ in menge]
+        xs, ys = [p.x for p in sel], [p.y for p in sel]
+        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+    # Ringe von der Taille bis zum Saum: oben am Rumpf gemessen, darunter an Rumpf und Beinen; nach unten nie enger als
+    # darüber (Stoff hängt), dazu ein wenig Weite zum Saum hin
     ringe = []
-    for zf, f in ((oben, 1.0), (0.5, 1.05), (0.42, weite * 0.97), (unten, weite)):
-        cx, cy, rx, ry = schnitt(zf if zf > 0.45 else 0.47)
-        if zf <= 0.45:
-            # unten: so weit wie beide Oberschenkel auseinander stehen
-            cx2, cy2, rx2, ry2 = schnitt(min(0.40, zf + 0.06))
-            rx, ry = max(rx, rx2), max(ry, ry2)
-        ringe.append((lo + h * zf, cx, cy, rx * f + dicke, ry * f + dicke))
+    stufen = [oben - (oben - unten) * k / 6 for k in range(7)]
+    rx0 = ry0 = 0.0
+    for k, zf in enumerate(stufen):
+        cx, cy, rx, ry = schnitt2(zf, nur_rumpf if zf > 0.53 else koerper)
+        f = 1.0 + (weite - 1.0) * k / 6
+        rx, ry = max(rx * f + dicke, rx0), max(ry * f + dicke, ry0)
+        rx0, ry0 = rx, ry
+        ringe.append((lo + h * zf, cx, cy, rx, ry))
     n = 28
     bm = bmesh.new(); vs = []
     for z, cx, cy, rx, ry in ringe:
