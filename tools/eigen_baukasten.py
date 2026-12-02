@@ -1319,13 +1319,14 @@ def kapelle(P):
             # Glockengiebel: die Westwand über den First hinaus hochgezogen, mit Rundbogen, darin die Glocke
             G_ = Mesh('dachreiter'); xg = Lh / 2 - 0.2
             zb = r - 0.4; zt = r + 1.25
-            for sy in (-1, 1):
-                G_.quad([(xg, sy * 0.08, zb), (xg, sy * 0.62, zb), (xg, sy * 0.62, zt - 0.35), (xg, sy * 0.08, zt - 0.35)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'kalkstein') if False else None
             box(G_, xg, -0.48, zb, 0.4, 0.3, zt - zb - 0.3, 'kalkstein'); box(G_, xg, 0.48, zb, 0.4, 0.3, zt - zb - 0.3, 'kalkstein')
             box(G_, xg, 0, zb, 0.4, 0.7, 0.35, 'kalkstein')
             box(G_, xg, 0, zt - 0.62, 0.4, 1.26, 0.32, 'kalkstein')
+            # Giebeldreiecke zu (sonst schaut man in den dunklen Hohlraum unter der Abdeckung), Traufe über die Kante
+            for sx in (-1, 1):
+                G_.quad([(xg + sx * 0.2, -0.63, zt - 0.3), (xg + sx * 0.2, 0.63, zt - 0.3), (xg + sx * 0.2, 0, zt + 0.07)], [(0, 0), (1.26, 0), (0.63, 0.37)], 'kalkstein')
             for sy in (-1, 1):
-                G_.quad([(xg - 0.22, sy * 0.66, zt - 0.3), (xg + 0.22, sy * 0.66, zt - 0.3), (xg + 0.22, 0, zt + 0.1), (xg - 0.22, 0, zt + 0.1)], [(0, 0), (0.44, 0), (0.44, 0.7), (0, 0.7)], 'steinplatten')
+                G_.quad([(xg - 0.23, sy * 0.74, zt - 0.39), (xg + 0.23, sy * 0.74, zt - 0.39), (xg + 0.23, 0, zt + 0.1), (xg - 0.23, 0, zt + 0.1)], [(0, 0), (0.46, 0), (0.46, 0.8), (0, 0.8)], 'steinplatten')
             G_.done()
             lok(lambda: glocke(zt - 0.66), xg, 0)
             lok(lambda: kreuzlein(zt + 0.05, 0.6, 'kalkstein'), xg, 0)
