@@ -972,6 +972,31 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   auf den Inhalt zu und lassen Schatten jenseits des Bauwerks auslaufen (`schatten_kuerzen`: halbdurchsichtige Punkte
   ab 40 px außerhalb des Bauwerks über 90 px auf null), sonst reichten die Turmschatten bis an den Bildrand. Holzburg
   106 Bilder (2,5 MB), Steinburg 52 (2,1 MB), Stadtmauer 64 (1,8 MB).
+  Festung (Burgstufe 3): `festungsturm` (rund, a = 1,95 m, über die Feldkante hinaus, damit die Mauer der Nachbarfelder
+  in den Turm läuft) an den Ecken; render.js `FESTUNG_KIT` setzt in `holzRing` dazu Flankentürme (`burgturm`) auf jeder
+  Seite bei |k| durch 3 teilbar, nicht neben der Ecke und nicht neben einem Tor.
+- **Burggebäude aus Blender** (tools/eigen_baukasten.py, lädt burg_baukasten.py und damit haus_baukasten.py; Packer
+  tools/eigen_packen.py): `-- <ordner> alle|<platz,…> [--varianten …] [--samples 24]`. Je Platz eine Szene (`SZENEN`:
+  `<name>[_hof]_<stufe>`, Hafen `hafen_<stufe>_<xp|xm|yp|ym>`) aus Häusern (`Platz.haus`, Haus-Baukasten), Bauwerken
+  (`Platz.bau`: Schuppen, Zelte, Türme, Stände) und Kleinzeug (`Platz.ding`); alles am Ursprung gebaut und mit `setze`
+  versetzt (vorher `view_layer.update()`, sonst gehen Maßstab und Drehung neuer Kuppeln verloren). Drei Bildpunkte je
+  Weltpixel, Kamera wie Häuser. Schäden generisch: `schaden_1` Brandloch im Dach (schwarze Fläche, verkohlte Sparren,
+  Rußring mit weichem Rand), Ruß an der Wand, Leiter, frische Bretter; `schaden_2` Dächer weg, Holz gezackt
+  abgeschnitten (`bmesh.ops.bisect_plane`), Stein bleibt stehen, alles verrußt (`verkohlen`), Asche, Balken, Schutt,
+  Fahnen verbrannt. Getreide aus einzelnen Halmen mit Ähren (Geometrie, nicht Karten: Karten sahen aus wie Bretterzäune).
+  Der Wachturm hat ein Vordergrundbild `…_vorn` (Brüstung vorn und rechts, gerendert mit den übrigen Teilen als Holdout),
+  das render.js nach dem Schützen malt. Aus der Szene kommen auch die Daten fürs Spiel (eigen_neu.json → `EIGEN_PLATZ`
+  in castle.js): feste Grundflächen, Koppeln und Pferche (pen: Tiere dürfen hinein) und Stellen für die Leute (Amboss,
+  Pfahl, Tür, Mönch, Händler, Hackklotz, Säge, Grube, Wand, Bank, Bauer, Hirte, oben mit Höhe, Feuer, Boot, Kogge).
+  render.js `addCastleActors` stellt die Werkleute seitlich ans Werkstück und dreht sie dorthin (`dir`), malt sie mit
+  einer Tiefe knapp hinter der Platzmitte (`at`), damit das Platzbild sie nicht verdeckt. `EIGEN_P5` (Fußpunkte),
+  `EIGEN_FEUER` (Rauch über Abgebranntem) schreibt der Packer. Mehrere Render-Ordner lassen sich zusammen packen.
+- **Hafen** (plots.js `harborPlot`, castle.js `dailyHarbor`, render.js `drawFishingBoat`): Liegt im Umkreis der
+  äußeren Plätze (plus 4) ein freier Platz 3 × 3 an Land mit drei mal drei Feldern Wasser direkt vor einer Seite, hängt
+  er als Hafenplatz (`harbor`, `water`: Richtung) hinten an der Platzliste (alte Spielstände bleiben gültig); nur der
+  Hafen darf dorthin, der Hafen nur dorthin, Barone lassen ihn aus. Ertrag Hering 4/8/12 am Tag; ab Stufe 2 kommt mit
+  16 % (Stufe 3: 30 %) am Tag eine Handelskogge für einen Tag (`G.s.castle.cogVisit`, Hafengeld 40/70), gemalt mit
+  `drawShip` an der Stelle `kogge`.
 - **Sondergebäude aus Meshy** (tools/meshy_bauten.py, tools/bau_rendern.py, tools/haus_packen.py; render.js `meshyBau`,
   `MESHY_KIRCHE`): Text zu 3D (meshy-6, 40 000 Dreiecke, Vorschau, dann Bemalung ohne PBR, je etwa 30 Credits). Gemeinsamer
   Zusatz „single building standing alone, no ground plane …“; trotzdem kommen manche mit Bodenplatte, `--boden` löscht

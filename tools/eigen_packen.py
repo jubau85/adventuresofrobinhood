@@ -5,7 +5,7 @@
 #                   Paket 6) und die Liste der Bögen (eigenbogen_*)
 #   src/render.js   EIGEN_P5 (Fußpunkt je Bild in Weltpixeln) und EIGEN_FEUER (Rauch über der Brandstätte)
 #   src/castle.js   EIGEN_PLATZ (Grundflächen, Pferche und Koppeln, Stellen für die Leute je Platz)
-#   python3 -I tools/eigen_packen.py <render-ordner>
+#   python3 -I tools/eigen_packen.py <render-ordner> [<weiterer-ordner> …]
 import sys, os, json, glob, re
 from PIL import Image
 import numpy as np
@@ -43,8 +43,13 @@ def ersetze(pfad, muster, neu):
     open(pfad, 'w', encoding='utf-8').write(s)
 
 
-def main(src):
-    meta = json.load(open(os.path.join(src, 'eigen_neu.json')))
+def main(*quellen):
+    # Mehrere Render-Ordner (parallel gerendert): Bilder und Plätze zusammenführen, je Bild der Ordner, aus dem es kommt
+    meta, herkunft = {'bilder': {}, 'plaetze': {}}, {}
+    for q in quellen:
+        m = json.load(open(os.path.join(q, 'eigen_neu.json')))
+        for k, v in m['bilder'].items(): meta['bilder'][k] = v; herkunft[k] = q
+        meta['plaetze'].update(m['plaetze'])
     out = os.path.join(ROOT, 'assets', 'eigen')
     alt = json.load(open(os.path.join(out, 'eigen.json')))
     behalten = {k: v for k, v in alt.items() if k.startswith(('absteckung', 'baustelle', 'bauholz', 'steinquader', 'materialhaufen', 'bauplatz_schild'))}
@@ -54,7 +59,7 @@ def main(src):
     boegen, p5, feuer, neu_meta = {}, {}, {}, {}
     for key, b in sorted(meta['bilder'].items()):
         for teil in ([key, key + '_vorn'] if b.get('vorn') else [key]):
-            p = os.path.join(src, teil + '.png')
+            p = os.path.join(herkunft[key], teil + '.png')
             if not os.path.exists(p): continue
             im = schatten_kuerzen(Image.open(p).convert('RGBA'))
             al = np.asarray(im)[..., 3]
@@ -94,4 +99,4 @@ def main(src):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(*sys.argv[1:])
