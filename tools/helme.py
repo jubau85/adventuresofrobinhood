@@ -6,6 +6,11 @@
 #               Verstärkungskreuz und Luftlöchern (Ritter)
 #   spitz       hoher Spitzhelm mit Knauf und Nasenschutz (Ungarn, Osten)
 #   turban      runder Helm mit kleiner Spitze, um den Rand ein Turban aus Leinen (Almohaden, Sarazenen)
+# Kopfbedeckungen ohne Eisen für die Trachten (tools/ruestung_teile.py, Trachten):
+#   wollmuetze  runde Filz- oder Wollmütze, die Spitze leicht nach vorn gekippt (Norden, Skandinavien)
+#   pelzmuetze  Mütze mit breitem Pelzrand und Stoffkappe (Ungarn, Polen)
+#   turban_zivil  Turban aus weißem Leinen, mehrfach gewickelt, ohne Helm darunter (al-Andalus, muslimisches Sizilien)
+#   kaeppchen   kleines weißes Käppchen (al-Andalus: Turbane trugen dort vor allem Gelehrte und Richter)
 # Aufruf: /opt/blender-venv/bin/python tools/helme.py -- <ausgabe-ordner> [name ...]
 import bpy, bmesh, sys, os, math
 from mathutils import Vector, Matrix
@@ -27,6 +32,10 @@ MESSING = lambda: mat('messing', (0.55, 0.38, 0.16), 0.4, 0.9)
 DUNKEL = lambda: mat('dunkel', (0.01, 0.01, 0.01), 1.0, 0.0)
 LEINEN = lambda: mat('leinen', (0.78, 0.75, 0.66), 0.9, 0.0)
 TOPF = lambda: mat('topfeisen', (0.13, 0.13, 0.14), 0.62, 0.6)
+FILZ = lambda: mat('filz', (0.13, 0.11, 0.09), 0.95, 0.0)
+PELZ = lambda: mat('pelz', (0.30, 0.20, 0.11), 1.0, 0.0)
+WEISS = lambda: mat('weissleinen', (0.86, 0.84, 0.78), 0.9, 0.0)
+KAPPE = lambda: mat('kappe', (0.26, 0.07, 0.05), 0.85, 0.0)
 
 RX, RY = 0.122, 0.132          # Halbachsen des Kopfes am Stirnreif (breit, tief)
 
@@ -145,6 +154,35 @@ def turban():
         for a, b in ((r1, r2), (r2, r3)):
             for k in range(n): bm.faces.new([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
         obj(bm, LEINEN(), 'turban')
+
+@helm
+def wollmuetze():
+    # runde Wollmütze, eng über Stirn und Ohren, oben weich gewölbt, die Kuppe leicht nach vorn
+    drehkoerper([(0.165, 1.04), (0.19, 1.06), (0.24, 1.04), (0.29, 0.94), (0.33, 0.74), (0.355, 0.46)], FILZ(), 'muetze', spitze=(-0.03, 0.372))
+    ring(0.162, 0.182, 1.06, FILZ(), 'saum', dicke=1.03)
+
+@helm
+def pelzmuetze():
+    # breiter Pelzrand um Stirn und Ohren, darüber eine runde Stoffkappe
+    drehkoerper([(0.15, 1.12), (0.17, 1.22), (0.22, 1.26), (0.27, 1.24), (0.30, 1.16), (0.31, 1.02)], PELZ(), 'pelz')
+    drehkoerper([(0.29, 0.98), (0.32, 0.92), (0.35, 0.72), (0.37, 0.3)], KAPPE(), 'kappe', deckel=True)
+
+@helm
+def turban_zivil():
+    # Turban aus Leinen: Bahnen schräg um den Kopf gewickelt, oben eine flache Kuppe aus demselben Stoff
+    drehkoerper([(0.2, 1.08), (0.27, 1.08), (0.32, 0.92), (0.35, 0.6), (0.36, 0.25)], WEISS(), 'kuppe', deckel=True)
+    for i, (z, f) in enumerate(((0.165, 1.14), (0.195, 1.2), (0.225, 1.22), (0.255, 1.19), (0.282, 1.12))):
+        bm = bmesh.new(); n = 40
+        r1 = [bm.verts.new((RX * f * math.cos(2 * math.pi * k / n + i * 0.4), RY * f * math.sin(2 * math.pi * k / n + i * 0.4), z - 0.02 + 0.012 * math.sin(2 * math.pi * k / n))) for k in range(n)]
+        r2 = [bm.verts.new((RX * (f + 0.07) * math.cos(2 * math.pi * k / n + i * 0.4), RY * (f + 0.07) * math.sin(2 * math.pi * k / n + i * 0.4), z + 0.012 * math.sin(2 * math.pi * k / n))) for k in range(n)]
+        r3 = [bm.verts.new((RX * f * math.cos(2 * math.pi * k / n + i * 0.4), RY * f * math.sin(2 * math.pi * k / n + i * 0.4), z + 0.02 + 0.012 * math.sin(2 * math.pi * k / n))) for k in range(n)]
+        for a, b in ((r1, r2), (r2, r3)):
+            for k in range(n): bm.faces.new([a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]])
+        obj(bm, WEISS(), 'bahn')
+
+@helm
+def kaeppchen():
+    drehkoerper([(0.215, 1.05), (0.25, 1.04), (0.29, 0.94), (0.325, 0.72), (0.345, 0.38)], WEISS(), 'kaeppchen', spitze=(0.0, 0.352))
 
 for name, f in HELME.items():
     if WANT and name not in WANT: continue

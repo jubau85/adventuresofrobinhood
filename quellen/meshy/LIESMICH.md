@@ -7,7 +7,7 @@ können (neu bemalen, neu rendern, neue Bewegungen nach einem neuen Skelett).
 
 | Ordner | Inhalt |
 | --- | --- |
-| `figuren/<name>/` | Bauer, Frau, Kind, Bürger, Handwerker, Geistlicher, Bettler, Soldat, Jäger, Ritterin: `rig.glb` (bemaltes Modell mit Skelett, A-Pose), `aktionen.glb` (Bewegungen aus der Meshy-Bibliothek), `walking.glb`, `running.glb`, Texturen `farbe.webp` und die Neubemalungen (`gambeson_`, `leder_`, `kette_`, `schuppe_`, `ritter_`, `wams_farbe.webp`) |
+| `figuren/<name>/` | Bauer, Frau, Kind, Bürger, Handwerker, Geistlicher, Bettler, Soldat, Jäger, Ritterin: `rig.glb` (bemaltes Modell mit Skelett, A-Pose), `aktionen.glb` (Bewegungen aus der Meshy-Bibliothek; beim Bauern dazu `aktionen_arbeit.glb` mit Hacken, Hämmern, Jäten, Jubeln, Sitzen, Trinken, Reden), `walking.glb`, `running.glb`, Texturen `farbe.webp` und die Neubemalungen (`gambeson_`, `leder_`, `kette_`, `schuppe_`, `ritter_`, `wams_farbe.webp`) |
 | `held/` | Der Held (Edelmann): `bemalt.glb`, `rig.glb`, Bewegungen, die Rüstungsstufen als eigene GLB (`gambeson`, `leder`, `kette`, `schuppe`, `ritter`) und ihre Texturen |
 | `kampf/` | Kampfbewegungen (Stich, Axthieb, Bogenschuss, Nachladen) für Held, Ritterin, Soldat, Jäger |
 | `pferd/` | Pferd und Schlachtross |
