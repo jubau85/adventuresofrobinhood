@@ -315,7 +315,7 @@ function baronStartBuilds(trait) {
 }
 function baronFreePlot(id, bid, lay, plots) {
   const inner = !OUTER_ONLY[bid] && bid !== 'wehr' && bid !== 'markt';
-  const ok = lay.filter((p) => !plots[p.i] && !(OUTER_ONLY[bid] && p.inner));
+  const ok = lay.filter((p) => !plots[p.i] && !(OUTER_ONLY[bid] && p.inner) && !p.harbor);
   const pref = ok.find((p) => p.inner === inner);
   return pref ? pref.i : ok.length ? ok[0].i : -1;
 }

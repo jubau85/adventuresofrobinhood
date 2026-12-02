@@ -1149,7 +1149,7 @@ function plotPanel(i) {
     default: {
       const note = con && con.plot === i ? conNote(con) : con ? `<div class="notice"><p>Die Bauleute sind gerade anderswo beschäftigt. Erst danach kann hier gebaut werden.</p></div>` : '';
       if (!b) {
-        const ids = PLOT_BUILDINGS.filter((id) => !(OUTER_ONLY[id] && p.inner));
+        const ids = PLOT_BUILDINGS.filter((id) => !(OUTER_ONLY[id] && p.inner) && (id === 'hafen') === !!p.harbor);
         const here = ids.filter((id) => STACKABLE[id] || !plots.some((q) => q && q.id === id));
         body = `${note}<p class="muted">${p.inner ? 'Ein Platz im Hof, 2 × 2 Felder, geschützt hinter der Mauer: Was hier steht, arbeitet auch während einer Belagerung.' : 'Ein Platz vor der Mauer, 3 × 3 Felder: Platz für Äcker, Weiden, Holzfäller und Steinbruch. Bei einer Belagerung ruht hier die Arbeit, und manches geht in Flammen auf.'}</p>
           <div class="bgrid">${here.map((id) => buildCard(id, i)).join('')}</div>`;

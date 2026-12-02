@@ -85,8 +85,45 @@ export function plotLayout(s, type = castleType()) {
     }
     if (ok) take(x, y, 3, false);
   }
+  // Hafenplatz: an einer Burg am Wasser ein Platz 3 × 3 am Ufer, davor in einer Richtung mindestens drei mal drei Felder
+  // Wasser für den Steg. Er hängt hinten an der Liste (alte Spielstände behalten ihre Plätze) und trägt nur den Hafen.
+  const hb = harborPlot(s, used, R2, M + 4, freeOut);
+  if (hb) out.push({ i: out.length, ...hb });
   s[key] = out;
   return out;
+}
+
+// Richtung zum Wasser: Spiel +x, −x, +y, −y
+export const HARBOR_DIRS = { xp: [1, 0], xm: [-1, 0], yp: [0, 1], ym: [0, -1] };
+function harborPlot(s, used, R2, M, freeOut) {
+  const W = G.world, K = (x, y) => `${x},${y}`;
+  const land = (x, y) => { const t = tileAt(W, s.x + x, s.y + y); return t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE && !(W.blockStatic && W.blockStatic[(s.ty + y) * W.N + s.tx + x]); };
+  const water = (x, y) => tileAt(W, s.x + x, s.y + y) === T.WATER;
+  let best = null;
+  for (let y0 = -M; y0 <= M - 2; y0++) for (let x0 = -M; x0 <= M - 2; x0++) {
+    let ok = true;
+    for (let j = -1; j < 4 && ok; j++) for (let i = -1; i < 4 && ok; i++) {
+      const inside = i >= 0 && i < 3 && j >= 0 && j < 3;
+      if (used.has(K(x0 + i, y0 + j))) ok = false;
+      else if (inside && (!land(x0 + i, y0 + j) || !freeOut(x0 + i, y0 + j))) ok = false;
+    }
+    if (!ok) continue;
+    for (const [dir, [dx, dy]] of Object.entries(HARBOR_DIRS)) {
+      // drei mal drei Felder Wasser direkt vor der Seite zum Wasser
+      let wet = true;
+      for (let a = 0; a < 3 && wet; a++) for (let b = 1; b <= 3 && wet; b++) {
+        const x = dx ? (dx > 0 ? x0 + 2 + b : x0 - b) : x0 + a, y = dy ? (dy > 0 ? y0 + 2 + b : y0 - b) : y0 + a;
+        if (!water(x, y)) wet = false;
+      }
+      if (!wet) continue;
+      const d = Math.hypot(x0 + 1, y0 + 1);
+      if (!best || d < best.d) best = { d, x0, y0, dir };
+    }
+  }
+  if (!best) return null;
+  const { x0, y0, dir } = best;
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) used.add(K(x0 + i, y0 + j));
+  return { dx: x0 + 1, dy: y0 + 1, x: s.x + x0 + 1, y: s.y + y0 + 1, size: 3, inner: false, vorburg: false, x0, y0, harbor: true, water: dir };
 }
 
 // Ein Rechteck eines Platzes in Weltkoordinaten (für Kollision und Klick)

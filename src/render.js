@@ -9,7 +9,7 @@ import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
 import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings } from './world.js';
 import { tollStations } from './wirtschaft.js';
-import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout } from './castle.js';
+import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
@@ -778,7 +778,7 @@ const SM_P5 = {"sm_stadtmauer_ecke_nw_no":[35.5,93.5,0.3333],"sm_stadtmauer_ecke
 const HB_P5 = {"hb_motte_treppe_so":[106.75,222.45,0.3333],"hb_motte_treppe_so_schaden_1":[106.75,222.45,0.3333],"hb_motte_treppe_so_schaden_1_winter":[92.5,222.45,0.3333],"hb_motte_treppe_so_schaden_2":[106.75,206.2,0.3333],"hb_motte_treppe_so_schaden_2_winter":[92.5,206.2,0.3333],"hb_motte_treppe_so_winter":[92.5,222.45,0.3333],"hb_motte_treppe_sw":[106.75,222.45,0.3333],"hb_motte_treppe_sw_schaden_1":[106.75,222.45,0.3333],"hb_motte_treppe_sw_schaden_1_winter":[92.5,222.45,0.3333],"hb_motte_treppe_sw_schaden_2":[106.75,206.2,0.3333],"hb_motte_treppe_sw_schaden_2_winter":[92.5,206.2,0.3333],"hb_motte_treppe_sw_winter":[92.5,222.45,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen":[31.5,59.75,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1":[31.5,59.5,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1_winter":[31.5,59.5,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2":[39.0,60.25,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2_winter":[39.0,60.25,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_winter":[31.5,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen":[44.75,60.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1":[43.5,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1_winter":[43.5,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2":[41.75,59.5,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2_winter":[42.5,59.5,0.3333],"hb_palisade_ecke_nw_no_innen_innen_winter":[44.0,60.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen":[37.25,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1":[38.25,60.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1_winter":[38.25,60.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2":[36.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2_winter":[35.25,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_winter":[36.75,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen":[47.25,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1":[48.0,60.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1_winter":[48.0,60.0,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2":[46.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2_winter":[46.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_winter":[47.0,59.25,0.3333],"hb_palisade_ecke_so_no_aussen_innen":[18.0,59.25,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1":[18.0,59.25,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1_winter":[17.75,59.25,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2":[18.0,58.75,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2_winter":[18.0,58.75,0.3333],"hb_palisade_ecke_so_no_aussen_innen_winter":[18.0,59.25,0.3333],"hb_palisade_ecke_so_no_innen_aussen":[32.0,59.25,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1":[32.0,59.25,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1_winter":[32.0,59.25,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2":[21.25,58.75,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2_winter":[21.25,58.75,0.3333],"hb_palisade_ecke_so_no_innen_aussen_winter":[32.0,59.25,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen":[45.0,53.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1":[44.75,52.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1_winter":[44.25,52.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2":[40.75,48.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2_winter":[41.0,48.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_winter":[44.75,53.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen":[31.25,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1":[31.5,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1_winter":[31.5,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2":[31.5,48.25,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2_winter":[31.25,48.25,0.3333],"hb_palisade_ecke_so_sw_innen_innen_winter":[31.25,52.5,0.3333],"hb_palisade_x_aussen":[34.25,59.25,0.3333],"hb_palisade_x_aussen_schaden_1":[34.5,59.25,0.3333],"hb_palisade_x_aussen_schaden_1_winter":[34.5,59.25,0.3333],"hb_palisade_x_aussen_schaden_2":[32.5,59.75,0.3333],"hb_palisade_x_aussen_schaden_2_winter":[32.0,59.75,0.3333],"hb_palisade_x_aussen_winter":[34.25,59.25,0.3333],"hb_palisade_x_innen":[46.0,59.0,0.3333],"hb_palisade_x_innen_schaden_1":[46.0,59.75,0.3333],"hb_palisade_x_innen_schaden_1_winter":[46.0,59.75,0.3333],"hb_palisade_x_innen_schaden_2":[43.0,59.25,0.3333],"hb_palisade_x_innen_schaden_2_winter":[43.0,59.25,0.3333],"hb_palisade_x_innen_winter":[46.0,59.0,0.3333],"hb_palisade_y_aussen":[46.0,59.0,0.3333],"hb_palisade_y_aussen_schaden_1":[46.0,58.75,0.3333],"hb_palisade_y_aussen_schaden_1_winter":[46.0,58.75,0.3333],"hb_palisade_y_aussen_schaden_2":[43.0,59.5,0.3333],"hb_palisade_y_aussen_schaden_2_winter":[42.5,59.5,0.3333],"hb_palisade_y_aussen_winter":[46.0,59.0,0.3333],"hb_palisade_y_innen":[31.5,59.0,0.3333],"hb_palisade_y_innen_schaden_1":[34.0,59.75,0.3333],"hb_palisade_y_innen_schaden_1_winter":[34.0,59.75,0.3333],"hb_palisade_y_innen_schaden_2":[31.5,59.75,0.3333],"hb_palisade_y_innen_schaden_2_winter":[31.5,59.75,0.3333],"hb_palisade_y_innen_winter":[31.5,59.0,0.3333],"hb_palisadentor_x":[62.75,107.88,0.3333],"hb_palisadentor_x_schaden_1":[62.75,107.88,0.3333],"hb_palisadentor_x_schaden_1_winter":[61.5,107.88,0.3333],"hb_palisadentor_x_schaden_2":[62.5,91.88,0.3333],"hb_palisadentor_x_schaden_2_winter":[61.0,91.88,0.3333],"hb_palisadentor_x_winter":[61.5,107.88,0.3333],"hb_palisadentor_x_zu":[62.75,107.88,0.3333],"hb_palisadentor_x_zu_winter":[61.5,107.88,0.3333],"hb_palisadentor_y":[62.75,107.88,0.3333],"hb_palisadentor_y_schaden_1":[62.75,107.88,0.3333],"hb_palisadentor_y_schaden_1_winter":[61.75,107.88,0.3333],"hb_palisadentor_y_schaden_2":[62.75,91.88,0.3333],"hb_palisadentor_y_schaden_2_winter":[61.5,91.88,0.3333],"hb_palisadentor_y_winter":[62.25,107.88,0.3333],"hb_palisadentor_y_zu":[62.75,107.88,0.3333],"hb_palisadentor_y_zu_winter":[61.75,107.88,0.3333],"hb_palisadenturm":[61.75,107.88,0.3333],"hb_palisadenturm_schaden_1":[61.75,107.88,0.3333],"hb_palisadenturm_schaden_1_winter":[61.0,107.88,0.3333],"hb_palisadenturm_schaden_2":[61.0,91.88,0.3333],"hb_palisadenturm_schaden_2_winter":[61.0,91.88,0.3333],"hb_palisadenturm_winter":[61.0,107.88,0.3333]};
 function hbPick(n) { const w = `hb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `hb_${n}`; if (!P5[id] && HB_P5[id]) P5[id] = HB_P5[id]; return HB_P5[id] && wantArt(id) ? id : null; }
 // Steinburg-Baukasten (tools/steinburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
-const SB_P5 = {"sb_burgmauer_x_aussen":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_2":[35.75,75.38,0.3333],"sb_burgmauer_x_aussen_schaden_2_winter":[34.25,75.38,0.3333],"sb_burgmauer_x_aussen_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_innen":[34.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1":[34.25,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1_winter":[34.75,88.38,0.3333],"sb_burgmauer_x_innen_schaden_2":[36.0,80.62,0.3333],"sb_burgmauer_x_innen_schaden_2_winter":[35.5,80.62,0.3333],"sb_burgmauer_x_innen_winter":[34.0,88.38,0.3333],"sb_burgmauer_y_aussen":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_2":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_schaden_2_winter":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_innen":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1_winter":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_2":[33.5,80.62,0.3333],"sb_burgmauer_y_innen_schaden_2_winter":[33.25,80.62,0.3333],"sb_burgmauer_y_innen_winter":[33.0,88.38,0.3333],"sb_burgtor_x":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1_winter":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2_winter":[48.75,134.38,0.3333],"sb_burgtor_x_winter":[48.75,134.38,0.3333],"sb_burgtor_x_zu":[48.75,134.38,0.3333],"sb_burgtor_x_zu_winter":[48.75,134.38,0.3333],"sb_burgtor_y":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1_winter":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2_winter":[44.25,134.38,0.3333],"sb_burgtor_y_winter":[44.25,134.38,0.3333],"sb_burgtor_y_zu":[44.25,134.38,0.3333],"sb_burgtor_y_zu_winter":[44.25,134.38,0.3333],"sb_burgturm":[44.25,132.0,0.3333],"sb_burgturm_schaden_1":[44.25,132.0,0.3333],"sb_burgturm_schaden_1_winter":[44.25,132.0,0.3333],"sb_burgturm_schaden_2":[44.25,132.0,0.3333],"sb_burgturm_schaden_2_winter":[44.25,132.0,0.3333],"sb_burgturm_winter":[44.25,132.0,0.3333],"sb_donjon":[124.25,298.0,0.3333],"sb_donjon_schaden_1":[124.25,298.0,0.3333],"sb_donjon_schaden_1_winter":[123.5,298.0,0.3333],"sb_donjon_schaden_2":[124.25,298.0,0.3333],"sb_donjon_schaden_2_winter":[124.25,298.0,0.3333],"sb_donjon_winter":[123.75,298.0,0.3333]};
+const SB_P5 = {"sb_burgmauer_x_aussen":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_2":[35.75,75.38,0.3333],"sb_burgmauer_x_aussen_schaden_2_winter":[34.25,75.38,0.3333],"sb_burgmauer_x_aussen_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_innen":[34.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1":[34.25,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1_winter":[34.75,88.38,0.3333],"sb_burgmauer_x_innen_schaden_2":[36.0,80.62,0.3333],"sb_burgmauer_x_innen_schaden_2_winter":[35.5,80.62,0.3333],"sb_burgmauer_x_innen_winter":[34.0,88.38,0.3333],"sb_burgmauer_y_aussen":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_2":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_schaden_2_winter":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_innen":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1_winter":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_2":[33.5,80.62,0.3333],"sb_burgmauer_y_innen_schaden_2_winter":[33.25,80.62,0.3333],"sb_burgmauer_y_innen_winter":[33.0,88.38,0.3333],"sb_burgtor_x":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1_winter":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2_winter":[48.75,134.38,0.3333],"sb_burgtor_x_winter":[48.75,134.38,0.3333],"sb_burgtor_x_zu":[48.75,134.38,0.3333],"sb_burgtor_x_zu_winter":[48.75,134.38,0.3333],"sb_burgtor_y":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1_winter":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2_winter":[44.25,134.38,0.3333],"sb_burgtor_y_winter":[44.25,134.38,0.3333],"sb_burgtor_y_zu":[44.25,134.38,0.3333],"sb_burgtor_y_zu_winter":[44.25,134.38,0.3333],"sb_burgturm":[44.25,132.0,0.3333],"sb_burgturm_schaden_1":[44.25,132.0,0.3333],"sb_burgturm_schaden_1_winter":[44.25,132.0,0.3333],"sb_burgturm_schaden_2":[44.25,132.0,0.3333],"sb_burgturm_schaden_2_winter":[44.25,132.0,0.3333],"sb_burgturm_winter":[44.25,132.0,0.3333],"sb_donjon":[124.25,298.0,0.3333],"sb_donjon_schaden_1":[124.25,298.0,0.3333],"sb_donjon_schaden_1_winter":[123.5,298.0,0.3333],"sb_donjon_schaden_2":[124.25,298.0,0.3333],"sb_donjon_schaden_2_winter":[124.25,298.0,0.3333],"sb_donjon_winter":[123.75,298.0,0.3333],"sb_festungsturm":[37.75,150.12,0.3333],"sb_festungsturm_schaden_1":[37.75,150.12,0.3333],"sb_festungsturm_schaden_1_winter":[37.75,150.12,0.3333],"sb_festungsturm_schaden_2":[41.0,150.12,0.3333],"sb_festungsturm_schaden_2_winter":[41.0,150.12,0.3333],"sb_festungsturm_winter":[37.75,150.12,0.3333]};
 function sbPick(n) { const w = `sb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null; }
 function smPick(n) { const w = `sm_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null; }
 function thPick(n) { const w = `th_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `th_${n}`; if (!P5[id] && TH_P5[id]) P5[id] = TH_P5[id]; return wantArt(id) ? id : null; }
@@ -2638,6 +2638,9 @@ const SB_AUSWAHL = {
 };
 const HOLZ_KIT = { sel: HB_AUSWAHL, tower: 'palisadenturm', gx: 'palisadentor_x', gy: 'palisadentor_y', def: 'palisade_x_aussen' };
 const STEIN_KIT = { sel: SB_AUSWAHL, tower: 'burgturm', gx: 'burgtor_x', gy: 'burgtor_y', def: 'burgmauer_x_aussen' };
+// Festung (Burgstufe 3): dieselbe Ringmauer und dasselbe Torhaus, an den Ecken runde Türme (Château Gaillard, 1196),
+// dazwischen eckige Flankentürme alle drei Felder (Dover, 1180er), nicht neben einem Tor
+const FESTUNG_KIT = { ...STEIN_KIT, tower: 'festungsturm', flank: 3, flankTower: 'burgturm' };
 function holzRing(site, R, kit = HOLZ_KIT) {
   const W = G.world, N = W.N, tx = Math.floor(site.x), ty = Math.floor(site.y);
   const ring = [];
@@ -2655,8 +2658,12 @@ function holzRing(site, R, kit = HOLZ_KIT) {
     const nb = [has(-1, 0) && 'nw', has(1, 0) && 'so', has(0, -1) && 'no', has(0, 1) && 'sw'].filter(Boolean).join('+');
     const sel = kit.sel[nb], tower = corner(x, y), gate = !tower && gk.has(y * N + x);
     const base = sel ? (inside(x + sel[0][0], y + sel[0][1]) ? sel[1] : sel[2]) : kit.def;
-    const name = tower ? kit.tower : gate ? (nb === 'no+sw' ? kit.gy : kit.gx) : base;
-    return { x: x + 0.5, y: y + 0.5, name, base, gate, tower, along: nb === 'no+sw' ? 'y' : 'x' };
+    // Flankenturm: auf der Seite alle kit.flank Felder von der Mitte aus, nicht neben der Ecke und nicht am Tor
+    const k = Math.abs(y - ty) === R ? x - tx : y - ty;
+    const flank = !!kit.flank && !tower && !gate && Math.abs(k) < R - 1 && Math.abs(k) % kit.flank === 0
+      && ![-1, 1].some((d) => gk.has((Math.abs(y - ty) === R ? y : y + d) * N + (Math.abs(y - ty) === R ? x + d : x)));
+    const name = tower ? kit.tower : gate ? (nb === 'no+sw' ? kit.gy : kit.gx) : flank ? kit.flankTower : base;
+    return { x: x + 0.5, y: y + 0.5, name, base, gate, tower: tower || flank, along: nb === 'no+sw' ? 'y' : 'x' };
   }).sort((a, b) => Math.atan2(a.y - site.y, a.x - site.x) - Math.atan2(b.y - site.y, b.x - site.x));   // einmal rundherum (für den Bau)
 }
 // Schadensstufe im Baukasten: 1 leicht, 2 schwer (die Bresche)
@@ -2774,10 +2781,11 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     return parts;
   }
 
-  if (level === 2 && artKnown('sb_burgmauer_x_aussen')) {
+  if ((level === 2 || (level >= 3 && artKnown('sb_festungsturm'))) && artKnown('sb_burgmauer_x_aussen')) {
     // Steinburg nach Rochester: Ringmauer aus dem Baukasten, eckige Türme an den Ecken, Torhaus auf dem Weg, der
-    // Donjon im Hof (3 × 3 Felder, gezeichnet nach seinem unteren Feld, der Mitte der Burg)
-    for (const p of holzRing(site, R, STEIN_KIT)) {
+    // Donjon im Hof (3 × 3 Felder, gezeichnet nach seinem unteren Feld, der Mitte der Burg). Die Festung baut sie aus:
+    // runde Ecktürme und Flankentürme in den Mauerseiten (FESTUNG_KIT).
+    for (const p of holzRing(site, R, level >= 3 ? FESTUNG_KIT : STEIN_KIT)) {
       add(p.x, p.y, (c) => {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
         // Bresche ohne gemaltes Schadensbild: die alten Mauerreste
@@ -3122,7 +3130,7 @@ function buildStaticParts() {
 }
 
 // ---------------------------------------------------------------- Eigene Burg: sichtbarer Ausbau
-const BUILD_ICON = { halle: 'krone', kaserne: 'schwerter', schmiede: 'amboss', stall: 'hufeisen', holzfaeller: 'axt', steinbruch: 'hacke', markt: 'muenze', kapelle: 'kreuz', wehr: 'turm', hospiz: 'kraut', schafzucht: 'schaf', felder: 'aehre' };
+const BUILD_ICON = { halle: 'krone', kaserne: 'schwerter', schmiede: 'amboss', stall: 'hufeisen', holzfaeller: 'axt', steinbruch: 'hacke', markt: 'muenze', kapelle: 'kreuz', wehr: 'turm', hospiz: 'kraut', schafzucht: 'schaf', felder: 'aehre', hafen: 'anker' };
 const PLOT = CASTLE_PLOT;
 const TOWER_SPOTS = CASTLE_TOWERS;
 const STONE_BUILDINGS = { halle: 1, kapelle: 1, schmiede: 1, steinbruch: 1, wehr: 1, hospiz: 1 };
@@ -3143,6 +3151,7 @@ function drawIcon(c, icon, x, y, col) {
     case 'kreuz': c.fillRect(x - 0.8, y - 4, 1.6, 8); c.fillRect(x - 3, y - 2, 6, 1.6); break;
     case 'turm': c.fillRect(x - 2.5, y - 2, 5, 6); c.fillRect(x - 3.5, y - 4, 1.6, 2); c.fillRect(x - 0.8, y - 4, 1.6, 2); c.fillRect(x + 1.9, y - 4, 1.6, 2); break;
     case 'kraut': c.moveTo(x, y + 4); c.lineTo(x, y - 1); c.stroke(); c.beginPath(); c.ellipse(x - 2.2, y - 1.5, 2.4, 1.3, -0.5, 0, Math.PI * 2); c.ellipse(x + 2.2, y - 1.5, 2.4, 1.3, 0.5, 0, Math.PI * 2); c.ellipse(x, y - 3.6, 1.3, 2.2, 0, 0, Math.PI * 2); c.fill(); break;
+    case 'anker': c.moveTo(x, y - 3.5); c.lineTo(x, y + 3); c.moveTo(x - 2.2, y - 1.8); c.lineTo(x + 2.2, y - 1.8); c.moveTo(x - 4, y + 0.5); c.quadraticCurveTo(x - 3, y + 3.5, x, y + 3); c.quadraticCurveTo(x + 3, y + 3.5, x + 4, y + 0.5); c.stroke(); c.beginPath(); c.arc(x, y - 4, 1, 0, Math.PI * 2); c.stroke(); break;
     case 'schaf': c.ellipse(x - 0.5, y, 4, 2.6, 0, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(x + 3.6, y - 1.2, 1.6, 0, Math.PI * 2); c.fill(); c.fillRect(x - 3, y + 1.5, 1, 2.5); c.fillRect(x + 1, y + 1.5, 1, 2.5); break;
     case 'aehre': c.moveTo(x, y + 4.5); c.lineTo(x, y - 4); c.stroke(); for (let k = 0; k < 3; k++) { c.beginPath(); c.ellipse(x - 1.5, y - 2.6 + k * 2, 1.5, 0.9, -0.6, 0, Math.PI * 2); c.ellipse(x + 1.5, y - 2.6 + k * 2, 1.5, 0.9, 0.6, 0, Math.PI * 2); c.fill(); } break;
     default: break;
@@ -3181,11 +3190,12 @@ function workerUnit(x, y, tool, phase, o) {
   let u = workerUnits.get(key);
   if (!u) {
     const role = o.role || WORKER_ROLE[tool] || 'bauer', soldier = role === 'soldat' || role === 'wache';
-    const f = o.flip ? -1 : 1;
+    const f = o.dir ? (o.dir[0] - o.dir[1] >= 0 ? 1 : -1) : o.flip ? -1 : 1;
+    const bow = tool === 'armbrust' || tool === 'kurzbogen';
     u = soldier
-      ? { kind: 'npc', cls: 'soldat', look: 'soldat', eq: { waffe: tool === 'schwert' ? 'kurzschwert' : 'speer', ruestung: 'gambeson', schild: tool === 'schwert' ? 'rundschild' : null } }
+      ? { kind: 'npc', cls: 'soldat', look: 'soldat', eq: { waffe: tool === 'schwert' ? 'kurzschwert' : bow ? tool : 'speer', ruestung: 'gambeson', schild: tool === 'schwert' ? 'rundschild' : null } }
       : { kind: 'peasant', role, eq: {}, staff: !!o.staff };
-    Object.assign(u, { x, y, id: 7000 + Math.round(phase * 37) % 997, hp: 1, st: { maxHp: 1 }, facing: f, dirX: f > 0 ? 1 : -0.35, dirY: f > 0 ? 0.35 : 1,
+    Object.assign(u, { x, y, id: 7000 + Math.round(phase * 37) % 997, hp: 1, st: { maxHp: 1 }, facing: f, dirX: o.dir ? o.dir[0] : f > 0 ? 1 : -0.35, dirY: o.dir ? o.dir[1] : f > 0 ? 0.35 : 1,
       tunic: o.col, act: o.act || (tool && tool !== 'schwert' ? tool : null), task: o.apron ? { anvil: true } : null, moving: false, worker: true, workSound: o.sound || null });
     workerUnits.set(key, u);
     if (workerUnits.size > 300) workerUnits.delete(workerUnits.keys().next().value);
@@ -3209,6 +3219,8 @@ function drawWorker(c, x, y, tool, phase, o = {}) {
     const t = G.time * (o.speed || 5) + phase;
     // Übungshiebe: kurz ausholen und zuschlagen, dann Pause
     if (tool === 'schwert') { const p = ((G.time * (o.speed || 5) / 7 + phase / 6.28) % 1 + 1) % 1; u.swing = p < 0.3 ? 0.3 * (1 - p / 0.3) : 0; }
+    // Wache mit Bogen oder Armbrust: steht, legt ab und zu an und späht übers Land
+    if (tool === 'armbrust' || tool === 'kurzbogen') { const p = ((G.time / 11 + phase * 0.37) % 1 + 1) % 1; u.swingT = 1; u.swing = p < 0.2 ? 0.45 : 0; }
     const [px, py] = P(x, y, o.z || 0);
     drawFigure(c, u, px, py);
     return Math.sin(t);
@@ -3343,10 +3355,10 @@ function drawStoneOutcrop(c, x, y, n) {
 }
 
 // Pferde in einer Koppel (Mitte pad, Größe pw × ph)
-function addPaddockHorses(add, pad, pw, ph, n) {
-  const cols = ['#7a5232', '#b8b0a2', '#2e2925', '#9a6a3a'];
+function addPaddockHorses(add, pad, pw, ph, n, at = null) {
+  const cols = ['#8a5a36', '#6b4a32', '#a89c8a', '#3a302a'];
   for (let k = 0; k < n; k++) {
-    add(pad.x, pad.y + (k - n / 2) * 0.3, (c) => {
+    (at || add)(pad.x, pad.y + (k - n / 2) * 0.3, (c) => {
       // Koppelpferde: eine Weile im Schritt die Runde, dann grasen sie (jedes zu seiner Zeit)
       const cyc = 26, walk = 9, tt = G.time + k * 7.3, cyc0 = Math.floor(tt / cyc), inC = tt - cyc0 * cyc;
       const moving = inC < walk;
@@ -3741,7 +3753,6 @@ function addBurnt(add, p) {
 // _winter, die Felder im Frühling und Herbst eigens. Magenta (Banner, Markisen, Wimpel) wird zur Wappenfarbe. Fußpunkt
 // in der Platzmitte: der untere Eckpunkt des Platzes liegt mittig 32 px (vierfach) über der Unterkante. Bewegtes
 // (Arbeiter, Pferde, Funken, Licht) zeichnet addCastleActors darüber. Den Wachturm malt das Spiel noch selbst.
-const EIGEN_NAME = { halle: 'rittersaal', kaserne: 'unterkunft', schmiede: 'schmiede', stall: 'stall', holzfaeller: 'holzfaeller', steinbruch: 'steinbruch', markt: 'markt', kapelle: 'kapelle', hospiz: 'hospiz', schafzucht: 'schafzucht', felder: 'felder' };
 // Bildgröße (vierfach) je Gebäude und Platz; alle Stufen und Zustände eines Gebäudes haben dasselbe Format
 const EIGEN_SIZE = {
   rittersaal: [896, 752], unterkunft: [896, 688], schmiede: [896, 656], stall: [896, 608], holzfaeller: [896, 624], steinbruch: [896, 720],
@@ -3751,6 +3762,8 @@ const EIGEN_SIZE = {
 };
 // Loses Baumaterial (Fußpunkt unten in der Mitte) und die Feuerstellen auf den Dächern (Weltpixel vom Fußpunkt)
 Object.assign(P5, {"eigen_steinquader_1":[14.88,15.72,0.3333],"eigen_steinquader_1_winter":[15.12,15.72,0.3333],"eigen_steinquader_2":[18.5,25.47,0.3333],"eigen_steinquader_2_winter":[18.38,25.44,0.3333],"eigen_steinquader_3":[23.88,34.8,0.3333],"eigen_steinquader_3_winter":[23.88,34.55,0.3333],"eigen_bauholz_1":[16.25,17.83,0.3333],"eigen_bauholz_1_winter":[16.12,17.8,0.3333],"eigen_bauholz_2":[19.75,22.8,0.3333],"eigen_bauholz_2_winter":[19.75,22.8,0.3333],"eigen_bauholz_3":[23.88,28.8,0.3333],"eigen_bauholz_3_winter":[23.88,29.05,0.3333],"eigen_bauplatz_schild":[15.12,36.53,0.3333],"eigen_bauplatz_schild_winter":[15.12,36.47,0.3333],"eigen_materialhaufen":[22.0,25.44,0.3333],"eigen_materialhaufen_winter":[21.88,25.41,0.3333]});
+// Fußpunkt je Bild der Blender-Plätze (tools/eigen_packen.py): Weltpixel im zugeschnittenen Bild, Maßstab
+const EIGEN_P5 = {};
 const EIGEN_FEUER = {"rittersaal_2":[[-25.5,-64.0],[-3.0,-72.2],[19.5,-81.2]],"rittersaal_2_schaden_1":[[-24.8,-64.5],[-2.2,-72.5],[20.0,-81.8]],"rittersaal_2_schaden_2":[[-25.0,-70.5],[-2.8,-67.0],[19.2,-81.8]],"rittersaal_3":[[-33.2,-74.0],[-7.8,-81.2],[17.8,-88.2]],"rittersaal_3_schaden_1":[[-34.2,-74.2],[-8.2,-81.2],[17.8,-88.2]],"rittersaal_3_schaden_2":[[-35.8,-53.8],[-8.2,-73.8],[19.2,-91.2]],"rittersaal_hof_1":[[-19.2,-30.5],[-0.2,-37.5],[18.8,-48.0]],"rittersaal_hof_1_schaden_1":[[-19.0,-31.2],[-0.2,-37.8],[18.5,-47.5]],"rittersaal_hof_1_schaden_2":[[-17.8,-35.8],[0.8,-35.0],[19.2,-55.0]],"rittersaal_hof_2":[[-22.5,-45.8],[0.0,-54.0],[22.5,-63.0]],"rittersaal_hof_2_schaden_1":[[-21.8,-46.2],[0.8,-54.2],[23.0,-63.5]],"rittersaal_hof_2_schaden_2":[[-22.0,-52.2],[0.2,-48.8],[22.2,-63.5]],"rittersaal_hof_3":[[-25.8,-58.5],[-0.2,-65.8],[25.2,-72.8]],"rittersaal_hof_3_schaden_1":[[-26.8,-58.8],[-0.8,-65.8],[25.2,-72.8]],"rittersaal_hof_3_schaden_2":[[-28.2,-38.2],[-0.8,-58.2],[26.8,-75.8]],"holzfaeller_3_schaden_2":[[-20.0,-80.0],[4.0,-66.2],[28.0,-63.2],[39.5,-34.2],[55.2,-21.0],[71.0,-31.0],[-66.5,-33.0],[-47.8,-37.0],[-29.2,-29.8]],"hospiz_1":[[-7.8,-73.0],[11.5,-62.2],[30.5,-50.8]],"hospiz_1_schaden_1":[[-6.2,-73.0],[13.2,-61.5],[32.5,-47.5]],"hospiz_1_schaden_2":[[-5.2,-77.0],[13.8,-54.8],[32.5,-45.8]],"hospiz_2":[[-21.2,-75.0],[0.8,-78.0],[22.5,-80.2]],"hospiz_2_schaden_1":[[-20.2,-76.5],[2.5,-76.5],[25.0,-69.0]],"hospiz_2_schaden_2":[[-21.5,-73.8],[0.8,-74.5],[23.0,-82.0]],"hospiz_3":[[-21.0,-74.5],[4.2,-58.8],[29.5,-47.8]],"hospiz_3_schaden_1":[[-21.0,-74.2],[4.2,-58.2],[29.2,-48.2]],"hospiz_3_schaden_2":[[-21.2,-76.2],[4.0,-54.2],[29.0,-48.0]],"hospiz_hof_1":[[-19.2,-50.0],[0.0,-39.2],[19.0,-27.8]],"hospiz_hof_1_schaden_1":[[-17.8,-50.0],[1.8,-38.5],[21.0,-24.5]],"hospiz_hof_1_schaden_2":[[-16.8,-54.0],[2.2,-31.8],[21.0,-22.8]],"hospiz_hof_2":[[-22.2,-55.0],[-0.2,-58.0],[21.5,-60.2]],"hospiz_hof_2_schaden_1":[[-21.2,-56.5],[1.5,-56.5],[24.0,-49.0]],"unterkunft_2":[[-33.8,-41.8],[-11.2,-50.2],[11.0,-58.8]],"unterkunft_2_schaden_1":[[-33.8,-42.0],[-11.2,-50.0],[11.0,-58.8]],"unterkunft_2_schaden_2":[[-35.5,-40.0],[-12.5,-50.0],[10.2,-56.0]],"unterkunft_3":[[-29.8,-65.2],[-5.2,-72.0],[19.2,-78.8]],"unterkunft_3_schaden_1":[[-30.0,-65.5],[-5.0,-71.8],[19.8,-83.0]],"unterkunft_3_schaden_2":[[-31.2,-65.5],[-5.2,-69.8],[21.0,-80.5]],"unterkunft_hof_1":[[-20.5,-23.5],[-0.2,-40.0],[20.0,-24.0]],"unterkunft_hof_1_schaden_1":[[-21.0,-26.8],[-0.5,-38.5],[19.8,-25.2]],"unterkunft_hof_1_schaden_2":[[-18.8,-21.5],[1.5,-39.0],[21.5,-24.8]],"unterkunft_hof_2":[[-22.5,-23.2],[0.0,-31.8],[22.2,-40.2]],"unterkunft_hof_2_schaden_1":[[-22.5,-23.5],[0.0,-31.5],[22.2,-40.2]],"unterkunft_hof_2_schaden_2":[[-24.2,-21.5],[-1.2,-31.5],[21.5,-37.5]],"unterkunft_hof_3":[[-24.8,-49.2],[-0.2,-56.0],[24.2,-62.8]],"unterkunft_hof_3_schaden_1":[[-25.0,-49.5],[0.0,-55.8],[24.8,-67.0]],"unterkunft_hof_3_schaden_2":[[-26.2,-49.5],[-0.2,-53.8],[26.0,-64.5]],"kapelle_hof_1_schaden_2":[[-9.8,-45.8],[-2.2,-46.8],[5.0,-40.0]],"kapelle_hof_2":[[-18.5,-73.8],[-0.2,-83.8],[18.0,-58.0]],"kapelle_hof_2_schaden_1":[[-18.2,-73.8],[0.0,-82.0],[18.2,-59.5]],"kapelle_hof_2_schaden_2":[[-21.2,-50.8],[-1.8,-88.0],[17.8,-51.2]],"kapelle_hof_3":[[-24.2,-57.8],[-0.2,-91.8],[23.5,-93.8]],"kapelle_hof_3_schaden_1":[[-25.5,-57.2],[-0.2,-92.0],[25.0,-91.5]],"kapelle_hof_3_schaden_2":[[-25.5,-58.8],[0.0,-89.8],[25.5,-90.0]],"markt_1":[[-5.8,-51.5],[7.8,-48.0],[21.0,-43.2]],"markt_1_schaden_1":[[-6.5,-51.5],[8.2,-48.0],[23.0,-42.2]],"markt_1_schaden_2":[[-6.2,-51.0],[8.2,-48.5],[22.5,-43.0]],"markt_2":[[-24.0,-68.2],[0.0,-55.5],[24.0,-68.2]],"markt_2_schaden_1":[[-23.0,-69.5],[1.5,-55.8],[26.0,-66.5]],"markt_2_schaden_2":[[-24.8,-67.8],[0.0,-57.0],[24.8,-67.8]],"markt_3":[[4.8,-75.2],[23.2,-68.0],[41.5,-60.0]],"markt_3_schaden_1":[[5.2,-75.5],[23.8,-67.5],[42.0,-59.5]],"steinbruch_1":[[-18.0,-65.5],[-1.0,-68.2],[15.8,-57.2]],"steinbruch_1_schaden_1":[[-18.0,-65.2],[-1.0,-68.5],[15.8,-57.2]],"steinbruch_1_schaden_2":[[-17.8,-65.5],[-0.5,-57.8],[16.8,-51.2]],"steinbruch_2":[[-17.8,-76.2],[4.8,-81.8],[27.0,-68.0]],"steinbruch_2_schaden_1":[[-17.5,-76.2],[5.5,-81.8],[28.5,-68.5]],"steinbruch_2_schaden_2":[[-17.2,-78.8],[6.0,-82.0],[29.5,-68.2]],"steinbruch_3":[[-25.2,-86.5],[4.2,-90.5],[33.8,-91.8]],"steinbruch_3_schaden_1":[[-25.2,-86.8],[4.2,-90.8],[33.5,-92.0]],"steinbruch_3_schaden_2":[[-27.8,-85.5],[3.2,-90.8],[34.2,-93.5]],"unterkunft_1":[[-17.2,-45.0],[3.0,-61.5],[23.2,-45.5]],"unterkunft_1_schaden_1":[[-17.8,-48.2],[2.8,-60.0],[23.0,-46.8]],"unterkunft_1_schaden_2":[[-15.5,-43.0],[4.8,-60.5],[24.8,-46.2]],"felder_1":[[-13.2,-77.2],[0.8,-71.5],[14.8,-64.8]],"felder_1_fruehling":[[-13.2,-77.2],[0.8,-71.5],[14.8,-64.8]],"felder_1_herbst":[[-13.2,-77.2],[0.8,-71.5],[14.8,-64.8]],"felder_1_schaden_1":[[-13.0,-77.2],[1.0,-70.8],[15.0,-64.2]],"felder_1_schaden_2":[[-13.0,-68.0],[0.8,-72.8],[14.5,-64.0]],"schafzucht_1":[[-12.0,-68.5],[5.0,-62.2],[21.8,-54.5]],"schafzucht_1_schaden_1":[[-11.8,-68.5],[5.2,-61.8],[22.0,-54.5]],"schafzucht_1_schaden_2":[[-12.5,-73.2],[4.2,-61.0],[20.8,-60.0]],"schafzucht_2":[[-19.5,-81.2],[0.2,-73.5],[20.0,-64.5]],"schafzucht_2_schaden_1":[[-19.2,-81.0],[0.5,-73.0],[20.0,-64.2]],"schafzucht_2_schaden_2":[[-18.8,-73.8],[1.0,-78.5],[20.5,-64.8]],"schafzucht_3":[[-42.5,-40.0],[-17.0,-52.8],[8.2,-66.0]],"schafzucht_3_schaden_1":[[-42.5,-40.5],[-17.2,-53.0],[7.8,-66.2]],"schafzucht_3_schaden_2":[[-41.2,-34.2],[-16.5,-49.2],[8.0,-65.8]],"schmiede_1":[[-18.0,-57.5],[-1.0,-63.2],[15.8,-71.5]],"schmiede_1_schaden_1":[[-17.8,-58.0],[-0.5,-63.8],[16.8,-71.8]],"schmiede_1_schaden_2":[[-17.8,-54.5],[-1.0,-59.2],[15.8,-75.8]],"schmiede_2":[[-17.5,-62.2],[3.0,-69.0],[23.2,-70.5]],"schmiede_2_schaden_1":[[-17.5,-62.8],[2.8,-68.5],[23.0,-70.8]],"schmiede_2_schaden_2":[[-17.8,-64.2],[2.8,-61.8],[23.0,-63.0]],"schmiede_3":[[-23.2,-81.8],[0.8,-67.5],[24.8,-84.5]],"schmiede_3_schaden_1":[[-22.8,-81.2],[1.2,-68.0],[25.0,-84.0]],"schmiede_3_schaden_2":[[-24.8,-83.2],[-0.2,-64.2],[24.0,-85.5]],"schmiede_hof_1":[[-17.0,-33.0],[0.0,-38.8],[16.8,-47.0]],"schmiede_hof_1_schaden_1":[[-16.8,-33.5],[0.5,-39.2],[17.8,-47.2]],"schmiede_hof_1_schaden_2":[[-16.8,-30.0],[0.0,-34.8],[16.8,-51.2]],"schmiede_hof_2":[[-20.8,-41.5],[-0.2,-48.2],[20.0,-49.8]],"schmiede_hof_2_schaden_1":[[-20.8,-42.0],[-0.5,-47.8],[19.8,-50.0]],"schmiede_hof_2_schaden_2":[[-21.0,-43.5],[-0.5,-41.0],[19.8,-42.2]],"schmiede_hof_3":[[-24.2,-64.5],[-0.2,-50.2],[23.8,-67.2]],"schmiede_hof_3_schaden_1":[[-23.8,-64.0],[0.2,-50.8],[24.0,-66.8]],"schmiede_hof_3_schaden_2":[[-25.8,-66.0],[-1.2,-47.0],[23.0,-68.2]],"stall_1":[[-25.8,-49.0],[-8.2,-56.8],[9.0,-66.8]],"stall_1_schaden_1":[[-25.5,-49.5],[-7.8,-57.5],[9.8,-67.0]],"stall_1_schaden_2":[[-26.2,-47.0],[-8.5,-58.2],[9.2,-70.0]],"felder_2":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8]],"felder_2_fruehling":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8]],"felder_2_herbst":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8]],"felder_2_schaden_1":[[-26.5,-79.2],[-5.5,-72.2],[15.5,-62.5]],"felder_2_schaden_2":[[-27.5,-77.2],[-6.5,-71.5],[14.5,-60.8]],"felder_3":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8],[35.8,-60.2],[51.8,-59.0],[67.8,-52.0]],"felder_3_fruehling":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8],[35.8,-60.2],[51.8,-59.0],[67.8,-52.0]],"felder_3_herbst":[[-27.0,-79.2],[-6.0,-72.8],[15.0,-62.8],[35.8,-60.2],[51.8,-59.0],[67.8,-52.0]],"felder_3_schaden_1":[[-26.5,-79.2],[-5.5,-72.2],[15.5,-62.5],[35.8,-60.8],[52.0,-58.8],[68.0,-51.5]],"felder_3_schaden_2":[[-27.5,-77.2],[-6.5,-71.5],[14.5,-60.8],[34.0,-50.5],[50.8,-51.0],[67.2,-53.2]],"holzfaeller_1":[[-14.0,-61.5],[4.5,-64.5],[22.8,-56.2]],"holzfaeller_1_schaden_1":[[-13.8,-61.8],[4.5,-64.8],[22.5,-56.5]],"holzfaeller_1_schaden_2":[[-15.0,-58.8],[3.8,-62.8],[22.2,-55.5]],"holzfaeller_2":[[-14.0,-61.5],[4.5,-64.5],[22.8,-56.2],[35.5,-30.8],[51.0,-23.8],[66.5,-32.0]],"holzfaeller_2_schaden_1":[[-13.8,-61.8],[4.5,-64.8],[22.5,-56.5],[35.2,-30.5],[51.0,-23.5],[66.5,-31.8]],"holzfaeller_2_schaden_2":[[-15.0,-58.8],[3.8,-62.8],[22.2,-55.5],[34.0,-35.5],[49.8,-22.2],[65.5,-32.2]],"holzfaeller_3":[[-20.0,-77.5],[4.0,-77.5],[28.0,-64.2],[41.0,-29.5],[56.5,-22.5],[72.0,-30.8],[-65.5,-35.8],[-47.0,-38.8],[-28.8,-30.5]],"holzfaeller_3_schaden_1":[[-20.0,-77.5],[4.0,-77.8],[27.8,-64.5],[40.8,-29.2],[56.5,-22.2],[72.0,-30.5],[-65.2,-36.0],[-47.0,-39.0],[-29.0,-30.8]],"hospiz_hof_2_schaden_2":[[-22.5,-53.8],[-0.2,-54.5],[22.0,-62.0]],"hospiz_hof_3":[[-25.5,-58.5],[-0.2,-42.8],[25.0,-31.8]],"hospiz_hof_3_schaden_1":[[-25.5,-58.2],[-0.2,-42.2],[24.8,-32.2]],"hospiz_hof_3_schaden_2":[[-25.8,-60.2],[-0.5,-38.2],[24.5,-32.0]],"kapelle_1":[[-5.5,-52.5],[1.5,-51.8],[8.5,-45.2]],"kapelle_1_schaden_1":[[-5.5,-52.8],[1.5,-51.8],[8.2,-45.0]],"kapelle_1_schaden_2":[[-6.5,-50.8],[1.0,-51.8],[8.2,-45.0]],"kapelle_2":[[-22.0,-97.8],[-3.8,-107.8],[14.5,-82.0]],"kapelle_2_schaden_1":[[-21.8,-97.8],[-3.5,-106.0],[14.8,-83.5]],"kapelle_2_schaden_2":[[-24.8,-74.8],[-5.2,-112.0],[14.2,-75.2]],"kapelle_3":[[-18.5,-75.2],[5.5,-109.2],[29.2,-111.2]],"kapelle_3_schaden_1":[[-19.8,-74.8],[5.5,-109.5],[30.8,-109.0]],"kapelle_3_schaden_2":[[-19.8,-76.2],[5.8,-107.2],[31.2,-107.5]],"kapelle_hof_1":[[-8.8,-47.5],[-1.8,-46.8],[5.2,-40.2]],"kapelle_hof_1_schaden_1":[[-8.8,-47.8],[-1.8,-46.8],[5.0,-40.0]],"stall_2":[[-27.8,-54.0],[-6.5,-62.0],[14.5,-70.5]],"stall_2_schaden_1":[[-27.5,-54.2],[-6.8,-62.0],[14.0,-70.2]],"stall_2_schaden_2":[[-29.0,-55.5],[-7.5,-60.0],[13.8,-70.5]],"stall_3":[[-35.8,-45.8],[-12.5,-53.0],[10.5,-60.5]],"stall_3_schaden_1":[[-35.8,-46.0],[-12.5,-53.2],[10.5,-60.5]],"stall_3_schaden_2":[[-35.0,-43.5],[-11.5,-54.8],[11.8,-63.2]],"stall_hof_1":[[-17.8,-25.0],[-0.2,-32.8],[17.0,-42.8]],"stall_hof_1_schaden_1":[[-17.5,-25.5],[0.2,-33.5],[17.8,-43.0]],"stall_hof_1_schaden_2":[[-18.2,-23.0],[-0.5,-34.2],[17.2,-46.0]],"stall_hof_2":[[-21.2,-33.8],[0.0,-41.8],[21.0,-50.2]],"stall_hof_2_schaden_1":[[-21.0,-34.0],[-0.2,-41.8],[20.5,-50.0]],"stall_hof_2_schaden_2":[[-22.5,-35.2],[-1.0,-39.8],[20.2,-50.2]],"stall_hof_3":[[-23.2,-27.8],[0.0,-35.0],[23.0,-42.5]],"stall_hof_3_schaden_1":[[-23.2,-28.0],[0.0,-35.2],[23.0,-42.5]],"stall_hof_3_schaden_2":[[-22.5,-25.5],[1.0,-36.8],[24.2,-45.2]],"markt_3_schaden_2":[[5.0,-75.2],[23.8,-63.0],[42.2,-60.0]],"markt_hof_1":[[-7.2,-36.5],[6.2,-33.0],[19.5,-28.2]],"markt_hof_1_schaden_1":[[-8.0,-36.5],[6.8,-33.0],[21.5,-27.2]],"markt_hof_1_schaden_2":[[-7.8,-36.0],[6.8,-33.5],[21.0,-28.0]],"markt_hof_2":[[-24.2,-51.0],[-0.2,-38.2],[23.8,-51.0]],"markt_hof_2_schaden_1":[[-23.2,-52.2],[1.2,-38.5],[25.8,-49.2]],"markt_hof_2_schaden_2":[[-25.0,-50.5],[-0.2,-39.8],[24.5,-50.5]],"markt_hof_3":[[-18.5,-51.8],[0.0,-44.5],[18.2,-36.5]],"markt_hof_3_schaden_1":[[-18.0,-52.0],[0.5,-44.0],[18.8,-36.0]],"markt_hof_3_schaden_2":[[-18.2,-51.8],[0.5,-39.5],[19.0,-36.5]],"rittersaal_1":[[-24.2,-52.8],[-5.2,-59.8],[13.8,-70.2]],"rittersaal_1_schaden_1":[[-24.0,-53.5],[-5.2,-60.0],[13.5,-69.8]],"rittersaal_1_schaden_2":[[-22.8,-58.0],[-4.2,-57.2],[14.2,-77.2]]};
 const eigenGroup = (n) => n.replace(/_(schaden_\d|winter|fruehling|herbst)/g, '').replace(/_\d$/, '');
 // Bild eines Platzes wählen und anfordern: Schnee, Jahreszeit der Felder, Schaden. Noch nicht geladen: null (der Platz
@@ -3766,9 +3779,9 @@ function eigenCands(base, dmg = 0) {
 function eigenPick(base, dmg = 0, request = true) {
   const n = eigenCands(base, dmg).find((x) => artKnown(`eigen_${x}`));
   if (!n) return null;
-  const id = `eigen_${n}`, sz = EIGEN_SIZE[eigenGroup(n)];
-  if (!sz) return null;
-  if (!P5[id]) { const size = sz[0] === 640 ? 2 : 3; P5[id] = [sz[0] / 8, (sz[1] - 32) / 4 - size * 16, 1 / 3]; }
+  const id = `eigen_${n}`, q = EIGEN_P5[n], sz = EIGEN_SIZE[eigenGroup(n)];
+  if (!q && !sz) return null;
+  if (!P5[id]) { if (q) P5[id] = q; else { const size = sz[0] === 640 ? 2 : 3; P5[id] = [sz[0] / 8, (sz[1] - 32) / 4 - size * 16, 1 / 3]; } }
   return (request ? wantArt(id) : ART[id]) ? id : null;
 }
 // Lädt das gemalte Bild noch? Dann bleibt der Platz kurz leer, statt erst den Platzhalter und dann das Bild zu zeigen.
@@ -3782,7 +3795,6 @@ function rebuildLater() {
   if (rebuildTimer) return;
   rebuildTimer = setTimeout(() => { rebuildTimer = null; G.castleDirty = true; G.staticDirty = true; }, ART_PENDING_MS + 300);
 }
-function eigenBase(id, L, p) { const nm = EIGEN_NAME[id]; return nm && L ? `${nm}${p.size < 3 ? '_hof' : ''}_${L}` : null; }
 // Ein Platzbild malen; Abgebranntes raucht noch an den Feuerstellen, nachts brennt Licht in bewohnten Gebäuden
 const EIGEN_LIT = { halle: 1, kaserne: 1, schmiede: 1, hospiz: 1, kapelle: 0.6, markt: 0.5 };
 function drawEigen(c, sid, p, id, dmg, col = playerColor()) {
@@ -3792,47 +3804,118 @@ function drawEigen(c, sid, p, id, dmg, col = playerColor()) {
     if (fp && Math.random() < 0.05) { const q = fp[Math.floor(Math.random() * fp.length)], g = P(p.x, p.y, 0); smokeEmit(g[0] + q[0], g[1] + q[1], 0.3); }
   } else if (!dmg && EIGEN_LIT[id] && darkness() > 0.2) addLight(p.x, p.y + 0.3, 12, 28, EIGEN_LIT[id]);
 }
-// Bewegtes auf einem gemalten Platz: Schmied mit Funken, Pferde in der Koppel, Soldaten auf dem Übungsplatz, Holzfäller,
-// Steinhauer, Händler, Mönch, Hirte, Bauer. Die Stellen passen zu den Bildern (Platzmitte p, x nach rechts unten).
-function addCastleActors(add, id, L, p, dmg) {
+// Bewegtes auf einem Blender-Platz, an den Stellen, die tools/eigen_baukasten.py mitliefert (castle.js, EIGEN_PLATZ):
+// Schmied am Amboss, Soldaten an den Übungspfählen, Pferde in der Koppel, Priester an der Kirchentür, Mönch im
+// Kräutergarten, Händler an den Ständen, Holzfäller am Hackklotz und an der Säge, Steinbrecher an der Wand, Steinmetz an
+// der Bank, Bauer im Acker, Hirte bei den Pferchen, Schütze oben auf dem Wachturm (dahinter die Brüstung als eigenes
+// Bild, sid + '_vorn'). Gezeichnet knapp nach dem Platzbild, die Stellen liegen frei; die Werkleute stehen seitlich am
+// Werkstück und schauen darauf (dir), damit Hammer, Axt und Schwert dort treffen.
+function addCastleActors(add, id, L, p, dmg, sid = null, col = playerColor()) {
   if (dmg) return;
-  const cpt = p.size < 3, wk = (x, y, tool, ph, o) => add(x, y, (c) => drawWorker(c, x, y, tool, ph, o));
+  const pl = eigenPlatz(id, L, p);
+  if (!pl) return;
+  const S = (k) => (pl.s[k] || []).map(([x, y, z]) => ({ x: p.x + x, y: p.y + y, z }));
+  const d0 = p.x + p.y + 0.02;
+  let n = 0;
+  // Zeichnen mit eigener Tiefe (mindestens knapp hinter der Platzmitte), an beliebiger Stelle
+  const at = (x, y, f, dd = 0) => { const d = Math.max(x + y, d0 + (n++) * 0.002 + dd); add(d - y, y, f); };
+  const wk = (x, y, tool, ph, o) => at(x, y, (c) => drawWorker(c, x, y, tool, ph, o));
   switch (id) {
-    case 'schmiede': {
-      const a = cpt ? { x: p.x + 0.35, y: p.y + 0.6 } : { x: p.x + 0.4, y: p.y + 0.95 };
-      add(a.x + 0.35, a.y + 0.15, (c) => { const s2 = drawWorker(c, a.x + 0.35, a.y + 0.15, 'hammer', 0, { apron: true, col: '#7a6a55', flip: true, speed: 4 }); drawSparks(c, a.x, a.y, 8, s2); });
-      add(a.x, a.y, () => { if (darkness() > 0.1) addLight(a.x, a.y, 8, 30, 1); });
-      if (L === 3 && !cpt) add(p.x - 0.85, p.y + 1.1, (c) => { const s2 = drawWorker(c, p.x - 0.85, p.y + 1.1, 'hammer', 1.7, { apron: true, col: '#6a5a45', speed: 4.5 }); drawSparks(c, p.x - 0.5, p.y + 1.0, 8, s2); });
+    case 'schmiede':
+      S('amboss').forEach((a, k) => {
+        const x = a.x + 0.13, y = a.y - 0.13;
+        at(x, y, (c) => { const s2 = drawWorker(c, x, y, 'hammer', k * 1.7, { apron: true, col: k ? '#6a5a45' : '#7a6a55', speed: 4 + k * 0.5, dir: [-1, 1] }); drawSparks(c, a.x, a.y, 9, s2); });
+        at(a.x, a.y, () => { if (darkness() > 0.1) addLight(a.x, a.y, 8, 30, 1); });
+      });
       break;
-    }
-    // Koppel rechts neben dem Stall (gemalt ab Stufe 2)
-    case 'stall': if (!cpt && L >= 2) addPaddockHorses(add, { x: p.x + 0.7, y: p.y - 0.2 }, 1.3, 1.8, L); break;
     case 'kaserne':
-      if (!cpt && L >= 2) {
-        wk(p.x - 0.5, p.y + 1.05, 'schwert', 0, { col: '#4d74ad', hat: '#9aa1a6', speed: 6, role: 'soldat' });
-        wk(p.x + 0.0, p.y + 1.1, 'schwert', 2.5, { col: '#4d74ad', hat: '#9aa1a6', speed: 6, flip: true, role: 'soldat' });
-      }
+      S('pfahl').forEach((q, k) => wk(q.x + 0.13, q.y - 0.13, 'schwert', k * 2.5, { col: '#4d74ad', hat: '#9aa1a6', speed: 6, role: 'soldat', dir: [-1, 1] }));
+      break;
+    case 'stall':
+      for (const [dx, dy, w, h] of pl.p) addPaddockHorses(add, { x: p.x + dx, y: p.y + dy }, w, h, Math.min(3, L), at);
+      break;
+    case 'kapelle':
+      S('tuer').forEach((q) => wk(q.x, q.y, null, 0.8, { col: '#2e2a26', hat: '#2e2a26', speed: 1.1, role: 'priester', act: 'segnen' }));
+      break;
+    case 'hospiz':
+      S('moench').forEach((q) => wk(q.x, q.y, null, 0.8, { col: '#6a5240', hat: '#e8e0cc', speed: 1.2, role: 'moench', act: 'segnen' }));
+      break;
+    case 'markt':
+      S('haendler').forEach((q, k) => wk(q.x, q.y, null, k, { col: ['#a33b32', '#3d6fa3', '#5f7a3a'][k % 3], speed: 1, role: 'buerger', act: 'verkaufen' }));
       break;
     case 'holzfaeller':
-      wk(p.x + 0.15, p.y + 0.95, 'axt', 0.7, { col: '#5f7a3a', flip: true, speed: 3.5 });
-      // Am Sägebock wird das Holz zersägt
-      wk(p.x - 0.6, p.y + 1.0, 'saege', 1.9, { col: '#6a5a3a', speed: 2.6 });
-      if (L >= 2) wk(p.x + 1.05, p.y + 1.1, 'axt', 2.2, { col: '#7a5a3a', speed: 3 });
+      S('hackklotz').forEach((q) => wk(q.x + 0.13, q.y - 0.13, 'axt', 0.7, { col: '#5f7a3a', speed: 3.5, dir: [-1, 1] }));
+      S('saege').forEach((q) => wk(q.x + 0.05, q.y + 0.27, 'saege', 1.9, { col: '#6a5a3a', speed: 2.6, dir: [0, -1] }));
+      S('grube').forEach((q) => wk(q.x + 0.2, q.y + 0.27, 'saege', 1.3, { col: '#7a5a3a', speed: 2.6, dir: [0, -1] }));
       break;
     case 'steinbruch':
-      wk(p.x + 0.3, p.y + 1.05, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6, sound: 'stein' });
-      if (L >= 2) wk(p.x - 0.7, p.y + 1.05, 'hammer', 1.4, { col: '#6e6458', flip: true, speed: 4, sound: 'meissel' });
+      S('wand').forEach((q) => wk(q.x, q.y, 'hacke', 0.3, { col: '#8a7a64', speed: 3.6, sound: 'stein', dir: [-1, -1] }));
+      S('bank').forEach((q) => wk(q.x, q.y, 'hammer', 1.4, { col: '#6e6458', speed: 4, sound: 'meissel', dir: [0.45, -1] }));
       break;
-    case 'markt': {
-      const spots = cpt ? [[-0.2, 0.55]] : [[-0.65, 0.55], [0.45, 0.8]];
-      spots.slice(0, L >= 2 ? spots.length : 1).forEach(([dx, dy], k) => wk(p.x + dx, p.y + dy, null, k, { col: ['#a33b32', '#3d6fa3'][k], speed: 1, role: 'buerger', act: 'verkaufen' }));
+    case 'felder':
+      if (seasonIndex() < 3) S('bauer').forEach((q) => wk(q.x, q.y, 'hacke', p.x * 1.3, { col: '#8a7a55', hat: '#c9b06a', speed: 2.2 }));
+      break;
+    case 'schafzucht':
+      S('hirte').forEach((q) => wk(q.x, q.y, null, 1.7, { col: '#7d6a55', hat: '#5a4a35', speed: 0.8, role: 'hirte', staff: true }));
+      break;
+    case 'hafen': {
+      // Fischerboote rudern vor dem Steg hin und her; ab Stufe 2 liegt ab und zu eine Handelskogge am Kai (castle.js)
+      const [wx, wy] = { xp: [1, 0], xm: [-1, 0], yp: [0, 1], ym: [0, -1] }[p.water] || [0, 1];
+      S('boot').forEach((q, k) => {
+        const ph = k * 2.1 + p.x;
+        at(q.x, q.y, (c) => {
+          // Auf und ab vor dem Steg, quer zur Ausfahrt, mit Pausen beim Netz
+          const t = G.time * 0.12 + ph, s1 = Math.sin(t), off = s1 * 0.9, out = 0.4 + 0.35 * Math.sin(t * 0.7 + k);
+          const bx = q.x + wx * out - wy * off, by = q.y + wy * out + wx * off;
+          if (tileAt(G.world, bx, by) !== T.WATER) return;
+          drawFishingBoat(c, bx, by, Math.cos(t) >= 0 ? [-wy, wx] : [wy, -wx], ph);
+        }, 0.4);
+      });
+      const cog = L >= 2 && harborCog(), [kq] = S('kogge');
+      if (cog && kq) at(kq.x, kq.y, (c) => drawShip(c, { x: kq.x, y: kq.y, dir: Math.atan2(wy, wx) - Math.PI / 2, sc: 0.85 }), 0.45);
       break;
     }
-    case 'hospiz': wk(p.x - 0.4, p.y + (cpt ? 0.75 : 1.15), null, 0.8, { col: '#6a5240', hat: '#e8e0cc', speed: 1.2, role: 'moench', act: 'segnen' }); break;
-    case 'schafzucht': wk(p.x - 1.2, p.y + 1.0, null, 1.7, { col: '#7d6a55', hat: '#5a4a35', speed: 0.8, role: 'hirte', staff: true }); break;
-    case 'felder': if (seasonIndex() < 3) wk(p.x - 0.4, p.y + 0.7, 'hacke', p.x * 1.3, { col: '#8a7a55', hat: '#c9b06a', speed: 2.2 }); break;
+    case 'wehr': {
+      // Der Schütze steht auf der Plattform hinter der Brüstung (vorderes Bild darüber), nachts brennt der Feuerkorb
+      const [o] = S('oben'), [f] = S('feuer');
+      if (o) at(o.x, o.y, (c) => drawWorker(c, o.x, o.y, L >= 2 ? 'armbrust' : 'kurzbogen', p.x, { z: o.z, col: '#4d74ad', hat: '#9aa1a6', speed: 0.5, role: 'wache', dir: [1, 0.35] }), 0.01);
+      const vid = sid && `${sid}_vorn`;
+      if (vid && !P5[vid] && EIGEN_P5[vid.slice(6)]) P5[vid] = EIGEN_P5[vid.slice(6)];
+      if (vid && P5[vid] && artKnown(vid)) at(p.x, p.y, (c) => p5(c, vid, p.x, p.y, 1, false, col), 0.02);
+      if (f) at(f.x, f.y, (c) => { if (darkness() > 0.15) drawFlame(c, f.x, f.y, f.z); }, 0.03);
+      break;
+    }
     default: break;
   }
+}
+// Fischerboot: kleiner Rumpf, ein Fischer am Ruder, das Netz hängt über Bord. d: Fahrtrichtung (Spiel)
+function drawFishingBoat(c, x, y, d, ph) {
+  const [ux, uy] = d, vx = -uy, vy = ux, bob = Math.sin(G.time * 1.6 + ph) * 0.8;
+  const at = (a, w, z) => P(x + ux * a + vx * w, y + uy * a + vy * w, z + bob);
+  const w0 = P(x, y, 0);
+  c.fillStyle = 'rgba(235,245,250,0.28)'; c.beginPath(); c.ellipse(w0[0], w0[1] + 1, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
+  const low = [at(0.42, 0, 0), at(0.2, 0.13, 0), at(-0.3, 0.13, 0), at(-0.4, 0, 0), at(-0.3, -0.13, 0), at(0.2, -0.13, 0)];
+  const top = [at(0.5, 0, 4.5), at(0.22, 0.17, 3.2), at(-0.32, 0.17, 3.2), at(-0.48, 0, 4.2), at(-0.32, -0.17, 3.2), at(0.22, -0.17, 3.2)];
+  poly(c, hull(low.concat(top)), '#5a3d26');
+  poly(c, top, '#8a6440');
+  c.strokeStyle = 'rgba(40,25,12,0.6)'; c.lineWidth = 0.8; c.beginPath(); top.forEach((q, k) => (k ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]))); c.closePath(); c.stroke();
+  // Fischer (sitzend) und Ruder
+  const f = at(-0.1, 0, 3.5);
+  c.fillStyle = '#6b5a44'; c.fillRect(f[0] - 2.2, f[1] - 7, 4.4, 7);
+  c.fillStyle = '#e0b48c'; c.beginPath(); c.arc(f[0], f[1] - 8.8, 2, 0, Math.PI * 2); c.fill();
+  const r = Math.sin(G.time * 2.2 + ph) * 0.12, oa = at(-0.1 + r, 0.42, 0.5), ob = at(-0.1 + r, -0.42, 0.5);
+  c.strokeStyle = '#4a3322'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(oa[0], oa[1]); c.lineTo(f[0], f[1] - 4); c.lineTo(ob[0], ob[1]); c.stroke();
+  // Netz achtern im Wasser
+  const n = at(-0.52, 0, 0.2); c.strokeStyle = 'rgba(210,200,170,0.7)'; c.lineWidth = 0.6;
+  c.beginPath(); for (let k = 0; k < 4; k++) { c.moveTo(n[0] - 4 + k * 2.5, n[1] - 1); c.lineTo(n[0] - 3 + k * 2.5, n[1] + 2); } c.stroke();
+}
+// Flamme im Feuerkorb (der Korb ist Teil des Bildes)
+function drawFlame(c, x, y, z) {
+  const [px, py] = P(x, y, z);
+  const f = 1 + Math.sin(G.time * 12 + x) * 0.2;
+  c.fillStyle = '#e8762a'; c.beginPath(); c.moveTo(px - 3, py); c.quadraticCurveTo(px, py - 11 * f, px + 3, py); c.fill();
+  c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(px - 1.5, py); c.quadraticCurveTo(px, py - 7 * f, px + 1.5, py); c.fill();
+  addLight(x, y, z + 4, 34, 1);
 }
 
 // Burg eines Barons (barons.js): dieselben gemalten Gebäude auf denselben Bauplätzen wie bei dir, in seiner Farbe,
@@ -3851,7 +3934,7 @@ function baronCastleParts(s) {
     if (!pl && !building) return;
     const bid = pl ? pl.id : con.id, L = pl ? pl.lv : 0;
     const base = eigenBase(bid, L, p), sid = base && eigenPick(base, 0, near);
-    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, bid, 0, col)); addCastleActors(add, bid, L, p, 0); }
+    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, bid, 0, col)); addCastleActors(add, bid, L, p, 0, sid, col); }
     else if (L && eigenWaiting(base)) rebuildLater();
     else if (L) { addCastleBuilding(add, bid, L, p, s); addNewCastleBuilding(add, addFlat, bid, L, p, s); }
     if (building) {
@@ -3885,7 +3968,7 @@ function peerCastleParts(s) {
     const bid = q ? q[0] : con[0], L = q ? q[1] : 0, dmg = q && q[2] ? 2 : 0;
     if (!BUILDINGS[bid]) return;
     const base = eigenBase(bid, L, p), sid = base && eigenPick(base, dmg, near);
-    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, bid, dmg, col)); addCastleActors(add, bid, L, p, dmg); }
+    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, bid, dmg, col)); addCastleActors(add, bid, L, p, dmg, sid, col); }
     else if (L && eigenWaiting(base, dmg)) rebuildLater();
     else if (L) { addCastleBuilding(add, bid, L, p, s); addNewCastleBuilding(add, addFlat, bid, L, p, s); }
     if (dmg && !sid) addBurnt(add, p);
@@ -3986,7 +4069,7 @@ function buildPlayerCastle() {
     const id = b ? b.id : con.id, L = b ? b.lv : 0;
     // Gemalt (Paket 6): Stufe, Schaden (wird ausgebessert: halb, sonst abgebrannt), Winter, Jahreszeit der Felder
     const dmg = b && b.dmg ? (building && con.repair ? 1 : 2) : 0, base = eigenBase(id, L, p), sid = base && eigenPick(base, dmg);
-    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, id, dmg)); addCastleActors(add, id, L, p, dmg); }
+    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, id, dmg)); addCastleActors(add, id, L, p, dmg, sid); }
     else if (L && eigenWaiting(base, dmg)) rebuildLater();
     else if (L) { addCastleBuilding(add, id, L, p, s); addNewCastleBuilding(add, addFlat, id, L, p, s); }
     if (b && b.dmg && !sid) addBurnt(add, p);

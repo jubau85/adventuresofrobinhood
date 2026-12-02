@@ -488,6 +488,7 @@ def bauen(art, a, b, st, rng):
     elif art == 'stor': turm_stein(st, rng, tor=a, hoehe=9.4 if b else 8.8)
     elif art == 'stor_zu': turm_stein(st, rng, tor=a, zu=True, hoehe=9.4 if b else 8.8)
     elif art == 'rturm': turm_stein(st, rng, rund=True, dach=a, a=1.55, hoehe=8.4)
+    elif art == 'fturm': turm_stein(st, rng, rund=True, dach=False, a=1.95, hoehe=10.2)
     elif art == 'donjon': donjon(st, rng)
 
 
@@ -851,6 +852,9 @@ def _teile_stein():
     t['burgtor_x_zu'] = ('stor_zu', 'x', None)
     t['burgtor_y_zu'] = ('stor_zu', 'y', None)
     t['donjon'] = ('donjon', None, None)
+    # Festung (Burgstufe 3, der Ausbau der Steinburg): runde Ecktürme wie in Château Gaillard (1196), höher als die
+    # Mauer und so dick, dass die Mauer der Nachbarfelder in sie hineinläuft
+    t['festungsturm'] = ('fturm', None, None)
     return t
 
 
@@ -924,7 +928,7 @@ def szene(cell, zmitte):
 
 ZELLE = {'pal': (640, 1.6), 'turm': (1024, 4.2), 'tor': (1024, 4.2), 'tor_zu': (1024, 4.2), 'motte': (1600, 4.5),
          'mauer': (768, 2.6), 'smauer': (768, 2.8), 'sturm': (1100, 4.8), 'stor': (1100, 5.0), 'stor_zu': (1100, 5.0),
-         'rturm': (1100, 5.4), 'donjon': (1800, 8.0)}
+         'rturm': (1100, 5.4), 'fturm': (1200, 6.2), 'donjon': (1800, 8.0)}
 KITS = {'holz': (_teile_holz, 'holzburg.json'), 'stein': (_teile_stein, 'steinburg.json'), 'stadt': (_teile_stadt, 'stadtmauer.json')}
 
 

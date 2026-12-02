@@ -1018,9 +1018,9 @@ export const BUILDINGS = {
   schafzucht: {
     name: 'Schafzucht', desc: 'Schafe auf eigener Weide. Wolle verkauft sich gut, dazu gibt es Fleisch.', levels: [
       null,
-      { cost: { gold: 100, holz: 20 }, days: 1, eff: '6 Schafe, +4 Wolle am Tag' },
-      { cost: { gold: 280, holz: 30 }, days: 1, eff: '10 Schafe, +8 Wolle und +2 Fleisch am Tag' },
-      { cost: { gold: 620, holz: 30, stein: 20 }, days: 2, eff: '14 Schafe, +12 Wolle, +4 Fleisch und +1 Fell am Tag' },
+      { cost: { gold: 100, holz: 20 }, days: 1, eff: '4 Schafe in einem Pferch, +4 Wolle am Tag' },
+      { cost: { gold: 280, holz: 30 }, days: 1, eff: '6 Schafe in zwei Pferchen, +8 Wolle und +2 Fleisch am Tag' },
+      { cost: { gold: 620, holz: 30, stein: 20 }, days: 2, eff: '9 Schafe in drei Pferchen, +12 Wolle, +4 Fleisch und +1 Fell am Tag' },
     ],
   },
   markt: {
@@ -1045,6 +1045,16 @@ export const BUILDINGS = {
       { cost: { gold: 120, holz: 20 }, days: 1, eff: 'Verwundete heilen doppelt so schnell. In der Burg kommst du rasch wieder zu Kräften.' },
       { cost: { gold: 340, holz: 20, stein: 25, wolle: 10 }, days: 2, eff: 'Verwundete heilen dreimal so schnell. Ein Feldscher reist mit: unterwegs heilt ihr um die Hälfte schneller.' },
       { cost: { gold: 780, stein: 50, wein: 10 }, days: 3, eff: 'Spital: Verwundete heilen viermal so schnell, unterwegs heilt ihr doppelt so schnell.' },
+    ],
+  },
+  // Nur an einer Burg am Wasser: der Platz am Ufer (plots.js, Hafenplatz). Steg und Fischerboote, dann Kai mit Kran und
+  // Lagerhaus; ab Stufe 2 legen Handelskoggen an (castle.js, dailyHarbor)
+  hafen: {
+    name: 'Hafen', desc: 'Ein Anleger am Ufer, nur an einer Burg am Wasser. Fischer fahren hinaus; ab Stufe 2 legen Handelskoggen an und zahlen Hafengeld.', levels: [
+      null,
+      { cost: { gold: 180, holz: 40 }, days: 1, eff: 'Bootssteg mit Fischerhütte: zwei Boote fischen, +4 Hering am Tag' },
+      { cost: { gold: 520, holz: 60, stein: 20 }, days: 2, eff: 'Hafen mit Kai, Kran und Lagerschuppen: +8 Hering am Tag, etwa jede Woche legt eine Handelskogge an (Hafengeld)' },
+      { cost: { gold: 1200, holz: 40, stein: 70 }, days: 3, eff: 'Steinkai und Lagerhaus: +12 Hering am Tag, Koggen kommen öfter und zahlen mehr' },
     ],
   },
   wehr: {

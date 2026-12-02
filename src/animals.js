@@ -3,7 +3,7 @@
 
 import { G, log } from './state.js';
 import { T, GOODS, CASTLE_LAYOUT } from './data.js';
-import { bLevel, workingPlots, pastureOf, castleSite } from './castle.js';
+import { bLevel, workingPlots, pasturesOf, castleSite } from './castle.js';
 import { isWalkable, tileAt } from './world.js';
 import { rand, randInt } from './rng.js';
 import { addCargo, cargoFree } from './economy.js';
@@ -61,21 +61,22 @@ function addHerd(kind, home, n, r, site = null, farFromPlayer = 0) {
   }
 }
 
-// Weide der eigenen Schafzucht (passt zum Zaun, den der Renderer zeichnet)
-// Mehrere Schafzuchten: Die Herde weidet auf der größten Weide, so viele Schafe, wie alle zusammen halten
-export function castlePasture(s) {
-  if (!s) return null;
-  const all = workingPlots('schafzucht');
-  if (!all.length) return null;
-  const top = all.reduce((a, w) => (w.lv > a.lv ? w : a), all[0]), L = top.lv, pa = pastureOf(L, top.plot);
-  const n = Math.min(22, all.reduce((a, w) => a + [0, 6, 10, 14][w.lv], 0));
-  return { x: pa.x, y: pa.y, w: pa.w, h: pa.h, r: [0, 0.5, 0.65, 0.75][L], n };
+// Pferche der eigenen Schafzucht (wie sie das Blender-Bild zeigt): Die Schafe verteilen sich auf alle Pferche, je
+// Pferch nur drei oder vier, damit keiner voll und die anderen leer stehen
+export function castlePastures(s) {
+  if (!s) return [];
+  const out = [];
+  for (const w of workingPlots('schafzucht')) {
+    for (const pa of pasturesOf(w.lv, w.plot)) out.push({ x: pa.x, y: pa.y, w: pa.w, h: pa.h, r: Math.max(0.25, Math.min(pa.w, pa.h) / 2 - 0.2), n: w.lv === 1 ? 4 : 3 });
+  }
+  return out.slice(0, 6);
 }
+export function castlePasture(s) { return castlePastures(s)[0] || null; }
 
 function farmHerds(s) {
-  const pa = s === castleSite() ? castlePasture(s) : null;
+  const pens = s === castleSite() ? castlePastures(s) : [];
   return {
-    schaf: pa ? { n: pa.n, home: { x: pa.x, y: pa.y }, r: pa.r } : { n: { dorf: 5, halle: 4, abtei: 6, spieler: 3, markt: 3, burg: 2, hof: 3 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 4, r: 2.5 },
+    schaf: pens.length ? { n: pens.reduce((a, q) => a + q.n, 0), pens, r: pens[0].r } : { n: { dorf: 5, halle: 4, abtei: 6, spieler: 3, markt: 3, burg: 2, hof: 3 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 4, r: 2.5 },
     kuh: { n: { dorf: 2, halle: 3, spieler: 2, hof: 1 }[s.type] || 0, rMin: s.clear - 2, rMax: s.clear + 3, r: 2.2 },
     huhn: { n: { dorf: 4, halle: 3, spieler: 3, stadt: 3, abtei: 2, hof: 3 }[s.type] || 0, home: { x: s.x + 0.5, y: s.y + 0.8 }, r: 2.8 },
     klepper: { n: { markt: 2, halle: 2, dorf: 1, hof: 1 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 3, r: 2.2 },
@@ -104,6 +105,7 @@ export function spawnAnimals() {
   for (const s of G.world.sites.concat(G.world.farms || [])) {
     for (const [kind, h] of Object.entries(farmHerds(s))) {
       if (!h.n) continue;
+      if (h.pens) { for (const q of h.pens) addHerd(kind, { x: q.x, y: q.y }, q.n, q.r, s.id); continue; }
       const home = h.home || spotNear(s.x, s.y, h.rMin, h.rMax, kind);
       if (home) addHerd(kind, home, h.n, h.r, s.id);
     }
@@ -118,9 +120,8 @@ export function spawnAnimals() {
 export function refreshCastleHerd() {
   const s = castleSite();
   if (!s) return;
-  const pa = castlePasture(s);
   G.animals = G.animals.filter((a) => !(a.kind === 'schaf' && a.site === s.id));
-  if (pa) addHerd('schaf', { x: pa.x, y: pa.y }, pa.n, pa.r, s.id);
+  for (const q of castlePastures(s)) addHerd('schaf', { x: q.x, y: q.y }, q.n, q.r, s.id);
 }
 
 export function replenishAnimals() {
@@ -136,6 +137,12 @@ export function replenishAnimals() {
       if (!h.n) continue;
       const have = herds.get(`${kind}|${s.id}`) || { n: 0, home: null };
       if (have.n >= h.n) continue;
+      // In den Pferch, in dem gerade am wenigsten stehen
+      if (h.pens) {
+        const q = h.pens.reduce((b, x) => { const m = G.animals.filter((a) => a.kind === kind && a.site === s.id && Math.hypot(a.home.x - x.x, a.home.y - x.y) < 0.1).length; return !b || m < b.m ? { q: x, m } : b; }, null).q;
+        addHerd(kind, { x: q.x, y: q.y }, 1, q.r, s.id, 12);
+        continue;
+      }
       const home = h.home || (have.n ? have.home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
       if (home) addHerd(kind, home, 1, h.r, s.id, 12);
     }
