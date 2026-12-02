@@ -3,10 +3,11 @@
 # der Figur kopiert, ein Stück nach außen geschoben und mit Kettengeflecht, Steppstoff, Leder oder Schuppen bemalt. Die
 # Kopie hängt mit denselben Gewichten am Skelett, bewegt sich also mit jeder Bewegung mit.
 #   kette     Kettenhemd (Haubert) bis zu den Knien mit langen Ärmeln und Kettenhaube mit offenem Gesicht
-#   gambeson  gesteppter Waffenrock bis zu den Knien, lange Ärmel (in der Wappenfarbe)
+#   gambeson  gesteppter Waffenrock mit langen Ärmeln, Schoß bis zum Knie (in der Wappenfarbe)
 #   leder     Lederkoller ohne Ärmel über dem Rock
 #   schuppe   Schuppenhemd aus Eisen bis zur Hüfte mit halben Ärmeln, darunter Kettenhaube
-#   ritter    Kettenhemd mit Fäustlingen, Kettenbeinlinge, Kettenhaube und ärmelloser Waffenrock (Wappenfarbe)
+#   ritter    Kettenhemd mit Fäustlingen, Kettenbeinlinge, Kettenhaube und ärmelloser Waffenrock (Wappenfarbe):
+#             Leibrock (leib) und Rock (rock) als eigene Schläuche, die mit Rücken bzw. Beinen schwingen
 # Die Wappenfarbe ist ein flaches Cyan, das tools/sprite_pack.py als Maske erkennt.
 import bpy, bmesh, math
 from mathutils import Vector
@@ -256,8 +257,10 @@ def anlegen(body, art):
         neu.append(ueberzug(body, KOPF | HALS, 0.014, 'kette', ohne=gesicht(body)))
         neu.append(guertel(body, 0.022))
     elif art == 'gambeson':
-        neu.append(ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM | OBERSCHENKEL, 0.02, 'gambeson'))
-        neu.append(guertel(body, 0.03))
+        # gesteppter Rock mit langen Ärmeln, unten als Schoß bis zum Knie (nicht um die Schenkel gelegt)
+        neu.append(ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM, 0.02, 'gambeson'))
+        neu.append(rock(body, 'gambeson', dicke=0.03, weite=1.05))
+        neu.append(guertel(body, 0.05))
     elif art == 'leder':
         neu.append(ueberzug(body, RUMPF | SCHULTER, 0.022, 'leder', schwelle=0.35))
         neu.append(guertel(body, 0.03))
