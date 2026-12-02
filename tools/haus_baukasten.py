@@ -207,13 +207,14 @@ def mat(kind):
     elif kind == 'eisen':
         bsdf.inputs['Base Color'].default_value = (0.05, 0.05, 0.05, 1); bsdf.inputs['Metallic'].default_value = 0.6
         bsdf.inputs['Roughness'].default_value = 0.6
-    elif kind in ('erde', 'kohl', 'lauch', 'kraut', 'bl_rot', 'bl_gelb', 'bl_weiss', 'bl_rosa', 'ton', 'leinen', 'leinen2', 'zwiebel', 'korb'):
+    elif kind in ('erde', 'kohl', 'lauch', 'kraut', 'bl_rot', 'bl_gelb', 'bl_weiss', 'bl_rosa', 'ton', 'leinen', 'leinen2', 'zwiebel', 'korb', 'torf', 'traube', 'stockfisch', 'heu'):
         # Garten und Hausrat: Erde, Gemüse, Blüten (Ringelblume, Rose, Malve, Kamille), Ton, Leinen, Zwiebeln, Weidenkorb
         farbe, rau = {'erde': ((0.28, 0.20, 0.13), 1.0), 'kohl': ((0.34, 0.50, 0.30), 0.7), 'lauch': ((0.45, 0.60, 0.32), 0.7),
                       'kraut': ((0.30, 0.42, 0.22), 0.8), 'bl_rot': ((0.72, 0.16, 0.14), 0.7), 'bl_gelb': ((0.92, 0.62, 0.12), 0.7),
                       'bl_weiss': ((0.90, 0.88, 0.80), 0.7), 'bl_rosa': ((0.85, 0.48, 0.62), 0.7), 'ton': ((0.58, 0.36, 0.22), 0.8),
                       'leinen': ((0.86, 0.83, 0.74), 0.9), 'leinen2': ((0.55, 0.42, 0.30), 0.9), 'zwiebel': ((0.62, 0.42, 0.20), 0.7),
-                      'korb': ((0.55, 0.42, 0.25), 0.9)}[kind]
+                      'korb': ((0.55, 0.42, 0.25), 0.9), 'torf': ((0.22, 0.15, 0.10), 1.0), 'traube': ((0.30, 0.14, 0.28), 0.5),
+                      'stockfisch': ((0.66, 0.60, 0.48), 0.8), 'heu': ((0.62, 0.55, 0.30), 1.0)}[kind]
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 8; n.inputs['Detail'].default_value = 4
         nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
         d = tuple(c * 0.72 for c in farbe)
@@ -468,9 +469,13 @@ def house(spec):
         # Schornsteine nur an zweigeschossigen Steinhäusern (wie das Jew's House in Lincoln, um 1170)
         if rmat not in ('stroh', 'reet', 'heide', 'schilf', 'holz') and not (wm in STEINWAND and H >= 3.8): rmat = 'holz'
         if rmat in ('stroh', 'reet', 'heide', 'schilf', 'holz'):
-            # Rauchloch mit kleiner Haube aus Brettern bzw. Stroh
-            box(C, rx_, 0, ridge - 0.1, 0.5, 0.5, 0.4, 'holz' if rmat == 'holz' else rmat)
-            box(C, rx_, 0, ridge + 0.3, 0.62, 0.62, 0.07, 'holz')
+            # Rauchloch im First unter einem kleinen Satteldach aus Brettern (Rauchhaube), darunter dunkel die Öffnung
+            hb, bb, lb = 0.32, 0.36, 0.7
+            box(C, rx_, 0, ridge - 0.08, lb * 0.8, bb * 1.4, 0.2, 'dunkel')
+            for sg in (-1, 1):
+                C.quad([(rx_ - lb / 2, sg * (bb + 0.06), ridge + 0.04), (rx_ + lb / 2, sg * (bb + 0.06), ridge + 0.04), (rx_ + lb / 2, 0, ridge + hb), (rx_ - lb / 2, 0, ridge + hb)],
+                       [(0, 0), (lb, 0), (lb, 0.4), (0, 0.4)], 'holz' if rmat == 'holz' else 'balken')
+            for du in (-lb / 2 + 0.04, lb / 2 - 0.04): box(C, rx_ + du, 0, ridge - 0.05, 0.05, 0.05, hb, 'balken')
         else:
             # Gemauerter Schornstein mit Abdeckplatte
             box(C, rx_, 0, ridge - 0.4, 0.5, 0.5, 1.15, rmat)
@@ -513,7 +518,8 @@ def dachdetails(spec, L, D, H, ridge, t, over, form, rm, x0, x1, y0, y1):
 def kram(spec, L, D, H, x0, x1, y0, y1):
     # Kleinkram am Haus, mit ins Bild gerendert: Holzstapel an der rechten Wand, Fass neben der Tür, Bank unter dem
     # Fenster. Welche Dinge, entscheidet eine feste Zufallszahl des Hauses (immer gleich).
-    if spec.get('kram') is False: return
+    # Speicher auf Stelzen bekommen keinen Hausrat (er würde mit angehoben)
+    if spec.get('kram') is False or spec.get('stelzen'): return
     seed = int(L * 997 + D * 131 + H * 71)
     def zuf(k):
         v = math.sin(seed * 12.9898 + k * 78.233) * 43758.5453
@@ -522,7 +528,14 @@ def kram(spec, L, D, H, x0, x1, y0, y1):
     frei = lambda u, w: all(abs(u - f) > 0.6 + w / 2 for f in spec.get('fenster', [])) and abs(u - tx) > dw / 2 + 0.3 + w / 2
     K = Mesh('kram')
     # Holzstapel: Scheite quer zur rechten Wand, drei Lagen, mit einem kleinen Brett darüber
-    if zuf(1) < 0.7 and not spec.get('tor_giebel') and D > 2.6:
+    gg = spec.get('gegend', ''); winter = spec.get('winter', False)
+    if zuf(1) < 0.7 and not spec.get('tor_giebel') and D > 2.6 and gg in TORF:
+        # Torfstapel: gestochene Soden, schräg gegeneinander zu einem Haufen gesetzt (Irland, Schottland, Wales)
+        y_a = y0 + 0.5 + zuf(2) * max(0, D - 2.6)
+        for lage in range(4):
+            for i in range(5 - lage):
+                box(K, x1 + 0.42, y_a + (i + lage * 0.5) * 0.24, lage * 0.12, 0.62 - lage * 0.1, 0.2, 0.12, 'torf')
+    elif zuf(1) < 0.7 and not spec.get('tor_giebel') and D > 2.6:
         y_a = y0 + 0.35 + zuf(2) * max(0, D - 2.3); n = 5
         for lage in range(3):
             for i in range(n - lage):
@@ -576,30 +589,64 @@ def kram(spec, L, D, H, x0, x1, y0, y1):
         for i in range(3):
             u = x0 + 0.5 + i * 0.35 + zuf(15) * (L - 1.8)
             if frei(u, 0.2): box(K, u, y0 - 0.12, H - 0.55, 0.1, 0.08, 0.32, 'zwiebel' if i % 2 else 'kraut')
-    # Wäscheleine zwischen zwei Pfählen rechts neben dem Haus, darauf Leinen
-    if zuf(16) < 0.3 and not spec.get('tor_giebel'):
+    # Wäscheleine zwischen zwei Pfählen rechts neben dem Haus, darauf Leinen (nicht neben dem Garten)
+    if zuf(16) < 0.3 and zuf(1) < 0.7 and not spec.get('tor_giebel') and not winter:
         yy0, yy1 = y0 + 0.2, y1 - 0.2
         for yy in (yy0, yy1): box(K, x1 + 1.05, yy, 0, 0.06, 0.06, 1.7, 'holz')
-        box(K, x1 + 1.05, (yy0 + yy1) / 2, 1.62, 0.015, yy1 - yy0, 0.015, 'seil' if False else 'holz')
+        box(K, x1 + 1.05, (yy0 + yy1) / 2, 1.62, 0.015, yy1 - yy0, 0.015, 'holz')
         for i, m_ in enumerate(('leinen', 'leinen2', 'leinen')):
             cy = yy0 + (i + 1) * (yy1 - yy0) / 4
             box(K, x1 + 1.05, cy, 1.05, 0.02, 0.45, 0.55, m_)
     # Blumen an der Hauswand: Malven (hoch, rosa), Ringelblumen (gelb) und Rosen (rot)
-    if zuf(17) < 0.6:
+    if zuf(17) < 0.6 and not winter:
         for i in range(3 + int(zuf(18) * 3)):
             u = x0 + 0.3 + zuf(19 + i) * (L - 0.6)
             if not frei(u, 0.25): continue
-            hoch = 0.9 if zuf(30 + i) < 0.4 else 0.35
-            box(K, u, y0 - 0.16, 0, 0.03, 0.03, hoch, 'kraut')
-            kuppel(u, y0 - 0.16, hoch * 0.4, 0.1, hoch * 0.5, 'kraut')
             farbe = ('bl_rosa', 'bl_gelb', 'bl_rot', 'bl_weiss')[int(zuf(40 + i) * 4) % 4]
-            for k in range(4):
-                kuppel(u + (zuf(50 + i * 4 + k) - 0.5) * 0.16, y0 - 0.2, hoch * (0.55 + 0.4 * zuf(60 + k)), 0.035, 0.05, farbe)
+            if farbe == 'bl_rosa' and zuf(30 + i) < 0.6:
+                # Stockrose (Malve): hoher Stiel an der Wand, Blätter unten, Blüten den Stiel hinauf
+                box(K, u, y0 - 0.14, 0, 0.025, 0.025, 1.1, 'kraut')
+                kuppel(u, y0 - 0.2, 0.08, 0.16, 0.1, 'kraut')
+                for k in range(5): kuppel(u + (k % 2 - 0.5) * 0.06, y0 - 0.17, 0.45 + k * 0.13, 0.045, 0.04, farbe)
+            else:
+                # niedriger Busch (Ringelblume, Rose, Kamille), oben voller Blüten
+                kuppel(u, y0 - 0.22, 0.06, 0.17 + zuf(30 + i) * 0.08, 0.16, 'kraut')
+                for k in range(5):
+                    kuppel(u + (zuf(50 + i * 5 + k) - 0.5) * 0.26, y0 - 0.22 + (zuf(70 + k) - 0.5) * 0.18, 0.17 + 0.04 * zuf(60 + k), 0.04, 0.035, farbe)
+    # Nach Gegend: Tonkrüge und Weinlaube im Süden, Stockfischgestell im Norden, Heuschober im Osten
+    if gg in SUED and zuf(20) < 0.7:
+        # große Vorratskrüge aus Ton (Öl, Wein, Getreide) neben der Tür
+        u = tx - (dw / 2 + 0.5) * (1 if zuf(21) < 0.5 else -1)
+        if frei(u, 0.6) and x0 + 0.3 < u < x1 - 0.3:
+            for k_, du in enumerate((0.0, 0.42)):
+                zyl(u + du * (1 if u < tx else -1), y0 - 0.4 - k_ * 0.2, 0, 0.2 - k_ * 0.03, 0.55 - k_ * 0.12, 'ton', r1=0.12)
+    if gg in WEIN and zuf(22) < 0.55 and spec.get('tuer', True):
+        # Weinlaube über der Tür: zwei Pfosten, Latten, darauf Laub mit Trauben
+        for du in (-dw / 2 - 0.35, dw / 2 + 0.35): box(K, tx + du, y0 - 1.0, 0, 0.08, 0.08, 2.1, 'holz')
+        box(K, tx, y0 - 1.0, 2.05, dw + 0.9, 0.08, 0.06, 'holz')
+        for i in range(4): box(K, tx - dw / 2 - 0.3 + i * (dw + 0.6) / 3, y0 - 0.5, 2.1, 0.05, 1.05, 0.04, 'holz')
+        for i in range(0 if winter else 9):
+            kuppel(tx + (zuf(110 + i) - 0.5) * (dw + 0.8), y0 - 0.25 - zuf(120 + i) * 0.85, 2.18, 0.22, 0.1, 'kraut')
+        for i in range(0 if winter else 3): kuppel(tx + (zuf(130 + i) - 0.5) * dw, y0 - 0.5 - zuf(140 + i) * 0.4, 1.95, 0.05, 0.09, 'traube')
+    if gg == 'skandinavien' and zuf(23) < 0.5 and not spec.get('tor_giebel'):
+        # Gestell mit Stockfisch zum Trocknen
+        for yy in (y0 + 0.3, y1 - 0.3):
+            box(K, x1 + 1.0, yy, 0, 0.08, 0.08, 1.9, 'holz')
+        box(K, x1 + 1.0, (y0 + y1) / 2, 1.82, 0.06, y1 - y0 - 0.5, 0.06, 'holz')
+        for i in range(int((y1 - y0 - 0.9) / 0.22)):
+            box(K, x1 + 1.0, y0 + 0.55 + i * 0.22, 1.2, 0.05, 0.1, 0.6, 'stockfisch')
+    if gg in ('osten', 'ungarn') and zuf(24) < 0.5 and not spec.get('tor_giebel'):
+        # Heuschober um eine Stange
+        kuppel(x1 + 1.3, y1 - 0.4, 0.0, 0.7, 1.5, 'heu'); box(K, x1 + 1.3, y1 - 0.4, 1.3, 0.05, 0.05, 0.5, 'holz')
     if K.mats: K.done()
     else: K.bm.free()
     # Garten hinter dem Haus rechts: Beet mit Flechtzaun, Kohl, Lauch und Kräutern (bei Häusern ohne Holzstapel dort)
     if zuf(1) >= 0.7 and not spec.get('tor_giebel') and D > 2.6 and spec.get('garten', True):
-        garten(x1 + 0.25, y0 + 0.2, x1 + 1.6, y1 - 0.1, zuf)
+        garten(x1 + 0.25, y0 + 0.2, x1 + 1.45, y1 - 0.1, zuf, winter)
+
+TORF = {'irland', 'schottland', 'wales'}
+SUED = {'italien', 'okzitanien', 'sizilien', 'kastilien', 'aragon', 'portugal', 'andalus', 'korsika'}
+WEIN = {'italien', 'okzitanien', 'aquitanien', 'sizilien', 'kastilien', 'aragon', 'portugal', 'korsika', 'rheinland'}
 
 def zyl(x, y, z0, r, h, m, r1=None, n=12):
     bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if r1 is None else r1, depth=h, location=(x, y, z0 + h / 2))
@@ -617,16 +664,17 @@ def lehne(M, x, y, h, m):
     # schräg an die Wand gelehnter Stiel
     M.quad([(x - 0.02, y - 0.25, 0), (x + 0.02, y - 0.25, 0), (x + 0.02, y, h), (x - 0.02, y, h)], [(0, 0), (0.04, 0), (0.04, h), (0, h)], m)
 
-def garten(xa, ya, xb, yb, zuf):
+def garten(xa, ya, xb, yb, zuf, winter=False):
     G = Mesh('garten')
-    box(G, (xa + xb) / 2, (ya + yb) / 2, -0.02, xb - xa, yb - ya, 0.06, 'erde')
+    box(G, (xa + xb) / 2, (ya + yb) / 2, -0.02, xb - xa, yb - ya, 0.06, 'schnee' if winter else 'erde')
     # Flechtzaun ringsum: Pfosten und ein gewundenes Band aus Ruten
     for (pa, pb) in (((xa, ya), (xb, ya)), ((xb, ya), (xb, yb)), ((xb, yb), (xa, yb))):
         Lz = math.hypot(pb[0] - pa[0], pb[1] - pa[1]); n = max(2, int(Lz / 0.5))
         for i in range(n + 1):
-            box(G, pa[0] + (pb[0] - pa[0]) * i / n, pa[1] + (pb[1] - pa[1]) * i / n, 0, 0.05, 0.05, 0.62, 'holz')
-        wall(G, pa, pb, 0.12, 0.55, 'flechtwerk')
+            box(G, pa[0] + (pb[0] - pa[0]) * i / n, pa[1] + (pb[1] - pa[1]) * i / n, 0, 0.05, 0.05, 0.5, 'holz')
+        wall(G, pa, pb, 0.08, 0.44, 'flechtwerk')
     G.done()
+    if winter: return
     # Reihen: Kohl, Lauch, Kräuter; dazwischen ein paar Blumen
     reihen = int((yb - ya) / 0.4)
     for r_ in range(reihen):
@@ -876,8 +924,8 @@ def main():
         for name, spec0 in GEGENDEN[g].items():
             if NUR and name not in NUR: continue
             for winter in ([False, True] if WINTER else [False]):
-                spec = dict(spec0)
-                if winter: spec['roof'] = 'schnee'
+                spec = dict(spec0, gegend=g)
+                if winter: spec['roof'] = 'schnee'; spec['winter'] = True
                 sc, root, cam, top = scene_for(spec)
                 bpy.context.view_layer.update()
                 cell = sc.render.resolution_x
