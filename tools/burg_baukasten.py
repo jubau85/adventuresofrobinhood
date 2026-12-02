@@ -620,7 +620,7 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
         ax, ay = B[1]
         abschn = [(-E, E)] if not bresche else [(-E, bresche[0]), (bresche[1], E)]
         for t0, t1 in abschn:
-            block(ax, ay, t0, t1, 0, hoehe, WAND); block(ax, ay, t0, t1, hoehe, hoehe + 0.06, 'steinplatten')
+            block(ax, ay, t0, t1, 0, hoehe, WAND); block(ax, ay, t0, t1, hoehe, hoehe + 0.06, 'steinplatten', dicke - 0.02)
         block(ax, ay, -E + 0.02, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
         if bresche:
             n = 7
@@ -628,11 +628,20 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
                 t0 = bresche[0] + (bresche[1] - bresche[0]) * k / n; t1 = bresche[0] + (bresche[1] - bresche[0]) * (k + 1) / n
                 hh = 0.9 + 2.6 * abs(k - (n - 1) / 2) / ((n - 1) / 2) * rng.uniform(0.6, 1.0)
                 block(ax, ay, t0, t1, 0.7, hh, WAND, dicke - 0.02 * (k % 2))
-    else:
-        H.box(M, 0, 0, 0, dicke, dicke, hoehe, WAND); H.box(M, 0, 0, hoehe, dicke, dicke, 0.06, 'steinplatten')
+    elif st == 2:
+        # Bresche im Eckstück: Ecke und innere Teile der Arme eingestürzt, zur Feldkante hin wieder voll hoch
+        H.box(M, 0, 0, 0, dicke, dicke, rng.uniform(0.9, 1.6), WAND)
         H.box(M, 0, 0, 0, dicke + 0.3, dicke + 0.3, 0.7, WAND)
         for ax, ay in B:
-            block(ax, ay, hd, E, 0, hoehe, WAND); block(ax, ay, hd, E, hoehe, hoehe + 0.06, 'steinplatten')
+            for k, (t0, t1, hh) in enumerate(((hd, hd + 0.3, rng.uniform(1.0, 2.0)), (hd + 0.3, 1.3, rng.uniform(2.0, 3.6)), (1.3, E, hoehe))):
+                block(ax, ay, t0, t1, 0, hh, WAND, dicke - 0.02 * (k % 2))
+            block(ax, ay, 1.3, E, hoehe, hoehe + 0.06, 'steinplatten', dicke - 0.02)
+            block(ax, ay, hd + 0.15, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
+    else:
+        H.box(M, 0, 0, 0, dicke, dicke, hoehe, WAND); H.box(M, 0, 0, hoehe, dicke - 0.02, dicke - 0.02, 0.06, 'steinplatten')
+        H.box(M, 0, 0, 0, dicke + 0.3, dicke + 0.3, 0.7, WAND)
+        for ax, ay in B:
+            block(ax, ay, hd, E, 0, hoehe, WAND); block(ax, ay, hd, E, hoehe, hoehe + 0.06, 'steinplatten', dicke - 0.02)
             block(ax, ay, hd + 0.15, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
     # Brüstung und Zinnen je Seite. Außen = weg vom Hof; bei der Stadtmauer beide Seiten
     def aussen(ax, ay):
@@ -657,12 +666,14 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
         q = sg * (hd - bp / 2)
         abschn = [(t0, t1)]
         if bresche and gerade: abschn = [(t0, bresche[0]), (bresche[1], t1)]
+        elif st == 2: abschn = [(1.3, t1)]
         for a0, a1 in abschn:
             if a1 - a0 > 0.01: block(ax, ay, a0, a1, hoehe, hoehe + 0.55, 'zinne', bp, q)
         # Zinnen (Mitten im Abstand 1,1 m, passend über die Feldgrenze), auf der Brüstung
         for tc in (-1.1, 0.0, 1.1):
             if tc - 0.33 < t0 - 0.01 or tc + 0.33 > t1 + 0.01: continue
             if bresche and gerade and bresche[0] - 0.33 < tc < bresche[1] + 0.33: continue
+            if st == 2 and not gerade and tc - 0.325 < 1.3: continue
             if st == 1 and rng.random() < 0.3: continue
             block(ax, ay, tc - 0.325, tc + 0.325, hoehe + 0.55, hoehe + 1.3, 'zinne', bp, q)
     # Schießscharte auf der Außenseite
