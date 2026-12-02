@@ -972,7 +972,7 @@ def wache_stein():
     box(M, 0, 0, 0, 2 * a, 2 * a, zp, 'kalkstein')
     box(M, 0, 0, -0.05, 2 * a + 0.3, 2 * a + 0.3, 0.5, 'bruchstein')
     # Gesims unter der Brüstung, Tür vorn, Schlitze
-    box(M, 0, 0, zp - 0.2, 2 * a + 0.2, 2 * a + 0.2, 0.2, 'quader')
+    box(M, 0, 0, zp - 0.24, 2 * a + 0.2, 2 * a + 0.2, 0.2, 'quader')   # Oberkante knapp unter der Turmdecke (sonst doppelt, schwarz)
     B.bogen(M, (-a, -a), (1, 0), (0, -1), a, 1.0, 0, 2.1, 'tuer', 0.03, rand='quader')
     for z in (2.9, 5.0):
         B.schlitz(M, (-a, -a), (1, 0), (0, -1), a, z, 0.8)
