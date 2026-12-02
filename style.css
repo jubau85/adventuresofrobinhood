@@ -232,6 +232,17 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .tab:hover { color: var(--ink); }
 .tab.active { background: var(--parchment-2); border-color: var(--parchment-3); color: var(--ink); }
 .panel-body { overflow: auto; padding: 14px 18px 18px; min-height: 0; }
+/* Meldung im offenen Fenster (Kauf, Werbung, Fehler): sonst verschwände sie hinter dem Fenster */
+.panel-toast {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 40px);
+  padding: 8px 14px; border-radius: 4px; border-left: 4px solid var(--parchment-3); pointer-events: none;
+  background: rgba(24, 16, 10, 0.93); color: var(--bone); font-size: 15px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.35s;
+}
+.panel-toast.good { border-left-color: #7cc45a; }
+.panel-toast.gold { border-left-color: #d8b54a; }
+.panel-toast.bad { border-left-color: #d8503a; }
+.panel-toast.aus { opacity: 0; }
 .panel-body h3 { margin: 6px 0 8px; font-family: var(--font-head); font-weight: 400; font-size: 20px; color: var(--ink); }
 .panel-body h4 { margin: 14px 0 6px; font-family: var(--font-ui); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
 .panel-body p { margin: 0 0 8px; }

@@ -13,7 +13,7 @@ import { GOODS, FOOD_GOODS, FOOD_PRICE } from './data.js';
 import { pick } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { castleSite, homeBesieged, bLevel } from './castle.js';
-import { troopGone } from './banner.js';
+import { troopGone, bannerName } from './banner.js';
 import { rebuildUnits } from './units.js';
 
 // ---------------------------------------------------------------- Zubehör
@@ -116,8 +116,22 @@ export function buyExtra(s, kind) {
   const e = { uid: newUid(), kind };
   extrasPool().push(e);
   if (kind === 'kaplan') G.s.kaplan = e.uid;
-  log(`${d.name} gehört jetzt zu deinem Heer${d.wage ? ` (${d.wage} Gold Sold am Tag)` : ''}.${kind === 'kaplan' ? '' : ' Gib ihm einen Platz in einem Banner (Gefolge, Banner & Truppen).'}`, 'good');
+  // Gleich in einen freien Platz eines Banners (zuerst dein eigenes, dann die anderen; eins ohne dasselbe Zubehör zuerst)
+  const where = kind === 'kaplan' ? null : autoPlace(e);
+  const n = extrasPool().filter((x) => x.kind === kind).length;
+  log(`Gekauft: ${d.name}${d.wage ? ` (${d.wage} Gold Sold am Tag)` : ''}${n > 1 ? `, jetzt ${n} im Heer` : ''}. ${kind === 'kaplan' ? 'Er liest vor jeder Schlacht die Messe für das ganze Heer.' : where ? `Er hat seinen Platz bekommen: ${where}.` : 'Kein Banner hat einen freien Platz: Einsetzen unter Gefolge, Reiter „Banner & Truppen“.'}`, 'good');
   return true;
+}
+function autoPlace(e) {
+  const list = (G.s.banners || []).filter((b) => !b.probe);
+  list.sort((a, b) => (hasKind(a, e.kind) ? 1 : 0) - (hasKind(b, e.kind) ? 1 : 0) || (a.lead === 'held' ? -1 : 0) - (b.lead === 'held' ? -1 : 0));
+  for (const b of list) {
+    const sl = slotsOf(b), i = sl.findIndex((u) => !u || !extraById(u));
+    if (i < 0) continue;
+    sl[i] = e.uid;
+    return bannerName(b);
+  }
+  return null;
 }
 // Reliquie erwerben: Mancher Schrein ist gefälscht; beim frommen Herrn seltener. Hohes Ansehen bei der Kirche: geschenkt.
 export function buyRelic(s, gift = false) {

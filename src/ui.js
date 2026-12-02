@@ -42,7 +42,7 @@ import { tourneyAt, canJoin, joinTourney } from './tournament.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
-import { EXTRAS, extrasPool, extraById, extraName, freeExtras, assignExtra, clearSlot, setChapelRelic, dismissExtra, extraOffers, buyExtra, relicOffer, buyRelic, supplyState, chapelPilgrims, WEEKDAYS, weekday, isTruceDay, isUnluckyDay, MEN_PER_RATION } from './reliquien.js';
+import { EXTRAS, extrasPool, extraById, extraName, freeExtras, assignExtra, clearSlot, setChapelRelic, dismissExtra, extraOffers, buyExtra, extraPlace, relicOffer, buyRelic, supplyState, chapelPilgrims, WEEKDAYS, weekday, isTruceDay, isUnluckyDay, MEN_PER_RATION } from './reliquien.js';
 import {
   holdingOf, isHeld, isOwnSite, heldSites, ORDERS, ORDER_IDS, WORKS, castellanOf, holdingEff, worksDone, nextWork, holdingDefense, holdingIncome,
   setHoldingOrder, appointCastellan, recallCastellan, repairCostHolding, repairHolding, RECRUIT, recruitHolding, workCost, payWork,
@@ -212,7 +212,7 @@ function extrasShop(site) {
   const offers = extraOffers(site), rel = relicOffer(site);
   if (!offers.length && !rel) return '';
   const friend = ((G.s.rep && G.s.rep.kirche) || 0) >= 20;
-  const cards = offers.map((o) => `<div class="action"><div><b>${esc(o.name)}</b><p>${esc(o.text)}${o.wage ? ` Sold ${o.wage} Gold am Tag.` : ''}${o.goods ? ` Gemacht aus ${esc(Object.entries(o.goods).map(([g, n]) => `${n} ${GOODS[g].name}`).join(' und '))} vom Markt hier.` : ''}</p>${o.why ? `<p class="warn">${esc(o.why)}</p>` : ''}</div><button class="btn" data-act="xbuy" data-k="${o.kind}" ${o.why ? 'disabled' : ''}>${fmt(o.cost)} Gold</button></div>`).join('');
+  const cards = offers.map((o) => `<div class="action"><div><b>${esc(o.name)}</b><p>${esc(o.text)}${o.wage ? ` Sold ${o.wage} Gold am Tag.` : ''}${o.goods ? ` Gemacht aus ${esc(Object.entries(o.goods).map(([g, n]) => `${n} ${GOODS[g].name}`).join(' und '))} vom Markt hier.` : ''}</p>${(() => { const mine = extrasPool().filter((e) => e.kind === o.kind); if (!mine.length) return ''; const inB = mine.filter((e) => { const pl = extraPlace(e); return pl !== null && pl !== 'kapelle'; }).length; return `<p class="good">Im Heer: ${mine.length}${o.kind === 'kaplan' ? '' : ` (${inB} in einem Banner${mine.length - inB ? `, ${mine.length - inB} ohne Platz` : ''})`}</p>`; })()}${o.why ? `<p class="warn">${esc(o.why)}</p>` : ''}</div><button class="btn" data-act="xbuy" data-k="${o.kind}" ${o.why ? 'disabled' : ''}>${fmt(o.cost)} Gold</button></div>`).join('');
   const relic = rel ? `<div class="action"><div><b>Reliquie: ${esc(rel.name)}</b><p>Die Mönche zeigen einen Schrein. Im Banner: Mut +${rel.power}, und einmal in der Schlacht sammelt er die Wankenden. In deiner Burgkapelle zieht er Pilger an. Nicht jeder Schrein ist echt${friend ? ', doch einem Freund der Kirche zeigt man die guten' : ''}. Fällt er dem Feind in die Hände, ist das ein Unglück.</p></div><div class="row">${rel.gift ? '<button class="btn primary" data-act="xrelic" data-gift="1">Als Geschenk erbitten</button>' : ''}<button class="btn" data-act="xrelic" data-gift="0" ${G.s.gold >= rel.price ? '' : 'disabled'}>${fmt(rel.price)} Gold</button></div></div>` : '';
   return `<h3>Für deine Banner</h3><p class="muted">Jedes Banner hat drei Plätze für Leute und Dinge, die es besser machen; einsetzen kannst du sie unter „Gefolge“, Reiter „Banner &amp; Truppen“. Wird ein Banner aufgerieben, ist sein Zubehör meist verloren.</p>${cards}${relic}`;
 }
@@ -328,7 +328,20 @@ export function cycleLogMode() {
   try { localStorage.setItem('ritter-meldungen', G.ui.logMode); } catch (e) { /* ohne Speicher */ }
   renderLog();
 }
+// Neue Meldung, während ein Fenster offen ist: im Fenster unten einblenden (Käufe, Werbung, Fehler), sonst läge sie hinter
+// dem Fenster und man sähe keine Bestätigung
+let toastT = 0, toastTimer = null;
+function panelToast() {
+  const el = byId('panel-toast'), m = G.messages[G.messages.length - 1];
+  if (!el || !m || m.t <= toastT || !G.ui || !G.ui.panel || m.chatter) return;
+  toastT = m.t;
+  if (m.kind === 'info' && G.ui.panel !== 'town' && G.ui.panel !== 'castle') return;
+  el.textContent = m.text; el.className = `panel-toast ${m.kind}`; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.add('aus'); toastTimer = setTimeout(() => { el.hidden = true; }, 400); }, 4200 + Math.min(4000, m.text.length * 25));
+}
 export function renderLog() {
+  panelToast();
   const el = byId('log');
   const mode = logMode();
   const keep = (m) => mode === 'alle' || (mode === 'wichtig' && !m.chatter && m.kind !== 'info');

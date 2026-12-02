@@ -7538,6 +7538,17 @@ function drawBannerFlags(ctx, z) {
       ctx.beginPath(); ctx.moveTo(tx + cw, top - 2 * k); ctx.lineTo(tx, top + ch + 4 * k); ctx.stroke();
       ctx.restore();
     } else if (f.arms) { try { drawCharge(ctx, f.arms, tx + cw * 0.5, top + ch * 0.52, ch * 0.9); } catch (e) { /* Wappenbild fehlt */ } }
+    // Hornbläser im Banner: ein Horn hängt an der Stange unter dem Tuch
+    if (f.horn) {
+      const hx = x - 1 * k, hy = top + ch + 9 * k;
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(20,12,6,0.9)'; ctx.lineWidth = 4.4 * k;
+      ctx.beginPath(); ctx.arc(hx + 5 * k, hy - 4 * k, 6 * k, 0.35 * Math.PI, 0.95 * Math.PI); ctx.stroke();
+      ctx.strokeStyle = '#e6c25a'; ctx.lineWidth = 2.6 * k;
+      ctx.beginPath(); ctx.arc(hx + 5 * k, hy - 4 * k, 6 * k, 0.35 * Math.PI, 0.95 * Math.PI); ctx.stroke();
+      ctx.fillStyle = '#e6c25a'; ctx.beginPath(); ctx.ellipse(hx + 8.2 * k, hy + 1.4 * k, 2.1 * k, 1.5 * k, -0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
     if (f.morale != null) {
       const bw = cw, by = top + ch + 4 * k, m = Math.max(0, Math.min(1, f.morale));
       ctx.fillStyle = 'rgba(20,12,6,0.8)'; ctx.fillRect(tx - 1, by - 1, bw + 2, 4 * k + 2);

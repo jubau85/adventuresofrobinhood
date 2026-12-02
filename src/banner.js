@@ -2215,6 +2215,8 @@ function remoteFlags(out) {
   }
   return out;
 }
+// Hat das Banner einen Hornbläser? Dann hängt an der Fahne ein Horn (render.js)
+function hasHorn(sb) { return bannerExtras(sb).some((e) => e.kind === 'hornblaeser'); }
 export function bannerFlags() {
   const out = [];
   if (G.bb) {
@@ -2227,7 +2229,7 @@ export function bannerFlags() {
       if (b.flag === 'unten' && b.flagAt) { out.push({ x: b.flagAt.x, y: b.flagAt.y, color: b.color, arms, side: b.side, morale: b.morale / 100, down: true, label, traitor: !!b.traitor }); continue; }
       const u = b.bearer && !b.bearer.dead ? b.bearer : null;
       if (!u) continue;
-      out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor, id: b.id, cmd: bnCmdable(b), sel: sel.has(b.id) && G.bb.banners.filter(bnCmdable).length > 1 });
+      out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor, id: b.id, cmd: bnCmdable(b), sel: sel.has(b.id) && G.bb.banners.filter(bnCmdable).length > 1, horn: !!(b.sb && hasHorn(b.sb)) });
     }
     return G.mp ? remoteFlags(out) : out;
   }
@@ -2238,7 +2240,7 @@ export function bannerFlags() {
     const u = sb.probe ? L.find((m) => m.banner === sb.id && !m.dead && !m.priest) : bannerBearer(sb);
     if (!u) continue;
     const lead = sb.lead === 'held' ? null : bannerLeader(sb);
-    out.push({ x: u.x, y: u.y, color: playerColor(), arms: G.s.arms || null, side: 0, morale: null, own: sb.lead === 'held', label: lead ? lead.name : sb.chief ? sb.chief.name : '' });
+    out.push({ x: u.x, y: u.y, color: playerColor(), arms: G.s.arms || null, side: 0, morale: null, own: sb.lead === 'held', label: lead ? lead.name : sb.chief ? sb.chief.name : '', horn: hasHorn(sb) });
   }
   return out;
 }
