@@ -24,13 +24,84 @@ const BARON_KIN = {
   gwilym: ['Angharad', 'Rhodri'], malcolm: ['Isobel', 'Duncan'], raoul: ['Adélaïde', 'Guérin'],
   hugh: ['Matilda', 'Walter'], geoffrey: ['Edith', 'Robert'], fergal: ['Gormlaith', 'Donal'],
 };
-// Edle Häuser der Parteien: Name der Familie, Töchter, Söhne
+// Edle Häuser der Parteien: Name der Familie, Töchter, Söhne (Namen, wie sie um 1190 in der Gegend üblich waren).
+// Angeboten werden die Häuser der Parteien, die um deine Burg herrschen (heimHaeuser).
 const HOUSES = {
   sachsen: { house: 'aus dem Haus Cedrics von Rotherwood', f: ['Rowena', 'Elgiva', 'Wilfreda'], m: ['Athelstan', 'Wulfstan', 'Edwin'] },
   normannen: { house: 'aus dem Haus de Lacy', f: ['Alix', 'Mathilde', 'Isabeau'], m: ['Raoul', 'Gilbert', 'Henri'] },
+  franken: { house: 'aus dem Haus de Coucy', f: ['Alix', 'Ermengarde', 'Aénor'], m: ['Enguerrand', 'Thibaut', 'Mathieu'] },
+  schotten: { house: 'aus dem Haus Dunbar', f: ['Ada', 'Marjorie', 'Christina'], m: ['Patrick', 'Waltheof', 'Cospatric'] },
+  iren: { house: 'aus dem Haus Ua Briain', f: ['Mór', 'Derbforgaill', 'Sadb'], m: ['Domnall', 'Muirchertach', 'Tairdelbach'] },
+  kaiser: { house: 'aus dem Haus der Grafen von Andechs', f: ['Agnes', 'Gertrud', 'Mechthild'], m: ['Berthold', 'Otto', 'Ekbert'] },
+  welfen: { house: 'aus dem Haus der Grafen von Schauenburg', f: ['Adelheid', 'Hedwig', 'Mechthild'], m: ['Adolf', 'Bernhard', 'Konrad'] },
+  daenen: { house: 'aus dem Geschlecht der Hvide', f: ['Ingrid', 'Cecilie', 'Margrethe'], m: ['Esbern', 'Sune', 'Peder'] },
+  kleinpolen: { house: 'aus dem Geschlecht der Gryfici', f: ['Dobrosława', 'Grzymisława', 'Wierzchosława'], m: ['Mikołaj', 'Gedko', 'Wit'] },
+  grosspolen: { house: 'aus dem Geschlecht der Awdańce', f: ['Bolesława', 'Świętosława', 'Dobrogniewa'], m: ['Mikora', 'Zbylut', 'Jan'] },
+  holland: { house: 'aus dem Haus der Herren von Arkel', f: ['Aleid', 'Machteld', 'Geertruid'], m: ['Floris', 'Dirk', 'Willem'] },
+  brabant: { house: 'aus dem Haus der Herren von Wezemaal', f: ['Mathilde', 'Ida', 'Beatrijs'], m: ['Godfried', 'Arnold', 'Hendrik'] },
+  schweden: { house: 'aus dem Geschlecht der Folkunger', f: ['Ingegerd', 'Kristina', 'Sigrid'], m: ['Folke', 'Birger', 'Magnus'] },
+  norweger: { house: 'aus dem Geschlecht von Giske', f: ['Ragnhild', 'Ingrid', 'Cecilia'], m: ['Håkon', 'Ivar', 'Dag'] },
+  babenberger: { house: 'aus dem Haus der Kuenringer', f: ['Euphemia', 'Gisela', 'Kunigunde'], m: ['Hadmar', 'Albero', 'Heinrich'] },
+  ungarn: { house: 'aus dem Geschlecht der Aba', f: ['Ilona', 'Margit', 'Anna'], m: ['Péter', 'Lőrinc', 'Gyula'] },
+  zaehringer: { house: 'aus dem Haus der Grafen von Kyburg', f: ['Anna', 'Adelheid', 'Richenza'], m: ['Ulrich', 'Hartmann', 'Werner'] },
+  savoyen: { house: 'aus dem Haus der Herren von Challant', f: ['Béatrice', 'Alix', 'Marguerite'], m: ['Humbert', 'Amédée', 'Aymon'] },
+  lombarden: { house: 'aus einem Haus der Capitanei von Mailand', f: ['Berta', 'Imelda', 'Giovanna'], m: ['Ottone', 'Guglielmo', 'Uberto'] },
+  venedig: { house: 'aus dem Haus Dandolo', f: ['Contessa', 'Felicita', 'Marchesina'], m: ['Enrico', 'Marco', 'Ranieri'] },
+  sizilien: { house: 'aus dem Haus der Grafen von Acerra', f: ['Sibylla', 'Costanza', 'Margherita'], m: ['Riccardo', 'Tancredi', 'Ruggero'] },
+  kastilien: { house: 'aus dem Haus Lara', f: ['Sancha', 'Urraca', 'Elvira'], m: ['Nuño', 'Álvaro', 'Gonzalo'] },
+  leon: { house: 'aus dem Haus Traba', f: ['Teresa', 'Urraca', 'María'], m: ['Fernando', 'Gómez', 'Rodrigo'] },
+  aragon: { house: 'aus dem Haus Montcada', f: ['Garsenda', 'Marquesa', 'Guillerma'], m: ['Guillem', 'Ramon', 'Pere'] },
+  navarra: { house: 'aus dem Haus Almoravid', f: ['Toda', 'Sancha', 'Blanca'], m: ['Sancho', 'Íñigo', 'Martín'] },
+  portugal: { house: 'aus dem Haus Sousa', f: ['Mafalda', 'Teresa', 'Urraca'], m: ['Gonçalo', 'Mendo', 'Afonso'] },
 };
-const KIND_NAMEN_F = ['Alys', 'Maud', 'Edith', 'Joan', 'Eleanor', 'Margery', 'Isolde', 'Agnes', 'Cecily', 'Avice'];
-const KIND_NAMEN_M = ['William', 'Hugh', 'Robert', 'Richard', 'Geoffrey', 'Walter', 'Henry', 'Roger', 'Ralph', 'Simon'];
+// Kindernamen je Gegend (nach den Häusern ringsum): so heißen die Kinder wie die Leute im Land
+const KIND_NAMEN = {
+  england: { f: ['Alys', 'Maud', 'Edith', 'Joan', 'Eleanor', 'Margery', 'Isolde', 'Agnes', 'Cecily', 'Avice'], m: ['William', 'Hugh', 'Robert', 'Richard', 'Geoffrey', 'Walter', 'Henry', 'Roger', 'Ralph', 'Simon'] },
+  franken: { f: ['Alix', 'Blanche', 'Isabeau', 'Ermengarde', 'Agnès', 'Marguerite', 'Péronelle', 'Héloïse'], m: ['Philippe', 'Thibaut', 'Raoul', 'Gautier', 'Guillaume', 'Hugues', 'Renaud', 'Amaury'] },
+  schotten: { f: ['Ada', 'Marjorie', 'Christina', 'Isobel', 'Ete', 'Forbflaith'], m: ['Duncan', 'Malcolm', 'Patrick', 'Gillebrigte', 'Uhtred', 'Alexander'] },
+  iren: { f: ['Gormlaith', 'Sadb', 'Derbforgaill', 'Mór', 'Órlaith', 'Bebinn'], m: ['Domnall', 'Conchobar', 'Ruaidrí', 'Áed', 'Cathal', 'Diarmait'] },
+  reich: { f: ['Agnes', 'Gertrud', 'Mechthild', 'Hedwig', 'Adelheid', 'Kunigunde', 'Jutta', 'Richenza'], m: ['Heinrich', 'Konrad', 'Otto', 'Friedrich', 'Ludwig', 'Albrecht', 'Hermann', 'Berthold'] },
+  nord: { f: ['Ingrid', 'Cecilie', 'Margrethe', 'Kristina', 'Sigrid', 'Ragnhild'], m: ['Knud', 'Valdemar', 'Esbern', 'Erik', 'Sune', 'Håkon'] },
+  polen: { f: ['Dobrosława', 'Bolesława', 'Świętosława', 'Grzymisława', 'Anastazja', 'Helena'], m: ['Bolesław', 'Mieszko', 'Kazimierz', 'Władysław', 'Leszek', 'Henryk'] },
+  niederlande: { f: ['Aleid', 'Machteld', 'Geertruid', 'Ada', 'Beatrijs', 'Ida'], m: ['Floris', 'Dirk', 'Willem', 'Arnold', 'Godfried', 'Hendrik'] },
+  ungarn: { f: ['Ilona', 'Margit', 'Anna', 'Katalin', 'Ágnes', 'Ilka'], m: ['Béla', 'Imre', 'András', 'Lőrinc', 'Gyula', 'Péter'] },
+  italien: { f: ['Costanza', 'Sibylla', 'Berta', 'Giovanna', 'Margherita', 'Adelasia'], m: ['Guglielmo', 'Ruggero', 'Ottone', 'Enrico', 'Tancredi', 'Uberto'] },
+  iberien: { f: ['Sancha', 'Urraca', 'Elvira', 'Teresa', 'Berenguela', 'Mafalda'], m: ['Alfonso', 'Sancho', 'Fernando', 'Pedro', 'Rodrigo', 'Nuño'] },
+};
+const NAMEN_GEGEND = {
+  sachsen: 'england', normannen: 'england', franken: 'franken', schotten: 'schotten', iren: 'iren', kaiser: 'reich', welfen: 'reich',
+  babenberger: 'reich', zaehringer: 'reich', savoyen: 'franken', daenen: 'nord', schweden: 'nord', norweger: 'nord',
+  kleinpolen: 'polen', grosspolen: 'polen', balten: 'polen', holland: 'niederlande', brabant: 'niederlande', ungarn: 'ungarn',
+  lombarden: 'italien', venedig: 'italien', sizilien: 'italien', kastilien: 'iberien', leon: 'iberien', aragon: 'iberien',
+  navarra: 'iberien', portugal: 'iberien', almohaden: 'iberien',
+};
+// Parteien, die um deine Burg herrschen (die zwei häufigsten der Orte ringsum, ohne Kirche, Gilde und Waldleute);
+// in England wie bisher Sachsen und Normannen
+let heimCache = null;
+export function heimParteien(at = null) {
+  const home = at || (G.homeSeat && G.homeSeat()) || G.s.player;
+  const key = home ? `${Math.round(home.x)},${Math.round(home.y)}` : '';
+  if (heimCache && heimCache.key === key) return heimCache.list;
+  // Zwei Häuser: zuerst die Parteien ringsum, reicht das nicht, die aus weiterem Umkreis (Nachbarn)
+  let list = [];
+  for (const R of [260, 700]) {
+    const count = {};
+    for (const s of (G.world && G.world.sites) || []) {
+      if (!s.faction || !home || !HOUSES[s.faction] || list.includes(s.faction)) continue;
+      const d = Math.hypot(s.x - home.x, s.y - home.y);
+      if (d < R) count[s.faction] = (count[s.faction] || 0) + 1 / (1 + d / 80);
+    }
+    list = list.concat(Object.entries(count).sort((a, b) => b[1] - a[1]).map(([f]) => f)).slice(0, 2);
+    if (list.length >= 2) break;
+  }
+  if (!list.length) list = ['sachsen', 'normannen'];
+  heimCache = { key, list };
+  return list;
+}
+function kindNamen(female) {
+  const g = NAMEN_GEGEND[heimParteien()[0]] || 'england';
+  return KIND_NAMEN[g][female ? 'f' : 'm'];
+}
 
 export function family() {
   const f = G.s.family || (G.s.family = { spouse: null, children: [], lastBirth: 0, nextId: 1 });
@@ -96,7 +167,7 @@ export function houseMatch(fid) {
 export function houseMarryBlock(fid) {
   if (married()) return 'Du bist schon verheiratet.';
   const rep = (G.s.rep || {})[fid] ?? 0;
-  if (rep < 20) return `Das Haus schaut auf dein Ansehen bei den ${FACTIONS[fid].name} (${rep}, nötig 20).`;
+  if (rep < 20) return `Das Haus schaut auf dein Ansehen bei den ${FACTIONS[fid].short} (${rep}, nötig 20).`;
   if (G.s.gold < BRAUTGABE) return `Für die Brautgabe fehlt dir Gold (${BRAUTGABE}).`;
   return null;
 }
@@ -108,7 +179,7 @@ export function marryHouse(fid) {
   changeRep(fid, 15);
   addRenown(4);
   weddingBonus();
-  log(`Hochzeit in der Burgkapelle: Du heiratest ${m.name} ${m.house}. Brautgabe ${BRAUTGABE} Gold, Mitgift ${dowry} Gold. Die ${FACTIONS[fid].name} sehen dich nun als einen der Ihren (Ansehen +15). Ruhm +4.`, 'gold');
+  log(`Hochzeit in der Burgkapelle: Du heiratest ${m.name} ${m.house}. Brautgabe ${BRAUTGABE} Gold, Mitgift ${dowry} Gold. Die ${FACTIONS[fid].short} sehen dich nun als einen der Ihren (Ansehen +15). Ruhm +4.`, 'gold');
   return true;
 }
 let onWedding = () => {};
@@ -129,12 +200,16 @@ export function dailyFamily() {
 }
 export function birth(female = Math.random() < 0.5) {
   const f = family(), taken = new Set(f.children.map((c) => c.name));
-  const pool = (female ? KIND_NAMEN_F : KIND_NAMEN_M).filter((n) => !taken.has(n));
-  const c = { id: f.nextId++, name: pick(pool.length ? pool : (female ? KIND_NAMEN_F : KIND_NAMEN_M)), female, born: G.s.day, state: 'daheim', at: null };
+  const all = kindNamen(female), pool = all.filter((n) => !taken.has(n));
+  const c = { id: f.nextId++, name: pick(pool.length ? pool : all), female, born: G.s.day, state: 'daheim', at: null };
   f.children.push(c); f.lastBirth = G.s.day;
   addRenown(1);
   onBirth(c);
-  log(`${f.spouse ? f.spouse.name : 'Deine Frau'} hat ${c.female ? 'eine Tochter' : 'einen Sohn'} geboren: ${c.name}. Die Glocken läuten in ${G.s.castleName || 'deiner Burg'}.`, 'gold');
+  const mother = f.spouse ? (f.spouse.female ? f.spouse.name : 'Du') : 'Deine Frau';
+  const txt = `${mother} ${mother === 'Du' ? 'hast' : 'hat'} ${c.female ? 'eine Tochter' : 'einen Sohn'} geboren: ${c.name}. Die Glocken läuten in ${G.s.castleName || 'deiner Burg'}.`;
+  log(txt, 'gold');
+  if (G.onKunde) G.onKunde(c.female ? 'Eine Tochter ist geboren!' : 'Ein Sohn ist geboren!', `${txt} Unter Burg, Reiter „Familie“, siehst du deine Kinder.`);
+  if (G.sfx) G.sfx('glocke', 0.9);
   return c;
 }
 let onBirth = () => {};

@@ -52,6 +52,7 @@ import { giveAlms } from './life.js';
 import { rescueCondemned, updateJustice, canRescue, gallowsFor } from './justice.js';
 import { darkness, seasonIndex, hourOf } from './sim.js';
 import { isoX, isoY } from './iso.js';
+import { heimParteien, birth } from './familie.js';
 
 const keys = new Set();
 let viewCanvas, mini;
@@ -489,6 +490,8 @@ G.showTitle = showTitle;
 G.onSeason = onSeasonChanged;
 G.onNewDay = () => { G.saveGame(true); };
 G.onVictory = () => openPanel('victory');
+// Geräusch aus Modulen ohne eigenen Zugang zum Ton (familie.js: Glocken bei einer Geburt)
+G.sfx = (kind, vol) => sfx(kind, vol);
 // Ein Kriegsschauplatz ist entschieden: Bist du auf der Siegerseite, gibt es die Tafel dazu
 // Siegtafeln nur im Einzelspiel (im Mehrspieler gibt es keine Ziele)
 G.onWarEnd = (th, side, mine) => { if (mine && !G.s.mpWorld) openPanel('victory', { th, side }); };
@@ -1294,4 +1297,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

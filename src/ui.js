@@ -66,7 +66,7 @@ import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, h
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
 import { PVP_NAMES, pvpPlayers, pvpDeclareFeud, pvpOffer, pvpAccept, pvpDecline, pvpEndAlliance, pvpGift, GIFTS } from './pvp.js';
-import { family, married, ageText, childAge, kinWith, baronMatch, baronMarryBlock, marryBaron, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
+import { heimParteien, family, married, ageText, childAge, kinWith, baronMatch, baronMarryBlock, marryBaron, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
 import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
 import {
   BARONS, BARON_IDS, baron, ranking, baronStatus, baronNews, traitName, SIDE_NAME, difficulty, BARON_GIFT, giftBlock, baronGiveGift, allianceBlock, offerAlliance,
@@ -1086,7 +1086,7 @@ function familyView() {
   const sp = f.spouse;
   const spouse = sp ? `<div class="notice good"><p><b>${esc(sp.name)}</b>, ${esc(sp.house)} · verheiratet seit Tag ${sp.day}${sp.from ? ` · ${esc(BARONS[sp.from].short)} ist dein Schwiegervater und sagt dir keine Fehde an` : ''}.</p></div>`
     : `<div class="notice"><p>Du bist noch nicht verheiratet. Eine Heirat bindet Häuser aneinander: Um ein Kind eines Barons wirbst du an seinem Hof (Audienz in seiner Burg, ab einem Verhältnis von 25). Hier kannst du um eine Braut oder einen Bräutigam aus einem der großen Häuser werben. Brautgabe ${BRAUTGABE} Gold, die andere Seite gibt eine Mitgift.</p></div>
-      ${['sachsen', 'normannen'].map((fid) => { const m = houseMatch(fid), why = houseMarryBlock(fid); return `<div class="action"><div><b>${esc(m.name)} ${esc(m.house)}</b><p>Ansehen bei den ${esc(FACTIONS[fid].name)} +15, Ruhm +4.</p></div><button class="btn" data-act="fmarry" data-f="${fid}" ${why ? `disabled title="${esc(why)}"` : ''}>Werben</button></div>`; }).join('')}`;
+      ${heimParteien().map((fid) => { const m = houseMatch(fid), why = houseMarryBlock(fid); return `<div class="action"><div><b>${esc(m.name)} ${esc(m.house)}</b><p>${esc(FACTIONS[fid].name)}: Ansehen bei den ${esc(FACTIONS[fid].short)} +15, Ruhm +4.</p></div><button class="btn" data-act="fmarry" data-f="${fid}" ${why ? `disabled title="${esc(why)}"` : ''}>Werben</button></div>`; }).join('')}`;
   const kids = f.children.length ? f.children.map((c) => {
     const where = c.at ? ` ${esc(BARONS[c.at].name)}` : '';
     const act = c.state === 'pfand' ? `<button class="btn sm" data-act="frecall" data-c="${c.id}">Heimholen</button>` : '';
@@ -2422,6 +2422,15 @@ const ACTIONS = {
 
 export function initUI() {
   G.onLog = renderLog;
+  // Kunde: wichtige Nachricht (Geburt, Rückkehr von einer Reise); bleibt stehen, bis man klickt (höchstens 30 Sekunden)
+  const kunde = byId('kunde');
+  if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });
+  let kundeT = null;
+  G.onKunde = (titel, text) => {
+    if (!kunde) return;
+    byId('kunde-titel').textContent = titel; byId('kunde-text').textContent = text; kunde.hidden = false;
+    clearTimeout(kundeT); kundeT = setTimeout(() => { kunde.hidden = true; }, 30000);
+  };
   // Schlachtleiste (banner.js): sofort beim Drücken, weil sie sich laufend erneuert
   const bar = byId('battlebar');
   if (bar) bar.addEventListener('pointerdown', (e) => {

@@ -23,6 +23,8 @@ import { dailySupply, chapelPilgrims, dailyRelics } from './reliquien.js';
 // Steinburg in der Welt; Mauern und Bergfried zeichnet und sperrt world.js nach ihrer Stufe und ihrem Mauerring
 // (castleLevel, ringR), wie bei den Burgen der Barone.
 let homeMemo = { W: null, seat: null, s: null };
+// Für Module, die castle.js nicht einbinden können (familie.js: Häuser der Gegend um deine Burg)
+G.homeSeat = () => castleSite();
 export function castleSite() {
   const W = G.world;
   if (!W) return null;
