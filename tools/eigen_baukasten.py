@@ -1345,8 +1345,9 @@ def kapelle(P):
             # Glockengiebel: die Westwand über den First hinaus hochgezogen, mit Rundbogen, darin die Glocke
             G_ = Mesh('dachreiter'); xg = Lh / 2 - 0.2
             zb = r - 0.4; zt = r + 1.25
-            box(G_, xg, -0.48, zb, 0.4, 0.3, zt - zb - 0.3, 'kalkstein'); box(G_, xg, 0.48, zb, 0.4, 0.3, zt - zb - 0.3, 'kalkstein')
-            box(G_, xg, 0, zb, 0.4, 0.7, 0.35, 'kalkstein')
+            # Pfeiler, Sohlbank und Riegel stoßen nur aneinander (überlappende Außenflächen malt Cycles schwarz)
+            box(G_, xg, -0.48, zb, 0.4, 0.3, zt - zb - 0.62, 'kalkstein'); box(G_, xg, 0.48, zb, 0.4, 0.3, zt - zb - 0.62, 'kalkstein')
+            box(G_, xg, 0, zb, 0.4, 0.66, 0.35, 'kalkstein')
             box(G_, xg, 0, zt - 0.62, 0.4, 1.26, 0.32, 'kalkstein')
             # Giebeldreiecke zu (sonst schaut man in den dunklen Hohlraum unter der Abdeckung), Traufe über die Kante
             for sx in (-1, 1):
