@@ -398,7 +398,7 @@
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1515,
+   1514,
    0,
    370,
    643
@@ -436,14 +436,14 @@
  },
  "burgtor_x_winter": {
   "anker": [
-   54.5,
+   54.75,
    165.88,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   955,
+   954,
    0,
    370,
    643
@@ -466,14 +466,14 @@
  },
  "burgtor_x_zu_winter": {
   "anker": [
-   54.5,
+   54.75,
    165.88,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1325,
+   1324,
    0,
    370,
    643
@@ -721,7 +721,7 @@
  },
  "donjon_schaden_1_winter": {
   "anker": [
-   70.0,
+   69.75,
    312.9,
    0.3333
   ],
@@ -730,7 +730,7 @@
    "schaden_winter",
    560,
    0,
-   557,
+   556,
    1057
   ]
  },
@@ -766,7 +766,7 @@
  },
  "donjon_winter": {
   "anker": [
-   70.0,
+   69.75,
    312.9,
    0.3333
   ],
@@ -775,7 +775,7 @@
    "heil_winter",
    0,
    0,
-   557,
+   556,
    1057
   ]
  },
@@ -818,7 +818,7 @@
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1117,
+   1116,
    0,
    398,
    686
@@ -863,7 +863,7 @@
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   557,
+   556,
    0,
    398,
    686
