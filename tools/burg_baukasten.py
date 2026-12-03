@@ -539,20 +539,20 @@ def bauen(art, a, b, st, rng):
     elif art == 'tor_zu': turm_holz(st, rng, tor=a, zu=True)
     elif art == 'motte': motte(a, st, rng)
     elif art == 'mauer': mauer_stein(a, b, st, rng)
-    elif art == 'smauer': mauer_stein(a, b, st, rng, hoehe=5.6, dicke=1.6, beide=True)
+    elif art == 'smauer': mauer_stein(a, b, st, rng, hoehe=SM_MAUER, dicke=1.6, beide=True)
     elif art == 'sturm':
         # Mauerturm der Burg: eckig wie bisher, in Frankreich rund mit Kegeldach (so dick wie der Festungsturm, damit
         # die Mauer der Nachbarfelder in ihn hineinläuft)
         if STY['turm'] == 'rund': turm_stein(st, rng, rund=True, dach=STY['dach'] or False, a=1.95, hoehe=8.6)
         else: turm_stein(st, rng, dach=STY['dach'] or False)
-    elif art == 'stor': turm_stein(st, rng, tor=a, hoehe=9.4 if b else 8.8, dach=STY['tordach'] or False)
-    elif art == 'stor_zu': turm_stein(st, rng, tor=a, zu=True, hoehe=9.4 if b else 8.8, dach=STY['tordach'] or False)
+    elif art == 'stor': turm_stein(st, rng, tor=a, hoehe=SM_TOR if b else 8.8, dach=STY['tordach'] or False)
+    elif art == 'stor_zu': turm_stein(st, rng, tor=a, zu=True, hoehe=SM_TOR if b else 8.8, dach=STY['tordach'] or False)
     elif art == 'rturm':
         # Turm der Stadtmauer (a: mit Dach): rund mit Kegeldach oder eckig mit Zeltdach; ohne Dach in der Bauweise
         # (Italien, Süden) ist die Fassung „mit Dach“ ein höherer Turm mit Zinnen
-        if STY['sturm'] == 'rund': turm_stein(st, rng, rund=True, dach=(STY['dach'] or 'schiefer') if a else False, a=1.55, hoehe=8.4)
-        elif STY['dach']: turm_stein(st, rng, dach=STY['dach'] if a else False, a=1.62, hoehe=8.4)
-        else: turm_stein(st, rng, a=1.62, hoehe=10.6 if a else 8.4)
+        if STY['sturm'] == 'rund': turm_stein(st, rng, rund=True, dach=(STY['dach'] or 'schiefer') if a else False, a=1.55, hoehe=SM_TURM)
+        elif STY['dach']: turm_stein(st, rng, dach=STY['dach'] if a else False, a=1.62, hoehe=SM_TURM)
+        else: turm_stein(st, rng, a=1.62, hoehe=SM_TURM_HOCH if a else SM_TURM)
     elif art == 'fturm':
         if STY['fturm'] == 'rund': turm_stein(st, rng, rund=True, dach=False, a=1.95, hoehe=10.2)
         else: turm_stein(st, rng, dach=STY['dach'] or False, a=1.85, hoehe=10.2)
@@ -718,14 +718,14 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
             for k in range(n):
                 t0 = bresche[0] + (bresche[1] - bresche[0]) * k / n; t1 = bresche[0] + (bresche[1] - bresche[0]) * (k + 1) / n
                 hh = 0.9 + 2.6 * abs(k - (n - 1) / 2) / ((n - 1) / 2) * rng.uniform(0.6, 1.0)
-                block(ax, ay, t0, t1, 0.7, hh, WAND, dicke - 0.02 * (k % 2))
+                block(ax, ay, t0, t1, 0.7, min(hh, hoehe * 0.9), WAND, dicke - 0.02 * (k % 2))
     elif st == 2:
         # Bresche im Eckstück: Ecke und innere Teile der Arme eingestürzt, zur Feldkante hin wieder voll hoch
         H.box(M, 0, 0, 0, dicke, dicke, rng.uniform(0.9, 1.6), WAND)
         H.box(M, 0, 0, 0, dicke + 0.3, dicke + 0.3, 0.7, WAND)
         for ax, ay in B:
             for k, (t0, t1, hh) in enumerate(((hd, hd + 0.3, rng.uniform(1.0, 2.0)), (hd + 0.3, 1.3, rng.uniform(2.0, 3.6)), (1.3, E, hoehe))):
-                block(ax, ay, t0, t1, 0, hh, WAND, dicke - 0.02 * (k % 2))
+                block(ax, ay, t0, t1, 0, min(hh, hoehe), WAND, dicke - 0.02 * (k % 2))
             block(ax, ay, 1.3, E, hoehe, hoehe + 0.06, 'steinplatten', dicke - 0.02)
             block(ax, ay, hd + 0.15, E - 0.02, 0, 0.7, WAND, dicke + 0.3)
     else:
@@ -774,7 +774,7 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
         ax, ay = B[-1]
         sg = 1 if beide else aussen(ax, ay)
         nx, ny = -ay * sg, ax * sg
-        schlitz(M, (ax * 0.55 + nx * hd, ay * 0.55 + ny * hd), (ax, ay), (nx, ny), 0, 2.3, 1.0)
+        schlitz(M, (ax * 0.55 + nx * hd, ay * 0.55 + ny * hd), (ax, ay), (nx, ny), 0, min(2.3, hoehe - 1.3), 1.0)
     if st >= 1:
         # Brandspuren und Risse auf beiden Seiten
         for sg in (1, -1):
@@ -782,8 +782,10 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
             t = rng.uniform(0.2, 1.2) if not gerade else rng.uniform(-1.2, 1.2)
             p0 = (ax * t + nx * hd, ay * t + ny * hd)
             zz = rng.uniform(1.0, 3.0)
+            dz = 0.35
+            if hoehe < 4: zz, dz = 0.4 + (zz - 1.0) * (hoehe - 2.2) / 2.0, 0.22   # niedrige Stadtmauer
             for k in range(5):
-                flaeche(S, p0, (ax, ay), (nx, ny), k * 0.08, k * 0.08 + 0.05, zz + k * 0.35, zz + k * 0.35 + 0.4, 'dunkel', 0.03)
+                flaeche(S, p0, (ax, ay), (nx, ny), k * 0.08, k * 0.08 + 0.05, zz + k * dz, zz + k * dz + 0.4, 'dunkel', 0.03)
     if st == 2:
         schutt(S, rng, 0.0, 0.0, 2.0, 22)
     M.done(); Z.done()
@@ -805,14 +807,16 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
         for l in f.loops: l[M.uv].uv = (l.vert.co.x, l.vert.co.y)
         # Gesims und Schlitze auf der sichtbaren Seite
         zylinder(D, 0, 0, a + 0.08, hoehe * 0.55, hoehe * 0.55 + 0.18, ECK)
-        for ang, z in ((-0.9, 2.2), (-0.2, 5.0), (0.5, 2.6), (-0.55, 6.6)):
+        kz = 1.0 if hoehe >= 8 else hoehe / 8.4      # niedrige Türme der Stadtmauer: Schlitze mit herunter
+        for ang, z in ((-0.9, 2.2 * kz), (-0.2, 5.0 * kz), (0.5, 2.6 * kz), (-0.55, 6.6 * kz)):
             # Blickrichtung der Kamera: Winkel −π/4 (rechts vorn); Schlitze um diese Richtung
             aa = ang - math.pi / 4
             p = (a * math.cos(aa), a * math.sin(aa)); n = (math.cos(aa), math.sin(aa)); d = (-n[1], n[0])
             schlitz(D, p, d, n, 0, z, 0.85)
         if dach:
-            kegeldach(D, 0, 0, a + 0.3, hoehe - 0.1, 4.2 if st < 2 else 2.0, (dach if isinstance(dach, str) else 'schiefer') if st < 2 else 'russ')
-            if st < 2 and flagge: fahne(0, 0, hoehe + 4.0, 1.3, 1.0)
+            kh = 4.2 if hoehe >= 8 else 3.2              # flacherer Kegel auf dem niedrigen Turm der Stadtmauer
+            kegeldach(D, 0, 0, a + 0.3, hoehe - 0.1, kh if st < 2 else 2.0, (dach if isinstance(dach, str) else 'schiefer') if st < 2 else 'russ')
+            if st < 2 and flagge: fahne(0, 0, hoehe + kh - 0.2, 1.3, 1.0)
         else:
             zinnenkranz_rund(D, 0, 0, a, hoehe)
             if st < 2 and flagge: fahne(0, 0, hoehe, 2.2, 1.0)
@@ -832,16 +836,20 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
                     else:
                         H.box(D, ex - math.copysign(lang / 2, ex), ey + sy_ * 0.02, i * 0.55 + 0.9, lang, 0.05, 0.5, ECK)
                     lang = 0.35 if lang == 0.55 else 0.55
-        H.box(D, 0, 0, hoehe * 0.55, 2 * a + 0.12, 2 * a + 0.12, 0.16, ECK)
+        # Gesims; im niedrigen Torturm der Stadtmauer über dem Torbogen (3 m)
+        H.box(D, 0, 0, max(hoehe * 0.55, 3.45) if tor and hoehe < 8 else hoehe * 0.55, 2 * a + 0.12, 2 * a + 0.12, 0.16, ECK)
+        kz = 1.0 if hoehe >= 8 else hoehe / (9.4 if tor else 8.4)
+        dh = (3.4 if tor is None else 3.8) if hoehe >= 8 else (2.7 if tor is None else 3.0)   # Zeltdach
         if dach:
             # Zeltdach (Reich, Norden, Frankreich): steil, mit Traufe über der Mauer; im Brand schwarz und eingesunken
-            dach_pyramide(D, 0, 0, hoehe, a, a, (3.4 if tor is None else 3.8) if st < 2 else 1.5, dach if st < 2 else 'russ', ueber=0.3)
+            dach_pyramide(D, 0, 0, hoehe, a, a, dh if st < 2 else 1.5, dach if st < 2 else 'russ', ueber=0.3)
         else:
             zinnenkranz_eckig(D, 0, 0, a, hoehe)
         # Schlitze auf den beiden sichtbaren Seiten (vorn: y = −a, rechts: x = +a), nicht über dem Tor
         for (p, d, n, seite) in (((-a, -a), (1, 0), (0, -1), 'x'), ((a, -a), (0, 1), (1, 0), 'y')):
-            for u, z in ((a * 0.6, 3.0), (a * 1.4, 5.6), (a, 6.8)):
+            for u, z in ((a * 0.6, 3.0 * kz), (a * 1.4, 5.6 * kz), (a, 6.8 * kz)):
                 if tor == seite and z < 4: continue
+                if z + 0.9 > hoehe - 0.2: continue
                 schlitz(D, p, d, n, u, z, 0.9)
             if tor == seite:
                 # Durchfahrt: Rundbogen mit Bogensteinen, oben das hochgezogene Fallgitter, sonst Torflügel
@@ -860,7 +868,7 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
                     for i in range(7):
                         uu = a - 0.9 + i * 0.3
                         flaeche(D, p, d, n, uu - 0.03, uu + 0.03, 2.05, 2.2, 'eisen', 0.06)
-        if st < 2 and flagge: fahne(0, 0, hoehe + ((3.4 if tor is None else 3.8) if dach else 0), 1.3 if dach else 2.2, 1.0)
+        if st < 2 and flagge: fahne(0, 0, hoehe + (dh if dach else 0), 1.3 if dach else 2.2, 1.0)
     M.done(); D.done()
     if st >= 1:
         S = H.Mesh('schaden')
@@ -1204,6 +1212,11 @@ def _teile_stein():
     # Mauer und so dick, dass die Mauer der Nachbarfelder in sie hineinläuft
     t['festungsturm'] = ('fturm', None, None)
     return t
+
+
+# Stadtmauer seit 0.8.34 halb so hoch wie zuvor (Mauer 5,6 m, Türme 8,4 und 10,6 m, Tor 9,4 m): die Mauer überragte die
+# Häuser der Stadt. Die Tordurchfahrt (3 m) bleibt, Zinnen und Brüstung behalten ihr Maß
+SM_MAUER, SM_TURM, SM_TURM_HOCH, SM_TOR = 2.8, 4.6, 5.8, 5.0
 
 
 def _teile_stadt():

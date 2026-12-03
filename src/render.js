@@ -7,7 +7,7 @@ import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
-import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset } from './world.js';
+import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset, CATHEDRAL_K } from './world.js';
 import { tollStations } from './wirtschaft.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
@@ -469,10 +469,13 @@ function drawChurchFast(c, b) {
 }
 // Kirche als gemaltes Bild: Dorf- und Stadtkirchen mit Westturm, Abteien als Kloster mit Kreuzgang
 function churchSprite(b) {
-  // Große Kirche am Markt nach Landesart (tools/kirchen_baukasten.py), in al-Andalus Moscheen statt Kirchen
+  // Große Kirche am Markt nach Landesart (tools/kirchen_baukasten.py), in al-Andalus Moscheen statt Kirchen; die
+  // Pfarrkirchen der Stadtviertel als kleine Saalkirchen mit Westturm nach Landesart (seit 0.8.34)
   if (!flemish(b) && !b.abbey) {
     const st = KIRCHE_STIL[kitRegion(b)];
-    const key = st && (st === 'moschee' ? (b.big ? 'moschee' : 'masjid') : b.big ? `kirche_${st}` : null);
+    if (b._town === undefined) { const s = siteOf(b); b._town = !!(s && s.type === 'stadt'); }
+    const pf = !b.big && b._town && KIT[`pfarr_${st}`] ? `pfarr_${st}` : null;
+    const key = st && (st === 'moschee' ? (b.big ? 'moschee' : 'masjid') : b.big ? `kirche_${st}` : pf);
     const kb = key && kitBau(b, key, 1.3, 0.6);
     if (kb) return kb;
   }
@@ -526,13 +529,13 @@ function cityWallParts(s) {
       if (id) {
         p5(c, id, o.x, o.y, 1, false, siteColor(s));
         if (gate && cityGateClosed(s, x, y) && !zid) drawCityGateDoors(c, x, y, gate);
-        if (hit && hit.repair && stage) drawScaffold(c, o.x, o.y, 1.05, 1.05, gate || tower ? 46 : 32);
+        if (hit && hit.repair && stage) drawScaffold(c, o.x, o.y, 1.05, 1.05, gate || tower ? 28 : 18);
         return;
       }
       if (artPending(bsBase('sm', stil, name))) return;
       if (road) return;
-      if (hit && !o.tower) drawWallRuined(c, o.x, o.y, 1.0, 1.0, 38, '#b9b1a1', hit);
-      else cachedDraw(c, o, [-44, 64, o.gate ? -116 : -82, 26], (g) => drawCityWallPiece(g, o));
+      if (hit && !o.tower) drawWallRuined(c, o.x, o.y, 1.0, 1.0, 20, '#b9b1a1', hit);
+      else cachedDraw(c, o, [-44, 64, o.gate ? -80 : -60, 26], (g) => drawCityWallPiece(g, o));
     }, box: [o.x - hw, o.x + hw, o.y - hw, o.y + hw], big: true });
   });
   return parts;
@@ -558,18 +561,19 @@ function drawCityGateDoors(c, x, y, gate) {
   const m0 = pt(um, 0), m1 = pt(um, zt); c.moveTo(m0[0], m0[1]); c.lineTo(m1[0], m1[1]);
   c.stroke();
 }
-// Stadtmauer: ein Mauerstück je Feld, Türme in Abständen und an den Toren
+// Stadtmauer: ein Mauerstück je Feld, Türme in Abständen und an den Toren (seit 0.8.34 halb so hoch wie vorher)
 function drawCityWallPiece(c, o) {
   const col = '#b9b1a1';
   if (o.tower) {
-    drawShadow(c, o.x, o.y, 1.3, 1.3, 64, 0.18);
-    drawBox(c, o.x, o.y, 1.25, 1.25, o.gate ? 62 : 54, col, 0, 'stone');
-    drawMerlons(c, o.x, o.y, 1.25, 1.25, o.gate ? 62 : 54, col);
-    if (o.gate) banner(c, o.x, o.y, 62, o.color);
+    const th = o.gate ? 34 : 30;
+    drawShadow(c, o.x, o.y, 1.3, 1.3, th + 4, 0.18);
+    drawBox(c, o.x, o.y, 1.25, 1.25, th, col, 0, 'stone');
+    drawMerlons(c, o.x, o.y, 1.25, 1.25, th, col);
+    if (o.gate) banner(c, o.x, o.y, th, o.color);
     return;
   }
-  drawBox(c, o.x, o.y, 1.0, 1.0, 38, col, 0, 'stone');
-  drawMerlons(c, o.x, o.y, 1.0, 1.0, 38, col, 0.16);
+  drawBox(c, o.x, o.y, 1.0, 1.0, 20, col, 0, 'stone');
+  drawMerlons(c, o.x, o.y, 1.0, 1.0, 20, col, 0.16);
 }
 
 // ---------------------------------------------------------------- Mauerschäden, Bresche, Tore (siege.js)
@@ -657,7 +661,7 @@ function siegeGatePartsFor(sg) {
     out.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => drawClosedGate(c, x, y, 1.7, 0.42, h), box: [x - 0.85, x + 0.85, y - 0.21, y + 0.21], big: true });
     return out;
   }
-  const h = s.cityWall ? 30 : 18;
+  const h = s.cityWall ? 22 : 18;
   // Gemalte Stadttore schließen ihre Flügel selbst (cityWallParts)
   if (s.cityWall && SM_P5.sm_stadttor_x && (ART.sm_stadttor_x || ART.sm_stadttor_x_winter || artPending('sm_stadttor_x'))) return out;
   for (const [tx, ty] of sg.walls.gates) {
@@ -1570,32 +1574,48 @@ function drawChurch(c, b) {
 // ---------------------------------------------------------------- Wahrzeichen
 const GLASS = () => (darkness() > 0.2 ? '#ffd27a' : '#3e4a5e');
 
-const CATHEDRAL_K = 1.3;
 // Romanische Kathedrale: Langhaus, Querhaus, Apsis, Vierungs- und Westtürme. Optional Gerüst, Brandruine, Felsen.
+// Kathedrale nach Landesart (tools/kirchen_baukasten.py): dom_<stil>, auf der Baustelle dom_<stil>_bau mit Gerüst und
+// Tretradkran; so lang wie die Kathedrale im Spiel, die Westfassade bei +x. In al-Andalus die große Moschee.
+function domSprite(b) {
+  const st = b.stil || KIRCHE_STIL[kitRegion(b) || (flemish(b) ? 'rheinland' : 'england')];
+  if (!st) return null;
+  const key = st === 'moschee' ? 'moschee' : `dom_${st}${b.scaffold || b.unfinished ? '_bau' : ''}`;
+  if (!KIT[key]) return null;
+  if (!ART[`haus_${key}`]) { wantArt(`haus_${key}`); return artPending(`haus_${key}`) ? { pending: true } : null; }
+  const L = (b.len || 4) * CATHEDRAL_K;
+  return { id: kitId(key), sc: Math.max(0.6, Math.min(1.4, L / KIT[key][0])) };
+}
+// Felsen unter der Kathedrale (Mont-Saint-Michel, Le Puy) mit Häusern am Hang; gibt die Höhe zurück, um die sie steht
+function cathedralRock(c, b, L) {
+  const r = mulberry32(Math.round(b.x * 13)), d = Math.max(3.2, L * 0.66);
+  drawBox(c, b.x, b.y, L + 1.4, d, 12, '#8d8577', 0, 'stone');
+  drawBox(c, b.x, b.y, L + 0.8, d - 0.5, 10, '#978f80', 12, 'stone');
+  drawBox(c, b.x - 0.1, b.y, L + 0.2, d - 0.9, 8, '#a19a8b', 22, 'stone');
+  for (let k = 0; k < 5; k++) drawHouse(c, { x: b.x - L / 2 + 0.2 + k * L / 5.6, y: b.y + d / 2 - 0.15, wx: 0.5, wy: 0.4, h: 7, rh: 6, wall: 'stone', roof: 'slate', lit: true, v: r() });
+  return 30;
+}
 function drawCathedral(c, b) {
   // Glastonbury nach dem Brand von 1184: Marienkapelle, Ruine und Neubau mit Gerüsten (Blender-Baukasten)
   if (b.burned && b.scaffold && drawStaette(c, 'abtei_brand', b.x, b.y)) return;
-  // Gemalte Kathedrale aus dem Paket York: das Langhaus längs, so lang wie die Kathedrale im Spiel
-  if (!b.burned && ART.york_kathedrale) {
-    const L = (b.len || 4) * CATHEDRAL_K, sc = L / YORK.kathedrale[1];
-    drawShadow(c, b.x, b.y, L, 1.6, 70);
-    if (p5(c, yorkId('kathedrale'), b.x, b.y, sc, true)) { if (darkness() > 0.2) addLight(b.x, b.y + 0.8, 12, 70, 1); return; }
+  const L = (b.len || 4) * CATHEDRAL_K;
+  const ds = !b.burned && domSprite(b);
+  if (ds && ds.pending) return;   // Bild ist unterwegs: lieber kurz nichts als ein Platzhalter
+  if (ds) {
+    const lift = b.rock ? cathedralRock(c, b, L) : 0;
+    baseZ += lift;
+    drawShadow(c, b.x, b.y, L, L * 0.5, 90);
+    const ok = p5(c, ds.id, b.x, b.y, ds.sc, false);
+    baseZ -= lift;
+    if (ok) { if (darkness() > 0.2) addLight(b.x, b.y + L * 0.3, 14, 70, 1); return; }
   }
   const stone = b.color || '#cbc3af';
   const dark = shade(stone, 0.55);
-  const L = (b.len || 4) * CATHEDRAL_K, w = 1.5, h = b.burned ? 32 : 40;
+  const w = 1.5, h = b.burned ? 32 : 40;
   const roof = b.burned ? null : ROOFS.slate;
   const x0 = b.x - L / 2, x1 = b.x + L / 2, y = b.y, xc = b.x + L * 0.12;
   let lift = 0;
-  if (b.rock) {
-    lift = 30;
-    const r = mulberry32(Math.round(b.x * 13));
-    drawBox(c, b.x, y, L + 1.4, 3.2, 12, '#8d8577', 0, 'stone');
-    drawBox(c, b.x, y, L + 0.8, 2.7, 10, '#978f80', 12, 'stone');
-    drawBox(c, b.x - 0.1, y, L + 0.2, 2.3, 8, '#a19a8b', 22, 'stone');
-    for (let k = 0; k < 5; k++) drawHouse(c, { x: b.x - L / 2 + 0.2 + k * 0.85, y: y + 1.45, wx: 0.5, wy: 0.4, h: 7, rh: 6, wall: 'stone', roof: 'slate', lit: true, v: r() });
-    baseZ += lift;
-  }
+  if (b.rock) { lift = cathedralRock(c, b, L); baseZ += lift; }
   drawShadow(c, b.x, y, L, 2.4, h + 30, 0.22);
   const towerH = h + 38, tw = 0.86;
   const westTower = (ty) => {

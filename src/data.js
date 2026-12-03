@@ -2061,7 +2061,7 @@ export const SETTLEMENTS = [
     desc: 'Die alte Stadt der Langobardenherzöge am Natisone, mit der Teufelsbrücke über die Schlucht.' },
   { id: 'genua', name: 'Genua', type: 'stadt', cityR: 14, faction: 'gilde', clear: 8, realm: 'it', lon: 8.93, lat: 44.41, port: true, landmarks: [{ kind: 'kathedrale', name: 'Kathedrale San Lorenzo', len: 3.8, westTowers: 2 }], produces: ['salz', 'wolle', 'wein'], demands: ['getreide', 'holz', 'eisen'],
     desc: 'Die stolze Seestadt zwischen Bergen und Meer. Ihre Schiffe brachten die Kreuzfahrer nach Akkon, und ihre Kaufleute sitzen in jedem Hafen der Christenheit.' },
-  { id: 'pisa', name: 'Pisa', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'it', lon: 10.40, lat: 43.72, port: true, landmarks: [{ kind: 'kathedrale', name: 'Dom mit dem neuen Glockenturm', len: 4.4, westTowers: 1 }], produces: ['eisen', 'wolle', 'salz'], demands: ['getreide', 'holz', 'wein'],
+  { id: 'pisa', name: 'Pisa', type: 'stadt', cityR: 12, faction: 'gilde', clear: 8, realm: 'it', lon: 10.40, lat: 43.72, port: true, landmarks: [{ kind: 'kathedrale', name: 'Dom mit dem neuen Glockenturm', len: 4.4, westTowers: 1, stil: 'pisanisch' }], produces: ['eisen', 'wolle', 'salz'], demands: ['getreide', 'holz', 'wein'],
     desc: 'Die Seestadt am Arno, Rivalin Genuas. Neben dem Dom bauen sie einen runden Glockenturm, und der Boden darunter gibt schon nach.' },
   { id: 'lucca', name: 'Lucca', type: 'markt', faction: 'gilde', clear: 7, realm: 'it', lon: 10.50, lat: 43.84, produces: ['wolle', 'wein'], demands: ['salz', 'eisen', 'getreide'],
     desc: 'Die Stadt der Seidenweber in ihren Mauern, mit dem Volto Santo, dem heiligen Antlitz, zu dem die Pilger ziehen.' },

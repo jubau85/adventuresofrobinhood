@@ -1193,6 +1193,43 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Bauweise, gilt das englische, lädt es noch, wartet das Teil wie bisher (`artPending` mit `bsBase`). Bögen einer
   Bauweise ohne Burg oder Stadt in Reichweite (170 Felder) werden wieder freigegeben.
 
+## Größere Städte, Kathedralen nach Landesart, niedrige Stadtmauern (0.8.34)
+- **Stadtfläche** (world.js `siteRadius`): `clear = round(cityR × 1,6)` statt × 1,15, also etwa doppelte Fläche. Die
+  Schwellen in `planCity` sind mitgewachsen: ummauert ab R ≥ 17 (vorher 12), zwei Tore an den langen Seiten ab R ≥ 22
+  (vorher 16, Abstand ≥ 10), Markt 4 × 3 / 6 × 4 / 8 × 5 / 10 × 6 ab R ≥ 17 / 22 / 30. Die Gassen in `genCity` beginnen
+  bei −5 · ⌈(R + 3) / 5⌉ statt fest bei −25 (sonst fehlten sie im Norden und Westen großer Städte). Pfarrkirchen
+  (R/5), Brunnen (R/4), Gasthäuser (1 + R/7), Schmieden (1 + R/6) und Häuser (0,62 R²) skalieren mit R. Welt mit 38 400
+  statt 33 400 Gebäuden, gleiche Erzeugungszeit; die Orte rücken nicht weiter von ihrer echten Lage ab als vorher.
+- **Kathedrale im Spiel** (world.js `CATHEDRAL_K` = 1,75, exportiert, auch render.js): Länge L = len × 1,75 Felder
+  (vorher 1,3). `placeLandmark` versucht L, 0,86 L und 0,74 L (`placeLandmarkAt`), am Markt 28 Lagen je Seite, sonst
+  im Umkreis bis max(11, 0,7 R); damit stehen alle 83 Kathedralen (vorher fehlten 8, darunter Winchester und Bourges).
+  Grundfläche wx = L + 0,2 (Baustelle + 0,6), wy = 0,62 L + 0,2. `solidRects`: Langhaus L·0,96 × L·0,42 in der Mitte,
+  Querhaus L·0,23 × min(wy, L·0,6) bei x − 0,16 L. `doorOf`: Querhausportal bei (x − 0,16 L, y + 0,3 L + 0,35).
+- **Kathedralen-Bilder** (tools/kirchen_baukasten.py `DOM`, `geruest`, `kran`): `dom_<stil>` aus der Kirche der
+  Gegend mit `dom: True` (Traufe + 2,5 m, Seitenschiffe 6,4 m, Langhaus x −10 … 10,5, Querhaus immer, x −7 … −1,6,
+  2,4 m vor die Seitenschiffe, Westtürme + 3 m) und den Abwandlungen in `DOM` (normannisch zwei Westtürme mit Zeltdach
+  und Vierungsturm, skandinavisch Basilika mit Querhaus, Pisa `kuppel_glatt` und `campanile: 'rund'`: frei stehender
+  Rundturm, 12 m, drei Galerien, auf der Kamera-Seite neben dem Chor; Sizilien als Basilika nach Cefalù). Grundfläche
+  mit Querhaus. `dom_<stil>_bau` (`bau: True`): Westtürme nur bis Traufe + 1 m mit Steinplatten oben, bei
+  Giebelfassaden das Westjoch (3,5 m) ohne Dach bis Traufe − 1,6 m; `geruest` (Stangen 1,8 m, Riegel und Laufbretter
+  alle 2 m auf der Vorder- und der Westseite, Streben) um den Westbau, `kran` (Tretradkran mit Ständer, Streben,
+  Ausleger nach +x, Seil mit Steinblock, Laufrad aus zwei Kränzen mit Trittlatten) oben auf dem Mauerwerk.
+  `pfarr_<stil>` (`PFARR`): Saal mit halber Breite 2,3 m, Traufe 6,2 m, x −4,2 … 3,8, ein Westturm (0,75 × Turmhöhe)
+  mit dem Dach der Gegend; Italien und Pisa Giebelfassade mit kleinem Campanile (13 m). Zelle 1700 für `dom_*`, 900 für
+  `pfarr_*`; Schlüssel ohne `kirche_`.
+- **Im Spiel** (render.js `domSprite`, `cathedralRock`, `drawCathedral`): Stil aus `b.stil` (Pisa: `pisanisch`) oder
+  `KIRCHE_STIL[kitRegion(b)]` (Flandern wie Rheinland), mit `scaffold`/`unfinished` die Baustelle, in al-Andalus die
+  Moschee; Maßstab L / Bildlänge (0,6 … 1,4), ohne Spiegelung (Westfassade bei +x). Das gemalte York-Bild ist für
+  Kathedralen abgelöst; brennende Abtei mit Gerüst (Glastonbury) bleibt `abtei_brand`, ohne Bild wie bisher gezeichnet.
+  Felsen (`b.rock`) werden darunter gezeichnet und heben das Bild um 30. `churchSprite`: Kirchen ohne `big` in Städten
+  (`b._town`) bekommen `pfarr_<stil>` (`kitBau`, 0,6 … 1,3); Pfarrkirchen in `genCity` sind 3,0 × 1,1 Felder (vorher
+  2,0 × 1,0). Dorfkirchen bleiben Meshy-Kirchen.
+- **Stadtmauern** (tools/burg_baukasten.py `SM_MAUER`, `SM_TURM`, `SM_TURM_HOCH`, `SM_TOR` = 2,8 / 4,6 / 5,8 / 5,0 m,
+  vorher 5,6 / 8,4 / 10,6 / 9,4): Löcher, Brandspuren, Bresche, Schießscharten und Turmdächer passen sich der Höhe an
+  (`kz`, `dh`, Kegel 3,2 m). Die Tordurchfahrt bleibt 3 m (`drawCityGateDoors` unverändert). Burgmauern (≥ 8 m) bleiben.
+  In render.js die gezeichnete Ersatzmauer 20 statt 38, Türme 30/34 statt 54/62, Gerüst 18/28 statt 32/46, gezeichnete
+  Tore 22 statt 30.
+
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
   eigenem Zufall (`mulberry32(seed ^ strHash(id))`). Je Viertel um die Ortsmitte eine Treppe von Ecken [X, Y] (ohne

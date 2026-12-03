@@ -487,14 +487,17 @@ function markWalls(W, arr) {
 // jedes Feld, dessen Mitte darin liegt; dünne Zäune sperren jedes Feld, das sie berühren.
 // Straßen und Brücken sperrt ein Ortsgebäude nie, das Feld vor der Tür bleibt frei.
 export const REACH = 0.1;
+// Länge der Kathedrale im Spiel je Einheit von len (data.js): seit 0.8.34 mit den größeren Städten gewachsen (vorher 1,3)
+export const CATHEDRAL_K = 1.75;
 const SOLID_KINDS = { house: 1, church: 1, longhall: 1, klause: 1, stollen: 1, halde: 1, landmark: 1, stall: 1, well: 1, tent: 1, fence: 1, deko: 1 };
 function solidRects(b) {
   if (!SOLID_KINDS[b.kind] || !b.wx) return null;
   if (b.kind === 'deko' && !b.solid) return null;
   if (b.kind === 'landmark') {
     if (b.lm === 'tor') return null;
-    // Kathedrale: Langhaus und Querschiff statt des ganzen Rechtecks
-    if (b.lm === 'kathedrale') { const L = (b.len || 4) * 1.3; return [[b.x, b.y, L, 1.5], [b.x + L * 0.12, b.y, 1.3, Math.min(b.wy, 3.2)]]; }
+    // Kathedrale: Langhaus und Querschiff statt des ganzen Rechtecks (Maße wie die Bilder aus tools/kirchen_baukasten.py:
+    // Westfassade bei +x, Querhaus im Osten)
+    if (b.lm === 'kathedrale') { const L = (b.len || 4) * CATHEDRAL_K; return [[b.x, b.y, L * 0.96, L * 0.42], [b.x - L * 0.16, b.y, L * 0.23, Math.min(b.wy, L * 0.6)]]; }
     if (b.lm === 'motte') return [[b.x, b.y, b.wx * 0.7, b.wy * 0.7]];
   }
   if (b.kind === 'tent') return [[b.x, b.y, b.wx * 0.8, b.wy * 0.8]];
@@ -529,7 +532,7 @@ export function doorOf(b, W) {
   if (b._door) return b._door;
   let d, n = [0, 1];
   if (b.kind === 'church') d = { x: b.x + b.wx / 2 - 0.45, y: b.y + b.wy / 2 + 0.55 };
-  else if (b.kind === 'landmark' && b.lm === 'kathedrale') d = { x: b.x - (b.len || 4) / 2 + 0.4, y: b.y + 1.0 };
+  else if (b.kind === 'landmark' && b.lm === 'kathedrale') { const L = (b.len || 4) * CATHEDRAL_K; d = { x: b.x - L * 0.16, y: b.y + L * 0.3 + 0.35 }; }   // Portal im Querhaus
   else if (b.kind === 'stollen') d = { x: b.x - 0.3, y: b.y + b.wy / 2 + 0.45 };
   else if (b.kind === 'klause') d = { x: b.x - 0.1, y: b.y + b.wy / 2 + 0.3 };
   else d = { x: b.x - 0.15, y: b.y + b.wy / 2 + 0.3 };
@@ -1585,11 +1588,12 @@ function siteGap(a, b) {
   return a.clear + b.clear + 2;
 }
 
-// Größe eines Ortes in Feldern (Radius): Großstädte füllen mehrere Bildschirme
+// Größe eines Ortes in Feldern (Radius): Großstädte füllen mehrere Bildschirme. Seit 0.8.34 sind die Städte gut
+// doppelt so groß in der Fläche (Faktor 1,6 statt 1,15 auf cityR); die Schwellen in planCity sind mitgewachsen.
 // Dörfer, Märkte, Burgen und Abteien sind weitläufig angelegt: Zwischen den Häusern liegen Gärten und Wege.
 const SPREAD = { markt: 1.3, dorf: 1.3, burg: 1.3, abtei: 1.3 };
 function siteRadius(def) {
-  if (def.type === 'stadt') return Math.round((def.cityR || 13) * 1.15);
+  if (def.type === 'stadt') return Math.round((def.cityR || 13) * 1.6);
   return Math.round(def.clear * (SPREAD[def.type] || 1)) + ({ markt: 2, dorf: 2, burg: 2, abtei: 1, halle: 1 }[def.type] || 0);
 }
 
@@ -2127,7 +2131,7 @@ function planCity(W, s) {
   const longX = rng() < 0.5, L = R * (0.88 + rng() * 0.12), S = R * (0.64 + rng() * 0.26);
   const side = (base) => Math.max(5, Math.min(Math.floor(lim) - 1, Math.round(base + (rng() - 0.5) * 2.4)));
   const e = side(longX ? L : S), w = side(longX ? L : S), so = side(longX ? S : L), no = side(longX ? S : L);
-  const P = { walled: R >= 12, longX, ext: { e, w, s: so, n: no }, q: [cityCorner(e, so, lim, rng), cityCorner(w, so, lim, rng), cityCorner(w, no, lim, rng), cityCorner(e, no, lim, rng)] };
+  const P = { walled: R >= 17, longX, ext: { e, w, s: so, n: no }, q: [cityCorner(e, so, lim, rng), cityCorner(w, so, lim, rng), cityCorner(w, no, lim, rng), cityCorner(e, no, lim, rng)] };
   s.cityPlan = P;
   const x0 = Math.max(2, s.tx - w), x1 = Math.min(N - 3, s.tx + e), y0 = Math.max(2, s.ty - no), y1 = Math.min(N - 3, s.ty + so);
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
@@ -2179,7 +2183,7 @@ function planCity(W, s) {
       const side = cands.filter((g) => g.nx === nx && g.ny === ny).sort((a, b) => a.sc - b.sc);
       if (side[0]) gates.push(side[0]);
       const long = longX ? ny !== 0 : nx !== 0;
-      const two = R >= 16 && long && side.find((g) => Math.hypot(g.x - side[0].x, g.y - side[0].y) >= 8);
+      const two = R >= 22 && long && side.find((g) => Math.hypot(g.x - side[0].x, g.y - side[0].y) >= 10);
       if (two) gates.push(two);
     }
   } else {
@@ -2191,7 +2195,7 @@ function planCity(W, s) {
     }
   }
   // Markt: ein Rechteck in der Mitte, längs der langen Seite der Stadt
-  const big = R >= 16 ? 2 : R >= 12 ? 1 : 0, ml = [4, 6, 7][big], ms = [3, 4, 4][big];
+  const big = R >= 30 ? 3 : R >= 22 ? 2 : R >= 17 ? 1 : 0, ml = [4, 6, 8, 10][big], ms = [3, 4, 5, 6][big];
   const mw = longX ? ml : ms, mh = longX ? ms : ml;
   const M = { x0: s.tx - Math.floor(mw / 2) + Math.round((rng() - 0.5) * 2), y0: s.ty - Math.floor(mh / 2) + Math.round((rng() - 0.5) * 2) };
   M.x1 = M.x0 + mw - 1; M.y1 = M.y0 + mh - 1;
@@ -2354,7 +2358,8 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
     for (let tries = 0; tries < 120; tries++) {
       const x = x0 + 2 + Math.floor(rng() * (bw - 4)) + 0.5, y = y0 + 2 + Math.floor(rng() * (bh - 4)) + 0.5;
       if (dr(Math.floor(x), Math.floor(y)) < 4 || churches.some((c) => Math.hypot(c.x - x, c.y - y) < 7)) continue;
-      const along = rng() < 0.5, wx = along ? 2.0 : 1.0, wy = along ? 1.0 : 2.0;
+      // Pfarrkirche: Saal mit Westturm (render.js churchSprite, pfarr_<stil>), dreimal so lang wie breit
+      const along = rng() < 0.5, wx = along ? 3.0 : 1.1, wy = along ? 1.1 : 3.0;
       if (!footprintFree(W, x, y, wx, wy, 0.6)) continue;
       churches.push(add({ kind: 'church', x, y, wx, wy, h: 24, big: false }));
       break;
@@ -2374,7 +2379,7 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
   const along = (r, t) => (H ? [t, r] : [r, t]);
   const [r0, r1, t0, t1] = H ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
   const rows = [];
-  for (let r = (H ? s.ty : s.tx) + Math.floor(rng() * 5) - 25; r <= r1; r += 5) if (r >= r0) rows.push(r);
+  for (let r = (H ? s.ty : s.tx) + Math.floor(rng() * 5) - 5 * Math.ceil((R + 3) / 5); r <= r1; r += 5) if (r >= r0) rows.push(r);
   const sideStreet = (x, y) => { const [ax, ay] = H ? [0, 1] : [1, 0]; return isStreet(x + ax, y + ay) || isStreet(x - ax, y - ay); };
   for (const r of rows) {
     const runs = [];
@@ -2546,7 +2551,11 @@ function clearOfBuildings(W, x, y, wx, wy, margin) {
 
 // Wahrzeichen zuerst setzen, die Häuser ordnen sich darum herum
 function placeLandmark(W, s, lm) {
-  const [wx, wy] = lm.kind === 'kathedrale' ? [(lm.len || 4) * 1.3 + (lm.scaffold ? 1.6 : 0.2), 3.9] : LANDMARK_SIZE[lm.kind];
+  // Findet die Kathedrale keinen Platz zwischen Hauptstraßen und Fluss, wird sie etwas kürzer gebaut
+  for (const f of lm.kind === 'kathedrale' ? [1, 0.86, 0.74] : [1]) if (placeLandmarkAt(W, s, f === 1 ? lm : { ...lm, len: (lm.len || 4) * f })) return;
+}
+function placeLandmarkAt(W, s, lm) {
+  const [wx, wy] = lm.kind === 'kathedrale' ? [(lm.len || 4) * CATHEDRAL_K + (lm.scaffold ? 0.6 : 0.2), (lm.len || 4) * CATHEDRAL_K * 0.62 + 0.2] : LANDMARK_SIZE[lm.kind];
   let pref;
   if (lm.near === 'dock' && s.dock) {
     const dx = s.dock.x - s.x, dy = s.dock.y - s.y, d = Math.hypot(dx, dy) || 1;
@@ -2564,23 +2573,24 @@ function placeLandmark(W, s, lm) {
   const M = lm.kind === 'kathedrale' && s.cityPlan && s.cityPlan.market;
   if (M) {
     const cands = [];
-    for (let k = 0; k < 16; k++) {
+    for (let k = 0; k < 28; k++) {
       const o = (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.5;
       cands.push({ x: s.x + o, y: M.y0 - wy / 2 - 0.45 }, { x: s.x + o, y: M.y1 + 1 + wy / 2 + 0.45 }, { x: M.x0 - wx / 2 - 0.45, y: s.y + o }, { x: M.x1 + 1 + wx / 2 + 0.45, y: s.y + o });
     }
     spot = cands.find((p) => footprintFree(W, p.x, p.y, wx, wy, 0.4)) || null;
   }
-  for (let r = 0; r <= (M ? 11 : 7) && !spot; r += 0.5) {
+  for (let r = 0; r <= (M ? Math.max(11, (s.clear - 1) * 0.7) : 7) && !spot; r += 0.5) {
     for (let k = 0; k < Math.max(1, Math.round(r * 8)) && !spot; k++) {
       const a = (k / Math.max(1, Math.round(r * 8))) * Math.PI * 2;
       const x = pref.x + Math.cos(a) * r, y = pref.y + Math.sin(a) * r;
       if (footprintFree(W, x, y, wx, wy, lm.kind === 'tor' ? 0 : 0.4) && (!M || cityInside(s, x, y, 1))) spot = { x, y };
     }
   }
-  if (!spot) return;
+  if (!spot) return false;
   const b = { ...lm, kind: 'landmark', lm: lm.kind, x: spot.x, y: spot.y, wx, wy, site: s.id, label: lm.name };
   W.buildings.push(b);
   if (lm.kind !== 'tor') markCost(W, b);
+  return true;
 }
 
 function genBuildings(W, s, rng) {

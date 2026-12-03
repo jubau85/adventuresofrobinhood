@@ -25,10 +25,17 @@
 #                 Hufeisenbögen, Minarett aus Backstein mit Aufsatz (Sevilla, ab 1172)
 #   masjid        al-Andalus: kleine Viertelmoschee mit Minarett (statt der Pfarrkirchen)
 #
+# Dazu je Bauweise (seit 0.8.34):
+#   dom_<stil>      die Kathedrale der berühmten Städte (York Minster, Notre-Dame, Speyer, Lund …): länger und höher als
+#                   die Kirche am Markt, immer mit Querhaus, Westtürmen nach Landesart und Vierungsturm
+#   dom_<stil>_bau  dieselbe Kathedrale im Bau (Notre-Dame, Lincoln, Straßburg, Roskilde …): Westbau nur bis zur
+#                   Traufe, mit Baugerüst und Tretradkran
+#   pfarr_<stil>    die Pfarrkirche eines Stadtviertels: kleine Saalkirche mit Westturm nach Landesart
+#
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/kirchen_baukasten.py -- <ausgabe-ordner> alle [--nur normannisch,moschee]
 #     [--samples 24] [--winter 1]
-# Ausgabe wie beim Haus-Baukasten: kirche_<stil>[_winter].png und haeuser.json (Fußpunkt = Mitte der Grundfläche,
+# Ausgabe wie beim Haus-Baukasten: kirche_<stil>[_winter].png (dom_…, pfarr_… unter eigenem Namen) und haeuser.json (Fußpunkt = Mitte der Grundfläche,
 # Grundfläche ohne Querhausarme und Campanile). Packen: python3 -I tools/haus_packen.py <ausgabe> assets/baukasten
 #   --render src/render.js
 # Lage: Langhaus längs x, die Westfassade bei +x (rechts, zur Kamera), der Chor mit Apsis bei −x; die Kamera schaut von
@@ -191,27 +198,101 @@ KIRCHEN = {
                      vierung='kuppel', west='zwei', west_dach='zinnen', turm_hoch=5.0, zinne='pyramide'),
 }
 
+# Kathedralen je Bauweise: was sich gegenüber der Kirche am Markt ändert (Querhaus immer, damit die Grundfläche im Spiel
+# für alle gleich ist; tools: world.js solidRects)
+DOM = {
+    'normannisch': dict(west='zwei', west_dach='pyramide', turm_hoch=6.5, vierung='quadrat', vierung_dach='pyramide'),   # Durham, Southwell
+    'franzoesisch': dict(vierung='achteck'),                                   # Saint-Denis, Sens, Notre-Dame
+    'aquitanisch': dict(querhaus=True, kuppeln=4),                             # Angoulême, Périgueux
+    'tolosanisch': dict(),                                                     # Saint-Sernin
+    'rheinisch': dict(),                                                       # Speyer, Worms, Mainz
+    'backstein': dict(vierung='quadrat', vierung_dach='helm'),                 # Lübeck, Ratzeburg, Roskilde
+    'polnisch': dict(querhaus=True),                                           # Wawel, Płock
+    'skandinavisch': dict(form=None, querhaus=True, west='zwei', west_dach='pyramide', turm_hoch=7.5, vierung='quadrat', vierung_dach='pyramide'),   # Lund
+    'italienisch': dict(querhaus=True, vierung='achteck'),                     # Parma, Piacenza (Tiburio)
+    'pisanisch': dict(querhaus=True, vierung='kuppel_glatt', campanile='rund'),  # Pisa (Turm 1190 ein Stumpf)
+    'iberisch': dict(),                                                        # Zamora, Salamanca, Lissabon
+    'sizilianisch': dict(wand='kalkstein', eck='quader', rand='quader', dach='rundziegel', turmdach='rundziegel', pitch=22, querhaus=True,
+                         west='zwei', west_dach='zinnen', turm_hoch=9.0, fries=True, zinne='eckig'),               # Cefalù, Monreale
+}
+# Pfarrkirchen: Saalkirche mit einem Westturm, das Dach des Turms nach Landesart (Italien und Pisa: Giebel mit Campanile)
+PFARR = {
+    'normannisch': dict(west_dach='pyramide'), 'franzoesisch': dict(west_dach='pyramide'), 'aquitanisch': dict(west_dach='kegel'),
+    'tolosanisch': dict(west_dach='pyramide'), 'rheinisch': dict(west_dach='helm'), 'backstein': dict(west_dach='helm'),
+    'polnisch': dict(west_dach='helm'), 'skandinavisch': dict(west_dach='pyramide'), 'italienisch': dict(west='giebel', campanile=True),
+    'pisanisch': dict(west='giebel', campanile=True), 'iberisch': dict(west_dach='zinnen'),
+}
+
+def geruest(D, x0, x1, y0, y1, z1, schritt=1.8):
+    """Baugerüst aus Stangen, Riegeln und Laufbrettern auf den sichtbaren Seiten (vorn y0, rechts x1) bis z1."""
+    nx = max(1, round((x1 - x0) / schritt)); ny = max(1, round((y1 - y0) / schritt))
+    pts = [(x0 + (x1 - x0) * i / nx, y0) for i in range(nx + 1)] + [(x1, y0 + (y1 - y0) * j / ny) for j in range(1, ny + 1)]
+    for (x, y) in pts: B.balken(D, (x, y, 0), (x, y, z1 + 1.1), 0.09, 'pfahl')
+    z = 2.0
+    while z <= z1 + 0.1:
+        B.balken(D, (x0, y0, z), (x1, y0, z), 0.07, 'balken'); B.balken(D, (x1, y0, z), (x1, y1, z), 0.07, 'balken')
+        box(D, (x0 + x1) / 2, y0 + 0.38, z + 0.05, x1 - x0, 0.7, 0.06, 'brett')
+        box(D, x1 - 0.38, (y0 + y1) / 2, z + 0.05, 0.7, y1 - y0 - 0.8, 0.06, 'brett')
+        z += 2.0
+    for i in range(nx):
+        B.balken(D, (x0 + (x1 - x0) * i / nx, y0, 0.3), (x0 + (x1 - x0) * (i + 1) / nx, y0, min(z1, 4.2)), 0.05, 'balken')
+
+def kran(D, x, y, z0, arm=3.0):
+    """Tretradkran auf der Mauerkrone (so wuchs er mit dem Bau mit): Ständer mit Streben, Ausleger nach +x über die
+    Westfassade, Seil mit Steinblock, daneben das Laufrad."""
+    h = 4.0
+    B.balken(D, (x, y, z0), (x, y, z0 + h), 0.14, 'balken')
+    for dx_, dy_ in ((0.8, 0.0), (-0.6, 0.6), (-0.6, -0.6)): B.balken(D, (x + dx_, y + dy_, z0), (x, y, z0 + 1.8), 0.07, 'balken')
+    B.balken(D, (x - 0.5, y, z0 + h - 0.5), (x + arm, y, z0 + h + 0.5), 0.11, 'balken')
+    B.balken(D, (x, y, z0 + h - 1.5), (x + 1.4, y, z0 + h - 0.05), 0.06, 'balken')
+    ze = max(0.8, z0 - 4.0)
+    B.balken(D, (x + arm - 0.1, y, z0 + h + 0.45), (x + arm - 0.1, y, ze + 0.5), 0.025, 'balken')
+    box(D, x + arm - 0.1, y, ze, 0.7, 0.5, 0.5, B.WAND)
+    # Laufrad (Achse längs y) neben dem Ständer: zwei Kränze mit Trittlatten
+    r, wx, wz = 0.95, x - 0.3, z0 + 1.0
+    for k in range(12):
+        a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12
+        p0, p1 = (wx + r * math.cos(a0), wz + r * math.sin(a0)), (wx + r * math.cos(a1), wz + r * math.sin(a1))
+        for yy in (y + 0.55, y + 1.25): B.balken(D, (p0[0], yy, p0[1]), (p1[0], yy, p1[1]), 0.05, 'holz')
+        B.balken(D, (p0[0], y + 0.55, p0[1]), (p0[0], y + 1.25, p0[1]), 0.035, 'balken')
+    B.balken(D, (wx, y + 0.3, wz), (wx, y + 1.5, wz), 0.08, 'balken')
+
 def basilika(c):
     """Basilika (Mittelschiff, Seitenschiffe mit Pultdächern, Querhaus, Apsis) oder Saalkirche (form 'saal') mit
     Westbau nach c['west'] und Vierungsturm nach c['vierung']. Gibt (Höhe, Länge, Breite) der Grundfläche zurück."""
     B.STY = dict(B.STILE['england'], zinne=c.get('zinne', 'eckig'), bogen='rund'); B.WAND = c['wand']; B.ECK = c['eck']
     W, R, D = Mesh('wand'), Mesh('dach'), Mesh('teile')
     wand, dach, pitch, rand = c['wand'], c['dach'], c['pitch'], c.get('rand')
-    saal = c.get('form') == 'saal'
+    dom, bau, pfarr = c.get('dom'), c.get('bau'), c.get('pfarr')
+    saal = c.get('form') == 'saal' or pfarr
     bn = 3.2 if saal else 2.5                       # halbe Breite des Mittelschiffs
     ba = 0.0 if saal else 2.2                       # Breite eines Seitenschiffs
     Hn = c.get('hn', 8.0 if saal else 9.5); Ha = 5.2
     xe, xw = ((-6.5 if c.get('kuppeln') else -5.0), 6.5) if saal else (-7.5, 7.5)   # Ostende (Chor) und Westfassade
     quer = c.get('querhaus') and not saal
     xq0, xq1 = -5.0, 0.0                            # Vierung und Querhaus
+    if dom:
+        # Kathedrale: länger, höher, mit Querhaus (auch über dem Saal mit Kuppeln)
+        Hn += 2.5; Ha = 6.4
+        xe, xw = (-10.0, 10.5)
+        quer = bool(c.get('querhaus'))
+        xq0, xq1 = -7.0, -1.6
+    if pfarr:
+        bn, Hn, quer = 2.3, 6.2, False
+        xe, xw = -4.2, 3.8
     D2 = bn + ba
     top = Hn
+    wst = c.get('west')
+    turmbau = wst in ('zwei', 'zwei_achteck', 'einer')
+    # im Bau ohne Westtürme: das Westjoch steht erst bis unter die Traufe, das Dach endet davor
+    xr = xw - 3.5 if bau and not turmbau else xw
     # Mittelschiff mit Chor, dazu der Sockel
-    box(W, (xe + xw) / 2, 0, 0, xw - xe, 2 * bn, Hn, wand)
+    box(W, (xe + xr) / 2, 0, 0, xr - xe, 2 * bn, Hn, wand)
+    if xr < xw: box(W, (xr + xw) / 2, 0, 0, xw - xr, 2 * bn, Hn - 1.6, wand)
     if c.get('sockel'): box(D, (xe + xw) / 2 + 0.6, 0, -0.1, xw - xe + 1.4, 2 * D2 + 0.14, 0.6, c['sockel'])
     zr = Hn + bn * math.tan(math.radians(pitch))
     if not c.get('kuppeln'):
-        satteldach(R, W, xe, xw, bn, Hn, pitch, dach, wand)
+        satteldach(R, W, xe, xr, bn, Hn, pitch, dach, wand)
         top = max(top, zr)
     else:
         # Saal unter Kuppeln: flaches Steindach mit Gesims, darauf die Kuppeln auf niedrigen Tambouren
@@ -240,42 +321,46 @@ def basilika(c):
         if c.get('fries'): fries(D, xa0, xw, -D2, Ha - 0.3, c['eck'])
     else:
         fenster_x(D, xe + 0.6, xw - 0.4, -bn, 3.6, 2.4, 0.75, 4, rand)
-    if c.get('fries'): fries(D, xe, xw, -bn, Hn - 0.3, c['eck'])
+    if c.get('fries'): fries(D, xe, xr, -bn, Hn - 0.3, c['eck'])
     if c.get('lisenen'):
         for x in (xe + 2.5, xe + 7.5, xe + 12.5):
             box(D, x, -D2 - 0.08, 0, 0.5, 0.18, (Ha if ba else Hn) - 0.4, c['eck'])
     # Querhaus mit Giebel zur Kamera (Rundfenster und Tür)
     if quer:
-        yq = D2 + 1.6
+        yq = D2 + (2.4 if dom else 1.6)
         box(W, (xq0 + xq1) / 2, 0, 0, xq1 - xq0, 2 * yq, Hn, wand)
         satteldach(R, W, -yq, yq, (xq1 - xq0) / 2, Hn, pitch, dach, wand, achse='y', mitte=(xq0 + xq1) / 2)
         xm = (xq0 + xq1) / 2
-        rundfenster(D, (xq0, -yq), (1, 0), (0, -1), 2.5, Hn - 1.2, 0.8, rand=rand)
-        B.bogen(D, (xq0, -yq), (1, 0), (0, -1), 2.5, 1.4, 0, 2.8, 'tuer', 0.04, rand=rand)
+        rundfenster(D, (xq0, -yq), (1, 0), (0, -1), (xq1 - xq0) / 2, Hn - 1.2, 0.8, rand=rand)
+        B.bogen(D, (xq0, -yq), (1, 0), (0, -1), (xq1 - xq0) / 2, 1.4, 0, 2.8, 'tuer', 0.04, rand=rand)
         fenster_x(D, xq0, xq1, -yq, 3.6, 2.2, 0.7, 2, rand)
         if c.get('fries'): fries(D, xq0, xq1, -yq, Hn - 0.3, c['eck'])
     # Apsis im Osten
     E.apsis(D, xe, bn * 0.95, (Ha + 1.6) if ba else Hn - 1.4, wand, dach)
     xmin, xmax, ymax = xe - bn * 0.95, xw, D2
+    if dom and quer: ymax = yq                      # die Kathedrale mit ihrem Querhaus in der Grundfläche
     # Westfassade: Portal, darüber Fenster oder Rundfenster
     pz = 3.6
     B.bogen(D, (xw, -bn), (0, 1), (1, 0), bn, 1.9, 0, pz, 'tuer', 0.04, rand=rand)
     for du in (-1.25, 1.25): box(D, xw + 0.12, du, 0, 0.24, 0.3, pz - 0.6, c['eck'])
-    if c.get('rose'): rundfenster(D, (xw, -bn), (0, 1), (1, 0), bn, Hn - 2.0, 1.05, rand=rand)
+    if c.get('rose') and xr == xw: rundfenster(D, (xw, -bn), (0, 1), (1, 0), bn, Hn - 2.0, 1.05, rand=rand)
     else: B.bogen(D, (xw, -bn), (0, 1), (1, 0), bn, 0.9, pz + 1.6, 2.3, 'dunkel', 0.04, rand=rand)
     if c.get('lisenen') or c.get('west') == 'giebel':
         for yy in (-bn + 0.25, bn - 0.25): box(D, xw + 0.09, yy, 0, 0.18, 0.5, Hn - 0.2, c['eck'])
-    if c.get('fries') and c.get('west') == 'giebel':
+    if c.get('fries') and c.get('west') == 'giebel' and xr == xw:
         # Bogenfries unter dem Giebel der Fassade
         n = 7
         for i in range(n): B.bogen(D, (xw, -bn), (0, 1), (1, 0), 2 * bn * (i + 0.5) / n, 0.5, Hn - 0.7, 0.45, c['eck'], 0.035)
-    wst = c.get('west')
-    th = Hn + c.get('turm_hoch', 7.5)
+    th = Hn + c.get('turm_hoch', 7.5) * (0.75 if pfarr else 1.0) + (3.0 if dom else 0.0)
+    tb = Hn + 1.0                                   # im Bau: Westbau bis knapp über die Traufe
     if wst in ('zwei', 'zwei_achteck'):
         a = (ba + 0.9) / 2 if ba else 1.6
         for sg in (-1, 1):
             cy = sg * (bn + a - 0.1); cx = xw - a + 0.6
-            if wst == 'zwei':
+            if bau:
+                box(W, cx, cy, 0, 2 * a, 2 * a, tb, wand); ecken(D, cx, cy, a, a, 0, tb - 0.3, c['eck'])
+                box(D, cx, cy, tb, 2 * a - 0.5, 2 * a - 0.5, 0.06, 'steinplatten')
+            elif wst == 'zwei':
                 top = max(top, turm(W, D, cx, cy, a, th, c, c.get('west_dach', 'pyramide')))
             else:
                 # Westbau bis über die Traufe, darauf achteckige Türme mit Schindelkegeln
@@ -293,7 +378,9 @@ def basilika(c):
         art = c.get('west_dach', 'pyramide')
         # Portal im Turm (Turmvorhalle), die Westtür der Kirche liegt dahinter
         B.bogen(D, (cx + a, -a), (0, 1), (1, 0), a, 1.6, 0, 3.3, 'tuer', 0.04, rand=rand)
-        if art == 'kegel':
+        if bau:
+            box(W, cx, 0, 0, 2 * a, 2 * a, tb, wand); ecken(D, cx, 0, a, a, 0, tb - 0.3, c['eck'])
+        elif art == 'kegel':
             # Glockenturm in Geschossen, oben ein Rundgeschoss mit Säulen und Kegelhaube aus Stein (Saint-Front)
             box(W, cx, 0, 0, 2 * a, 2 * a, th - 3.5, wand); ecken(D, cx, 0, a, a, 0, th - 3.8, c['eck'])
             for zz in (th - 7.0, th - 5.2):
@@ -335,6 +422,12 @@ def basilika(c):
                 B.zylinder(D, vx, 0, rk + 0.12, z + hk - 0.05, z + hk + 0.15, c['eck'], n=8)
                 z += hk
             B.kegeldach(D, vx, 0, r * 0.75, z + 0.1, 3.6, c['turmdach'], n=8); top = max(top, z + 3.7)
+        elif vt == 'kuppel_glatt':
+            # Pisa: Kuppel auf hohem Tambour über der Vierung, ohne Ecktürmchen
+            r = bn * 0.95; z1 = zr + 1.8
+            B.zylinder(W, vx, 0, r, Hn, z1, wand, n=16)
+            kuppel(D, vx, 0, z1, r * 1.03, r * 0.9, c['turmdach'], laterne=True)
+            top = max(top, z1 + r * 0.9 + 1.4)
         elif vt == 'kuppel':
             r = bn * 1.0; z1 = zr + 2.4
             B.zylinder(W, vx, 0, r, Hn, z1, wand, n=16)
@@ -344,18 +437,49 @@ def basilika(c):
                 B.zylinder(W, tx_, ty_, 0.55, Hn, z1 + 0.6, wand, n=10); B.kegeldach(D, tx_, ty_, 0.65, z1 + 0.6, 1.6, 'steinplatten', n=10)
             top = max(top, z1 + r * 0.95)
     # Campanile am Chor auf der abgewandten Seite (innerhalb der Grundfläche)
-    if c.get('campanile'):
-        a = 1.6; cx, cy = xe - 0.2, D2 - a
-        box(W, cx, cy, 0, 2 * a, 2 * a, 21.0, wand); ecken(D, cx, cy, a, a, 0, 20.7, c['eck'])
-        for zz, n_, w_ in ((10.0, 1, 0.5), (13.4, 2, 0.42), (16.8, 3, 0.36)):
+    if c.get('campanile') == 'rund':
+        # frei stehend neben dem Chor auf der Seite zur Kamera (wie in Pisa östlich des Doms)
+        a = 2.1; ch_ = 12.0; cx, cy = xe - 1.2, -(D2 + 0.6 + a)
+        ymax = max(ymax, -cy + a); xmin = min(xmin, cx - a)
+        B.zylinder(W, cx, cy, a, 0, ch_, wand, n=24)
+        for zz in (3.6, 6.4, 9.2, ch_ - 0.15):
+            B.zylinder(D, cx, cy, a + 0.14, zz - 0.15, zz + 0.1, c['eck'], n=24)
+            if zz > ch_ - 1: continue
+            for k in range(6):
+                # Bogenöffnungen der Galerie als dunkle Schlitze
+                w_ = 2 * math.pi * (k + 0.5) / 6
+                box(D, cx + (a + 0.02) * math.cos(w_), cy + (a + 0.02) * math.sin(w_), zz + 0.45, 0.26, 0.26, 1.6, 'dunkel')
+        top = max(top, ch_)
+    elif c.get('campanile'):
+        a = 1.25 if pfarr else 1.6; ch_ = 13.0 if pfarr else 25.0 if dom else 21.0
+        cx, cy = xe - 0.2, D2 - a
+        box(W, cx, cy, 0, 2 * a, 2 * a, ch_, wand); ecken(D, cx, cy, a, a, 0, ch_ - 0.3, c['eck'])
+        stock = ((7.2, 1, 0.45), (9.8, 2, 0.36)) if pfarr else tuple((zz + ch_ - 21.0, n_, w_) for zz, n_, w_ in ((10.0, 1, 0.5), (13.4, 2, 0.42), (16.8, 3, 0.36)))
+        for zz, n_, w_ in stock:
             for i in range(n_):
                 uu = 2 * a * (i + 0.5) / n_
                 B.bogen(D, (cx - a, cy - a), (1, 0), (0, -1), uu, w_, zz, 1.7, 'dunkel', 0.04, rand=rand)
                 B.bogen(D, (cx + a, cy - a), (0, 1), (1, 0), uu, w_, zz, 1.7, 'dunkel', 0.04, rand=rand)
             box(D, cx, cy, zz - 0.35, 2 * a + 0.2, 2 * a + 0.2, 0.18, c['eck'])
-        top = max(top, turmdach(D, cx, cy, a, 21.0, 'flach', c['turmdach']))
+        top = max(top, turmdach(D, cx, cy, a, ch_, 'flach', c['turmdach']))
+    # im Bau: Gerüst um den Westbau, der Kran steht oben auf dem Mauerwerk
+    if bau:
+        if wst in ('zwei', 'zwei_achteck'):
+            a = (ba + 0.9) / 2 if ba else 1.6
+            wx0, wx1, wy, zg = xw - 2 * a + 0.6, xw + 0.6, bn + 2 * a - 0.1, tb
+            kx, ky, kz = xw - a + 0.6, -(bn + a - 0.1), tb
+        elif wst == 'einer':
+            a = 2.3 if saal else 2.2
+            wx0, wx1, wy, zg = xw - 0.3, xw + 2 * a - 0.3, max(a, D2 if not ba else 0), tb
+            kx, ky, kz = xw + a - 0.3, -0.6, tb
+        else:
+            wx0, wx1, wy, zg = xr, xw, D2, Hn - 1.6
+            kx, ky, kz = (xr + xw) / 2, -0.6, Hn - 1.6
+        geruest(D, wx0 - 0.4, wx1 + 0.85, -(wy + 0.85), wy, zg)
+        kran(D, kx, ky, kz); top = max(top, kz + 4.6)
+        ymax = max(ymax, wy + 0.85)
     # Kreuz auf dem Westgiebel
-    if wst in ('giebel', 'tuermchen', None) or saal:
+    if (wst in ('giebel', 'tuermchen', None) or saal) and xr == xw and not (bau and turmbau):
         box(D, xw - 0.1, 0, zr - 0.2, 0.12, 0.12, 1.3, 'eisen'); box(D, xw - 0.1, 0, zr + 0.6, 0.12, 0.62, 0.12, 'eisen')
     W.done(); R.done(solid=0.18); D.done()
     return top, xmin, xmax, ymax
@@ -473,6 +597,15 @@ def moschee(c):
 
 BAUTEN = {**{k: (basilika, v) for k, v in KIRCHEN.items()},
           'sizilianisch': (sizilianisch, {}), 'moschee': (moschee, {}), 'masjid': (moschee, {'klein': True})}
+for _k, _v in DOM.items():
+    _c = {**KIRCHEN.get(_k, {}), **_v, 'dom': True}
+    if _c.get('form') is None: _c.pop('form', None)
+    BAUTEN[f'dom_{_k}'] = (basilika, _c)
+    BAUTEN[f'dom_{_k}_bau'] = (basilika, {**_c, 'bau': True})
+for _k, _v in PFARR.items():
+    _c = {**KIRCHEN[_k], 'west': 'einer', **_v, 'pfarr': True, 'kuppeln': 0, 'querhaus': False, 'vierung': None, 'strebe': False, 'rose': False}
+    if _v.get('west') != 'giebel': _c['campanile'] = False
+    BAUTEN[f'pfarr_{_k}'] = (basilika, _c)
 
 
 def main():
@@ -494,8 +627,8 @@ def main():
                 if o.parent is None: o.location.x += dx
             obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
             if winter: B.schnee(obs)
-            klein = name == 'masjid'
-            cell = 900 if klein else 1400
+            klein = name == 'masjid' or name.startswith('pfarr_')
+            cell = 900 if klein else 1700 if name.startswith('dom_') else 1400
             sc, cam = B.szene(cell, top * 0.42)
             sc.cycles.samples = SAMPLES
             bpy.context.view_layer.update()
@@ -503,7 +636,7 @@ def main():
                 fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
                 return [round(fx * cell, 1), round((1 - fy) * cell, 1)]
             L, Dd = xmax - xmin, 2 * ymax
-            key = ('kirche_' if name not in ('moschee', 'masjid') else '') + name + ('_winter' if winter else '')
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_')) else '') + name + ('_winter' if winter else '')
             sc.render.filepath = os.path.join(OUT, key + '.png')
             if opt.get('probe'): print('gebaut', key, round(top, 1), round(L, 1), round(Dd, 1), flush=True); continue
             bpy.ops.render.render(write_still=True)
