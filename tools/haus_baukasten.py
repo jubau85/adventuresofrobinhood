@@ -207,14 +207,20 @@ def mat(kind):
     elif kind == 'eisen':
         bsdf.inputs['Base Color'].default_value = (0.05, 0.05, 0.05, 1); bsdf.inputs['Metallic'].default_value = 0.6
         bsdf.inputs['Roughness'].default_value = 0.6
-    elif kind in ('erde', 'kohl', 'lauch', 'kraut', 'bl_rot', 'bl_gelb', 'bl_weiss', 'bl_rosa', 'ton', 'leinen', 'leinen2', 'zwiebel', 'korb', 'torf', 'traube', 'stockfisch', 'heu'):
+    elif kind in ('erde', 'kohl', 'lauch', 'kraut', 'bl_rot', 'bl_gelb', 'bl_weiss', 'bl_rosa', 'ton', 'leinen', 'leinen2', 'zwiebel', 'korb', 'torf', 'traube', 'stockfisch', 'heu',
+                  'apfel', 'orange', 'brot', 'fisch', 'tuch_rot', 'tuch_blau', 'tuch_gelb', 'tuch_gruen', 'kaese', 'salz', 'leder'):
         # Garten und Hausrat: Erde, Gemüse, Blüten (Ringelblume, Rose, Malve, Kamille), Ton, Leinen, Zwiebeln, Weidenkorb
         farbe, rau = {'erde': ((0.28, 0.20, 0.13), 1.0), 'kohl': ((0.34, 0.50, 0.30), 0.7), 'lauch': ((0.45, 0.60, 0.32), 0.7),
                       'kraut': ((0.30, 0.42, 0.22), 0.8), 'bl_rot': ((0.72, 0.16, 0.14), 0.7), 'bl_gelb': ((0.92, 0.62, 0.12), 0.7),
                       'bl_weiss': ((0.90, 0.88, 0.80), 0.7), 'bl_rosa': ((0.85, 0.48, 0.62), 0.7), 'ton': ((0.58, 0.36, 0.22), 0.8),
                       'leinen': ((0.86, 0.83, 0.74), 0.9), 'leinen2': ((0.55, 0.42, 0.30), 0.9), 'zwiebel': ((0.62, 0.42, 0.20), 0.7),
                       'korb': ((0.55, 0.42, 0.25), 0.9), 'torf': ((0.22, 0.15, 0.10), 1.0), 'traube': ((0.30, 0.14, 0.28), 0.5),
-                      'stockfisch': ((0.66, 0.60, 0.48), 0.8), 'heu': ((0.62, 0.55, 0.30), 1.0)}[kind]
+                      'stockfisch': ((0.66, 0.60, 0.48), 0.8), 'heu': ((0.62, 0.55, 0.30), 1.0),
+                      # Waren der Läden: Äpfel, Bitterorangen (Sizilien, al-Andalus), Brot, Hering, gefärbte Tuche, Käse, Salz, Leder
+                      'apfel': ((0.66, 0.22, 0.12), 0.6), 'orange': ((0.88, 0.50, 0.10), 0.6), 'brot': ((0.64, 0.42, 0.20), 0.9),
+                      'fisch': ((0.60, 0.63, 0.62), 0.4), 'tuch_rot': ((0.60, 0.15, 0.12), 0.9), 'tuch_blau': ((0.20, 0.28, 0.50), 0.9),
+                      'tuch_gelb': ((0.80, 0.62, 0.20), 0.9), 'tuch_gruen': ((0.24, 0.42, 0.22), 0.9), 'kaese': ((0.86, 0.72, 0.38), 0.7),
+                      'salz': ((0.92, 0.90, 0.86), 0.8), 'leder': ((0.42, 0.26, 0.14), 0.7)}[kind]
         n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 8; n.inputs['Detail'].default_value = 4
         nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
         d = tuple(c * 0.72 for c in farbe)
@@ -307,17 +313,24 @@ def house(spec):
     # Sockel aus Bruchstein
     if spec.get('sockel'):
         S = Mesh('sockel'); box(S, 0, 0, -0.1, L + 0.12, D + 0.12, 0.45, spec['sockel']); S.done()
+    # Läden (Verkaufsöffnungen) und Tür können auf der Vorderseite (v) oder am rechten Giebel (r) liegen
+    laeden = spec.get('laden') or []
+    if isinstance(laeden, dict): laeden = [laeden]
+    ts = spec.get('tuer_seite', 'v')
     # Fachwerk: Ständer, Riegel, Streben vor der Wand
     if spec.get('fachwerk'):
         F = Mesh('fachwerk'); e = 0.03
+        ohne = {l.get('seite', 'v') for l in laeden}
         for (a, b) in (((x0, y0 - e), (x1, y0 - e)), ((x1 + e, y0), (x1 + e, y1)), ((x1, y1 + e), (x0, y1 + e)), ((x0 - e, y1), (x0 - e, y0))):
             Lw = math.hypot(b[0] - a[0], b[1] - a[1]); n = max(2, round(Lw / 1.6))
             dx, dy = (b[0] - a[0]) / Lw, (b[1] - a[1]) / Lw
             for i in range(n + 1):
                 px, py = a[0] + dx * Lw * i / n, a[1] + dy * Lw * i / n
                 box(F, px, py, 0, 0.2 if abs(dx) > 0.5 else 0.08, 0.08 if abs(dx) > 0.5 else 0.2, H - 0.25, 'balken')
-            # Streben im ersten und letzten Feld: von der Schwelle schräg hinauf zum Ständer an der Ecke (nur vorn und rechts)
-            if abs(a[1] - y0 + e) < 1e-6 or abs(a[0] - x1 - e) < 1e-6:
+            # Streben im ersten und letzten Feld: von der Schwelle schräg hinauf zum Ständer an der Ecke (nur vorn und rechts,
+            # nicht auf einer Seite mit Laden: dort steht die Verkaufsöffnung im Feld)
+            vorn_, rechts_ = abs(a[1] - y0 + e) < 1e-6, abs(a[0] - x1 - e) < 1e-6
+            if (vorn_ and 'v' not in ohne) or (rechts_ and 'r' not in ohne):
                 pw = Lw / n; zt_ = min(H * 0.55, H - 0.4)
                 for i0, i1 in ((0, 1), (n, n - 1)):
                     p0 = (a[0] + dx * Lw * i0 / n, a[1] + dy * Lw * i0 / n); p1 = (a[0] + dx * Lw * i1 / n, a[1] + dy * Lw * i1 / n)
@@ -331,13 +344,15 @@ def house(spec):
     T = Mesh('tuer'); e = 0.09 if spec.get('sockel') else 0.06
     stein = wm in STEINWAND
     rahmen = 'quader' if stein and wm != 'quader' else 'kalkstein' if wm == 'quader' else 'balken'
+    def sp(side, u, n, z):
+        # Punkt vor der Wand: side v = vorn (y0), r = rechts (x1), h = hinten (y1); u längs der Wand, n Abstand davor
+        return (u, y0 - n, z) if side == 'v' else (x1 + n, u, z) if side == 'r' else (-u, y1 + n, z)
     def wq(side, u0, u1, n, z0, z1, m):
-        # Fläche vor der Wand: side v = vorn (y0), r = rechts (x1); u längs der Wand, n Abstand vor der Wand
-        if side == 'v': T.quad([(u0, y0 - n, z0), (u1, y0 - n, z0), (u1, y0 - n, z1), (u0, y0 - n, z1)], [(0, z0), (u1 - u0, z0), (u1 - u0, z1), (0, z1)], m)
-        else: T.quad([(x1 + n, u0, z0), (x1 + n, u1, z0), (x1 + n, u1, z1), (x1 + n, u0, z1)], [(0, z0), (u1 - u0, z0), (u1 - u0, z1), (0, z1)], m)
+        T.quad([sp(side, u0, n, z0), sp(side, u1, n, z0), sp(side, u1, n, z1), sp(side, u0, n, z1)], [(0, z0), (u1 - u0, z0), (u1 - u0, z1), (0, z1)], m)
     def wb(side, u, n, z0, su, sn, sz, m):
         if side == 'v': box(T, u, y0 - n, z0, su, sn, sz, m)
-        else: box(T, x1 + n, u, z0, sn, su, sz, m)
+        elif side == 'r': box(T, x1 + n, u, z0, sn, su, sz, m)
+        else: box(T, -u, y1 + n, z0, su, sn, sz, m)
     def fenster(side, u, fz, w=0.6, h=0.5):
         wq(side, u - w / 2, u + w / 2, e, fz, fz + h, 'dunkel')
         # Rahmen, Sims darunter, zwei offene Läden an der Wand
@@ -355,23 +370,30 @@ def house(spec):
         for du in (-gw / 2 - 0.06, gw / 2 + 0.06): wb('r', du, e, 0, 0.12, 0.1, gh + 0.1, 'balken')
         wb('r', 0, e, gh, gw + 0.24, 0.1, 0.14, 'balken')
     if spec.get('tuer', True):
-        wq('v', tx - dw / 2, tx + dw / 2, e, 0, dh, 'tuer')
+        wq(ts, tx - dw / 2, tx + dw / 2, e, 0, dh, 'tuer')
         # Eisenbänder, Rahmen (Pfosten und Sturz), Schwelle aus Stein
-        for zb in (0.3, dh - 0.35): wb('v', tx - dw * 0.08, e + 0.01, zb, dw * 0.72, 0.02, 0.05, 'eisen')
-        for du in (-dw / 2 - 0.07, dw / 2 + 0.07): wb('v', tx + du, e - 0.02, 0, 0.14, 0.1, dh + 0.12, rahmen)
-        wb('v', tx, e - 0.02, dh, dw + 0.3, 0.12, 0.16 if rahmen == 'balken' else 0.24, rahmen)
-        wb('v', tx, e + 0.2, -0.06, dw + 0.36, 0.42, 0.13, 'granit' if wm == 'granit' else 'kalkstein')
+        for zb in (0.3, dh - 0.35): wb(ts, tx - dw * 0.08, e + 0.01, zb, dw * 0.72, 0.02, 0.05, 'eisen')
+        for du in (-dw / 2 - 0.07, dw / 2 + 0.07): wb(ts, tx + du, e - 0.02, 0, 0.14, 0.1, dh + 0.12, rahmen)
+        wb(ts, tx, e - 0.02, dh, dw + 0.3, 0.12, 0.16 if rahmen == 'balken' else 0.24, rahmen)
+        wb(ts, tx, e + 0.2, -0.06, dw + 0.36, 0.42, 0.13, 'granit' if wm == 'granit' else 'kalkstein')
     for fx in spec.get('fenster', []): fenster('v', fx, spec.get('fensterz', H * 0.55))
+    # Zweite Fensterreihe im Obergeschoss (Stadthäuser), vorn, rechts und hinten
+    for fx in spec.get('fenster2', []): fenster('v', fx, spec['fensterz2'])
+    for fy in spec.get('fenster_seite2', []): fenster('r', fy, spec['fensterz2'])
+    for fx in spec.get('fenster_h', []): fenster('h', fx, spec.get('fensterz', H * 0.55))
+    for fx in spec.get('fenster_h2', []): fenster('h', fx, spec['fensterz2'])
     # Ohne eigene Angabe bekommt die rechte Giebelseite ein Fenster (statt einer blanken Wand), hohe Häuser dazu eines
     # im Giebel
     seite = spec.get('fenster_seite')
-    if seite is None and not spec.get('tor_giebel') and D >= 2.8: seite = [0.0]
+    if seite is None and not spec.get('tor_giebel') and D >= 2.8 and ts != 'r': seite = [0.0]
     for fy in seite or []: fenster('r', fy, spec.get('fensterz', H * 0.55))
     if H >= 3.6 and form in ('sattel', 'kruppelwalm') and not spec.get('tor_giebel'):
         fenster('r', 0.0, H + 0.15, 0.44, 0.42)
+    for lf in laeden: ladenfront(T, lf, sp, wq, wb, e, rahmen, stein, spec)
+    if spec.get('vordach'): vordach(T, spec['vordach'], sp, wb, e, L if spec['vordach'].get('seite', 'v') == 'v' else D, spec)
     T.done()
     # Eckquader an verputzten und Bruchsteinhäusern (die drei sichtbaren Ecken), wechselnd lang und kurz
-    if wm in ECKWAND and not spec.get('fachwerk'):
+    if wm in ECKWAND and not spec.get('fachwerk') and spec.get('ecken', True):
         Q = Mesh('ecken'); z = 0.05 if not spec.get('sockel') else 0.38; k = 0
         while z + 0.3 < H - 0.1:
             # Ein Stein läuft lang auf der einen Seite und kurz auf der anderen, die nächste Lage umgekehrt
@@ -483,6 +505,121 @@ def house(spec):
         C.done()
     kram(spec, L, D, H, x0, x1, y0, y1)
     return ridge
+
+# ---------------------------------------------------------------- Läden (Stadthäuser mit Verkauf)
+# Um 1190 verkauften Handwerker und Krämer aus dem Erdgeschoss ihres Hauses zur Straße: ein Fensterladen in zwei Hälften,
+# die untere heruntergeklappt als Tisch, die obere hochgeklappt als Dach (Nordeuropa); im Süden eine Bogenöffnung mit
+# gemauertem Tresen (bottega), im Suq kleine Läden unter Schilf- oder Tuchdächern.
+WAREN = {
+    # Name: (Art, Stoffe)
+    'gemuese': ('korb', ('kohl', 'zwiebel', 'lauch', 'kohl')), 'obst': ('korb', ('apfel', 'traube', 'apfel', 'zwiebel')),
+    'suedfrucht': ('korb', ('orange', 'traube', 'orange', 'zwiebel')), 'brot': ('laib', ('brot',)),
+    'toepfer': ('krug', ('ton',)), 'tuch': ('ballen', ('tuch_rot', 'tuch_blau', 'leinen', 'tuch_gelb', 'tuch_gruen')),
+    'fisch': ('kiste', ('stockfisch', 'fisch')), 'wein': ('krug', ('ton',)), 'gewuerz': ('schale', ('bl_gelb', 'tuch_rot', 'kraut', 'zwiebel', 'salz')),
+    'kaese': ('rad', ('kaese',)), 'salz': ('block', ('salz',)), 'leder': ('ballen', ('leder', 'leinen2', 'leder')),
+}
+
+def waren(name, sp, s, u0, u1, n, z, seed=1):
+    """Waren auf dem Tisch von u0 bis u1 (Abstand n vor der Wand, Tischhöhe z)."""
+    art, stoffe = WAREN[name]
+    k = max(1, int((u1 - u0 - 0.1) / 0.42)); M = Mesh('waren')
+    for i in range(k):
+        u = u0 + (u1 - u0) * (i + 0.5) / k; x, y, _ = sp(s, u, n, z); m = stoffe[(i + seed) % len(stoffe)]
+        if art == 'korb':
+            zyl(x, y, z, 0.15, 0.13, 'korb', r1=0.18)
+            for j in range(4): kuppel(x + 0.06 * math.cos(j * 1.7), y + 0.06 * math.sin(j * 1.7), z + 0.15, 0.08, 0.06, m)
+        elif art == 'laib':
+            zyl(x, y, z, 0.17, 0.05, 'korb', r1=0.19)
+            for j in range(3): kuppel(x + 0.08 * math.cos(j * 2.1), y + 0.08 * math.sin(j * 2.1), z + 0.07, 0.08, 0.05, m)
+        elif art == 'krug':
+            zyl(x, y, z, 0.11, 0.2, m, r1=0.07); zyl(x, y, z + 0.2, 0.05, 0.08, m, r1=0.045)
+            if i % 2: zyl(x + 0.15, y + 0.06, z, 0.09, 0.06, m, r1=0.13)
+        elif art == 'ballen':
+            for j in range(2 + (i % 2)): box(M, x, y, z + j * 0.1, 0.34, 0.26, 0.1, stoffe[(i + j + seed) % len(stoffe)])
+        elif art == 'kiste':
+            box(M, x, y, z, 0.36, 0.3, 0.12, 'holz')
+            for j in range(2): box(M, x + (j - 0.5) * 0.14, y, z + 0.12, 0.1, 0.24, 0.04, stoffe[(i + j) % len(stoffe)])
+        elif art == 'schale':
+            zyl(x, y, z, 0.14, 0.06, 'holz', r1=0.17); kuppel(x, y, z + 0.06, 0.13, 0.07, m)
+        elif art == 'rad':
+            for j in range(2): zyl(x, y, z + j * 0.1, 0.15, 0.09, m)
+        elif art == 'block':
+            for j in range(2): box(M, x + (j - 0.5) * 0.18, y, z, 0.16, 0.22, 0.14 + 0.04 * j, m)
+    if M.mats: M.done()
+    else: M.bm.free()
+    # Am Boden neben dem Tisch: Fass bei Wein, Fisch und Salz, sonst ein Korb oder eine Kiste
+    x, y, _ = sp(s, u1 + 0.32, n, 0)
+    if name in ('wein', 'fisch', 'salz'):
+        zyl(x, y, 0, 0.24, 0.62, 'holz', r1=0.22)
+        for zr in (0.12, 0.48): zyl(x, y, zr, 0.25, 0.04, 'eisen')
+    elif name in ('gemuese', 'obst', 'suedfrucht', 'brot'):
+        zyl(x, y, 0, 0.18, 0.3, 'korb', r1=0.22); kuppel(x, y, 0.3, 0.17, 0.08, WAREN[name][1][0])
+
+def ladenfront(T, lf, sp, wq, wb, e, rahmen, stein, spec):
+    """Verkaufsöffnung auf einer Seite: art 'klapp' (Fensterladen als Tisch und Dach), 'markise' (Tuch- oder Schilfdach
+    auf zwei Stangen über einem Tisch), 'bogen' (Rund- oder Hufeisenbogen bis zum Boden mit gemauertem Tresen)."""
+    s = lf.get('seite', 'v'); u0, u1 = lf['u0'], lf['u1']; um, w = (u0 + u1) / 2, u1 - u0
+    art = lf.get('art', 'klapp'); z0, z1 = lf.get('z0', 0.85), lf.get('z1', 2.0)
+    holz = 'balken' if rahmen == 'balken' else 'holz'
+    if art == 'bogen':
+        r = w / 2; zk = z1 + 0.15 - r
+        ex = 0.38 if lf.get('hufeisen') else 0.0; w0 = r * math.cos(ex)
+        ang = [-ex + (math.pi + 2 * ex) * i / 12 for i in range(13)]
+        pts = [(um - w0, 0), (um + w0, 0)] + [(um + r * math.cos(t), zk + r * math.sin(t)) for t in ang]
+        if 'dunkel' not in T.mats: T.mats.append('dunkel')
+        f = T.bm.faces.new([T.bm.verts.new(sp(s, uu, e, zz)) for uu, zz in pts]); f.material_index = T.mats.index('dunkel')
+        for l, (uu, zz) in zip(f.loops, pts): l[T.uv].uv = (uu, zz)
+        # Bogensteine und Kämpfer
+        rm_ = lf.get('rand', rahmen if stein else 'kalkstein')
+        if rm_ not in T.mats: T.mats.append(rm_)
+        for i in range(12):
+            a0, a1 = ang[i], ang[i + 1]
+            q = [(um + r * math.cos(a0), zk + r * math.sin(a0)), (um + (r + 0.22) * math.cos(a0), zk + (r + 0.22) * math.sin(a0)),
+                 (um + (r + 0.22) * math.cos(a1), zk + (r + 0.22) * math.sin(a1)), (um + r * math.cos(a1), zk + r * math.sin(a1))]
+            T.quad([sp(s, uu, e + 0.01, zz) for uu, zz in q], [(0, 0), (0.22, 0), (0.22, 0.3), (0, 0.3)], rm_)
+        # Tresen in der Öffnung: gemauert, oben eine Holzplatte
+        wb(s, um, e + 0.12, 0, w0 * 2 - 0.08, 0.26, z0 - 0.05, rm_)
+        wb(s, um, e + 0.16, z0 - 0.05, w0 * 2, 0.36, 0.05, 'holz')
+        waren(lf.get('ware', 'toepfer'), sp, s, um - w0 + 0.05, um + w0 - 0.05, e + 0.16, z0, lf.get('seed', 1))
+        if lf.get('tuch'):
+            # Tuchdach vor dem Bogen
+            tm = 'schnee' if spec.get('winter') and lf['tuch'] == 'schilf' else lf['tuch']; zt = zk + r + 0.3
+            T.quad([sp(s, u0 - 0.1, e, zt), sp(s, u1 + 0.1, e, zt), sp(s, u1 + 0.1, e + 1.0, zt - 0.4), sp(s, u0 - 0.1, e + 1.0, zt - 0.4)], [(0, 0), (w, 0), (w, 1), (0, 1)], tm)
+            for uu in (u0 - 0.05, u1 + 0.05): wb(s, uu, e + 1.0, 0, 0.05, 0.05, zt - 0.4, 'holz')
+        return
+    # Rechteckige Öffnung mit Rahmen
+    wq(s, u0, u1, e, z0, z1, 'dunkel')
+    for du in (u0 - 0.05, u1 + 0.05): wb(s, du, e, z0 - 0.08, 0.1, 0.08, z1 - z0 + 0.16, holz)
+    wb(s, um, e, z1, w + 0.3, 0.1, 0.14, holz)
+    if art == 'klapp':
+        # unterer Laden als Tisch auf zwei Stützen, oberer Laden hochgeklappt als kleines Dach
+        wb(s, um, e + 0.3, z0 - 0.06, w + 0.04, 0.6, 0.06, 'holz')
+        for uu in (u0 + 0.12, u1 - 0.12): wb(s, uu, e + 0.5, 0, 0.06, 0.06, z0 - 0.06, 'holz')
+        T.quad([sp(s, u0 - 0.02, e + 0.02, z1 + 0.08), sp(s, u1 + 0.02, e + 0.02, z1 + 0.08), sp(s, u1 + 0.02, e + 0.62, z1 + 0.3), sp(s, u0 - 0.02, e + 0.62, z1 + 0.3)],
+               [(0, 0), (w, 0), (w, 0.6), (0, 0.6)], 'holz')
+        for uu in (u0 + 0.06, u1 - 0.06): wb(s, uu, e + 0.58, z0, 0.035, 0.035, z1 + 0.28 - z0, 'holz')
+        waren(lf.get('ware', 'gemuese'), sp, s, u0 + 0.05, u1 - 0.05, e + 0.32, z0, lf.get('seed', 1))
+    else:
+        # Bocktisch vor der Öffnung, darüber ein Tuch- oder Schilfdach auf zwei Stangen
+        tm = lf.get('tuch', 'leinen')
+        if spec.get('winter') and tm == 'schilf': tm = 'schnee'
+        wb(s, um, e + 0.45, z0 - 0.06, w + 0.1, 0.6, 0.06, 'holz')
+        for uu in (u0 + 0.1, u1 - 0.1): wb(s, uu, e + 0.45, 0, 0.06, 0.5, z0 - 0.06, 'holz')
+        zt = z1 + 0.35
+        T.quad([sp(s, u0 - 0.15, e, zt), sp(s, u1 + 0.15, e, zt), sp(s, u1 + 0.15, e + 1.15, zt - 0.45), sp(s, u0 - 0.15, e + 1.15, zt - 0.45)], [(0, 0), (w, 0), (w, 1), (0, 1)], tm)
+        T.quad([sp(s, u0 - 0.15, e + 1.15, zt - 0.45), sp(s, u1 + 0.15, e + 1.15, zt - 0.45), sp(s, u1 + 0.15, e + 1.15, zt - 0.68), sp(s, u0 - 0.15, e + 1.15, zt - 0.68)], [(0, 0), (w, 0), (w, 0.2), (0, 0.2)], tm)
+        for uu in (u0 - 0.1, u1 + 0.1): wb(s, uu, e + 1.12, 0, 0.05, 0.05, zt - 0.42, 'holz')
+        waren(lf.get('ware', 'tuch'), sp, s, u0 + 0.05, u1 - 0.05, e + 0.45, z0, lf.get('seed', 1))
+
+def vordach(T, vd, sp, wb, e, laenge, spec=None):
+    """Pultdach auf Holzpfosten vor einer Seite (Laubengang vor Läden, z. B. die Soportales in Kastilien)."""
+    s = vd.get('seite', 'v'); t_ = vd.get('tiefe', 1.3); z = vd.get('z', 2.6); m = vd.get('m', 'schindel')
+    if spec and spec.get('winter'): m = 'schnee'
+    u0, u1 = -laenge / 2 - 0.1, laenge / 2 + 0.1
+    T.quad([sp(s, u0, e, z + 0.1), sp(s, u1, e, z + 0.1), sp(s, u1, e + t_, z - 0.35), sp(s, u0, e + t_, z - 0.35)], [(0, 0), (laenge, 0), (laenge, t_), (0, t_)], m)
+    wb(s, 0, e + t_ - 0.12, z - 0.62, laenge + 0.1, 0.14, 0.2, 'balken')
+    n = max(2, int(laenge / 1.6))
+    for i in range(n + 1): wb(s, u0 + 0.2 + (laenge - 0.2) * i / n, e + t_ - 0.12, 0, 0.14, 0.14, z - 0.6, 'balken')
 
 DUNNDACH = {'schindel', 'schiefer', 'steinplatten', 'flachziegel', 'rundziegel'}
 STROHDACH = {'stroh', 'reet', 'heide', 'schilf', 'grassode'}
@@ -862,6 +999,142 @@ GEGENDEN = {
     },
 }
 
+# Stadthäuser und Läden: zwei Geschosse an Markt und Hauptstraßen, im Erdgeschoss die Verkaufsöffnung zur Straße. Ohne
+# Hausrat und Garten (die Häuser stehen Wand an Wand). Grundflächen fast quadratisch wie die Häuserzeilen im Spiel.
+_S = dict(kram=False, garten=False)
+_FW = dict(_S, wall='putz', fachwerk=True)
+STADT = {
+    # England: Fachwerk mit Schindeldach, zwei Läden beiderseits der Tür (Tuch, Leder)
+    'england': {
+        'stadthaus': dict(_FW, L=4.6, D=3.8, H=5.0, roof='schindel', form='sattel', pitch=50, over=0.3, thick=0.12, sockel='bruchstein', tuerx=-1.53, tuerbreite=0.95,
+                          fenster=[0.0, 1.53], fensterz=1.1, fenster2=[-1.53, 0.0, 1.53], fensterz2=3.3, fenster_seite=[-0.95, 0.95], fenster_seite2=[-0.95, 0.95]),
+        'laden': dict(_FW, L=4.6, D=3.8, H=4.8, roof='schindel', form='sattel', pitch=50, over=0.3, thick=0.12, sockel='bruchstein', tuerx=0.0, tuerbreite=0.9,
+                      fenster2=[-1.53, 0.0, 1.53], fensterz2=3.2, fenster_seite=[-0.95, 0.95],
+                      laden=[dict(u0=-2.14, u1=-0.93, ware='tuch'), dict(u0=0.93, u1=2.14, ware='leder', seed=2)]),
+    },
+    # Norden (Lübeck, Schleswig, Ripen): Dielenhaus mit dem Giebel zur Straße, großes Tor zur Diele
+    'nord': {
+        'stadthaus': dict(_FW, L=4.8, D=4.2, H=4.6, roof='reet', form='sattel', pitch=52, over=0.35, thick=0.35, sockel='granit', giebel_vorn=True,
+                          tuer_seite='r', tuerx=0.0, tuerbreite=1.2, tuerhoehe=2.3, fenster_seite=[-1.4, 1.4], fensterz=1.2,
+                          fenster_seite2=[-1.4, 0.0, 1.4], fensterz2=3.1, fenster_h=[-1.6, 0.0, 1.6], fenster_h2=[-1.6, 0.0, 1.6]),
+        'laden': dict(_FW, L=4.8, D=4.2, H=4.6, roof='schindel', form='sattel', pitch=52, over=0.3, thick=0.12, sockel='granit', giebel_vorn=True,
+                      tuer_seite='r', tuerx=0.0, tuerbreite=0.9, fenster_seite2=[-1.4, 0.0, 1.4], fensterz2=3.1, fenster_h=[-1.6, 1.6], fensterz=1.2,
+                      fenster_h2=[-1.6, 0.0, 1.6], laden=[dict(seite='r', u0=-1.98, u1=-0.82, ware='fisch'), dict(seite='r', u0=0.82, u1=1.98, ware='tuch', seed=3)]),
+    },
+    # Oberitalien: Backsteinhaus mit drei Fensterachsen, Bottega aus Hausteinen mit zwei Bögen zur Straße
+    'italien': {
+        'stadthaus': dict(_S, L=4.4, D=3.8, H=6.0, wall='backstein', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, tuerx=-1.2,
+                          fenster=[0.6], fensterz=1.4, fenster2=[-1.2, 0.0, 1.2], fensterz2=3.6, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8]),
+        'laden': dict(_S, L=4.6, D=3.8, H=5.6, wall='quader', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, tuerx=0.0, tuerbreite=0.8,
+                      fenster2=[-1.4, 0.0, 1.4], fensterz2=3.5, fenster_seite=[-0.8, 0.8],
+                      laden=[dict(art='bogen', u0=-1.9, u1=-0.7, ware='toepfer'), dict(art='bogen', u0=0.7, u1=1.9, ware='tuch', seed=2)]),
+    },
+    'wales': {
+        'laden': dict(_S, L=4.4, D=3.4, H=2.6, wall='bruchstein', roof='stroh', form='walm', pitch=48, over=0.3, thick=0.3, tuerx=1.3,
+                      laden=dict(u0=-1.62, u1=0.2, ware='gemuese', z1=1.95)),
+    },
+    'schottland': {
+        'laden': dict(_S, L=4.4, D=3.4, H=2.5, wall='bruchstein', roof='heide', form='sattel', pitch=45, over=0.25, thick=0.4, steine=True, tuerx=1.3,
+                      laden=dict(u0=-1.62, u1=0.2, ware='fisch', z1=1.9)),
+    },
+    # Dublin: Pfostenhäuser mit Flechtwerk, Häute und Leder als Ware
+    'irland': {
+        'laden': dict(_S, L=4.4, D=3.4, H=2.4, wall='flechtwerk', roof='stroh', form='walm', pitch=48, over=0.32, thick=0.3, sockel='bruchstein', tuerx=1.3,
+                      laden=dict(u0=-1.7, u1=0.2, ware='leder', z1=1.85)),
+    },
+    'frankreich': {
+        'laden': dict(_FW, L=4.6, D=3.6, H=4.8, roof='flachziegel', form='sattel', pitch=55, over=0.25, thick=0.14, sockel='kalkstein', tuerx=0.0, tuerbreite=0.9,
+                      fenster2=[-1.53, 0.0, 1.53], fensterz2=3.2, fenster_seite=[-0.9, 0.9],
+                      laden=[dict(u0=-2.14, u1=-0.93, ware='brot'), dict(u0=0.93, u1=2.14, ware='tuch', seed=4)]),
+    },
+    # Poitou, Bordeaux: Tuffstein und Schiefer, Weinladen mit Bögen
+    'aquitanien': {
+        'stadthaus': dict(_S, L=4.6, D=3.8, H=5.2, wall='tuff', roof='schiefer', form='sattel', pitch=50, over=0.22, thick=0.14, tuerx=-1.4,
+                          fenster=[0.4, 1.6], fensterz=1.3, fenster2=[-1.5, 0.0, 1.5], fensterz2=3.4, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8]),
+        'laden': dict(_S, L=4.6, D=3.8, H=5.0, wall='tuff', roof='schiefer', form='sattel', pitch=50, over=0.22, thick=0.14, tuerx=1.65, tuerbreite=0.8,
+                      fenster2=[-1.5, 0.0, 1.5], fensterz2=3.3, fenster_seite=[-0.8, 0.8],
+                      laden=[dict(art='bogen', u0=-2.0, u1=-0.8, ware='wein'), dict(art='bogen', u0=-0.3, u1=0.9, ware='gemuese', seed=2)]),
+    },
+    # Toulouse, Montpellier: rosa Backstein mit hellen Bogensteinen, Gewürzhandel
+    'okzitanien': {
+        'stadthaus': dict(_S, L=4.6, D=3.8, H=5.6, wall='backstein_rosa', roof='rundziegel', form='sattel', pitch=18, over=0.3, thick=0.12, tuerx=-1.4,
+                          fenster=[0.4, 1.5], fensterz=1.4, fenster2=[-1.5, 0.0, 1.5], fensterz2=3.6, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8]),
+        'laden': dict(_S, L=4.6, D=3.8, H=5.2, wall='backstein_rosa', roof='rundziegel', form='sattel', pitch=18, over=0.3, thick=0.12, tuerx=1.65, tuerbreite=0.8,
+                      fenster2=[-1.5, 0.0, 1.5], fensterz2=3.4, fenster_seite=[-0.8, 0.8],
+                      laden=[dict(art='bogen', u0=-2.0, u1=-0.8, ware='gewuerz'), dict(art='bogen', u0=-0.3, u1=0.9, ware='tuch', seed=1)]),
+    },
+    # Köln, Mainz: romanisches Steinhaus aus rotem Sandstein mit Kamin, Fachwerkladen mit Wein
+    'rheinland': {
+        'stadthaus': dict(_S, L=4.6, D=3.8, H=5.6, wall='sandstein_rot', roof='schiefer', form='sattel', pitch=52, over=0.2, thick=0.14, tuerx=-1.4,
+                          fenster=[0.4, 1.6], fensterz=1.3, fenster2=[-1.5, 0.0, 1.5], fensterz2=3.6, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8],
+                          rauch='sandstein_rot', rauchx=1.3),
+        'laden': dict(_FW, L=4.6, D=3.8, H=4.8, roof='schiefer', form='sattel', pitch=55, over=0.25, thick=0.14, sockel='sandstein_rot', tuerx=0.0, tuerbreite=0.9,
+                      fenster2=[-1.53, 0.0, 1.53], fensterz2=3.2, fenster_seite=[-0.95, 0.95],
+                      laden=[dict(u0=-2.14, u1=-0.93, ware='wein'), dict(u0=0.93, u1=2.14, ware='gemuese', seed=2)]),
+    },
+    'alpen': {
+        'laden': dict(_S, L=4.6, D=3.8, H=4.2, wall='bruchstein', roof='schindel', form='sattel', pitch=26, over=0.45, thick=0.14, steine=True, tuerx=0.0, tuerbreite=0.9,
+                      fenster2=[-1.5, 1.5], fensterz2=2.9, fenster_seite=[0.0],
+                      laden=[dict(u0=-1.8, u1=-0.7, ware='kaese'), dict(u0=0.7, u1=1.8, ware='leder', seed=1)]),
+    },
+    # Krakau, Breslau: Blockbau, Salz aus Wieliczka
+    'osten': {
+        'laden': dict(_S, L=4.6, D=3.6, H=2.8, wall='block', roof='schindel', form='sattel', pitch=46, over=0.3, thick=0.12, tuerx=0.0, tuerbreite=0.9,
+                      laden=[dict(u0=-1.9, u1=-0.7, ware='salz'), dict(u0=0.7, u1=1.9, ware='gemuese', seed=1)]),
+    },
+    # Bergen, Sigtuna: Blockbauten mit dem Giebel zur Gasse, Stockfisch
+    'skandinavien': {
+        'stadthaus': dict(_S, L=5.0, D=4.2, H=4.6, wall='block', roof='grassode', form='sattel', pitch=32, over=0.4, thick=0.3, sockel='granit', giebel_vorn=True,
+                          tuer_seite='r', tuerx=-1.2, fenster_seite=[0.9], fensterz=1.2, fenster_seite2=[-1.0, 1.0], fensterz2=3.1,
+                          fenster_h=[-1.5, 0.0, 1.5], fenster_h2=[-1.5, 0.0, 1.5]),
+        'laden': dict(_S, L=4.6, D=4.0, H=2.8, wall='block', roof='grassode', form='sattel', pitch=32, over=0.4, thick=0.3, sockel='granit', giebel_vorn=True,
+                      tuer_seite='r', tuerx=1.2, tuerbreite=0.9, fenster_h=[-1.2, 1.2], fensterz=1.2,
+                      laden=dict(seite='r', u0=-1.8, u1=0.2, ware='fisch')),
+    },
+    'ungarn': {
+        'laden': dict(_S, L=4.6, D=3.6, H=3.0, wall='kalk', roof='schindel', form='sattel', pitch=46, over=0.3, thick=0.14, sockel='bruchstein', tuerx=0.0, tuerbreite=0.9,
+                      laden=[dict(u0=-1.8, u1=-0.7, ware='gemuese'), dict(u0=0.7, u1=1.8, ware='leder', seed=1)]),
+    },
+    # Palermo: Kalkstein mit flachem Dach, Läden im Suq mit Bögen, Bitterorangen und Gewürze
+    'sizilien': {
+        'stadthaus': dict(_S, L=4.6, D=3.8, H=5.4, wall='kalkstein', roof='kalk', form='flach', over=0.0, thick=0.15, bruestung=0.5, tuerx=-1.4,
+                          fenster=[0.4, 1.6], fensterz=1.4, fenster2=[-1.5, 0.0, 1.5], fensterz2=3.5, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8]),
+        'laden': dict(_S, L=4.6, D=3.6, H=3.4, wall='kalk', roof='kalk', form='flach', over=0.0, thick=0.15, bruestung=0.45, ecken=False, tuerx=0.0, tuerbreite=0.75,
+                      laden=[dict(art='bogen', u0=-2.0, u1=-0.75, ware='suedfrucht', tuch='tuch_rot'), dict(art='bogen', u0=0.75, u1=2.0, ware='gewuerz', tuch='leinen', seed=2)]),
+    },
+    # Burgos, Toledo: Lehmziegel, Läden unter einem Vordach auf Holzpfosten
+    'kastilien': {
+        'stadthaus': dict(_S, L=4.6, D=3.8, H=5.0, wall='lehmziegel', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, sockel='bruchstein', tuerx=-1.4,
+                          fenster=[0.5, 1.6], fensterz=1.3, fenster2=[-1.5, 0.0, 1.5], fensterz2=3.4, fenster_seite=[-0.8, 0.8], fenster_seite2=[-0.8, 0.8]),
+        'laden': dict(_S, L=4.6, D=3.8, H=4.6, wall='lehmziegel', roof='rundziegel', form='sattel', pitch=20, over=0.35, thick=0.12, sockel='bruchstein', tuerx=0.0, tuerbreite=0.9,
+                      fenster2=[-1.4, 1.4], fensterz2=3.4, vordach=dict(tiefe=1.4, z=2.75, m='rundziegel'),
+                      laden=[dict(u0=-1.9, u1=-0.7, ware='toepfer'), dict(u0=0.7, u1=1.9, ware='gemuese', seed=1)]),
+    },
+    'aragon': {
+        'laden': dict(_S, L=4.6, D=3.8, H=4.8, wall='kalkstein', roof='rundziegel', form='sattel', pitch=20, over=0.3, thick=0.12, ecken=False, tuerx=0.0, tuerbreite=0.75,
+                      fenster2=[-1.5, 1.5], fensterz2=3.3, fenster_seite=[0.0],
+                      laden=[dict(art='bogen', u0=-2.0, u1=-0.75, ware='wein'), dict(art='bogen', u0=0.75, u1=2.0, ware='gemuese', seed=3)]),
+    },
+    # Lissabon, Porto: gekalkt auf Granitsockel, Fisch und Salz
+    'portugal': {
+        'laden': dict(_S, L=4.6, D=3.6, H=3.4, wall='kalk', roof='rundziegel', form='walm', pitch=20, over=0.35, thick=0.12, sockel='granit', ecken=False, tuerx=0.0, tuerbreite=0.75,
+                      laden=[dict(art='bogen', u0=-2.0, u1=-0.75, ware='fisch', rand='granit'), dict(art='bogen', u0=0.75, u1=2.0, ware='salz', rand='granit', seed=1)]),
+    },
+    # Suq in Sevilla und Córdoba: kleine Läden ohne Wohnung, Hufeisenbögen, Schilfmatten als Sonnendach
+    'andalus': {
+        'laden': dict(_S, L=4.8, D=3.2, H=3.0, wall='kalk', roof='kalk', form='flach', over=0.0, thick=0.15, bruestung=0.35, ecken=False, tuer=False, fenster_seite=[],
+                      laden=[dict(art='bogen', hufeisen=True, u0=-2.15, u1=-1.0, ware='gewuerz', tuch='schilf', rand='lehmziegel'),
+                             dict(art='bogen', hufeisen=True, u0=-0.58, u1=0.58, ware='tuch', tuch='schilf', rand='lehmziegel', seed=2),
+                             dict(art='bogen', hufeisen=True, u0=1.0, u1=2.15, ware='toepfer', tuch='schilf', rand='lehmziegel')]),
+    },
+    'korsika': {
+        'laden': dict(_S, L=4.4, D=3.6, H=4.6, wall='granit', roof='steinplatten', form='sattel', pitch=28, over=0.2, thick=0.14, ecken=False, tuerx=0.0, tuerbreite=0.75,
+                      fenster2=[-1.3, 1.3], fensterz2=3.3,
+                      laden=[dict(art='bogen', u0=-1.9, u1=-0.75, ware='kaese', rand='granit'), dict(art='bogen', u0=0.75, u1=1.9, ware='obst', rand='granit', seed=1)]),
+    },
+}
+for _g, _d in STADT.items(): GEGENDEN[_g].update(_d)
+
 # ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
 def scene_for(spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -874,7 +1147,8 @@ def scene_for(spec):
     br = 0.95 + 0.1 * hv; wa = (hw - 0.5) * 0.05
     TINT[0], TINT[1], TINT[2] = br * (1 + wa), br, br * (1 - wa)
     root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
-    top = tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
+    # Eigener Bau (Kirchen-Baukasten), Turm, Rundhaus oder Haus
+    top = spec['bau'](spec) if spec.get('bau') else tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
     # Auf Stelzen (Speicher im Norden): alles anheben, darunter Pfosten mit Steinplatten
     if spec.get('stelzen'):
         hs = spec['stelzen']
@@ -887,6 +1161,9 @@ def scene_for(spec):
         P.done(); top += hs
     for o in list(sc.objects):
         if o is not root and o.parent is None: o.parent = root
+    # Giebel zur Straße (Dielenhäuser im Norden, Bergen): das Haus um 90° drehen, der rechte Giebel wird zur Vorderseite,
+    # die hintere Traufseite zur rechten Seite
+    if spec.get('giebel_vorn'): root.rotation_euler.z = -math.pi / 2
     # Boden, der nur den Schatten fängt
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, 0)); g = bpy.context.active_object; g.is_shadow_catcher = True
     cam = bpy.data.objects.new('kamera', bpy.data.cameras.new('kamera')); sc.collection.objects.link(cam); sc.camera = cam
@@ -896,11 +1173,11 @@ def scene_for(spec):
     cam.location = target + Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))) * 60
     cam.rotation_euler = (math.radians(90) - el, 0, az)
     tall = spec.get('turm')
-    cell = 768 if tall else int(opt.get('zelle', 448))
+    cell = spec.get('zelle') or (768 if tall else int(opt.get('zelle', 448)))
     cam.data.ortho_scale = cell / PX_M
     cam.data.clip_start, cam.data.clip_end = 0.1, 200
     # Der Fußpunkt (Mitte der Grundfläche) sitzt im unteren Drittel der Zelle (beim Turm noch tiefer)
-    cam.data.shift_y = 0.34 if tall else 0.2
+    cam.data.shift_y = spec.get('shift', 0.34 if tall else 0.2)
     sun = bpy.data.objects.new('sonne', bpy.data.lights.new('sonne', 'SUN')); sc.collection.objects.link(sun)
     sun.data.energy = float(opt.get('sonne', 4.6)); sun.data.angle = math.radians(6)
     sun.rotation_euler = (math.radians(50), 0, math.radians(-60))
@@ -936,10 +1213,12 @@ def main():
                 sc.render.filepath = os.path.join(OUT, key + '.png')
                 bpy.ops.render.render(write_still=True)
                 L, D = spec['L'], spec['D']
+                dreh = (lambda v: (v[1], -v[0], v[2])) if spec.get('giebel_vorn') else (lambda v: v)
                 rauch = None
                 if spec.get('rauch') and spec.get('form', 'sattel') not in ('flach', 'pult'):
                     ridge = spec['H'] + (D / 2) * math.tan(math.radians(spec.get('pitch', 45)))
-                    rauch = px((spec.get('rauchx', L * 0.2), 0, ridge + 0.4))
+                    rauch = px(dreh((spec.get('rauchx', L * 0.2), 0, ridge + 0.4)))
+                if spec.get('giebel_vorn'): L, D = D, L
                 meta[key] = {'fusspunkt': px((0, 0, 0)), 'zelle': cell, 'pxm': PX_M, 'grund': [L, D], 'hoehe': round(top, 2), 'rauch': rauch,
                              # Ecken der Grundfläche im Bild (zur Prüfung)
                              'ecken': [px((-L / 2, -D / 2, 0)), px((L / 2, -D / 2, 0)), px((L / 2, D / 2, 0)), px((-L / 2, D / 2, 0))]}

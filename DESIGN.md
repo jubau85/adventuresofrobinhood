@@ -1193,6 +1193,78 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Bauweise, gilt das englische, lädt es noch, wartet das Teil wie bisher (`artPending` mit `bsBase`). Bögen einer
   Bauweise ohne Burg oder Stadt in Reichweite (170 Felder) werden wieder freigegeben.
 
+## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
+- **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
+  eigenem Zufall (`mulberry32(seed ^ strHash(id))`). Je Viertel um die Ortsmitte eine Treppe von Ecken [X, Y] (ohne
+  Stufe, wenn sie in den Kreis `lim` passt, sonst zwei oder drei Stufen von mindestens drei Feldern); ein Feld mit dem
+  Abstand (u, v) liegt in der Stadt, wenn für eine Stufe u ≤ X und v ≤ Y. Platz bis zum Nachbarort begrenzt `lim`. Die
+  äußerste Feldreihe ist der 4-verbundene Mauerring (Ringverfolgung), Tore mitten in den Seiten, ein rechteckiger
+  Markt (`P.market`, längs der langen Seite `P.longX`). Hauptstraßen von den Toren zum Markt über `cityRoute`
+  (kleinste Kosten mit Abbiegestrafe 2,6, Zustand Feld × Richtung). `W._cityBlock` sperrt beim Bau der Landstraßen
+  die Mauer (2) und macht die Blöcke teuer (1), damit Straßen durch Tore und über die Hauptstraßen laufen.
+  `closeCityGates`: Ein Tor ohne Landstraße davor bekommt einen Weg zur nächsten Straße (≤ 18 Felder, nicht durchs
+  Wasser) oder wird zugemauert.
+- **Innenleben** (world.js `genCity`): Straßenart je Feld (3 Markt und Hauptstraße, 2 Gasse, 1 Mauergasse). Große
+  Kirche am Markt 4,2 × 2,0 Felder (sonst 2,6 × 1,2), mit der langen Seite längs des Markts, wenn keine Kathedrale
+  steht (`placeLandmark` setzt sie in Städten nach Plan zuerst an eine Seite des Markts, sonst bis 11 Felder weiter in
+  der Stadt; findet sie keinen Platz, kommt die Marktkirche);
+  Pfarrkirchen 2 × 1 in den Vierteln (Abstand ≥ 7, ≥ 4 Felder von der Mauer). Gassen alle fünf Felder längs der langen
+  Seite (Lücken in langen Läufen, Enden bis zur nächsten Straße verlängert), Querverbindungen alle sechs bis zehn
+  Felder; was nicht mit dem Markt verbunden ist, wird wieder Wiese. Häuserzeilen: an jedem Straßenfeld die vier
+  Nachbarn, Füllgrad je Straßenart 0,94/0,78/0,4, die Längsseite zur Straße, höchstens 0,62 R² Häuser. Liegt die
+  Straße bei +x oder +y, bekommt das Haus `face` ('x'/'y'), an Markt und Hauptstraßen zu 60 % `shop` (ohne Zufallszahl
+  aus der Feldlage, damit der Rest der Stadt gleich bleibt). Mauertürme (`s.cityTowers`) an allen Außenecken, dazwischen
+  etwa alle sechs Felder, nicht neben Toren.
+- **Stadthäuser und Läden** (tools/haus_baukasten.py `STADT`, in `GEGENDEN` gemischt): je Gegend `stadthaus` (wo es
+  passt) und `laden`. Neue Bauteile: `laden` (Liste von Ladenfronten je Seite: `klapp` mit unterem Laden als Theke auf
+  Beinen und oberem als Dach, `markise` mit Bocktisch und Tuch- oder Schilfdach auf zwei Stangen, `bogen` Rund- oder
+  Hufeisenbogen vom Boden mit Bogensteinen, gemauerter Theke und Tuchmarkise), `waren` (Gemüse, Obst, Südfrüchte,
+  Brot, Töpferware, Tuch, Fisch, Wein, Gewürz, Käse, Salz, Leder als Körbe, Laibe, Krüge, Ballen, Kisten, Schalen,
+  Räder, Blöcke), `vordach` auf Pfosten, `tuer_seite`, Fenster auf weiteren Seiten, `giebel_vorn` (Haus um 90° gedreht,
+  Grundfläche getauscht), `ecken` (Eckquader abschaltbar), `bau` (eigener Bau statt des Hauses). Läden liegen immer auf
+  der Bildseite links (Spiel +y). Im Spiel (render.js `kitHouse`): `b.shop` → `<gegend>_laden`; `b.face` erzwingt die
+  Spiegelung (`fitTo(…, force)`), damit Tür und Laden zur Straße schauen (Straße bei +x: gespiegelt).
+- **Kirchen** (tools/kirchen_baukasten.py, nutzt tools/eigen_baukasten.py und tools/burg_baukasten.py): `basilika(c)`
+  baut Mittelschiff (halbe Breite 2,5 m, Traufe 9,5 m) mit Seitenschiffen unter Pultdächern (2,2 m, 5,2 m), Querhaus
+  (x −5 … 0, Giebel mit Rundfenster und Tür zur Kamera), Apsis im Osten, Westfassade bei +x mit Portal; Saalkirche
+  (`form: 'saal'`) ohne Seitenschiffe. Westbau `zwei` (Doppeltürme), `zwei_achteck`, `einer` (mit Turmportal; `kegel`:
+  Rundgeschoss mit Steinkegel), `tuermchen`, `giebel`; Vierung `quadrat`, `achteck`, `achteck_stufen`, `kuppel` (mit vier
+  Ecktürmchen); dazu Strebebögen, Bogenfries, Lisenen, Kuppelreihe, Campanile am Chor. Eigene Bauten `sizilianisch`
+  (Kubus mit Zinnenband, Blendbögen, drei roten Kuppeln, Glockenturm in Geschossen) und `moschee` (Betsaal mit
+  parallelen Satteldächern hinter Pyramidenzinnen, Hufeisenbögen zum Hof, Hof mit Brunnen, Minarett aus Backstein mit
+  Blendbögen, Aufsatz, Kuppel und Goldkugeln), `masjid` als kleine Fassung. Zinnen beginnen genau auf der Mauerkrone
+  (sonst Z-Kampf der bündigen Außenflächen). Ausgabe wie der Haus-Baukasten (`haeuser.json` mit Fußpunkt in der Mitte
+  der Grundfläche, ohne Apsis-Überstand), Zelle 1400 (masjid 900), Winter über `B.schnee`; `--probe 1` baut ohne zu
+  rendern. Gepackt mit tools/haus_packen.py in `KIT` (`kirche_<stil>`, `moschee`, `masjid`). Im Spiel (render.js
+  `churchSprite`, `KIRCHE_STIL`, `kitBau`): große Kirchen (`b.big`, ohne Abtei, nicht in Flandern) nach Gegend, in
+  al-Andalus die Moschee und für alle anderen Kirchen die kleine Moschee; sonst wie bisher die Meshy-Kirchen.
+
+## Burgen nach Plan (0.8.33)
+- **Grundriss** (world.js `planCastle`, nach `closeCityGates`, vor den Häusern): für jede Burg (`type: 'burg'`, nicht
+  `ringR`, `baron`, `plotSeat`) mit eigenem Zufall `mulberry32(seed ^ strHash('bering:' + id))`, damit der übrige
+  Weltzufall gleich bleibt. `s.cplan = { form, ax, ay, cut[4], kx, ky, inner[{ n, x0, y0 }], well }`, alles relativ zu
+  (tx, ty). Ein Feld (dx, dy) liegt im Plan (`cpIn`), wenn |dx| ≤ ax, |dy| ≤ ay und es nicht in der abgeschnittenen
+  Ecke seines Viertels liegt (q = (dx > 0) + 2 (dy > 0), `cut[q] = [cx, cy]`). Ring: Planfelder mit einem 8-Nachbarn
+  außerhalb, Hof: der Rest. Formen: `rechteck` (26 %, eine Seite 4 statt 5, selten eine Ecke 2 × 2), `vieleck` (24 %,
+  alle Ecken), `sporn` (26 %, zwei Ecken einer Seite 3 × 3), `unregelmaessig` (24 %). Sechs Entwürfe, Wertung
+  Wasser × 3 + Straßenfelder längs der Mauer × 2; ein Entwurf zählt nur, wenn `placeCastleYard` gelingt.
+- **Hof** (`placeCastleYard`): Felder zwei tief und drei breit hinter jedem Tor bleiben frei. Bergfried 4 × 4 (kx−3 …
+  kx, ky−3 … ky), Wertung Abstand zum Tor − (kx + ky) · 0,3 − Straßen · 1,5; der erste, der den Hof nicht zerteilt
+  (Suche von den Toren aus). Dann Rittersaal (nah am Bergfried), Kapelle (weit), Stall, Schmiede oder Unterkunft (nah am
+  Tor) auf 2 × 2-Plätzen mit einem Feld Abstand; ein Platz, der den Hof zerteilt, fällt weg. Brunnen auf einem freien
+  Feld nahe der Mitte. Sperren: `keepOffset` verschiebt den Bergfried, `castleYardRects` (Grundflächen der Hof-Bilder,
+  `CP_HOF`) gehen in `W.keepObs` und `markWalls`.
+- **Helfer** (world.js): `castlePlanOf(s, R)` (nur R = 4), `castleShape(s, R)` mit `ring`, `yard`, `inPlan`, `normal`
+  (Außenrichtung eines geraden Stücks), `corner` (1 außen, −1 einspringend), `castleYard(s, R, x, y, m)` (Plan oder
+  Quadrat), `castleExtent`. `wallRing` und `ringCrossings` nehmen den Plan, sonst das Quadrat.
+- **Zeichnen** (render.js): `holzRing` → `planRing` (Palisadenstücke nach den Nachbarn, Ecktürme an Außenecken,
+  Flankentürme in der Mitte langer Läufe, bei der Festung alle `kit.flank` Felder), `castlePieces` legt Mauerstücke
+  und Ecken nach `normal`/`corner`, den Bergfried an (kx, ky), das Tor der gemalten Teile ans erste Tor;
+  `castleYardParts` zeichnet die Hofgebäude als Hof-Bilder des Burgbaus (`eigen_*_hof_<stufe>`, Stufe = Burgstufe,
+  geladen über `prefetchArt` wie bei den Baronen) und den Brunnen; Ruinen Schutt. Belagerung (siege.js `insideR`,
+  Bresche nicht an Ecken und ihren Nachbarn, `escapePoint` mit `castleExtent`) und Mehrspieler (mpwelt.js) prüfen
+  den Hof mit `castleYard`.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

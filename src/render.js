@@ -7,7 +7,7 @@ import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
-import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside } from './world.js';
+import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset } from './world.js';
 import { tollStations } from './wirtschaft.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
@@ -469,6 +469,13 @@ function drawChurchFast(c, b) {
 }
 // Kirche als gemaltes Bild: Dorf- und Stadtkirchen mit Westturm, Abteien als Kloster mit Kreuzgang
 function churchSprite(b) {
+  // Große Kirche am Markt nach Landesart (tools/kirchen_baukasten.py), in al-Andalus Moscheen statt Kirchen
+  if (!flemish(b) && !b.abbey) {
+    const st = KIRCHE_STIL[kitRegion(b)];
+    const key = st && (st === 'moschee' ? (b.big ? 'moschee' : 'masjid') : b.big ? `kirche_${st}` : null);
+    const kb = key && kitBau(b, key, 1.3, 0.6);
+    if (kb) return kb;
+  }
   // Baukasten-Häuser (Optionen: Häuser): Kirche nach Gegend und Kloster aus Meshy; Flandern behält seine gemalte Kirche
   if (!flemish(b)) { const mb = meshyBau(b, b.abbey ? 'kloster' : MESHY_KIRCHE[kitRegion(b)] || 'kirche_dorf', 1.3, 0.6); if (mb) return mb; }
   if (!b.abbey && ART.fl_kirche && flemish(b)) { const f = flFit('kirche', b.wx, b.wy, 1.1, 0.42); return { id: flId('kirche'), base: 'fl_kirche', flip: f.flip, sc: f.sc }; }
@@ -2276,12 +2283,14 @@ function yorkId(name) { const w = `york_${name}_winter`; return lookSeason() ===
 // Seite quer stünde. Maßstab nach der Fläche, ohne weit über die Grundfläche hinauszuragen; die Bilder haben Türen in
 // Menschengröße, darum höchstens maxSc größer
 function yorkFit(name, wx, wy, maxSc = 1.3, minSc = 0.8) { return fitTo(YORK, name, wx, wy, maxSc, minSc); }
-function fitTo(tab, name, wx, wy, maxSc = 1.3, minSc = 0.8) {
+// force: Spiegelung vorgeben (Häuserzeilen: Tür und Laden zur Straße), sonst nach der Form
+function fitTo(tab, name, wx, wy, maxSc = 1.3, minSc = 0.8, force) {
   const [fw0, fh0, door] = tab[name];
   let flip = door === 'R', fw = flip ? fh0 : fw0, fh = flip ? fw0 : fh0;
   const along = (a, b) => (a / b >= 1.2 ? 1 : b / a >= 1.2 ? -1 : 0);
   const ho = along(wx, wy), so = along(fw, fh);
-  if (ho && so && ho !== so) { flip = !flip; [fw, fh] = [fh, fw]; }
+  if (force !== undefined) { if (force !== flip) { flip = force; [fw, fh] = [fh, fw]; } }
+  else if (ho && so && ho !== so) { flip = !flip; [fw, fh] = [fh, fw]; }
   const sc = Math.max(minSc, Math.min(maxSc, Math.sqrt((wx * wy) / (fw * fh)), 1.12 * Math.min(wx / fw, wy / fh)));
   return { flip, sc, fw, fh };
 }
@@ -2317,8 +2326,9 @@ function houseSprite(b) {
     const [fw, fh] = BAU_FLAECHE.taverne;
     return { id: bauId('taverne'), base: 'bau_taverne', flip: b.wy > b.wx, sc: Math.sqrt((b.wx * b.wy) / (fw * fh)) };
   }
-  // Speicher im Hafenviertel: der gemalte Speicher aus dem Paket Flandern, in allen Häfen
-  if (b.speicher && ART.fl_speicher) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
+  // Speicher im Hafenviertel: der gemalte Backsteinspeicher aus dem Paket Flandern an Nordsee, Ostsee und Atlantik; im
+  // Süden ein Haus der Gegend (die Kaufleute lagern dort im Erdgeschoss ihrer Häuser)
+  if (b.speicher && ART.fl_speicher && (flemish(b) || SPEICHER_NORD[kitRegion(b)])) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
   // Die Schmiede aus Meshy (offene Esse unter dem Vordach)
   if (b.smithy) { const mb = meshyBau(b, 'schmiede', 1.25, 0.75); if (mb) return mb; }
@@ -2491,27 +2501,27 @@ function flHouse(b) {
 // den Optionen „Häuser: Baukasten“ gewählt ist (Standard). KIT: Grundfläche
 // in Kacheln beim Maßstab 1 und Türseite; KIT_RAUCH: Rauchpunkt im Bild (Weltpixel, wie YORK_RAUCH).
 // KIT-ANFANG (erzeugt von tools/haus_packen.py)
-Object.assign(P5, {"haus_alpen_blockhaus":[74.92,63.75,0.33448],"haus_alpen_blockhaus_winter":[59.87,61.41,0.33448],"haus_alpen_staenderhaus":[53.18,72.78,0.33448],"haus_alpen_staenderhaus_winter":[49.84,70.44,0.33448],"haus_alpen_steinhaus":[53.85,70.78,0.33448],"haus_alpen_steinhaus_winter":[52.18,68.43,0.33448],"haus_andalus_hofhaus":[53.18,71.44,0.33448],"haus_andalus_hofhaus_winter":[53.18,71.44,0.33448],"haus_andalus_lehmhaus":[48.83,62.41,0.33448],"haus_andalus_lehmhaus_winter":[48.83,62.41,0.33448],"haus_andalus_ziegelhaus":[49.17,61.41,0.33448],"haus_andalus_ziegelhaus_winter":[48.5,61.41,0.33448],"haus_aquitanien_bauernhaus":[50.84,57.06,0.33448],"haus_aquitanien_bauernhaus_winter":[49.84,57.06,0.33448],"haus_aquitanien_hof":[57.2,63.75,0.33448],"haus_aquitanien_hof_winter":[55.86,62.75,0.33448],"haus_aquitanien_tuffhaus":[51.84,104.89,0.33448],"haus_aquitanien_tuffhaus_winter":[48.83,82.82,0.33448],"haus_aragon_pyrenaeenhaus":[74.92,84.82,0.33448],"haus_aragon_pyrenaeenhaus_winter":[51.51,82.48,0.33448],"haus_aragon_steinhaus":[51.84,67.43,0.33448],"haus_aragon_steinhaus_winter":[50.17,66.43,0.33448],"haus_aragon_turmhaus":[74.92,90.18,0.33448],"haus_aragon_turmhaus_winter":[49.17,104.89,0.33448],"haus_england_fachwerkhaus":[55.19,68.1,0.33448],"haus_england_fachwerkhaus_winter":[50.51,65.76,0.33448],"haus_england_kate":[49.17,56.06,0.33448],"haus_england_kate_winter":[46.83,53.05,0.33448],"haus_england_langhaus":[53.18,65.42,0.33448],"haus_england_langhaus_winter":[50.51,61.74,0.33448],"haus_england_steinhaus":[50.51,83.82,0.33448],"haus_england_steinhaus_winter":[49.5,81.48,0.33448],"haus_frankreich_fachwerkhaus":[53.18,68.77,0.33448],"haus_frankreich_fachwerkhaus_winter":[50.17,64.75,0.33448],"haus_frankreich_stadthaus":[51.84,104.89,0.33448],"haus_frankreich_stadthaus_winter":[50.51,95.53,0.33448],"haus_frankreich_steinhaus":[52.85,104.89,0.33448],"haus_frankreich_steinhaus_winter":[49.84,91.85,0.33448],"haus_irland_kate":[47.83,54.72,0.33448],"haus_irland_kate_winter":[45.82,51.04,0.33448],"haus_irland_oratorium":[38.46,57.73,0.33448],"haus_irland_oratorium_winter":[34.79,55.39,0.33448],"haus_irland_rundhaus":[45.15,47.03,0.33448],"haus_irland_rundhaus_winter":[36.79,47.03,0.33448],"haus_italien_backsteinhaus":[64.22,82.15,0.33448],"haus_italien_backsteinhaus_winter":[58.53,80.14,0.33448],"haus_italien_casa":[56.86,70.44,0.33448],"haus_italien_casa_putz":[49.17,63.42,0.33448],"haus_italien_casa_putz_winter":[48.16,63.42,0.33448],"haus_italien_casa_winter":[52.51,69.1,0.33448],"haus_italien_turm":[42.48,172.29,0.33448],"haus_italien_turm_winter":[42.14,172.29,0.33448],"haus_kastilien_lehmhaus":[59.2,57.4,0.33448],"haus_kastilien_lehmhaus_winter":[52.85,56.06,0.33448],"haus_kastilien_lehmziegelhaus":[51.84,57.06,0.33448],"haus_kastilien_lehmziegelhaus_winter":[49.84,57.06,0.33448],"haus_kastilien_steinhaus":[53.18,68.1,0.33448],"haus_kastilien_steinhaus_winter":[52.18,66.76,0.33448],"haus_korsika_granithaus":[49.84,81.48,0.33448],"haus_korsika_granithaus_winter":[49.84,79.14,0.33448],"haus_korsika_kate":[46.16,54.39,0.33448],"haus_korsika_kate_winter":[45.15,52.38,0.33448],"haus_meshy_kirche_dorf":[75.59,98.67,0.33448],"haus_meshy_kirche_dorf_winter":[75.26,98.67,0.33448],"haus_meshy_kirche_rhein":[66.9,83.95,0.33448],"haus_meshy_kirche_rhein_winter":[64.89,83.95,0.33448],"haus_meshy_kirche_sued":[82.28,94.66,0.33448],"haus_meshy_kirche_sued_winter":[81.95,94.66,0.33448],"haus_meshy_kloster":[68.57,98.34,0.33448],"haus_meshy_kloster_winter":[68.23,98.34,0.33448],"haus_meshy_schmiede":[53.85,52.71,0.33448],"haus_meshy_schmiede_winter":[52.85,52.71,0.33448],"haus_meshy_stabkirche":[88.3,88.97,0.33448],"haus_meshy_stabkirche_winter":[83.62,88.97,0.33448],"haus_meshy_taverne":[61.21,71.44,0.33448],"haus_meshy_taverne_winter":[60.54,71.44,0.33448],"haus_nord_backsteinhaus":[55.19,94.19,0.33448],"haus_nord_backsteinhaus_winter":[53.85,90.84,0.33448],"haus_nord_hallenhaus":[64.55,69.77,0.33448],"haus_nord_hallenhaus_winter":[57.53,66.09,0.33448],"haus_nord_kate":[52.18,62.75,0.33448],"haus_nord_kate_winter":[45.82,59.07,0.33448],"haus_nord_speicher":[45.82,53.05,0.33448],"haus_nord_speicher_winter":[37.8,49.03,0.33448],"haus_okzitanien_backsteinhaus":[54.52,77.47,0.33448],"haus_okzitanien_backsteinhaus_winter":[53.85,77.47,0.33448],"haus_okzitanien_dorfhaus":[52.18,70.44,0.33448],"haus_okzitanien_dorfhaus_winter":[49.5,70.44,0.33448],"haus_okzitanien_kalksteinhaus":[51.51,82.48,0.33448],"haus_okzitanien_kalksteinhaus_winter":[50.84,104.89,0.33448],"haus_osten_blockhaus":[58.2,59.07,0.33448],"haus_osten_blockhaus_schindel":[58.87,65.76,0.33448],"haus_osten_blockhaus_schindel_winter":[52.51,63.08,0.33448],"haus_osten_blockhaus_winter":[50.51,55.06,0.33448],"haus_osten_kate":[47.83,55.06,0.33448],"haus_osten_kate_winter":[44.15,51.04,0.33448],"haus_portugal_granithaus":[53.18,64.42,0.33448],"haus_portugal_granithaus_winter":[51.18,62.41,0.33448],"haus_portugal_kalkhaus":[48.5,57.06,0.33448],"haus_portugal_kalkhaus_winter":[47.83,57.06,0.33448],"haus_rheinland_fachwerkhaus":[57.86,104.89,0.33448],"haus_rheinland_fachwerkhaus_winter":[53.18,86.16,0.33448],"haus_rheinland_steinhaus":[56.53,96.53,0.33448],"haus_rheinland_steinhaus_winter":[52.85,104.89,0.33448],"haus_rheinland_winzerhaus":[46.83,104.89,0.33448],"haus_rheinland_winzerhaus_winter":[44.49,72.11,0.33448],"haus_schottland_blackhouse":[54.52,54.05,0.33448],"haus_schottland_blackhouse_winter":[52.85,50.71,0.33448],"haus_schottland_kate":[46.83,60.41,0.33448],"haus_schottland_kate_winter":[45.15,56.73,0.33448],"haus_schottland_steinhaus":[74.92,84.82,0.33448],"haus_schottland_steinhaus_winter":[50.51,82.15,0.33448],"haus_sizilien_hofhaus":[56.53,80.14,0.33448],"haus_sizilien_hofhaus_winter":[55.19,80.14,0.33448],"haus_sizilien_kalkhaus":[48.5,66.09,0.33448],"haus_sizilien_kalkhaus_winter":[48.5,66.09,0.33448],"haus_sizilien_steinhaus":[51.84,66.76,0.33448],"haus_sizilien_steinhaus_winter":[50.51,66.76,0.33448],"haus_skandinavien_blockhaus":[65.22,58.73,0.33448],"haus_skandinavien_blockhaus_winter":[54.52,55.72,0.33448],"haus_skandinavien_langhaus":[64.55,57.73,0.33448],"haus_skandinavien_langhaus_winter":[55.52,54.05,0.33448],"haus_skandinavien_stabbur":[51.84,58.07,0.33448],"haus_skandinavien_stabbur_winter":[41.48,54.72,0.33448],"haus_ungarn_grubenhaus":[41.81,50.71,0.33448],"haus_ungarn_grubenhaus_winter":[40.81,47.03,0.33448],"haus_ungarn_lehmhaus":[51.84,57.4,0.33448],"haus_ungarn_lehmhaus_winter":[49.5,53.38,0.33448],"haus_ungarn_steinhaus":[47.83,71.44,0.33448],"haus_ungarn_steinhaus_winter":[46.16,69.44,0.33448],"haus_wales_huette":[45.15,53.05,0.33448],"haus_wales_huette_winter":[41.14,49.03,0.33448],"haus_wales_kate":[46.83,54.05,0.33448],"haus_wales_kate_winter":[45.15,51.71,0.33448],"haus_wales_langhaus":[52.51,59.4,0.33448],"haus_wales_langhaus_winter":[50.17,55.72,0.33448]});
-const KIT = {"alpen_blockhaus":[1.45,1.21,"L"],"alpen_staenderhaus":[1.39,1.09,"L"],"alpen_steinhaus":[1.27,1.09,"L"],"andalus_hofhaus":[1.58,1.21,"L"],"andalus_lehmhaus":[1.33,1.09,"L"],"andalus_ziegelhaus":[1.33,1.03,"L"],"aquitanien_bauernhaus":[1.33,1.03,"L"],"aquitanien_hof":[1.64,1.15,"L"],"aquitanien_tuffhaus":[1.39,1.09,"L"],"aragon_pyrenaeenhaus":[1.39,1.15,"L"],"aragon_steinhaus":[1.33,1.03,"L"],"aragon_turmhaus":[1.09,1.03,"L"],"england_fachwerkhaus":[1.39,1.09,"L"],"england_kate":[1.33,1.0,"L"],"england_langhaus":[1.64,0.94,"L"],"england_steinhaus":[1.33,1.03,"L"],"frankreich_fachwerkhaus":[1.45,1.09,"L"],"frankreich_stadthaus":[1.27,1.03,"L"],"frankreich_steinhaus":[1.33,1.09,"L"],"irland_kate":[1.33,0.97,"L"],"irland_oratorium":[1.09,0.85,"L"],"irland_rundhaus":[1.15,1.15,"L"],"italien_backsteinhaus":[1.52,1.09,"L"],"italien_casa":[1.39,1.03,"L"],"italien_casa_putz":[1.27,1.03,"L"],"italien_turm":[0.91,0.91,"L"],"kastilien_lehmhaus":[1.45,1.09,"L"],"kastilien_lehmziegelhaus":[1.33,1.03,"L"],"kastilien_steinhaus":[1.33,1.09,"L"],"korsika_granithaus":[1.21,1.03,"L"],"korsika_kate":[1.27,0.97,"L"],"meshy_kirche_dorf":[2.73,1.78,"L"],"meshy_kirche_rhein":[2.73,1.65,"L"],"meshy_kirche_sued":[2.73,2.38,"L"],"meshy_kloster":[3.03,2.53,"L"],"meshy_schmiede":[1.76,1.21,"L"],"meshy_stabkirche":[2.57,1.85,"L"],"meshy_taverne":[1.97,1.35,"L"],"nord_backsteinhaus":[1.39,1.09,"L"],"nord_hallenhaus":[1.7,1.27,"L"],"nord_kate":[1.27,1.0,"L"],"nord_speicher":[0.91,0.85,"L"],"okzitanien_backsteinhaus":[1.45,1.09,"L"],"okzitanien_dorfhaus":[1.21,1.03,"L"],"okzitanien_kalksteinhaus":[1.33,1.03,"L"],"osten_blockhaus":[1.39,1.09,"L"],"osten_blockhaus_schindel":[1.33,1.03,"L"],"osten_kate":[1.21,0.97,"L"],"portugal_granithaus":[1.39,1.09,"L"],"portugal_kalkhaus":[1.33,1.03,"L"],"rheinland_fachwerkhaus":[1.39,1.09,"L"],"rheinland_steinhaus":[1.33,1.09,"L"],"rheinland_winzerhaus":[1.27,1.03,"L"],"schottland_blackhouse":[1.7,1.03,"L"],"schottland_kate":[1.27,0.97,"L"],"schottland_steinhaus":[1.33,1.03,"L"],"sizilien_hofhaus":[1.58,1.15,"L"],"sizilien_kalkhaus":[1.39,1.09,"L"],"sizilien_steinhaus":[1.33,1.03,"L"],"skandinavien_blockhaus":[1.45,1.15,"L"],"skandinavien_langhaus":[1.7,1.09,"L"],"skandinavien_stabbur":[0.91,0.85,"L"],"ungarn_grubenhaus":[1.21,1.03,"L"],"ungarn_lehmhaus":[1.45,1.03,"L"],"ungarn_steinhaus":[1.33,1.03,"L"],"wales_huette":[1.09,0.91,"L"],"wales_kate":[1.27,0.97,"L"],"wales_langhaus":[1.64,0.91,"L"]};
-const KIT_RAUCH = {"aragon_pyrenaeenhaus":[88.5,17.23],"england_fachwerkhaus":[64.89,15.95],"england_kate":[54.02,4.65],"england_langhaus":[37.66,5.85],"frankreich_fachwerkhaus":[64.82,8.43],"irland_kate":[52.68,5.15],"meshy_schmiede":[50.84,0.13],"meshy_taverne":[78.87,11.07],"schottland_kate":[62.35,18.3],"wales_kate":[50.71,4.01]};
+Object.assign(P5, {"haus_alpen_blockhaus":[74.92,63.75,0.33448],"haus_alpen_blockhaus_winter":[59.87,61.41,0.33448],"haus_alpen_laden":[66.23,77.13,0.33448],"haus_alpen_laden_winter":[58.87,74.79,0.33448],"haus_alpen_staenderhaus":[53.18,72.78,0.33448],"haus_alpen_staenderhaus_winter":[49.84,70.44,0.33448],"haus_alpen_steinhaus":[53.85,70.78,0.33448],"haus_alpen_steinhaus_winter":[52.18,68.43,0.33448],"haus_andalus_hofhaus":[53.18,71.44,0.33448],"haus_andalus_hofhaus_winter":[53.18,71.44,0.33448],"haus_andalus_laden":[53.85,59.74,0.33448],"haus_andalus_laden_winter":[52.18,59.74,0.33448],"haus_andalus_lehmhaus":[48.83,62.41,0.33448],"haus_andalus_lehmhaus_winter":[48.83,62.41,0.33448],"haus_andalus_ziegelhaus":[49.17,61.41,0.33448],"haus_andalus_ziegelhaus_winter":[48.5,61.41,0.33448],"haus_aquitanien_bauernhaus":[50.84,57.06,0.33448],"haus_aquitanien_bauernhaus_winter":[49.84,57.06,0.33448],"haus_aquitanien_hof":[57.2,63.75,0.33448],"haus_aquitanien_hof_winter":[55.86,62.75,0.33448],"haus_aquitanien_laden":[59.87,101.55,0.33448],"haus_aquitanien_laden_winter":[53.85,98.87,0.33448],"haus_aquitanien_stadthaus":[55.19,103.89,0.33448],"haus_aquitanien_stadthaus_winter":[54.85,101.55,0.33448],"haus_aquitanien_tuffhaus":[51.84,104.89,0.33448],"haus_aquitanien_tuffhaus_winter":[48.83,82.82,0.33448],"haus_aragon_laden":[74.92,80.81,0.33448],"haus_aragon_laden_winter":[74.92,104.89,0.33448],"haus_aragon_pyrenaeenhaus":[74.92,84.82,0.33448],"haus_aragon_pyrenaeenhaus_winter":[51.51,82.48,0.33448],"haus_aragon_steinhaus":[51.84,67.43,0.33448],"haus_aragon_steinhaus_winter":[50.17,66.43,0.33448],"haus_aragon_turmhaus":[74.92,90.18,0.33448],"haus_aragon_turmhaus_winter":[49.17,104.89,0.33448],"haus_england_fachwerkhaus":[55.19,68.1,0.33448],"haus_england_fachwerkhaus_winter":[50.51,65.76,0.33448],"haus_england_kate":[49.17,56.06,0.33448],"haus_england_kate_winter":[46.83,53.05,0.33448],"haus_england_laden":[74.92,104.89,0.33448],"haus_england_laden_winter":[63.89,104.89,0.33448],"haus_england_langhaus":[53.18,65.42,0.33448],"haus_england_langhaus_winter":[50.51,61.74,0.33448],"haus_england_stadthaus":[74.92,101.88,0.33448],"haus_england_stadthaus_winter":[74.92,99.54,0.33448],"haus_england_steinhaus":[50.51,83.82,0.33448],"haus_england_steinhaus_winter":[49.5,81.48,0.33448],"haus_frankreich_fachwerkhaus":[53.18,68.77,0.33448],"haus_frankreich_fachwerkhaus_winter":[50.17,64.75,0.33448],"haus_frankreich_laden":[68.23,104.89,0.33448],"haus_frankreich_laden_winter":[63.55,104.89,0.33448],"haus_frankreich_stadthaus":[51.84,104.89,0.33448],"haus_frankreich_stadthaus_winter":[50.51,95.53,0.33448],"haus_frankreich_steinhaus":[52.85,104.89,0.33448],"haus_frankreich_steinhaus_winter":[49.84,91.85,0.33448],"haus_irland_kate":[47.83,54.72,0.33448],"haus_irland_kate_winter":[45.82,51.04,0.33448],"haus_irland_laden":[58.53,57.73,0.33448],"haus_irland_laden_winter":[52.85,53.72,0.33448],"haus_irland_oratorium":[38.46,57.73,0.33448],"haus_irland_oratorium_winter":[34.79,55.39,0.33448],"haus_irland_rundhaus":[45.15,47.03,0.33448],"haus_irland_rundhaus_winter":[36.79,47.03,0.33448],"haus_italien_backsteinhaus":[64.22,82.15,0.33448],"haus_italien_backsteinhaus_winter":[58.53,80.14,0.33448],"haus_italien_casa":[56.86,70.44,0.33448],"haus_italien_casa_putz":[49.17,63.42,0.33448],"haus_italien_casa_putz_winter":[48.16,63.42,0.33448],"haus_italien_casa_winter":[52.51,69.1,0.33448],"haus_italien_laden":[60.87,90.51,0.33448],"haus_italien_laden_winter":[60.87,89.51,0.33448],"haus_italien_stadthaus":[59.87,94.86,0.33448],"haus_italien_stadthaus_winter":[59.87,104.89,0.33448],"haus_italien_turm":[42.48,172.29,0.33448],"haus_italien_turm_winter":[42.14,172.29,0.33448],"haus_kastilien_laden":[74.92,78.47,0.33448],"haus_kastilien_laden_winter":[74.92,77.8,0.33448],"haus_kastilien_lehmhaus":[59.2,57.4,0.33448],"haus_kastilien_lehmhaus_winter":[52.85,56.06,0.33448],"haus_kastilien_lehmziegelhaus":[51.84,57.06,0.33448],"haus_kastilien_lehmziegelhaus_winter":[49.84,57.06,0.33448],"haus_kastilien_stadthaus":[64.22,83.49,0.33448],"haus_kastilien_stadthaus_winter":[61.21,82.48,0.33448],"haus_kastilien_steinhaus":[53.18,68.1,0.33448],"haus_kastilien_steinhaus_winter":[52.18,66.76,0.33448],"haus_kirche_aquitanisch":[133.33,242.53,0.33333],"haus_kirche_aquitanisch_winter":[133.0,350.53,0.33333],"haus_kirche_backstein":[155.0,260.4,0.33333],"haus_kirche_backstein_winter":[233.33,349.4,0.33333],"haus_kirche_franzoesisch":[233.33,233.5,0.33333],"haus_kirche_franzoesisch_winter":[233.33,338.17,0.33333],"haus_kirche_iberisch":[128.67,205.9,0.33333],"haus_kirche_iberisch_winter":[233.33,311.9,0.33333],"haus_kirche_italienisch":[126.67,315.47,0.33333],"haus_kirche_italienisch_winter":[123.33,315.47,0.33333],"haus_kirche_normannisch":[130.0,228.87,0.33333],"haus_kirche_normannisch_winter":[233.33,321.53,0.33333],"haus_kirche_pisanisch":[120.0,159.77,0.33333],"haus_kirche_pisanisch_winter":[119.67,159.77,0.33333],"haus_kirche_polnisch":[123.0,239.73,0.33333],"haus_kirche_polnisch_winter":[233.33,340.73,0.33333],"haus_kirche_rheinisch":[165.33,248.43,0.33333],"haus_kirche_rheinisch_winter":[233.33,344.43,0.33333],"haus_kirche_sizilianisch":[133.33,164.77,0.33333],"haus_kirche_sizilianisch_winter":[133.33,312.1,0.33333],"haus_kirche_skandinavisch":[127.33,180.07,0.33333],"haus_kirche_skandinavisch_winter":[127.33,322.73,0.33333],"haus_kirche_tolosanisch":[126.0,345.27,0.33333],"haus_kirche_tolosanisch_winter":[125.67,274.6,0.33333],"haus_korsika_granithaus":[49.84,81.48,0.33448],"haus_korsika_granithaus_winter":[49.84,79.14,0.33448],"haus_korsika_kate":[46.16,54.39,0.33448],"haus_korsika_kate_winter":[45.15,52.38,0.33448],"haus_korsika_laden":[74.92,80.48,0.33448],"haus_korsika_laden_winter":[74.92,104.89,0.33448],"haus_masjid":[70.67,136.83,0.33333],"haus_masjid_winter":[71.0,136.83,0.33333],"haus_meshy_kirche_dorf":[75.59,98.67,0.33448],"haus_meshy_kirche_dorf_winter":[75.26,98.67,0.33448],"haus_meshy_kirche_rhein":[66.9,83.95,0.33448],"haus_meshy_kirche_rhein_winter":[64.89,83.95,0.33448],"haus_meshy_kirche_sued":[82.28,94.66,0.33448],"haus_meshy_kirche_sued_winter":[81.95,94.66,0.33448],"haus_meshy_kloster":[68.57,98.34,0.33448],"haus_meshy_kloster_winter":[68.23,98.34,0.33448],"haus_meshy_schmiede":[53.85,52.71,0.33448],"haus_meshy_schmiede_winter":[52.85,52.71,0.33448],"haus_meshy_stabkirche":[88.3,88.97,0.33448],"haus_meshy_stabkirche_winter":[83.62,88.97,0.33448],"haus_meshy_taverne":[61.21,71.44,0.33448],"haus_meshy_taverne_winter":[60.54,71.44,0.33448],"haus_moschee":[142.0,343.6,0.33333],"haus_moschee_winter":[142.0,343.6,0.33333],"haus_nord_backsteinhaus":[55.19,94.19,0.33448],"haus_nord_backsteinhaus_winter":[53.85,90.84,0.33448],"haus_nord_hallenhaus":[64.55,69.77,0.33448],"haus_nord_hallenhaus_winter":[57.53,66.09,0.33448],"haus_nord_kate":[52.18,62.75,0.33448],"haus_nord_kate_winter":[45.82,59.07,0.33448],"haus_nord_laden":[74.92,102.55,0.33448],"haus_nord_laden_winter":[74.92,104.89,0.33448],"haus_nord_speicher":[45.82,53.05,0.33448],"haus_nord_speicher_winter":[37.8,49.03,0.33448],"haus_nord_stadthaus":[64.89,103.55,0.33448],"haus_nord_stadthaus_winter":[61.21,100.21,0.33448],"haus_okzitanien_backsteinhaus":[54.52,77.47,0.33448],"haus_okzitanien_backsteinhaus_winter":[53.85,77.47,0.33448],"haus_okzitanien_dorfhaus":[52.18,70.44,0.33448],"haus_okzitanien_dorfhaus_winter":[49.5,70.44,0.33448],"haus_okzitanien_kalksteinhaus":[51.51,82.48,0.33448],"haus_okzitanien_kalksteinhaus_winter":[50.84,104.89,0.33448],"haus_okzitanien_laden":[60.87,84.49,0.33448],"haus_okzitanien_laden_winter":[60.87,84.49,0.33448],"haus_okzitanien_stadthaus":[60.87,89.51,0.33448],"haus_okzitanien_stadthaus_winter":[60.87,104.89,0.33448],"haus_osten_blockhaus":[58.2,59.07,0.33448],"haus_osten_blockhaus_schindel":[58.87,65.76,0.33448],"haus_osten_blockhaus_schindel_winter":[52.51,63.08,0.33448],"haus_osten_blockhaus_winter":[50.51,55.06,0.33448],"haus_osten_kate":[47.83,55.06,0.33448],"haus_osten_kate_winter":[44.15,51.04,0.33448],"haus_osten_laden":[63.89,70.78,0.33448],"haus_osten_laden_winter":[59.2,68.43,0.33448],"haus_portugal_granithaus":[53.18,64.42,0.33448],"haus_portugal_granithaus_winter":[51.18,62.41,0.33448],"haus_portugal_kalkhaus":[48.5,57.06,0.33448],"haus_portugal_kalkhaus_winter":[47.83,57.06,0.33448],"haus_portugal_laden":[52.18,62.75,0.33448],"haus_portugal_laden_winter":[51.18,62.75,0.33448],"haus_rheinland_fachwerkhaus":[57.86,104.89,0.33448],"haus_rheinland_fachwerkhaus_winter":[53.18,86.16,0.33448],"haus_rheinland_laden":[74.92,104.89,0.33448],"haus_rheinland_laden_winter":[63.89,104.89,0.33448],"haus_rheinland_stadthaus":[60.87,104.89,0.33448],"haus_rheinland_stadthaus_winter":[59.54,104.89,0.33448],"haus_rheinland_steinhaus":[56.53,96.53,0.33448],"haus_rheinland_steinhaus_winter":[52.85,104.89,0.33448],"haus_rheinland_winzerhaus":[46.83,104.89,0.33448],"haus_rheinland_winzerhaus_winter":[44.49,72.11,0.33448],"haus_schottland_blackhouse":[54.52,54.05,0.33448],"haus_schottland_blackhouse_winter":[52.85,50.71,0.33448],"haus_schottland_kate":[46.83,60.41,0.33448],"haus_schottland_kate_winter":[45.15,56.73,0.33448],"haus_schottland_laden":[55.52,65.76,0.33448],"haus_schottland_laden_winter":[51.84,62.08,0.33448],"haus_schottland_steinhaus":[74.92,84.82,0.33448],"haus_schottland_steinhaus_winter":[50.51,82.15,0.33448],"haus_sizilien_hofhaus":[56.53,80.14,0.33448],"haus_sizilien_hofhaus_winter":[55.19,80.14,0.33448],"haus_sizilien_kalkhaus":[48.5,66.09,0.33448],"haus_sizilien_kalkhaus_winter":[48.5,66.09,0.33448],"haus_sizilien_laden":[54.85,66.09,0.33448],"haus_sizilien_laden_winter":[54.85,66.09,0.33448],"haus_sizilien_stadthaus":[60.21,90.84,0.33448],"haus_sizilien_stadthaus_winter":[60.21,90.84,0.33448],"haus_sizilien_steinhaus":[51.84,66.76,0.33448],"haus_sizilien_steinhaus_winter":[50.51,66.76,0.33448],"haus_skandinavien_blockhaus":[65.22,58.73,0.33448],"haus_skandinavien_blockhaus_winter":[54.52,55.72,0.33448],"haus_skandinavien_laden":[68.57,65.09,0.33448],"haus_skandinavien_laden_winter":[60.87,61.74,0.33448],"haus_skandinavien_langhaus":[64.55,57.73,0.33448],"haus_skandinavien_langhaus_winter":[55.52,54.05,0.33448],"haus_skandinavien_stabbur":[51.84,58.07,0.33448],"haus_skandinavien_stabbur_winter":[41.48,54.72,0.33448],"haus_skandinavien_stadthaus":[74.92,88.17,0.33448],"haus_skandinavien_stadthaus_winter":[74.92,84.82,0.33448],"haus_ungarn_grubenhaus":[41.81,50.71,0.33448],"haus_ungarn_grubenhaus_winter":[40.81,47.03,0.33448],"haus_ungarn_laden":[55.86,104.89,0.33448],"haus_ungarn_laden_winter":[53.85,70.78,0.33448],"haus_ungarn_lehmhaus":[51.84,57.4,0.33448],"haus_ungarn_lehmhaus_winter":[49.5,53.38,0.33448],"haus_ungarn_steinhaus":[47.83,71.44,0.33448],"haus_ungarn_steinhaus_winter":[46.16,69.44,0.33448],"haus_wales_huette":[45.15,53.05,0.33448],"haus_wales_huette_winter":[41.14,49.03,0.33448],"haus_wales_kate":[46.83,54.05,0.33448],"haus_wales_kate_winter":[45.15,51.71,0.33448],"haus_wales_laden":[54.85,60.07,0.33448],"haus_wales_laden_winter":[50.84,56.06,0.33448],"haus_wales_langhaus":[52.51,59.4,0.33448],"haus_wales_langhaus_winter":[50.17,55.72,0.33448]});
+const KIT = {"alpen_blockhaus":[1.45,1.21,"L"],"alpen_laden":[1.39,1.15,"L"],"alpen_staenderhaus":[1.39,1.09,"L"],"alpen_steinhaus":[1.27,1.09,"L"],"andalus_hofhaus":[1.58,1.21,"L"],"andalus_laden":[1.45,0.97,"L"],"andalus_lehmhaus":[1.33,1.09,"L"],"andalus_ziegelhaus":[1.33,1.03,"L"],"aquitanien_bauernhaus":[1.33,1.03,"L"],"aquitanien_hof":[1.64,1.15,"L"],"aquitanien_laden":[1.39,1.15,"L"],"aquitanien_stadthaus":[1.39,1.15,"L"],"aquitanien_tuffhaus":[1.39,1.09,"L"],"aragon_laden":[1.39,1.15,"L"],"aragon_pyrenaeenhaus":[1.39,1.15,"L"],"aragon_steinhaus":[1.33,1.03,"L"],"aragon_turmhaus":[1.09,1.03,"L"],"england_fachwerkhaus":[1.39,1.09,"L"],"england_kate":[1.33,1.0,"L"],"england_laden":[1.39,1.15,"L"],"england_langhaus":[1.64,0.94,"L"],"england_stadthaus":[1.39,1.15,"L"],"england_steinhaus":[1.33,1.03,"L"],"frankreich_fachwerkhaus":[1.45,1.09,"L"],"frankreich_laden":[1.39,1.09,"L"],"frankreich_stadthaus":[1.27,1.03,"L"],"frankreich_steinhaus":[1.33,1.09,"L"],"irland_kate":[1.33,0.97,"L"],"irland_laden":[1.33,1.03,"L"],"irland_oratorium":[1.09,0.85,"L"],"irland_rundhaus":[1.15,1.15,"L"],"italien_backsteinhaus":[1.52,1.09,"L"],"italien_casa":[1.39,1.03,"L"],"italien_casa_putz":[1.27,1.03,"L"],"italien_laden":[1.39,1.15,"L"],"italien_stadthaus":[1.33,1.15,"L"],"italien_turm":[0.91,0.91,"L"],"kastilien_laden":[1.39,1.15,"L"],"kastilien_lehmhaus":[1.45,1.09,"L"],"kastilien_lehmziegelhaus":[1.33,1.03,"L"],"kastilien_stadthaus":[1.39,1.15,"L"],"kastilien_steinhaus":[1.33,1.09,"L"],"kirche_aquitanisch":[6.16,1.94,"L"],"kirche_backstein":[5.45,3.33,"L"],"kirche_franzoesisch":[5.45,3.33,"L"],"kirche_iberisch":[5.45,3.33,"L"],"kirche_italienisch":[5.27,2.85,"L"],"kirche_normannisch":[5.27,2.85,"L"],"kirche_pisanisch":[5.27,2.85,"L"],"kirche_polnisch":[5.45,3.33,"L"],"kirche_rheinisch":[5.45,3.33,"L"],"kirche_sizilianisch":[5.48,2.67,"L"],"kirche_skandinavisch":[5.71,1.94,"L"],"kirche_tolosanisch":[5.27,2.85,"L"],"korsika_granithaus":[1.21,1.03,"L"],"korsika_kate":[1.27,0.97,"L"],"korsika_laden":[1.33,1.09,"L"],"masjid":[2.35,1.33,"L"],"meshy_kirche_dorf":[2.73,1.78,"L"],"meshy_kirche_rhein":[2.73,1.65,"L"],"meshy_kirche_sued":[2.73,2.38,"L"],"meshy_kloster":[3.03,2.53,"L"],"meshy_schmiede":[1.76,1.21,"L"],"meshy_stabkirche":[2.57,1.85,"L"],"meshy_taverne":[1.97,1.35,"L"],"moschee":[5.15,3.03,"L"],"nord_backsteinhaus":[1.39,1.09,"L"],"nord_hallenhaus":[1.7,1.27,"L"],"nord_kate":[1.27,1.0,"L"],"nord_laden":[1.27,1.45,"L"],"nord_speicher":[0.91,0.85,"L"],"nord_stadthaus":[1.27,1.45,"L"],"okzitanien_backsteinhaus":[1.45,1.09,"L"],"okzitanien_dorfhaus":[1.21,1.03,"L"],"okzitanien_kalksteinhaus":[1.33,1.03,"L"],"okzitanien_laden":[1.39,1.15,"L"],"okzitanien_stadthaus":[1.39,1.15,"L"],"osten_blockhaus":[1.39,1.09,"L"],"osten_blockhaus_schindel":[1.33,1.03,"L"],"osten_kate":[1.21,0.97,"L"],"osten_laden":[1.39,1.09,"L"],"portugal_granithaus":[1.39,1.09,"L"],"portugal_kalkhaus":[1.33,1.03,"L"],"portugal_laden":[1.39,1.09,"L"],"rheinland_fachwerkhaus":[1.39,1.09,"L"],"rheinland_laden":[1.39,1.15,"L"],"rheinland_stadthaus":[1.39,1.15,"L"],"rheinland_steinhaus":[1.33,1.09,"L"],"rheinland_winzerhaus":[1.27,1.03,"L"],"schottland_blackhouse":[1.7,1.03,"L"],"schottland_kate":[1.27,0.97,"L"],"schottland_laden":[1.33,1.03,"L"],"schottland_steinhaus":[1.33,1.03,"L"],"sizilien_hofhaus":[1.58,1.15,"L"],"sizilien_kalkhaus":[1.39,1.09,"L"],"sizilien_laden":[1.39,1.09,"L"],"sizilien_stadthaus":[1.39,1.15,"L"],"sizilien_steinhaus":[1.33,1.03,"L"],"skandinavien_blockhaus":[1.45,1.15,"L"],"skandinavien_laden":[1.21,1.39,"L"],"skandinavien_langhaus":[1.7,1.09,"L"],"skandinavien_stabbur":[0.91,0.85,"L"],"skandinavien_stadthaus":[1.27,1.52,"L"],"ungarn_grubenhaus":[1.21,1.03,"L"],"ungarn_laden":[1.39,1.09,"L"],"ungarn_lehmhaus":[1.45,1.03,"L"],"ungarn_steinhaus":[1.33,1.03,"L"],"wales_huette":[1.09,0.91,"L"],"wales_kate":[1.27,0.97,"L"],"wales_laden":[1.33,1.03,"L"],"wales_langhaus":[1.64,0.91,"L"]};
+const KIT_RAUCH = {"aragon_pyrenaeenhaus":[88.5,17.23],"england_fachwerkhaus":[64.89,15.95],"england_kate":[54.02,4.65],"england_langhaus":[37.66,5.85],"frankreich_fachwerkhaus":[64.82,8.43],"irland_kate":[52.68,5.15],"meshy_schmiede":[50.84,0.13],"meshy_taverne":[78.87,11.07],"rheinland_stadthaus":[73.48,11.07],"schottland_kate":[62.35,18.3],"wales_kate":[50.71,4.01]};
 // KIT-ENDE
 const KIT_LISTEN = {
-  england: { stadt: ['steinhaus', 'fachwerkhaus', 'langhaus', 'fachwerkhaus'], land: ['kate', 'langhaus', 'kate', 'fachwerkhaus'], scheune: ['langhaus'] },
-  nord: { stadt: ['backsteinhaus', 'hallenhaus', 'kate', 'backsteinhaus'], land: ['hallenhaus', 'kate', 'hallenhaus', 'speicher'], scheune: ['speicher'] },
-  italien: { stadt: ['casa', 'casa_putz', 'backsteinhaus', 'casa'], land: ['casa', 'casa_putz'], scheune: ['casa'], selten: 'turm', p: 0.07, nurStadt: true },
+  england: { stadt: ['steinhaus', 'fachwerkhaus', 'stadthaus', 'fachwerkhaus', 'stadthaus'], land: ['kate', 'langhaus', 'kate', 'fachwerkhaus'], scheune: ['langhaus'] },
+  nord: { stadt: ['backsteinhaus', 'stadthaus', 'hallenhaus', 'backsteinhaus', 'stadthaus'], land: ['hallenhaus', 'kate', 'hallenhaus', 'speicher'], scheune: ['speicher'] },
+  italien: { stadt: ['casa', 'stadthaus', 'casa_putz', 'backsteinhaus', 'stadthaus'], land: ['casa', 'casa_putz'], scheune: ['casa'], selten: 'turm', p: 0.07, nurStadt: true },
   wales: { stadt: ['langhaus', 'kate', 'kate'], land: ['kate', 'huette', 'langhaus'], scheune: ['huette'] },
   schottland: { stadt: ['steinhaus', 'blackhouse', 'steinhaus', 'kate'], land: ['blackhouse', 'kate'], scheune: ['blackhouse'] },
   irland: { stadt: ['kate', 'rundhaus', 'kate'], land: ['rundhaus', 'kate', 'rundhaus'], scheune: ['rundhaus'], selten: 'oratorium', p: 0.05 },
   frankreich: { stadt: ['stadthaus', 'steinhaus', 'stadthaus', 'fachwerkhaus'], land: ['fachwerkhaus', 'fachwerkhaus', 'steinhaus'], scheune: ['fachwerkhaus'] },
-  aquitanien: { stadt: ['tuffhaus', 'hof', 'tuffhaus'], land: ['bauernhaus', 'hof', 'bauernhaus'], scheune: ['hof'] },
-  okzitanien: { stadt: ['backsteinhaus', 'kalksteinhaus', 'dorfhaus', 'backsteinhaus'], land: ['dorfhaus', 'kalksteinhaus'], scheune: ['dorfhaus'] },
-  rheinland: { stadt: ['fachwerkhaus', 'steinhaus', 'fachwerkhaus'], land: ['winzerhaus', 'fachwerkhaus', 'winzerhaus'], scheune: ['winzerhaus'] },
+  aquitanien: { stadt: ['tuffhaus', 'stadthaus', 'tuffhaus', 'stadthaus'], land: ['bauernhaus', 'hof', 'bauernhaus'], scheune: ['hof'] },
+  okzitanien: { stadt: ['backsteinhaus', 'stadthaus', 'kalksteinhaus', 'stadthaus'], land: ['dorfhaus', 'kalksteinhaus'], scheune: ['dorfhaus'] },
+  rheinland: { stadt: ['fachwerkhaus', 'stadthaus', 'steinhaus', 'fachwerkhaus', 'stadthaus'], land: ['winzerhaus', 'fachwerkhaus', 'winzerhaus'], scheune: ['winzerhaus'] },
   alpen: { stadt: ['steinhaus', 'staenderhaus', 'steinhaus'], land: ['blockhaus', 'staenderhaus', 'blockhaus'], scheune: ['blockhaus'] },
   osten: { stadt: ['blockhaus_schindel', 'blockhaus', 'blockhaus_schindel'], land: ['blockhaus', 'kate', 'blockhaus'], scheune: ['kate'] },
-  skandinavien: { stadt: ['blockhaus', 'langhaus', 'blockhaus'], land: ['langhaus', 'blockhaus'], scheune: ['stabbur'] },
+  skandinavien: { stadt: ['blockhaus', 'stadthaus', 'langhaus', 'stadthaus'], land: ['langhaus', 'blockhaus'], scheune: ['stabbur'] },
   ungarn: { stadt: ['steinhaus', 'lehmhaus', 'steinhaus'], land: ['lehmhaus', 'grubenhaus', 'lehmhaus'], scheune: ['grubenhaus'] },
-  sizilien: { stadt: ['kalkhaus', 'hofhaus', 'steinhaus', 'kalkhaus'], land: ['steinhaus', 'kalkhaus'], scheune: ['steinhaus'] },
-  kastilien: { stadt: ['steinhaus', 'lehmziegelhaus', 'steinhaus'], land: ['lehmhaus', 'lehmziegelhaus'], scheune: ['lehmhaus'] },
+  sizilien: { stadt: ['kalkhaus', 'stadthaus', 'hofhaus', 'steinhaus', 'stadthaus'], land: ['steinhaus', 'kalkhaus'], scheune: ['steinhaus'] },
+  kastilien: { stadt: ['steinhaus', 'stadthaus', 'lehmziegelhaus', 'stadthaus'], land: ['lehmhaus', 'lehmziegelhaus'], scheune: ['lehmhaus'] },
   aragon: { stadt: ['steinhaus', 'turmhaus', 'steinhaus'], land: ['pyrenaeenhaus', 'steinhaus'], scheune: ['pyrenaeenhaus'] },
   portugal: { stadt: ['granithaus', 'kalkhaus'], land: ['kalkhaus', 'granithaus'], scheune: ['granithaus'] },
   andalus: { stadt: ['hofhaus', 'ziegelhaus', 'hofhaus', 'lehmhaus'], land: ['lehmhaus', 'ziegelhaus'], scheune: ['lehmhaus'] },
@@ -2556,6 +2566,8 @@ function kitHouse(b) {
     const s = siteOf(b), town = s && (s.type === 'stadt' || s.type === 'markt'), L = KIT_LISTEN[r];
     const v = hash2(Math.round(b.x * 10), Math.round(b.y * 10), 11), A = Math.max(b.wx, b.wy) / Math.min(b.wx, b.wy);
     let list = b.wall === 'wood' && !b.lit ? L.scheune : town ? L.stadt : L.land;
+    // Laden im Erdgeschoss (world.js genCity: Häuser an Markt und Hauptstraßen, deren Straße vorn liegt)
+    if (b.shop && KIT[`${r}_laden`]) { if (ART[`haus_${r}_laden`]) list = ['laden']; else wantArt(`haus_${r}_laden`); }
     // Hier und da ein besonderes Haus: Geschlechterturm in oberitalienischen Städten, Oratorium aus Stein in Irland
     if (L.selten && (town || !L.nurStadt) && v < L.p && list !== L.scheune) {
       const k = KIT[`${r}_${L.selten}`], a = k ? Math.max(k[0], k[1]) / Math.min(k[0], k[1]) : 9;
@@ -2569,7 +2581,8 @@ function kitHouse(b) {
     key = `${r}_${ok[Math.min(ok.length - 1, Math.floor(v * ok.length))]}`;
   }
   if (!KIT[key] || !ART[`haus_${key}`]) { wantArt(`haus_${key}`); return null; }
-  const f = fitTo(KIT, key, b.wx, b.wy, 1.2, 0.75);
+  // Häuserzeilen: Tür und Laden (die linke Bildseite) zur Straße, liegt die Straße bei +x, gespiegelt
+  const f = fitTo(KIT, key, b.wx, b.wy, 1.2, 0.75, b.face ? b.face === 'x' : undefined);
   return { id: kitId(key), base: `haus_${key}`, name: key, kit: true, flip: f.flip, sc: f.sc };
 }
 // Sondergebäude aus Meshy (tools/meshy_bauten.py, gerendert mit tools/bau_rendern.py wie die Baukasten-Häuser, in KIT
@@ -2581,9 +2594,18 @@ const MESHY_KIRCHE = {
   skandinavien: 'stabkirche', aquitanien: 'kirche_sued', okzitanien: 'kirche_sued', italien: 'kirche_sued', sizilien: 'kirche_sued',
   kastilien: 'kirche_sued', aragon: 'kirche_sued', portugal: 'kirche_sued', andalus: 'kirche_sued', korsika: 'kirche_sued',
 };
-function meshyBau(b, name, maxSc = 1.2, minSc = 0.75) {
+function meshyBau(b, name, maxSc = 1.2, minSc = 0.75) { return kitBau(b, `meshy_${name}`, maxSc, minSc); }
+// Gegenden mit Backsteinspeichern am Hafen
+const SPEICHER_NORD = { england: 1, wales: 1, schottland: 1, irland: 1, frankreich: 1, rheinland: 1, nord: 1, osten: 1, skandinavien: 1 };
+// Große Kirchen je Gegend (tools/kirchen_baukasten.py, in KIT unter kirche_<stil>, moschee, masjid)
+const KIRCHE_STIL = {
+  england: 'normannisch', wales: 'normannisch', schottland: 'normannisch', irland: 'normannisch', frankreich: 'franzoesisch',
+  aquitanien: 'aquitanisch', okzitanien: 'tolosanisch', rheinland: 'rheinisch', alpen: 'rheinisch', ungarn: 'rheinisch',
+  nord: 'backstein', osten: 'polnisch', skandinavien: 'skandinavisch', italien: 'italienisch', korsika: 'pisanisch',
+  kastilien: 'iberisch', aragon: 'iberisch', portugal: 'iberisch', sizilien: 'sizilianisch', andalus: 'moschee',
+};
+function kitBau(b, key, maxSc = 1.2, minSc = 0.75) {
   if (houseStyle() !== 'neu') return null;
-  const key = `meshy_${name}`;
   if (!KIT[key]) return null;
   if (!ART[`haus_${key}`]) { wantArt(`haus_${key}`); return null; }
   const f = fitTo(KIT, key, b.wx || 1, b.wy || 1, maxSc, minSc);
@@ -2766,6 +2788,9 @@ const STEIN_KIT = { sel: SB_AUSWAHL, tower: 'burgturm', gx: 'burgtor_x', gy: 'bu
 const FESTUNG_KIT = { ...STEIN_KIT, tower: 'festungsturm', flank: 3, flankTower: 'burgturm' };
 function holzRing(site, R, kit = HOLZ_KIT) {
   const W = G.world, N = W.N, tx = Math.floor(site.x), ty = Math.floor(site.y);
+  // Burgen mit eigenem Grundriss (world.js castleShape): Türme an den Außenecken, einspringende Ecken als Mauerecke
+  const sh = castleShape(site, R);
+  if (sh) return planRing(site, R, kit, sh);
   const ring = [];
   for (let k = -R; k <= R; k++) ring.push([tx + k, ty - R], [tx + k, ty + R]);
   for (let k = -R + 1; k < R; k++) ring.push([tx - R, ty + k], [tx + R, ty + k]);
@@ -2788,6 +2813,34 @@ function holzRing(site, R, kit = HOLZ_KIT) {
     const name = tower ? kit.tower : gate ? (nb === 'no+sw' ? kit.gy : kit.gx) : flank ? kit.flankTower : base;
     return { x: x + 0.5, y: y + 0.5, name, base, gate, tower: tower || flank, along: nb === 'no+sw' ? 'y' : 'x' };
   }).sort((a, b) => Math.atan2(a.y - site.y, a.x - site.x) - Math.atan2(b.y - site.y, b.x - site.x));   // einmal rundherum (für den Bau)
+}
+// Mauerring nach dem Grundriss einer Burg: dieselbe Auswahl der Teile nach den Nachbarn im Ring und dem Blick von innen
+// oder außen, Türme an allen Außenecken, an langen geraden Stücken (ab neun Feldern) einer in der Mitte, die Festung
+// dazu Flankentürme alle kit.flank Felder; nie direkt neben einem Tor
+function planRing(site, R, kit, sh) {
+  const W = G.world, N = W.N, tx = Math.floor(site.x), ty = Math.floor(site.y);
+  const set = new Set(sh.ring.map(([x, y]) => y * N + x)), tileAt = (x, y) => W.tiles[y * N + x];
+  let gates = ringCrossings(W, site, R);
+  if (!gates.length) gates = [[tx, ty + sh.P.ay]];
+  const gk = new Set(gates.map(([x, y]) => y * N + x));
+  const nearGate = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => gk.has((y + b) * N + x + a));
+  // Länge des geraden Stücks bis zur nächsten Ecke nach beiden Seiten
+  const run = (x, y, ax, ay) => { let n = 0; while (sh.normal(x + ax * (n + 1), y + ay * (n + 1))) n++; return n; };
+  return sh.ring.filter(([x, y]) => tileAt(x, y) !== T.WATER).map(([x, y]) => {
+    const has = (dx, dy) => set.has((y + dy) * N + x + dx);
+    const nb = [has(-1, 0) && 'nw', has(1, 0) && 'so', has(0, -1) && 'no', has(0, 1) && 'sw'].filter(Boolean).join('+');
+    const sel = kit.sel[nb], tower = sh.corner(x, y) === 1, gate = !tower && gk.has(y * N + x);
+    const base = sel ? (sh.yard(x + sel[0][0], y + sel[0][1]) ? sel[1] : sel[2]) : kit.def;
+    let flank = false;
+    const n = sh.normal(x, y);
+    if (n && !gate && !tower && !nearGate(x, y)) {
+      const [ax, ay] = n[0] ? [0, 1] : [1, 0], a = run(x, y, -ax, -ay), b = run(x, y, ax, ay);
+      if (kit.flank) flank = a >= 2 && b >= 2 && (((a - b) % (kit.flank * 2)) + kit.flank * 2) % (kit.flank * 2) <= 1;
+      else flank = a + b + 1 >= 9 && (a - b === 0 || a - b === 1);
+    }
+    const name = tower ? kit.tower : gate ? (nb === 'no+sw' ? kit.gy : kit.gx) : flank ? kit.flankTower || kit.tower : base;
+    return { x: x + 0.5, y: y + 0.5, name, base, gate, tower: tower || flank, along: nb === 'no+sw' ? 'y' : 'x' };
+  }).sort((a, b) => Math.atan2(a.y - site.y, a.x - site.x) - Math.atan2(b.y - site.y, b.x - site.x));
 }
 // Schadensstufe im Baukasten: 1 leicht, 2 schwer (die Bresche)
 const hbStage = (hit) => (!hit ? 0 : hit.gone || hit.dmg >= 0.55 ? 2 : hit.dmg >= 0.12 ? 1 : 0);
@@ -2836,14 +2889,30 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
   const z0 = groundZ(G.world, cx, cy);
   const add = (x, y, f, bias = 0) => parts.push({ x, y, d: x + y + bias, z: z0, f });
   const stone = '#a5a092', wood = '#8a6440';
+  // Burgen mit eigenem Grundriss (world.js castlePlan): Mauerstücke und Ecken nach der Form, der Bergfried hinten im Hof
+  // (kx, ky: sein unteres Feld, sonst die Mitte), Halle, Kapelle, Stall oder Schmiede und Brunnen davor
+  const sh = ringOnly ? null : castleShape(site, R), [kox, koy] = sh ? keepOffset(site) : [0, 0], kx = cx + kox, ky = cy + koy;
   const sides = [];
-  for (let k = -R; k < R; k++) {
-    sides.push({ x: cx + k + 0.5, y: cy - R, along: 'x' });
-    sides.push({ x: cx + k + 0.5, y: cy + R, along: 'x', front: true, gate: k === -1 || k === 0 });
-    sides.push({ x: cx - R, y: cy + k + 0.5, along: 'y' });
-    sides.push({ x: cx + R, y: cy + k + 0.5, along: 'y', front: true });
+  let corners;
+  if (sh) {
+    const W = G.world, gk = new Set(ringCrossings(W, site, R).map(([x, y]) => `${x},${y}`));
+    for (const [x, y] of sh.ring) {
+      const n = sh.normal(x, y);
+      if (n) sides.push({ x: x + 0.5, y: y + 0.5, along: n[0] ? 'y' : 'x', front: n[0] + n[1] > 0, gate: gk.has(`${x},${y}`) });
+    }
+    corners = sh.ring.filter(([x, y]) => sh.corner(x, y) === 1).map(([x, y]) => [x + 0.5, y + 0.5]);
+  } else {
+    for (let k = -R; k < R; k++) {
+      sides.push({ x: cx + k + 0.5, y: cy - R, along: 'x' });
+      sides.push({ x: cx + k + 0.5, y: cy + R, along: 'x', front: true, gate: k === -1 || k === 0 });
+      sides.push({ x: cx - R, y: cy + k + 0.5, along: 'y' });
+      sides.push({ x: cx + R, y: cy + k + 0.5, along: 'y', front: true });
+    }
+    corners = [[cx - R, cy - R], [cx + R, cy - R], [cx - R, cy + R], [cx + R, cy + R]];
   }
-  const corners = [[cx - R, cy - R], [cx + R, cy - R], [cx - R, cy + R], [cx + R, cy + R]];
+  if (sh && level >= 1) castleYardParts(site, sh.P, level, bannerCol, add);
+  // Tor der gemalten Burgteile (ohne Baukasten): das erste Tor des Rings, sonst vorn in der Mitte
+  const g0 = sh && ringCrossings(G.world, site, R)[0], gx0 = g0 ? g0[0] + 0.5 : cx, gy0 = g0 ? g0[1] + 0.5 : cy + R;
 
   if (level === 0) {
     // Ruine: Mauerreste mit Efeu, Turmstümpfe, Schutt
@@ -2857,11 +2926,17 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
       const h = 10 + r() * 18;
       add(x, y, (c) => { drawShadow(c, x, y, 1.1, 1.1, h); if (!p5(c, 'burg_ruine_turm', x, y, 1.15)) { drawBox(c, x, y, 1.1, 1.1, h, '#8e897e', 0, 'stone'); drawBox(c, x - 0.25, y - 0.2, 0.5, 0.6, 7, '#8e897e', h, 'stone'); } });
     }
-    add(cx - 1.2, cy - 1.2, (c) => {
-      drawShadow(c, cx - 1.2, cy - 1.2, 2.1, 2.1, 30);
-      if (p5(c, 'burg_ruine_turm', cx - 1.2, cy - 1.2, 1.7)) return;
-      drawBox(c, cx - 1.2, cy - 1.2, 2.1, 2.1, 24, '#8e897e', 0, 'stone'); drawBox(c, cx - 1.6, cy - 1.0, 0.8, 1.0, 12, '#8e897e', 24, 'stone');
+    add(kx - 1.2, ky - 1.2, (c) => {
+      drawShadow(c, kx - 1.2, ky - 1.2, 2.1, 2.1, 30);
+      if (p5(c, 'burg_ruine_turm', kx - 1.2, ky - 1.2, 1.7)) return;
+      drawBox(c, kx - 1.2, ky - 1.2, 2.1, 2.1, 24, '#8e897e', 0, 'stone'); drawBox(c, kx - 1.6, ky - 1.0, 0.8, 1.0, 12, '#8e897e', 24, 'stone');
     });
+    if (sh) {
+      // Schutt, wo Halle und Kapelle standen, am Brunnen ein Zelt und ein Feuer
+      for (const b of sh.P.inner) { const x = site.tx + b.x0 + 1, y = site.ty + b.y0 + 1; add(x, y, (c) => { if (!p5(c, 'burg_schutt', x, y, 1.1)) drawStones(c, x, y, 5); }); }
+      if (sh.P.well) { const x = site.tx + sh.P.well[0] + 0.5, y = site.ty + sh.P.well[1] + 0.5; add(x, y, (c) => drawFire(c, { x, y })); }
+      return parts;
+    }
     add(cx - 0.2, cy + 0.1, (c) => p5(c, 'burg_schutt', cx - 0.2, cy + 0.1, 1.1));
     add(cx + 1.4, cy + 1.2, (c) => drawTent(c, { x: cx + 1.4, y: cy + 1.2, wx: 1.1, wy: 1.0, color: '#d8ccb0' }));
     add(cx + 2.4, cy + 2.4, (c) => drawFire(c, { x: cx + 2.4, y: cy + 2.4 }));
@@ -2872,7 +2947,8 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
   if (level === 1 && artKnown('hb_palisade_x_aussen')) {
     // Die Motte steht im Norden des Hofs (Felder −3 … 0) und im Bild genau vor der Nordecke: Dort kein Eckturm (er stand
     // sonst wie ein zweiter Turm hinter dem der Motte), sondern das Eckstück der Palisade. Die Motte ist der Hauptturm.
-    const ring = holzRing(site, R).map((p) => (!ringOnly && p.tower && p.x < cx && p.y < cy ? { ...p, tower: false, name: p.base } : p));
+    const behind = (p) => (sh ? p.x < kx && p.y < ky && kx - p.x + (ky - p.y) <= 9 : p.x < cx && p.y < cy);
+    const ring = holzRing(site, R).map((p) => (!ringOnly && p.tower && behind(p) ? { ...p, tower: false, name: p.base } : p));
     for (const p of ring) {
       add(p.x, p.y, (c) => {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
@@ -2895,11 +2971,11 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     }
     // Motte: Holzturm auf dem Erdhügel, Treppe zum Tor hin; sie steht im freien Block des Hofs, gezeichnet nach ihrem
     // unteren Feld (Mitte der Burg)
-    if (!ringOnly) add(cx, cy, (c) => {
+    if (!ringOnly) add(kx, ky, (c) => {
       const id = hbPick('motte_treppe_sw');
-      if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1.5, cy - 1.5, 62, 30, 0.75); return; }
+      if (id && p5(c, id, kx, ky, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(kx - 1.5, ky - 1.5, 62, 30, 0.75); return; }
       if (artPending('hb_motte_treppe_sw')) return;
-      if (p5(c, 'burg_holzhalle', cx - 1.2, cy - 1.2, 0.85)) banner(c, cx - 1.2, cy - 1.2, 58, bannerCol);
+      if (p5(c, 'burg_holzhalle', kx - 1.2, ky - 1.2, 0.85)) banner(c, kx - 1.2, ky - 1.2, 58, bannerCol);
     }, 0.2);
     return parts;
   }
@@ -2925,11 +3001,11 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
         drawBox(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, p.tower || p.gate ? 46 : 30, stone, 0, 'stone');
       }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
     }
-    if (!ringOnly) add(cx, cy, (c) => {
+    if (!ringOnly) add(kx, ky, (c) => {
       const id = sbPick('donjon', stil);
-      if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1, cy - 1, 70, 44, 0.85); return; }
+      if (id && p5(c, id, kx, ky, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(kx - 1, ky - 1, 70, 44, 0.85); return; }
       if (artPending(bsBase('sb', stil, 'donjon'))) return;
-      p5(c, 'burg_bergfried', cx - 1.1, cy - 1.1, 1.1, false, bannerCol);
+      p5(c, 'burg_bergfried', kx - 1.1, ky - 1.1, 1.1, false, bannerCol);
     }, 0.2);
     return parts;
   }
@@ -2954,25 +3030,25 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     // Holztürme an den Ecken, Tor mit Wehrgang (offen, geschlossen oder beschädigt)
     for (const [x, y] of corners) add(x, y, (c) => p5(c, p5dmg('burg_holzturm', dmgStage(wallHit(site, x, y))), x, y, 1.25), 0.4);
     if (ART.burg_holztor) {
-      add(cx, cy + R, (c) => { const st = dmgStage(wallHit(site, cx, cy + R)); p5(c, st ? p5dmg('burg_holztor', st) : castleGateClosed(site) ? 'burg_holztor_zu' : 'burg_holztor', cx, cy + R, 1.4); }, 0.3);
+      add(gx0, gy0, (c) => { const st = dmgStage(wallHit(site, gx0, gy0)); p5(c, st ? p5dmg('burg_holztor', st) : castleGateClosed(site) ? 'burg_holztor_zu' : 'burg_holztor', gx0, gy0, 1.4); }, 0.3);
     } else {
-      for (const gx of [-1.15, 1.15]) add(cx + gx, cy + R, (c) => { drawBox(c, cx + gx, cy + R, 0.5, 0.5, 34, wood, 0, 'plank'); drawPyramid(c, cx + gx, cy + R, 0.5, 0.5, 34, 8, ROOFS.wood); });
+      for (const gx of [-1.15, 1.15]) add(gx0 + gx, gy0, (c) => { drawBox(c, gx0 + gx, gy0, 0.5, 0.5, 34, wood, 0, 'plank'); drawPyramid(c, gx0 + gx, gy0, 0.5, 0.5, 34, 8, ROOFS.wood); });
     }
-    if (!ringOnly) add(cx - 1.2, cy - 1.2, (c) => {
-      drawShadow(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 70);
+    if (!ringOnly) add(kx - 1.2, ky - 1.2, (c) => {
+      drawShadow(c, kx - 1.2, ky - 1.2, 1.6, 1.6, 70);
       // Holzhalle mit Schindeldach als Haupthaus der Holzburg
-      if (p5(c, 'burg_holzhalle', cx - 1.2, cy - 1.2, 0.85)) {
-        banner(c, cx - 1.2, cy - 1.2, 58, bannerCol);
-        if (darkness() > 0.2) addLight(cx - 0.8, cy - 1.0, 14, 30, 0.8);
+      if (p5(c, 'burg_holzhalle', kx - 1.2, ky - 1.2, 0.85)) {
+        banner(c, kx - 1.2, ky - 1.2, 58, bannerCol);
+        if (darkness() > 0.2) addLight(kx - 0.8, ky - 1.0, 14, 30, 0.8);
         return;
       }
-      drawBox(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 56, wood, 0, 'plank');
-      faceQuad(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 'L', 0.4, 0.6, 0, 12, '#3a2a1c');
-      faceQuad(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 'R', 0.4, 0.55, 34, 42, darkness() > 0.2 ? '#ffcf6a' : '#2a2018');
-      drawBox(c, cx - 1.2, cy - 1.2, 1.9, 1.9, 4, '#7c5a3a', 50);
-      drawPyramid(c, cx - 1.2, cy - 1.2, 1.6, 1.6, 56, 22, ROOFS.wood);
-      banner(c, cx - 1.2, cy - 1.2, 78, bannerCol);
-      if (darkness() > 0.2) addLight(cx - 0.4, cy - 1.2, 38, 26, 0.8);
+      drawBox(c, kx - 1.2, ky - 1.2, 1.6, 1.6, 56, wood, 0, 'plank');
+      faceQuad(c, kx - 1.2, ky - 1.2, 1.6, 1.6, 'L', 0.4, 0.6, 0, 12, '#3a2a1c');
+      faceQuad(c, kx - 1.2, ky - 1.2, 1.6, 1.6, 'R', 0.4, 0.55, 34, 42, darkness() > 0.2 ? '#ffcf6a' : '#2a2018');
+      drawBox(c, kx - 1.2, ky - 1.2, 1.9, 1.9, 4, '#7c5a3a', 50);
+      drawPyramid(c, kx - 1.2, ky - 1.2, 1.6, 1.6, 56, 22, ROOFS.wood);
+      banner(c, kx - 1.2, ky - 1.2, 78, bannerCol);
+      if (darkness() > 0.2) addLight(kx - 0.4, ky - 1.2, 38, 26, 0.8);
     });
     return parts;
   }
@@ -3006,44 +3082,44 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     }, 0.4);
   }
   // Torhaus mit zwei Rundtürmen: offen, geschlossen oder beschädigt, die Banner in der Farbe des Herrn
-  if (ART.burg_stein_tor) add(cx, cy + R, (c) => { const st = dmgStage(wallHit(site, cx, cy + R)); p5(c, st ? p5dmg('burg_stein_tor', st) : castleGateClosed(site) ? 'burg_stein_tor_zu' : 'burg_stein_tor', cx, cy + R, level >= 3 ? 1.25 : 1.15, false, bannerCol); }, 0.3);
+  if (ART.burg_stein_tor) add(gx0, gy0, (c) => { const st = dmgStage(wallHit(site, gx0, gy0)); p5(c, st ? p5dmg('burg_stein_tor', st) : castleGateClosed(site) ? 'burg_stein_tor_zu' : 'burg_stein_tor', gx0, gy0, level >= 3 ? 1.25 : 1.15, false, bannerCol); }, 0.3);
   else for (const gx of [-1.3, 1.3]) {
-    add(cx + gx, cy + R, (c) => {
-      drawBox(c, cx + gx, cy + R, 1.0, 1.0, wh + 16, stone, 0, 'stone');
-      drawMerlons(c, cx + gx, cy + R, 1.0, 1.0, wh + 16, stone);
+    add(gx0 + gx, gy0, (c) => {
+      drawBox(c, gx0 + gx, gy0, 1.0, 1.0, wh + 16, stone, 0, 'stone');
+      drawMerlons(c, gx0 + gx, gy0, 1.0, 1.0, wh + 16, stone);
     }, 0.3);
   }
-  if (!ART.burg_stein_tor) add(cx, cy + R - 0.05, (c) => {
-    drawBox(c, cx, cy + R, 1.6, 0.8, 10, stone, wh - 4, 'stone');
-    faceQuad(c, cx, cy + R, 1.6, 0.8, 'L', 0.05, 0.95, wh - 4, wh - 3, '#3a2a1c');
+  if (!ART.burg_stein_tor) add(gx0, gy0 - 0.05, (c) => {
+    drawBox(c, gx0, gy0, 1.6, 0.8, 10, stone, wh - 4, 'stone');
+    faceQuad(c, gx0, gy0, 1.6, 0.8, 'L', 0.05, 0.95, wh - 4, wh - 3, '#3a2a1c');
     c.strokeStyle = '#3a3632'; c.lineWidth = 1;
     c.beginPath();
-    for (let k = 1; k < 6; k++) { const a = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 4), d = facePoint(cx, cy + R, 1.6, 0.8, 'L', k / 6, wh - 14); c.moveTo(a[0], a[1]); c.lineTo(d[0], d[1]); }
+    for (let k = 1; k < 6; k++) { const a = facePoint(gx0, gy0, 1.6, 0.8, 'L', k / 6, wh - 4), d = facePoint(gx0, gy0, 1.6, 0.8, 'L', k / 6, wh - 14); c.moveTo(a[0], a[1]); c.lineTo(d[0], d[1]); }
     c.stroke();
   }, 0.2);
   if (ringOnly) return parts;
   if (level >= 3) {
-    for (const [x, y] of [[cx, cy - R], [cx - R, cy]]) add(x, y, (c) => { if (p5(c, p5dmg('burg_stein_turm', dmgStage(wallHit(site, x, y))), x, y, 1.15)) return; drawBox(c, x, y, 1.1, 1.1, 56, stone, 0, 'stone'); drawPyramid(c, x, y, 1.1, 1.1, 56, 24, ROOFS.slate); }, 0.3);
+    for (const [x, y] of sh ? [] : [[cx, cy - R], [cx - R, cy]]) add(x, y, (c) => { if (p5(c, p5dmg('burg_stein_turm', dmgStage(wallHit(site, x, y))), x, y, 1.15)) return; drawBox(c, x, y, 1.1, 1.1, 56, stone, 0, 'stone'); drawPyramid(c, x, y, 1.1, 1.1, 56, 24, ROOFS.slate); }, 0.3);
   }
   const kw = level >= 3 ? 2.8 : 2.2, kh = level >= 3 ? 100 : 76;
-  add(cx - 1.1, cy - 1.1, (c) => {
-    drawShadow(c, cx - 1.1, cy - 1.1, kw, kw, kh);
+  add(kx - 1.1, ky - 1.1, (c) => {
+    drawShadow(c, kx - 1.1, ky - 1.1, kw, kw, kh);
     // Bergfried: normannischer Wohnturm, in der Festung der große mit Ecktürmchen; Banner in der Farbe des Herrn
-    if (p5(c, level >= 3 ? 'burg_bergfried_gross' : 'burg_bergfried', cx - 1.1, cy - 1.1, level >= 3 ? 1.12 : 1.1, false, bannerCol)) {
-      if (darkness() > 0.2) addLight(cx - 1.1, cy - 1.1 + kw / 2, kh * 0.5, 40, 0.8);
+    if (p5(c, level >= 3 ? 'burg_bergfried_gross' : 'burg_bergfried', kx - 1.1, ky - 1.1, level >= 3 ? 1.12 : 1.1, false, bannerCol)) {
+      if (darkness() > 0.2) addLight(kx - 1.1, ky - 1.1 + kw / 2, kh * 0.5, 40, 0.8);
       return;
     }
-    drawBox(c, cx - 1.1, cy - 1.1, kw, kw, kh, '#ada798', 0, 'stone');
-    faceQuad(c, cx - 1.1, cy - 1.1, kw, kw, 'L', 0.38, 0.62, 0, 18, '#5a4030');
-    faceQuad(c, cx - 1.1, cy - 1.1, kw, kw, 'L', 0.42, 0.58, 0, 16, '#2c2420');
+    drawBox(c, kx - 1.1, ky - 1.1, kw, kw, kh, '#ada798', 0, 'stone');
+    faceQuad(c, kx - 1.1, ky - 1.1, kw, kw, 'L', 0.38, 0.62, 0, 18, '#5a4030');
+    faceQuad(c, kx - 1.1, ky - 1.1, kw, kw, 'L', 0.42, 0.58, 0, 16, '#2c2420');
     for (const z of [0.45, 0.72]) {
       const lit = darkness() > 0.2;
-      faceQuad(c, cx - 1.1, cy - 1.1, kw, kw, 'L', 0.2, 0.3, kh * z, kh * z + 9, lit ? '#ffd27a' : '#2c2622');
-      faceQuad(c, cx - 1.1, cy - 1.1, kw, kw, 'R', 0.6, 0.7, kh * z, kh * z + 9, lit ? '#ffd27a' : '#2c2622');
+      faceQuad(c, kx - 1.1, ky - 1.1, kw, kw, 'L', 0.2, 0.3, kh * z, kh * z + 9, lit ? '#ffd27a' : '#2c2622');
+      faceQuad(c, kx - 1.1, ky - 1.1, kw, kw, 'R', 0.6, 0.7, kh * z, kh * z + 9, lit ? '#ffd27a' : '#2c2622');
     }
-    drawMerlons(c, cx - 1.1, cy - 1.1, kw, kw, kh, '#ada798', 0.24);
-    banner(c, cx - 1.1, cy - 1.1, kh + 6, bannerCol);
-    if (darkness() > 0.2) addLight(cx - 1.1, cy - 1.1 + kw / 2, kh * 0.5, 40, 0.8);
+    drawMerlons(c, kx - 1.1, ky - 1.1, kw, kw, kh, '#ada798', 0.24);
+    banner(c, kx - 1.1, ky - 1.1, kh + 6, bannerCol);
+    if (darkness() > 0.2) addLight(kx - 1.1, ky - 1.1 + kw / 2, kh * 0.5, 40, 0.8);
   });
   return parts;
 }
@@ -4080,6 +4156,26 @@ function baronCastleParts(s) {
   return parts;
 }
 
+// Hof einer Burg mit eigenem Grundriss (world.js planCastle): Rittersaal, Kapelle und Stall, Schmiede oder Unterkunft auf
+// 2×2-Plätzen vor dem Bergfried, als Hof-Bilder des Burgbaus (eigen_*_hof_<stufe>), dazu der Brunnen
+const CP_ID = { rittersaal: 'halle', kapelle: 'kapelle', stall: 'stall', schmiede: 'schmiede', unterkunft: 'kaserne' };
+function castleYardParts(site, P, level, col, add) {
+  const tx = Math.floor(site.x), ty = Math.floor(site.y), L = Math.min(3, Math.max(1, level));
+  const near = Math.hypot(site.x - G.s.player.x, site.y - G.s.player.y) < NEAR_BOGEN;
+  for (const b of P.inner) {
+    const id = CP_ID[b.n], p = { x: tx + b.x0 + 1, y: ty + b.y0 + 1, size: 2 };
+    const base = id && eigenBase(id, L, p), sid = base && eigenPick(base, 0, near);
+    if (sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, id, 0, col)); addCastleActors(add, id, L, p, 0, sid, col); }
+    else if (base && eigenWaiting(base)) rebuildLater();
+    else if (id) addCastleBuilding(add, id, L, p, site);
+  }
+  if (P.well) { const w = { x: tx + P.well[0] + 0.5, y: ty + P.well[1] + 0.5 }; add(w.x, w.y, (c) => drawWell(c, w)); }
+}
+function castleYardBases(site, level) {
+  const P = castlePlanOf(site), tx = Math.floor(site.x), ty = Math.floor(site.y), L = Math.min(3, Math.max(1, level || 1));
+  return P ? P.inner.map((b) => CP_ID[b.n] && eigenBase(CP_ID[b.n], L, { x: tx + b.x0 + 1, y: ty + b.y0 + 1, size: 2 })).filter(Boolean) : [];
+}
+
 // Mehrspieler: Burg eines Mitspielers (castle.js, peerCastle), mit seinen Gebäuden auf seinen Bauplätzen, in seiner
 // Farbe, dazu seine Baustelle. Mauern und Bergfried zeichnet castlePieces nach seiner Burgstufe und Burgart.
 function peerCastleParts(s) {
@@ -4155,6 +4251,12 @@ export function prefetchArt(dt) {
     const bl = baronLayout(s.baron);
     baronPlots(s.baron).forEach((q, i) => { if (q && bl[i]) take(eigenBase(q.id, q.lv, bl[i]), 0, d < NEAR_BOGEN); });
     if (b.con && b.con.kind === 'bau' && bl[b.con.plot]) take(eigenBase(b.con.id, b.con.level, bl[b.con.plot]), 0, d < NEAR_BOGEN);
+  }
+  // Burgen mit eigenem Grundriss: die Gebäude im Hof
+  for (const s of W.sites) {
+    if (s.type !== 'burg' || !(s.castleLevel >= 1) || !castlePlanOf(s)) continue;
+    const d = Math.hypot(s.x - pl.x, s.y - pl.y);
+    if (d <= FAR_BOGEN) for (const base of castleYardBases(s, s.castleLevel)) take(base, 0, d < NEAR_BOGEN);
   }
   let freed = false;
   for (const sh of loadedSheets('eigenbogen_')) {

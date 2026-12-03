@@ -147,6 +147,7 @@ export function isWalkable(W, x, y, animal = false) {
 // ---------------------------------------------------------------- Mauern
 // Burgmauern und Palisaden sperren ihre Felder. Straßenfelder bleiben offen: Dort ist das Tor.
 export function wallRing(W, s, R) {
+  if (castlePlanOf(s, R)) return castleShape(s, R).ring;
   const out = [];
   for (let k = -R; k <= R; k++) out.push([s.tx + k, s.ty - R], [s.tx + k, s.ty + R], [s.tx - R, s.ty + k], [s.tx + R, s.ty + k]);
   return out;
@@ -160,28 +161,37 @@ const RING_GATES = 2;
 export function ringCrossings(W, s, R) {
   const N = W.N, road = (x, y) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; };
   const seen = new Set(), all = [], out = [];
+  // Außenrichtung eines geraden Mauerstücks (an den Ecken keine: dort gibt es kein Tor) und Felder im Hof
+  const sh = castlePlanOf(s, R) ? castleShape(s, R) : null;
+  const outward = (x, y) => {
+    if (sh) return sh.normal(x, y);
+    const dx = x - s.tx, dy = y - s.ty;
+    if (Math.abs(dx) === R && Math.abs(dy) === R) return null;
+    return Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+  };
+  const inYard = (x, y) => (sh ? sh.yard(x, y) : Math.max(Math.abs(x - s.tx), Math.abs(y - s.ty)) < R);
   for (const [x, y] of wallRing(W, s, R)) {
     const i = y * N + x;
     if (seen.has(i) || !road(x, y)) continue;
     seen.add(i);
-    const dx = x - s.tx, dy = y - s.ty;
-    if (Math.abs(dx) === R && Math.abs(dy) === R) continue;
+    const o = outward(x, y);
+    if (!o) continue;
     all.push([x, y]);
-    const [ox, oy] = Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    const [ox, oy] = o;
     if (road(x + ox, y + oy) || road(x - ox, y - oy)) out.push([x, y]);
   }
   if (!out.length && all.length) out.push(all[Math.floor(all.length / 2)]);
   if (out.length <= 1) return out;
   // Wie weit führt die Straße von der Kreuzung nach außen? (Feld für Feld, auch um Biegungen, höchstens 16)
   const reach = ([x, y]) => {
-    const dx = x - s.tx, dy = y - s.ty, [ox, oy] = Math.abs(dy) === R ? [0, Math.sign(dy)] : [Math.sign(dx), 0];
+    const [ox, oy] = outward(x, y);
     let cx = x, cy = y, n = 0;
     const seen2 = new Set([y * N + x]);
     for (let k = 0; k < 16; k++) {
       let next = null;
       for (const [ax, ay] of [[ox, oy], [oy, ox], [-oy, -ox], [ox + oy, oy + ox], [ox - oy, oy - ox]]) {
         const nx = cx + ax, ny = cy + ay, ki = ny * N + nx;
-        if (seen2.has(ki) || Math.max(Math.abs(nx - s.tx), Math.abs(ny - s.ty)) < R || !road(nx, ny)) continue;
+        if (seen2.has(ki) || inYard(nx, ny) || !road(nx, ny)) continue;
         next = [nx, ny]; seen2.add(ki); break;
       }
       if (!next) break;
@@ -198,6 +208,225 @@ export function ringCrossings(W, s, R) {
   }
   return keep;
 }
+// ---------------------------------------------------------------- Grundriss der Burgen
+// Die Burgen der Welt sind keine Quadrate mehr. Wie bei den Burgen der Zeit folgt der Bering dem Gelände: ein Rechteck
+// (Ludlow, Richmond), ein Vieleck mit abgeschrägten Ecken (Framlingham, Pembroke), eine Spornburg, die sich zu einer
+// Seite hin verjüngt (Château Gaillard, Beeston), oder unregelmäßig mit einer oder zwei abgeschrägten Ecken. Der
+// Grundriss in Feldern um die Mitte: halbe Ausdehnung ax, ay (4 oder 5; die Felder bis ±5 hält die Erzeugung ohnehin
+// frei) und je Viertel eine Abschrägung [in x, in y] von mindestens zwei Feldern (Viertel 0: −x −y, 1: +x −y, 2: −x +y,
+// 3: +x +y). Die Mauer ist der Rand der Fläche (Felder mit einem Nachbarn draußen, auch schräg), so bleibt sie
+// geschlossen. Der Bergfried steht nicht mehr in der Mitte, sondern hinten im Hof, weit weg vom Tor (wie in Rochester,
+// Dover und Hedingham); davor Halle, Kapelle, Stall oder Schmiede und der Brunnen (render.js castlePieces).
+// Deine Burg und die Burgen mit Bauplätzen (Barone, Grafschaftssitze) behalten ihr Quadrat: Dort liegen die Bauplätze.
+const CPLAN_R = 4;
+export function castlePlanOf(s, R = CPLAN_R) {
+  return s && s.cplan && R === CPLAN_R && s.type === 'burg' && !s.ringR && !s.baron && !s.plotSeat ? s.cplan : null;
+}
+function cpIn(P, dx, dy) {
+  const ux = Math.abs(dx), uy = Math.abs(dy);
+  if (ux > P.ax || uy > P.ay) return false;
+  const c = P.cut[(dx > 0 ? 1 : 0) + (dy > 0 ? 2 : 0)];
+  return !(c && ux > P.ax - c[0] && uy > P.ay - c[1]);
+}
+function cpEdge(P, dx, dy) {
+  if (!cpIn(P, dx, dy)) return false;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (!cpIn(P, dx + i, dy + j)) return true;
+  return false;
+}
+const cpYard = (P, dx, dy) => cpIn(P, dx, dy) && !cpEdge(P, dx, dy);
+// Form zum Grundriss (zwischengespeichert): ring (Felder der Mauer), yard(x, y) im Hof, normal(x, y) Außenrichtung eines
+// geraden Stücks (null an Ecken), corner(x, y) 1 an einer Außenecke, −1 an einer einspringenden Ecke, sonst 0
+const SHAPES = new WeakMap();
+export function castleShape(s, R = CPLAN_R) {
+  const P = castlePlanOf(s, R);
+  if (!P) return null;
+  let sh = SHAPES.get(P);
+  if (sh && sh.tx === s.tx && sh.ty === s.ty) return sh;
+  const tx = s.tx, ty = s.ty, ring = [];
+  for (let dy = -P.ay; dy <= P.ay; dy++) for (let dx = -P.ax; dx <= P.ax; dx++) if (cpEdge(P, dx, dy)) ring.push([tx + dx, ty + dy]);
+  const rel = (f) => (x, y) => f(Math.floor(x) - tx, Math.floor(y) - ty);
+  const normal = (dx, dy) => {
+    if (!cpEdge(P, dx, dy)) return null;
+    const rx = cpEdge(P, dx - 1, dy) && cpEdge(P, dx + 1, dy), ry = cpEdge(P, dx, dy - 1) && cpEdge(P, dx, dy + 1);
+    if (rx && !ry) return [0, cpIn(P, dx, dy + 1) ? -1 : 1];
+    if (ry && !rx) return [cpIn(P, dx + 1, dy) ? -1 : 1, 0];
+    return null;
+  };
+  const corner = (dx, dy) => {
+    if (!cpEdge(P, dx, dy) || normal(dx, dy)) return 0;
+    const sx = cpEdge(P, dx + 1, dy) ? 1 : cpEdge(P, dx - 1, dy) ? -1 : 0, sy = cpEdge(P, dx, dy + 1) ? 1 : cpEdge(P, dx, dy - 1) ? -1 : 0;
+    if (!sx || !sy) return 0;
+    return cpYard(P, dx + sx, dy + sy) ? 1 : -1;
+  };
+  sh = { tx, ty, P, ring, yard: rel((dx, dy) => cpYard(P, dx, dy)), inPlan: rel((dx, dy) => cpIn(P, dx, dy)), normal: rel(normal), corner: rel(corner) };
+  SHAPES.set(P, sh);
+  return sh;
+}
+// Im Hof einer Burg? (Grundriss oder Quadrat mit Rand m; für Belagerung und Mehrspieler)
+export function castleYard(s, R, x, y, m = 0.6) {
+  const sh = castleShape(s, R);
+  if (sh) return sh.yard(x, y);
+  return Math.abs(x - s.x) < R - m && Math.abs(y - s.y) < R - m;
+}
+// Größte halbe Ausdehnung des Rings (für Lager, Fluchtpunkte, Belagerungswerke)
+export function castleExtent(s, R = CPLAN_R) { const P = castlePlanOf(s, R); return P ? Math.max(P.ax, P.ay) : R; }
+
+// Gebäude im Hof einer Burg ohne Bauplätze: Grundflächen der Hof-Bilder aus tools/eigen_baukasten.py (castle.js
+// EIGEN_PLATZ, *_hof_<stufe>, die größte der drei Stufen) relativ zur Mitte des 2 × 2-Platzes
+const CP_HOF = {
+  rittersaal: [[-0.05, -0.25, 1.94, 1.4]], kapelle: [[-0.15, -0.2, 1.4, 1.03]], stall: [[-0.1, -0.35, 1.46, 1.09]],
+  schmiede: [[-0.15, -0.35, 1.46, 1.15]], unterkunft: [[-0.05, -0.38, 1.82, 1.15]],
+};
+export function castleYardRects(s) {
+  const P = castlePlanOf(s);
+  if (!P) return [];
+  const out = [];
+  for (const b of P.inner) for (const [x, y, wx, wy] of CP_HOF[b.n] || []) out.push([s.tx + b.x0 + 1 + x, s.ty + b.y0 + 1 + y, wx, wy]);
+  if (P.well) out.push([s.tx + P.well[0] + 0.5, s.ty + P.well[1] + 0.5, 0.6, 0.6]);
+  return out;
+}
+// Grundriss wählen (nach den Straßen, vor den Häusern): einige Formen aus dem Zufall der Burg, die mit dem wenigsten
+// Wasser und den wenigsten Straßenfeldern längs der Mauer gewinnt. Danach Bergfried und Hofgebäude.
+function planCastle(W, s) {
+  if (s.type !== 'burg' || s.baron || s.plotSeat) return;
+  const N = W.N, rng = mulberry32((W.seed ^ strHash('bering:' + s.id)) >>> 0);
+  const tile = (dx, dy) => { const x = s.tx + dx, y = s.ty + dy; return x < 1 || y < 1 || x >= N - 1 || y >= N - 1 ? T.WATER : W.tiles[y * N + x]; };
+  const isRoad = (dx, dy) => { const t = tile(dx, dy); return t === T.ROAD || t === T.BRIDGE; };
+  const cutPick = () => (rng() < 0.5 ? [2, 2] : rng() < 0.5 ? [3, 2] : [2, 3]);
+  const form = () => {
+    const P = { ax: 5, ay: 5, cut: [null, null, null, null] }, f = rng();
+    if (f < 0.26) {
+      P.form = 'rechteck';
+      if (rng() < 0.5) P.ay = 4; else P.ax = 4;
+      if (rng() < 0.5) P.cut[Math.floor(rng() * 4)] = [2, 2];
+    } else if (f < 0.5) {
+      P.form = 'vieleck';
+      for (let q = 0; q < 4; q++) P.cut[q] = cutPick();
+    } else if (f < 0.76) {
+      // Spornburg: die beiden Ecken einer Seite tief abgeschrägt, die Seite gegenüber manchmal ein wenig
+      P.form = 'sporn';
+      const side = Math.floor(rng() * 4), qs = [[0, 1], [1, 3], [2, 3], [0, 2]][side], op = [[2, 3], [0, 2], [0, 1], [1, 3]][side];
+      for (const q of qs) P.cut[q] = [3, 3];
+      if (rng() < 0.4) for (const q of op) P.cut[q] = [2, 2];
+    } else {
+      P.form = 'unregelmaessig';
+      if (rng() < 0.4) P.ay = 4; else if (rng() < 0.5) P.ax = 4;
+      const n = rng() < 0.5 ? 2 : 1;
+      for (let k = 0; k < n; k++) P.cut[Math.floor(rng() * 4)] = cutPick();
+    }
+    return P;
+  };
+  let best = null;
+  for (let k = 0; k < 6; k++) {
+    const P = form();
+    let water = 0, along = 0;
+    s.cplan = P;
+    const sh = castleShape(s), gates = ringCrossings(W, s, CPLAN_R), gk = new Set(gates.map(([x, y]) => `${x},${y}`));
+    for (const [x, y] of sh.ring) {
+      const t = tile(x - s.tx, y - s.ty);
+      if (t === T.WATER) water++;
+      else if ((t === T.ROAD || t === T.BRIDGE) && !gk.has(`${x},${y}`)) along++;
+    }
+    for (let dy = -P.ay; dy <= P.ay; dy++) for (let dx = -P.ax; dx <= P.ax; dx++) if (cpYard(P, dx, dy) && tile(dx, dy) === T.WATER) water++;
+    if (!placeCastleYard(P, gates.length ? gates.map(([x, y]) => [x - s.tx, y - s.ty]) : [[0, P.ay]], tile, isRoad, rng)) continue;
+    const score = water * 3 + along * 2;
+    if (!best || score < best.score) best = { P, score };
+  }
+  if (best) s.cplan = best.P; else delete s.cplan;
+}
+// Bergfried (4 × 4 Felder vorgemerkt: die Motte der Holzburg braucht so viel, der Donjon 3 × 3) und Hofgebäude
+// (Plätze 2 × 2) im Hof, ein Feld Abstand zueinander, die Felder hinter den Toren frei; danach muss der ganze Hof von den
+// Toren aus erreichbar bleiben, sonst fällt das zuletzt gesetzte Gebäude weg.
+function placeCastleYard(P, gates, tile, isRoad, rng) {
+  const yard = (dx, dy) => cpYard(P, dx, dy) && tile(dx, dy) !== T.WATER;
+  const K = (x, y) => `${x},${y}`;
+  // Felder hinter den Toren (zwei tief)
+  const gateIn = new Set();
+  const inward = gates.map(([gx, gy]) => {
+    const ox = cpEdge(P, gx - 1, gy) && cpEdge(P, gx + 1, gy) ? 0 : cpIn(P, gx + 1, gy) ? 1 : -1;
+    const oy = ox ? 0 : cpIn(P, gx, gy + 1) ? 1 : -1;
+    for (let d = 1; d <= 2; d++) for (let w = -1; w <= 1; w++) gateIn.add(K(gx + ox * d + (ox ? 0 : w), gy + oy * d + (oy ? 0 : w)));
+    return [gx + ox, gy + oy];
+  });
+  const gm = inward.reduce((a, g) => [a[0] + g[0] / inward.length, a[1] + g[1] / inward.length], [0, 0]);
+  // Bergfried: das untere Feld (kx, ky), belegt kx−3 … kx, ky−3 … ky; möglichst weit vom Tor und hinten (−x −y: im Bild
+  // dahinter, so bleibt der Hof sichtbar), ohne Straße darunter
+  const kc = [];
+  for (let ky = -P.ay; ky <= P.ay; ky++) for (let kx = -P.ax; kx <= P.ax; kx++) {
+    let ok = true, roads = 0;
+    for (let j = 0; j < 4 && ok; j++) for (let i = 0; i < 4; i++) {
+      const x = kx - i, y = ky - j;
+      if (!yard(x, y) || gateIn.has(K(x, y))) { ok = false; break; }
+      if (isRoad(x, y)) roads++;
+    }
+    if (ok) kc.push({ kx, ky, sc: Math.hypot(kx - 1.5 - gm[0], ky - 1.5 - gm[1]) - (kx + ky) * 0.3 - roads * 1.5 + rng() * 0.4 });
+  }
+  kc.sort((a, b) => b.sc - a.sc);
+  const used = new Set();
+  // Ist der Hof (ohne Belegtes) von den Toren aus ganz erreichbar?
+  const connected = () => {
+    const seen = new Set(), q = inward.filter(([x, y]) => yard(x, y) && !used.has(K(x, y))).map(([x, y]) => [x, y]);
+    for (const [x, y] of q) seen.add(K(x, y));
+    while (q.length) {
+      const [x, y] = q.pop();
+      for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + ex, ny = y + ey, k = K(nx, ny);
+        if (seen.has(k) || !yard(nx, ny) || used.has(k)) continue;
+        seen.add(k); q.push([nx, ny]);
+      }
+    }
+    for (let dy = -P.ay; dy <= P.ay; dy++) for (let dx = -P.ax; dx <= P.ax; dx++) if (yard(dx, dy) && !used.has(K(dx, dy)) && !seen.has(K(dx, dy))) return false;
+    return seen.size > 0;
+  };
+  // Der beste Platz für den Bergfried, der den Hof nicht zerteilt
+  const kb = kc.find((c) => {
+    used.clear();
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) used.add(K(c.kx - i, c.ky - j));
+    return connected();
+  });
+  if (!kb) return false;
+  P.kx = kb.kx; P.ky = kb.ky;
+  // Hofgebäude: Halle beim Bergfried, Kapelle, dazu Stall, Schmiede oder Mannschaftshaus nahe am Tor
+  const third = ['stall', 'schmiede', 'unterkunft'][Math.floor(rng() * 3)];
+  P.inner = [];
+  for (const [n, near] of [['rittersaal', 'keep'], ['kapelle', 'far'], [third, 'gate']]) {
+    let pb = null;
+    for (let y0 = -P.ay; y0 < P.ay; y0++) for (let x0 = -P.ax; x0 < P.ax; x0++) {
+      let ok = true;
+      for (let j = -1; j < 3 && ok; j++) for (let i = -1; i < 3; i++) {
+        const x = x0 + i, y = y0 + j, inside = i >= 0 && i < 2 && j >= 0 && j < 2;
+        if (used.has(K(x, y)) || (inside && (!yard(x, y) || isRoad(x, y) || gateIn.has(K(x, y))))) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const cx = x0 + 0.5, cy = y0 + 0.5, dk = Math.hypot(cx - (kb.kx - 1.5), cy - (kb.ky - 1.5)), dg = Math.hypot(cx - gm[0], cy - gm[1]);
+      const sc = (near === 'keep' ? -dk : near === 'gate' ? -dg : dg - dk * 0.3) + rng() * 0.3;
+      if (!pb || sc > pb.sc) pb = { x0, y0, sc };
+    }
+    if (!pb) continue;
+    const mark = [];
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const k = K(pb.x0 + i, pb.y0 + j); if (!used.has(k)) { used.add(k); mark.push(k); } }
+    if (!connected()) { for (const k of mark) used.delete(k); continue; }
+    P.inner.push({ n, x0: pb.x0, y0: pb.y0 });
+  }
+  // Brunnen: ein freies Feld im Hof, nicht vor dem Tor, nahe der Mitte des Hofs
+  let wb = null;
+  for (let dy = -P.ay; dy <= P.ay; dy++) for (let dx = -P.ax; dx <= P.ax; dx++) {
+    const k = K(dx, dy);
+    if (!yard(dx, dy) || used.has(k) || gateIn.has(k) || isRoad(dx, dy)) continue;
+    let free = true;
+    for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (used.has(K(dx + ex, dy + ey))) free = false;
+    if (!free) continue;
+    used.add(k);
+    const ok = connected();
+    used.delete(k);
+    if (!ok) continue;
+    const sc = -Math.hypot(dx, dy) + rng() * 0.5;
+    if (!wb || sc > wb.sc) wb = { dx, dy, sc };
+  }
+  P.well = wb ? [wb.dx, wb.dy] : null;
+  return true;
+}
+
 // Ring deiner Burg sperren: alles außer den Toren (und Wasser, Brücken)
 function blockRing(W, arr, s, R) {
   const N = W.N, gates = new Set(ringCrossings(W, s, R).map(([x, y]) => y * N + x));
@@ -225,13 +454,17 @@ function buildStaticWalls(W) {
   W.wallStatic = new Uint8Array(W.N * W.N);
   markWalls(W, W.wallStatic);
   // Bergfriede der Burgen auch genau als Hindernis
-  W.keepObs = W.sites.filter((s) => s.type === 'burg').map((s) => { const k = burgKeep(s); return makeObstacle(s.x + k.dx, s.y + k.dy, k.w, k.w); });
+  W.keepObs = W.sites.filter((s) => s.type === 'burg').map((s) => { const k = burgKeep(s), o = keepOffset(s); return makeObstacle(s.x + o[0] + k.dx, s.y + o[1] + k.dy, k.w, k.w); });
+  // Halle, Kapelle, Stall und Brunnen im Hof der Burgen mit eigenem Grundriss
+  for (const s of W.sites) for (const [x, y, wx, wy] of castleYardRects(s)) W.keepObs.push(makeObstacle(x, y, wx, wy));
   W.ogrid = null;
   refreshBuildingBlocks(W);
 }
 
 // Bergfried einer Burg je Stufe (wie bei deiner Burg): Stumpf der Ruine, Holzturm, Steinturm, Donjon
 function burgKeep(s) { return CASTLE_KEEP[Math.max(0, Math.min(3, s.castleLevel ?? 2))]; }
+// Lage des Bergfrieds gegenüber der Mitte (Burgen mit eigenem Grundriss: hinten im Hof)
+export function keepOffset(s) { const P = castlePlanOf(s); return P ? [P.kx, P.ky] : [0, 0]; }
 // Stadtmauern, Burgmauern mit Bergfried (wie in render.js castlePieces gezeichnet) und Palisaden. Eine Ruine
 // (Grafschaftsburg eines Menschen im Mehrspieler) hat keinen geschlossenen Mauerring.
 function markWalls(W, arr) {
@@ -240,8 +473,9 @@ function markWalls(W, arr) {
     if (s.type === 'burg') {
       // Mauerring mit höchstens zwei Toren (ringCrossings): Straßen am Ring entlang werden gemauert
       if ((s.castleLevel ?? 2) >= 1) blockRing(W, arr, s, s.ringR || 4);
-      const k = burgKeep(s);
-      for (const [x, y] of obstacleTiles(W, makeObstacle(s.x + k.dx, s.y + k.dy, k.w, k.w), false)) arr[y * W.N + x] = 1;
+      const k = burgKeep(s), o = keepOffset(s);
+      for (const [x, y] of obstacleTiles(W, makeObstacle(s.x + o[0] + k.dx, s.y + o[1] + k.dy, k.w, k.w), false)) arr[y * W.N + x] = 1;
+      for (const [rx, ry, wx, wy] of castleYardRects(s)) for (const [x, y] of obstacleTiles(W, makeObstacle(rx, ry, wx, wy), false)) arr[y * W.N + x] = 1;
     }
     if (s.palisade) blockTiles(W, arr, palisadeBand(s, false));
   }
@@ -728,6 +962,7 @@ function* worldSteps(seed, opts) {
   placeFords(W);
   buildRiverRoutes(W);
   closeCityGates(W);
+  for (const s of W.sites) planCastle(W, s);
   for (const s of W.sites) addFields(W, s, rng);
   addFarms(W, rng);
   yield [0.68, 'Häuser'];
@@ -791,6 +1026,7 @@ function* testWorldSteps(seed) {
   placeFords(W);
   buildRiverRoutes(W);
   closeCityGates(W);
+  for (const s of W.sites) planCastle(W, s);
   for (const s of W.sites) addFields(W, s, rng);
   W.farms = [];
   yield [0.5, 'Burgen'];
@@ -2105,12 +2341,14 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
     const side = rng() < 0.5 ? -1 : 1, spots = [];
     for (let k = 0; k < 12; k++) {
       const o = (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.5;
-      if (P.longX) spots.push({ x: cx + o, y: side < 0 ? M.y0 - 0.95 : M.y1 + 1.95 }, { x: cx + o, y: side < 0 ? M.y1 + 1.95 : M.y0 - 0.95 });
-      else spots.push({ x: side < 0 ? M.x0 - 0.95 : M.x1 + 1.95, y: cy + o }, { x: side < 0 ? M.x1 + 1.95 : M.x0 - 0.95, y: cy + o });
+      if (P.longX) spots.push({ x: cx + o, y: side < 0 ? M.y0 - 1.35 : M.y1 + 2.35 }, { x: cx + o, y: side < 0 ? M.y1 + 2.35 : M.y0 - 1.35 });
+      else spots.push({ x: side < 0 ? M.x0 - 1.35 : M.x1 + 2.35, y: cy + o }, { x: side < 0 ? M.x1 + 2.35 : M.x0 - 1.35, y: cy + o });
     }
-    const [wx, wy] = P.longX ? [2.6, 1.2] : [1.2, 2.6];
-    const spot = spots.find((p) => footprintFree(W, p.x, p.y, wx, wy, 0.25)) || freeArea(W, cx - 3.2, cy - 3.4, 2.6, 1.2, 0.3, 6);
-    if (spot) churches.push(add({ kind: 'church', x: spot.x, y: spot.y, wx: spots.includes(spot) ? wx : 2.6, wy: spots.includes(spot) ? wy : 1.2, h: 30, big: true }));
+    const [wx, wy] = P.longX ? [4.2, 2.0] : [2.0, 4.2];
+    let spot = spots.find((p) => footprintFree(W, p.x, p.y, wx, wy, 0.25)), cw = wx, ch = wy;
+    if (!spot) { spot = freeArea(W, cx - 3.2, cy - 3.4, 4.2, 2.0, 0.3, 7); cw = 4.2; ch = 2.0; }
+    if (!spot) { spot = freeArea(W, cx - 3.2, cy - 3.4, 2.6, 1.2, 0.3, 6); cw = 2.6; ch = 1.2; }
+    if (spot) churches.push(add({ kind: 'church', x: spot.x, y: spot.y, wx: cw, wy: ch, h: 30, big: true }));
   }
   for (let k = 0; k < Math.floor(R / 5); k++) {
     for (let tries = 0; tries < 120; tries++) {
@@ -2243,11 +2481,17 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
       if (hitsBuilding(W, px, py, wx, wy, 0.03)) continue;
       rowN++;
       const big = kd === 3 ? rng() < 0.55 : rng() < 0.2;
-      props(add(house(px, py, {
+      const hb = add(house(px, py, {
         wx, wy, h: big ? 22 + rng() * 8 : 15 + rng() * 8, rh: 11 + rng() * 5,
         roof: rng() < 0.3 ? 'tile' : rng() < 0.12 ? 'slate' : 'thatch',
         wall: rpick(rng, ['timber', 'timber', 'plaster', 'stone', 'timber', 'plaster']),
-      })));
+      }));
+      // Die Bilder zeigen Tür und Laden auf der Seite nach +y, gespiegelt nach +x: liegt die Straße dort, schaut das
+      // Haus zu ihr hin; an Markt und Hauptstraßen ist das Erdgeschoss dann oft ein Laden (ohne Zufallszahl, damit der
+      // Rest der Stadt gleich bleibt)
+      const face = dy === -1 ? 'y' : dx === -1 ? 'x' : null;
+      if (face) { hb.face = face; if (kd === 3 && ((hx * 7349 + hy * 1931) % 10) < 6) hb.shop = true; }
+      props(hb);
     }
   }
   // Türme der Stadtmauer: an jeder Außenecke, dazwischen etwa alle sechs Felder, nicht an den Toren
@@ -2316,11 +2560,21 @@ function placeLandmark(W, s, lm) {
     }[lm.kind];
   }
   let spot = null;
-  for (let r = 0; r <= 7 && !spot; r += 0.5) {
+  // Kathedrale einer Stadt nach Plan (planCity): an einer Seite des Markts, zwischen den Hauptstraßen; sonst weiter weg
+  const M = lm.kind === 'kathedrale' && s.cityPlan && s.cityPlan.market;
+  if (M) {
+    const cands = [];
+    for (let k = 0; k < 16; k++) {
+      const o = (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.5;
+      cands.push({ x: s.x + o, y: M.y0 - wy / 2 - 0.45 }, { x: s.x + o, y: M.y1 + 1 + wy / 2 + 0.45 }, { x: M.x0 - wx / 2 - 0.45, y: s.y + o }, { x: M.x1 + 1 + wx / 2 + 0.45, y: s.y + o });
+    }
+    spot = cands.find((p) => footprintFree(W, p.x, p.y, wx, wy, 0.4)) || null;
+  }
+  for (let r = 0; r <= (M ? 11 : 7) && !spot; r += 0.5) {
     for (let k = 0; k < Math.max(1, Math.round(r * 8)) && !spot; k++) {
       const a = (k / Math.max(1, Math.round(r * 8))) * Math.PI * 2;
       const x = pref.x + Math.cos(a) * r, y = pref.y + Math.sin(a) * r;
-      if (footprintFree(W, x, y, wx, wy, lm.kind === 'tor' ? 0 : 0.4)) spot = { x, y };
+      if (footprintFree(W, x, y, wx, wy, lm.kind === 'tor' ? 0 : 0.4) && (!M || cityInside(s, x, y, 1))) spot = { x, y };
     }
   }
   if (!spot) return;
@@ -2371,8 +2625,9 @@ function genBuildings(W, s, rng) {
   }
   if (s.realm === 'fl' && s.type === 'stadt') carveGrachten(W, s, rng);
   const lms = s.landmarks || [];
-  const hasCathedral = lms.some((l) => l.kind === 'kathedrale');
   for (const lm of lms) placeLandmark(W, s, lm);
+  // Fand die Kathedrale keinen Platz, steht am Markt die große Kirche der Gegend
+  const hasCathedral = W.buildings.some((b) => b.site === s.id && b.kind === 'landmark' && b.lm === 'kathedrale');
   // Hafenviertel: hinter den Kaien stehen Speicher, die Lagerhäuser der Kaufleute (in Städten zwei je Kai), davor Fässer
   // und Kisten. Längs zum Ufer, auf trockenem Land ohne Weg darunter, mit Abstand zum Wasser.
   if (s.berths) {

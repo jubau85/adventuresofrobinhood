@@ -21,7 +21,7 @@ import { startSiege, applyWallState, sideOutcome, siegeActFor, siegeBoardOdds } 
 import { SHIRES, shireOwner, isHumanOwner, claimShire, ownerColor } from './shires.js';
 import { holdings, applyHoldings, dropHolding, isOwnSite } from './holdings.js';
 import { rand } from './rng.js';
-import { cityInside } from './world.js';
+import { cityInside, castleYard } from './world.js';
 
 const isHost = () => !!(G.mp && G.mp.role === 'host');
 const isGuest = () => !!(G.mp && G.mp.role === 'guest');
@@ -186,7 +186,7 @@ function applySiegeMirror(d) {
   sg.tres = Array.isArray(d.nb) ? d.nb.slice(0, 3).map(([x, y, age]) => ({ x: numW(x), y: numW(y), fired: G.time - numW(age, 60) })) : [sg.tre];
   if (d.gates) {
     const R = site.type === 'spieler' ? 4 : site.ringR || 4, rr = site.cityWall ? Math.max(4, (site.clear || 8) - 1.5) : R - 0.6;
-    sg.walls = { gates: d.gates, st: d.st || { bx: site.x, by: site.y, dmg: 0, open: false }, square: !!d.sq, inside: d.sq ? (x, y) => Math.abs(x - site.x) < rr && Math.abs(y - site.y) < rr : site.cityPlan ? (x, y) => cityInside(site, x, y) : (x, y) => Math.hypot(x - site.x, y - site.y) < rr };
+    sg.walls = { gates: d.gates, st: d.st || { bx: site.x, by: site.y, dmg: 0, open: false }, square: !!d.sq, inside: d.sq ? (x, y) => castleYard(site, R, x, y, 0.6) : site.cityPlan ? (x, y) => cityInside(site, x, y) : (x, y) => Math.hypot(x - site.x, y - site.y) < rr };
     if (!!d.gc !== !!sg.gatesClosed) { sg.gatesClosed = !!d.gc; gateBlock(d.gates, sg.gatesClosed); }
     if (d.st && d.st.open && !sg.breach) { sg.breach = true; applyWallState(); }
   } else sg.walls = null;

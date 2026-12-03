@@ -13,7 +13,7 @@ import { rand, pick, randInt, clamp } from './rng.js';
 import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
 import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear } from './units.js';
-import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside } from './world.js';
+import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside, castleShape, castleYard, castleExtent } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
 import { baronConquered, baron } from './barons.js';
@@ -224,7 +224,8 @@ function makeSiegeObj(target, army, camp, opts = {}) {
 // Deine Burg kann zwei Ringe haben (plots.js: äußerer Ring); von außen nach innen
 function homeRingRs() { const R = ringR(), R2 = outerR(); return R2 ? [R2, R] : [R]; }
 function ringGateTiles(s, R) { return ringCrossings(G.world, s, R); }
-const insideR = (s, R) => (x, y) => Math.abs(x - s.x) < R - 0.6 && Math.abs(y - s.y) < R - 0.6;
+// Im Hof: bei Burgen mit eigenem Grundriss nach der Form (world.js castleShape), sonst im Quadrat
+const insideR = (s, R) => (x, y) => castleYard(s, R, x, y, 0.6);
 // Um welchen Ring geht es gerade? (deine Burg: der äußerste, der noch steht)
 function siegeR(s, sg) {
   if (isHome(s)) { const rs = homeRingRs(), L = sg && sg.L; return rs[Math.min(rs.length - 1, L ? L.ring : 0)]; }
@@ -282,11 +283,12 @@ function setupWalls(sg) {
   let st = prev && prev.open ? prev : null;
   if (!st) {
     let best = null, bd = Infinity;
-    const R = wb.R || 4, mid = Math.max(3, Math.round(R * 0.4));
+    const R = wb.R || 4, mid = Math.max(3, Math.round(R * 0.4)), sh = wb.square ? castleShape(s, R) : null;
+    const nearCorner = (x, y) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => sh.corner(x + a, y + b));
     for (const t of wall) {
       if (open.some((o) => Math.hypot(o[0] - t[0], o[1] - t[1]) < 2.6)) continue;
       // Bei Burgen nicht an den Ecktürmen, sondern mitten in der Mauer
-      if (wb.square && Math.abs(t[0] - s.tx) >= mid && Math.abs(t[1] - s.ty) >= mid) continue;
+      if (sh ? nearCorner(t[0], t[1]) : wb.square && Math.abs(t[0] - s.tx) >= mid && Math.abs(t[1] - s.ty) >= mid) continue;
       const d = Math.hypot(t[0] + 0.5 - sg.camp.x, t[1] + 0.5 - sg.camp.y);
       if (d < bd) { bd = d; best = t; }
     }
@@ -902,7 +904,7 @@ function enterKeep(sg, tell) {
 }
 // Auf der dem Lager abgewandten Seite, vor dem äußersten Ring
 function escapePoint(sg) {
-  const s = sg.site, R = (isHome(s) ? homeRingRs()[0] : s.ringR || 4) + 3, a = (sg.ang || 0);
+  const s = sg.site, R = (isHome(s) ? homeRingRs()[0] : castleExtent(s, s.ringR || 4)) + 3, a = (sg.ang || 0);
   for (let k = 0; k < 12; k++) {
     const b = a + rand(-0.8, 0.8);
     const q = walkPt(s.x + Math.cos(b) * R, s.y + Math.sin(b) * R);
