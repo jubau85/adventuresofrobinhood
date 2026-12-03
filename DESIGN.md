@@ -1161,6 +1161,38 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   `reiten_schlag`, wenn das Modell beide Lagen hat; drawModel3d nimmt die nahe Lage zur jeweiligen Bewegung
   (`${anim}_nah`). Waffenwinkel je Bild aus REIT_HIEB, zu Fuß beim Hacken aus FUSS_HACKEN (gearFrame).
 
+## Burgen und Städte nach Landesart (ab 0.8.32)
+
+- **Bauweisen** (tools/burg_baukasten.py `--stil`): Eine Tabelle `STILE` beschreibt je Bauweise Wand- und
+  Eckmaterial, Zinnenform (eckig oder mit Pyramidenkappe), Turmform (rund oder eckig), Dach der Türme und des
+  Torhauses, Bogen (Rund- oder Hufeisenbogen) und den Hauptbau im Hof. Es gibt `england` (bisher), `frankreich`
+  (Kalkstein, Rundtürme mit Kegeldach aus Schiefer, runder Donjon mit Kegeldach und Holztreppe), `reich`
+  (Bruchstein, Ecken aus rotem Sandstein, eckige Türme mit Schieferhelm, Bergfried neben Palas mit Arkaden und
+  Satteldach), `italien` (Backstein, Tuffecken, hoher Turm und Palazzo mit Walmdach aus Rundziegeln), `sued`
+  (Ocker, Pyramidenzinnen, Turm und Saalbau mit flachem Dach), `andalus` (Stampflehm, Lehmziegelecken,
+  Pyramidenzinnen, Hufeisenbogen), `nord` (Backstein, Granitecken, Ziegeldächer) und `skandinavien` (Granit,
+  Schindeldächer). Eckige Türme mit Dach bekommen statt des Zinnenkranzes ein Pyramidendach, die Eckquader enden
+  unter der Traufe; der Wimpel sitzt auf der Spitze. Jede Bauweise rendert den Steinburg-Satz (Mauer innen/außen in
+  beiden Richtungen, Mauerturm, Torhaus offen und zu, Donjon, Festungsturm) und den Stadtmauer-Satz (Mauer, vier
+  Ecken, Turm, Turm mit Dach, Tortürme offen und zu), jeweils heil, im Winter und in zwei Schadensstufen (die
+  geschlossenen Tore nur heil und im Winter). `--weiter 1` überspringt fertige Bilder, damit ein abgebrochener Lauf
+  weitergeht. Frankreich nimmt für die Stadtmauer den englischen Satz, der schon die Mauer Philipp Augusts ist. Im Winter
+  (schnee) werden Dachstoffe (Schiefer, Ziegel, Schindel, Stroh) schon ab Normale z 0,2 … 0,4 weiß, sonst blieben steile
+  Helme und das Palasdach dunkel. 0.8.32 bringt die Bilder des Reichs (Steinburg und Stadtmauer), die übrigen folgen.
+- **Packen** (tools/burgstil_packen.py `<assets> <stil> <kit> <render-ordner>`): wie die Steinburg zu vier Bögen
+  (heil, heil_winter, schaden, schaden_winter) unter `assets/burgstile/<stil>_<kit>/`, Schatten gekürzt, dazu
+  `meta.json`. `--nur-code` schreibt aus allen `meta.json` die Tabellen in `src/burgstile.js` (`BURGSTIL_BOGEN`,
+  `BURGSTIL_ZELLEN`, `BURGSTIL_P5`); `src/assets.js` hängt die Bögen und Zellen an `ART_FILES` und `ZELLEN`, die
+  Bögen `bsbogen_*` laden träge.
+- **Im Spiel** (render.js): `burgStil(site)` wählt die Bauweise nach dem Reich des Orts (bei Spielerburg und
+  Heimburgen nach dem Reich der Gegend): Frankreich und Okzitanien → frankreich; Reich, Rheinland, Österreich,
+  Schweiz, Ungarn → reich; Italien, Korsika → italien; Kastilien, León, Aragón, Navarra, Portugal, Sizilien → sued;
+  al-Andalus → andalus; Dänemark, Niederlande, Polen, Prußen → nord; Schweden, Norwegen → skandinavien; England,
+  Wales, Schottland, Irland, Normandie, Aquitanien, Flandern → englisch. `smPick`/`sbPick` fragen erst das
+  regionale Bild `bs_<stil>_<teil>` (im Schnee die Winterfassung, bei Schaden `_schaden_N`); fehlt es in der
+  Bauweise, gilt das englische, lädt es noch, wartet das Teil wie bisher (`artPending` mit `bsBase`). Bögen einer
+  Bauweise ohne Burg oder Stadt in Reichweite (170 Felder) werden wieder freigegeben.
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).

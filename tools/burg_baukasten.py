@@ -1224,8 +1224,12 @@ def _teile_stadt():
 
 
 # ---------------------------------------------------------------- Schnee, Szene, Rendern
+DACHSTOFFE = {'schiefer', 'flachziegel', 'schindel', 'rundziegel', 'stroh', 'reet'}
+
+
 def schnee(obs):
-    # wie tools/bau_rendern.py: was nach oben zeigt, wird weiß (Normale z 0,42 … 0,62)
+    # wie tools/bau_rendern.py: was nach oben zeigt, wird weiß (Normale z 0,42 … 0,62); auf Dächern bleibt der Schnee
+    # auch an steilen Flächen liegen (Normale z 0,2 … 0,4: Turmhelme, Palas, Bergfried), sonst wirken sie wie im Sommer
     for o in obs:
         for slot in o.material_slots:
             m = slot.material
@@ -1237,7 +1241,8 @@ def schnee(obs):
             src = b.inputs['Base Color'].links[0].from_socket if b.inputs['Base Color'].links else None
             geo = nt.nodes.new('ShaderNodeNewGeometry'); sep = nt.nodes.new('ShaderNodeSeparateXYZ')
             nt.links.new(geo.outputs['Normal'], sep.inputs[0])
-            mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.42; mr.inputs['From Max'].default_value = 0.62
+            dach = m.name.split('.')[0] in DACHSTOFFE
+            mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.2 if dach else 0.42; mr.inputs['From Max'].default_value = 0.4 if dach else 0.62
             nt.links.new(sep.outputs['Z'], mr.inputs['Value'])
             mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
             nt.links.new(mr.outputs['Result'], mix.inputs['Factor'])
