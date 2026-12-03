@@ -367,6 +367,7 @@ function windowOn(c, b, face, u0, u1, z0, z1, lit) {
 }
 
 function drawHouse(c, b) {
+  if (hafenWait(b)) return;
   const hs = houseSprite(b);
   if (hs && drawHouseSprite(c, b, hs)) { if (b.dmg > 0 || b.fire > G.time) drawPaintedDamage(c, b, hs); return; }
   const wall = WALLS[b.wall] || WALLS.plaster;
@@ -458,6 +459,7 @@ function houseBounds(b) {
 function drawHouseFast(c, b) {
   if (b.cons < 1) { drawHouseStage(c, b); return; }
   if (b.dmg > 0 || b.fire > G.time || b.tavern || abandonedId(b.site)) { drawHouse(c, b); return; }
+  if (hafenWait(b)) return;
   cachedDraw(c, b, houseBounds(b), (g) => drawHouse(g, b));
 }
 function drawChurchFast(c, b) {
@@ -2415,7 +2417,7 @@ function houseSprite(b) {
   // Speicher im Hafenviertel: der gemalte Backsteinspeicher aus dem Paket Flandern an Nordsee, Ostsee und Atlantik; im
   // Süden ein Haus der Gegend (die Kaufleute lagern dort im Erdgeschoss ihrer Häuser)
   // Hafenbauten der Seegegend (tools/hafen_baukasten.py): Speicher hinter dem Kai (in Flandern der gemalte), Bootshaus am Ufer
-  if ((b.speicher && !flemish(b)) || b.bootshaus) { const hb = hafenBau(b); if (hb) return hb; }
+  if (b.speicher || b.bootshaus) { const hb = hafenBau(b); if (hb) return hb; }
   if (b.speicher && ART.fl_speicher && (flemish(b) || SPEICHER_NORD[kitRegion(b)])) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
   // Die Schmiede aus Meshy (offene Esse unter dem Vordach)
@@ -2719,11 +2721,23 @@ function kitBau(b, key, maxSc = 1.2, minSc = 0.75, force) {
 // Nef und Naust im Giebel (rechte Bildseite), bei Currach-Hütte, Arsenal und Atarazana vorn; das Bild wird so gespiegelt,
 // dass es zum Wasser zeigt (wd: Richtung vom Kai zum Liegeplatz), soweit das Wasser vorn oder rechts liegt.
 const HAFEN_TOR_GIEBEL = { nord: 1, atlantik: 1, skandinavien: 1 };
+function hafenKey(b) {
+  if (!b.bootshaus && !(b.speicher && !flemish(b))) return null;
+  if (b._hafen === undefined) b._hafen = `hafen_${seeGegend(siteOf(b) || kitNearSite(b.x, b.y))}_${b.speicher ? 'speicher' : 'bootshaus'}`;
+  return b._hafen;
+}
 function hafenBau(b) {
-  const g = seeGegend(siteOf(b) || kitNearSite(b.x, b.y)), key = `hafen_${g}_${b.speicher ? 'speicher' : 'bootshaus'}`;
+  const key = hafenKey(b);
+  if (!key) return null;
   if (!b.bootshaus || b.wd === undefined) return kitBau(b, key, 1.25, 0.6);
   const wx = Math.cos(b.wd), wy = Math.sin(b.wd);
-  return kitBau(b, key, 1.25, 0.6, HAFEN_TOR_GIEBEL[g] ? wy > wx : wx > wy);
+  return kitBau(b, key, 1.25, 0.6, HAFEN_TOR_GIEBEL[key.split('_')[1]] ? wy > wx : wx > wy);
+}
+// Die Bilder der Hafenbauten laden erst bei Bedarf: solange sie unterwegs sind, lieber nichts als kurz ein anderes Haus
+function hafenWait(b) {
+  if (!b.speicher && !b.bootshaus) return false;
+  const key = hafenKey(b);
+  return !!key && houseStyle() === 'neu' && !!KIT[key] && kitWait(key);
 }
 // Bodenanschluss: festgetretene Erde um jedes Haus und ein Fleck vor der Tür, damit es im Gelände steht statt auf dem
 // Gras (vor allen Dingen gezeichnet, unter Figuren und Häusern)

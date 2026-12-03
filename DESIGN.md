@@ -1235,6 +1235,30 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   In render.js die gezeichnete Ersatzmauer 20 statt 38, Türme 30/34 statt 54/62, Gerüst 18/28 statt 32/46, gezeichnete
   Tore 22 statt 30.
 
+## Schiffe und Hafenbauten nach Landesart (0.8.34)
+- **Schiffe** (tools/schiffe_baukasten.py → tools/schiffe_packen.py → `assets/schiffe/<schiff>.webp`, ein Bogen je
+  Schiff mit acht Richtungen; `SCHIFFE_ZELLEN` in assets.js, `SCHIFFE_P5` in render.js, Bilder `schiff_<gegend>_<art>_d<r>`).
+  Gebaut mit dem Bug bei +x und der Wasserlinie bei z = 0, um `MASS` verkleinert (0,38 bis 0,62, damit sie an die
+  Liegeplätze passen) und für Richtung d um 45° · d − 90° gedreht: d ist `dirIndex` des Bugs (d = 0 Spiel +y).
+  Fußpunkt = Schiffsmitte auf der Wasserlinie. Reines Magenta (Wimpel, Segelstreifen, Schilde) färbt das Spiel.
+- **Seegegend** (render.js `SEE_REICH`, `seeGegend`): nach dem Reich des Ortes; ohne eigenen Ort (Flusskähne, eigene
+  Kogge, Burghafen) nach dem nächsten Ort, je 8 × 8 Felder gemerkt (`seeGegendBei`). Irland und Schottland haben kein
+  eigenes Handelsschiff (`schiffName` nimmt die Nef).
+- **Art** (render.js `shipArt`): `b.art` vorgegeben (Seeschiffe, Flusskähne, Burghafen), sonst am Liegeplatz fest nach
+  dem Ort: Burg 40 % Krieg, Stadt 25 % Krieg, Dorf 70 % Fischer, sonst 15 % Fischer. Seeschiffe (nordsee.js
+  `updateSeaCogs`): vor Städten 25 % Krieg, 30 % Fischer (in Dörfern 60 %); Fischer fahren nur `turn` (18 bis 40 Felder)
+  hinaus, wenden und blenden am Hafen aus. Flusskähne (fluss.js): 20 % Fischer in voller Größe, sonst Handel bei 0,72.
+- **Zeichnen** (`drawShip` → `drawSchiff`): Bugwelle als Ellipse längs des Rumpfs, Schaukeln als z-Versatz, Farbe
+  `b.color` (eigene Kogge, Burghafen) oder `siteColor` des Ortes. Solange das Bild lädt, nichts; fehlt es, die alte Kogge.
+  Das Boot neben dem Liegeplatz und die Fischerboote im Burghafen (`drawFishingBoat`) sind Fischerboote der Gegend.
+- **Hafenbauten** (tools/hafen_baukasten.py, gepackt mit tools/haus_packen.py in KIT unter `hafen_<gegend>_speicher` und
+  `hafen_<gegend>_bootshaus`, Bilder laden erst bei Bedarf wie Kathedralen, `hafenWait` zeichnet bis dahin nichts).
+  Speicher (world.js `genBuildings`): 1,9 × 1,15 Felder statt 1,55 × 0,65, längs zum Ufer, Vorderseite mit Luken und
+  Winde; in Flandern der gemalte Backsteinspeicher. Bootshaus: je Kai eines auf 1,5 × 1,5 Feldern, 2,6 bis 3,4 Felder
+  seitlich und 1 bis 2 Felder landeinwärts, auf trockenem Land ohne Weg; `wd` = Richtung vom Kai zum Liegeplatz. Das Tor
+  liegt bei Nord, Atlantik und Skandinavien im Giebel (rechte Bildseite), sonst vorn; `hafenBau` spiegelt das Bild so,
+  dass das Tor zum Wasser zeigt, soweit das Wasser vorn oder rechts liegt (hinten und links zeigt das Bild keine Seite).
+
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
   eigenem Zufall (`mulberry32(seed ^ strHash(id))`). Je Viertel um die Ortsmitte eine Treppe von Ecken [X, Y] (ohne
