@@ -7,6 +7,8 @@
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/burg_baukasten.py -- <ausgabe-ordner> holz [--nur palisade_x_innen,...]
 #     [--samples 24] [--varianten heil,winter,schaden_1,schaden_2,schaden_1_winter,schaden_2_winter]
+#     [--stil england|frankreich|reich|italien|sued|andalus|nord|skandinavien]   (nur stein und stadt, siehe STILE)
+# Regionale Bauweisen packt tools/burgstil_packen.py nach assets/burgstile/<stil>_<kit>/ und src/burgstile.js.
 # Ausgabe wie ein geliefertes Paket: <teil>[_schaden_N][_winter].png in vierfacher Größe (ein Feld 256 × 128 px) und
 # holzburg.json mit dem Fußpunkt je Teil (untere Ecke des Feldes, bei der Motte die untere Ecke ihres unteren Feldes).
 # Packen wie bisher: python3 -I tools/holzburg.py assets <ausgabe-ordner>
@@ -28,6 +30,48 @@ SAMPLES = int(opt.get('samples', 24))
 NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 VARIANTEN = opt.get('varianten', 'heil,winter,schaden_1,schaden_2,schaden_1_winter,schaden_2_winter').split(',')
 os.makedirs(OUT, exist_ok=True)
+
+# Bauweise der Steinburg und der Stadtmauer (--stil), je Reich der Karte (Zuordnung im Spiel: BURG_REICH in render.js).
+# england ist der bisherige Baukasten (Normannen: Bruchstein, eckige Türme, Bergfried nach Rochester); die anderen
+# folgen Burgen um 1190:
+#   frankreich   Philipp August (Louvre, ab 1190): runde Türme mit Kegeldach aus Schiefer, runder Donjon, Tor zwischen
+#                zwei Rundtürmen
+#   reich        Staufer (Trifels, Wildenberg, Gelnhausen): Bruchstein mit Buckelquadern aus rotem Sandstein, Bergfried
+#                und Palas mit Arkadenfenstern, Türme mit steilem Zeltdach aus Schiefer
+#   italien      Lombardei (Kommunen): Backstein mit Tuffstein an Ecken und Bögen, flache Türme mit Zinnen, Geschlechter-
+#                turm und Palazzo unter Mönch-und-Nonne-Ziegeln
+#   sued         Kastilien, León, Aragón, Portugal, Sizilien: ockerfarbener Bruchstein, Zinnen mit Pyramidenkappen,
+#                Turm der Huldigung (torre del homenaje) mit flachem Wohnbau
+#   andalus      Almohaden (Sevilla, Badajoz, Alcalá de Guadaíra): Stampflehm in Lagen, Zinnen mit Pyramidenkappen,
+#                Hufeisenbögen aus Ziegel, Turm und flacher Hofbau
+#   nord         Dänemark unter den Waldemaren (Valdemarsmuren, Søborg), Niederlande, Polen, Preußen: Backstein auf
+#                Feldsteinsockel, steile Ziegeldächer, Bergfried und Palas
+#   skandinavien Schweden und Norwegen (Sverresborg, Kalmar): Feldstein (Granit), steile Schindeldächer, Bergfried und
+#                Palas
+STILE = {
+    'england': dict(wand='kalkstein', eck='quader', zinne='eckig', turm='eckig', dach=None, tor='eckig', tordach=None,
+                    donjon='rochester', sturm='rund', fturm='rund', bogen='rund', palas=None),
+    'frankreich': dict(wand='kalkstein', eck='quader', zinne='eckig', turm='rund', dach='schiefer', tor='eckig',
+                       tordach='schiefer', donjon='rund', sturm='rund', fturm='rund', bogen='rund', palas=None),
+    'reich': dict(wand='bruchstein', eck='sandstein_rot', zinne='eckig', turm='eckig', dach='schiefer', tor='eckig',
+                  tordach='schiefer', donjon='bergfried', sturm='eckig', fturm='eckig', bogen='rund', palas='schiefer',
+                  bergfried_dach=None),
+    'italien': dict(wand='backstein', eck='tuff', zinne='eckig', turm='eckig', dach=None, tor='eckig', tordach=None,
+                    donjon='torre', sturm='eckig', fturm='eckig', bogen='rund', palas='rundziegel'),
+    'sued': dict(wand='ocker', eck='tuff', zinne='pyramide', turm='eckig', dach=None, tor='eckig', tordach=None,
+                 donjon='torre', sturm='eckig', fturm='eckig', bogen='rund', palas=None),
+    'andalus': dict(wand='stampflehm', eck='lehmziegel', zinne='pyramide', turm='eckig', dach=None, tor='eckig',
+                    tordach=None, donjon='torre', sturm='eckig', fturm='eckig', bogen='hufeisen', palas=None),
+    'nord': dict(wand='backstein', eck='granit', zinne='eckig', turm='eckig', dach='flachziegel', tor='eckig',
+                 tordach='flachziegel', donjon='bergfried', sturm='eckig', fturm='eckig', bogen='rund',
+                 palas='flachziegel', bergfried_dach='flachziegel'),
+    'skandinavien': dict(wand='granit', eck='quader', zinne='eckig', turm='eckig', dach='schindel', tor='eckig',
+                         tordach='schindel', donjon='bergfried', sturm='eckig', fturm='eckig', bogen='rund',
+                         palas='schindel', bergfried_dach='schindel'),
+}
+STIL = opt.get('stil', 'england')
+STY = STILE[STIL]
+ECK = STY['eck']                            # Ecken, Bögen, Gesimse
 
 
 def G(gx, gy, z=0.0):
@@ -71,6 +115,18 @@ def mat_eigen(kind):
         fuge = nt.nodes.new('ShaderNodeMix'); fuge.data_type = 'RGBA'; nt.links.new(b.outputs['Fac'], fuge.inputs['Factor'])
         nt.links.new(wood, fuge.inputs[6]); fuge.inputs[7].default_value = (*H.L((0.10, 0.08, 0.05)), 1)
         nt.links.new(H.grime(nt, uv, fuge.outputs[2]), bsdf.inputs['Base Color']); H.bump(nt, bsdf, b.outputs['Fac'], 0.6, 0.02)
+    elif kind == 'ocker':
+        # Bruchstein in Ocker (Kastilien, Aragón, Sizilien): wie kalkstein im Hauskasten, wärmer und gelber
+        m, nt, bsdf, uv = H.node_mat('ocker')
+        v = nt.nodes.new('ShaderNodeTexVoronoi'); v.feature = 'DISTANCE_TO_EDGE'; v.inputs['Scale'].default_value = 1
+        nt.links.new(H.scaled_uv(nt, uv, 3.2, 4.2), v.inputs['Vector'])
+        vc = nt.nodes.new('ShaderNodeTexVoronoi'); vc.inputs['Scale'].default_value = 1; nt.links.new(H.scaled_uv(nt, uv, 3.2, 4.2), vc.inputs['Vector'])
+        stone = H.ramp(nt, vc.outputs['Color'], [(0.0, (0.58, 0.45, 0.30)), (0.5, (0.70, 0.57, 0.39)), (1.0, (0.78, 0.66, 0.47))])
+        mortar = nt.nodes.new('ShaderNodeMath'); mortar.operation = 'LESS_THAN'; mortar.inputs[1].default_value = 0.06
+        nt.links.new(v.outputs['Distance'], mortar.inputs[0])
+        mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; nt.links.new(mortar.outputs[0], mix.inputs['Factor'])
+        nt.links.new(stone, mix.inputs[6]); mix.inputs[7].default_value = (*H.L((0.52, 0.44, 0.33)), 1)
+        nt.links.new(H.grime(nt, uv, mix.outputs[2]), bsdf.inputs['Base Color']); H.bump(nt, bsdf, v.outputs['Distance'], 0.8, 0.04)
     elif kind == 'russ':
         # verkohltes Holz (Brandpfeile)
         m, nt, bsdf, uv = H.node_mat('russ')
@@ -84,7 +140,7 @@ def mat_eigen(kind):
 
 H_mat_alt = H.mat
 def mat(kind):
-    return mat_eigen(kind) if kind in ('fahne', 'gras', 'pfahl', 'brett', 'russ') else H_mat_alt(kind)
+    return mat_eigen(kind) if kind in ('fahne', 'gras', 'pfahl', 'brett', 'russ', 'ocker') else H_mat_alt(kind)
 H.mat = mat                               # Mesh.done() holt die Materialien über H.mat
 
 
@@ -484,12 +540,23 @@ def bauen(art, a, b, st, rng):
     elif art == 'motte': motte(a, st, rng)
     elif art == 'mauer': mauer_stein(a, b, st, rng)
     elif art == 'smauer': mauer_stein(a, b, st, rng, hoehe=5.6, dicke=1.6, beide=True)
-    elif art == 'sturm': turm_stein(st, rng)
-    elif art == 'stor': turm_stein(st, rng, tor=a, hoehe=9.4 if b else 8.8)
-    elif art == 'stor_zu': turm_stein(st, rng, tor=a, zu=True, hoehe=9.4 if b else 8.8)
-    elif art == 'rturm': turm_stein(st, rng, rund=True, dach=a, a=1.55, hoehe=8.4)
-    elif art == 'fturm': turm_stein(st, rng, rund=True, dach=False, a=1.95, hoehe=10.2)
-    elif art == 'donjon': donjon(st, rng)
+    elif art == 'sturm':
+        # Mauerturm der Burg: eckig wie bisher, in Frankreich rund mit Kegeldach (so dick wie der Festungsturm, damit
+        # die Mauer der Nachbarfelder in ihn hineinläuft)
+        if STY['turm'] == 'rund': turm_stein(st, rng, rund=True, dach=STY['dach'] or False, a=1.95, hoehe=8.6)
+        else: turm_stein(st, rng, dach=STY['dach'] or False)
+    elif art == 'stor': turm_stein(st, rng, tor=a, hoehe=9.4 if b else 8.8, dach=STY['tordach'] or False)
+    elif art == 'stor_zu': turm_stein(st, rng, tor=a, zu=True, hoehe=9.4 if b else 8.8, dach=STY['tordach'] or False)
+    elif art == 'rturm':
+        # Turm der Stadtmauer (a: mit Dach): rund mit Kegeldach oder eckig mit Zeltdach; ohne Dach in der Bauweise
+        # (Italien, Süden) ist die Fassung „mit Dach“ ein höherer Turm mit Zinnen
+        if STY['sturm'] == 'rund': turm_stein(st, rng, rund=True, dach=(STY['dach'] or 'schiefer') if a else False, a=1.55, hoehe=8.4)
+        elif STY['dach']: turm_stein(st, rng, dach=STY['dach'] if a else False, a=1.62, hoehe=8.4)
+        else: turm_stein(st, rng, a=1.62, hoehe=10.6 if a else 8.4)
+    elif art == 'fturm':
+        if STY['fturm'] == 'rund': turm_stein(st, rng, rund=True, dach=False, a=1.95, hoehe=10.2)
+        else: turm_stein(st, rng, dach=STY['dach'] or False, a=1.85, hoehe=10.2)
+    elif art == 'donjon': hauptbau(st, rng)
 
 
 
@@ -498,7 +565,7 @@ def bauen(art, a, b, st, rng):
 # Mauertürme wie in Framlingham (um 1190), Torhaus mit Rundbogen und Fallgitter, Bergfried nach Rochester (1127) mit
 # Lisenen, Ecktürmchen, Rundbogenfenstern und Vorbau mit Außentreppe. Stadtmauer: Zinnen auf beiden Seiten, runde
 # Mauertürme wie an der Mauer Philipp Augusts (ab 1190), mit Zinnenkranz oder Kegeldach aus Schiefer.
-WAND = 'kalkstein'
+WAND = STY['wand']
 
 
 def kasten_rot(M, cx, cy, z0, sx, sy, sz, ang, m):
@@ -514,6 +581,23 @@ def kasten_rot(M, cx, cy, z0, sx, sy, sz, ang, m):
     M.quad([(e[0][0], e[0][1], z1), (e[1][0], e[1][1], z1), (e[2][0], e[2][1], z1), (e[3][0], e[3][1], z1)], [(0, 0), (sx, 0), (sx, sy), (0, sy)], m)
 
 
+def kappe(M, cx, cy, z, sx, sy, ang=0.0, m=None, h=0.42):
+    """Pyramidenkappe auf einer Zinne (Spanien, al-Andalus, Sizilien): nur bei STY['zinne'] == 'pyramide'."""
+    if STY['zinne'] != 'pyramide': return
+    m = m or WAND
+    ca, sa = math.cos(ang), math.sin(ang)
+    def r(px_, py_): return (cx + px_ * ca - py_ * sa, cy + px_ * sa + py_ * ca)
+    e = [r(-sx / 2, -sy / 2), r(sx / 2, -sy / 2), r(sx / 2, sy / 2), r(-sx / 2, sy / 2)]
+    sp = (cx, cy, z + h)
+    if m not in M.mats: M.mats.append(m)
+    for k in range(4):
+        a_, b_ = e[k], e[(k + 1) % 4]
+        f = M.bm.faces.new([M.bm.verts.new((a_[0], a_[1], z)), M.bm.verts.new((b_[0], b_[1], z)), M.bm.verts.new(sp)])
+        f.material_index = M.mats.index(m)
+        Lk = math.hypot(b_[0] - a_[0], b_[1] - a_[1])
+        for l, t in zip(f.loops, [(0, 0), (Lk, 0), (Lk / 2, h)]): l[M.uv].uv = t
+
+
 def flaeche(M, p, d, n, u0, u1, z0, z1, m, off=0.02):
     """Fläche auf einer Wand: p Punkt der Wand, d Richtung längs, n Außennormale (je 2D), u längs ab p."""
     A = (p[0] + d[0] * u0 + n[0] * off, p[1] + d[1] * u0 + n[1] * off); B = (p[0] + d[0] * u1 + n[0] * off, p[1] + d[1] * u1 + n[1] * off)
@@ -523,7 +607,11 @@ def flaeche(M, p, d, n, u0, u1, z0, z1, m, off=0.02):
 def bogen(M, p, d, n, u, b, z0, h, m='dunkel', off=0.03, rand=None):
     """Rundbogenöffnung (Tor, Fenster) der Breite b, Kämpfer bei z0 + h − b/2, als Fläche vor der Wand; rand: Bogensteine."""
     zk = z0 + h - b / 2; nseg = 10
-    pts = [(u - b / 2, z0), (u + b / 2, z0)] + [(u + b / 2 * math.cos(math.pi * i / nseg), zk + b / 2 * math.sin(math.pi * i / nseg)) for i in range(nseg + 1)]
+    # Hufeisenbogen (al-Andalus): der Bogen läuft unten über den Halbkreis hinaus, die Öffnung darunter ist schmaler
+    e = 0.42 if STY['bogen'] == 'hufeisen' else 0.0
+    w0 = b / 2 * math.cos(e)
+    ang = [-e + (math.pi + 2 * e) * i / nseg for i in range(nseg + 1)]
+    pts = [(u - w0, z0), (u + w0, z0)] + [(u + b / 2 * math.cos(t), zk + b / 2 * math.sin(t)) for t in ang]
     P2 = lambda uu, zz, o=off: (p[0] + d[0] * uu + n[0] * o, p[1] + d[1] * uu + n[1] * o, zz)
     f = M.bm.faces.new([M.bm.verts.new(P2(uu, zz)) for uu, zz in pts])
     if m not in M.mats: M.mats.append(m)
@@ -533,19 +621,20 @@ def bogen(M, p, d, n, u, b, z0, h, m='dunkel', off=0.03, rand=None):
         # Bogensteine: Ring aus Quadern um die Öffnung
         w = 0.28
         for i in range(nseg):
-            a0, a1 = math.pi * i / nseg, math.pi * (i + 1) / nseg
+            a0, a1 = ang[i], ang[i + 1]
             q = [(u + b / 2 * math.cos(a0), zk + b / 2 * math.sin(a0)), (u + (b / 2 + w) * math.cos(a0), zk + (b / 2 + w) * math.sin(a0)),
                  (u + (b / 2 + w) * math.cos(a1), zk + (b / 2 + w) * math.sin(a1)), (u + b / 2 * math.cos(a1), zk + b / 2 * math.sin(a1))]
             M.quad([P2(uu, zz, off - 0.01) for uu, zz in q], [(0, 0), (w, 0), (w, 0.3), (0, 0.3)], rand)
+        zs = zk - b / 2 * math.sin(e)
         for sg in (-1, 1):
-            M.quad([P2(u + sg * b / 2, z0, off - 0.01), P2(u + sg * (b / 2 + w), z0, off - 0.01), P2(u + sg * (b / 2 + w), zk, off - 0.01), P2(u + sg * b / 2, zk, off - 0.01)],
-                   [(0, 0), (w, 0), (w, zk - z0), (0, zk - z0)], rand)
+            M.quad([P2(u + sg * w0, z0, off - 0.01), P2(u + sg * (w0 + w), z0, off - 0.01), P2(u + sg * (w0 + w), zs, off - 0.01), P2(u + sg * w0, zs, off - 0.01)],
+                   [(0, 0), (w, 0), (w, zs - z0), (0, zs - z0)], rand)
 
 
 def schlitz(M, p, d, n, u, z, h=0.9):
     flaeche(M, p, d, n, u - 0.06, u + 0.06, z, z + h, 'dunkel', 0.03)
-    flaeche(M, p, d, n, u - 0.16, u + 0.16, z + h, z + h + 0.12, 'quader', 0.025)
-    flaeche(M, p, d, n, u - 0.16, u + 0.16, z - 0.1, z, 'quader', 0.025)
+    flaeche(M, p, d, n, u - 0.16, u + 0.16, z + h, z + h + 0.12, ECK, 0.025)
+    flaeche(M, p, d, n, u - 0.16, u + 0.16, z - 0.1, z, ECK, 0.025)
 
 
 def zinnenkranz_eckig(M, cx, cy, a, z, m=WAND, dicke=0.45, breit=0.75, luecke=0.5):
@@ -562,6 +651,7 @@ def zinnenkranz_eckig(M, cx, cy, a, z, m=WAND, dicke=0.45, breit=0.75, luecke=0.
         for i in range(n):
             u = -a + pitch * (i + 0.5)
             kasten_rot(M, cx + x0 + dx * (u + a) - nx * dicke / 2, cy + y0 + dy * (u + a) - ny * dicke / 2, z + 0.5, pitch - luecke, dicke, 0.75, ang, m)
+            kappe(M, cx + x0 + dx * (u + a) - nx * dicke / 2, cy + y0 + dy * (u + a) - ny * dicke / 2, z + 1.25, pitch - luecke, dicke, ang, m)
 
 
 def zinnenkranz_rund(M, cx, cy, r, z, m=WAND, dicke=0.42, n=12):
@@ -571,7 +661,7 @@ def zinnenkranz_rund(M, cx, cy, r, z, m=WAND, dicke=0.42, n=12):
         mx, my = cx + (r - dicke / 2) * math.cos(am), cy + (r - dicke / 2) * math.sin(am)
         sl = 2 * math.pi * r / nseg + 0.02
         kasten_rot(M, mx, my, z, dicke, sl, 0.5, am, m)
-        if i % 2 == 0: kasten_rot(M, mx, my, z + 0.5, dicke, sl, 0.75, am, m)
+        if i % 2 == 0: kasten_rot(M, mx, my, z + 0.5, dicke, sl, 0.75, am, m); kappe(M, mx, my, z + 1.25, dicke, sl, am, m)
 
 
 def zylinder(M, cx, cy, r, z0, z1, m, n=28, r1=None):
@@ -598,7 +688,7 @@ def schutt(M, rng, cx, cy, rad, n=14):
     for i in range(n):
         ang = rng.uniform(0, 2 * math.pi); d = rad * math.sqrt(rng.random())
         w = rng.uniform(0.2, 0.5)
-        kasten_rot(M, cx + d * math.cos(ang), cy + d * math.sin(ang), 0, w, w * rng.uniform(0.6, 1.0), w * rng.uniform(0.4, 0.8), ang, WAND if i % 3 else 'quader')
+        kasten_rot(M, cx + d * math.cos(ang), cy + d * math.sin(ang), 0, w, w * rng.uniform(0.6, 1.0), w * rng.uniform(0.4, 0.8), ang, WAND if i % 3 else ECK)
 
 
 def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
@@ -677,6 +767,8 @@ def mauer_stein(arme, hof, st=0, rng=None, hoehe=5.2, dicke=1.5, beide=False):
             if st == 2 and not gerade and tc - 0.325 < 1.3: continue
             if st == 1 and rng.random() < 0.3: continue
             block(ax, ay, tc - 0.325, tc + 0.325, hoehe + 0.55, hoehe + 1.3, 'zinne', bp, q)
+            # Kappe (nur im Süden): Mitte wie im Block, Breite längs 0,65, quer bp
+            kappe(Z, ax * tc - ay * q, ay * tc + ax * q, hoehe + 1.3, abs(ax) * 0.65 + abs(ay) * bp, abs(ay) * 0.65 + abs(ax) * bp)
     # Schießscharte auf der Außenseite
     if st < 2:
         ax, ay = B[-1]
@@ -712,14 +804,14 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
         f.material_index = M.mats.index('steinplatten')
         for l in f.loops: l[M.uv].uv = (l.vert.co.x, l.vert.co.y)
         # Gesims und Schlitze auf der sichtbaren Seite
-        zylinder(D, 0, 0, a + 0.08, hoehe * 0.55, hoehe * 0.55 + 0.18, 'quader')
+        zylinder(D, 0, 0, a + 0.08, hoehe * 0.55, hoehe * 0.55 + 0.18, ECK)
         for ang, z in ((-0.9, 2.2), (-0.2, 5.0), (0.5, 2.6), (-0.55, 6.6)):
             # Blickrichtung der Kamera: Winkel −π/4 (rechts vorn); Schlitze um diese Richtung
             aa = ang - math.pi / 4
             p = (a * math.cos(aa), a * math.sin(aa)); n = (math.cos(aa), math.sin(aa)); d = (-n[1], n[0])
             schlitz(D, p, d, n, 0, z, 0.85)
         if dach:
-            kegeldach(D, 0, 0, a + 0.3, hoehe - 0.1, 4.2 if st < 2 else 2.0, 'schiefer' if st < 2 else 'russ')
+            kegeldach(D, 0, 0, a + 0.3, hoehe - 0.1, 4.2 if st < 2 else 2.0, (dach if isinstance(dach, str) else 'schiefer') if st < 2 else 'russ')
             if st < 2 and flagge: fahne(0, 0, hoehe + 4.0, 1.3, 1.0)
         else:
             zinnenkranz_rund(D, 0, 0, a, hoehe)
@@ -730,17 +822,22 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
         H.box(M, 0, 0, hoehe, 2 * a - 0.9, 2 * a - 0.9, 0.06, 'steinplatten')
         # Eckquader an den drei sichtbaren Ecken, Gesims
         for (ex, ey) in ((a, -a), (-a, -a), (a, a)):
-            for i in range(int(hoehe / 0.55)):
+            # unter einem Dach enden die Eckquader unter der Traufe (sonst stechen sie durchs Dach)
+            for i in range(int((hoehe - 0.9) / 0.55) if dach else int(hoehe / 0.55)):
                 lang = 0.55 if i % 2 else 0.35
-                H.box(D, ex - math.copysign(lang / 2 - 0.02, ex), ey + math.copysign(0.02, ey) * 0, i * 0.55, lang, 0.06, 0.5, 'quader') if False else None
+                H.box(D, ex - math.copysign(lang / 2 - 0.02, ex), ey + math.copysign(0.02, ey) * 0, i * 0.55, lang, 0.06, 0.5, ECK) if False else None
                 for sx_, sy_ in ((math.copysign(1, ex), 0), (0, math.copysign(1, ey))):
                     if sx_:
-                        H.box(D, ex + sx_ * 0.02, ey - math.copysign(lang / 2, ey), i * 0.55 + 0.9, 0.05, lang, 0.5, 'quader')
+                        H.box(D, ex + sx_ * 0.02, ey - math.copysign(lang / 2, ey), i * 0.55 + 0.9, 0.05, lang, 0.5, ECK)
                     else:
-                        H.box(D, ex - math.copysign(lang / 2, ex), ey + sy_ * 0.02, i * 0.55 + 0.9, lang, 0.05, 0.5, 'quader')
+                        H.box(D, ex - math.copysign(lang / 2, ex), ey + sy_ * 0.02, i * 0.55 + 0.9, lang, 0.05, 0.5, ECK)
                     lang = 0.35 if lang == 0.55 else 0.55
-        H.box(D, 0, 0, hoehe * 0.55, 2 * a + 0.12, 2 * a + 0.12, 0.16, 'quader')
-        zinnenkranz_eckig(D, 0, 0, a, hoehe)
+        H.box(D, 0, 0, hoehe * 0.55, 2 * a + 0.12, 2 * a + 0.12, 0.16, ECK)
+        if dach:
+            # Zeltdach (Reich, Norden, Frankreich): steil, mit Traufe über der Mauer; im Brand schwarz und eingesunken
+            dach_pyramide(D, 0, 0, hoehe, a, a, (3.4 if tor is None else 3.8) if st < 2 else 1.5, dach if st < 2 else 'russ', ueber=0.3)
+        else:
+            zinnenkranz_eckig(D, 0, 0, a, hoehe)
         # Schlitze auf den beiden sichtbaren Seiten (vorn: y = −a, rechts: x = +a), nicht über dem Tor
         for (p, d, n, seite) in (((-a, -a), (1, 0), (0, -1), 'x'), ((a, -a), (0, 1), (1, 0), 'y')):
             for u, z in ((a * 0.6, 3.0), (a * 1.4, 5.6), (a, 6.8)):
@@ -748,7 +845,7 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
                 schlitz(D, p, d, n, u, z, 0.9)
             if tor == seite:
                 # Durchfahrt: Rundbogen mit Bogensteinen, oben das hochgezogene Fallgitter, sonst Torflügel
-                bogen(D, p, d, n, a, 2.0, 0, 3.0, 'dunkel', 0.04, 'quader')
+                bogen(D, p, d, n, a, 2.0, 0, 3.0, 'dunkel', 0.04, ECK)
                 if zu:
                     bogen(D, p, d, n, a, 1.9, 0, 2.95, 'tuer', 0.05)
                     for zb in (0.5, 1.3, 2.1):
@@ -763,7 +860,7 @@ def turm_stein(st=0, rng=None, tor=None, zu=False, a=1.6, hoehe=8.6, rund=False,
                     for i in range(7):
                         uu = a - 0.9 + i * 0.3
                         flaeche(D, p, d, n, uu - 0.03, uu + 0.03, 2.05, 2.2, 'eisen', 0.06)
-        if st < 2 and flagge: fahne(0, 0, hoehe, 2.2, 1.0)
+        if st < 2 and flagge: fahne(0, 0, hoehe + ((3.4 if tor is None else 3.8) if dach else 0), 1.3 if dach else 2.2, 1.0)
     M.done(); D.done()
     if st >= 1:
         S = H.Mesh('schaden')
@@ -803,21 +900,21 @@ def donjon(st=0, rng=None):
     zinnenkranz_eckig(D, cx, cy, a, hoehe)
     # Gesimse
     for zz in (5.0, 10.0):
-        H.box(D, cx, cy, zz, 2 * a + 0.14, 2 * a + 0.14, 0.16, 'quader')
+        H.box(D, cx, cy, zz, 2 * a + 0.14, 2 * a + 0.14, 0.16, ECK)
     # Fenster: unten Schlitze, darüber Rundbogenfenster, oben gekuppelte Fenster (Rittersaal)
     for (p, d, n) in (((cx - a, cy - a), (1, 0), (0, -1)), ((cx + a, cy - a), (0, 1), (1, 0))):
         for u in (a * 0.5, a * 1.5):
             schlitz(D, p, d, n, u, 2.5, 1.1)
-            bogen(D, p, d, n, u, 0.55, 6.2, 1.4, 'dunkel', 0.11, 'quader')
-            bogen(D, p, d, n, u - 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, 'quader')
-            bogen(D, p, d, n, u + 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, 'quader')
+            bogen(D, p, d, n, u, 0.55, 6.2, 1.4, 'dunkel', 0.11, ECK)
+            bogen(D, p, d, n, u - 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, ECK)
+            bogen(D, p, d, n, u + 0.32, 0.45, 11.0, 1.5, 'dunkel', 0.11, ECK)
     # Vorbau vor der Seite y = −a (Spiel +y), niedriger, mit Zinnen; Treppe an seiner Front zur Tür im ersten Stock
     vx, vy = cx - 0.6, cy - a - 1.55
     H.box(M, vx, vy, 0, 4.2, 3.2, 7.4, WAND)
     zinnenkranz_eckig(D, vx, vy, 1.6, 7.4, WAND, 0.35, 0.55, 0.4) if False else None
     for i in range(5):
         H.box(D, vx - 1.8 + i * 0.9, vy - 1.45, 7.4, 0.55, 0.32, 0.9, WAND)
-    bogen(D, (vx - 2.1, vy - 1.6), (1, 0), (0, -1), 2.9, 1.0, 4.0, 2.1, 'tuer', 0.03, 'quader')
+    bogen(D, (vx - 2.1, vy - 1.6), (1, 0), (0, -1), 2.9, 1.0, 4.0, 2.1, 'tuer', 0.03, ECK)
     # Treppe: aufsteigend an der Front des Vorbaus nach rechts bis zur Tür
     T_ = H.Mesh('treppe')
     # Stufen von links unten zum Podest vor der Tür (die Tür sitzt bei x = vx + 0,8 in 4 m Höhe)
@@ -838,6 +935,257 @@ def donjon(st=0, rng=None):
                 flaeche(S, p, d, n, u + k * 0.08, u + k * 0.08 + 0.06, zz + k * 0.4, zz + k * 0.4 + 0.45, 'dunkel', 0.13)
         if st == 2: schutt(S, rng, cx + a, cy - a, 2.5, 26)
         S.done()
+
+
+# ---------------------------------------------------------------- regionale Hauptbauten (Donjon-Feld, 3 × 3 Felder)
+def eckquader(D, cx, cy, a, z0, z1, b=None):
+    """Eckquader an den drei sichtbaren Ecken eines Rechtecks (cx ± a, cy ± b) von z0 bis z1, abwechselnd lang und kurz."""
+    b = a if b is None else b
+    for (ex, ey) in ((a, -b), (-a, -b), (a, b)):
+        lang = 0.55
+        for i in range(int((z1 - z0) / 0.55)):
+            for sx_ in (1, 0):
+                if sx_:
+                    H.box(D, cx + ex + math.copysign(0.02, ex), cy + ey - math.copysign(lang / 2, ey), z0 + i * 0.55, 0.05, lang, 0.5, ECK)
+                else:
+                    H.box(D, cx + ex - math.copysign(lang / 2, ex), cy + ey + math.copysign(0.02, ey), z0 + i * 0.55, lang, 0.05, 0.5, ECK)
+                lang = 0.35 if lang == 0.55 else 0.55
+
+
+def zinnen_rechteck(M, cx, cy, a, b, z, m=None, dicke=0.42, breit=0.7, luecke=0.5):
+    """Brüstung und Zinnen um ein Rechteck (cx ± a, cy ± b) ab Höhe z (flache Dächer im Süden, Türme der Kommunen)."""
+    m = m or WAND
+    for (x0, y0), (x1, y1) in (((-a, -b), (a, -b)), ((a, -b), (a, b)), ((a, b), (-a, b)), ((-a, b), (-a, -b))):
+        L_ = math.hypot(x1 - x0, y1 - y0); dx, dy = (x1 - x0) / L_, (y1 - y0) / L_; nx, ny = dy, -dx
+        ang = math.atan2(dy, dx)
+        mx, my = cx + (x0 + x1) / 2 - nx * dicke / 2 - dx * dicke / 2, cy + (y0 + y1) / 2 - ny * dicke / 2 - dy * dicke / 2
+        kasten_rot(M, mx, my, z, L_ - dicke, dicke, 0.5, ang, m)
+        n = max(2, int(round(L_ / (breit + luecke)))); pitch = L_ / n
+        for i in range(n):
+            u = pitch * (i + 0.5)
+            zx, zy = cx + x0 + dx * u - nx * dicke / 2, cy + y0 + dy * u - ny * dicke / 2
+            kasten_rot(M, zx, zy, z + 0.5, pitch - luecke, dicke, 0.75, ang, m)
+            kappe(M, zx, zy, z + 1.25, pitch - luecke, dicke, ang, m)
+
+
+def satteldach(M, W, cx, cy, a, b, z0, h, m, ueber=0.35):
+    """Satteldach, First längs Blender-Y über (cx ± a, cy ± b), Giebel aus Mauerwerk (W) an den Schmalseiten."""
+    x0, x1, y0, y1 = cx - a - ueber, cx + a + ueber, cy - b - ueber, cy + b + ueber
+    zt = z0 + h; zu = z0 - ueber * h / a
+    for (xa, xb) in ((x1, cx), (x0, cx)):
+        sl = math.hypot(a + ueber, h + ueber * h / a)
+        M.quad([(xa, y0, zu), (xa, y1, zu), (xb, y1, zt), (xb, y0, zt)] if xa > cx else [(xa, y1, zu), (xa, y0, zu), (xb, y0, zt), (xb, y1, zt)],
+               [(0, 0), (y1 - y0, 0), (y1 - y0, sl), (0, sl)], m)
+    for yy in (cy - b, cy + b):
+        f = W.bm.faces.new([W.bm.verts.new((cx - a, yy, z0)), W.bm.verts.new((cx + a, yy, z0)), W.bm.verts.new((cx, yy, zt))])
+        if WAND not in W.mats: W.mats.append(WAND)
+        f.material_index = W.mats.index(WAND)
+        for l, t in zip(f.loops, [(0, z0), (2 * a, z0), (a, zt)]): l[W.uv].uv = t
+
+
+def walmdach(M, cx, cy, a, b, z0, h, m, ueber=0.4):
+    """Flaches Walmdach (Mönch und Nonne, Italien) über (cx ± a, cy ± b), First längs der längeren Seite."""
+    a_, b_ = a + ueber, b + ueber
+    zu = z0 - 0.15
+    if b_ >= a_:
+        r0, r1 = (cx, cy - (b_ - a_)), (cx, cy + (b_ - a_))
+    else:
+        r0, r1 = (cx - (a_ - b_), cy), (cx + (a_ - b_), cy)
+    e = [(cx - a_, cy - b_), (cx + a_, cy - b_), (cx + a_, cy + b_), (cx - a_, cy + b_)]
+    zt = z0 + h
+    def tri(p_, q_, r_):
+        f = M.bm.faces.new([M.bm.verts.new((p_[0], p_[1], zu)), M.bm.verts.new((q_[0], q_[1], zu)), M.bm.verts.new((r_[0], r_[1], zt))])
+        if m not in M.mats: M.mats.append(m)
+        f.material_index = M.mats.index(m)
+        L_ = math.hypot(q_[0] - p_[0], q_[1] - p_[1])
+        for l, t in zip(f.loops, [(0, 0), (L_, 0), (L_ / 2, h * 1.4)]): l[M.uv].uv = t
+    def quad(p_, q_, r_, s_):
+        L_ = math.hypot(q_[0] - p_[0], q_[1] - p_[1])
+        M.quad([(p_[0], p_[1], zu), (q_[0], q_[1], zu), (r_[0], r_[1], zt), (s_[0], s_[1], zt)], [(0, 0), (L_, 0), (L_, h * 1.4), (0, h * 1.4)], m)
+    if b_ >= a_:
+        quad(e[1], e[2], r1, r0); quad(e[3], e[0], r0, r1); tri(e[0], e[1], r0); tri(e[2], e[3], r1)
+    else:
+        quad(e[0], e[1], r1, r0); quad(e[2], e[3], r0, r1); tri(e[1], e[2], r1); tri(e[3], e[0], r0)
+
+
+def risse(S, rng, flaechen, n, z0, z1, off=0.05):
+    """Brandspuren und Risse: flaechen = [(p, d, n, länge)], je Spur fünf schräg versetzte dunkle Striche."""
+    for i in range(n):
+        p, d, nn, L_ = flaechen[i % len(flaechen)]
+        u = rng.uniform(0.4, L_ - 0.4); zz = rng.uniform(z0, z1)
+        for k in range(5):
+            flaeche(S, p, d, nn, u + k * 0.08, u + k * 0.08 + 0.06, zz + k * 0.4, zz + k * 0.4 + 0.45, 'dunkel', off)
+
+
+def treppe_aussen(T_, x0, x1, y, tiefe, zbis, n=10):
+    """Gerade Außentreppe längs Blender-X von x0 (unten) nach x1 (oben), vor der Wand bei y (nach −Y), aus Stein."""
+    sw = (x1 - x0) / n
+    for i in range(n):
+        H.box(T_, x0 + (i + 0.5) * sw, y - tiefe / 2, 0, abs(sw), tiefe, zbis * (i + 1) / (n + 1), WAND)
+
+
+def donjon_rund(st=0, rng=None):
+    """Frankreich: runder Donjon wie der des Louvre (ab 1190), mit Anlauf, Gesimsen, Schlitzen, Hocheingang über eine
+    Holztreppe und einem Kegeldach aus Schiefer."""
+    rng = rng or random.Random(6)
+    cx, cy, _ = G(-1, -1)
+    r, hoehe = 3.5, 17.0
+    M = H.Mesh('donjon'); D = H.Mesh('deko')
+    zylinder(M, cx, cy, r + 0.45, 0, 1.8, WAND, n=40, r1=r)
+    zylinder(M, cx, cy, r, 1.8, hoehe, WAND, n=40)
+    for zz in (6.0, 11.5):
+        zylinder(D, cx, cy, r + 0.09, zz, zz + 0.18, ECK, n=40)
+    # Wehrgang mit Zinnen unter dem Dach (Traufe sitzt auf der Brüstung)
+    zinnenkranz_rund(D, cx, cy, r, hoehe, WAND, 0.42, 16)
+    if st < 2:
+        kegeldach(D, cx, cy, r + 0.35, hoehe + 1.15, 7.5, STY['dach'] or 'schiefer', n=40)
+        fahne(cx, cy, hoehe + 8.5, 2.0, 1.2)
+    else:
+        kegeldach(D, cx, cy, r - 0.3, hoehe + 0.5, 2.4, 'russ', n=40)
+    def wand(aa):
+        aa -= math.pi / 4
+        return (cx + r * math.cos(aa), cy + r * math.sin(aa)), (-math.sin(aa), math.cos(aa)), (math.cos(aa), math.sin(aa))
+    for ang, z, art in ((-0.8, 3.0, 's'), (0.35, 3.4, 's'), (-0.25, 8.0, 'f'), (0.6, 8.6, 's'), (-0.7, 13.0, 'f'), (0.3, 13.4, 'f')):
+        p, d, n = wand(ang)
+        if art == 's': schlitz(D, p, d, n, 0, z, 1.0)
+        else: bogen(D, p, d, n, 0, 0.6, z, 1.5, 'dunkel', 0.06, ECK)
+    # Hocheingang mit hölzerner Treppe auf der linken Seite (vom Betrachter aus)
+    p, d, n = wand(-1.25)
+    bogen(D, p, d, n, 0, 1.0, 5.0, 2.1, 'tuer', 0.06, ECK)
+    T_ = H.Mesh('treppe')
+    for i in range(12):
+        t = (i + 0.5) / 12
+        bx, by = p[0] + n[0] * 0.9 + d[0] * (3.2 - 3.0 * t), p[1] + n[1] * 0.9 + d[1] * (3.2 - 3.0 * t)
+        H.box(T_, bx, by, 5.0 * t - 0.12, 0.5, 0.5, 0.14, 'balken')
+        if i % 4 == 0: balken(T_, (bx, by, 0), (bx, by, 5.0 * t), 0.18, 'balken')
+    T_.done()
+    M.done(); D.done()
+    if st >= 1:
+        S = H.Mesh('schaden')
+        fl = [wand(x) for x in (-0.6, 0.0, 0.5)]
+        risse(S, rng, [((p_[0] - 0.4 * d_[0], p_[1] - 0.4 * d_[1]), d_, n_, 0.8) for p_, d_, n_ in fl], 6 if st == 1 else 12, 1.0, hoehe - 3, 0.08)
+        if st == 2: schutt(S, rng, cx + r * 0.7, cy - r * 0.7, 2.6, 26)
+        S.done()
+
+
+def bergfried_palas(st=0, rng=None):
+    """Reich und Norden: schlanker Bergfried mit Hocheingang hinten links, davor der Palas mit Arkadenfenstern im
+    Saalgeschoss und Satteldach (Staufer: Gelnhausen, Wildenberg; Dänemark: Søborg, in Backstein)."""
+    rng = rng or random.Random(6)
+    M = H.Mesh('donjon'); D = H.Mesh('deko'); R = H.Mesh('dach')
+    # Bergfried
+    bx, by, _ = G(-1.75, -1.75)
+    a, hoehe = 1.75, 19.0
+    H.box(M, bx, by, 0, 2 * a + 0.4, 2 * a + 0.4, 1.4, WAND)
+    H.box(M, bx, by, 0, 2 * a, 2 * a, hoehe, WAND)
+    eckquader(D, bx, by, a, 1.4, hoehe - 0.2)
+    for zz in (7.0, 13.5):
+        H.box(D, bx, by, zz, 2 * a + 0.12, 2 * a + 0.12, 0.16, ECK)
+    dm = STY.get('bergfried_dach')
+    if dm:
+        H.box(M, bx, by, hoehe, 2 * a - 0.02, 2 * a - 0.02, 0.06, 'steinplatten')
+        dach_pyramide(R, bx, by, hoehe, a, a, 5.2 if st < 2 else 1.8, dm if st < 2 else 'russ', ueber=0.35)
+        if st < 2: fahne(bx, by, hoehe + 5.2, 1.6, 1.1)
+    else:
+        H.box(M, bx, by, hoehe, 2 * a - 0.9, 2 * a - 0.9, 0.06, 'steinplatten')
+        zinnenkranz_eckig(D, bx, by, a, hoehe)
+        if st < 2: fahne(bx, by, hoehe, 2.4, 1.2)
+    for (p, d, n) in (((bx - a, by - a), (1, 0), (0, -1)), ((bx + a, by - a), (0, 1), (1, 0))):
+        schlitz(D, p, d, n, a * 0.6, 3.5, 1.0); schlitz(D, p, d, n, a * 1.3, 11.0, 1.0); schlitz(D, p, d, n, a, 16.0, 0.9)
+    # Hocheingang auf der Vorderseite (−Y), ohne Treppe: man stieg über eine Leiter oder einen Steg vom Palas hinein
+    bogen(D, (bx - a, by - a), (1, 0), (0, -1), a * 1.0, 0.95, 8.0, 1.9, 'tuer', 0.04, ECK)
+    # Palas: längs Blender-Y vor dem Bergfried nach rechts, zwei Geschosse, Saal oben mit Arkaden
+    px, py, _ = G(-0.4, -1.0)
+    pa, pb, ph = 1.75, 4.2, 7.2
+    H.box(M, px, py, 0, 2 * pa + 0.3, 2 * pb + 0.3, 0.8, WAND)
+    H.box(M, px, py, 0, 2 * pa, 2 * pb, ph, WAND)
+    eckquader(D, px, py, pa, 0.8, ph - 0.1, pb)
+    H.box(D, px, py, 3.6, 2 * pa + 0.12, 2 * pb + 0.12, 0.16, ECK)
+    pdach = STY.get('palas') or 'schiefer'
+    satteldach(R, D, px, py, pa, pb, ph, 3.6 if st < 2 else 1.2, pdach if st < 2 else 'russ')
+    # Langseite (+X): unten kleine Fenster, oben Arkaden aus Dreiergruppen
+    p, d, n = (px + pa, py - pb), (0, 1), (1, 0)
+    for u in (1.6, 4.25, 6.9):
+        schlitz(D, p, d, n, u, 1.6, 0.9)
+        for du in (-0.55, 0.0, 0.55):
+            bogen(D, p, d, n, u + du, 0.46, 4.4, 1.7, 'dunkel', 0.05, ECK)
+    # Giebelseite (−Y): Tür mit Treppe, darüber ein Fenster
+    p, d, n = (px - pa, py - pb), (1, 0), (0, -1)
+    bogen(D, p, d, n, pa + 0.5, 1.0, 1.6, 2.0, 'tuer', 0.04, ECK)
+    bogen(D, p, d, n, pa, 0.5, 4.6, 1.5, 'dunkel', 0.05, ECK)
+    T_ = H.Mesh('treppe')
+    treppe_aussen(T_, px - pa - 0.2, px + 0.2, py - pb, 0.8, 1.6, 6)
+    T_.done()
+    M.done(); D.done(); R.done()
+    if st >= 1:
+        S = H.Mesh('schaden')
+        risse(S, rng, [((bx - a, by - a), (1, 0), (0, -1), 2 * a), ((bx + a, by - a), (0, 1), (1, 0), 2 * a),
+                       ((px + pa, py - pb), (0, 1), (1, 0), 2 * pb)], 6 if st == 1 else 12, 1.0, 12.0, 0.06)
+        if st == 2: schutt(S, rng, px + pa, py - pb, 2.4, 24)
+        S.done()
+
+
+def torre_palazzo(st=0, rng=None):
+    """Italien und der Süden: hoher Turm hinten links (Geschlechterturm der Kommunen, Turm der Huldigung in Spanien,
+    Turm der Almohaden), davor der Wohnbau: in Italien mit flachem Walmdach aus Mönch und Nonne, im Süden flach mit
+    Zinnen. Fenster mit Rund- oder (al-Andalus) Hufeisenbögen."""
+    rng = rng or random.Random(6)
+    M = H.Mesh('donjon'); D = H.Mesh('deko'); R = H.Mesh('dach')
+    ital = STIL == 'italien'
+    bx, by, _ = G(-1.7, -1.7)
+    a, hoehe = (1.45, 22.0) if ital else (2.0, 16.5)
+    H.box(M, bx, by, 0, 2 * a + 0.3, 2 * a + 0.3, 1.0, WAND)
+    H.box(M, bx, by, 0, 2 * a, 2 * a, hoehe, WAND)
+    H.box(M, bx, by, hoehe, 2 * a - 0.9, 2 * a - 0.9, 0.06, 'steinplatten')
+    eckquader(D, bx, by, a, 1.0, hoehe - 0.2)
+    if STIL != 'andalus':
+        for zz in (8.0, 15.0) if ital else (6.5, 11.5):
+            H.box(D, bx, by, zz, 2 * a + 0.12, 2 * a + 0.12, 0.16, ECK)
+    zinnenkranz_eckig(D, bx, by, a, hoehe, WAND, 0.42, 0.7, 0.5)
+    if st < 2: fahne(bx, by, hoehe + (1.7 if STY['zinne'] == 'pyramide' else 1.3), 2.0, 1.1)
+    for (p, d, n) in (((bx - a, by - a), (1, 0), (0, -1)), ((bx + a, by - a), (0, 1), (1, 0))):
+        schlitz(D, p, d, n, a * 0.6, 4.0, 1.0); schlitz(D, p, d, n, a * 1.4, 9.0, 1.0)
+        if ital:
+            # gekuppeltes Fenster (Bifore) oben
+            bogen(D, p, d, n, a - 0.3, 0.42, hoehe - 4.5, 1.5, 'dunkel', 0.05, ECK); bogen(D, p, d, n, a + 0.3, 0.42, hoehe - 4.5, 1.5, 'dunkel', 0.05, ECK)
+        else:
+            bogen(D, p, d, n, a, 0.7, hoehe - 5.0, 1.7, 'dunkel', 0.05, ECK)
+    bogen(D, (bx - a, by - a), (1, 0), (0, -1), a * 1.2, 0.95, 6.5, 1.9, 'tuer', 0.04, ECK)
+    # Wohnbau
+    px, py, _ = G(-0.45, -0.9)
+    pa, pb, ph = 1.7, 4.2, 7.5 if ital else 6.8
+    H.box(M, px, py, 0, 2 * pa, 2 * pb, ph, WAND)
+    eckquader(D, px, py, pa, 0.0, ph - 0.1, pb)
+    if ital:
+        H.box(D, px, py, ph - 0.25, 2 * pa + 0.16, 2 * pb + 0.16, 0.22, ECK)
+        walmdach(R, px, py, pa, pb, ph, 1.5 if st < 2 else 0.6, (STY.get('palas') or 'rundziegel') if st < 2 else 'russ')
+    else:
+        H.box(M, px, py, ph, 2 * pa - 0.02, 2 * pb - 0.02, 0.06, 'steinplatten')
+        zinnen_rechteck(D, px, py, pa, pb, ph)
+    p, d, n = (px + pa, py - pb), (0, 1), (1, 0)
+    for u in (1.4, 4.2, 7.0):
+        schlitz(D, p, d, n, u, 1.6, 0.8)
+        if ital:
+            bogen(D, p, d, n, u - 0.3, 0.42, 4.3, 1.5, 'dunkel', 0.05, ECK); bogen(D, p, d, n, u + 0.3, 0.42, 4.3, 1.5, 'dunkel', 0.05, ECK)
+        else:
+            bogen(D, p, d, n, u, 0.6, 4.0, 1.6, 'dunkel', 0.05, ECK)
+    p, d, n = (px - pa, py - pb), (1, 0), (0, -1)
+    bogen(D, p, d, n, pa, 1.2, 0, 2.6, 'tuer', 0.04, ECK)
+    M.done(); D.done()
+    if R.mats: R.done()
+    else: R.bm.free()
+    if st >= 1:
+        S = H.Mesh('schaden')
+        risse(S, rng, [((bx - a, by - a), (1, 0), (0, -1), 2 * a), ((bx + a, by - a), (0, 1), (1, 0), 2 * a),
+                       ((px + pa, py - pb), (0, 1), (1, 0), 2 * pb)], 6 if st == 1 else 12, 1.0, 11.0, 0.06)
+        if st == 2: schutt(S, rng, px + pa, py - pb, 2.4, 24)
+        S.done()
+
+
+def hauptbau(st=0, rng=None):
+    """Der Hauptbau der Steinburg nach Bauweise: Bergfried nach Rochester, runder Donjon, Bergfried und Palas, Turm und
+    Wohnbau."""
+    {'rochester': donjon, 'rund': donjon_rund, 'bergfried': bergfried_palas, 'torre': torre_palazzo}[STY['donjon']](st, rng)
 
 
 def _teile_stein():
@@ -944,6 +1292,9 @@ def main():
             winter = var.endswith('winter')
             st = 2 if 'schaden_2' in var else 1 if 'schaden_1' in var else 0
             if art in ('tor_zu', 'stor_zu') and st: continue
+            # --weiter 1: schon gerenderte Bilder (mit Fußpunkt) überspringen, z. B. nach einem Abbruch
+            key0 = name + ('_schaden_%d' % st if st else '') + ('_winter' if winter else '')
+            if opt.get('weiter') and key0 in meta['teile'] and os.path.exists(os.path.join(OUT, key0 + '.png')): continue
             bpy.ops.wm.read_factory_settings(use_empty=True); H.MATS.clear()
             H.TINT[0] = H.TINT[1] = H.TINT[2] = 1.0
             rng = random.Random(sum(map(ord, name)) + st * 17)
@@ -951,6 +1302,8 @@ def main():
             obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
             if winter: schnee(obs)
             cell, zm = ZELLE[art]
+            # die regionalen Hauptbauten sind höher (Bergfried, Turm, Kegeldach): Bild nach oben verschoben
+            if art == 'donjon' and STY['donjon'] != 'rochester': cell, zm = 1900, 13.0
             sc, cam = szene(cell, zm)
             bpy.context.view_layer.update()
             def px(v):

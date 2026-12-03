@@ -14,6 +14,7 @@ import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
+import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
@@ -483,7 +484,7 @@ function churchSprite(b) {
 // Stufen, danach ein Gerüst. Fehlen die Bilder, die gezeichnete Mauer wie bisher.
 const SM_PIECE = { 'nw+so': 'stadtmauer_x', 'no+sw': 'stadtmauer_y', 'nw+no': 'stadtmauer_ecke_nw_no', 'so+sw': 'stadtmauer_ecke_so_sw', 'nw+sw': 'stadtmauer_ecke_nw_sw', 'so+no': 'stadtmauer_ecke_so_no' };
 function cityWallParts(s) {
-  const W = G.world, N = W.N, ring = s.cityWall, set = new Set(ring.map(([x, y]) => y * N + x));
+  const W = G.world, N = W.N, ring = s.cityWall, set = new Set(ring.map(([x, y]) => y * N + x)), stil = burgStil(s);
   const tileAt = (x, y) => W.tiles[y * N + x];
   const isRoad = (x, y) => tileAt(x, y) === T.ROAD, isOpen = (x, y) => { const t = tileAt(x, y); return t === T.ROAD || t === T.BRIDGE || t === T.WATER; };
   const parts = [], gateK = new Set();
@@ -511,15 +512,15 @@ function cityWallParts(s) {
     parts.push({ x: o.x, y: o.y, d: o.x + o.y, z: groundZ(W, o.x, o.y), f: (c) => {
       const hit = wallHit(s, o.x, o.y);
       const stage = !hit ? 0 : hit.gone || hit.dmg >= 0.55 ? 2 : hit.dmg >= 0.12 ? 1 : 0;
-      const zu = gate && !stage && cityGateClosed(s, x, y), zid = zu && smPick(`${name}_zu`);
-      const id = zid || (stage && smPick(`${name}_schaden_${stage}`)) || smPick(name);
+      const zu = gate && !stage && cityGateClosed(s, x, y), zid = zu && smPick(`${name}_zu`, stil);
+      const id = zid || (stage && smPick(`${name}_schaden_${stage}`, stil)) || smPick(name, stil);
       if (id) {
         p5(c, id, o.x, o.y, 1, false, siteColor(s));
         if (gate && cityGateClosed(s, x, y) && !zid) drawCityGateDoors(c, x, y, gate);
         if (hit && hit.repair && stage) drawScaffold(c, o.x, o.y, 1.05, 1.05, gate || tower ? 46 : 32);
         return;
       }
-      if (artPending(`sm_${name}`)) return;
+      if (artPending(bsBase('sm', stil, name))) return;
       if (road) return;
       if (hit && !o.tower) drawWallRuined(c, o.x, o.y, 1.0, 1.0, 38, '#b9b1a1', hit);
       else cachedDraw(c, o, [-44, 64, o.gate ? -116 : -82, 26], (g) => drawCityWallPiece(g, o));
@@ -781,8 +782,38 @@ const HB_P5 = {"hb_motte_treppe_so":[106.75,222.45,0.3333],"hb_motte_treppe_so_s
 function hbPick(n) { const w = `hb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `hb_${n}`; if (!P5[id] && HB_P5[id]) P5[id] = HB_P5[id]; return HB_P5[id] && wantArt(id) ? id : null; }
 // Steinburg-Baukasten (tools/steinburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
 const SB_P5 = {"sb_burgmauer_x_aussen":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1":[35.0,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_1_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_aussen_schaden_2":[35.75,75.38,0.3333],"sb_burgmauer_x_aussen_schaden_2_winter":[34.25,75.38,0.3333],"sb_burgmauer_x_aussen_winter":[34.75,83.12,0.3333],"sb_burgmauer_x_innen":[34.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1":[34.25,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1_winter":[34.75,88.38,0.3333],"sb_burgmauer_x_innen_schaden_2":[36.0,80.62,0.3333],"sb_burgmauer_x_innen_schaden_2_winter":[35.5,80.62,0.3333],"sb_burgmauer_x_innen_winter":[34.0,88.38,0.3333],"sb_burgmauer_y_aussen":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_1_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_aussen_schaden_2":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_schaden_2_winter":[33.25,75.62,0.3333],"sb_burgmauer_y_aussen_winter":[32.75,83.38,0.3333],"sb_burgmauer_y_innen":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1_winter":[32.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_2":[33.5,80.62,0.3333],"sb_burgmauer_y_innen_schaden_2_winter":[33.25,80.62,0.3333],"sb_burgmauer_y_innen_winter":[33.0,88.38,0.3333],"sb_burgtor_x":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1_winter":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2_winter":[48.75,134.38,0.3333],"sb_burgtor_x_winter":[48.75,134.38,0.3333],"sb_burgtor_x_zu":[48.75,134.38,0.3333],"sb_burgtor_x_zu_winter":[48.75,134.38,0.3333],"sb_burgtor_y":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_1_winter":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2":[44.25,134.38,0.3333],"sb_burgtor_y_schaden_2_winter":[44.25,134.38,0.3333],"sb_burgtor_y_winter":[44.25,134.38,0.3333],"sb_burgtor_y_zu":[44.25,134.38,0.3333],"sb_burgtor_y_zu_winter":[44.25,134.38,0.3333],"sb_burgturm":[44.25,132.0,0.3333],"sb_burgturm_schaden_1":[44.25,132.0,0.3333],"sb_burgturm_schaden_1_winter":[44.25,132.0,0.3333],"sb_burgturm_schaden_2":[44.25,132.0,0.3333],"sb_burgturm_schaden_2_winter":[44.25,132.0,0.3333],"sb_burgturm_winter":[44.25,132.0,0.3333],"sb_donjon":[124.25,298.0,0.3333],"sb_donjon_schaden_1":[124.25,298.0,0.3333],"sb_donjon_schaden_1_winter":[123.5,298.0,0.3333],"sb_donjon_schaden_2":[124.25,298.0,0.3333],"sb_donjon_schaden_2_winter":[124.25,298.0,0.3333],"sb_donjon_winter":[123.75,298.0,0.3333],"sb_festungsturm":[37.75,150.12,0.3333],"sb_festungsturm_schaden_1":[37.75,150.12,0.3333],"sb_festungsturm_schaden_1_winter":[37.75,150.12,0.3333],"sb_festungsturm_schaden_2":[41.0,150.12,0.3333],"sb_festungsturm_schaden_2_winter":[41.0,150.12,0.3333],"sb_festungsturm_winter":[37.75,150.12,0.3333]};
-function sbPick(n) { const w = `sb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null; }
-function smPick(n) { const w = `sm_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null; }
+function sbPick(n, stil) {
+  if (stil) { const r = bsPick(stil, n); if (r !== undefined) return r; }
+  const w = `sb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null;
+}
+function smPick(n, stil) {
+  if (stil) { const r = bsPick(stil, n); if (r !== undefined) return r; }
+  const w = `sm_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null;
+}
+// Bauweise der Steinburgen und Stadtmauern nach dem Reich des Ortes (tools/burg_baukasten.py --stil, src/burgstile.js).
+// England, Wales, Schottland, Irland, Normandie, Aquitanien und Flandern behalten den normannischen Baukasten; die
+// Stadtmauer Frankreichs ist schon die Philipp Augusts (runde Türme mit Kegeldach).
+const BURG_REICH = {
+  fr: 'frankreich', ok: 'frankreich', de: 'reich', rh: 'reich', at: 'reich', ch: 'reich', hu: 'reich',
+  it: 'italien', ko: 'italien', ka: 'sued', le: 'sued', ar: 'sued', na: 'sued', pt: 'sued', si: 'sued', an: 'andalus',
+  dk: 'nord', nl: 'nord', pl: 'nord', pr: 'nord', se: 'skandinavien', no: 'skandinavien',
+};
+export function burgStil(site) {
+  if (!site) return null;
+  if (site._burgStil === undefined) site._burgStil = BURG_REICH[site.realm || (kitNearSite(site.x, site.y) || {}).realm] || null;
+  return site._burgStil;
+}
+// Regionales Bild eines Teils: undefined, wenn die Bauweise dieses Teil nicht hat (dann gilt das englische), null,
+// solange es noch lädt, sonst die Bildnummer (im Schnee die Winterfassung)
+function bsPick(stil, n) {
+  const b = `bs_${stil}_${n}`;
+  if (!BURGSTIL_P5[b] || !artKnown(b)) return undefined;
+  const w = `${b}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : b;
+  if (!P5[id]) P5[id] = BURGSTIL_P5[id];
+  return wantArt(id) ? id : null;
+}
+// Grundbild eines Teils für artPending: das regionale, wenn es das gibt
+function bsBase(pre, stil, n) { const b = `bs_${stil}_${n}`; return stil && BURGSTIL_P5[b] && artKnown(b) ? b : `${pre}_${n}`; }
 function thPick(n) { const w = `th_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `th_${n}`; if (!P5[id] && TH_P5[id]) P5[id] = TH_P5[id]; return wantArt(id) ? id : null; }
 // Tribüne: das Bild längs x, Zuschauer auf drei Bankreihen
 function drawTribune(c, x, y, col, crowd) {
@@ -2773,8 +2804,8 @@ function hbPiece(c, p, stage, col) {
   return hbDraw(c, p.name, p.x, p.y, stage, col, sc);
 }
 // Ein Teil der Steinburg; Schaden zeigt das Schadensbild, solange es noch nicht geliefert ist, die alten Mauerreste
-function sbPiece(c, p, stage, col) {
-  const id = (stage && sbPick(`${p.name}_schaden_${stage}`)) || sbPick(p.name);
+function sbPiece(c, p, stage, col, stil) {
+  const id = (stage && sbPick(`${p.name}_schaden_${stage}`, stil)) || sbPick(p.name, stil);
   return id ? p5(c, id, p.x, p.y, 1, false, col) : false;
 }
 // Geschlossene Torflügel im gemalten Torturm der Holzburg (x: Durchfahrt nach links unten, y: nach rechts unten)
@@ -2875,26 +2906,27 @@ function castlePieces(site, level, bannerCol, R = 4, opts = {}) {
     // Steinburg nach Rochester: Ringmauer aus dem Baukasten, eckige Türme an den Ecken, Torhaus auf dem Weg, der
     // Donjon im Hof (3 × 3 Felder, gezeichnet nach seinem unteren Feld, der Mitte der Burg). Die Festung baut sie aus:
     // runde Ecktürme und Flankentürme in den Mauerseiten (FESTUNG_KIT).
+    const stil = burgStil(site);
     for (const p of holzRing(site, R, level >= 3 ? FESTUNG_KIT : STEIN_KIT)) {
       add(p.x, p.y, (c) => {
         const hit = wallHit(site, p.x, p.y), st = hbStage(hit);
         // Bresche ohne gemaltes Schadensbild: die alten Mauerreste
-        if (st === 2 && !sbPick(`${p.name}_schaden_2`) && !p.tower && !p.gate) { drawWallRuined(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, 30, stone, hit); return; }
-        const zu = p.gate && !st && castleGateClosed(site), zid = zu && sbPick(`${p.name}_zu`);
+        if (st === 2 && !sbPick(`${p.name}_schaden_2`, stil) && !p.tower && !p.gate) { drawWallRuined(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, 30, stone, hit); return; }
+        const zu = p.gate && !st && castleGateClosed(site), zid = zu && sbPick(`${p.name}_zu`, stil);
         if (zid && p5(c, zid, p.x, p.y, 1, false, bannerCol)) return;
-        if (sbPiece(c, p, st, bannerCol)) {
+        if (sbPiece(c, p, st, bannerCol, stil)) {
           if (zu) drawHolzGateDoors(c, p.x, p.y, p.name === 'burgtor_y' ? 'y' : 'x', 1.05);
           if (hit && hit.repair && st) drawScaffold(c, p.x, p.y, 1.05, 1.05, p.gate || p.tower ? 52 : 44);
           return;
         }
-        if (artPending(`sb_${p.name}`)) return;
+        if (artPending(bsBase('sb', stil, p.name))) return;
         drawBox(c, p.x, p.y, p.along === 'x' ? 1.02 : 0.5, p.along === 'y' ? 1.02 : 0.5, p.tower || p.gate ? 46 : 30, stone, 0, 'stone');
       }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
     }
     if (!ringOnly) add(cx, cy, (c) => {
-      const id = sbPick('donjon');
+      const id = sbPick('donjon', stil);
       if (id && p5(c, id, cx, cy, 1, false, bannerCol)) { if (darkness() > 0.2) addLight(cx - 1, cy - 1, 70, 44, 0.85); return; }
-      if (artPending('sb_donjon')) return;
+      if (artPending(bsBase('sb', stil, 'donjon'))) return;
       p5(c, 'burg_bergfried', cx - 1.1, cy - 1.1, 1.1, false, bannerCol);
     }, 0.2);
     return parts;
@@ -4125,6 +4157,19 @@ export function prefetchArt(dt) {
   let freed = false;
   for (const sh of loadedSheets('eigenbogen_')) {
     if (keep.has(sh)) continue;
+    for (const id of releaseSheet(sh)) for (const k of [...spriteCache.keys()]) if (k.startsWith(`${id}|`)) spriteCache.delete(k);
+    freed = true;
+  }
+  // Regionale Burgen und Stadtmauern: die Bögen einer Bauweise nur behalten, solange eine Burg oder Stadtmauer dieser
+  // Bauweise in mittlerer Entfernung steht (wer quer durch Europa reitet, hätte sonst alle Bögen entpackt im Speicher)
+  const stile = new Set();
+  for (const s of W.sites) {
+    if (!(s.type === 'burg' || s.cityWall || s.type === 'spieler' || s.mpHome) || Math.hypot(s.x - pl.x, s.y - pl.y) > FAR_BOGEN) continue;
+    const st = burgStil(s);
+    if (st) stile.add(st);
+  }
+  for (const sh of loadedSheets('bsbogen_')) {
+    if (stile.has(sh.slice(8).split('_')[0])) continue;
     for (const id of releaseSheet(sh)) for (const k of [...spriteCache.keys()]) if (k.startsWith(`${id}|`)) spriteCache.delete(k);
     freed = true;
   }
