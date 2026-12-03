@@ -195,7 +195,11 @@ function wantsRun(u) {
   if (u.group) return !!(u.group.engaged || u.group.feud) || !!u.catchUp;
   return !!u.catchUp;
 }
-export function unitSpeed(u) {
+// Im Gefecht etwas gemessener: Wer kämpft (oder in der Bannerschlacht steht), bewegt sich langsamer als auf dem Marsch,
+// damit Vorrücken, Zurückweichen und Umgehen zu sehen sind. Nicht der Held unter deiner Hand, und nicht für die Wucht
+// eines Ansturms (unitSpeed(u, true)).
+const FIGHT_STEP = 0.82;
+export function unitSpeed(u, raw = false) {
   const t = tileAt(G.world, u.x, u.y);
   // Auf dem Eis eines zugefrorenen Flusses geht es langsam
   let s = u.st.speed * (t === T.WATER ? (iceAt(G.world, u.x, u.y) ? 0.6 : 0) : TERRAIN_SPEED[t]);
@@ -203,6 +207,7 @@ export function unitSpeed(u) {
   if (t === T.BRIDGE && fordAt(G.world, u.x, u.y)) s *= 0.4;
   if (u.mounted && u.st.horse) s *= (1 + u.st.horse.speed) * (t === T.FOREST ? 0.72 : 1);
   if (u.kind !== 'peasant' && !u.run) s *= WALK;
+  if (!raw && u.kind !== 'player' && (u.combatT > 0 || (G.bb && u.bnr))) s *= FIGHT_STEP;
   return s;
 }
 
@@ -426,7 +431,7 @@ export function shieldFacing(t, ox, oy) {
 // Tempo der Kämpfe: Jeder Treffer macht nur einen Teil des vollen Schadens, damit ein Gefecht länger dauert und
 // Zeit zum Überlegen bleibt (Gefolge rufen, Stellung wechseln, fliehen). 0,5 = etwa doppelt so lange wie früher.
 export const COMBAT_PACE = 0.5;
-function calcDamage(a, t, face = 1, charge = false) {
+function calcDamage(a, t, face = 1, charge = false, critRoll = null) {
   let atk = a.st.atk, def = t.st.def;
   if (a.mounted && a.st.horse) atk += a.st.horse.atk;
   if (t.mounted && t.st.horse) def += t.st.horse.def;
@@ -443,7 +448,7 @@ function calcDamage(a, t, face = 1, charge = false) {
   // Ansturm: mit eingelegter Lanze viel härter als mit dem Schwert vom Pferd
   if (charge) dmg *= charge === 'lanze' ? 2.6 : 1.6;
   let crit = false;
-  if (Math.random() < 0.08) { dmg *= 1.6; crit = true; }
+  if (critRoll ?? Math.random() < 0.08) { dmg *= 1.6; crit = true; }
   dmg *= COMBAT_PACE;
   return { dmg: Math.max(1, Math.round(dmg)), crit };
 }
@@ -476,7 +481,7 @@ function lanceMaySplinter(u) {
 }
 // Wie lange ein Hieb, Stich oder Schuss als Bewegung dauert (render.js: Meshy-Bewegungen schlag, stich, hacken,
 // bogen; die Armbrust lädt danach in der Abklingzeit nach). Nie länger als bis zum nächsten Angriff.
-const SWING_T = { schwert: 0.42, keule: 0.48, hammer: 0.5, axt: 0.5, speer: 0.45, lanze: 0.45, bogen: 0.5, armbrust: 0.25, wurfspeer: 0.5, schleuder: 0.5 };
+const SWING_T = { schwert: 0.55, keule: 0.6, hammer: 0.62, axt: 0.62, speer: 0.55, lanze: 0.6, bogen: 0.5, armbrust: 0.25, wurfspeer: 0.5, schleuder: 0.5 };
 // Was beim Schuss fliegt (render.js zeichnet es danach): Bolzen, Wurfspeer oder Schleuderstein, sonst ein Pfeil; Speere
 // und Steine fliegen langsamer als Pfeile
 const SHOT_OF = { armbrust: 'bolzen', wurfspeer: 'speer', schleuder: 'stein' };
@@ -508,21 +513,71 @@ export function attack(u, t) {
     const lance = isLance(u);
     const charge = !!(u.mounted && u.st.horse && (u.runDist || 0) > (lance ? 2.5 : 3.5));
     u.runDist = 0;
-    const hit = applyHit(u, t, false, u.x, u.y, charge ? (lance ? 'lanze' : true) : false);
-    if (hit && hit.crit && !u.swingKind) u.swingKind = 'wuchthieb';
-    // Der Ansturm hat Wucht: Fußvolk prallt zurück und geht zu Boden, oder es fängt den Reiter ab (Gedränge, separate)
-    if (charge && !t.dead && !t.mounted) { const dd = Math.hypot(t.x - u.x, t.y - u.y) || 1; chargeImpact(u, t, (t.x - u.x) / dd, (t.y - u.y) / dd, unitSpeed(u)); }
-    if (charge && lance) lanceMaySplinter(u);
+    // Ob der Hieb mit Wucht kommt, sieht man schon am Ausholen (render.js: Wuchthieb)
+    const crit = Math.random() < 0.08;
+    if (crit && !u.swingKind) u.swingKind = 'wuchthieb';
+    // Getroffen wird erst, wenn die Klinge ankommt (etwa in der Mitte der Bewegung), nicht beim Ausholen: So passen
+    // Schlag, Klang, Funken und das Zusammenzucken des Gegners zusammen (strikeLands in updateUnits)
+    u.strike = { t, at: G.time + u.swingT * HIT_AT, charge: charge ? (lance ? 'lanze' : true) : false, crit, lance };
   }
 }
+// Wann im Hieb die Waffe trifft (Anteil an der Schlagdauer)
+const HIT_AT = 0.45;
+function strikeLands(u) {
+  const s = u.strike;
+  u.strike = null;
+  const t = s.t;
+  if (u.dead || u.downT > 0 || !t || t.dead || G.time - s.at > 0.6) return;
+  // Der Gegner ist inzwischen aus der Reichweite getreten (zurückgewichen, gestoßen, davongelaufen): Luftschlag
+  if (Math.hypot(t.x - u.x, t.y - u.y) > u.st.range + 0.55) return;
+  applyHit(u, t, false, u.x, u.y, s.charge, s.crit);
+  // Der Ansturm hat Wucht: Fußvolk prallt zurück und geht zu Boden, oder es fängt den Reiter ab (Gedränge, separate)
+  if (s.charge && !t.dead && !t.mounted) { const dd = Math.hypot(t.x - u.x, t.y - u.y) || 1; chargeImpact(u, t, (t.x - u.x) / dd, (t.y - u.y) / dd, unitSpeed(u, true)); }
+  if (s.charge && s.lance) lanceMaySplinter(u);
+}
 
-function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
+// ---------------------------------------------------------------- Treffer sichtbar machen
+// Statt eines hellen Flecks: Funken, wo Eisen auf Eisen trifft (Parade, Kettenhemd, Helm), Späne vom Schild, Blut,
+// wo die Klinge ins Fleisch geht; Staub, wenn einer zurückgeworfen wird. render.js (drawHitFx) zeichnet die Teilchen
+// als kleine Flugbahnen, die nach unten fallen. Gegen die Flut in großen Schlachten: höchstens etwa 90 je Sekunde.
+let fxBudget = 40, fxAt = 0;
+export function spawnHitFx(t, ox, oy, art, k = 1) {
+  if (!G.fx) return;
+  fxBudget = Math.min(40, fxBudget + (G.time - fxAt) * 90); fxAt = G.time;
+  if (fxBudget < 1) return;
+  fxBudget--;
+  let nx = t.x - ox, ny = t.y - oy;
+  const d = Math.hypot(nx, ny);
+  if (d < 1e-3) { const a = Math.random() * 6.28; nx = Math.cos(a); ny = Math.sin(a); } else { nx /= d; ny /= d; }
+  const n = Math.round((art === 'blut' ? 6 : art === 'funken' ? 7 : 5) * Math.min(1.8, k)), parts = [];
+  for (let i = 0; i < n; i++) {
+    // Die meisten fliegen in Schlagrichtung weiter, ein paar seitlich weg
+    const a = (Math.random() - 0.5) * (art === 'funken' ? 2.6 : 1.8), ca = Math.cos(a), sa = Math.sin(a);
+    const sp = (art === 'funken' ? rand(1.2, 2.6) : art === 'staub' ? rand(0.2, 0.6) : rand(0.5, 1.5)) * (0.8 + 0.2 * k);
+    parts.push({ vx: (nx * ca - ny * sa) * sp, vy: (ny * ca + nx * sa) * sp, vz: art === 'staub' ? rand(4, 10) : rand(art === 'blut' ? 8 : 20, art === 'funken' ? 70 : 42), s: rand(0.6, 1.4), r: rand(0, 6.3) });
+  }
+  const z = art === 'staub' ? 1 : t.mounted ? 27 : t.small ? 10 : t.wagon ? 12 : 15;
+  G.fx.push({ kind: 'treffer', art, x: t.x, y: t.y, z: z + rand(-2, 2), parts, t: 0, dur: art === 'funken' ? 0.34 : art === 'staub' ? 0.6 : 0.55 });
+}
+G.hitFx = spawnHitFx;
+// Ein Treffer stößt den Getroffenen ein Stück zurück (gleitend, in updateUnits): ein harter Hieb weiter, ein Hieb in
+// den Schild kaum; wer zu Pferd sitzt, auf einem Posten steht oder in den Schranken reitet, bleibt, wo er ist
+function knockBack(t, ox, oy, dist) {
+  if (dist <= 0 || t.mounted || t.wagon || t.post || t.tourney || t.noSep || t.team === 'remote' || (t.group && t.group.mirror)) return;
+  const dx = t.x - ox, dy = t.y - oy, d = Math.hypot(dx, dy);
+  if (d < 1e-3) return;
+  const T = 0.16;
+  t.kbX = (dx / d) * dist / T; t.kbY = (dy / d) * dist / T; t.kbT = T;
+}
+
+function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, critRoll = null) {
   if (t.dead) return;
   // Eine Figur eines Mitspielers oder (beim Gast) eine Gruppe, die der Gastgeber rechnet: Den Schaden rechnet ihr
   // Besitzer mit den echten Werten (pvp.js, mpwelt.js), hier nur der Schlag
   if (t.team === 'remote' || (t.group && t.group.mirror)) {
     t.flash = 0.18; t.combatT = 5;
     sfxAt(ranged ? 'pfeil' : 'treffer', t.x, t.y, 0.8);
+    spawnHitFx(t, ox, oy, (t.st && t.st.armorDef || 0) >= 6 ? 'funken' : 'blut');
     if (G.onRemoteHit) G.onRemoteHit(a, t, ranged, ox, oy, charge);
     return;
   }
@@ -544,12 +599,13 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
     sfxAt('pfeilholz', t.x, t.y, 0.7);
     t.combatT = 5; hs.schild++;
     t.guardK = 'abwehr'; t.guardAt = G.time;
+    spawnHitFx(t, ox, oy, 'splitter', 0.6);
     if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
     return;
   }
   const parried = !ranged && blk > 0 && Math.random() < Math.min(0.7, blk * 0.6);
   if (a.team === 'player' && t.group) engageGroup(t.group, 'ich');
-  let { dmg, crit } = calcDamage(a, t, face, charge);
+  let { dmg, crit } = calcDamage(a, t, face, charge, critRoll);
   if (bm) dmg = Math.max(1, Math.round(dmg * bm.mul));
   // Ein Schlag aus der Bannerschlacht eines Mitspielers (pvp.js): dort zählt die langsame Gangart der Schlacht auch
   else if (a.paceMul) dmg = Math.max(1, Math.round(dmg * a.paceMul));
@@ -564,6 +620,16 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false) {
   sfxAt(ranged ? (shield ? 'pfeilholz' : heavy ? 'pfeilmetall' : 'pfeil') : shield ? 'schild' : heavy ? 'klirren' : 'treffer', t.x, t.y, crit ? 1 : 0.8);
   // Abgefangen: mit dem Schild gedeckt oder mit der Klinge pariert (render.js zeigt das statt des Zusammenzuckens)
   if (parried || (shield && !ranged)) { t.guardK = sh && (shield || Math.random() < 0.6) ? 'abwehr' : 'parade'; t.guardAt = G.time; }
+  // Was man sieht: Späne vom Schild, Funken an Klinge und Kettenhemd, sonst Blut; dazu ein Stoß nach hinten, bei einer
+  // Parade prallt der Angreifer selbst ein wenig zurück
+  const blocked = parried || (shield && !ranged);
+  const art = blocked ? (t.guardK === 'abwehr' ? 'splitter' : 'funken') : heavy && !crit && !charge ? (Math.random() < 0.7 ? 'funken' : 'blut') : 'blut';
+  spawnHitFx(t, ox, oy, art, crit || charge ? 1.6 : 1);
+  if (!ranged) {
+    if (parried && t.guardK === 'parade') knockBack(a, t.x, t.y, 0.08);
+    knockBack(t, ox, oy, charge ? 0 : blocked ? 0.05 : crit ? 0.2 : 0.1);
+    if (crit && !t.mounted) spawnHitFx(t, ox, oy, 'staub', 0.7);
+  }
   t.hp -= dmg;
   t.flash = 0.18;
   t.combatT = 5;
@@ -831,6 +897,12 @@ export function updateUnits(dt) {
     if (u.cd > 0) u.cd -= dt;
     if (u.flash > 0) u.flash -= dt;
     if (u.swing > 0) u.swing -= dt;
+    if (u.strike && G.time >= u.strike.at) strikeLands(u);
+    if (u.kbT > 0) {
+      const s = Math.min(dt, u.kbT), nx = u.x + u.kbX * s, ny = u.y + u.kbY * s;
+      u.kbT -= dt;
+      if (isWalkable(G.world, nx, ny)) { u.x = nx; u.y = ny; } else u.kbT = 0;
+    }
     if (u.combatT > 0) u.combatT -= dt;
     if (u.team !== 'player' && !(u.group && (u.group.engaged || u.group.feud)) && !nearHero(u)) { u.run = false; u.catchUp = false; continue; }
     u.run = wantsRun(u);
@@ -957,8 +1029,28 @@ function engage(u, enemy, dt) {
     moveToward(u, u.x - (enemy.x - u.x), u.y - (enemy.y - u.y), dt, 0.05, 0.9);
   } else if (d > r * 0.95) {
     chaseTo(u, enemy.x, enemy.y, dt, r * 0.85);
-  }
+  } else duelStep(u, enemy, d, dt);
   if (d <= r + 0.15 && u.cd <= 0) attack(u, enemy);
+}
+
+// Zweikampf: Wer in Reichweite steht, bleibt nicht starr wie eine Holzpuppe. Nach dem eigenen Hieb weicht er einen
+// halben Schritt zurück, vor dem nächsten tritt er wieder heran, und zwischendurch umkreist er den Gegner ein wenig,
+// mal links, mal rechts herum (so suchen sich in der Schlacht die Paare, statt in einem Klumpen zu stehen). Im
+// Schildwall bleibt die Reihe stehen, und wer gerade zuschlägt oder getroffen wird, bewegt sich nicht.
+export function duelStep(u, t, d, dt) {
+  if (u.kind === 'player' || u.st.ranged || u.mounted || u.downT > 0 || u.swing > 0 || u.kbT > 0 || u.strike) { faceDir(u, t.x - u.x, t.y - u.y); return; }
+  const r = u.st.range, nx = (t.x - u.x) / (d || 1), ny = (t.y - u.y) / (d || 1);
+  u.duelT = (u.duelT ?? Math.random() * 2.5) - dt;
+  if (u.duelT <= 0) { u.duelT = rand(1.4, 3.2); const q = Math.random(); u.duelSide = q < 0.3 ? 0 : q < 0.65 ? -1 : 1; }
+  let mx = 0, my = 0;
+  const cd0 = (u.st.cd || 1);
+  if (d < r * 0.6 || (u.cd > cd0 * 0.5 && d < r * 0.86)) { mx -= nx; my -= ny; }
+  else if (u.cd < cd0 * 0.25 && d > r * 0.75) { mx += nx * 0.7; my += ny * 0.7; }
+  const wall = u.bnr && !u.bnr.gone && u.bnr.form === 'schildwall';
+  if (!wall && u.duelSide) { mx -= ny * u.duelSide * 0.8; my += nx * u.duelSide * 0.8; }
+  const l = Math.hypot(mx, my);
+  if (l > 0.01) { moveToward(u, u.x + mx / l, u.y + my / l, dt, 0.05, 0.14 + 0.08 * Math.min(1, l)); u.duelAt = G.time; }
+  faceDir(u, t.x - u.x, t.y - u.y);
 }
 
 function updateCompanion(u, k, dt) {

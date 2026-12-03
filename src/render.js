@@ -1084,6 +1084,48 @@ function drawLooseHorse(c, f) {
   c.restore();
 }
 
+// Treffer (units.js, spawnHitFx): Funken als kurze helle Striche, Späne als kleine drehende Keile, Blut als dunkle Tropfen,
+// die zu Boden fallen und dort kurz liegen bleiben; Staub als flache Wolke am Boden. Weit herausgezoomt nicht mehr.
+function drawHitFx(c, f) {
+  if (screenScale(c) < 0.28) return;
+  const k = f.t, fade = Math.max(0, 1 - k / f.dur), art = f.art;
+  if (art === 'staub') {
+    c.fillStyle = `rgba(138,122,96,${0.32 * fade})`;
+    for (const p of f.parts) { const [px, py] = P(f.x + p.vx * k, f.y + p.vy * k, 1 + p.vz * k); c.beginPath(); c.ellipse(px, py, 2.5 + 6 * k * p.s, 1.2 + 2.5 * k * p.s, 0, 0, Math.PI * 2); c.fill(); }
+    return;
+  }
+  const g = art === 'funken' ? 170 : 130;
+  if (art === 'funken') {
+    c.globalCompositeOperation = 'lighter'; c.lineWidth = 1.1; c.lineCap = 'round';
+    for (const p of f.parts) {
+      const k0 = Math.max(0, k - 0.035), z1 = f.z + p.vz * k - g * k * k, z0 = f.z + p.vz * k0 - g * k0 * k0;
+      if (z1 < 0) continue;
+      const [x1, y1] = P(f.x + p.vx * k, f.y + p.vy * k, z1), [x0, y0] = P(f.x + p.vx * k0, f.y + p.vy * k0, z0);
+      c.strokeStyle = `rgba(255,${(200 + 50 * fade) | 0},${(110 + 120 * fade) | 0},${fade})`;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    }
+    // kurzes Aufblitzen am Treffpunkt
+    if (k < 0.08) { const [px, py] = P(f.x, f.y, f.z); c.fillStyle = `rgba(255,240,190,${0.8 * (1 - k / 0.08)})`; c.beginPath(); c.arc(px, py, 2.2, 0, Math.PI * 2); c.fill(); }
+    c.globalCompositeOperation = 'source-over'; c.lineCap = 'butt';
+    return;
+  }
+  for (const p of f.parts) {
+    // Flug bis zum Boden, dann liegen (Blut als flacher Fleck, Späne bleiben)
+    const tl = (p.vz + Math.sqrt(p.vz * p.vz + 4 * g * f.z)) / (2 * g), kk = Math.min(k, tl), z = Math.max(0, f.z + p.vz * kk - g * kk * kk);
+    const [px, py] = P(f.x + p.vx * kk, f.y + p.vy * kk, z);
+    if (art === 'blut') {
+      c.fillStyle = `rgba(${k < tl ? 140 : 96},${k < tl ? 14 : 10},${k < tl ? 10 : 8},${0.9 * fade})`;
+      c.beginPath();
+      if (k < tl) c.arc(px, py, 0.95 * p.s, 0, Math.PI * 2); else c.ellipse(px, py, 1.5 * p.s, 0.7 * p.s, 0, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      const a = p.r + kk * 14, l = 1.4 * p.s, cs = Math.cos(a) * l, sn = Math.sin(a) * l;
+      c.fillStyle = `rgba(196,168,120,${fade})`;
+      c.beginPath(); c.moveTo(px - cs, py - sn); c.lineTo(px + cs - sn * 0.3, py + sn + cs * 0.3); c.lineTo(px + cs + sn * 0.3, py + sn - cs * 0.3); c.closePath(); c.fill();
+    }
+  }
+}
+
 function drawSplinter(c, f) {
   const k = f.t;
   // Flugbahn: hoch, dann in den Sand; am Boden bleibt es liegen
@@ -5615,8 +5657,13 @@ function geg3Name(name, dir) {
 }
 
 // Bewegung der Figur, deren Waffe gerade gemalt wird (drawModel3d), sonst null
-let gearAnim = null, gearDir = null;
+let gearAnim = null, gearDir = null, gearFrame = null;
 const REST_ANIMS = new Set(['stehen', 'gehen', 'laufen', 'reiten', 'reiten_nah', 'getroffen']);
+// Hieb vom Pferd (tools/sprites.py, REITKAMPF): Klinge je Bild in Richtung des Unterarms, ausholen über die Schulter,
+// vorn herunter, durchziehen und zurück in die Ruhe
+const REIT_HIEB = [-2.4, -1.75, -0.45, 0.65, 1.35, 0.62];
+// Hacken zu Fuß (Axt, Hammer, Kolben): über den Kopf ausholen, herunterschlagen, unten bleiben, zurück in die Ruhe
+const FUSS_HACKEN = [0.7, -2.1, -0.2, 0.95, 0.8, 0.62];
 // Winkel der Waffe in der Hand (Figur nach vorn = +x): Bogen senkrecht, Armbrust waagerecht, Speer schräg vor; Hiebwaffen
 // in Ruhe und im Gehen mit der Klinge schräg nach vorn unten, in Kampfhaltung schräg hoch, beim Hieb ausholen und zuschlagen
 function weaponAngle(it, sw, anim) {
@@ -5627,6 +5674,8 @@ function weaponAngle(it, sw, anim) {
   if (it.kind === 'wurfspeer') return sw > 0 ? -0.35 - sw * 0.9 : -0.9;
   if (it.kind === 'schleuder') return -Math.PI / 2 - sw * Math.PI * 4;
   // Lange Hiebwaffe für beide Hände (Dänenaxt): in Ruhe aufrecht vor der Schulter statt mit dem Blatt am Boden
+  if (anim === 'reiten_schlag' && gearFrame !== null) return REIT_HIEB[Math.min(REIT_HIEB.length - 1, gearFrame)];
+  if (anim === 'hacken' && gearFrame !== null && sw > 0) return FUSS_HACKEN[Math.min(FUSS_HACKEN.length - 1, gearFrame)];
   if (it.twoHanded && !(sw > 0) && anim && REST_ANIMS.has(anim)) return -1.05;
   if (!(sw > 0) && anim && REST_ANIMS.has(anim)) return 0.62;
   return -1.2 + sw * 2.0;
@@ -5817,7 +5866,6 @@ function drawWagon(c, u, x, y) {
   };
   // Was weiter hinten liegt (kleineres x + y), zuerst
   if (u.x + fx * 0.35 + u.y + fy * 0.35 < cx + cy) { horse(); coach(); } else { coach(); horse(); }
-  if (u.flash > 0) { const [px, py] = P(cx, cy, z0 + Wg.h); c.globalAlpha = Math.min(1, u.flash * 5); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(px, py - 4, 9, 6, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
   if ((u.combatT > 0 || u.hp < u.st.maxHp * 0.999)) {
     const [px, py] = P(cx, cy, z0 + Wg.h + 10), w = 18;
     c.fillStyle = 'rgba(20,12,8,0.75)'; c.fillRect(px - w / 2 - 1, py - 1, w + 2, 4);
@@ -5883,7 +5931,7 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
       const wg = WEAPON_GEG[u.eq.waffe];
       if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, dir)) return false;
       const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
-      ang = weaponAngle(it, sw, anim);
+      gearFrame = frame; ang = weaponAngle(it, sw, anim); gearFrame = null;
       wsc = wg[1]; wpn = true;
     }
     if (u.eq && u.eq.schild) {
@@ -5930,13 +5978,8 @@ function drawFigureFull(c, u, L, m, key, x, y, ring) {
   // Handgemalte Figur, wo es eine gibt (bisher dein Ritter zu Fuß), sonst gezeichnet
   // Der Held als 3D-Figur nach seiner Rüstung (Frauen und Gefolge folgen), sonst das gemalte oder gezeichnete Bild
   const spr = !key && !m && u.kind === 'player' && !u.female ? figSprite('fig_ritter', playerColor()) : null;
-  const yb = (key ? drawModel3d(c, u, L, m, key) : null) ?? (spr ? drawSpriteFigure(c, u, spr) : drawFigureBody(c, u, L, m));
-  if (u.flash > 0) {
-    c.globalAlpha = Math.min(1, u.flash * 5);
-    c.fillStyle = '#ffffff';
-    c.beginPath(); c.ellipse(0, yb - 13, 6, 10, 0, 0, Math.PI * 2); c.fill();
-    c.globalAlpha = 1;
-  }
+  // (Kein heller Fleck mehr bei Treffern: Zusammenzucken, Abwehr und die Teilchen in drawHitFx zeigen sie)
+  if ((key ? drawModel3d(c, u, L, m, key) : null) === null) { if (spr) drawSpriteFigure(c, u, spr); else drawFigureBody(c, u, L, m); }
   if (T0) c.setTransform(T0); else c.restore();
 }
 function drawFigure(c, u, x, y, fast = false) {
@@ -5968,6 +6011,12 @@ function drawFigure(c, u, x, y, fast = false) {
   const L = unitLook(u);
   const m = u.mounted && u.st.horse;
   const key = modelFor(u, m);
+  // Ausfallschritt: Wer zuschlägt, legt sich mit dem Hieb ein Stück nach vorn und nimmt sich danach zurück; wer einen
+  // harten Treffer abbekommt, wird ein wenig nach hinten geworfen (die Stelle selbst rechnet units.js, knockBack)
+  if (u.swing > 0 && u.swingT && !drawingDown && u.st && !u.st.ranged && u.dirX !== undefined) {
+    const q = 1 - u.swing / u.swingT, l = Math.sin(Math.min(1, q * 1.3) * Math.PI) * (m ? 0.05 : 0.13);
+    x += isoX(u.dirX, u.dirY) * l; y += isoY(u.dirX, u.dirY) * l;
+  }
   // Schatten und Ring (Held gold, Gefährten hellblau, Mitspieler in seiner Farbe, sonst in der Farbe der Partei: im
   // Getümmel sieht man sofort, wer zu wem gehört), als fertiges Bildchen
   const ring = u.kind === 'player' ? 'held' : u.kind === 'companion' ? 'gefaehrte' : u.kind === 'remote' ? `m${u.tunic || '#d8c080'}` : u.livery && !u.dead ? `l${u.livery}` : '';
@@ -6265,8 +6314,16 @@ function modelAnim(u, key, m) {
   const M = model3d(key).M.bewegungen, has = (a) => modelHas(key, a);
   const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))) }; };
   const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder }; };
-  if (m) return { anim: 'reiten', frame: 0 };
   const it = ITEMS[u.eq && u.eq.waffe];
+  if (m) {
+    // Vom Pferd: Hieb (Schwert, Axt, Kolben) oder Stich (Speer, Lanze), wo das Modell die Bewegung hat (tools/sprites.py,
+    // --reitkampf); das abgewandte Bein liegt wie beim Reiten in einer eigenen Lage (_nah)
+    if (u.swing > 0 && it && !it.ranged) {
+      const want = it.kind === 'speer' || it.kind === 'lanze' ? 'reiten_stich' : 'reiten_schlag';
+      if (has(want) && has(`${want}_nah`)) return pick(want, 1 - u.swing / (u.swingT || 0.3));
+    }
+    return { anim: 'reiten', frame: 0 };
+  }
   // In Gefahr: Kampf- und Sterbebewegungen dieses Modells schon laden (modelHas)
   if (u.combatT > 0 || u.flash > 0 || u.flee > 0) { has('kampfhaltung'); has('sterben'); }
   if (u.swing > 0) {
@@ -6292,13 +6349,19 @@ function modelAnim(u, key, m) {
   if (ga >= 0 && ga < 0.45 && has(u.guardK)) return pick(u.guardK, ga / 0.45);
   if (u.flash > 0.04 && has('getroffen')) return pick('getroffen', 1 - u.flash / 0.18);
   const dt = Math.max(0, Math.min(0.25, G.time - (u._ht ?? G.time)));
-  const d = u._hx === undefined ? 0 : Math.hypot(u.x - u._hx, u.y - u._hy);
+  const mvx = u._hx === undefined ? 0 : u.x - u._hx, mvy = u._hx === undefined ? 0 : u.y - u._hy, d = Math.hypot(mvx, mvy);
   if (dt > 0) u._hv = (u._hv || 0) * 0.8 + Math.min(d / dt, 8) * 0.2;
   u._hx = u.x; u._hy = u.y; u._ht = G.time;
   if (u.moving) {
     // Gangart steht fest (gehen oder bei Gefahr laufen), kein Umschalten nach dem geschätzten Tempo;
-    // die Bilder folgen dem zurückgelegten Weg, damit die Füße nicht rutschen
-    let a = u.run && has('laufen') ? 'laufen' : 'gehen';
+    // die Bilder folgen dem zurückgelegten Weg, damit die Füße nicht rutschen. Im Zweikampf (units.js, duelStep) wird
+    // gegangen, und wer zurückweicht, geht rückwärts.
+    const duel = G.time - (u.duelAt ?? -9) < 0.12;
+    let a = u.run && !duel && has('laufen') ? 'laufen' : 'gehen';
+    if (duel && d > 1e-5 && mvx * (u.dirX ?? 0) + mvy * (u.dirY ?? 1) < -0.3 * d) {
+      u._wp = (u._wp || 0) - Math.min(d, 0.5) / (STRIDE3D[a] || 0.85);
+      return loop(a, u._wp);
+    }
     if (a === 'gehen' && u.carry === 'eimer' && has('eimer')) a = 'eimer';
     if (u.act === 'pirschen' && has('schleichen')) a = 'schleichen';
     if (u.act === 'spielen' && has('huepfen')) a = 'huepfen';
@@ -6594,7 +6657,8 @@ function drawModel3d(c, u, L, m, key) {
       if (u._snap) c.translate(-ox, -oy);   // Vorlage: der Fußpunkt des Reiters bleibt am Ursprung
       // Das abgewandte Bein hängt hinter dem Pferdeleib: erst den ganzen Reiter, dann das Pferd, darüber den Reiter
       // ohne dieses Bein (reiten_nah). So schaut es nur unter dem Bauch hervor, wie es sein soll.
-      near = modelHas(key, 'reiten_nah') ? modelCell(key, 'reiten_nah', dir, frame, color, hurt, hv, lv) : null;
+      const na = `${anim}_nah`;
+      near = modelHas(key, na) ? modelCell(key, na, dir, frame, color, hurt, hv, lv) : null;
       if (near) c.drawImage(cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
       paintHorse(c, horse);
     }
@@ -6612,9 +6676,9 @@ function drawModel3d(c, u, L, m, key) {
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
     if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
-      gearAnim = anim; gearDir = dir;
+      gearAnim = anim; gearDir = dir; gearFrame = frame;
       c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
-      gearAnim = null; gearDir = null;
+      gearAnim = null; gearDir = null; gearFrame = null;
     }
     if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
@@ -7116,7 +7180,6 @@ function drawAnimal(c, a, x, y) {
     // Das Schlachtross trägt die Farbe des Burgherrn auf der Schabracke
     const lord = a.kind === 'schlachtross' ? siteColor(G.world.sites.find((s) => s.id === a.site)) : null;
     drawTierCell(c, a.kind, col, row, flip, lord || '#808080');
-    if (a.flash > 0) { c.globalAlpha = Math.min(1, a.flash * 5); c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(0, -6, 7, 5, 0, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; }
     c.restore();
     return;
   }
@@ -7197,12 +7260,6 @@ function drawAnimal(c, a, x, y) {
       break;
     }
     default: break;
-  }
-  if (a.flash > 0) {
-    c.globalAlpha = Math.min(1, a.flash * 5);
-    c.fillStyle = '#ffffff';
-    c.beginPath(); c.ellipse(0, -6, 7, 5, 0, 0, Math.PI * 2); c.fill();
-    c.globalAlpha = 1;
   }
   c.restore();
 }
@@ -7717,6 +7774,7 @@ export function render() {
   for (const f of G.fx) {
     if (f.kind === 'pferd' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 0.1, z: zAt(f.x, f.y), f: (c) => drawLooseHorse(c, f) });
     else if (f.kind === 'splitter') objs.push({ d: f.stueck && f.t > f.land ? f.x + f.y + (f.vx + f.vy) * f.land : 1e6, z: zAt(f.x, f.y), f: (c) => drawSplinter(c, f) });
+    else if (f.kind === 'treffer' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + (f.art === 'staub' ? -0.2 : 0.12), z: zAt(f.x, f.y), f: (c) => drawHitFx(c, f) });
   }
   for (const g of funeralProps()) if (inView(g.x, g.y)) objs.push({ d: g.x + g.y - 0.4, z: zAt(g.x, g.y), f: (c) => drawOpenGrave(c, g) });
   for (const f of G.fx) if (f.kind === 'staub' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 1, z: zAt(f.x, f.y), f: (c) => { const k = f.t / f.dur, [px, py] = P(f.x, f.y, 10); c.globalAlpha = Math.max(0, 0.7 * (1 - k)); c.fillStyle = f.col || '#8a7a66'; c.beginPath(); c.arc(px, py - k * 14, 8 + k * 22, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } });

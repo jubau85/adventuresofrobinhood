@@ -27,7 +27,7 @@ import { G, log, playerColor } from './state.js';
 import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T, RANKS, BANNER_RANKS, VET_EPITHETS, NAMES_M, dirText } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import {
-  makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward,
+  makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud,
 } from './units.js';
 import { findPath } from './world.js';
@@ -1667,7 +1667,7 @@ function bnStrike(m, t, dt) {
   m.tgt = t; m.bnRun = true;
   const d = Math.hypot(t.x - m.x, t.y - m.y), r = m.st.range;
   if (d > r * 0.95) chaseTo(m, t.x, t.y, dt, r * 0.85);
-  else faceDir(m, t.x - m.x, t.y - m.y);
+  else duelStep(m, t, d, dt);
   if (d <= r + 0.15 && m.cd <= 0) { attack(m, t); m.cd *= BN_CD; }
 }
 function bnHold(m, b, s, ds, dt) {

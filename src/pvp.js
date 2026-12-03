@@ -246,7 +246,12 @@ mpOn('trupp', (mp, from, d, p) => {
   const byRid = (rid) => (rid === 'h' ? p.unit : rid[0] === 'w' ? G.mirrorMember && G.mirrorMember(Number(rid.slice(1))) : T.get(rid));
   for (const [rid, dmg, crit] of Array.isArray(d.fx) ? d.fx.slice(0, 40) : []) {
     const u = byRid(rid);
-    if (u) { u.flash = 0.18; u.combatT = 5; G.fx.push({ kind: 'text', x: u.x, y: u.y, text: crit ? `${dmg | 0}!` : String(dmg | 0), color: crit ? '#ffd84a' : '#fff4d8', t: 0, dur: 1.0 }); }
+    if (u) {
+      u.flash = 0.18; u.combatT = 5;
+      // Treffer sehen wie bei den eigenen aus (units.js, hitFx): von vorn, wohin die Figur schaut
+      if (G.hitFx) G.hitFx(u, u.x + (u.dirX ?? 0), u.y + (u.dirY ?? 1), 'blut', crit ? 1.5 : 1);
+      G.fx.push({ kind: 'text', x: u.x, y: u.y, text: crit ? `${dmg | 0}!` : String(dmg | 0), color: crit ? '#ffd84a' : '#fff4d8', t: 0, dur: 1.0 });
+    }
   }
   for (const [rid, tx, ty, nr] of Array.isArray(d.sh) ? d.sh.slice(0, 40) : []) {
     const u = byRid(rid), pk = NR_SHOT[nr | 0] || null;

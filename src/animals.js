@@ -162,6 +162,8 @@ export function hitAnimal(a, dmg, shooter) {
   if (a.dead) return;
   a.hp -= dmg;
   a.flash = 0.2;
+  // Blut statt eines hellen Flecks (units.js, hitFx; über G, sonst kreisen die Module)
+  if (G.hitFx && shooter) G.hitFx(a, shooter.x, shooter.y, 'blut', 0.8);
   G.fx.push({ kind: 'text', x: a.x, y: a.y, text: String(dmg), color: '#fff4d8', t: 0, dur: 0.8 });
   if (WILD[a.kind] || a.kind === 'ente' || a.kind === 'huhn') {
     const d = Math.hypot(a.x - shooter.x, a.y - shooter.y) || 0.01;

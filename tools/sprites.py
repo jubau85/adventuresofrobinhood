@@ -14,6 +14,8 @@
 #   --punkt <knochen>    Lage dieses Knochens (Kopf) je Richtung und Bild mitschreiben, z. B. der Sattel für den Reiter
 #   --textur <png>       Grundfarbe des Modells durch dieses Bild ersetzen (gleiche UV-Abwicklung, z. B. Meshy-Neubemalung)
 #   --reitpose           zusätzliche Haltung „reiten“: Beine gespreizt nach vorn, Hände halten die Zügel
+#   --reitkampf 1        zusätzliche Bewegungen zu Pferd: „reiten_schlag“ (Hieb von oben, 6 Bilder) und „reiten_stich“
+#                        (Stoß nach vorn, 5 Bilder), Beine und linke Hand wie in der Reithaltung
 #   --fernbein 1         die Reithaltung als „reiten_nah“: das vom Betrachter abgewandte Bein ausgeblendet (Holdout).
 #                        Das Spiel malt erst den ganzen Reiter, dann das Pferd, dann diesen Bogen darüber.
 #   --helm <glb>         Helm (Ursprung unten, Gesicht nach -Y) passend über den Kopf setzen, fest am Kopfknochen
@@ -262,6 +264,52 @@ if opt.get('reitpose') and arm:
         for p in pbs: p.keyframe_insert('rotation_quaternion', frame=f); p.keyframe_insert('location', frame=f)
     arm.animation_data.action = None
 
+# Kampf zu Pferd: Hieb von oben und Stoß nach vorn. Beine und linke Hand (Zügel) wie in der Reithaltung, der rechte Arm
+# holt aus und schlägt zu, der Oberkörper geht mit (beim Ausholen zurück, im Treffer nach vorn). Ein Schlüsselbild je
+# Bild, im Abstand von 10 Bildern; gerendert wird genau auf den Schlüsselbildern.
+# Richtungen im Raum des Skeletts: vorn = −y, oben = +z, rechts = −x (wie in der Reithaltung)
+REITKAMPF = {
+    # Bild: (Oberarm, Unterarm, Neigung des Oberkörpers)
+    'reiten_schlag': [((-0.30, 0.35, 0.89), (0.05, 0.75, 0.66), (0, 0.18, 0.98)),
+                      ((-0.35, 0.05, 0.94), (-0.10, 0.25, 0.96), (0, 0.10, 0.99)),
+                      ((-0.45, -0.55, 0.70), (-0.35, -0.85, 0.40), (0, -0.10, 0.99)),
+                      ((-0.55, -0.75, -0.05), (-0.40, -0.75, -0.52), (0, -0.30, 0.95)),
+                      ((-0.40, -0.35, -0.85), (-0.20, 0.10, -0.97), (0, -0.22, 0.97)),
+                      ((-0.30, -0.45, -0.84), (0.10, -1.00, -0.25), (0, 0, 1))],
+    'reiten_stich': [((-0.30, 0.60, -0.75), (0.00, -0.90, 0.40), (0, 0.12, 0.99)),
+                     ((-0.30, 0.40, -0.85), (0.00, -0.95, 0.30), (0, 0.05, 1)),
+                     ((-0.25, -0.75, -0.60), (-0.05, -1.00, 0.05), (0, -0.18, 0.98)),
+                     ((-0.20, -0.90, -0.40), (-0.05, -1.00, 0.00), (0, -0.28, 0.96)),
+                     ((-0.30, -0.45, -0.84), (0.10, -1.00, -0.25), (0, 0, 1))],
+}
+if opt.get('reitkampf') and arm:
+    bpy.context.view_layer.objects.active = arm
+    pbs = arm.pose.bones
+    def aim2(name, d):
+        if name not in pbs: return
+        pb = pbs[name]; rest = pb.bone.matrix_local
+        cur = pb.matrix.copy()
+        rdir = rest.to_3x3() @ Vector((0, 1, 0))
+        q = rdir.rotation_difference(Vector(d).normalized())
+        m = (q.to_matrix() @ rest.to_3x3()).to_4x4(); m.translation = cur.translation
+        pb.matrix = m; bpy.context.view_layer.update()
+    spine = next((n for n in ('Spine2', 'Spine1', 'Spine') if n in pbs), None)
+    for aname, keys in REITKAMPF.items():
+        act = bpy.data.actions.new(aname); arm.animation_data_create(); arm.animation_data.action = act
+        for i, (up, fore, lean) in enumerate(keys):
+            for p in pbs: p.rotation_mode = 'QUATERNION'; p.rotation_quaternion = (1, 0, 0, 0); p.location = (0, 0, 0)
+            bpy.context.view_layer.update()
+            if spine: aim2(spine, lean)
+            for side, sx in (('Left', 1), ('Right', -1)):
+                aim2(f'{side}UpLeg', (0.3 * sx, -0.42, -0.86))
+                aim2(f'{side}Leg', (0.05 * sx, 0.2, -1))
+            aim2('LeftArm', (0.25, -0.45, -0.85))
+            aim2('LeftForeArm', (-0.1, -1, -0.25))
+            aim2('RightArm', up)
+            aim2('RightForeArm', fore)
+            for p in pbs: p.keyframe_insert('rotation_quaternion', frame=i * 10); p.keyframe_insert('location', frame=i * 10)
+        arm.animation_data.action = None
+
 # Helm über den Kopf: Kopf in der Ruhehaltung ausmessen (Punkte, die am Kopfknochen hängen), Helm darum,
 # dann wie ein starres Teil mit voller Gewichtung am Kopfknochen
 if opt.get('helm') and arm:
@@ -473,8 +521,8 @@ for act in acts:
     parts = act.name.split('|') if act else ['statisch']
     name = parts[1] if len(parts) >= 3 else parts[-1]
     if act and ONLY and name not in ONLY and act.name not in ONLY: continue
-    far_leg = bool(LEGS) and name == 'reiten'
-    if far_leg: name = 'reiten_nah'; FRAMES.setdefault(name, FRAMES.get('reiten', 1))
+    far_leg = bool(LEGS) and name in ('reiten', 'reiten_schlag', 'reiten_stich')
+    if far_leg: base_ = name; name = name + '_nah'; FRAMES.setdefault(name, FRAMES.get(base_, 1))
     if opt.get('punkt'):
         for pn in opt['punkt'].split(','): meta.setdefault('punkte', {})[name if ',' not in opt['punkt'] else f'{name}|{pn}'] = []
     if act:

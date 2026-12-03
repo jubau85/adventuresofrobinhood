@@ -49,7 +49,7 @@ m['bewegungen'] = {k: v for k, v in m['bewegungen'].items() if os.path.exists(os
 json.dump(m, open(os.path.join(SRC, 'sprites.json'), 'w'))
 # alte Bögen dieses Schlüssels weg (nicht die anderer Schlüssel, die mit demselben Namen anfangen)
 pre = f'held_{name}_' if held else f'{name}_'
-bew = set(NAMEN.replace('=', ',').split(',')) | {'reiten_nah', 'gehen', 'laufen', 'stehen'}
+bew = set(NAMEN.replace('=', ',').split(',')) | {'reiten_nah', 'gehen', 'laufen', 'stehen', 'reiten_schlag', 'reiten_stich', 'reiten_schlag_nah', 'reiten_stich_nah'}
 for f in glob.glob(os.path.join(dst, pre + '*.webp')):
     rest = os.path.basename(f)[len(pre):-5].replace('_maske', '')
     if rest in bew: os.remove(f)

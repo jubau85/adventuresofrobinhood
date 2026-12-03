@@ -1131,6 +1131,36 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
 - **Burgtore** (world.js, ringCrossings): höchstens zwei Tore je Ring, die Kreuzungen mit der längsten Straße nach außen;
   dieselben Felder bleiben begehbar (blockRing), auch bei fremden Burgen.
 
+## Gefechte und Hiebe vom Pferd (0.8.32)
+
+- **Treffer** (units.js, spawnHitFx; render.js, drawHitFx): statt des weißen Ovals ein G.fx-Eintrag `treffer` mit 5 bis
+  12 Teilchen (Geschwindigkeit in Feldern je Sekunde, Höhe in Bildpunkten, Schwerkraft), die Flugbahn wird beim Zeichnen
+  aus der Zeit berechnet (keine Rechnung je Bild). Arten: `blut` (dunkelrote Tropfen, am Boden ein flacher Fleck bis zum
+  Ende), `funken` (kurze Striche im Modus „lighter“, Aufblitzen am Treffpunkt), `splitter` (drehende Holzkeile), `staub`
+  (flache Wolke am Boden bei Wuchttreffern). Welche Art: Parade mit der Klinge Funken, Schild Späne, schwere Rüstung
+  (armorDef ≥ 6) meist Funken, sonst Blut. Höchstens etwa 90 je Sekunde (Kontingent), weit herausgezoomt nicht gezeichnet.
+  Tiere (animals.js) und Treffer eines Mitspielers (pvp.js) über G.hitFx.
+- **Aufprall** (units.js, attack/strikeLands): Der Nahkampftreffer wird in `u.strike` vorgemerkt und erst bei 45 % der
+  Schlagdauer gerechnet (die Wucht wird beim Ausholen gewürfelt, damit der Wuchthieb zu sehen ist). Steht der Gegner dann
+  weiter als Reichweite + 0,55 Felder weg, geht der Hieb ins Leere; wer fällt oder zu Boden geht, schlägt nicht mehr zu.
+- **Rückstoß** (knockBack): gleitend über 0,16 s, 0,1 Felder (Wucht 0,2, Schild 0,05, Parade stößt den Angreifer 0,08
+  zurück), nur auf begehbaren Feldern; nicht zu Pferd, auf Posten, in den Schranken, bei Figuren anderer Rechner.
+- **Ausfallschritt** (render.js, drawFigure): Während des Hiebs liegt die Figur bis zu 0,13 Felder (zu Pferd 0,05) weiter
+  vorn, als Sinusbogen über die Schlagdauer; nur im Bild.
+- **Zweikampf** (units.js, duelStep, aus engage und bnStrike): In Reichweite weicht man nach dem eigenen Hieb (Abklingzeit
+  über der Hälfte) auf 0,86 der Reichweite zurück, tritt vor dem nächsten (unter einem Viertel) auf 0,75 heran und umkreist
+  den Gegner alle 1,4 bis 3,2 s neu gewählt links, rechts oder gar nicht, mit 0,14 bis 0,22 des Tempos; Schildwall ohne
+  Umkreisen, Held, Schützen, Reiter und wer gerade schlägt oder gestoßen wird, ohne. render.js zeigt dabei „gehen“, beim
+  Zurückweichen rückwärts (Bilder laufen rückwärts).
+- **Gemessener**: SWING_T etwa 1,3-mal so lang (Schwert 0,55 s); im Gefecht und in der Bannerschlacht 0,82 des Tempos
+  (FIGHT_STEP), nicht der Held und nicht für die Wucht des Ansturms (unitSpeed(u, true)).
+- **Hiebe vom Pferd** (tools/sprites.py `--reitkampf 1`): Schlüsselbilder (REITKAMPF) für Oberarm, Unterarm und Rumpf je
+  Bild, Beine wie in der Reitpose; `reiten_schlag` (6 Bilder) und `reiten_stich` (5), mit `--fernbein 1` jeweils auch
+  `_nah` ohne das abgewandte Bein. Gerendert und gepackt für alle 22 Reiter-Schlüssel (tools/ruestung_packen.py kennt die
+  neuen Bewegungen). render.js, modelAnim: zu Pferd mit Nahkampfwaffe beim Schlag `reiten_stich` (Speer, Lanze) oder
+  `reiten_schlag`, wenn das Modell beide Lagen hat; drawModel3d nimmt die nahe Lage zur jeweiligen Bewegung
+  (`${anim}_nah`). Waffenwinkel je Bild aus REIT_HIEB, zu Fuß beim Hacken aus FUSS_HACKEN (gearFrame).
+
 ## Gefangenschaft, Landfrieden und Politik-Übersicht (0.8.11)
 - Gefangene (gefangen.js): Heerführer (c.captor 'h:<Heer>'/'spieler'/'p:<Grafschaft>', c.heldAt, c.until, c.offer),
   Barone (b.captive), Gefährten (status 'gefangen', u.captive), der Held (G.s.captive), Kinder als Geiseln (familie.js).
