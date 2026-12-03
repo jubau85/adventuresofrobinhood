@@ -463,7 +463,9 @@ function drawHouseFast(c, b) {
 function drawChurchFast(c, b) {
   if (abandonedId(b.site)) { drawChurch(c, b); return; }
   const half = (b.wx + b.wy) * 16, r = [-half - 30, half + 90, -(b.abbey ? 160 : 140), half / 2 + 16];
-  const cs = churchSprite(b), sb = cs && spriteBounds(cs.base, cs.sc, cs.flip);
+  const cs = churchSprite(b);
+  if (cs && cs.pending) return;
+  const sb = cs && spriteBounds(cs.base, cs.sc, cs.flip);
   if (sb) { r[0] = Math.min(r[0], sb[0]); r[1] = Math.max(r[1], sb[1]); r[2] = Math.min(r[2], sb[2]); r[3] = Math.max(r[3], sb[3]); }
   cachedDraw(c, b, r, (g) => drawChurch(g, b));
 }
@@ -476,6 +478,7 @@ function churchSprite(b) {
     if (b._town === undefined) { const s = siteOf(b); b._town = !!(s && s.type === 'stadt'); }
     const pf = !b.big && b._town && KIT[`pfarr_${st}`] ? `pfarr_${st}` : null;
     const key = st && (st === 'moschee' ? (b.big ? 'moschee' : 'masjid') : b.big ? `kirche_${st}` : pf);
+    if (key && key === pf && houseStyle() === 'neu' && kitWait(key)) return { pending: true };
     const kb = key && kitBau(b, key, 1.3, 0.6);
     if (kb) return kb;
   }
@@ -1540,6 +1543,7 @@ function drawOpenGrave(c, g) {
 
 function drawChurch(c, b) {
   const cs = churchSprite(b);
+  if (cs && cs.pending) return;
   if (cs) {
     if (!cs.kit) drawShadow(c, b.x, b.y, b.wx, b.wy, 60);
     if (p5(c, cs.id, b.x, b.y, cs.sc, cs.flip)) {
@@ -1582,7 +1586,8 @@ function domSprite(b) {
   if (!st) return null;
   const key = st === 'moschee' ? 'moschee' : `dom_${st}${b.scaffold || b.unfinished ? '_bau' : ''}`;
   if (!KIT[key]) return null;
-  if (!ART[`haus_${key}`]) { wantArt(`haus_${key}`); return artPending(`haus_${key}`) ? { pending: true } : null; }
+  if (kitWait(key)) return { pending: true };
+  if (!ART[`haus_${key}`]) return null;
   const L = (b.len || 4) * CATHEDRAL_K;
   return { id: kitId(key), sc: Math.max(0.6, Math.min(1.4, L / KIT[key][0])) };
 }
@@ -2575,7 +2580,23 @@ function kitRegion(b) {
 export function kitFootprint(key) { const k = KIT[key]; return k ? [k[0], k[1]] : null; }
 // Alle Baukasten-Häuser einer Gegend (Testfeld „Bauweisen“)
 export function kitHousesOf(r) { return Object.keys(KIT).filter((k) => k.startsWith(`${r}_`)).map((k) => k.slice(r.length + 1)); }
-function kitId(key) { const w = `haus_${key}_winter`; return lookSeason() === 3 && ART[w] ? w : `haus_${key}`; }
+// Im Schnee das Winterbild, sobald es geladen ist; Bilder, die erst bei Bedarf kommen (Kathedralen, Pfarrkirchen), werden
+// dabei angefordert
+function kitId(key) {
+  const w = `haus_${key}_winter`;
+  if (lookSeason() !== 3) return `haus_${key}`;
+  if (ART[w]) return w;
+  if (artKnown(w)) wantArt(w);
+  return `haus_${key}`;
+}
+// Kathedralen und Pfarrkirchen laden erst bei Bedarf (in der Webfassung ein Paket je Baustil): solange das Bild der
+// Jahreszeit unterwegs ist, lieber nichts zeichnen als kurz die Ersatzkirche
+function kitWait(key) {
+  const w = `haus_${key}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `haus_${key}`;
+  if (ART[id] && ART[`haus_${key}`]) return false;
+  wantArt(`haus_${key}`); wantArt(id);
+  return artPending(id) || artPending(`haus_${key}`);
+}
 // Ein Haus der Gegend, dessen Grundriss zur Form des Hauses passt; welches, entscheidet der Ort des Hauses (immer dasselbe).
 // Scheunen und Schuppen (Holz, ohne Licht) als Speicher; in oberitalienischen Städten hier und da ein Geschlechterturm.
 function kitHouse(b) {
