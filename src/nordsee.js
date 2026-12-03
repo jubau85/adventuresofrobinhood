@@ -428,14 +428,22 @@ export function updateSeaCogs(dt) {
       const most = s.type === 'stadt' ? 3 : 2;
       if (!L || mine.length >= most || (mine.length && Math.random() < 0.6)) continue;
       const dests = Object.keys(L), dest = dests[Math.floor(Math.random() * dests.length)], pts = L[dest], len = laneLen(pts);
+      // Schiffsart: vor Städten auch Kriegsschiffe; Fischer fahren nur ein Stück hinaus und kehren um
+      const r = Math.random(), art = s.type === 'stadt' && r < 0.25 ? 'krieg' : r > (s.type === 'dorf' ? 0.4 : 0.7) ? 'fischer' : 'handel';
+      if (art === 'fischer') {
+        const turn = Math.min(len - 2, 18 + Math.random() * 22);
+        COGS.push({ port: id, site: id, art, pts, len, out: true, turn, s: mine.length ? 0 : Math.random() * turn, v: 0.6 + Math.random() * 0.3 });
+        continue;
+      }
       const out = Math.random() < 0.5;
-      // Die ersten Koggen stehen irgendwo auf dem Seeweg, spätere legen gerade ab oder kommen von See
-      COGS.push({ port: id, pts, len, out, s: mine.length ? (out ? 0 : len) : Math.random() * Math.min(len, 80), v: 1.1 + Math.random() * 0.5 });
+      // Die ersten Schiffe stehen irgendwo auf dem Seeweg, spätere legen gerade ab oder kommen von See
+      COGS.push({ port: id, site: id, art, pts, len, out, s: mine.length ? (out ? 0 : len) : Math.random() * Math.min(len, 80), v: 1.1 + Math.random() * 0.5 });
     }
   }
   for (let k = COGS.length - 1; k >= 0; k--) {
     const c = COGS[k];
     c.s += (c.out ? 1 : -1) * c.v * dt;
+    if (c.turn && c.out && c.s > c.turn) c.out = false;
     if (c.s < 0 || c.s > c.len) { COGS.splice(k, 1); continue; }
     const q = lanePos(c.pts, c.s);
     c.x = q.x; c.y = q.y;

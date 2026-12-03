@@ -2644,7 +2644,7 @@ function genBuildings(W, s, rng) {
     s.berths.forEach((bt, k) => {
       const n = s.type === 'stadt' ? (k < 2 ? 2 : 1) : s.type === 'markt' ? 1 : k === 0 ? 1 : 0;
       const ix = -Math.cos(bt.dir), iy = -Math.sin(bt.dir), lx = -iy, ly = ix;
-      const along = Math.abs(lx) >= Math.abs(ly), wx = along ? 1.55 : 0.65, wy = along ? 0.65 : 1.55;
+      const along = Math.abs(lx) >= Math.abs(ly), wx = along ? 1.9 : 1.15, wy = along ? 1.15 : 1.9;
       let placed = 0;
       for (const d of [2.4, 3.1, 3.8, 4.6]) for (const o of [1.6, -1.6, 0, 3.0, -3.0]) {
         if (placed >= n) break;
@@ -2656,6 +2656,21 @@ function genBuildings(W, s, rng) {
           if (t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE) W.buildings.push({ kind: 'prop', prop: pr, x: px, y: py, v: rng(), site: s.id });
         }
         placed++;
+      }
+      // Bootshaus am Ufer neben dem Kai (Schuppen, Naust, Schiffshaus des Arsenals): darf ans Wasser grenzen, steht aber
+      // selbst auf trockenem Land; wd: Richtung zum Wasser (das Bild dreht sein Tor dorthin, render.js hafenBau)
+      const bw = 1.5, bh = 1.5;
+      boot: for (const o of [2.6, -2.6, 3.4, -3.4]) for (const d of [1.0, 1.5, 2.0]) {
+        const x = Math.floor(bt.quay.x + ix * d + lx * o) + 0.5, y = Math.floor(bt.quay.y + iy * d + ly * o) + 0.5;
+        if (!footprintFree(W, x, y, bw, bh, 0.25)) continue;
+        let dry = true;
+        for (const [ex, ey] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) {
+          const t = W.tiles[Math.floor(y + ey * bh * 0.45) * W.N + Math.floor(x + ex * bw * 0.45)];
+          if (t === T.WATER || t === T.ROAD || t === T.BRIDGE) dry = false;
+        }
+        if (!dry) continue;
+        add({ kind: 'house', x, y, wx: bw, wy: bh, h: 18, rh: 12, wall: 'timber', roof: 'thatch', chimney: false, lit: false, bootshaus: true, wd: bt.dir });
+        break boot;
       }
     });
   }

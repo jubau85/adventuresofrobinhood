@@ -1953,6 +1953,61 @@ function drawTent(c, b) {
   c.beginPath(); c.moveTo(px, py - 7); c.lineTo(px + 6, py - 5.5); c.lineTo(px, py - 4); c.fill();
 }
 
+// ---------------------------------------------------------------- Schiffe aus dem Blender-Baukasten
+// tools/schiffe_baukasten.py, gepackt mit tools/schiffe_packen.py: je Seegegend ein Handelsschiff, ein Kriegsschiff und
+// ein Fischerboot in acht Richtungen (dirIndex des Bugs). Fußpunkt = Schiffsmitte auf der Wasserlinie. Magenta im Bild
+// (Streifen im Segel, Wimpel, Schilde) trägt die Farbe des Herrn.
+const SCHIFFE_P5 = {};
+// Seegegend nach Reich: Kogge und Holk an Nord- und Ostsee (Vorgabe), Nef an der Atlantikküste, Langschiff und Knorr
+// in Skandinavien, Birlinn und Currach in Schottland und Irland, Galeere und Lateinersegler im Mittelmeer, Qarib und
+// Schini in al-Andalus und Portugal
+const SEE_REICH = {
+  en: 'atlantik', wa: 'atlantik', fr: 'atlantik', nd: 'atlantik', aq: 'atlantik', ka: 'atlantik', le: 'atlantik', na: 'atlantik',
+  sc: 'keltisch', ir: 'keltisch', dk: 'skandinavien', se: 'skandinavien', no: 'skandinavien',
+  it: 'mittelmeer', si: 'mittelmeer', ok: 'mittelmeer', ar: 'mittelmeer', ko: 'mittelmeer', an: 'andalus', pt: 'andalus',
+};
+const seeCache = new WeakMap(), seeBei = new Map();
+function seeGegend(s) {
+  if (!s) return 'nord';
+  let g = seeCache.get(s);
+  if (!g) { g = SEE_REICH[s.realm] || 'nord'; seeCache.set(s, g); }
+  return g;
+}
+// Ohne eigenen Ort (Flusskähne, die eigene Kogge, der Burghafen): nach dem nächsten Ort, je 8 × 8 Felder gemerkt
+function seeGegendBei(x, y) {
+  const k = `${Math.floor(x / 8)},${Math.floor(y / 8)}`;
+  let g = seeBei.get(k);
+  if (!g) { g = seeGegend(kitNearSite(x, y)); seeBei.set(k, g); }
+  return g;
+}
+// Bildname eines Schiffs (ohne „schiff_“); Irland und Schottland haben kein eigenes Handelsschiff, dort fährt die Nef
+function schiffName(g, art, d) {
+  if (g === 'keltisch' && art === 'handel') g = 'atlantik';
+  const n = `${g}_${art}_d${d}`;
+  return SCHIFFE_P5[n] ? n : null;
+}
+// Zeichnet das Schiff mit Bugwelle, wenn das Bild da ist (true). 'wait': Bild unterwegs, lieber nichts als den Ersatz.
+function drawSchiff(c, n, x, y, ux, uy, sc, color, bob) {
+  const id = `schiff_${n}`;
+  if (!P5[id]) P5[id] = SCHIFFE_P5[n];
+  if (!wantArt(id)) return artPending(id) ? 'wait' : false;
+  const im = ART[id], a = P5[id], [wx, wy] = P(x, y, 0), [ex, ey] = P(x + ux, y + uy, 0);
+  const len = Math.min(im.width, im.height * 2.2) * a[2] * sc * 0.36;
+  c.fillStyle = 'rgba(235,245,250,0.28)';
+  c.beginPath(); c.ellipse(wx, wy + 1, len, Math.max(3, len * 0.24), Math.atan2(ey - wy, ex - wx), 0, Math.PI * 2); c.fill();
+  return p5(c, id, x, y, sc, false, color, bob);
+}
+// Art eines Schiffs am Liegeplatz nach dem Ort: in Burgen und Städten liegen auch Kriegsschiffe, in Dörfern meist
+// Fischer, sonst Handelsschiffe (fest nach dem Liegeplatz)
+function shipArt(b, s) {
+  if (b.art) return b.art;
+  const v = hash2(Math.round(b.x * 10), Math.round(b.y * 10), 23), t = s && s.type;
+  if (t === 'burg') return v < 0.4 ? 'krieg' : 'handel';
+  if (t === 'stadt') return v < 0.25 ? 'krieg' : 'handel';
+  if (t === 'dorf') return v < 0.7 ? 'fischer' : 'handel';
+  return v < 0.15 ? 'fischer' : 'handel';
+}
+
 // Deine eigene Kogge: ein langer Wimpel in deiner Farbe über dem Mast der gemalten Kogge
 function shipFlag(c, kid, b, bob) {
   const a = P5[kid], im = ART[kid];
@@ -1971,6 +2026,12 @@ function drawShip(c, b) {
   const th = (b.dir || 0) + Math.PI / 2;
   const ux = Math.cos(th), uy = Math.sin(th), vx = -uy, vy = ux;
   const bob = Math.sin(G.time * 1.3 + b.x) * 1.2;
+  // Schiff der Seegegend in der Farbe des Herrn
+  const s = siteOf(b), g = b.gg || (s ? seeGegend(s) : seeGegendBei(b.x, b.y)), n = schiffName(g, shipArt(b, s), dirIndex(ux, uy));
+  if (n) {
+    const r = drawSchiff(c, n, b.x, b.y, ux, uy, b.sc || 1, b.color || (s && siteColor(s)) || '#a8382c', bob);
+    if (r) return;
+  }
   // Gemalte Kogge, je nach Richtung des Bugs (längs x nach rechts unten oder links oben, längs y nach links unten oder
   // rechts oben); Wellen an der Wasserlinie
   const kn = Math.abs(ux) >= Math.abs(uy) ? (ux > 0 ? 'kogge_x' : 'kogge_x_2') : (uy > 0 ? 'kogge_y' : 'kogge_y_2'), kid = thPick(kn);
@@ -2353,6 +2414,8 @@ function houseSprite(b) {
   }
   // Speicher im Hafenviertel: der gemalte Backsteinspeicher aus dem Paket Flandern an Nordsee, Ostsee und Atlantik; im
   // Süden ein Haus der Gegend (die Kaufleute lagern dort im Erdgeschoss ihrer Häuser)
+  // Hafenbauten der Seegegend (tools/hafen_baukasten.py): Speicher hinter dem Kai (in Flandern der gemalte), Bootshaus am Ufer
+  if ((b.speicher && !flemish(b)) || b.bootshaus) { const hb = hafenBau(b); if (hb) return hb; }
   if (b.speicher && ART.fl_speicher && (flemish(b) || SPEICHER_NORD[kitRegion(b)])) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
   // Die Schmiede aus Meshy (offene Esse unter dem Vordach)
@@ -2645,12 +2708,22 @@ const KIRCHE_STIL = {
   nord: 'backstein', osten: 'polnisch', skandinavien: 'skandinavisch', italien: 'italienisch', korsika: 'pisanisch',
   kastilien: 'iberisch', aragon: 'iberisch', portugal: 'iberisch', sizilien: 'sizilianisch', andalus: 'moschee',
 };
-function kitBau(b, key, maxSc = 1.2, minSc = 0.75) {
+function kitBau(b, key, maxSc = 1.2, minSc = 0.75, force) {
   if (houseStyle() !== 'neu') return null;
   if (!KIT[key]) return null;
   if (!ART[`haus_${key}`]) { wantArt(`haus_${key}`); return null; }
-  const f = fitTo(KIT, key, b.wx || 1, b.wy || 1, maxSc, minSc);
+  const f = fitTo(KIT, key, b.wx || 1, b.wy || 1, maxSc, minSc, force);
   return { id: kitId(key), base: `haus_${key}`, name: key, kit: true, flip: f.flip, sc: f.sc };
+}
+// Hafenbauten nach Seegegend: Speicher (Luken und Winde vorn) und Bootshaus. Das Tor des Bootshauses liegt bei Kogge,
+// Nef und Naust im Giebel (rechte Bildseite), bei Currach-Hütte, Arsenal und Atarazana vorn; das Bild wird so gespiegelt,
+// dass es zum Wasser zeigt (wd: Richtung vom Kai zum Liegeplatz), soweit das Wasser vorn oder rechts liegt.
+const HAFEN_TOR_GIEBEL = { nord: 1, atlantik: 1, skandinavien: 1 };
+function hafenBau(b) {
+  const g = seeGegend(siteOf(b) || kitNearSite(b.x, b.y)), key = `hafen_${g}_${b.speicher ? 'speicher' : 'bootshaus'}`;
+  if (!b.bootshaus || b.wd === undefined) return kitBau(b, key, 1.25, 0.6);
+  const wx = Math.cos(b.wd), wy = Math.sin(b.wd);
+  return kitBau(b, key, 1.25, 0.6, HAFEN_TOR_GIEBEL[g] ? wy > wx : wx > wy);
 }
 // Bodenanschluss: festgetretene Erde um jedes Haus und ein Fleck vor der Tür, damit es im Gelände steht statt auf dem
 // Gras (vor allen Dingen gezeichnet, unter Figuren und Häusern)
@@ -3349,6 +3422,11 @@ function buildStaticParts() {
         if (n.startsWith('fl:')) {
           const name = n.slice(3);
           parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const id = flId(name); if (ART[id]) p5(c, id, x, y, 0.9); } });
+          continue;
+        }
+        if (n.startsWith('boot')) {
+          const fd = k % 2 ? [-px, -py] : [px, py], g = seeGegend(s), col = siteColor(s);
+          parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const fn = schiffName(g, 'fischer', dirIndex(fd[0], fd[1])); if (fn && drawSchiff(c, fn, x, y, fd[0], fd[1], 0.85, col, Math.sin(G.time * 1.4 + x) * 0.8)) return; const id = thPick(n); if (!id) return; const [wx, wy] = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.25)'; c.beginPath(); c.ellipse(wx, wy + 1, 16, 4.5, 0, 0, Math.PI * 2); c.fill(); p5(c, id, x, y, 0.8, false, '#a8382c', Math.sin(G.time * 1.4 + x) * 0.8); } });
           continue;
         }
         parts.push({ x, y, d: x + y, z: groundZ(W, x, y), f: (c) => { const id = thPick(n); if (!id) return; if (wave) { const [wx, wy] = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.25)'; c.beginPath(); c.ellipse(wx, wy + 1, 16, 4.5, 0, 0, Math.PI * 2); c.fill(); } p5(c, id, x, y, n === 'kran' ? 0.85 : 0.8, false, '#a8382c', wave ? Math.sin(G.time * 1.4 + x) * 0.8 : 0); } });
@@ -4111,11 +4189,11 @@ function addCastleActors(add, id, L, p, dmg, sid = null, col = playerColor()) {
           const t = G.time * 0.12 + ph, s1 = Math.sin(t), off = s1 * 0.9, out = 0.4 + 0.35 * Math.sin(t * 0.7 + k);
           const bx = q.x + wx * out - wy * off, by = q.y + wy * out + wx * off;
           if (tileAt(G.world, bx, by) !== T.WATER) return;
-          drawFishingBoat(c, bx, by, Math.cos(t) >= 0 ? [-wy, wx] : [wy, -wx], ph);
+          drawFishingBoat(c, bx, by, Math.cos(t) >= 0 ? [-wy, wx] : [wy, -wx], ph, seeGegendBei(p.x, p.y), col);
         }, 0.4);
       });
       const cog = L >= 2 && harborCog(), [kq] = S('kogge');
-      if (cog && kq) at(kq.x, kq.y, (c) => drawShip(c, { x: kq.x, y: kq.y, dir: Math.atan2(wy, wx) - Math.PI / 2, sc: 0.85 }), 0.45);
+      if (cog && kq) at(kq.x, kq.y, (c) => drawShip(c, { x: kq.x, y: kq.y, dir: Math.atan2(wy, wx) - Math.PI / 2, sc: 0.85, art: 'handel', gg: seeGegendBei(p.x, p.y), color: col }), 0.45);
       break;
     }
     case 'wehr': {
@@ -4132,8 +4210,11 @@ function addCastleActors(add, id, L, p, dmg, sid = null, col = playerColor()) {
   }
 }
 // Fischerboot: kleiner Rumpf, ein Fischer am Ruder, das Netz hängt über Bord. d: Fahrtrichtung (Spiel)
-function drawFishingBoat(c, x, y, d, ph) {
+function drawFishingBoat(c, x, y, d, ph, g = null, col = null) {
   const [ux, uy] = d, vx = -uy, vy = ux, bob = Math.sin(G.time * 1.6 + ph) * 0.8;
+  // Fischerboot der Seegegend (Schiffe aus dem Blender-Baukasten)
+  const fn = g && schiffName(g, 'fischer', dirIndex(ux, uy));
+  if (fn && drawSchiff(c, fn, x, y, ux, uy, 0.8, col || '#a8382c', bob)) return;
   const sid = staettePick(`fischerboot_d${dirIndex(ux, uy)}`);
   if (sid) { const w0 = P(x, y, 0); c.fillStyle = 'rgba(235,245,250,0.28)'; c.beginPath(); c.ellipse(w0[0], w0[1] + 1, 15, 4.5, 0, 0, Math.PI * 2); c.fill(); if (p5(c, sid, x, y, 1, false, null, bob)) return; }
   const at = (a, w, z) => P(x + ux * a + vx * w, y + uy * a + vy * w, z + bob);

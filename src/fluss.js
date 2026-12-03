@@ -38,7 +38,8 @@ export function updateRiverBarges(dt) {
       if (!cand.length) continue;
       const k = cand[Math.floor(Math.random() * cand.length)];
       const down = Math.random() < 0.5;
-      BARGES.push({ line, s: k, way: down ? 1 : -1, v: down ? 1.05 + Math.random() * 0.3 : 0.6 + Math.random() * 0.25, x: line.pts[k][0], y: line.pts[k][1], dir: 0, alpha: 0, life: 0, sc: 0.72 });
+      const art = Math.random() < 0.2 ? 'fischer' : 'handel';
+      BARGES.push({ line, s: k, way: down ? 1 : -1, v: down ? 1.05 + Math.random() * 0.3 : 0.6 + Math.random() * 0.25, x: line.pts[k][0], y: line.pts[k][1], dir: 0, alpha: 0, life: 0, sc: art === 'fischer' ? 1 : 0.72, art });
     }
   }
   for (let i = BARGES.length - 1; i >= 0; i--) {
