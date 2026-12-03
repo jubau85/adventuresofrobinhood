@@ -6,7 +6,7 @@
 #   python3 -I tools/schiffe_packen.py <render-ordner> [<weiterer-ordner> …]
 # Bilder aus früheren Läufen, die in den neuen Ordnern fehlen, bleiben erhalten.
 import sys, os, json, glob
-from PIL import Image
+from PIL import Image, ImageFilter
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eigen_packen as EP
@@ -30,8 +30,9 @@ def main(*quellen):
     boegen, p5, neu_meta = {}, {}, {}
     for key, b in sorted(meta.items()):
         im = EP.schatten_kuerzen(Image.open(os.path.join(herkunft[key], key + '.png')).convert('RGBA'))
-        al = np.asarray(im)[..., 3]
-        ys, xs = np.nonzero(al > 3)
+        # Zuschnitt auf den Inhalt; einzelne fast durchsichtige Punkte (Rauschen des Renderers) zählen nicht mit
+        al = np.asarray(im.getchannel('A').point(lambda v: 255 if v > 6 else 0).filter(ImageFilter.MinFilter(3)))
+        ys, xs = np.nonzero(al)
         if not len(xs): continue
         x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         im = im.crop((x0, y0, x1, y1))

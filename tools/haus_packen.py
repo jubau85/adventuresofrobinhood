@@ -7,7 +7,7 @@
 # und den Rauchpunkt (KIT_RAUCH). Maßstab: 41 Bildpunkte je Meter im Bild der Kamera, im Spiel sind es 13,713
 # Weltpixel (eine Kachel, 3,3 m, liegt schräg mit 32 Weltpixeln waagerecht).
 import sys, os, json
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 M_TILE = 3.3
 WORLD_PX_M = 32 / (M_TILE * 0.70710678)
@@ -20,7 +20,8 @@ def main(src, outdir, check=None):
     p5, kit, rauch, tot = {}, {}, {}, 0
     for key, m in sorted(meta.items()):
         im = Image.open(os.path.join(src, key + '.png')).convert('RGBA')
-        a = im.getchannel('A').point(lambda v: 255 if v > 6 else 0)
+        # Zuschnitt auf den Inhalt; einzelne fast durchsichtige Punkte (Rauschen des Renderers) zählen nicht mit
+        a = im.getchannel('A').point(lambda v: 255 if v > 6 else 0).filter(ImageFilter.MinFilter(3))
         box = a.getbbox()
         if not box: continue
         x0, y0, x1, y1 = max(0, box[0] - 2), max(0, box[1] - 2), min(im.width, box[2] + 2), min(im.height, box[3] + 2)
