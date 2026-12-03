@@ -324,6 +324,7 @@ def basilika(c):
     if c.get('fries'): fries(D, xe, xr, -bn, Hn - 0.3, c['eck'])
     if c.get('lisenen'):
         for x in (xe + 2.5, xe + 7.5, xe + 12.5):
+            if x > xw - 0.6: continue               # kurze Pfarrkirche: keine Lisene vor der Fassade
             box(D, x, -D2 - 0.08, 0, 0.5, 0.18, (Ha if ba else Hn) - 0.4, c['eck'])
     # Querhaus mit Giebel zur Kamera (Rundfenster und Tür)
     if quer:
