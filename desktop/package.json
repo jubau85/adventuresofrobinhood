@@ -1,7 +1,7 @@
 {
   "name": "a-knights-tale",
   "productName": "A Knight's Tale",
-  "version": "0.8.32",
+  "version": "0.8.33",
   "description": "Mittelalterliches Ritter-Aufbauspiel (Desktop-Fassung)",
   "main": "main.js",
   "private": true,

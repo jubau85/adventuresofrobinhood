@@ -30,10 +30,10 @@ Die Einzeldatei in `dist/` enthält alle Bilder und Töne. Für eine Webseite mi
 node tools/build.mjs --fragment seite.html --extern assets/held/,assets/pferde/,assets/figuren3d/
 ```
 
-Hält die Webseite nur begrenzt viele Dateien, bündelt `--pack` die ausgelagerten Figurenbilder zu wenigen Paketen (eine Textdatei je Figur und Rüstung, Base64, unter `assets/pakete/`). Das Spiel holt ein Paket beim ersten Bedarf einmal und schneidet die Bilder daraus heraus. Die Pakete liegen in `<fragment>.pakete/`, die Zuordnung Pfad → Datei in `<fragment>.pakete.json`:
+Hält die Webseite nur begrenzt viele Dateien (höchstens 511 je Fassung), bündelt `--pack` die ausgelagerten Bilder zu wenigen Paketen (eine Textdatei je Figur und Rüstung, bei den Hausbildern eine je Gegend, Base64, unter `assets/pakete/`). Das Spiel holt ein Paket beim ersten Bedarf einmal und schneidet die Bilder daraus heraus. Die Pakete liegen in `<fragment>.pakete/`, die Zuordnung Pfad → Datei in `<fragment>.pakete.json`. Seit 0.8.33 liegen auch die Hausbilder (`assets/baukasten/`) in Paketen:
 
 ```bash
-node tools/build.mjs --fragment seite.html --extern assets/held/,assets/figuren3d/,assets/pferde/ --pack assets/held/,assets/figuren3d/
+node tools/build.mjs --fragment seite.html --extern assets/held/,assets/figuren3d/,assets/pferde/,assets/baukasten/ --pack assets/held/,assets/figuren3d/,assets/baukasten/
 ```
 
 ## Was schon drin ist
