@@ -1224,6 +1224,11 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Felsen (`b.rock`) werden darunter gezeichnet und heben das Bild um 30. `churchSprite`: Kirchen ohne `big` in Städten
   (`b._town`) bekommen `pfarr_<stil>` (`kitBau`, 0,6 … 1,3); Pfarrkirchen in `genCity` sind 3,0 × 1,1 Felder (vorher
   2,0 × 1,0). Dorfkirchen bleiben Meshy-Kirchen.
+- **Laden bei Bedarf**: `haus_dom_*` und `haus_pfarr_*` stehen in `LAZY` (assets.js), kommen also nicht beim Start.
+  `kitWait(key)` fordert das Bild der Jahreszeit (und das Sommerbild für die Maße) an und meldet, solange es unterwegs
+  ist, `{ pending: true }`; `drawCathedral`, `drawChurch` und `drawChurchFast` zeichnen dann nichts statt der
+  Ersatzkirche. `kitId` fordert im Schnee das Winterbild an, wenn es noch fehlt. tools/build.mjs `packKey` legt
+  `dom_<stil>*` und `pfarr_<stil>*` je Baustil in ein eigenes Paket (`baukasten_dom_<stil>`, `baukasten_pfarr_<stil>`).
 - **Stadtmauern** (tools/burg_baukasten.py `SM_MAUER`, `SM_TURM`, `SM_TURM_HOCH`, `SM_TOR` = 2,8 / 4,6 / 5,8 / 5,0 m,
   vorher 5,6 / 8,4 / 10,6 / 9,4): Löcher, Brandspuren, Bresche, Schießscharten und Turmdächer passen sich der Höhe an
   (`kz`, `dh`, Kegel 3,2 m). Die Tordurchfahrt bleibt 3 m (`drawCityGateDoors` unverändert). Burgmauern (≥ 8 m) bleiben.
