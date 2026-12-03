@@ -720,17 +720,19 @@ function* worldSteps(seed, opts) {
   placeSettlements(W, rng);
   for (const s of W.sites) clearAround(W, s);
   addShores(W);
+  for (const s of W.sites) if (s.type === 'stadt') planCity(W, s);
   yield [0.42, 'Straßen'];
   buildRoads(W);
   yield [0.62, 'Häfen und Furten'];
   placeDocks(W);
   placeFords(W);
   buildRiverRoutes(W);
+  closeCityGates(W);
   for (const s of W.sites) addFields(W, s, rng);
   addFarms(W, rng);
   yield [0.68, 'Häuser'];
-  // Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
-  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
+  // Städte und Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
+  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
   for (const f of W.farms) genFarm(W, f, rng);
   placePois(W, rng);
   for (const s of W.sites) placeCemetery(W, s);
@@ -783,10 +785,12 @@ function* testWorldSteps(seed) {
   put('nottingham', Math.round(N * 0.8), Math.round(N * 0.44));
   for (const s of W.sites) clearAround(W, s);
   addShores(W);
+  for (const s of W.sites) if (s.type === 'stadt') planCity(W, s);
   buildRoads(W);
   placeDocks(W);
   placeFords(W);
   buildRiverRoutes(W);
+  closeCityGates(W);
   for (const s of W.sites) addFields(W, s, rng);
   W.farms = [];
   yield [0.5, 'Burgen'];
@@ -1472,21 +1476,17 @@ function roadPoint(s) {
 }
 
 // Straßenkosten: Meer ist unpassierbar, über Flüsse führen Brücken
+// In Städten (planCity, W._cityBlock): die Mauer gesperrt, die Blöcke zwischen den Hauptstraßen teuer
+const ROAD_COST = { [T.ROAD]: 0.35, [T.BRIDGE]: 0.35, [T.GRASS]: 1, [T.SAND]: 1.3, [T.FIELD]: 1.5, [T.FOREST]: 2.6, [T.HILLS]: 3.2, [T.WATER]: 14 };
 function makeRoadCost(W, yard, avoid) {
+  const cb = W._cityBlock;
   return (i) => {
     if (W.sea[i]) return 1e9;
+    if (cb && cb[i] === 2) return 1e9;
     if (yard && yard[i]) return 60;
     if (avoid && avoid[i]) return 40;
-    switch (W.tiles[i]) {
-      case T.ROAD: case T.BRIDGE: return 0.35;
-      case T.GRASS: return 1;
-      case T.SAND: return 1.3;
-      case T.FIELD: return 1.5;
-      case T.FOREST: return 2.6;
-      case T.HILLS: return 3.2;
-      case T.WATER: return 14;
-      default: return 1;
-    }
+    const c = ROAD_COST[W.tiles[i]] ?? 1;
+    return cb && cb[i] ? c + 8 : c;
   };
 }
 
@@ -1654,13 +1654,14 @@ function addFields(W, s, rng) {
   const keepR = s.type === 'halle' ? PALISADE_R + 1.4 : 0;
   for (let k = 0; k < n; k++) {
     const a = rng() * Math.PI * 2;
-    const r = (s.type === 'spieler' || s.baron || s.plotSeat ? 11 : 5.5) + rng() * 3;
+    const r = (s.type === 'spieler' || s.baron || s.plotSeat ? 11 : s.cityPlan ? s.clear + 1.5 : 5.5) + rng() * 3;
     const cx = Math.floor(s.x + Math.cos(a) * r), cy = Math.floor(s.y + Math.sin(a) * r);
     const w = 2 + Math.floor(rng() * 3), h = 2 + Math.floor(rng() * 2);
     for (let y = cy; y < cy + h; y++) for (let x = cx; x < cx + w; x++) {
       if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) continue;
       const i = y * N + x;
       if (keepR && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < keepR) continue;
+      if (s.cityPlan && cityInside(s, x + 0.5, y + 0.5, -2)) continue;
       if (W.tiles[i] === T.GRASS) W.tiles[i] = T.FIELD;
     }
   }
@@ -1787,140 +1788,490 @@ function placeCemetery(W, s) {
   }
 }
 
-// ---------------------------------------------------------------- Städte
-// Marktplatz in der Mitte, Hauptstraßen zu den Toren, Ringgassen, Häuserzeilen, Pfarrkirchen,
-// Brunnen, Gasthäuser und Schmieden. Große Städte haben eine Mauer mit Toren an den Straßen.
-function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
-  const N = W.N, R = s.clear - 1, cx = s.x, cy = s.y;
-  const walled = R >= 12;
-  const streets = new Set();
-  const inCity = (x, y) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < R - (walled ? 0.9 : 0);
-  const street = (x, y, bridge = false) => {
-    x = Math.floor(x); y = Math.floor(y);
-    if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2 || !inCity(x, y)) return false;
-    const i = y * N + x, t = W.tiles[i];
-    if (t === T.WATER) { if (!bridge || W.sea[i]) return false; W.tiles[i] = T.BRIDGE; }
-    else if (t !== T.BRIDGE) W.tiles[i] = T.ROAD;
-    streets.add(i);
-    return true;
+// ---------------------------------------------------------------- Stadtplan
+// Der Grundriss einer Stadt steht vor dem Straßenbau fest (planCity): ein Vieleck aus rechten Winkeln, ein Rechteck mit
+// abgetreppten Ecken, damit die Mauer aus geraden Stücken, Ecken und Türmen besteht. Je Viertel um die Ortsmitte eine
+// Treppe von Ecken [X, Y]: Ein Feld mit dem Abstand (u, v) zur Mitte liegt in der Stadt, wenn für eine Stufe u ≤ X und
+// v ≤ Y gilt. Die äußerste Feldreihe ist der Mauerring. Tore sitzen mitten in den Seiten, Hauptstraßen laufen von dort
+// zum rechteckigen Markt. Die Landstraßen nehmen danach den Weg durch die Tore und über die Hauptstraßen (W._cityBlock:
+// Mauer gesperrt, Blöcke teuer); Tore, durch die keine Straße führt, werden zugemauert (closeCityGates). Gassen,
+// Häuserzeilen, Kirchen und Brunnen setzt genCity.
+function cityQuad(dx, dy) { return dx >= 0 ? (dy >= 0 ? 0 : 3) : dy >= 0 ? 1 : 2; }
+function inCityPlan(P, s, x, y) {
+  const dx = x - s.tx, dy = y - s.ty, u = Math.abs(dx), v = Math.abs(dy);
+  for (const [X, Y] of P.q[cityQuad(dx, dy)]) if (u <= X && v <= Y) return true;
+  return false;
+}
+// Liegt der Punkt (Weltkoordinaten) innerhalb der Stadtmauer, um m nach innen? Bei Städten ohne Mauer: im Grundriss.
+export function cityInside(s, x, y, m = 0) {
+  const P = s.cityPlan;
+  if (!P) return Math.hypot(x - s.x, y - s.y) < (s.clear || 8) - 1.5 - m;
+  const u = Math.abs(x - s.x), v = Math.abs(y - s.y), e = (P.walled ? 0.5 : -0.5) + m;
+  for (const [X, Y] of P.q[cityQuad(Math.floor(x) - s.tx, Math.floor(y) - s.ty)]) if (u < X - e && v < Y - e) return true;
+  return false;
+}
+// Richtung aus der Stadt hinaus an einem Mauerfeld (für Tore: Bettler, Zöllner), oder null
+export function cityGateDir(s, x, y) {
+  const P = s.cityPlan;
+  if (!P) return null;
+  for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) if (!inCityPlan(P, s, x + dx, y + dy)) return [dx, dy];
+  return null;
+}
+// Eine Ecke des Grundrisses als Treppe: ohne Stufe, wenn sie in den Kreis lim passt (nicht immer), sonst mit zwei oder
+// drei Stufen, jede mindestens drei Felder breit, damit Mauer, Ecke und Turm Platz haben
+function cityCorner(A, B, lim, rng) {
+  const ok = (x, y) => Math.hypot(x, y) <= lim;
+  if (ok(A, B) && rng() < 0.45) return [[A, B]];
+  for (let k = 0; k < 40; k++) {
+    if (rng() < 0.6) {
+      const y1 = Math.round(B * (0.3 + rng() * 0.45)), x1 = Math.round(A * (0.3 + rng() * 0.45));
+      if (y1 >= 3 && B - y1 >= 3 && x1 >= 3 && A - x1 >= 3 && ok(A, y1) && ok(x1, B)) return [[A, y1], [x1, B]];
+    } else {
+      const y1 = Math.round(B * (0.15 + rng() * 0.3)), y2 = Math.round(B * (0.5 + rng() * 0.3));
+      const x1 = Math.round(A * (0.15 + rng() * 0.3)), x2 = Math.round(A * (0.5 + rng() * 0.3));
+      if (y1 >= 3 && y2 - y1 >= 3 && B - y2 >= 3 && x1 >= 3 && x2 - x1 >= 3 && A - x2 >= 3 && ok(A, y1) && ok(x2, y2) && ok(x1, B)) return [[A, y1], [x2, y2], [x1, B]];
+    }
+  }
+  const c = Math.floor(lim / Math.SQRT2);
+  return [[Math.min(A, c), Math.min(B, c)]];
+}
+// Kleinste Kosten mit Abbiegestrafe (Hauptstraßen laufen lange gerade): Zustand = Feld und Richtung
+const CITY_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+function cityRoute(bx, by, bw, bh, sx, sy, sd, cost, goal) {
+  const n = bw * bh * 4, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
+  const heap = [], hk = [];
+  const push = (st, d) => {
+    heap.push(st); hk.push(d);
+    let i = heap.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; }
   };
-  // Marktplatz
-  for (let y = Math.floor(cy - 2.6); y <= cy + 2.6; y++) for (let x = Math.floor(cx - 2.6); x <= cx + 2.6; x++) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < 2.6) street(x, y);
-  // Hauptstraßen strahlenförmig, leicht geschwungen, über Flüsse mit Brücken
-  const rays = Math.max(6, Math.round(R / 2.2));
-  const a0 = rng() * Math.PI;
-  for (let k = 0; k < rays; k++) {
-    const a = a0 + (k / rays) * Math.PI * 2 + (rng() - 0.5) * 0.25;
-    const bend = (rng() - 0.5) * 0.04;
-    for (let r = 2.4; r < R + 2; r += 0.4) {
-      const aa = a + bend * r;
-      street(cx + Math.cos(aa) * r, cy + Math.sin(aa) * r, true);
-    }
-  }
-  // Ringgassen
-  for (const f of R >= 12 ? [0.42, 0.68, 0.9] : [0.5, 0.85]) {
-    const rr = R * f;
-    for (let a = 0; a < Math.PI * 2; a += 0.35 / rr) street(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-  }
-  // Stadtmauer: Ring knapp außerhalb, Straßen bleiben als Tore offen
-  if (walled) {
-    // Der Ring ist 4-verbunden (jedes Mauerfeld hat zwei Mauernachbarn über die Kanten), damit die gemalten Teile
-    // (gerade, Ecke, Turm, Tor) lückenlos aneinanderstoßen: Wo der Kreis über Eck springt, kommt das Feld dazwischen
-    // hinzu (das innere, außer dort liegt schon ein Weg); 2 × 2-Klumpen werden ausgedünnt. Wasser bleibt offen.
-    const ring = [];
-    for (let a = 0; a < Math.PI * 2; a += 0.12 / R) {
-      const x = Math.floor(cx + Math.cos(a) * R), y = Math.floor(cy + Math.sin(a) * R);
-      const L = ring[ring.length - 1];
-      if (L && L[0] === x && L[1] === y) continue;
-      if (L && L[0] !== x && L[1] !== y) {
-        const c1 = [x, L[1]], c2 = [L[0], y];
-        const d1 = Math.hypot(c1[0] + 0.5 - cx, c1[1] + 0.5 - cy), d2 = Math.hypot(c2[0] + 0.5 - cx, c2[1] + 0.5 - cy);
-        const inner = d1 < d2 ? c1 : c2, outer = d1 < d2 ? c2 : c1;
-        ring.push(W.tiles[inner[1] * N + inner[0]] === T.ROAD ? outer : inner);
+  const pop = () => {
+    const top = heap[0], last = heap.pop(), lk = hk.pop();
+    if (heap.length) {
+      heap[0] = last; hk[0] = lk;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < heap.length && hk[l] < hk[m]) m = l;
+        if (r < heap.length && hk[r] < hk[m]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m;
       }
-      ring.push([x, y]);
     }
-    while (ring.length > 1 && ring[ring.length - 1][0] === ring[0][0] && ring[ring.length - 1][1] === ring[0][1]) ring.pop();
-    const F = ring[0], Lr = ring[ring.length - 1];
-    if (Lr[0] !== F[0] && Lr[1] !== F[1]) ring.push([F[0], Lr[1]]);
-    const key = (q) => q[1] * N + q[0];
-    let set = new Set(ring.map(key)), list = ring.filter((q, k) => ring.findIndex((r) => key(r) === key(q)) === k);
-    for (let pass = 0; pass < 40; pass++) {
-      const nb = (q) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => set.has(key([q[0] + dx, q[1] + dy]))).length;
-      const drop = list.find((q) => nb(q) >= 3);
-      if (!drop) break;
-      list = list.filter((q) => q !== drop); set = new Set(list.map(key));
+    return top;
+  };
+  const s0 = ((sy - by) * bw + (sx - bx)) * 4 + sd;
+  dist[s0] = 0; push(s0, 0);
+  while (heap.length) {
+    const st = pop(), d = dist[st], li = st >> 2, dir = st & 3, x = bx + (li % bw), y = by + ((li / bw) | 0);
+    if (goal(x, y)) {
+      const out = [];
+      for (let q = st; q >= 0; q = prev[q]) { const l = q >> 2; out.push([bx + (l % bw), by + ((l / bw) | 0)]); }
+      return out.reverse();
     }
-    s.cityWall = [];
-    for (const [x, y] of list) {
-      const i = y * N + x;
-      if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1 || W.tiles[i] === T.WATER) continue;
-      s.cityWall.push([x, y]);
-      W.solid[i] = 1;
+    for (let nd = 0; nd < 4; nd++) {
+      if (nd === (dir + 2) % 4) continue;
+      const nx = x + CITY_DIRS[nd][0], ny = y + CITY_DIRS[nd][1];
+      if (nx < bx || ny < by || nx >= bx + bw || ny >= by + bh) continue;
+      const c = cost(nx, ny);
+      if (c === Infinity) continue;
+      const ns = ((ny - by) * bw + (nx - bx)) * 4 + nd, dd = d + c + (nd !== dir ? 2.6 : 0);
+      if (dd < dist[ns]) { dist[ns] = dd; prev[ns] = st; push(ns, dd); }
     }
   }
-  // Wahrzeichen und Kirchen
+  return null;
+}
+function planCity(W, s) {
+  const N = W.N, R = s.clear - 1, rng = mulberry32((W.seed ^ strHash(s.id) ^ 0x2f6b1d) >>> 0);
+  // Platz bis zum nächsten Ort: Der Grundriss bleibt in seinem Kreis
+  let room = R + 1.5;
+  for (const o of W.sites) if (o !== s && Math.abs(o.tx - s.tx) < 80 && Math.abs(o.ty - s.ty) < 80) room = Math.min(room, Math.hypot(o.tx - s.tx, o.ty - s.ty) - (o.clear || 4) - 1.5);
+  const lim = Math.max(R * 0.8, room);
+  const longX = rng() < 0.5, L = R * (0.88 + rng() * 0.12), S = R * (0.64 + rng() * 0.26);
+  const side = (base) => Math.max(5, Math.min(Math.floor(lim) - 1, Math.round(base + (rng() - 0.5) * 2.4)));
+  const e = side(longX ? L : S), w = side(longX ? L : S), so = side(longX ? S : L), no = side(longX ? S : L);
+  const P = { walled: R >= 12, longX, ext: { e, w, s: so, n: no }, q: [cityCorner(e, so, lim, rng), cityCorner(w, so, lim, rng), cityCorner(w, no, lim, rng), cityCorner(e, no, lim, rng)] };
+  s.cityPlan = P;
+  const x0 = Math.max(2, s.tx - w), x1 = Math.min(N - 3, s.tx + e), y0 = Math.max(2, s.ty - no), y1 = Math.min(N - 3, s.ty + so);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const inP = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inCityPlan(P, s, x, y);
+  // Rand des Grundrisses (Feld mit einem Nachbarn draußen, auch über Eck): ein geschlossener, 4-verbundener Ring
+  const ring = new Set();
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!inP(x, y)) continue;
+    const i = y * N + x, t = W.tiles[i];
+    if (t === T.FOREST || t === T.HILLS) W.tiles[i] = T.GRASS;
+    let edge = false;
+    for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) if (!inP(x + dx, y + dy)) { edge = true; break; }
+    if (edge) ring.add(i);
+  }
+  // Ring in Umlaufrichtung: links oben beginnen, dann auf der Karte rechts herum
+  let start = -1;
+  for (const i of ring) if (start < 0 || i < start) start = i;
+  const order = [start], seen = new Set([start]);
+  for (let cur = start, guard = 0; guard < ring.size; guard++) {
+    const x = cur % N, y = (cur / N) | 0;
+    let next = -1;
+    for (const [dx, dy] of CITY_DIRS) { const j = (y + dy) * N + x + dx; if (ring.has(j) && !seen.has(j)) { next = j; break; } }
+    if (next < 0) break;
+    order.push(next); seen.add(next); cur = next;
+  }
+  P.ring = order;
+  P.ringOk = seen.size === ring.size;
+  const isRing = (x, y) => ring.has(y * N + x);
+  const dry = (x, y) => { const t = W.tiles[y * N + x]; return t !== T.WATER && t !== T.BRIDGE; };
+  // Tore: auf geraden Mauerstücken (zwei Felder davor und danach in einer Linie), auf festem Boden mit Land davor und
+  // dahinter, je Seite das nächste zur Achse durch die Mitte
+  const gates = [];
+  if (P.walled) {
+    const Lr = order.length, at = (k) => { const i = order[((k % Lr) + Lr) % Lr]; return [i % N, (i / N) | 0]; };
+    const cands = [];
+    for (let k = 0; k < Lr; k++) {
+      const [x, y] = at(k), [ax, ay] = at(k - 2), [bx, by] = at(k + 2);
+      const horiz = ay === y && by === y && Math.abs(ax - bx) === 4, vert = ax === x && bx === x && Math.abs(ay - by) === 4;
+      if (!horiz && !vert) continue;
+      let n = null;
+      for (const [dx, dy] of horiz ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]]) if (!inP(x + dx, y + dy)) n = [dx, dy];
+      if (!n) continue;
+      const [nx, ny] = n;
+      if (![0, 1, 2, -1, -2].every((f) => dry(x + nx * f, y + ny * f))) continue;
+      cands.push({ x, y, nx, ny, sc: (horiz ? Math.abs(x - s.tx) : Math.abs(y - s.ty)) + rng() * 4 });
+    }
+    // Große Städte haben an den langen Seiten zwei Tore
+    for (const [nx, ny] of CITY_DIRS) {
+      const side = cands.filter((g) => g.nx === nx && g.ny === ny).sort((a, b) => a.sc - b.sc);
+      if (side[0]) gates.push(side[0]);
+      const long = longX ? ny !== 0 : nx !== 0;
+      const two = R >= 16 && long && side.find((g) => Math.hypot(g.x - side[0].x, g.y - side[0].y) >= 8);
+      if (two) gates.push(two);
+    }
+  } else {
+    // Offene Stadt: Die Hauptstraßen enden in der Mitte jeder Seite am Rand des Grundrisses
+    for (const [nx, ny] of CITY_DIRS) {
+      const d = nx > 0 ? e : nx < 0 ? w : ny > 0 ? so : no, j = Math.round((rng() - 0.5) * 3);
+      const x = s.tx + nx * d + (ny ? j : 0), y = s.ty + ny * d + (nx ? j : 0);
+      if (inP(x, y) && dry(x, y)) gates.push({ x, y, nx, ny });
+    }
+  }
+  // Markt: ein Rechteck in der Mitte, längs der langen Seite der Stadt
+  const big = R >= 16 ? 2 : R >= 12 ? 1 : 0, ml = [4, 6, 7][big], ms = [3, 4, 4][big];
+  const mw = longX ? ml : ms, mh = longX ? ms : ml;
+  const M = { x0: s.tx - Math.floor(mw / 2) + Math.round((rng() - 0.5) * 2), y0: s.ty - Math.floor(mh / 2) + Math.round((rng() - 0.5) * 2) };
+  M.x1 = M.x0 + mw - 1; M.y1 = M.y0 + mh - 1;
+  P.market = M;
+  const inMarket = (x, y) => x >= M.x0 && x <= M.x1 && y >= M.y0 && y <= M.y1;
+  const pave = (x, y) => { const i = y * N + x; if (W.sea[i]) return; W.tiles[i] = W.tiles[i] === T.WATER || W.tiles[i] === T.BRIDGE ? T.BRIDGE : T.ROAD; };
+  for (let y = M.y0; y <= M.y1; y++) for (let x = M.x0; x <= M.x1; x++) if (dry(x, y)) pave(x, y);
+  // Hauptstraßen: vom Tor zwei Felder geradeaus hinein, dann mit wenigen Biegungen zum Markt; nicht an der Mauer
+  // entlang, über Flüsse mit Brücken, schon gepflasterte Wege werden mitbenutzt
+  const nearRing = (x, y) => isRing(x + 1, y) || isRing(x - 1, y) || isRing(x, y + 1) || isRing(x, y - 1);
+  const cost = (x, y) => {
+    if (!inP(x, y) || isRing(x, y) || W.sea[y * N + x]) return Infinity;
+    const t = W.tiles[y * N + x];
+    return (t === T.ROAD || t === T.BRIDGE ? 0.5 : 1) + (t === T.WATER ? 6 : 0) + (nearRing(x, y) ? 1.6 : 0) + hash2(x, y, 4711) * 0.5;
+  };
+  for (const g of gates) {
+    pave(g.x, g.y);
+    let sx = g.x - g.nx, sy = g.y - g.ny;
+    if (!inP(sx, sy)) continue;
+    pave(sx, sy);
+    if (!inMarket(sx, sy) && cost(sx - g.nx, sy - g.ny) < Infinity) { sx -= g.nx; sy -= g.ny; pave(sx, sy); }
+    const sd = CITY_DIRS.findIndex(([dx, dy]) => dx === -g.nx && dy === -g.ny);
+    const path = cityRoute(x0, y0, bw, bh, sx, sy, sd, cost, inMarket);
+    if (path) for (const [x, y] of path) pave(x, y);
+  }
+  P.gates = gates.map((g) => [g.x, g.y]);
+  // Mauer: feste Felder; für den Straßenbau gesperrt, das Innere teuer (die Landstraßen nehmen Tore und Hauptstraßen)
+  if (!W._cityBlock) W._cityBlock = new Uint8Array(N * N);
+  if (P.walled) s.cityWall = [];
+  for (const i of order) {
+    const x = i % N, y = (i / N) | 0;
+    if (!P.walled || W.tiles[i] === T.WATER) continue;
+    s.cityWall.push([x, y]);
+    W.solid[i] = 1;
+  }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!inP(x, y)) continue;
+    const i = y * N + x, t = W.tiles[i];
+    if (P.walled && ring.has(i)) { if (t !== T.ROAD) W._cityBlock[i] = 2; }
+    else if (t !== T.ROAD && t !== T.BRIDGE) W._cityBlock[i] = 1;
+  }
+}
+// Nach Straßen und Häfen: Ein Tor, vor dem keine Landstraße beginnt, bekommt einen Weg zur nächsten Straße draußen
+// (höchstens 18 Felder, nicht durchs Wasser); findet sich keine, wird es zugemauert. Straßenfelder auf dem Ring sind
+// danach die Tore.
+function closeCityGates(W) {
+  const N = W.N;
+  const isWay = (i) => W.tiles[i] === T.ROAD || W.tiles[i] === T.BRIDGE;
+  for (const s of W.sites) {
+    const P = s.cityPlan;
+    if (!P || !P.walled) continue;
+    for (const [x, y] of P.gates) {
+      const d = cityGateDir(s, x, y);
+      if (!d || isWay((y + d[1]) * N + x + d[0])) continue;
+      const outside = (qx, qy) => qx > 1 && qy > 1 && qx < N - 2 && qy < N - 2 && !inCityPlan(P, s, qx, qy);
+      // nicht dicht an der Mauer entlang (außer den ersten Feldern vor dem Tor)
+      const hug = (qx, qy) => CITY_DIRS.some(([dx, dy]) => inCityPlan(P, s, qx + dx, qy + dy));
+      const free = (qx, qy, first) => outside(qx, qy) && W.tiles[qy * N + qx] !== T.WATER && !W.solid[qy * N + qx] && !W.sea[qy * N + qx] && (first || !hug(qx, qy));
+      const ox = x + d[0] * 2, oy = y + d[1] * 2;
+      let way = null;
+      if (free(x + d[0], y + d[1], true) && free(ox, oy, true)) {
+        const prev = new Map([[oy * N + ox, -1]]), q = [oy * N + ox];
+        for (let h = 0; h < q.length && !way; h++) {
+          const i = q[h], qx = i % N, qy = (i / N) | 0;
+          if (Math.abs(qx - ox) + Math.abs(qy - oy) > 18) continue;
+          for (const [dx, dy] of CITY_DIRS) {
+            const nx = qx + dx, ny = qy + dy, j = ny * N + nx;
+            if (prev.has(j) || !outside(nx, ny)) continue;
+            prev.set(j, i);
+            if (isWay(j)) { way = []; for (let k = i; k >= 0; k = prev.get(k)) way.push(k); break; }
+            if (free(nx, ny)) q.push(j);
+          }
+        }
+      }
+      // Ohne Straße in der Nähe: ein Feldweg ein paar Felder hinaus
+      if (!way) {
+        way = [];
+        for (let k = 2; k <= 5 && free(x + d[0] * k, y + d[1] * k, k <= 2); k++) way.push((y + d[1] * k) * N + x + d[0] * k);
+        if (way.length < 3) { W.tiles[y * N + x] = T.GRASS; continue; }
+      }
+      W.tiles[(y + d[1]) * N + x + d[0]] = T.ROAD;
+      for (const i of way) W.tiles[i] = T.ROAD;
+    }
+    P.gates = s.cityWall.filter(([x, y]) => W.tiles[y * N + x] === T.ROAD);
+  }
+  delete W._cityBlock;
+}
+
+// Liegt ein Gebäude (ohne Kleinzeug) auf dem Feld?
+function tileCovered(W, x, y) {
+  const g = buildingGrid(W), R = g.maxHalf + 1;
+  for (let cx = Math.floor((x + 0.5 - R) / BGRID); cx <= Math.floor((x + 0.5 + R) / BGRID); cx++) for (let cy = Math.floor((y + 0.5 - R) / BGRID); cy <= Math.floor((y + 0.5 + R) / BGRID); cy++) {
+    const c = g.cells.get(cx * 4096 + cy);
+    if (!c) continue;
+    for (const b of c) {
+      if (!b.wx || b.kind === 'prop') continue;
+      if (b.x + b.wx / 2 > x + 0.05 && b.x - b.wx / 2 < x + 0.95 && b.y + b.wy / 2 > y + 0.05 && b.y - b.wy / 2 < y + 0.95) return true;
+    }
+  }
+  return false;
+}
+// Überschneidet die Grundfläche ein anderes Gebäude (Kleinzeug zählt nicht)?
+function hitsBuilding(W, x, y, wx, wy, m) {
+  const g = buildingGrid(W), R = g.maxHalf + Math.max(wx, wy) / 2 + m;
+  for (let cx = Math.floor((x - R) / BGRID); cx <= Math.floor((x + R) / BGRID); cx++) for (let cy = Math.floor((y - R) / BGRID); cy <= Math.floor((y + R) / BGRID); cy++) {
+    const c = g.cells.get(cx * 4096 + cy);
+    if (!c) continue;
+    for (const b of c) {
+      if (!b.wx || b.kind === 'prop') continue;
+      if (Math.abs(b.x - x) < (b.wx + wx) / 2 + m && Math.abs(b.y - y) < (b.wy + wy) / 2 + m) return true;
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- Städte
+// Im Grundriss aus planCity: Pfarrkirchen in den Vierteln, Gassen parallel zur langen Seite mit Querverbindungen (Blöcke
+// von vier Feldern Tiefe), in ummauerten Städten eine Gasse innen an der Mauer, Stände und Brunnen auf dem Markt,
+// Gasthäuser, Schmieden und geschlossene Häuserzeilen an den Straßen (dichter an Markt und Hauptstraßen, lockerer an den
+// Gassen, Gärten in den Blöcken). Die Mauer hat Türme an allen Außenecken und dazwischen etwa alle sechs Felder.
+function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
+  const N = W.N, R = s.clear - 1, P = s.cityPlan, M = P.market, cx = s.x, cy = s.y;
+  const x0 = Math.max(2, s.tx - P.ext.w), x1 = Math.min(N - 3, s.tx + P.ext.e), y0 = Math.max(2, s.ty - P.ext.n), y1 = Math.min(N - 3, s.ty + P.ext.s);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, loc = (x, y) => (y - y0) * bw + (x - x0);
+  const inBox = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  const inP = (x, y) => inBox(x, y) && inCityPlan(P, s, x, y);
+  const ring = new Set(P.ring), isRing = (x, y) => ring.has(y * N + x);
+  const isStreet = (x, y) => { const t = W.tiles[y * N + x]; return t === T.ROAD || t === T.BRIDGE; };
+  // Abstand zum Rand (Schritte über die Kanten), Rand = 0
+  const dRing = new Int16Array(bw * bh).fill(-1), qd = [];
+  for (const i of P.ring) { const x = i % N, y = (i / N) | 0; if (inBox(x, y)) { dRing[loc(x, y)] = 0; qd.push([x, y]); } }
+  for (let h = 0; h < qd.length; h++) {
+    const [x, y] = qd[h];
+    for (const [dx, dy] of CITY_DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inP(nx, ny) || dRing[loc(nx, ny)] >= 0) continue;
+      dRing[loc(nx, ny)] = dRing[loc(x, y)] + 1; qd.push([nx, ny]);
+    }
+  }
+  const dr = (x, y) => (inP(x, y) ? dRing[loc(x, y)] : -1);
+  // Art der Straße je Feld: 3 Markt und Hauptstraße, 2 Gasse, 1 Mauergasse
+  const kind = new Uint8Array(bw * bh);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (inP(x, y) && !isRing(x, y) && isStreet(x, y)) kind[loc(x, y)] = 3;
+  // Hauptkirche am Markt (wenn keine Kathedrale dasteht), Pfarrkirchen in den Vierteln
+  const churches = W.buildings.filter((b) => b.site === s.id && (b.kind === 'church' || b.kind === 'landmark'));
   if (!hasCathedral) {
-    const spot = freeArea(W, cx - 3.2, cy - 3.4, 2.6, 1.2, 0.3, 6);
-    if (spot) add({ kind: 'church', x: spot.x, y: spot.y, wx: 2.6, wy: 1.2, h: 30, big: true });
+    const side = rng() < 0.5 ? -1 : 1, spots = [];
+    for (let k = 0; k < 12; k++) {
+      const o = (k % 2 ? 1 : -1) * Math.floor(k / 2) * 0.5;
+      if (P.longX) spots.push({ x: cx + o, y: side < 0 ? M.y0 - 0.95 : M.y1 + 1.95 }, { x: cx + o, y: side < 0 ? M.y1 + 1.95 : M.y0 - 0.95 });
+      else spots.push({ x: side < 0 ? M.x0 - 0.95 : M.x1 + 1.95, y: cy + o }, { x: side < 0 ? M.x1 + 1.95 : M.x0 - 0.95, y: cy + o });
+    }
+    const [wx, wy] = P.longX ? [2.6, 1.2] : [1.2, 2.6];
+    const spot = spots.find((p) => footprintFree(W, p.x, p.y, wx, wy, 0.25)) || freeArea(W, cx - 3.2, cy - 3.4, 2.6, 1.2, 0.3, 6);
+    if (spot) churches.push(add({ kind: 'church', x: spot.x, y: spot.y, wx: spots.includes(spot) ? wx : 2.6, wy: spots.includes(spot) ? wy : 1.2, h: 30, big: true }));
   }
-  // Marktstände rund um den Platz, Brunnen in der Mitte
-  for (let k = 0; k < 6 + Math.floor(R / 4); k++) {
-    const a = (k / (6 + Math.floor(R / 4))) * Math.PI * 2 + 0.3, r = 1.6 + (k % 2) * 0.6;
-    const col = rpick(rng, ['#a33b32', '#3d6fa3', '#d6ad4c', '#5b8a3c', '#7d2a52', '#e8e0cc']);
-    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-    if (!clearOfBuildings(W, x, y, 0.8, 0.6, 0.1)) continue;
-    add({ kind: 'stall', x, y, color: col, noCost: true, wx: 0.8, wy: 0.6 });
-  }
-  add({ kind: 'well', x: cx + 0.15, y: cy - 0.25, wx: 0.6, wy: 0.6, noCost: true });
-  // Pfarrkirchen in den Vierteln
   for (let k = 0; k < Math.floor(R / 5); k++) {
-    for (let tries = 0; tries < 80; tries++) {
-      const a = rng() * Math.PI * 2, r = R * (0.35 + rng() * 0.5);
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
-      if (!footprintFree(W, x, y, 2.0, 1.0, 0.25)) continue;
-      add({ kind: 'church', x, y, wx: 2.0, wy: 1.0, h: 24, big: false });
+    for (let tries = 0; tries < 120; tries++) {
+      const x = x0 + 2 + Math.floor(rng() * (bw - 4)) + 0.5, y = y0 + 2 + Math.floor(rng() * (bh - 4)) + 0.5;
+      if (dr(Math.floor(x), Math.floor(y)) < 4 || churches.some((c) => Math.hypot(c.x - x, c.y - y) < 7)) continue;
+      const along = rng() < 0.5, wx = along ? 2.0 : 1.0, wy = along ? 1.0 : 2.0;
+      if (!footprintFree(W, x, y, wx, wy, 0.6)) continue;
+      churches.push(add({ kind: 'church', x, y, wx, wy, h: 24, big: false }));
       break;
     }
   }
-  // Brunnen, Gasthäuser und Schmieden in den Vierteln
-  for (let k = 0; k < Math.floor(R / 4); k++) {
-    for (let tries = 0; tries < 40; tries++) {
-      const a = rng() * Math.PI * 2, r = R * (0.3 + rng() * 0.55);
-      const x = Math.floor(cx + Math.cos(a) * r) + 0.5, y = Math.floor(cy + Math.sin(a) * r) + 0.5;
-      if (W.tiles[Math.floor(y) * N + Math.floor(x)] !== T.ROAD || !freeSpot(W, x + 0.6, y, 0.9)) continue;
-      add({ kind: 'well', x: x + 0.6, y, wx: 0.6, wy: 0.6, noCost: true });
-      break;
+  // Gassen: nur auf freien Feldern im Innern, nie auf Wasser, nie unter Gebäuden
+  const added = [];
+  const laneOk = (x, y) => inP(x, y) && !isRing(x, y) && W.tiles[y * N + x] !== T.WATER && !W.solid[y * N + x] && !tileCovered(W, x, y);
+  const lane = (x, y, k) => {
+    const i = y * N + x, t = W.tiles[i];
+    if (t !== T.ROAD && t !== T.BRIDGE) { added.push([i, t, loc(x, y)]); W.tiles[i] = T.ROAD; }
+    if (!kind[loc(x, y)]) kind[loc(x, y)] = k;
+  };
+  if (P.walled) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (dr(x, y) === 1 && laneOk(x, y)) lane(x, y, 1);
+  // Gassen längs der langen Seite, alle fünf Felder, mit Lücken; an den Enden bis zur nächsten Straße verlängert
+  const H = P.longX, minD = P.walled ? 4 : 2;
+  const along = (r, t) => (H ? [t, r] : [r, t]);
+  const [r0, r1, t0, t1] = H ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
+  const rows = [];
+  for (let r = (H ? s.ty : s.tx) + Math.floor(rng() * 5) - 25; r <= r1; r += 5) if (r >= r0) rows.push(r);
+  const sideStreet = (x, y) => { const [ax, ay] = H ? [0, 1] : [1, 0]; return isStreet(x + ax, y + ay) || isStreet(x - ax, y - ay); };
+  for (const r of rows) {
+    const runs = [];
+    let cur = null;
+    for (let t = t0; t <= t1 + 1; t++) {
+      const [x, y] = along(r, t);
+      const ok = t <= t1 && (isStreet(x, y) ? inP(x, y) : laneOk(x, y) && dr(x, y) >= minD && !sideStreet(x, y));
+      if (ok) { if (!cur) cur = [t, t]; else cur[1] = t; } else if (cur) { runs.push(cur); cur = null; }
     }
+    for (const [a, b] of runs) {
+      if (b - a < 2) continue;
+      // Lücke: Ein Stück der langen Gasse fehlt, die Blöcke davor und dahinter wachsen zusammen
+      let gapA = Infinity, gapB = -Infinity;
+      if (b - a > 11 && rng() < 0.45) { gapA = a + 3 + Math.floor(rng() * (b - a - 8)); gapB = gapA + 2 + Math.floor(rng() * 3); }
+      for (let t = a; t <= b; t++) { if (t >= gapA && t <= gapB) continue; const [x, y] = along(r, t); lane(x, y, 2); }
+      // Enden verlängern, bis eine Straße kommt (höchstens fünf Felder)
+      for (const [end, dir] of [[a, -1], [b, 1]]) {
+        const way = [];
+        for (let m = 1; m <= 5; m++) {
+          const [x, y] = along(r, end + dir * m);
+          if (isStreet(x, y)) { for (const [wx, wy] of way) lane(wx, wy, 2); break; }
+          if (!laneOk(x, y)) break;
+          way.push([x, y]);
+        }
+      }
+    }
+  }
+  // Querverbindungen von jeder Gasse zur nächsten Straße davor oder dahinter, versetzt alle sechs bis zehn Felder
+  for (const r of rows) {
+    let next = t0 + 2 + Math.floor(rng() * 5), flip = rng() < 0.5 ? 1 : -1;
+    for (let t = t0; t <= t1; t++) {
+      const [x, y] = along(r, t);
+      if (t < next || !isStreet(x, y) || kind[loc(x, y)] !== 2) continue;
+      for (const dir of [flip, -flip]) {
+        const way = [];
+        let hit = false;
+        for (let m = 1; m <= 6; m++) {
+          const [qx, qy] = along(r + dir * m, t);
+          if (isStreet(qx, qy)) { hit = m >= 2; break; }
+          const [ax, ay] = along(r + dir * m, t - 1), [bx2, by2] = along(r + dir * m, t + 1);
+          if (!laneOk(qx, qy) || isStreet(ax, ay) || isStreet(bx2, by2)) break;
+          way.push([qx, qy]);
+        }
+        if (!hit) continue;
+        for (const [qx, qy] of way) lane(qx, qy, 2);
+        next = t + 6 + Math.floor(rng() * 5); flip = -flip;
+        break;
+      }
+    }
+  }
+  // Alles, was nicht mit dem Markt verbunden ist, wird wieder Wiese
+  const reach = new Uint8Array(bw * bh), qr = [[s.tx, s.ty]];
+  if (inP(s.tx, s.ty)) reach[loc(s.tx, s.ty)] = 1;
+  for (let h = 0; h < qr.length; h++) {
+    const [x, y] = qr[h];
+    for (const [dx, dy] of CITY_DIRS) {
+      const nx = x + dx, ny = y + dy;
+      if (!inP(nx, ny) || reach[loc(nx, ny)] || !isStreet(nx, ny)) continue;
+      reach[loc(nx, ny)] = 1; qr.push([nx, ny]);
+    }
+  }
+  for (const [i, t, l] of added) if (!reach[l]) { W.tiles[i] = t; kind[l] = 0; }
+  // Markt: Stände an den langen Rändern, in der Mitte bleibt die Gasse frei, der Brunnen steht in der Mitte
+  const cols = ['#a33b32', '#3d6fa3', '#d6ad4c', '#5b8a3c', '#7d2a52', '#e8e0cc'];
+  for (let y = M.y0; y <= M.y1; y++) for (let x = M.x0; x <= M.x1; x++) {
+    const edge = H ? (y === M.y0 ? -1 : y === M.y1 ? 1 : 0) : (x === M.x0 ? -1 : x === M.x1 ? 1 : 0);
+    if (!edge || rng() < 0.3 || !isStreet(x, y) || W.tiles[y * N + x] === T.BRIDGE) continue;
+    const px = x + 0.5 + (H ? (rng() - 0.5) * 0.2 : edge * 0.22), py = y + 0.5 + (H ? edge * 0.22 : (rng() - 0.5) * 0.2);
+    if (!clearOfBuildings(W, px, py, 0.8, 0.6, 0.1)) continue;
+    add({ kind: 'stall', x: px, y: py, color: rpick(rng, cols), noCost: true, wx: 0.8, wy: 0.6 });
+  }
+  add({ kind: 'well', x: (M.x0 + M.x1 + 1) / 2 + 0.15, y: (M.y0 + M.y1 + 1) / 2 - 0.25, wx: 0.6, wy: 0.6, noCost: true });
+  // Brunnen an Kreuzungen in den Vierteln
+  const streets = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (kind[loc(x, y)] && isStreet(x, y) && !isRing(x, y)) streets.push([x, y]);
+  for (let k = 0, placed = 0; k < 60 && placed < Math.floor(R / 4); k++) {
+    const [x, y] = streets[Math.floor(rng() * streets.length)];
+    if (CITY_DIRS.filter(([dx, dy]) => isStreet(x + dx, y + dy)).length < 3 || (x >= M.x0 - 2 && x <= M.x1 + 2 && y >= M.y0 - 2 && y <= M.y1 + 2)) continue;
+    const [dx, dy] = rpick(rng, [[1, 1], [1, -1], [-1, 1], [-1, -1]]), wx = x + 0.5 + dx * 0.72, wy = y + 0.5 + dy * 0.72;
+    if (!freeSpot(W, wx, wy, 0.9)) continue;
+    add({ kind: 'well', x: wx, y: wy, wx: 0.6, wy: 0.6, noCost: true });
+    placed++;
   }
   for (let k = 0; k < 1 + Math.floor(R / 7); k++) tavern(3, R * 0.8);
   for (let k = 0; k < 1 + Math.floor(R / 6); k++) smithy();
-  // Häuserzeilen entlang der Gassen, die Längsseite zur Straße
-  // Nicht jede Gasse ist zugebaut: höchstens so viele Häuser, dass Höfe und Gärten Platz haben
-  const list = [...streets], rowHouses = [], maxRow = Math.round(R * R * 0.21);
-  for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [list[k], list[j]] = [list[j], list[k]]; }
-  for (const i of list) {
-    const x = i % N, y = (i / N) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (rng() > 0.78 || rowHouses.length >= maxRow) continue;
+  // Häuserzeilen: an jeder Straße die Längsseite zur Straße, Haus an Haus; an Markt und Hauptstraßen fast lückenlos, an
+  // den Gassen mit Höfen dazwischen, an der Mauergasse locker. In den Blöcken dahinter bleiben Gärten.
+  const fill = [0, 0.4, 0.78, 0.94];
+  for (let k = streets.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [streets[k], streets[j]] = [streets[j], streets[k]]; }
+  streets.sort((a, b) => kind[loc(b[0], b[1])] - kind[loc(a[0], a[1])]);
+  const maxRow = Math.round(R * R * 0.62);
+  let rowN = 0;
+  for (const [x, y] of streets) {
+    const kd = kind[loc(x, y)];
+    for (const [dx, dy] of CITY_DIRS) {
+      if (rowN >= maxRow || rng() > fill[kd]) continue;
       const hx = x + dx, hy = y + dy;
-      if (!inCity(hx, hy) || Math.hypot(hx + 0.5 - cx, hy + 0.5 - cy) < 3.6) continue;
+      if (!inP(hx, hy) || isRing(hx, hy) || dr(hx, hy) < 1) continue;
       const t = W.tiles[hy * N + hx];
-      if (t === T.ROAD || t === T.BRIDGE || t === T.WATER) continue;
-      const px = hx + 0.5 - dx * 0.08, py = hy + 0.5 - dy * 0.08;
-      if (!freeSpot(W, px, py, 1.02)) continue;
-      const alongX = dy !== 0;
-      // Lücken in der Zeile: Oft bleibt neben dem Nachbarhaus ein Hof oder Garten frei
-      if (rng() < 0.6 && rowHouses.some((o) => (alongX ? Math.abs(o.y - py) < 0.6 && Math.abs(o.x - px) < 2.5 : Math.abs(o.x - px) < 0.6 && Math.abs(o.y - py) < 2.5))) continue;
-      rowHouses.push({ x: px, y: py });
-      const big = rng() < 0.3;
+      if (t === T.ROAD || t === T.BRIDGE || t === T.WATER || W.solid[hy * N + hx]) continue;
+      const alongX = dy !== 0, len = 0.88 + rng() * 0.07, dep = 0.8 + rng() * 0.12;
+      const wx = alongX ? len : dep, wy = alongX ? dep : len;
+      const px = hx + 0.5 - dx * (0.5 - wx / 2 - 0.02) * (alongX ? 0 : 1), py = hy + 0.5 - dy * (0.5 - wy / 2 - 0.02) * (alongX ? 1 : 0);
+      if (hitsBuilding(W, px, py, wx, wy, 0.03)) continue;
+      rowN++;
+      const big = kd === 3 ? rng() < 0.55 : rng() < 0.2;
       props(add(house(px, py, {
-        wx: alongX ? 0.95 + rng() * 0.25 : 0.8 + rng() * 0.12, wy: alongX ? 0.8 + rng() * 0.12 : 0.95 + rng() * 0.25,
-        h: big ? 22 + rng() * 8 : 15 + rng() * 8, rh: 11 + rng() * 5,
+        wx, wy, h: big ? 22 + rng() * 8 : 15 + rng() * 8, rh: 11 + rng() * 5,
         roof: rng() < 0.3 ? 'tile' : rng() < 0.12 ? 'slate' : 'thatch',
         wall: rpick(rng, ['timber', 'timber', 'plaster', 'stone', 'timber', 'plaster']),
       })));
     }
+  }
+  // Türme der Stadtmauer: an jeder Außenecke, dazwischen etwa alle sechs Felder, nicht an den Toren
+  if (P.walled) {
+    const order = P.ring, L = order.length, xy = (k) => { const i = order[((k % L) + L) % L]; return [i % N, (i / N) | 0]; };
+    const corner = new Uint8Array(L), towers = [];
+    const gate = (k) => W.tiles[order[((k % L) + L) % L]] === T.ROAD;
+    for (let k = 0; k < L; k++) {
+      const [x, y] = xy(k), [ax, ay] = xy(k - 1), [bx, by] = xy(k + 1);
+      const ux = ax - x, uy = ay - y, vx = bx - x, vy = by - y;
+      if (ux * vx + uy * vy !== 0) continue;
+      corner[k] = inCityPlan(P, s, x + ux + vx, y + uy + vy) ? 2 : 1;
+    }
+    let since = 0;
+    const k0 = Math.max(0, corner.findIndex((c) => c > 0));
+    for (let j = 0; j < L; j++) {
+      const k = (k0 + j) % L, i = order[k], wet = W.tiles[i] === T.WATER || W.tiles[i] === T.BRIDGE;
+      if (corner[k]) { if (corner[k] === 2 && !wet && !gate(k)) towers.push(i); since = 0; continue; }
+      since++;
+      let ahead = 0;
+      while (ahead < 3 && !corner[(k + ahead + 1) % L]) ahead++;
+      if (since >= 6 && ahead >= 3 && !wet && !gate(k - 1) && !gate(k) && !gate(k + 1)) { towers.push(i); since = 0; }
+    }
+    s.cityTowers = towers;
   }
 }
 
@@ -2012,15 +2363,11 @@ function genBuildings(W, s, rng) {
     }
   };
   // Was später gezeichnet wird, aber nicht in der Gebäudeliste steht, als feste Felder vormerken:
-  // die Burgmauer (8 × 8 Felder mit Ecktürmen), die Palisade der Halle, der Ring der Stadtmauer
+  // die Burgmauer (8 × 8 Felder mit Ecktürmen), die Palisade der Halle (der Ring der Stadtmauer ist schon fest: planCity)
   // Eine Grafschaftsburg im Mehrspieler kann zur Festung werden (Mauerring ±6)
   if (s.type === 'burg') markSolid(W, s.x, s.y, s.plotSeat ? 13.6 : 9.6, s.plotSeat ? 13.6 : 9.6);
   if (s.type === 'halle') {
     for (let a = 0; a < Math.PI * 2; a += 0.12) markSolid(W, s.x + Math.cos(a) * 4.5, s.y + Math.sin(a) * 4.5, 0.4, 0.4);
-  }
-  if (s.type === 'stadt' && s.clear - 1 >= 12) {
-    const R = s.clear - 1;
-    for (let a = 0; a < Math.PI * 2; a += 0.3 / R) { const x = Math.floor(s.x + Math.cos(a) * R), y = Math.floor(s.y + Math.sin(a) * R); if (x > 0 && y > 0 && x < W.N && y < W.N) W.solid[y * W.N + x] = 1; }
   }
   if (s.realm === 'fl' && s.type === 'stadt') carveGrachten(W, s, rng);
   const lms = s.landmarks || [];
@@ -2054,6 +2401,7 @@ function genBuildings(W, s, rng) {
       const a = rng() * Math.PI * 2, r = 3 + rng() * Math.max(3, s.clear * 0.6);
       const x = Math.floor(s.x + Math.cos(a) * r) + 0.5, y = Math.floor(s.y + Math.sin(a) * r) + 0.5;
       if (!freeSpot(W, x, y, 2.3) || Math.hypot(x - s.x, y - s.y) < 2) continue;
+      if (s.cityPlan && (!cityInside(s, x, y, 1) || !footprintFree(W, x, y, 1.0, 0.9, 0.05))) continue;
       add({ kind: 'house', x, y, wx: 1.0, wy: 0.9, h: 13, rh: 10, wall: 'timber', roof: 'thatch', chimney: true, lit: true, smithy: true });
       const ax = W.tiles[Math.floor(y + 0.3) * W.N + Math.floor(x + 0.9)] === T.WATER ? x - 0.9 : x + 0.9;
       W.buildings.push({ kind: 'prop', prop: 'amboss', x: ax, y: y + 0.3, v: rng(), site: s.id });
@@ -2068,6 +2416,7 @@ function genBuildings(W, s, rng) {
       const x = Math.floor(s.x + Math.cos(a) * r) + 0.5, y = Math.floor(s.y + Math.sin(a) * r) + 0.5;
       if (!freeSpot(W, x, y, 2.5) || Math.hypot(x - s.x, y - s.y) < 2) continue;
       if (s.type === 'burg' && Math.hypot(x - s.x, y - s.y) < 5.8) continue;
+      if (s.cityPlan && (!cityInside(s, x, y, 1) || !footprintFree(W, x, y, 1.5, 1.1, 0.05))) continue;
       add({ kind: 'house', x, y, wx: 1.5, wy: 1.1, h: 17, rh: 12, wall: 'timber', roof: 'thatch', chimney: true, lit: true, tavern: true, sign: rpick(rng, TAVERN_SIGNS) });
       W.buildings.push({ kind: 'prop', prop: 'fass', x: x + 0.95, y: y - 0.2, v: rng(), site: s.id });
       if (!s.tavern) s.tavern = { x, y: y + 0.85, name: `Gasthaus ${rpick(rng, TAVERN_NAMES)}` };

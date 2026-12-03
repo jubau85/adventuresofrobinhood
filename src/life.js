@@ -7,7 +7,7 @@ import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
 import { T, PEASANT_TUNICS, HAIR, GOODS, FACTIONS } from './data.js';
 import { trachtOf, TRACHT_FARBEN } from './trachten.js';
-import { isWalkable, doorOf, freeNear, chunkObjs } from './world.js';
+import { isWalkable, doorOf, freeNear, chunkObjs, cityGateDir } from './world.js';
 import { rand, pick } from './rng.js';
 import { makeUnit, placeNear, chaseTo, rebuildUnits, faceDir } from './units.js';
 import { hourOf, seasonIndex } from './sim.js';
@@ -128,7 +128,8 @@ export function siteSpots(s) {
     const ring = s.cityWall, open = (x, y) => { const t2 = W.tiles[y * N + x]; return t2 === T.ROAD || t2 === T.BRIDGE; };
     ring.forEach(([x, y]) => {
       if (!open(x, y)) return;
-      const dx = x + 0.5 - s.x, dy = y + 0.5 - s.y, d = Math.hypot(dx, dy) || 1;
+      // Richtung aus der Stadt hinaus (eckige Mauer: senkrecht zur Mauer)
+      const gd = cityGateDir(s, x, y), dx = gd ? gd[0] : x + 0.5 - s.x, dy = gd ? gd[1] : y + 0.5 - s.y, d = Math.hypot(dx, dy) || 1;
       for (const side of [-1, 1]) {
         const bx = x + 0.5 + (dx / d) * 1.6 + (-dy / d) * side * 0.95, by = y + 0.5 + (dy / d) * 1.6 + (dx / d) * side * 0.95;
         if (isWalkable(W, bx, by) && W.tiles[Math.floor(by) * N + Math.floor(bx)] !== T.ROAD) sp.beg.push({ x: bx, y: by });

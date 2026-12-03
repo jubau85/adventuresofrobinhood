@@ -7,7 +7,7 @@ import { updateRiverBarges, riverBarges } from './fluss.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
-import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings } from './world.js';
+import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside } from './world.js';
 import { tollStations } from './wirtschaft.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
@@ -488,6 +488,8 @@ function cityWallParts(s) {
   const tileAt = (x, y) => W.tiles[y * N + x];
   const isRoad = (x, y) => tileAt(x, y) === T.ROAD, isOpen = (x, y) => { const t = tileAt(x, y); return t === T.ROAD || t === T.BRIDGE || t === T.WATER; };
   const parts = [], gateK = new Set();
+  // Türme an den Außenecken und dazwischen in Abständen (world.js genCity); ältere Ringe: jedes achte Feld
+  const towers = s.cityTowers ? new Set(s.cityTowers) : null;
   ring.forEach(([x, y], k) => { if (isRoad(x, y)) gateK.add(k); });
   ring.forEach(([x, y], k) => {
     if (tileAt(x, y) === T.BRIDGE) return;
@@ -504,7 +506,7 @@ function cityWallParts(s) {
       else gate = isRoad(x, y - 1) || isRoad(x, y + 1) ? 'x' : 'y';
     }
     const nearGate = gateK.has((k + 1) % ring.length) || gateK.has((k - 1 + ring.length) % ring.length);
-    const tower = !road && !nearGate && k % 8 === 4;
+    const tower = !road && (towers ? towers.has(y * N + x) : !nearGate && k % 8 === 4);
     const roof = tower && hash2(x, y, 913) < 0.45;
     const name = gate ? `stadttor_${gate}` : tower ? (roof ? 'stadtturm_dach' : 'stadtturm') : piece;
     const o = { x: x + 0.5, y: y + 0.5, tower: tower || !!gate, gate: !!gate, color: s.faction ? FACTIONS[s.faction].color : '#a33b32' };
@@ -4834,7 +4836,7 @@ let cityStreet = null, cityStreetWorld = null;
 function roadTex(W, i, j, look) {
   if (cityStreetWorld !== W) {
     cityStreetWorld = W; cityStreet = new Set();
-    for (const s of W.sites) if (s.cityWall) { const R = s.clear; for (let y = Math.floor(s.y - R); y <= s.y + R; y++) for (let x = Math.floor(s.x - R); x <= s.x + R; x++) if (Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < R - 1) cityStreet.add(y * W.N + x); }
+    for (const s of W.sites) if (s.cityWall) { const R = s.clear + 2; for (let y = Math.floor(s.y - R); y <= s.y + R; y++) for (let x = Math.floor(s.x - R); x <= s.x + R; x++) if (cityInside(s, x + 0.5, y + 0.5, -1)) cityStreet.add(y * W.N + x); }
   }
   if (look === 3) return warmAt(W, i + 0.5, j + 0.5) ? 'weg' : 'weg_winter';
   if (cityStreet.has(j * W.N + i)) return 'pflaster';

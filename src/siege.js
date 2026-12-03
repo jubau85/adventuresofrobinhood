@@ -13,7 +13,7 @@ import { rand, pick, randInt, clamp } from './rng.js';
 import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
 import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear } from './units.js';
-import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings } from './world.js';
+import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
 import { baronConquered, baron } from './barons.js';
@@ -274,6 +274,7 @@ function setupWalls(sg) {
   if (!wall.length) return;
   let inside;
   if (wb.square) inside = insideR(s, wb.R || s.ringR || 4);
+  else if (s.cityPlan) inside = (x, y) => cityInside(s, x, y);
   else {
     const r = wall.reduce((a, [x, y]) => a + Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y), 0) / wall.length - 0.75;
     inside = (x, y) => Math.hypot(x - s.x, y - s.y) < r;

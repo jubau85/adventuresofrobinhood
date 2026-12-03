@@ -11,6 +11,7 @@
 import { G, log } from './state.js';
 import { GOODS, GOOD_IDS, DAYS_PER_SEASON, MAP_S, T } from './data.js';
 import { clamp } from './rng.js';
+import { cityGateDir } from './world.js';
 
 // ---------------------------------------------------------------- Jahreszeiten
 // Anteil der Jahreserzeugung je Jahreszeit (Frühling, Sommer, Herbst, Winter; Mittel 1)
@@ -263,9 +264,12 @@ export function tollStations() {
   if (!W) return [];
   if (W.tolls) return W.tolls;
   const out = [], N = W.N;
-  // Vor den Toren der ummauerten Städte: am Straßenfeld kurz vor dem Mauerring
+  // Vor den Toren der ummauerten Städte: am Straßenfeld kurz vor dem Mauerring (am ersten Tor mit Weg davor)
   for (const s of W.sites) {
     if (s.type !== 'stadt' || !s.cityWall) continue;
+    const gate = (s.cityPlan && s.cityPlan.gates || []).map(([x, y]) => { const d = cityGateDir(s, x, y); return d && [x + d[0] * 2, y + d[1] * 2]; })
+      .find((q) => q && W.tiles[q[1] * N + q[0]] === T.ROAD);
+    if (gate) { out.push({ x: gate[0] + 0.5, y: gate[1] + 0.5, site: s.id, kind: 'tor', name: `Zoll vor ${s.name}`, rate: 0.04 }); continue; }
     const r = (s.clear || 8) + 2;
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * Math.PI * 2, x = Math.floor(s.x + Math.cos(a) * r), y = Math.floor(s.y + Math.sin(a) * r);
