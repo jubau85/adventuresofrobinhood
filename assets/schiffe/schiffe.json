@@ -1,0 +1,1906 @@
+{
+"andalus_fischer_d0": {
+"zelle": [
+"andalus_fischer",
+425,
+0,
+246,
+253
+],
+"p5": [
+27.33,
+49.4,
+0.3333
+]
+},
+"andalus_fischer_d1": {
+"zelle": [
+"andalus_fischer",
+0,
+0,
+176,
+265
+],
+"p5": [
+13.33,
+51.77,
+0.3333
+]
+},
+"andalus_fischer_d2": {
+"zelle": [
+"andalus_fischer",
+176,
+0,
+249,
+255
+],
+"p5": [
+28.33,
+50.63,
+0.3333
+]
+},
+"andalus_fischer_d3": {
+"zelle": [
+"andalus_fischer",
+671,
+0,
+297,
+244
+],
+"p5": [
+36.33,
+47.33,
+0.3333
+]
+},
+"andalus_fischer_d4": {
+"zelle": [
+"andalus_fischer",
+1513,
+0,
+234,
+232
+],
+"p5": [
+27.33,
+43.13,
+0.3333
+]
+},
+"andalus_fischer_d5": {
+"zelle": [
+"andalus_fischer",
+1747,
+0,
+175,
+228
+],
+"p5": [
+13.0,
+45.07,
+0.3333
+]
+},
+"andalus_fischer_d6": {
+"zelle": [
+"andalus_fischer",
+1270,
+0,
+243,
+237
+],
+"p5": [
+29.0,
+42.67,
+0.3333
+]
+},
+"andalus_fischer_d7": {
+"zelle": [
+"andalus_fischer",
+968,
+0,
+302,
+241
+],
+"p5": [
+38.0,
+45.33,
+0.3333
+]
+},
+"andalus_handel_d0": {
+"zelle": [
+"andalus_handel",
+684,
+0,
+441,
+513
+],
+"p5": [
+56.67,
+126.17,
+0.3333
+]
+},
+"andalus_handel_d1": {
+"zelle": [
+"andalus_handel",
+0,
+0,
+231,
+558
+],
+"p5": [
+23.0,
+131.4,
+0.3333
+]
+},
+"andalus_handel_d2": {
+"zelle": [
+"andalus_handel",
+231,
+0,
+453,
+519
+],
+"p5": [
+58.33,
+127.83,
+0.3333
+]
+},
+"andalus_handel_d3": {
+"zelle": [
+"andalus_handel",
+1363,
+0,
+539,
+480
+],
+"p5": [
+78.33,
+118.47,
+0.3333
+]
+},
+"andalus_handel_d4": {
+"zelle": [
+"andalus_handel",
+541,
+558,
+440,
+462
+],
+"p5": [
+57.33,
+108.07,
+0.3333
+]
+},
+"andalus_handel_d5": {
+"zelle": [
+"andalus_handel",
+1125,
+0,
+238,
+494
+],
+"p5": [
+25.33,
+110.33,
+0.3333
+]
+},
+"andalus_handel_d6": {
+"zelle": [
+"andalus_handel",
+981,
+558,
+439,
+455
+],
+"p5": [
+58.33,
+106.03,
+0.3333
+]
+},
+"andalus_handel_d7": {
+"zelle": [
+"andalus_handel",
+0,
+558,
+541,
+473
+],
+"p5": [
+79.0,
+115.8,
+0.3333
+]
+},
+"andalus_krieg_d0": {
+"zelle": [
+"andalus_krieg",
+768,
+0,
+474,
+487
+],
+"p5": [
+64.67,
+108.37,
+0.3333
+]
+},
+"andalus_krieg_d1": {
+"zelle": [
+"andalus_krieg",
+0,
+0,
+295,
+539
+],
+"p5": [
+30.67,
+115.4,
+0.3333
+]
+},
+"andalus_krieg_d2": {
+"zelle": [
+"andalus_krieg",
+295,
+0,
+473,
+489
+],
+"p5": [
+64.33,
+109.83,
+0.3333
+]
+},
+"andalus_krieg_d3": {
+"zelle": [
+"andalus_krieg",
+1242,
+0,
+596,
+436
+],
+"p5": [
+84.0,
+94.87,
+0.3333
+]
+},
+"andalus_krieg_d4": {
+"zelle": [
+"andalus_krieg",
+616,
+539,
+454,
+425
+],
+"p5": [
+63.33,
+80.17,
+0.3333
+]
+},
+"andalus_krieg_d5": {
+"zelle": [
+"andalus_krieg",
+1838,
+0,
+295,
+431
+],
+"p5": [
+31.0,
+85.13,
+0.3333
+]
+},
+"andalus_krieg_d6": {
+"zelle": [
+"andalus_krieg",
+1070,
+539,
+459,
+420
+],
+"p5": [
+65.0,
+79.83,
+0.3333
+]
+},
+"andalus_krieg_d7": {
+"zelle": [
+"andalus_krieg",
+0,
+539,
+616,
+429
+],
+"p5": [
+90.67,
+92.77,
+0.3333
+]
+},
+"atlantik_fischer_d0": {
+"zelle": [
+"atlantik_fischer",
+1088,
+0,
+229,
+215
+],
+"p5": [
+28.33,
+37.0,
+0.3333
+]
+},
+"atlantik_fischer_d1": {
+"zelle": [
+"atlantik_fischer",
+426,
+0,
+194,
+224
+],
+"p5": [
+15.33,
+36.27,
+0.3333
+]
+},
+"atlantik_fischer_d2": {
+"zelle": [
+"atlantik_fischer",
+859,
+0,
+229,
+216
+],
+"p5": [
+28.33,
+37.87,
+0.3333
+]
+},
+"atlantik_fischer_d3": {
+"zelle": [
+"atlantik_fischer",
+1568,
+0,
+280,
+214
+],
+"p5": [
+36.0,
+41.73,
+0.3333
+]
+},
+"atlantik_fischer_d4": {
+"zelle": [
+"atlantik_fischer",
+620,
+0,
+239,
+224
+],
+"p5": [
+29.0,
+42.6,
+0.3333
+]
+},
+"atlantik_fischer_d5": {
+"zelle": [
+"atlantik_fischer",
+0,
+0,
+202,
+227
+],
+"p5": [
+18.67,
+43.73,
+0.3333
+]
+},
+"atlantik_fischer_d6": {
+"zelle": [
+"atlantik_fischer",
+202,
+0,
+224,
+226
+],
+"p5": [
+27.0,
+44.83,
+0.3333
+]
+},
+"atlantik_fischer_d7": {
+"zelle": [
+"atlantik_fischer",
+1317,
+0,
+251,
+215
+],
+"p5": [
+35.0,
+41.13,
+0.3333
+]
+},
+"atlantik_handel_d0": {
+"zelle": [
+"atlantik_handel",
+1879,
+0,
+383,
+377
+],
+"p5": [
+53.0,
+81.67,
+0.3333
+]
+},
+"atlantik_handel_d1": {
+"zelle": [
+"atlantik_handel",
+0,
+0,
+302,
+401
+],
+"p5": [
+34.67,
+81.4,
+0.3333
+]
+},
+"atlantik_handel_d2": {
+"zelle": [
+"atlantik_handel",
+1008,
+0,
+390,
+390
+],
+"p5": [
+52.67,
+84.93,
+0.3333
+]
+},
+"atlantik_handel_d3": {
+"zelle": [
+"atlantik_handel",
+1398,
+0,
+481,
+379
+],
+"p5": [
+69.67,
+86.47,
+0.3333
+]
+},
+"atlantik_handel_d4": {
+"zelle": [
+"atlantik_handel",
+481,
+401,
+392,
+375
+],
+"p5": [
+56.0,
+80.67,
+0.3333
+]
+},
+"atlantik_handel_d5": {
+"zelle": [
+"atlantik_handel",
+302,
+0,
+308,
+398
+],
+"p5": [
+37.67,
+80.47,
+0.3333
+]
+},
+"atlantik_handel_d6": {
+"zelle": [
+"atlantik_handel",
+610,
+0,
+398,
+398
+],
+"p5": [
+54.0,
+87.23,
+0.3333
+]
+},
+"atlantik_handel_d7": {
+"zelle": [
+"atlantik_handel",
+0,
+401,
+481,
+377
+],
+"p5": [
+69.67,
+85.83,
+0.3333
+]
+},
+"atlantik_krieg_d0": {
+"zelle": [
+"atlantik_krieg",
+1921,
+0,
+441,
+382
+],
+"p5": [
+63.0,
+70.3,
+0.3333
+]
+},
+"atlantik_krieg_d1": {
+"zelle": [
+"atlantik_krieg",
+1180,
+0,
+298,
+385
+],
+"p5": [
+34.0,
+69.17,
+0.3333
+]
+},
+"atlantik_krieg_d2": {
+"zelle": [
+"atlantik_krieg",
+742,
+0,
+438,
+388
+],
+"p5": [
+62.0,
+73.73,
+0.3333
+]
+},
+"atlantik_krieg_d3": {
+"zelle": [
+"atlantik_krieg",
+0,
+396,
+566,
+367
+],
+"p5": [
+83.33,
+76.27,
+0.3333
+]
+},
+"atlantik_krieg_d4": {
+"zelle": [
+"atlantik_krieg",
+1478,
+0,
+443,
+384
+],
+"p5": [
+63.67,
+71.47,
+0.3333
+]
+},
+"atlantik_krieg_d5": {
+"zelle": [
+"atlantik_krieg",
+0,
+0,
+306,
+396
+],
+"p5": [
+36.33,
+71.87,
+0.3333
+]
+},
+"atlantik_krieg_d6": {
+"zelle": [
+"atlantik_krieg",
+306,
+0,
+436,
+395
+],
+"p5": [
+61.33,
+78.07,
+0.3333
+]
+},
+"atlantik_krieg_d7": {
+"zelle": [
+"atlantik_krieg",
+566,
+396,
+565,
+367
+],
+"p5": [
+83.0,
+75.77,
+0.3333
+]
+},
+"keltisch_fischer_d0": {
+"zelle": [
+"keltisch_fischer",
+851,
+0,
+209,
+133
+],
+"p5": [
+31.67,
+21.33,
+0.3333
+]
+},
+"keltisch_fischer_d1": {
+"zelle": [
+"keltisch_fischer",
+0,
+0,
+107,
+164
+],
+"p5": [
+17.67,
+26.0,
+0.3333
+]
+},
+"keltisch_fischer_d2": {
+"zelle": [
+"keltisch_fischer",
+213,
+0,
+215,
+134
+],
+"p5": [
+31.67,
+21.33,
+0.3333
+]
+},
+"keltisch_fischer_d3": {
+"zelle": [
+"keltisch_fischer",
+1060,
+0,
+267,
+69
+],
+"p5": [
+38.67,
+11.0,
+0.3333
+]
+},
+"keltisch_fischer_d4": {
+"zelle": [
+"keltisch_fischer",
+428,
+0,
+214,
+134
+],
+"p5": [
+31.33,
+22.73,
+0.3333
+]
+},
+"keltisch_fischer_d5": {
+"zelle": [
+"keltisch_fischer",
+107,
+0,
+106,
+164
+],
+"p5": [
+17.67,
+27.83,
+0.3333
+]
+},
+"keltisch_fischer_d6": {
+"zelle": [
+"keltisch_fischer",
+642,
+0,
+209,
+134
+],
+"p5": [
+32.0,
+22.73,
+0.3333
+]
+},
+"keltisch_fischer_d7": {
+"zelle": [
+"keltisch_fischer",
+1327,
+0,
+260,
+69
+],
+"p5": [
+39.0,
+11.0,
+0.3333
+]
+},
+"keltisch_krieg_d0": {
+"zelle": [
+"keltisch_krieg",
+1709,
+0,
+379,
+337
+],
+"p5": [
+51.67,
+60.83,
+0.3333
+]
+},
+"keltisch_krieg_d1": {
+"zelle": [
+"keltisch_krieg",
+663,
+0,
+278,
+349
+],
+"p5": [
+29.67,
+60.93,
+0.3333
+]
+},
+"keltisch_krieg_d2": {
+"zelle": [
+"keltisch_krieg",
+941,
+0,
+384,
+344
+],
+"p5": [
+53.33,
+64.33,
+0.3333
+]
+},
+"keltisch_krieg_d3": {
+"zelle": [
+"keltisch_krieg",
+495,
+353,
+499,
+331
+],
+"p5": [
+71.67,
+66.83,
+0.3333
+]
+},
+"keltisch_krieg_d4": {
+"zelle": [
+"keltisch_krieg",
+1325,
+0,
+384,
+341
+],
+"p5": [
+53.33,
+63.27,
+0.3333
+]
+},
+"keltisch_krieg_d5": {
+"zelle": [
+"keltisch_krieg",
+378,
+0,
+285,
+352
+],
+"p5": [
+32.33,
+63.6,
+0.3333
+]
+},
+"keltisch_krieg_d6": {
+"zelle": [
+"keltisch_krieg",
+0,
+0,
+378,
+353
+],
+"p5": [
+51.33,
+69.1,
+0.3333
+]
+},
+"keltisch_krieg_d7": {
+"zelle": [
+"keltisch_krieg",
+0,
+353,
+495,
+332
+],
+"p5": [
+71.33,
+66.63,
+0.3333
+]
+},
+"mittelmeer_fischer_d0": {
+"zelle": [
+"mittelmeer_fischer",
+425,
+0,
+241,
+240
+],
+"p5": [
+28.33,
+46.57,
+0.3333
+]
+},
+"mittelmeer_fischer_d1": {
+"zelle": [
+"mittelmeer_fischer",
+0,
+0,
+181,
+255
+],
+"p5": [
+14.33,
+48.63,
+0.3333
+]
+},
+"mittelmeer_fischer_d2": {
+"zelle": [
+"mittelmeer_fischer",
+181,
+0,
+244,
+246
+],
+"p5": [
+28.0,
+47.8,
+0.3333
+]
+},
+"mittelmeer_fischer_d3": {
+"zelle": [
+"mittelmeer_fischer",
+666,
+0,
+288,
+233
+],
+"p5": [
+34.67,
+44.7,
+0.3333
+]
+},
+"mittelmeer_fischer_d4": {
+"zelle": [
+"mittelmeer_fischer",
+1488,
+0,
+232,
+224
+],
+"p5": [
+28.0,
+41.13,
+0.3333
+]
+},
+"mittelmeer_fischer_d5": {
+"zelle": [
+"mittelmeer_fischer",
+1720,
+0,
+180,
+221
+],
+"p5": [
+14.0,
+43.47,
+0.3333
+]
+},
+"mittelmeer_fischer_d6": {
+"zelle": [
+"mittelmeer_fischer",
+1248,
+0,
+240,
+229
+],
+"p5": [
+28.0,
+41.13,
+0.3333
+]
+},
+"mittelmeer_fischer_d7": {
+"zelle": [
+"mittelmeer_fischer",
+954,
+0,
+294,
+232
+],
+"p5": [
+36.67,
+43.03,
+0.3333
+]
+},
+"mittelmeer_handel_d0": {
+"zelle": [
+"mittelmeer_handel",
+739,
+0,
+459,
+549
+],
+"p5": [
+62.0,
+135.57,
+0.3333
+]
+},
+"mittelmeer_handel_d1": {
+"zelle": [
+"mittelmeer_handel",
+0,
+0,
+253,
+590
+],
+"p5": [
+27.67,
+140.1,
+0.3333
+]
+},
+"mittelmeer_handel_d2": {
+"zelle": [
+"mittelmeer_handel",
+253,
+0,
+486,
+552
+],
+"p5": [
+63.0,
+137.57,
+0.3333
+]
+},
+"mittelmeer_handel_d3": {
+"zelle": [
+"mittelmeer_handel",
+1449,
+0,
+569,
+516
+],
+"p5": [
+80.33,
+129.5,
+0.3333
+]
+},
+"mittelmeer_handel_d4": {
+"zelle": [
+"mittelmeer_handel",
+585,
+590,
+472,
+504
+],
+"p5": [
+62.0,
+121.23,
+0.3333
+]
+},
+"mittelmeer_handel_d5": {
+"zelle": [
+"mittelmeer_handel",
+1198,
+0,
+251,
+542
+],
+"p5": [
+27.0,
+124.97,
+0.3333
+]
+},
+"mittelmeer_handel_d6": {
+"zelle": [
+"mittelmeer_handel",
+1057,
+590,
+462,
+503
+],
+"p5": [
+63.0,
+119.93,
+0.3333
+]
+},
+"mittelmeer_handel_d7": {
+"zelle": [
+"mittelmeer_handel",
+0,
+590,
+585,
+511
+],
+"p5": [
+85.67,
+126.9,
+0.3333
+]
+},
+"mittelmeer_krieg_d0": {
+"zelle": [
+"mittelmeer_krieg",
+757,
+0,
+482,
+485
+],
+"p5": [
+67.33,
+105.83,
+0.3333
+]
+},
+"mittelmeer_krieg_d1": {
+"zelle": [
+"mittelmeer_krieg",
+0,
+0,
+286,
+534
+],
+"p5": [
+29.33,
+113.3,
+0.3333
+]
+},
+"mittelmeer_krieg_d2": {
+"zelle": [
+"mittelmeer_krieg",
+286,
+0,
+471,
+488
+],
+"p5": [
+63.67,
+107.57,
+0.3333
+]
+},
+"mittelmeer_krieg_d3": {
+"zelle": [
+"mittelmeer_krieg",
+1239,
+0,
+611,
+425
+],
+"p5": [
+85.0,
+91.9,
+0.3333
+]
+},
+"mittelmeer_krieg_d4": {
+"zelle": [
+"mittelmeer_krieg",
+639,
+534,
+460,
+413
+],
+"p5": [
+62.67,
+76.47,
+0.3333
+]
+},
+"mittelmeer_krieg_d5": {
+"zelle": [
+"mittelmeer_krieg",
+1850,
+0,
+285,
+423
+],
+"p5": [
+29.67,
+81.73,
+0.3333
+]
+},
+"mittelmeer_krieg_d6": {
+"zelle": [
+"mittelmeer_krieg",
+1099,
+534,
+475,
+412
+],
+"p5": [
+67.67,
+76.13,
+0.3333
+]
+},
+"mittelmeer_krieg_d7": {
+"zelle": [
+"mittelmeer_krieg",
+0,
+534,
+639,
+419
+],
+"p5": [
+94.33,
+89.83,
+0.3333
+]
+},
+"nord_fischer_d0": {
+"zelle": [
+"nord_fischer",
+1833,
+0,
+262,
+236
+],
+"p5": [
+35.33,
+42.03,
+0.3333
+]
+},
+"nord_fischer_d1": {
+"zelle": [
+"nord_fischer",
+752,
+0,
+222,
+247
+],
+"p5": [
+22.0,
+41.67,
+0.3333
+]
+},
+"nord_fischer_d2": {
+"zelle": [
+"nord_fischer",
+1573,
+0,
+260,
+238
+],
+"p5": [
+34.67,
+43.33,
+0.3333
+]
+},
+"nord_fischer_d3": {
+"zelle": [
+"nord_fischer",
+974,
+0,
+313,
+241
+],
+"p5": [
+41.67,
+47.4,
+0.3333
+]
+},
+"nord_fischer_d4": {
+"zelle": [
+"nord_fischer",
+485,
+0,
+267,
+253
+],
+"p5": [
+34.33,
+48.03,
+0.3333
+]
+},
+"nord_fischer_d5": {
+"zelle": [
+"nord_fischer",
+268,
+0,
+217,
+258
+],
+"p5": [
+21.33,
+49.37,
+0.3333
+]
+},
+"nord_fischer_d6": {
+"zelle": [
+"nord_fischer",
+0,
+0,
+268,
+259
+],
+"p5": [
+35.33,
+50.93,
+0.3333
+]
+},
+"nord_fischer_d7": {
+"zelle": [
+"nord_fischer",
+1287,
+0,
+286,
+239
+],
+"p5": [
+41.67,
+46.87,
+0.3333
+]
+},
+"nord_handel_d0": {
+"zelle": [
+"nord_handel",
+989,
+469,
+444,
+433
+],
+"p5": [
+64.0,
+99.17,
+0.3333
+]
+},
+"nord_handel_d1": {
+"zelle": [
+"nord_handel",
+790,
+0,
+334,
+460
+],
+"p5": [
+41.67,
+100.2,
+0.3333
+]
+},
+"nord_handel_d2": {
+"zelle": [
+"nord_handel",
+1654,
+0,
+447,
+441
+],
+"p5": [
+63.67,
+101.67,
+0.3333
+]
+},
+"nord_handel_d3": {
+"zelle": [
+"nord_handel",
+1124,
+0,
+530,
+442
+],
+"p5": [
+79.33,
+103.37,
+0.3333
+]
+},
+"nord_handel_d4": {
+"zelle": [
+"nord_handel",
+534,
+469,
+455,
+439
+],
+"p5": [
+66.33,
+98.07,
+0.3333
+]
+},
+"nord_handel_d5": {
+"zelle": [
+"nord_handel",
+0,
+0,
+337,
+469
+],
+"p5": [
+43.33,
+98.07,
+0.3333
+]
+},
+"nord_handel_d6": {
+"zelle": [
+"nord_handel",
+337,
+0,
+453,
+461
+],
+"p5": [
+62.33,
+104.6,
+0.3333
+]
+},
+"nord_handel_d7": {
+"zelle": [
+"nord_handel",
+0,
+469,
+534,
+440
+],
+"p5": [
+80.67,
+103.17,
+0.3333
+]
+},
+"nord_krieg_d0": {
+"zelle": [
+"nord_krieg",
+991,
+469,
+444,
+433
+],
+"p5": [
+64.0,
+99.17,
+0.3333
+]
+},
+"nord_krieg_d1": {
+"zelle": [
+"nord_krieg",
+795,
+0,
+336,
+460
+],
+"p5": [
+42.33,
+100.2,
+0.3333
+]
+},
+"nord_krieg_d2": {
+"zelle": [
+"nord_krieg",
+1663,
+0,
+447,
+441
+],
+"p5": [
+63.67,
+101.67,
+0.3333
+]
+},
+"nord_krieg_d3": {
+"zelle": [
+"nord_krieg",
+1131,
+0,
+532,
+442
+],
+"p5": [
+80.0,
+103.37,
+0.3333
+]
+},
+"nord_krieg_d4": {
+"zelle": [
+"nord_krieg",
+534,
+469,
+457,
+439
+],
+"p5": [
+67.0,
+98.07,
+0.3333
+]
+},
+"nord_krieg_d5": {
+"zelle": [
+"nord_krieg",
+0,
+0,
+338,
+469
+],
+"p5": [
+43.67,
+98.07,
+0.3333
+]
+},
+"nord_krieg_d6": {
+"zelle": [
+"nord_krieg",
+338,
+0,
+457,
+461
+],
+"p5": [
+63.67,
+104.6,
+0.3333
+]
+},
+"nord_krieg_d7": {
+"zelle": [
+"nord_krieg",
+0,
+469,
+534,
+440
+],
+"p5": [
+80.67,
+103.17,
+0.3333
+]
+},
+"skandinavien_fischer_d0": {
+"zelle": [
+"skandinavien_fischer",
+886,
+0,
+211,
+153
+],
+"p5": [
+27.0,
+26.2,
+0.3333
+]
+},
+"skandinavien_fischer_d1": {
+"zelle": [
+"skandinavien_fischer",
+118,
+0,
+118,
+181
+],
+"p5": [
+17.0,
+30.97,
+0.3333
+]
+},
+"skandinavien_fischer_d2": {
+"zelle": [
+"skandinavien_fischer",
+667,
+0,
+219,
+154
+],
+"p5": [
+27.33,
+26.2,
+0.3333
+]
+},
+"skandinavien_fischer_d3": {
+"zelle": [
+"skandinavien_fischer",
+1363,
+0,
+272,
+88
+],
+"p5": [
+35.33,
+15.6,
+0.3333
+]
+},
+"skandinavien_fischer_d4": {
+"zelle": [
+"skandinavien_fischer",
+236,
+0,
+218,
+156
+],
+"p5": [
+27.0,
+27.53,
+0.3333
+]
+},
+"skandinavien_fischer_d5": {
+"zelle": [
+"skandinavien_fischer",
+0,
+0,
+118,
+183
+],
+"p5": [
+17.33,
+32.33,
+0.3333
+]
+},
+"skandinavien_fischer_d6": {
+"zelle": [
+"skandinavien_fischer",
+454,
+0,
+213,
+155
+],
+"p5": [
+27.67,
+27.2,
+0.3333
+]
+},
+"skandinavien_fischer_d7": {
+"zelle": [
+"skandinavien_fischer",
+1097,
+0,
+266,
+90
+],
+"p5": [
+35.33,
+15.6,
+0.3333
+]
+},
+"skandinavien_handel_d0": {
+"zelle": [
+"skandinavien_handel",
+496,
+402,
+398,
+378
+],
+"p5": [
+58.0,
+82.1,
+0.3333
+]
+},
+"skandinavien_handel_d1": {
+"zelle": [
+"skandinavien_handel",
+0,
+0,
+314,
+402
+],
+"p5": [
+36.67,
+81.87,
+0.3333
+]
+},
+"skandinavien_handel_d2": {
+"zelle": [
+"skandinavien_handel",
+1045,
+0,
+400,
+391
+],
+"p5": [
+56.0,
+85.83,
+0.3333
+]
+},
+"skandinavien_handel_d3": {
+"zelle": [
+"skandinavien_handel",
+0,
+402,
+496,
+381
+],
+"p5": [
+72.0,
+87.33,
+0.3333
+]
+},
+"skandinavien_handel_d4": {
+"zelle": [
+"skandinavien_handel",
+894,
+402,
+405,
+375
+],
+"p5": [
+60.33,
+80.5,
+0.3333
+]
+},
+"skandinavien_handel_d5": {
+"zelle": [
+"skandinavien_handel",
+726,
+0,
+319,
+398
+],
+"p5": [
+39.33,
+80.27,
+0.3333
+]
+},
+"skandinavien_handel_d6": {
+"zelle": [
+"skandinavien_handel",
+314,
+0,
+412,
+399
+],
+"p5": [
+58.67,
+87.87,
+0.3333
+]
+},
+"skandinavien_handel_d7": {
+"zelle": [
+"skandinavien_handel",
+1445,
+0,
+495,
+382
+],
+"p5": [
+71.67,
+86.87,
+0.3333
+]
+},
+"skandinavien_krieg_d0": {
+"zelle": [
+"skandinavien_krieg",
+1550,
+0,
+463,
+384
+],
+"p5": [
+65.0,
+70.3,
+0.3333
+]
+},
+"skandinavien_krieg_d1": {
+"zelle": [
+"skandinavien_krieg",
+779,
+0,
+312,
+398
+],
+"p5": [
+37.33,
+69.5,
+0.3333
+]
+},
+"skandinavien_krieg_d2": {
+"zelle": [
+"skandinavien_krieg",
+1091,
+0,
+459,
+395
+],
+"p5": [
+63.67,
+75.5,
+0.3333
+]
+},
+"skandinavien_krieg_d3": {
+"zelle": [
+"skandinavien_krieg",
+464,
+401,
+608,
+370
+],
+"p5": [
+88.0,
+77.03,
+0.3333
+]
+},
+"skandinavien_krieg_d4": {
+"zelle": [
+"skandinavien_krieg",
+0,
+401,
+464,
+381
+],
+"p5": [
+65.33,
+69.93,
+0.3333
+]
+},
+"skandinavien_krieg_d5": {
+"zelle": [
+"skandinavien_krieg",
+0,
+0,
+316,
+401
+],
+"p5": [
+39.33,
+71.3,
+0.3333
+]
+},
+"skandinavien_krieg_d6": {
+"zelle": [
+"skandinavien_krieg",
+316,
+0,
+463,
+400
+],
+"p5": [
+65.0,
+78.0,
+0.3333
+]
+},
+"skandinavien_krieg_d7": {
+"zelle": [
+"skandinavien_krieg",
+1072,
+401,
+617,
+370
+],
+"p5": [
+91.0,
+76.57,
+0.3333
+]
+}
+}
