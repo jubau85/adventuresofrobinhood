@@ -33,6 +33,7 @@ OUT, WAHL, opt = H.OUT, H.WHICH, H.opt
 SAMPLES = int(opt.get('samples', 20))
 NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 WINTER = opt.get('winter', '1') != '0'
+LEBEN = opt.get('leben', '1') != '0'
 Mesh, box, wall, zyl, kuppel = H.Mesh, H.box, H.wall, H.zyl, H.kuppel
 balken, liegend = B.balken, B.liegend
 os.makedirs(OUT, exist_ok=True)
@@ -465,6 +466,10 @@ def main():
             for o in bpy.context.scene.objects:
                 if o.parent is None: o.location.x += dx
             obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+            if LEBEN:
+                # Gebrauchsspuren, Unkraut, etwas Efeu und Möwen auf First und Kanten (tools/leben.py), vor dem Schnee
+                import leben as LB
+                LB.beleben(obs, name.split('_')[0], sum(map(ord, name)), winter, vogel='moewe', efeu_dichte=0.4, unkraut_dichte=1.0)
             if winter: B.schnee(obs)
             cell = 900
             sc, cam = B.szene(cell, top * 0.42)

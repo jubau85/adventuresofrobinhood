@@ -70,6 +70,7 @@ STILE = {
                          palas='schindel', bergfried_dach='schindel'),
 }
 STIL = opt.get('stil', 'england')
+LEBEN = opt.get('leben', '1') != '0'
 STY = STILE[STIL]
 ECK = STY['eck']                            # Ecken, Bögen, Gesimse
 
@@ -1298,6 +1299,20 @@ ZELLE = {'pal': (640, 1.6), 'turm': (1024, 4.2), 'tor': (1024, 4.2), 'tor_zu': (
 KITS = {'holz': (_teile_holz, 'holzburg.json'), 'stein': (_teile_stein, 'steinburg.json'), 'stadt': (_teile_stadt, 'stadtmauer.json')}
 
 
+def _leben(art, name, obs, winter):
+    """Gebrauchsspuren, Unkraut, Efeu und Dohlen (tools/leben.py), vor dem Schnee. Gerade Mauerstücke wiederholen sich
+    im Spiel Stück an Stück: dort nur Patina und etwas Gras, keine Ranken und Vögel; Holzburgen ohne Efeu."""
+    import leben as LB
+    seed = sum(map(ord, name))
+    if KIT == 'holz':
+        LB.beleben(obs, STIL, seed, winter, vogel='dohle', efeu_dichte=0.0, unkraut_dichte=0.8,
+                   voegel_anzahl=None if art in ('turm', 'tor', 'motte') else 0, staerke=0.8)
+    elif art in ('mauer', 'smauer'):
+        LB.beleben(obs, STIL, seed, winter, vogel=None, efeu_dichte=0.0, unkraut_dichte=0.5)
+    else:
+        LB.beleben(obs, STIL, seed, winter, vogel='dohle', efeu_dichte=0.5, unkraut_dichte=0.8)
+
+
 def main():
     from bpy_extras.object_utils import world_to_camera_view
     fn, jn = KITS[KIT]
@@ -1318,6 +1333,7 @@ def main():
             rng = random.Random(sum(map(ord, name)) + st * 17)
             bauen(art, a, b, st, rng)
             obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+            if LEBEN: _leben(art, name, obs, winter)
             if winter: schnee(obs)
             cell, zm = ZELLE[art]
             # die regionalen Hauptbauten sind höher (Bergfried, Turm, Kegeldach): Bild nach oben verschoben

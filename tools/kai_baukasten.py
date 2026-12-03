@@ -105,14 +105,19 @@ def leiter(M, x, y, z0, z1, m='balken'):
         balken(M, (x - 0.24, y, z), (x + 0.24, y, z), 0.05, m); z += 0.3
 
 
-def treppe(M, x0, n, tiefe, mat_stufe, mat_wand):
-    """Treppe längs der Mauer vor der Wand, oben bei x0 beginnend und nach +x zum Wasser hinab."""
-    steig = D / (n + 0.4); w = 0.27
+def treppe(M, x0, n, breite, mat_stufe, mat_wand):
+    """Kaitreppe quer zur Mauer ins Wasser hinab (bei x0 … x0 + breite): Stufen und Setzstufen liegen im Licht."""
+    steig = D / (n + 0.4); w = 0.28
+    xm = x0 + breite / 2
     for k in range(n):
         top = -steig * (k + 1)
-        x = x0 + k * w
-        box(M, x + w / 2, -h - tiefe / 2, -D - 0.05, w, tiefe, top + D + 0.05, mat_wand)
-        box(M, x + w / 2, -h - tiefe / 2 - 0.02, top - 0.07, w + 0.02, tiefe + 0.04, 0.07, mat_stufe)
+        y = -h - (k + 0.5) * w
+        box(M, xm, y, -D - 0.05, breite, w, top - 0.06 + D + 0.05, mat_wand)
+        box(M, xm, y - 0.02, top - 0.07, breite + 0.04, w + 0.02, 0.07, mat_stufe)
+    # Wange auf der Wasserseite rechts, oben mit einer Abdeckung
+    L = n * w
+    flaeche(M, [(x0 + breite + 0.02, -h - L, -D - 0.05), (x0 + breite + 0.02, -h, -D - 0.05), (x0 + breite + 0.02, -h, -0.1),
+                (x0 + breite + 0.02, -h - L, -D + 0.1)], mat_wand)
 
 
 def steinpoller(x, y, z0=0.0, m='kalkstein'):
@@ -210,7 +215,7 @@ def k_mittelmeer(M, rng, xe, oben):
         for x in (-0.9, 0.75):
             ring(x + rng.uniform(-0.1, 0.1), -h - 0.04, -0.62, 0.1, 0.02, 'eisen')
             box(M, x, -h - 0.015, -0.56, 0.06, 0.03, 0.06, 'eisen')
-    _deckplatten(M, rng, xe, 0.56, 0.08, 0.2, 'kalkstein')
+    _deckplatten(M, rng, xe, 0.56, 0.08, 0.2, 'quader')
     box(M, (-h + xe) / 2, -h + 0.48 + 0.45, -0.06, xe + h, 0.9, 0.065, 'steinplatten')
     return 1.38, -h - 0.1
 
@@ -221,30 +226,28 @@ def k_andalus(M, rng, xe, oben):
         for z in (-1.25, -0.7):
             box(M, (-h + h) / 2, -h - 0.012, z, 2 * h, 0.03, 0.16, 'backstein')
         ring(0.4 + rng.uniform(-0.2, 0.2), -h - 0.04, -0.5, 0.1, 0.02, 'eisen')
-    box(M, (-h + xe) / 2, -h + 0.22, -0.17, xe + h, 0.5, 0.2, 'backstein')
-    box(M, (-h + xe) / 2, -h + 0.47 + 0.4, -0.06, xe + h, 0.8, 0.065, 'lehmziegel')
+    _deckplatten(M, rng, xe, 0.5, 0.04, 0.2, 'tuff')
+    box(M, (-h + xe) / 2, -h + 0.46 + 0.4, -0.06, xe + h, 0.8, 0.065, 'steinplatten')
     return 1.27, -h - 0.06
 
 
 KANTE = {'nord': k_nord, 'keltisch': k_keltisch, 'skandinavien': k_skandinavien, 'atlantik': k_atlantik,
          'mittelmeer': k_mittelmeer, 'andalus': k_andalus}
 ECKE = {'nord': 0.3, 'keltisch': 0.2, 'skandinavien': 0.36, 'atlantik': 0.06, 'mittelmeer': 0.08, 'andalus': 0.04}
-STEIN = {'atlantik': 'bruchstein', 'mittelmeer': 'kalkstein', 'andalus': 'backstein', 'keltisch': 'bruchstein'}
+STEIN = {'atlantik': 'bruchstein', 'mittelmeer': 'quader', 'andalus': 'tuff', 'keltisch': 'bruchstein'}
 
 
 def zubehoer(M, g, var, rng, front, voegel):
     """Variante 2: Leiter oder Treppe; Variante 3: Poller mit Tau, Taurolle, Möwe."""
     if var == 2:
         if g in SUED:
-            treppe(M, -1.3, 6, 0.86, 'kalkstein' if g == 'mittelmeer' else 'backstein', 'quader' if g == 'mittelmeer' else 'tuff')
+            treppe(M, 0.1, 6, 1.1, 'quader' if g == 'mittelmeer' else 'backstein', 'quader' if g == 'mittelmeer' else 'tuff')
         else:
             leiter(M, 0.35, front - 0.05, -D - 0.1, 0.55)
     elif var == 3:
         if g in SUED or g == 'atlantik':
             px, py = 0.55, -h + 0.28
-            steinpoller(px, py, 0.04, STEIN[g] if g != 'andalus' else 'tuff')
-            stamm(M, (px + 0.1, py - 0.12, 0.33), (px + 0.45, -h - 0.25, -0.15), 0.025, 'tau', 6)
-            stamm(M, (px + 0.45, -h - 0.25, -0.15), (px + 0.9, -h - 1.4, -D + 0.1), 0.025, 'tau', 6)
+            steinpoller(px, py, 0.04, 'granit' if g == 'atlantik' else STEIN[g])
             voegel.append(((px, py, 0.54), math.radians(rng.uniform(150, 210))))
             taurolle(-0.6, -h + 0.55, 0.0)
         else:
@@ -296,17 +299,17 @@ def steg_stein(M, rng, g):
         for y in (-b + 0.15, b - 0.15): box(M, 0, y, -0.15, 2 * h, 0.32, 0.25, 'balken')
         box(M, 0, 0, -0.15, 2 * h, 2 * b - 0.6, 0.22, 'steinplatten')
         for x in (-0.9, 0.9): box(M, x, -b - 0.12, -D + 0.1, 0.22, 0.22, D - 0.1 + 0.18, 'balken')
-        steinpoller(0.2, 0.62, 0.1, 'bruchstein')
+        steinpoller(0.2, 0.62, 0.1, 'granit')
     else:
-        deck = 'kalkstein' if g == 'mittelmeer' else 'backstein'
+        deck = 'quader' if g == 'mittelmeer' else 'tuff'
         for s in (-1, 1):
             x = -h
             while x < h - 0.02:
                 l = min(rng.uniform(0.75, 1.2), h - x)
                 box(M, x + l / 2, s * (b - 0.22), -0.16, l - 0.014, 0.56, 0.2 + rng.uniform(-0.008, 0.008), deck)
                 x += l
-        box(M, 0, 0, -0.16, 2 * h, 2 * b - 0.9, 0.17, 'steinplatten' if g == 'mittelmeer' else 'lehmziegel')
-        steinpoller(0.6, -b + 0.3, 0.04, 'kalkstein' if g == 'mittelmeer' else 'tuff')
+        box(M, 0, 0, -0.16, 2 * h, 2 * b - 0.9, 0.17, 'steinplatten')
+        steinpoller(0.6, -b + 0.3, 0.04, STEIN[g])
         ring(-0.7, -b - 0.04, -0.6, 0.1, 0.02, 'eisen')
 
 
@@ -415,7 +418,7 @@ def bauen(g, teil, rng, winter):
             zyl(h + 0.16, -h - 0.16, -D - 0.1, 0.19, D + 0.1 + 0.12, 'pfahl', n=10)
         else:
             Mk = Mesh('eckstein')
-            box(Mk, h - 0.22 + ECKE[g], -h + 0.22 - ECKE[g], -0.2, 0.62, 0.62, 0.26, STEIN[g] if g != 'andalus' else 'backstein')
+            box(Mk, h - 0.22 + ECKE[g], -h + 0.22 - ECKE[g], -0.2, 0.62, 0.62, 0.26, STEIN[g])
             Mk.done()
         obs += neu_seit(vor)
     elif teil.endswith('rand'):

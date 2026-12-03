@@ -50,8 +50,22 @@ OUT, WAHL, opt = H.OUT, H.WHICH, H.opt
 SAMPLES = int(opt.get('samples', 24))
 NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 WINTER = opt.get('winter', '1') != '0'
+LEBEN = opt.get('leben', '1') != '0'
 Mesh, box = H.Mesh, H.box
 os.makedirs(OUT, exist_ok=True)
+
+
+def _leben(name, obs, winter):
+    """Gebrauchsspuren, Efeu, Unkraut und Tauben (tools/leben.py), vor dem Schnee. Baustellen ohne Efeu und mit weniger
+    Patina, Kathedralen in der Stadt mit weniger Efeu als die Pfarrkirchen."""
+    import leben as LB
+    if name in ('moschee', 'masjid'): stil = 'moschee'
+    elif name.startswith(('dom_', 'pfarr_')): stil = name.split('_')[1]
+    else: stil = name
+    bau = name.endswith('_bau')
+    efeu = 0.0 if bau or stil == 'moschee' else 0.6 if name.startswith('dom_') else 1.0
+    LB.beleben(obs, stil, sum(map(ord, name)), winter, vogel='taube', efeu_dichte=efeu,
+               unkraut_dichte=0.5 if bau else 0.8, staerke=0.55 if bau else 1.0)
 
 # ---------------------------------------------------------------- Stoffe: roter Putz der Kuppeln, Gold (Yamur)
 _mat_alt = H.mat
@@ -627,6 +641,7 @@ def main():
             for o in bpy.context.scene.objects:
                 if o.parent is None: o.location.x += dx
             obs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+            if LEBEN: _leben(name, obs, winter)
             if winter: B.schnee(obs)
             klein = name == 'masjid' or name.startswith('pfarr_')
             cell = 900 if klein else 1700 if name.startswith('dom_') else 1400
