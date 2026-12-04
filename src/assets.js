@@ -494,6 +494,10 @@ const ART_FILES = {
   weide_fruehling: 'assets/boden/weide_fruehling.jpg',
   weide_sommer: 'assets/boden/weide_sommer.jpg',
   weide_herbst: 'assets/boden/weide_herbst.jpg',
+  // Ortsboden: festgetretene Erde mit Grasresten in Dörfern, Städten, Burghöfen und auf Höfen
+  ortsboden_fruehling: 'assets/boden/ortsboden_fruehling.jpg',
+  ortsboden_sommer: 'assets/boden/ortsboden_sommer.jpg',
+  ortsboden_herbst: 'assets/boden/ortsboden_herbst.jpg',
   // Paket 2: Sommerböden, Wasser, Fels, Küste, Äcker im Jahreslauf, Wege, Pflaster, Schlamm
   wiese_fruehling: 'assets/boden/wiese_fruehling.jpg',
   heide_sommer: 'assets/boden/heide_sommer.jpg',

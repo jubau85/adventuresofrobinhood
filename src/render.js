@@ -5071,6 +5071,64 @@ const ZTEX = {
   heide: ['heide_sommer', 'heide_sommer', 'heide_herbst', 'heide_winter', 'heide_herbst'],
   weide: ['weide_fruehling', 'weide_sommer', 'weide_herbst', null, 'weide_herbst'],
 };
+// Im Ortskern (Dorf, Stadt, Burg, Hof) ist der Rasen zertreten: Erde mit Grasresten, im Herbst und kahlen Winter Matsch
+const ORTSBODEN = ['ortsboden_fruehling', 'ortsboden_sommer', 'ortsboden_herbst', null, 'ortsboden_herbst'];
+// Wo der Rasen zertreten ist: rings um jedes Haus (nach außen auslaufend), auf dem Platz in der Ortsmitte, um Höfe und
+// Lager und in ummauerten Städten überall. Der Rand wird mit Rauschen ausgefranst, so bleiben weder Kreise noch
+// Rechtecke stehen. Je Chunk einmal berechnet und gemerkt (neu, sobald Gebäude dazukommen).
+let ortsW = null, ortsLen = -1, ortsBld = null, ortsChunks = null, ortsNoise = null;
+function ortsTritt(W, i, j) {
+  if (ortsW !== W || ortsLen !== W.buildings.length) {
+    ortsW = W; ortsLen = W.buildings.length; ortsChunks = new Map(); ortsBld = new Map();
+    ortsNoise = ortsNoise || makeNoise(5153);
+    for (const b of W.buildings) {
+      if (b.kind === 'ship') continue;
+      const k = Math.floor(b.y / CHUNK) * W.CN + Math.floor(b.x / CHUNK);
+      let a = ortsBld.get(k);
+      if (!a) ortsBld.set(k, (a = []));
+      a.push(b);
+    }
+  }
+  const ci = Math.floor(i / CHUNK), cj = Math.floor(j / CHUNK), key = cj * W.CN + ci;
+  let m = ortsChunks.get(key);
+  if (!m) { if (ortsChunks.size > 20000) ortsChunks.clear(); ortsChunks.set(key, (m = ortsMaske(W, ci, cj))); }
+  return m[(j - cj * CHUNK) * CHUNK + i - ci * CHUNK] === 1;
+}
+function ortsMaske(W, ci, cj) {
+  const x0 = ci * CHUNK, y0 = cj * CHUNK, v = new Float32Array(CHUNK * CHUNK);
+  const platz = (cx, cy, r) => {
+    if (Math.abs(cx - x0 - CHUNK / 2) > r + CHUNK || Math.abs(cy - y0 - CHUNK / 2) > r + CHUNK) return;
+    for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
+      const w = 1 - Math.hypot(x0 + x + 0.5 - cx, y0 + y + 0.5 - cy) / r;
+      if (w > v[y * CHUNK + x]) v[y * CHUNK + x] = w;
+    }
+  };
+  for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+    const a = ortsBld.get((cj + dj) * W.CN + ci + di);
+    if (a) for (const b of a) {
+      const hx = b.wx ? b.wx / 2 : 0.25, hy = b.wy ? b.wy / 2 : 0.25, r = b.kind === 'prop' ? 0.9 : 1.8;
+      for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
+        const dx = Math.max(0, Math.abs(x0 + x + 0.5 - b.x) - hx), dy = Math.max(0, Math.abs(y0 + y + 0.5 - b.y) - hy);
+        const w = 1 - Math.hypot(dx, dy) / r;
+        if (w > v[y * CHUNK + x]) v[y * CHUNK + x] = w;
+      }
+    }
+  }
+  for (const s of W.sites) {
+    if (s.cityWall && Math.abs(s.x - x0 - CHUNK / 2) < s.clear + 2 + CHUNK && Math.abs(s.y - y0 - CHUNK / 2) < s.clear + 2 + CHUNK) {
+      for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) if (cityInside(s, x0 + x + 0.5, y0 + y + 0.5, 0)) v[y * CHUNK + x] = Math.max(v[y * CHUNK + x], 0.8);
+    }
+    platz(s.x, s.y, s.type === 'lager' ? 2.8 : Math.min(3.2, (s.clear || 2) * 0.5 + 0.8));
+  }
+  for (const f of W.farms) platz(f.x, f.y, 2.6);
+  const m = new Uint8Array(CHUNK * CHUNK);
+  for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
+    if (v[y * CHUNK + x] < 0.15) continue;
+    const n = fbm(ortsNoise, (x0 + x) / 3.2, (y0 + y) / 3.2, 2);
+    if (v[y * CHUNK + x] + 0.5 * (n - 0.5) > 0.4) m[y * CHUNK + x] = 1;
+  }
+  return m;
+}
 function groundTex(W, t, look, i, j) {
   const N = W.N, k = j * N + i;
   const land = t === T.GRASS || t === T.ROAD || t === T.FOREST || t === T.HILLS || t === T.FIELD;
@@ -5088,6 +5146,7 @@ function groundTex(W, t, look, i, j) {
   }
   if (t === T.HILLS && W.elev[k] > 78) return look === 3 ? 'fels_winter' : 'fels';
   if ((t === T.GRASS || t === T.FOREST) && nearCamp(W, i, j)) return look === 3 && !warm ? TEX[3][t] : 'schlamm';
+  if ((t === T.GRASS || t === T.ROAD) && !warm && ortsTritt(W, i, j)) { const id = ORTSBODEN[look]; if (id && ART[id]) return id; }
   if (warm) return t === T.FOREST ? 'waldboden_trocken' : t === T.HILLS ? 'garrigue' : ZTEX[z][look] || ZTEX[z][1];
   if (z !== 'gruen' && (t === T.GRASS || t === T.ROAD)) { const id = ZTEX[z][look]; if (id && ART[id]) return id; }
   return (TEX[look] || TEX[1])[t] || null;
@@ -5544,7 +5603,7 @@ function drawBridgeSprite(c, W, g) {
 // durchgehenden Rauschen (in Weltkoordinaten, also ohne Nähte zwischen den Chunks) nach außen gewellt und leicht weich
 // gezeichnet ist. Die Bodenarten liegen in fester Reihenfolge übereinander (Wiese unten, Schnee oben). So gehen Wald,
 // Wiese, Heide, Sand und Fels in Bögen ineinander über, und Ufer verlaufen geschwungen statt in Rautentreppen.
-const LAYER_ORDER = [/^wiese/, /^weide/, /^steppe/, /^moorgras/, /^trocken/, /^karg/, /^acker|^feld/, /^heide/, /^garrigue/, /^waldboden/, /^schlamm/, /^kies/, /^sand/, /^fels/, /^klippe/, /^schnee/];
+const LAYER_ORDER = [/^wiese/, /^weide/, /^steppe/, /^moorgras/, /^trocken/, /^karg/, /^acker|^feld/, /^heide/, /^garrigue/, /^waldboden/, /^ortsboden/, /^schlamm/, /^kies/, /^sand/, /^fels/, /^klippe/, /^schnee/];
 const layerRank = (id) => { const k = LAYER_ORDER.findIndex((r) => r.test(id)); return k < 0 ? LAYER_ORDER.length : k; };
 let groundNoise = null;
 function softGround(c, cvs, W, x0, y0, ox, oy, cs, look) {
@@ -7935,7 +7994,7 @@ G.onLookChanged = onSeasonChanged;
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {
   if (/^(laub|nadel|busch|fels|schilf|baum|wildblumen)/.test(id)) sprites = null;
-  if (/^(wiese|heide|waldboden|acker|weg|wasser|schnee|fels|sand|kies|klippe|pflaster|schlamm|trocken|karg|garrigue|steppe|moorgras|weide)/.test(id)) { chunkCache.clear(); minimapBase = null; }
+  if (/^(wiese|heide|waldboden|acker|weg|wasser|schnee|fels|sand|kies|klippe|pflaster|schlamm|trocken|karg|garrigue|steppe|moorgras|weide|ortsboden)/.test(id)) { chunkCache.clear(); minimapBase = null; }
   // Burgteile: die festen Teile neu zusammenstellen (Tore und Hallen fragen beim Aufbau, ob es ein Bild gibt)
   if (id.startsWith('burg_stein_mauer_')) mirrorWall(id);
   if (id.startsWith('burg_') || id.startsWith('eigen_')) { G.staticDirty = true; G.castleDirty = true; }

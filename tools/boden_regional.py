@@ -7,7 +7,9 @@
 #   steppe_*    Puszta und Tiefebenen im Osten: hohes, im Sommer strohfarbenes Gras
 #   moorgras_*  Moor und Heide im Norden und Westen (Highlands, Connacht, Jütland, Lüneburg, Bretagne): Pfeifengras, Binsen
 #   weide_*     Weideland (Irland, Wales, Normandie, Friesland, Alpen): kurz abgegrastes Gras mit Trittstellen
-#   python3 -I tools/boden_regional.py [<ziel>]          (Standard: assets/boden; --vorschau <datei> für eine Übersicht)
+#   ortsboden_* festgetretene Erde in Dörfern, Städten, Burghöfen und auf Höfen, mit Grasresten und Kieseln
+#   python3 -I tools/boden_regional.py [<ziel>]          (Standard: assets/boden; --vorschau <datei> für eine Übersicht,
+#                                                         --nur <anfang> schreibt nur die Böden mit diesem Anfang)
 import sys, os
 import numpy as np
 from PIL import Image
@@ -224,6 +226,21 @@ def erzeuge():
     out['weide_fruehling'] = weide(wiese_s, (0.47, 0.60, 0.24))
     out['weide_sommer'] = weide(wiese_s, (0.42, 0.53, 0.21))
     out['weide_herbst'] = weide(mische(wiese_s, wiese_h, 0.55), (0.44, 0.45, 0.22))
+
+    # Ortsboden: in Dörfern, Städten, Burghöfen und auf Höfen festgetretene Erde mit Grasresten (wo wenig gelaufen wird),
+    # Kiesel und dunkleren Trittstellen; im Herbst und kahlen Winter schlammig, mit weniger Gras
+    weg, weg_m = lade('weg'), lade('weg_matsch')
+    n_g = rauschen(22, 81, 3); n_d = rauschen(34, 83, 2); n_k = rauschen(110, 85, 1)
+    kiesel = maske(n_k, anteil(n_k, 0.035), 0.02)
+    dunkel = maske(n_d, anteil(n_d, 0.18), 0.08)
+
+    def ort(erde, gras, a_gras, nass):
+        b = mische(erde, kies, kiesel * 0.8)
+        b = mische(b, schlamm, dunkel * nass)
+        return bueschel(b, gras, n_g, a_gras, 0.18, 0.05)
+    out['ortsboden_fruehling'] = ort(angleichen(weg, (0.50, 0.42, 0.31), 0.6), wiese_f, 0.28, 0.35)
+    out['ortsboden_sommer'] = ort(angleichen(weg, (0.53, 0.45, 0.33), 0.6), wiese_s, 0.24, 0.3)
+    out['ortsboden_herbst'] = ort(mische(weg, weg_m, 0.6), mische(wiese_s, wiese_h, 0.6), 0.16, 0.6)
     return out
 
 
@@ -232,9 +249,12 @@ def main():
     vorschau = None
     if '--vorschau' in args:
         i = args.index('--vorschau'); vorschau = args[i + 1]; del args[i:i + 2]
+    nur = None
+    if '--nur' in args:
+        i = args.index('--nur'); nur = args[i + 1]; del args[i:i + 2]
     ziel = args[0] if args else QUELLE
     os.makedirs(ziel, exist_ok=True)
-    bilder = erzeuge()
+    bilder = {k: v for k, v in erzeuge().items() if not nur or k.startswith(nur)}
     for name, img in bilder.items():
         speichere(img, ziel, name)
     if vorschau:
