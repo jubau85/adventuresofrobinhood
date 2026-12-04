@@ -370,6 +370,7 @@ function windowOn(c, b, face, u0, u1, z0, z1, lit) {
 function drawHouse(c, b, part) {
   if (hafenWait(b)) return;
   const hs = houseSprite(b);
+  if (hs && hs.pending) return;
   if (hs && drawHouseSprite(c, b, hs)) { if (b.dmg > 0 || b.fire > G.time) drawPaintedDamage(c, b, hs, part); return; }
   const wall = WALLS[b.wall] || WALLS.plaster;
   const v = b.v ?? hash2(Math.round(b.x * 10), Math.round(b.y * 10), 3);
@@ -463,6 +464,7 @@ function drawHouseFast(c, b) {
   if (b.cons < 1) { drawHouseStage(c, b); return; }
   if (b.tavern || abandonedId(b.site)) { drawHouse(c, b); return; }
   if (hafenWait(b)) return;
+  { const hs = houseSprite(b); if (hs && hs.pending) return; }
   // Schäden (Ruß, Löcher, Gerüst, Baustoffe) kommen mit ins Zwischenbild, die Stufe steht im Schlüssel; nur die Flammen
   // werden jedes Bild neu gemalt. Vorher zeichnete jedes beschädigte Haus alles in jedem Bild (in großen Städten ein
   // Drittel der Zeichenzeit).
@@ -497,6 +499,13 @@ function churchSprite(b) {
     const pf = !b.big && b._town && KIT[`pfarr_${st}`] ? `pfarr_${st}` : null;
     const key = st && (st === 'moschee' ? (b.big ? 'moschee' : 'masjid') : b.big ? `kirche_${st}` : pf);
     if (key && key === pf && houseStyle() === 'neu' && kitWait(key)) return { pending: true };
+    const kb = key && kitBau(b, key, 1.3, 0.6);
+    if (kb) return kb;
+  }
+  // Abteikirche einer Klosteranlage (world.js, seit 0.8.39): die große Basilika nach Landesart
+  if (b.basilika && !flemish(b)) {
+    const st = KIRCHE_STIL[kitRegion(b)], key = st && st !== 'moschee' && KIT[`kirche_${st}`] ? `kirche_${st}` : null;
+    if (key && houseStyle() === 'neu' && kitWait(key)) return { pending: true };
     const kb = key && kitBau(b, key, 1.3, 0.6);
     if (kb) return kb;
   }
@@ -2428,7 +2437,9 @@ const HAUS_BILDER = {
 function houseSprite(b) {
   if (b.kind !== 'house' || b.cons < 1) return null;
   if (b.tavern) {
-    // Baukasten-Häuser (Optionen: Häuser): die Taverne aus Meshy, mit Spielkamera gerendert (tools/bau_rendern.py)
+    // Baukasten-Häuser (Optionen: Häuser): das Wirtshaus der Gegend (tools/haus_baukasten.py, seit 0.8.39), sonst die
+    // Taverne aus Meshy, mit Spielkamera gerendert (tools/bau_rendern.py)
+    const kb = regionalBau(b, 'taverne', 1.25, 0.7); if (kb) return kb;
     const mb = meshyBau(b, 'taverne', 1.2, 0.75); if (mb) return mb;
     if (!ART.bau_taverne) return null;
     const [fw, fh] = BAU_FLAECHE.taverne;
@@ -2438,10 +2449,18 @@ function houseSprite(b) {
   // Süden ein Haus der Gegend (die Kaufleute lagern dort im Erdgeschoss ihrer Häuser)
   // Hafenbauten der Seegegend (tools/hafen_baukasten.py): Speicher hinter dem Kai (in Flandern der gemalte), Bootshaus am Ufer
   if (b.speicher || b.bootshaus) { const hb = hafenBau(b); if (hb) return hb; }
+  // Der Konvent einer Klosteranlage: Klausur mit Kreuzgang nach Landesart (tools/kirchen_baukasten.py kloster_<stil>),
+  // in al-Andalus und Flandern das Kloster aus Meshy
+  if (b.kloster) {
+    const st = KIRCHE_STIL[kitRegion(b)], key = st && KIT[`kloster_${st}`] ? `kloster_${st}` : null;
+    if (key && houseStyle() === 'neu' && kitWait(key)) return { pending: true };
+    const kb = key && kitBau(b, key, 1.3, 0.6) || meshyBau(b, 'kloster', 1.35, 0.6);
+    if (kb) return kb;
+  }
   if (b.speicher && ART.fl_speicher && (flemish(b) || SPEICHER_NORD[kitRegion(b)])) { const f = flFit('speicher', b.wx, b.wy, 1.25, 0.6); return { id: flId('speicher'), base: 'fl_speicher', name: 'speicher', fl: true, flip: f.flip, sc: f.sc }; }
   if (ART.fl_giebel_1 && flemish(b)) { const fs = flHouse(b); if (fs) return fs; }
-  // Die Schmiede aus Meshy (offene Esse unter dem Vordach)
-  if (b.smithy) { const mb = meshyBau(b, 'schmiede', 1.25, 0.75); if (mb) return mb; }
+  // Die Schmiede der Gegend mit offener Esse unter dem Vordach (seit 0.8.39), sonst die aus Meshy
+  if (b.smithy) { const kb = regionalBau(b, 'schmiede', 1.25, 0.7); if (kb) return kb; const mb = meshyBau(b, 'schmiede', 1.25, 0.75); if (mb) return mb; }
   // Häuser aus dem Baukasten nach Gegend (Optionen: Häuser), im Testfeld „Bauweisen“ fest vorgegeben
   if (houseStyle() === 'neu') { const ks = kitHouse(b); if (ks) return ks; }
   const list = HAUS_BILDER[`${b.roof || 'thatch'}|${b.wall || 'plaster'}`];
@@ -2640,6 +2659,12 @@ const KIT_LISTEN = {
   andalus: { stadt: ['hofhaus', 'ziegelhaus', 'hofhaus', 'lehmhaus'], land: ['lehmhaus', 'ziegelhaus'], scheune: ['lehmhaus'] },
   korsika: { stadt: ['granithaus', 'granithaus', 'kate'], land: ['kate', 'granithaus'], scheune: ['kate'] },
 };
+// Steinhaus je Gegend (für die Wirtschaftsgebäude der Klöster); wo es keins gibt, bleibt es beim üblichen Haus
+const KIT_STEIN = {
+  england: 'steinhaus', schottland: 'steinhaus', frankreich: 'steinhaus', rheinland: 'steinhaus', alpen: 'steinhaus', ungarn: 'steinhaus',
+  sizilien: 'steinhaus', kastilien: 'steinhaus', aragon: 'steinhaus', nord: 'backsteinhaus', italien: 'casa', aquitanien: 'tuffhaus',
+  okzitanien: 'kalksteinhaus', portugal: 'granithaus', korsika: 'granithaus', andalus: 'ziegelhaus',
+};
 // Reich eines Ortes → Bauweise. Deutschland nach der Breite: Norden (Backstein, Reet), Mitte (Fachwerk, Schiefer), Süden
 // (Alpen). Flandern hat sein eigenes gemaltes Paket (flHouse) und bleibt hier außen vor.
 const KIT_REICH = {
@@ -2695,6 +2720,8 @@ function kitHouse(b) {
     const s = siteOf(b), town = s && (s.type === 'stadt' || s.type === 'markt'), L = KIT_LISTEN[r];
     const v = hash2(Math.round(b.x * 10), Math.round(b.y * 10), 11), A = Math.max(b.wx, b.wy) / Math.min(b.wx, b.wy);
     let list = b.wall === 'wood' && !b.lit ? L.scheune : town ? L.stadt : L.land;
+    // Steinbauten einer Klosteranlage (Zehntscheune, Gästehaus): das Steinhaus der Gegend
+    if (b.stein && KIT_STEIN[r] && KIT[`${r}_${KIT_STEIN[r]}`]) list = [KIT_STEIN[r]];
     // Laden im Erdgeschoss (world.js genCity: Häuser an Markt und Hauptstraßen, deren Straße vorn liegt)
     if (b.shop && KIT[`${r}_laden`]) { if (ART[`haus_${r}_laden`]) list = ['laden']; else wantArt(`haus_${r}_laden`); }
     // Hier und da ein besonderes Haus: Geschlechterturm in oberitalienischen Städten, Oratorium aus Stein in Irland
@@ -2724,6 +2751,14 @@ const MESHY_KIRCHE = {
   kastilien: 'kirche_sued', aragon: 'kirche_sued', portugal: 'kirche_sued', andalus: 'kirche_sued', korsika: 'kirche_sued',
 };
 function meshyBau(b, name, maxSc = 1.2, minSc = 0.75) { return kitBau(b, `meshy_${name}`, maxSc, minSc); }
+// Sonderhaus der Gegend aus dem Baukasten (<gegend>_taverne, <gegend>_schmiede); solange das Bild lädt: { pending }
+function regionalBau(b, typ, maxSc, minSc) {
+  if (houseStyle() !== 'neu' || flemish(b)) return null;
+  const r = kitRegion(b), key = r && KIT[`${r}_${typ}`] ? `${r}_${typ}` : null;
+  if (!key) return null;
+  if (kitWait(key)) return { pending: true };
+  return kitBau(b, key, maxSc, minSc);
+}
 // Gegenden mit Backsteinspeichern am Hafen
 const SPEICHER_NORD = { england: 1, wales: 1, schottland: 1, irland: 1, frankreich: 1, rheinland: 1, nord: 1, osten: 1, skandinavien: 1 };
 // Große Kirchen je Gegend (tools/kirchen_baukasten.py, in KIT unter kirche_<stil>, moschee, masjid)
@@ -4343,12 +4378,38 @@ function castleYardParts(site, P, level, col, add) {
   const near = Math.hypot(site.x - G.s.player.x, site.y - G.s.player.y) < NEAR_BOGEN;
   for (const b of P.inner) {
     const id = CP_ID[b.n], p = { x: tx + b.x0 + 1, y: ty + b.y0 + 1, size: 2 };
+    // Außerhalb der britischen Inseln Hofgebäude nach Landesart statt der englischen Burgbauten (Stroh, Holz)
+    const yh = id && yardHouse(site, id, p);
+    if (yh) { if (yh.pending) rebuildLater(); else add(p.x, p.y, (c) => drawHouse(c, yh)); continue; }
     const base = id && eigenBase(id, L, p), sid = base && eigenPick(base, 0, near);
     if (sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, id, 0, col)); addCastleActors(add, id, L, p, 0, sid, col); }
     else if (base && eigenWaiting(base)) rebuildLater();
     else if (id) addCastleBuilding(add, id, L, p, site);
   }
   if (P.well) { const w = { x: tx + P.well[0] + 0.5, y: ty + P.well[1] + 0.5 }; add(w.x, w.y, (c) => drawWell(c, w)); }
+}
+// Hofgebäude einer Burg nach Landesart (seit 0.8.39): Rittersaal als Steinhaus, Unterkunft als Stadthaus, Stall als
+// Scheune, Schmiede mit Esse; die Kapelle bleibt der Burgbau. In England, Wales, Schottland und Irland bleiben die
+// Burgbauten (sie sind dort zu Hause), ebenso mit den alten Häusern (Optionen).
+const YARD_BRIT = new Set(['england', 'wales', 'schottland', 'irland']);
+function yardHouse(site, id, p) {
+  if (id === 'kapelle' || houseStyle() !== 'neu') return null;
+  site._yard = site._yard || {};
+  const k = `${id}|${p.x}|${p.y}`;
+  if (site._yard[k] === undefined) {
+    const r = kitRegion({ x: p.x, y: p.y, site: site.id });
+    let key = null;
+    if (r && !YARD_BRIT.has(r) && KIT_LISTEN[r]) {
+      const Lr = KIT_LISTEN[r];
+      const typ = id === 'halle' ? KIT_STEIN[r] || Lr.stadt[0] : id === 'kaserne' ? Lr.stadt[0] : id === 'stall' ? Lr.scheune[0] : id === 'schmiede' ? 'schmiede' : null;
+      if (typ && KIT[`${r}_${typ}`]) key = `${r}_${typ}`;
+    }
+    const big = id === 'halle';
+    site._yard[k] = key && { kind: 'house', x: p.x, y: p.y, wx: big ? 1.8 : 1.5, wy: big ? 1.45 : 1.2, h: 20, rh: 12, wall: 'stone', roof: 'tile', lit: id !== 'stall', site: site.id, kit: key, yard: true };
+  }
+  const b = site._yard[k];
+  if (!b) return null;
+  return kitWait(b.kit) ? { pending: true } : b;
 }
 function castleYardBases(site, level) {
   const P = castlePlanOf(site), tx = Math.floor(site.x), ty = Math.floor(site.y), L = Math.min(3, Math.max(1, level || 1));

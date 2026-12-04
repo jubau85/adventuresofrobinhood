@@ -609,7 +609,7 @@ export function siteFlood(W, s, block, pad = 16) {
 }
 function pruneLockedHouses(W) {
   const N = W.N, drop = new Set();
-  const canDrop = (b) => b.kind === 'house' || (b.kind === 'church' && !b.big);
+  const canDrop = (b) => (b.kind === 'house' && !b.kloster) || (b.kind === 'church' && !b.big);
   for (let pass = 0; pass < 3; pass++) {
     const block = new Uint8Array(N * N);
     markWalls(W, block);
@@ -970,8 +970,8 @@ function* worldSteps(seed, opts) {
   for (const s of W.sites) addFields(W, s, rng);
   addFarms(W, rng);
   yield [0.68, 'Häuser'];
-  // Städte und Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
-  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
+  // Städte, Abteien und Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
+  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' || s.type === 'abtei' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
   for (const f of W.farms) genFarm(W, f, rng);
   placePois(W, rng);
   for (const s of W.sites) placeCemetery(W, s);
@@ -2778,18 +2778,50 @@ function genBuildings(W, s, rng) {
       ring(12, 6.4, s.clear - 0.5, (x, y) => house(x, y));
       smithy();
       break;
-    case 'abtei':
-      // Kloster mit Kirche und Kreuzgang (gemalt aus dem Paket York); wo eine Kathedrale steht, nur die Klostergebäude
-      let kloster = null;
-      if (!hasCathedral) { const ch = freeArea(W, s.x - 0.5, s.y - 1.6, 2.6, 2.4, 0.3, 3); if (ch) kloster = add({ kind: 'church', x: ch.x, y: ch.y, wx: 2.6, wy: 2.4, h: 34, big: true, abbey: true }); }
-      // Klostergebäude: Dormitorium und Refektorium, wo neben der Kirche Platz ist
-      for (const [dx, dy, wx, wy, h, rh] of kloster ? [] : [[2.2, -1.2, 1.0, 2.2, 18, 12], [-2.6, 1.4, 2.0, 1.0, 16, 10]]) {
-        const sp = freeArea(W, s.x + dx, s.y + dy, wx, wy, 0.3, 3.5);
-        if (sp) add({ kind: 'house', x: sp.x, y: sp.y, wx, wy, h, rh, wall: 'stone', roof: 'tile', lit: true });
+    case 'abtei': {
+      // Klosteranlage (seit 0.8.39): die Abteikirche als große Basilika nach Landesart (wo eine Kathedrale steht, ist sie
+      // die Abteikirche), südlich davon der Konvent mit Kreuzgang, Kapitelsaal, Dormitorium und Refektorium, dazu
+      // Zehntscheune und Gästehaus aus Stein, ein Kräutergarten mit Brunnen; die Klosterleute wohnen drumherum.
+      // Der Mönchsfriedhof kommt später neben die Kirche (placeCemetery).
+      const cat = hasCathedral ? W.buildings.find((b) => b.site === s.id && b.kind === 'landmark' && b.lm === 'kathedrale') : null;
+      let kirche = null;
+      if (!hasCathedral) {
+        for (const [wx, wy] of [[4.6, 2.5], [4.0, 2.2], [3.0, 2.4]]) {
+          const ch = freeArea(W, s.x - 0.3, s.y - 2.9, wx, wy, 0.3, 4);
+          if (ch) { kirche = add({ kind: 'church', x: ch.x, y: ch.y, wx, wy, h: wx >= 4 ? 40 : 34, big: true, abbey: true, basilika: wx >= 4 }); break; }
+        }
       }
-      ring(7, 3.8, s.clear - 0.5, (x, y) => house(x, y));
-      { const wl = freeArea(W, s.x + 0.4, s.y + 1.1, 0.6, 0.6, 0.2, 2.5); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
+      const main = kirche || cat;
+      let konvent = null;
+      // Der Konvent schließt an die Kirche an: am liebsten südlich, sonst westlich, nördlich oder östlich (der Weg zur
+      // Ortsmitte läuft oft schon südlich der Kirche)
+      if (main) {
+        for (const [dx, dy] of [[0.3, main.wy / 2 + 1.8], [-main.wx / 2 - 2.1, 0.2], [0.3, -main.wy / 2 - 2.65], [main.wx / 2 + 2.1, 0.2]]) {
+          const sp = freeArea(W, main.x + dx, main.y + dy, 3.6, 3.0, 0.3, 2);
+          if (sp) { konvent = add({ kind: 'house', x: sp.x, y: sp.y, wx: 3.6, wy: 3.0, h: 26, rh: 16, wall: 'stone', roof: 'tile', lit: true, kloster: true }); break; }
+        }
+      }
+      const ref = konvent || main || { x: s.x, y: s.y, wx: 2, wy: 2 };
+      // Zehntscheune westlich und Gästehaus südöstlich des Konvents (seine Tür liegt nach Süden und bleibt frei)
+      for (const [dx, dy] of [[-ref.wx / 2 - 1.2, 0.3], [ref.wx / 2 + 1.3, ref.wy / 2 + 1.3]]) {
+        const sp = freeArea(W, ref.x + dx, ref.y + dy, 1.45, 1.15, 0.3, 2.5);
+        if (sp) add({ kind: 'house', x: sp.x, y: sp.y, wx: 1.45, wy: 1.15, h: 18, rh: 12, wall: 'stone', roof: 'tile', lit: true, stein: true });
+      }
+      // Kräutergarten: Beete im Raster, in der Mitte der Brunnen
+      let gp = null;
+      for (const [dx, dy] of [[ref.wx / 2 + 1.7, -0.8], [-ref.wx / 2 - 1.5, -2.0], [-0.6, ref.wy / 2 + 2.7], [ref.wx / 2 + 1.5, -ref.wy / 2 - 1.9]]) {
+        if ((gp = freeArea(W, ref.x + dx, ref.y + dy, 2.3, 2.3, 0.2, 2))) break;
+      }
+      if (gp) {
+        add({ kind: 'well', x: gp.x, y: gp.y, wx: 0.6, wy: 0.6, noCost: true });
+        for (const [u, v] of [[-0.8, -0.8], [0, -0.8], [0.8, -0.8], [-0.8, 0], [0.8, 0], [-0.8, 0.8], [0, 0.8], [0.8, 0.8]]) {
+          const t = W.tiles[Math.floor(gp.y + v) * W.N + Math.floor(gp.x + u)];
+          if (t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE) W.buildings.push({ kind: 'prop', prop: 'beet', x: gp.x + u, y: gp.y + v, v: rng(), site: s.id });
+        }
+      } else { const wl = freeArea(W, s.x + 0.4, s.y + 1.1, 0.6, 0.6, 0.2, 2.5); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
+      ring(6, 5.2, s.clear - 0.3, (x, y) => house(x, y));
       break;
+    }
     case 'mine':
       // Stollen im Hang, Abraumhalde, Erzhaufen, Karren und die Hütten der Bergleute
       add({ kind: 'stollen', x: s.x - 0.6, y: s.y - 1.8, wx: 2.4, wy: 1.5, ore: s.ore, noCost: true });

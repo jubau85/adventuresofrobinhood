@@ -31,6 +31,8 @@
 #   dom_<stil>_bau  dieselbe Kathedrale im Bau (Notre-Dame, Lincoln, Straßburg, Roskilde …): Westbau nur bis zur
 #                   Traufe, mit Baugerüst und Tretradkran
 #   pfarr_<stil>    die Pfarrkirche eines Stadtviertels: kleine Saalkirche mit Westturm nach Landesart
+#   kloster_<stil>  die Klausur einer Abtei (seit 0.8.39): Kreuzgang mit Garten und Brunnen, Ostflügel (Kapitelsaal,
+#                   Dormitorium), Refektorium mit Dachreiter, Westflügel (Cellarium); steht im Spiel neben der Abteikirche
 #
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/kirchen_baukasten.py -- <ausgabe-ordner> alle [--nur normannisch,moschee]
@@ -60,7 +62,7 @@ def _leben(name, obs, winter):
     Patina, Kathedralen in der Stadt mit weniger Efeu als die Pfarrkirchen."""
     import leben as LB
     if name in ('moschee', 'masjid'): stil = 'moschee'
-    elif name.startswith(('dom_', 'pfarr_')): stil = name.split('_')[1]
+    elif name.startswith(('dom_', 'pfarr_', 'kloster_')): stil = name.split('_')[1]
     else: stil = name
     bau = name.endswith('_bau')
     efeu = 0.0 if bau or stil == 'moschee' else 0.6 if name.startswith('dom_') else 1.0
@@ -610,6 +612,79 @@ def moschee(c):
     return top, xe, xmax, ymax
 
 
+# ---------------------------------------------------------------- Klausur einer Abtei (seit 0.8.39)
+def kloster(c):
+    """Klausur einer Abtei nach Landesart: Kreuzgang um einen Garten mit Brunnen; links hinten der Ostflügel mit
+    Kapitelsaal und Dormitorium (zwei Geschosse), vorn das Refektorium (hoher Saal mit Dachreiter), rechts der niedrige
+    Westflügel mit dem Cellarium und dem Tor der Laienbrüder, hinten (zur Kirche hin) nur der Kreuzgang.
+    Stein, Eckquader und Dach wie bei der Kirche derselben Bauweise. Gibt (Höhe, xmin, xmax, ymax) zurück."""
+    B.STY = dict(B.STILE['england'], zinne=c.get('zinne', 'eckig'), bogen='rund'); B.WAND = c['wand']; B.ECK = c['eck']
+    W, R, D = Mesh('wand'), Mesh('dach'), Mesh('teile')
+    wand, dach, rand, eck = c['wand'], c['dach'], c.get('rand'), c['eck']
+    pitch = c['pitch']; tp = math.tan(math.radians(pitch))
+    X0, X1, Y0, Y1 = -6.0, 6.0, -5.0, 5.0
+    xo, xw, ys, yn = -2.8, 3.6, -2.2, 4.4            # Innenkanten der Flügel (Ost, West, Süd) und die Rückwand im Norden
+    gx0, gx1, gy0, gy1 = xo + 1.4, xw - 1.4, ys + 1.4, yn - 1.4   # Garten (innerhalb der Kreuzgangarkaden)
+    # Ostflügel: Kapitelsaal und Dormitorium
+    Ho, bo, mo = 6.6, (xo - X0) / 2, (X0 + xo) / 2
+    box(W, mo, 0, 0, 2 * bo, Y1 - Y0, Ho, wand)
+    top = satteldach(R, W, Y0, Y1, bo, Ho, pitch, dach, wand, ueber=0.35, achse='y', mitte=mo)
+    for u, z, h, w in ((0.9, 1.0, 1.6, 0.55), (2.3, 1.0, 1.6, 0.55), (0.9, 4.0, 1.3, 0.45), (2.3, 4.0, 1.3, 0.45), (1.6, Ho + 0.5, 0.9, 0.35)):
+        B.bogen(D, (X0, Y0), (1, 0), (0, -1), u * (xo - X0) / 3.2, w, z, h, 'dunkel', 0.04, rand=rand)
+    fenster_y(D, xo, ys + 0.3, yn, 4.3, 1.2, 0.45, 5, rand)          # Dormitorium über dem Kreuzgang
+    # Südflügel: Refektorium
+    Hs, bs, ms = 5.0, (ys - Y0) / 2, (Y0 + ys) / 2
+    box(W, (xo + X1) / 2, ms, 0, X1 - xo, 2 * bs, Hs, wand)
+    zs = satteldach(R, W, xo, X1, bs, Hs, pitch, dach, wand, ueber=0.35, achse='x', mitte=ms, giebel=(False, True))
+    fenster_x(D, xo + 0.3, X1 - 0.3, Y0, 1.7, 2.5, 0.65, 4, rand)
+    rundfenster(D, (X1, ms), (0, 1), (1, 0), 0, Hs + 0.75, 0.42, rand=rand)
+    B.bogen(D, (X1, Y0), (0, 1), (1, 0), bs, 0.7, 1.7, 2.2, 'dunkel', 0.04, rand=rand)
+    if c.get('fries'): fries(D, xo, X1, Y0, Hs - 0.3, eck)
+    # Dachreiter mit der Glocke über dem Refektorium
+    dx_ = X1 - 2.2
+    box(W, dx_, ms, zs - 1.0, 0.8, 0.8, 1.9, wand)
+    B.bogen(D, (dx_ - 0.4, ms - 0.4), (1, 0), (0, -1), 0.4, 0.34, zs + 0.15, 0.6, 'dunkel', 0.03)
+    B.bogen(D, (dx_ + 0.4, ms - 0.4), (0, 1), (1, 0), 0.4, 0.34, zs + 0.15, 0.6, 'dunkel', 0.03)
+    art = c.get('west_dach') if c.get('west_dach') in ('helm', 'pyramide') else 'pyramide'
+    top = max(top, turmdach(R, dx_, ms, 0.4, zs + 0.9, art, c.get('turmdach', dach)))
+    # Westflügel: Cellarium, Tor der Laienbrüder
+    Hw, bw, mw = 3.6, (X1 - xw) / 2, (xw + X1) / 2
+    box(W, mw, (ys + Y1) / 2, 0, 2 * bw, Y1 - ys, Hw, wand)
+    satteldach(R, W, ys, Y1, bw, Hw, pitch, dach, wand, ueber=0.3, achse='y', mitte=mw, giebel=(False, True))
+    Lw = Y1 - ys
+    B.bogen(D, (X1, ys), (0, 1), (1, 0), Lw * 0.5, 1.3, 0, 2.3, 'dunkel', 0.04, rand=rand)
+    for u in (0.18, 0.82): B.bogen(D, (X1, ys), (0, 1), (1, 0), Lw * u, 0.5, 1.4, 1.2, 'dunkel', 0.04, rand=rand)
+    # Rückwand im Norden (zur Kirche) mit dem Kreuzgang davor
+    box(W, (xo + xw) / 2, (yn + Y1) / 2, 0, xw - xo, Y1 - yn, 3.4, wand)
+    # Kreuzgang: Pultdächer an den Flügeln, Arkaden zum Garten (sichtbar: Ost- und Nordgang)
+    za, zh = 2.3, 3.2
+    R.quad([(xo, ys, zh), (xo, yn, zh), (gx0, gy1, za), (gx0, gy0, za)], [(0, 0), (yn - ys, 0), (yn - ys, 1.6), (0, 1.6)], dach)
+    R.quad([(xw, yn, zh - 0.2), (xw, ys, zh - 0.2), (gx1, gy0, za), (gx1, gy1, za)], [(0, 0), (yn - ys, 0), (yn - ys, 1.6), (0, 1.6)], dach)
+    R.quad([(xo, ys, zh), (gx0, gy0, za), (gx1, gy0, za), (xw, ys, zh - 0.2)], [(0, 0), (0, 1.6), (gx1 - gx0, 1.6), (xw - xo, 0)], dach)
+    R.quad([(xo, yn, zh), (xw, yn, zh - 0.2), (gx1, gy1, za), (gx0, gy1, za)], [(0, 0), (xw - xo, 0), (gx1 - gx0, 1.6), (0, 1.6)], dach)
+    for (ax, ay), (bx, by) in (((gx0, gy0), (gx0, gy1)), ((gx0, gy1), (gx1, gy1)), ((gx1, gy1), (gx1, gy0)), ((gx1, gy0), (gx0, gy0))):
+        box(W, (ax + bx) / 2, (ay + by) / 2, 0, abs(bx - ax) + 0.28, abs(by - ay) + 0.28, za, wand)
+    n_ = 4
+    for i in range(n_):
+        B.bogen(D, (gx0 + 0.14, gy0), (0, 1), (1, 0), (gy1 - gy0) * (i + 0.5) / n_, 0.62, 0.55, 1.55, 'dunkel', 0.03, rand=rand)
+        B.bogen(D, (gx0, gy1 - 0.14), (1, 0), (0, -1), (gx1 - gx0) * (i + 0.5) / n_, 0.62, 0.55, 1.55, 'dunkel', 0.03, rand=rand)
+    # Brunnen im Garten
+    B.zylinder(D, (gx0 + gx1) / 2, (gy0 + gy1) / 2, 0.45, 0, 0.6, eck, n=14)
+    B.zylinder(D, (gx0 + gx1) / 2, (gy0 + gy1) / 2, 0.33, 0.58, 0.62, 'dunkel', n=14)
+    # Eckquader nur an den drei Außenecken (vorn links am Ostflügel, vorn rechts am Refektorium, hinten rechts am
+    # Westflügel), nicht an den Stößen der Flügel
+    if eck != wand:
+        for ex, ey, z1 in ((X0, Y0, Ho), (X1, Y0, Hs), (X1, Y1, Hw)):
+            sx, sy = (1 if ex > 0 else -1), (1 if ey > 0 else -1); lang = 0.55
+            for i in range(int((z1 - 0.2) / 0.55)):
+                box(D, ex + sx * 0.02, ey - sy * lang / 2, i * 0.55, 0.05, lang, 0.5, eck)
+                lang = 0.35 if lang == 0.55 else 0.55
+                box(D, ex - sx * lang / 2, ey + sy * 0.02, i * 0.55, lang, 0.05, 0.5, eck)
+    if c.get('sockel'): box(D, 0, 0, -0.1, X1 - X0 + 0.14, Y1 - Y0 + 0.14, 0.45, c['sockel'])
+    W.done(); R.done(solid=0.12); D.done()
+    return top, X0, X1, Y1
+
+
 BAUTEN = {**{k: (basilika, v) for k, v in KIRCHEN.items()},
           'sizilianisch': (sizilianisch, {}), 'moschee': (moschee, {}), 'masjid': (moschee, {'klein': True})}
 for _k, _v in DOM.items():
@@ -617,6 +692,9 @@ for _k, _v in DOM.items():
     if _c.get('form') is None: _c.pop('form', None)
     BAUTEN[f'dom_{_k}'] = (basilika, _c)
     BAUTEN[f'dom_{_k}_bau'] = (basilika, {**_c, 'bau': True})
+# Klausur je Bauweise (Sizilien mit dem Stein und den Ziegeln der Kathedrale von Cefalù)
+for _k, _v in {**KIRCHEN, 'sizilianisch': DOM['sizilianisch']}.items():
+    BAUTEN[f'kloster_{_k}'] = (kloster, dict(_v))
 for _k, _v in PFARR.items():
     _c = {**KIRCHEN[_k], 'west': 'einer', **_v, 'pfarr': True, 'kuppeln': 0, 'querhaus': False, 'vierung': None, 'strebe': False, 'rose': False}
     if _v.get('west') != 'giebel': _c['campanile'] = False
@@ -633,7 +711,7 @@ def main():
         fn, c = BAUTEN[name]
         for winter in ([False, True] if WINTER else [False]):
             # --weiter 1: schon gerenderte Bilder überspringen (nach einem Abbruch)
-            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_')) else '') + name + ('_winter' if winter else '')
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_', 'kloster_')) else '') + name + ('_winter' if winter else '')
             if opt.get('weiter') and key in meta and os.path.exists(os.path.join(OUT, key + '.png')): continue
             bpy.ops.wm.read_factory_settings(use_empty=True); H.MATS.clear()
             H.TINT[0] = H.TINT[1] = H.TINT[2] = 1.0
@@ -647,7 +725,7 @@ def main():
             if LEBEN: _leben(name, obs, winter)
             if winter: B.schnee(obs)
             klein = name == 'masjid' or name.startswith('pfarr_')
-            cell = 900 if klein else 1700 if name.startswith('dom_') else 1400
+            cell = 900 if klein else 1000 if name.startswith('kloster_') else 1700 if name.startswith('dom_') else 1400
             sc, cam = B.szene(cell, top * 0.42)
             sc.cycles.samples = SAMPLES
             bpy.context.view_layer.update()
@@ -655,7 +733,7 @@ def main():
                 fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
                 return [round(fx * cell, 1), round((1 - fy) * cell, 1)]
             L, Dd = xmax - xmin, 2 * ymax
-            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_')) else '') + name + ('_winter' if winter else '')
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_', 'kloster_')) else '') + name + ('_winter' if winter else '')
             sc.render.filepath = os.path.join(OUT, key + '.png')
             if opt.get('probe'): print('gebaut', key, round(top, 1), round(L, 1), round(Dd, 1), flush=True); continue
             bpy.ops.render.render(write_still=True)

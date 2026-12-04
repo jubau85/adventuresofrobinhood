@@ -1175,6 +1175,38 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Neuen; Gold, Ruhm, Waren, Merkmale, Platz und Gefolge sind wieder da; Wiederkehr in die laufende Partie;
   Gastgeberwechsel mit Übergabe der Stände.
 
+## Aufträge, Wege, Klosteranlagen, Wirtshaus und Schmiede (0.8.39)
+
+- **Auftragsmischung je Ort (`politics.js` QUEST_MIX):** Burg, Abtei, Markt, Stadt, Dorf, Halle und Grube ziehen den Auftragstyp
+  gewichtet. Waldleute geben Überfälle, die Normannen auch Jagden. Lieferungen gibt es nur noch selten in Städten und
+  Märkten. Geleit fällt im Mehrspieler heraus.
+- **Bote:** eilig (30 %, kurze Wege, 3 Tage, ×1,6 Gold, +1 Ruhm), mit Antwort (35 %, der Bote bringt sie zurück, +2 Tage,
+  ×1,4 Gold) und mit Lauerern (`lauer`). Hat der Held 28 Felder hinter sich und noch mehr als ein Viertel des Wegs vor sich,
+  wartet 20 Felder voraus eine Bande am Weg (`verkehr.js` lauerTick). Gefolgsleute übernehmen Antwortbriefe mit zwei
+  Halten (`travels.js`).
+- **Geleit (`verkehr.js` startEscort, escortTick):** Pilger (von Abteien) oder Händler warten 5 bis 13 Felder vom Ort
+  entfernt am Weg. Sie gehen los, wenn der Held näher als 16 Felder ist, und bleiben stehen, wenn er zurückfällt. Ein bis
+  zwei Überfälle liegen auf der Strecke (`ambushAt`). Kommt der Zug an, wird der Auftrag bezahlt, stirbt er, kostet es
+  Ansehen. Die Gruppe speichert `escort`, `escortTo`, `escortLen`, `ambushAt`, `started` und `forced` mit.
+- **Kopfgeld und Raubgut:** eine benannte Räuberbande (`q.chief`, Raubritter, vor Tag 4 Banditen) bzw. eine Bande mit Beute
+  (`q.loot`). Ihr Ende meldet `onQuestGroupDestroyed` mit Namen und Beute.
+- **Wege (`render.js` drawRoads):** Die Kette wird an `roadSamples` (alle 0,19 Felder) abgetastet. Darüber liegen Saum,
+  dunkler Rand mit Ausbuchtungen und Decke (Breite ×1,75), dann `roadWear`: Schlammflecken, zwei Fahrspuren mit Glanz,
+  Grasnarbe (Frühling, Sommer), Pfützen je nach Jahreszeit und Randsteine.
+- **Klosteranlage (`world.js` genBuildings 'abtei', eigener Zufall je Abtei):** die Abteikirche als Basilika
+  (`church` mit `basilika`, 4,6 × 2,5, Bild `kirche_<stil>`), wo eine Kathedrale steht, ist sie die Abteikirche. Die
+  Klausur (`house` mit `kloster`, 3,6 × 3,0, Bild `kloster_<stil>` aus `tools/kirchen_baukasten.py`) steht südlich der
+  Kirche, sonst westlich, nördlich oder östlich. Sie wird nie aus Platzgründen entfernt (pruneLockedHouses), höchstens
+  weichen die Häuser vor ihrer Tür. Dazu kommen Zehntscheune und Gästehaus (`stein`: das Steinhaus der Gegend,
+  `KIT_STEIN`), ein Kräutergarten aus Beeten mit Brunnen und ein Ring aus sechs Häusern.
+- **Wirtshaus und Schmiede je Gegend (`tools/haus_baukasten.py` WIRT, SCHMIED):** abgeleitet aus einem Haus der Gegend.
+  Das Wirtshaus hat ein Schild mit Bierbusch, Tisch und Bänke und Fässer, die Schmiede ein Vordach mit Esse, Glut,
+  Blasebalg, Amboss und Trog. Im Spiel wählt `regionalBau` sie vor den Meshy-Bauten; solange das Bild lädt, bleibt
+  die Stelle leer statt eines Platzhalters.
+- **Burghof nach Landesart (`render.js` yardHouse):** Außerhalb von England, Wales, Schottland und Irland stehen auf den
+  Hofplätzen der Burgen das Steinhaus (Rittersaal), das Stadthaus (Unterkunft), die Scheune (Stall) und die Schmiede der
+  Gegend. Die Kapelle bleibt der Burgbau.
+
 ## Stätten statt gezeichneter Platzhalter (0.8.30)
 
 - **Baukasten** (tools/staetten_baukasten.py, nutzt eigen_baukasten/burg_baukasten/haus_baukasten): Maßstab wie die

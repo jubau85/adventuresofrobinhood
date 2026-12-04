@@ -1138,6 +1138,117 @@ STADT = {
 }
 for _g, _d in STADT.items(): GEGENDEN[_g].update(_d)
 
+# Wirtshaus und Schmiede je Gegend (seit 0.8.39, statt der Meshy-Taverne und -Schmiede): aus einem Haus der Gegend
+# abgeleitet. Das Wirtshaus ist größer, hat ein Schild am eisernen Ausleger mit dem Bierbusch (Kranz aus Zweigen),
+# davor Tisch und Bänke, am Giebel Fässer. Die Schmiede hat am rechten Giebel ein offenes Vordach mit Esse, Blasebalg,
+# Amboss auf dem Block und Löschtrog.
+WIRT = {'england': 'fachwerkhaus', 'nord': 'backsteinhaus', 'italien': 'casa', 'wales': 'langhaus', 'schottland': 'steinhaus',
+        'irland': 'kate', 'frankreich': 'stadthaus', 'aquitanien': 'stadthaus', 'okzitanien': 'stadthaus', 'rheinland': 'fachwerkhaus',
+        'alpen': 'staenderhaus', 'osten': 'blockhaus_schindel', 'skandinavien': 'blockhaus', 'ungarn': 'steinhaus', 'sizilien': 'kalkhaus',
+        'kastilien': 'stadthaus', 'aragon': 'steinhaus', 'portugal': 'granithaus', 'andalus': 'ziegelhaus', 'korsika': 'granithaus'}
+SCHMIED = {'england': 'langhaus', 'nord': 'kate', 'italien': 'casa', 'wales': 'kate', 'schottland': 'kate', 'irland': 'kate',
+           'frankreich': 'fachwerkhaus', 'aquitanien': 'bauernhaus', 'okzitanien': 'dorfhaus', 'rheinland': 'winzerhaus',
+           'alpen': 'blockhaus', 'osten': 'blockhaus', 'skandinavien': 'blockhaus', 'ungarn': 'lehmhaus', 'sizilien': 'steinhaus',
+           'kastilien': 'lehmhaus', 'aragon': 'pyrenaeenhaus', 'portugal': 'granithaus', 'andalus': 'lehmhaus', 'korsika': 'kate'}
+_OHNE = ('laden', 'laeden', 'vordach', 'giebel_vorn', 'stelzen', 'turm', 'rund', 'tor_giebel', 'rauch', 'rauchx')
+for _g in GEGENDEN:
+    _b = {k: v for k, v in GEGENDEN[_g][WIRT[_g]].items() if k not in _OHNE}
+    _l = _b['L'] + 1.4
+    GEGENDEN[_g]['taverne'] = dict(_b, L=_l, tuerx=-0.4, fenster=[-_l / 2 + 0.8, 1.2], wirtshaus=True, kram=False)
+    _b = {k: v for k, v in GEGENDEN[_g][SCHMIED[_g]].items() if k not in _OHNE}
+    _l = min(_b['L'], 4.4)
+    GEGENDEN[_g]['schmiede'] = dict(_b, L=_l, tuerx=-0.6, fenster=[-_l / 2 + 0.7], schmiede=True, kram=False)
+
+_mat_basis = mat
+def mat(kind):
+    """Zusätzliche Stoffe für Wirtshaus und Schmiede: Glut der Esse (leuchtend), Laub des Bierbuschs, bemaltes Schild."""
+    if kind in MATS: return MATS[kind]
+    if kind == 'glut':
+        m, nt, bsdf, uv = node_mat(kind)
+        bsdf.inputs['Base Color'].default_value = (0.9, 0.3, 0.05, 1)
+        bsdf.inputs['Emission Color'].default_value = (1.0, 0.35, 0.05, 1); bsdf.inputs['Emission Strength'].default_value = 6.0
+    elif kind == 'laub':
+        m, nt, bsdf, uv = node_mat(kind)
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 18; n.inputs['Detail'].default_value = 4
+        nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+        nt.links.new(ramp(nt, n.outputs['Fac'], [(0.35, (0.16, 0.24, 0.09)), (0.7, (0.30, 0.42, 0.16))]), bsdf.inputs['Base Color'])
+        bump(nt, bsdf, n.outputs['Fac'], 0.8, 0.03); bsdf.inputs['Roughness'].default_value = 0.85
+    elif kind == 'schildfarbe':
+        m, nt, bsdf, uv = node_mat(kind)
+        bsdf.inputs['Base Color'].default_value = (*L((0.55, 0.12, 0.08)), 1); bsdf.inputs['Roughness'].default_value = 0.7
+    else:
+        return _mat_basis(kind)
+    MATS[kind] = m
+    return m
+
+def fass(x, y, z=0.0, liegend=False):
+    rot = (math.pi / 2, 0, 0) if liegend else (0, 0, 0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.26, depth=0.72, location=(x, y, z + (0.27 if liegend else 0.36)), rotation=rot)
+    bpy.context.active_object.data.materials.append(mat('holz'))
+    for d in (-0.21, 0.21):
+        loc = (x, y + d, z + 0.27) if liegend else (x, y, z + 0.36 + d)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.272, depth=0.05, location=loc, rotation=rot)
+        bpy.context.active_object.data.materials.append(mat('eisen'))
+
+def wirtshaus(spec):
+    L, D, H = spec['L'], spec['D'], spec['H']
+    x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
+    K = Mesh('wirtshaus')
+    # Ausleger mit Schild und Bierbusch vorn rechts unter der Traufe
+    sx, zb = x1 - 0.6, min(H - 0.25, 2.95)
+    box(K, sx, y0 - 0.45, zb, 0.06, 0.9, 0.06, 'eisen')
+    for o in (-0.02, 0.02):
+        K.quad([(sx + o, y0, zb - 0.5), (sx + o, y0, zb - 0.44), (sx + o, y0 - 0.6, zb + 0.02), (sx + o, y0 - 0.6, zb - 0.04)], [(0, 0), (0.06, 0), (0.06, 0.8), (0, 0.8)], 'eisen')
+    for dy in (-0.25, -0.8): box(K, sx, y0 + dy, zb - 0.16, 0.02, 0.02, 0.16, 'eisen')
+    box(K, sx, y0 - 0.52, zb - 0.68, 0.05, 0.66, 0.52, 'holz')
+    box(K, sx + 0.03, y0 - 0.52, zb - 0.6, 0.01, 0.42, 0.36, 'schildfarbe')
+    box(K, sx - 0.03, y0 - 0.52, zb - 0.6, 0.01, 0.42, 0.36, 'schildfarbe')
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.2, location=(sx, y0 - 0.92, zb - 0.22))
+    bpy.context.active_object.data.materials.append(mat('laub'))
+    # Tisch mit zwei Bänken links vor der Tür
+    tx = spec.get('tuerx', 0.0); u = max(x0 + 0.9, tx - 1.45)
+    box(K, u, y0 - 0.95, 0.7, 1.2, 0.5, 0.06, 'holz')
+    for du in (-0.45, 0.45): box(K, u + du, y0 - 0.95, 0, 0.08, 0.4, 0.7, 'holz')
+    for yb in (y0 - 0.5, y0 - 1.4):
+        box(K, u, yb, 0.42, 1.2, 0.22, 0.05, 'holz')
+        for du in (-0.5, 0.5): box(K, u + du, yb, 0, 0.07, 0.18, 0.42, 'holz')
+    # Krug und Becher auf dem Tisch
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.07, depth=0.2, location=(u - 0.2, y0 - 0.95, 0.86))
+    bpy.context.active_object.data.materials.append(mat('dunkel'))
+    K.done()
+    # Fässer am rechten Giebel: zwei stehend, eines liegend darauf
+    fass(x1 + 0.38, y0 + 0.55); fass(x1 + 0.38, y0 + 1.15); fass(x1 + 0.38, y0 + 0.85, 0.72, liegend=True)
+
+def schmiede(spec):
+    L, D, H = spec['L'], spec['D'], spec['H']
+    x0, x1, y0, y1 = -L / 2, L / 2, -D / 2, D / 2
+    stein = spec['wall'] if spec['wall'] in ('bruchstein', 'kalkstein', 'granit', 'quader', 'backstein', 'tuff', 'sandstein_rot', 'lehmziegel') else 'bruchstein'
+    dach = 'schnee' if spec.get('winter') else ('schindel' if spec['roof'] in STROHDACH else spec['roof'])
+    T = Mesh('vordach'); K = Mesh('schmiede')
+    t_, zw, za = 1.9, min(2.6, H - 0.1), 2.0
+    # offenes Vordach am rechten Giebel auf zwei Pfosten
+    T.quad([(x1, y0 - 0.25, zw), (x1 + t_, y0 - 0.25, za), (x1 + t_, y1 + 0.25, za), (x1, y1 + 0.25, zw)], [(0, 0), (t_, 0), (t_, D + 0.5), (0, D + 0.5)], dach)
+    for yy in (y0 + 0.12, y1 - 0.12): box(K, x1 + t_ - 0.15, yy, 0, 0.16, 0.16, za - 0.05, 'balken')
+    box(K, x1 + t_ - 0.15, 0, za - 0.22, 0.16, D, 0.18, 'balken')
+    # Esse aus Stein mit Glut, darüber der Schornstein durchs Vordach
+    ex, ey = x1 + 0.5, 0.35
+    box(K, ex, ey, 0, 0.9, 1.1, 0.78, stein)
+    box(K, ex + 0.05, ey, 0.78, 0.55, 0.62, 0.03, 'glut')
+    box(K, ex - 0.12, ey, 0.78, 0.62, 0.95, 0.9, stein)
+    box(K, ex - 0.15, ey, 1.68, 0.5, 0.6, H + 1.3 - 1.68, stein)
+    # Blasebalg hinter der Esse
+    box(K, ex, ey + 0.82, 0.55, 0.45, 0.5, 0.16, 'dunkel'); box(K, ex, ey + 0.82, 0.35, 0.08, 0.08, 0.2, 'holz')
+    # Amboss auf dem Holzblock und Löschtrog
+    ax, ay = x1 + 1.25, y0 + 0.65
+    box(K, ax, ay, 0, 0.34, 0.34, 0.45, 'holz')
+    box(K, ax, ay, 0.45, 0.46, 0.17, 0.08, 'eisen'); box(K, ax, ay, 0.53, 0.26, 0.12, 0.08, 'eisen'); box(K, ax + 0.3, ay, 0.53, 0.18, 0.08, 0.06, 'eisen')
+    box(K, ax + 0.05, y1 - 0.55, 0, 0.36, 0.85, 0.36, 'holz'); box(K, ax + 0.05, y1 - 0.55, 0.36, 0.28, 0.75, 0.01, 'dunkel')
+    # Zange und Hammer am Pfosten, Kohlenhaufen
+    box(K, x1 + t_ - 0.26, y0 + 0.2, 0.3, 0.03, 0.03, 0.8, 'eisen'); box(K, x1 + t_ - 0.3, y0 + 0.28, 0.3, 0.03, 0.03, 0.75, 'eisen')
+    for i, (dx, dy) in enumerate(((0, 0), (0.18, 0.1), (-0.12, 0.16), (0.05, 0.25))):
+        box(K, x1 + 0.45 + dx, y1 - 0.35 + dy * 0.5, 0, 0.3 - i * 0.05, 0.3 - i * 0.05, 0.12 + 0.05 * (3 - i), 'dunkel')
+    T.done(); K.done()
+
 # ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
 def scene_for(spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1152,6 +1263,8 @@ def scene_for(spec):
     root = bpy.data.objects.new('wurzel', None); sc.collection.objects.link(root)
     # Eigener Bau (Kirchen-Baukasten), Turm, Rundhaus oder Haus
     top = spec['bau'](spec) if spec.get('bau') else tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
+    if spec.get('wirtshaus'): wirtshaus(spec)
+    if spec.get('schmiede'): schmiede(spec); top = max(top, spec['H'] + 1.3)
     # Auf Stelzen (Speicher im Norden): alles anheben, darunter Pfosten mit Steinplatten
     if spec.get('stelzen'):
         hs = spec['stelzen']
