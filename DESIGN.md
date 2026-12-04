@@ -233,7 +233,7 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - **Gastgeber-Modell:** Ein Spieler ist Gastgeber und rechnet die gemeinsame Welt allein: Uhrzeit und Tage, Märkte,
   Barone, Krieg, Grafschaften, Schäden, Bauten, Wetter, Turniere, Hinrichtungen (`SHARED_KEYS` in `mp.js`). Er schickt
   den ganzen Stand (nicht nur Änderungen), alle 3 s, wenn sich etwas geändert hat, die Märkte alle 8 s, die Uhr zweimal
-  je Sekunde. Gäste rechnen täglich nur Persönliches (Sold, Aufträge, eigene Begegnungen; `guestDay` in `sim.js`).
+  je Sekunde und zusätzlich gleich vor jeder Welt (sonst läse der Gast ein Turnier „heute“ noch mit dem Vortag). Gäste rechnen täglich nur Persönliches (Sold, Aufträge, eigene Begegnungen; `guestDay` in `sim.js`).
   Alle Gruppen der Welt und die Belagerungen (`mpwelt.js`, siehe unten), seit 0.8.37 Dorfleben und Tiere
   (`mpdorf.js`) und seit 0.8.38 die Turniere (`mpturnier.js`) rechnet der Gastgeber. Noch bei jedem für sich laufen
   die Szene einer Hinrichtung (Ort und Tag sind gemeinsam) und Schmuck wie Wetterteilchen, Vögel und Boote im Hafen.
@@ -1139,7 +1139,8 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Mitspieler reitet mit seinem eigenen Helden: Zur Bahn reitet er selbst, im Anlauf setzt jeder ihn nach der Formel
   der Bahn (`u.tjHold` hält `moveHeroes` in `mp.js` so lange an), sonst hinkte er seinen Meldungen nach. Zielen tut
   jeder bei sich; ein Gast schickt die Güte seines Stoßes beim Senken (oder beim Zusammenprall: 0) als `lanze`, und
-  der Gastgeber wartet am Zusammenprall bis zu 1,2 s darauf. Preis, Ruhm, Ansehen, Blessuren und Sturz bekommt jeder
+  der Gastgeber wartet am Zusammenprall bis zu 1,2 s darauf. Wer aus dem Sattel fällt, fällt bei allen am Ort des
+  Zusammenpralls (die Wertung kommt beim Gast später an, der Reiter wäre sonst schon weitergeritten). Preis, Ruhm, Ansehen, Blessuren und Sturz bekommt jeder
   für seinen eigenen Helden aus denselben Meldungen. Wer nicht bei den Schranken ist, wenn der Herold ruft, verliert
   kampflos (auch ein Gast weit weg hört es). Meldungen tragen die Kennung der Liste (`s`), ältere gelten nicht.
 - **Probe (zwei Fenster):** Beide melden sich an, die Liste ist bei beiden gleich, beide zahlen 25 Gold; Gastgeber

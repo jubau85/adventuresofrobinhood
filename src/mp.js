@@ -152,6 +152,8 @@ function sendWorld(mp, force, to = null) {
   const w = worldOut(mp, SHARED_KEYS), text = JSON.stringify(w), h = hashText(text);
   if (!force && h === mp.hash.world) return;
   mp.hash.world = h;
+  // Die Uhr geht der Welt voraus: Was die Welt bringt (ein Turnier „heute“), liest der Gast schon mit dem Tag des Gastgebers
+  if (!to) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
   if (to) mp.tr.send(to, 'welt', w); else mp.tr.broadcast('welt', w);
 }
 function sendMarkets(mp, force, to = null) {

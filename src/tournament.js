@@ -100,7 +100,7 @@ function heraldText(tr, s) {
   return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold. Die Schranken sind auf der Karte markiert.`;
 }
 // Beim Gast: Ein neues Turnier kommt mit der Welt des Gastgebers, die Herolde rufen es auch hier aus
-// (erst nach gut einer Sekunde: die Uhr kommt eigens, und der Gast soll den Tag des Gastgebers schon haben)
+// (etwas später: die Uhr des Gastgebers geht der Welt zwar voraus, doch der Tag soll sicher schon nachgeholt sein)
 function tjNews(tr) {
   const key = tr && !tr.done ? `${tr.site}|${tr.day}` : '';
   if (key !== tjNewsKey) { tjNewsKey = key; tjNewsAt = performance.now() + 1200; return; }
@@ -720,6 +720,13 @@ function resolvePass(t, m) {
 // Was beim Zusammenprall zu sehen ist: Rufe, Splitter, wer fällt, die Menge
 function passFx(t, m, ra, rb) {
   const A = m.a.u, B = m.b.u;
+  // Wer fällt, fällt am Ort des Zusammenpralls (die Wertung kommt beim Gast etwas später, der Reiter soll nicht weitergeritten sein).
+  // Den Helden eines Mitspielers setzt dessen eigenes Spiel.
+  for (const [r, kn] of [[ra, m.b], [rb, m.a]]) {
+    if (r !== 'abwurf' || kn.u.stand || (kn.human && !kn.me)) continue;
+    const s = laneStart(t, m, kn);
+    kn.u.x = s.x + s.dir * 10.8 * ease(IMPACT); kn.u.y = s.y;
+  }
   const fxText = (u, text, col) => G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.2, text, color: col, t: 0, dur: 1.6 });
   fxText(B, SHOUT[ra], ra === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   fxText(A, SHOUT[rb], rb === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
