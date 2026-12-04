@@ -4,7 +4,7 @@
 #
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/haus_baukasten.py -- <ausgabe-ordner> <gegend|alle> [--samples 24] [--winter 1]
-#     [--nur kate,langhaus]
+#     [--nur kate,langhaus] [--leben 0]
 # Ausgabe je Haus: <gegend>_<haus>.png (und <gegend>_<haus>_winter.png mit Schnee auf dem Dach), haeuser.json mit
 # Fußpunkt (Mitte der Grundfläche), Rauchpunkt, Grundfläche und Höhe. tools/haus_packen.py schneidet zu und schreibt
 # die Tabellen fürs Spiel. Die Länge L liegt längs der x-Achse des Spiels, die Tür auf der Seite zur Kamera links vorn.
@@ -26,6 +26,8 @@ DIRS = [int(x) for x in opt.get('richtungen', '0').split(',')]
 WINTER = opt.get('winter', '1') != '0'
 NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 SAMPLES = int(opt.get('samples', 24))
+# Leben am Bau (tools/leben.py): Patina, Fugenschmutz, vergrautes Holz, Unkraut, Efeu; --leben 0 schaltet es ab
+LEBEN = opt.get('leben', '1') != '0'
 os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- Materialien
@@ -1204,6 +1206,12 @@ def main():
                 spec = dict(spec0, gegend=g)
                 if winter: spec['roof'] = 'schnee'; spec['winter'] = True
                 sc, root, cam, top = scene_for(spec)
+                if LEBEN:
+                    # Gebrauchsspuren, Unkraut am Fuß und etwas Efeu (tools/leben.py), fest nach dem Haus, damit Sommer-
+                    # und Winterbild zusammenpassen; keine Vögel (dieselben Häuser stehen im Ort zu Dutzenden)
+                    import leben as LB
+                    obs = [o for o in sc.objects if o.type == 'MESH' and not o.is_shadow_catcher]
+                    LB.beleben(obs, g, sum(map(ord, f'{g}_{name}')), winter, vogel=None, efeu_dichte=0.3, unkraut_dichte=0.7)
                 bpy.context.view_layer.update()
                 cell = sc.render.resolution_x
                 def px(v):

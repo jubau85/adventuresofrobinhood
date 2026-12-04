@@ -23,19 +23,36 @@ KLIMA = {
     'skandinavien': 'kalt', 'skandinavisch': 'kalt',
     'mittelmeer': 'trocken', 'andalus': 'trocken', 'italien': 'trocken', 'sued': 'trocken', 'italienisch': 'trocken',
     'pisanisch': 'trocken', 'iberisch': 'trocken', 'sizilianisch': 'trocken', 'tolosanisch': 'trocken', 'moschee': 'trocken',
+    # Gegenden des Haus-Baukastens
+    'wales': 'nass', 'schottland': 'nass', 'irland': 'nass', 'rheinland': 'nass', 'aquitanien': 'nass', 'osten': 'nass',
+    'ungarn': 'nass', 'alpen': 'kalt', 'okzitanien': 'trocken', 'sizilien': 'trocken', 'kastilien': 'trocken',
+    'aragon': 'trocken', 'portugal': 'trocken', 'korsika': 'trocken',
 }
 def klima(name): return KLIMA.get(name, 'nass')
 
 # Stärken je Klima: Schmutz vom Boden (Farbe, Stärke, Höhe), Regenspuren, Moos oben (Farbe, Stärke), Flechtenpunkte
-# (Farbe, Stärke), Efeu-Flecken je 10 m Wand, Unkraut am Fuß (Anteil)
+# (Farbe, Stärke), Efeu-Flecken je 10 m Wand, Unkraut am Fuß (Anteil); seit 0.8.35 dazu Schmutz in Fugen, Ecken und
+# unter der Traufe (russ, nach der Verdeckung), vergrautes oder im Süden ausgeblichenes Holz (grau) und helle
+# Kalkläufe auf Stein (kalk). Die Regenspuren sind kräftiger als in 0.8.34.
 STIL = {
-    'nass':    dict(dreck=(0.26, 0.24, 0.17), dreck_a=0.6, dreck_h=1.4, regen=0.38, moos=(0.30, 0.36, 0.16), moos_a=0.7,
-                    flechte=(0.60, 0.63, 0.52), flechte_a=0.4, efeu=1.0, unkraut=0.6),
-    'kalt':    dict(dreck=(0.27, 0.25, 0.20), dreck_a=0.5, dreck_h=1.1, regen=0.3, moos=(0.34, 0.38, 0.19), moos_a=0.55,
-                    flechte=(0.80, 0.64, 0.24), flechte_a=0.55, efeu=0.35, unkraut=0.45),
-    'trocken': dict(dreck=(0.64, 0.55, 0.40), dreck_a=0.45, dreck_h=0.9, regen=0.24, moos=(0.44, 0.44, 0.28), moos_a=0.25,
-                    flechte=(0.66, 0.64, 0.54), flechte_a=0.18, efeu=0.3, unkraut=0.35),
+    'nass':    dict(dreck=(0.26, 0.24, 0.17), dreck_a=0.7, dreck_h=1.6, regen=0.68, moos=(0.30, 0.36, 0.16), moos_a=0.75,
+                    flechte=(0.60, 0.63, 0.52), flechte_a=0.45, efeu=1.0, unkraut=0.6,
+                    russ=(0.19, 0.17, 0.13), russ_a=0.6, grau=(0.50, 0.49, 0.46), grau_a=0.5, kalk=(0.80, 0.79, 0.74), kalk_a=0.22,
+                    platz_a=0.9, wasser_a=0.55),
+    'kalt':    dict(dreck=(0.27, 0.25, 0.20), dreck_a=0.6, dreck_h=1.3, regen=0.56, moos=(0.34, 0.38, 0.19), moos_a=0.6,
+                    flechte=(0.80, 0.64, 0.24), flechte_a=0.6, efeu=0.35, unkraut=0.45,
+                    russ=(0.20, 0.18, 0.15), russ_a=0.55, grau=(0.56, 0.55, 0.53), grau_a=0.6, kalk=(0.82, 0.81, 0.77), kalk_a=0.15,
+                    platz_a=0.75, wasser_a=0.45),
+    'trocken': dict(dreck=(0.64, 0.55, 0.40), dreck_a=0.55, dreck_h=1.1, regen=0.42, moos=(0.44, 0.44, 0.28), moos_a=0.25,
+                    flechte=(0.66, 0.64, 0.54), flechte_a=0.22, efeu=0.3, unkraut=0.35,
+                    russ=(0.33, 0.27, 0.20), russ_a=0.45, grau=(0.72, 0.66, 0.56), grau_a=0.45, kalk=(0.90, 0.88, 0.82), kalk_a=0.12,
+                    platz_a=0.85, wasser_a=0.3),
 }
+# Holz (vergraut) und Stein (Kalkläufe) am Namen des Materials erkennen
+HOLZ = ('holz', 'balken', 'brett', 'bohle', 'schindel', 'planke', 'tuer', 'tor', 'laden', 'palisade', 'pfahl', 'pfosten',
+        'sparren', 'fass', 'karren', 'steg', 'block', 'stab', 'leiter', 'zaun', 'gitter_holz', 'fachwerk')
+STEIN = ('stein', 'quader', 'kalk', 'putz', 'mauer', 'bruch', 'granit', 'tuff', 'backstein', 'ziegel', 'marmor', 'lehm',
+         'sockel', 'fels', 'kiesel', 'mörtel', 'moertel')
 
 # Materialien, die so bleiben, wie sie sind: Fahnen (Magenta wird im Spiel umgefärbt), Öffnungen, Pflanzen, Tiere,
 # Stoffe, Wasser, Schnee und Bodenflecken
@@ -114,12 +131,12 @@ def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos_f=1.0):
             streif = _range(nt, _noise(nt, mp.outputs[0], 1.6, 2, 0.5, w=w + 3), 0.52, 0.72)
             wand = _range(nt, _math(nt, 'ABSOLUTE', nor.outputs['Z']), 0.25, 0.5, 1.0, 0.0)
             f_regen = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', streif, wand), st['regen'] * staerke)
-            col = _mix(nt, f_regen, col, (0.62, 0.61, 0.58), 'MULTIPLY')
+            col = _mix(nt, f_regen, col, (0.54, 0.52, 0.48), 'MULTIPLY')
             # 3) große Flecken: hier dunkler, da ausgeblichen
             gross = _noise(nt, P, 0.28, 2, w=w + 7)
             hell = _range(nt, gross, 0.3, 0.7)
             ramp = nt.nodes.new('ShaderNodeValToRGB'); nt.links.new(hell, ramp.inputs[0])
-            ramp.color_ramp.elements[0].color = (0.80, 0.80, 0.78, 1); ramp.color_ramp.elements[1].color = (1.12, 1.10, 1.06, 1)
+            ramp.color_ramp.elements[0].color = (0.72, 0.71, 0.68, 1); ramp.color_ramp.elements[1].color = (1.10, 1.08, 1.04, 1)
             col = _mix(nt, 0.85 * staerke, col, ramp.outputs[0], 'MULTIPLY')
             # 4) Moos und Flechten auf allem, was nach oben zeigt, in Flecken
             oben = _range(nt, nor.outputs['Z'], 0.35, 0.75)
@@ -129,6 +146,38 @@ def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos_f=1.0):
             # 5) Flechtenpunkte überall (klein)
             punkte = _range(nt, _noise(nt, P, 7.5, 2, 0.5, w=w + 17), 0.66, 0.74)
             col = _mix(nt, _math(nt, 'MULTIPLY', punkte, st['flechte_a'] * staerke), col, H.L(st['flechte']))
+            holz = any(k in nm for k in HOLZ)
+            # 6) Holz: vom Wetter vergraut (im Süden ausgeblichen), in Flecken und längs der Maserung ungleich
+            if holz:
+                hs = nt.nodes.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = 0.35
+                hs.inputs['Value'].default_value = 1.12; nt.links.new(col, hs.inputs['Color'])
+                alt = _mix(nt, 0.55, hs.outputs['Color'], H.L(st['grau']))
+                mpg = nt.nodes.new('ShaderNodeMapping'); mpg.inputs['Scale'].default_value = (1.2, 1.2, 0.4); nt.links.new(P, mpg.inputs['Vector'])
+                f_grau = _range(nt, _noise(nt, mpg.outputs[0], 1.4, 3, 0.55, w=w + 31), 0.3, 0.7, st['grau_a'] * staerke * 0.55, st['grau_a'] * staerke)
+                col = _mix(nt, f_grau, col, alt)
+            # 7) Kalk- und Wasserläufe: helle, schmale Bahnen an Steinwänden (unter Simsen, Fugen, Fenstern)
+            elif any(k in nm for k in STEIN):
+                mpk = nt.nodes.new('ShaderNodeMapping'); mpk.inputs['Scale'].default_value = (7.0, 7.0, 0.22); nt.links.new(P, mpk.inputs['Vector'])
+                streif2 = _range(nt, _noise(nt, mpk.outputs[0], 1.3, 2, 0.5, w=w + 29), 0.6, 0.76)
+                f_kalk = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', streif2, wand), st['kalk_a'] * staerke)
+                col = _mix(nt, f_kalk, col, H.L(st['kalk']))
+            # 8) Schmutz, wo wenig Licht und Regen hinkommt: Fugen, Ecken, unter der Traufe und den Simsen, am Fuß
+            ao = nt.nodes.new('ShaderNodeAmbientOcclusion'); ao.samples = 8; ao.inputs['Distance'].default_value = 0.9
+            f_ao = _range(nt, ao.outputs['AO'], 0.4, 0.92, st['russ_a'] * staerke, 0.0)
+            f_ao = _math(nt, 'MULTIPLY', f_ao, _range(nt, _noise(nt, P, 2.2, 3, w=w + 23), 0.3, 0.7, 0.55, 1.0))
+            col = _mix(nt, f_ao, col, H.L(st['russ']))
+            # 9) Putz, Lehm und Kalktünche: abgeplatzte Stellen (darunter Flechtwerk und Lehm oder Bruchstein), unten
+            #    am Haus mehr, dazu große gelblich-braune Wasserränder. Die Flecken sind groß genug, dass sie im Spiel
+            #    (Bild auf ein Drittel verkleinert) noch als Flecken zu sehen sind.
+            if nm in ('putz', 'lehm', 'kalk'):
+                unten = _range(nt, _math(nt, 'SUBTRACT', pos.outputs['Z'], boden), 0.3, 2.2, 1.0, 0.3)
+                platz = _range(nt, _noise(nt, P, 1.5, 5, 0.7, w=w + 41), 0.575, 0.605)
+                f_platz = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', platz, unten), _math(nt, 'MULTIPLY', wand, st['platz_a'] * staerke))
+                unter = (0.47, 0.45, 0.41) if nm == 'kalk' else (0.36, 0.27, 0.17)
+                col = _mix(nt, f_platz, col, H.L(unter))
+                wf = _range(nt, _noise(nt, P, 0.6, 3, 0.6, w=w + 43), 0.5, 0.6)
+                f_wf = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', wf, wand), st['wasser_a'] * staerke)
+                col = _mix(nt, f_wf, col, (0.66, 0.58, 0.42), 'MULTIPLY')
             nt.links.new(col, b.inputs['Base Color'])
 
 
@@ -158,7 +207,15 @@ def _grenzen(obs):
 
 # ---------------------------------------------------------------- Pflanzen- und Vogelmaterialien
 def _einfach(name, farbe, rau=0.7, var=0.0, skala=6.0):
-    if name in H.MATS: return H.MATS[name]
+    m = H.MATS.get(name)
+    if m is not None:
+        # Läuft der Baukasten als Hauptprogramm, ist H ein zweites Modul, dessen Zwischenspeicher
+        # beim Szenenwechsel nicht geleert wird: entfernte Materialien hier verwerfen.
+        try:
+            m.name
+            return m
+        except ReferenceError:
+            del H.MATS[name]
     m, nt, bsdf, uv = H.node_mat(name)
     bsdf.inputs['Roughness'].default_value = rau
     if var:
