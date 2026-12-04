@@ -20,7 +20,7 @@ import { startSiege } from './siege.js';
 import { castleDefense, burnOuterPlots, plotRects, castleSite } from './castle.js';
 import { setBaronRects, rebuildStaticWalls } from './world.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding } from './holdings.js';
-import { wesenAus } from './wesen.js';
+import { wesenAus, wesenWert, wesenAnteil, wesenHaupt } from './wesen.js';
 
 // ---------------------------------------------------------------- Schwierigkeit
 // inc: Anteil am Einkommen, days: Bauzeit, start: Burgstufe und Gebäude zu Beginn, gold: Startgold,
@@ -119,6 +119,9 @@ export function traitName(id) { return BARON_TRAIT[BARONS[id].trait].name; }
 // Baumeister Grün (+Blau), frommer Ritter Gelb (+Grün)
 const BARON_BASIS = { kriegsherr: ['rot', 'blau'], rebell: ['rot', 'gelb'], kaufmann: ['blau', 'gelb'], wendehals: ['blau', 'gruen'], baumeister: ['gruen', 'blau'], frommer: ['gelb', 'gruen'] };
 export function baronWesen(id) { return BARONS[id] ? wesenAus(`b:${id}`, BARON_BASIS[BARONS[id].trait]) : null; }
+// Neigung eines Barons: Charakterzug und Wesen zu gleichen Teilen (geometrisches Mittel, damit der Maßstab bleibt)
+function baronNeig(id, trKey, wKey) { return Math.sqrt(Math.max(0.05, BARON_TRAIT[BARONS[id].trait][trKey]) * wesenWert(baronWesen(id), wKey)); }
+const bAnteil = (id, f) => wesenAnteil(baronWesen(id), f);
 // Seiten im Krieg (war.js): Richard, Johann oder Philipp; ohne Seite kämpft der Baron für sich
 export const SIDE_NAME = { richard: 'König Richard', john: 'Prinz Johann', philipp: 'König Philipp' };
 const BARON_SIDE_FACTION = { richard: 'sachsen', john: 'normannen', philipp: 'franken' };
@@ -405,8 +408,10 @@ export function changeBaronRel(id, n, why = '') {
   const before = b.rel;
   b.rel = Math.max(-100, Math.min(100, Math.round(b.rel + n)));
   if (b.rel !== before && why) log(`${BARONS[id].name}: ${why} (Verhältnis ${n > 0 ? '+' : ''}${b.rel - before})`, n > 0 ? 'good' : 'bad');
-  if (b.ally && b.rel < 10) { b.ally = false; log(`${BARONS[id].name} kündigt das Bündnis mit dir auf.`, 'bad'); }
+  if (b.ally && b.rel < allyFloor(id)) { b.ally = false; log(`${BARONS[id].name} kündigt das Bündnis mit dir auf.`, 'bad'); }
 }
+// Treue (wesen.js): Rot hält ein Bündnis bis fast zuletzt, Blau kündigt, sobald es sich nicht mehr lohnt
+function allyFloor(id) { return Math.round(10 + (0.75 - wesenWert(baronWesen(id), 'treue')) * 40); }
 function baronLogEntry(id, text, kind = 'info', loud = false) {
   const b = baron(id);
   b.log.push({ day: G.s.day, text });
@@ -431,9 +436,63 @@ export function baronGiveGift(id) {
   if (giftBlock(id)) return false;
   const b = baron(id);
   G.s.gold -= BARON_GIFT; b.gold += BARON_GIFT; b.lastGift = G.s.day;
-  // Großer Saal im Bergfried: Empfang mit Bankett (bergfried.js)
-  changeBaronRel(id, b.feud ? 4 : 10 + (G.keepGift ? G.keepGift() : 0), 'Er nimmt dein Geschenk an');
+  // Wie viel ein Geschenk gilt, hängt vom Wesen ab (Gelb freut sich, Rot zuckt die Achseln); Großer Saal (bergfried.js)
+  const k = wesenWert(baronWesen(id), 'geschenk');
+  if (b.feud) b.honour = (b.honour || 0) + bAnteil(id, 'gelb');
+  changeBaronRel(id, b.feud ? Math.round(4 * k) : Math.round(10 * k) + (G.keepGift ? G.keepGift() : 0), 'Er nimmt dein Geschenk an');
   return true;
+}
+// Ein Fest zu seinen Ehren: Gelb liebt es, Rot und Blau finden es verschwendet
+export const BARON_FEST = 200;
+export function festBlock(id) {
+  const b = baron(id);
+  if (!b || b.gone) return 'Der Baron ist nicht mehr Herr seiner Burg.';
+  if (G.s.day - (b.lastFest ?? -99) < 7) return 'Das letzte Fest ist keine Woche her.';
+  if (G.s.gold < BARON_FEST) return `Für ein Fest fehlt dir Gold (${BARON_FEST}).`;
+  return null;
+}
+export function baronFeast(id) {
+  if (festBlock(id)) return false;
+  const b = baron(id), k = wesenWert(baronWesen(id), 'fest');
+  G.s.gold -= BARON_FEST; b.lastFest = G.s.day;
+  addRenown(1);
+  if (b.feud) b.honour = (b.honour || 0) + bAnteil(id, 'gelb') * 2;
+  changeBaronRel(id, Math.round((b.feud ? 3 : 8) * k), k >= 1.4 ? 'Spielleute, Braten und ein Turnier im Hof: Er strahlt' : k <= 0.7 ? 'Er sitzt das Fest höflich ab' : 'Er feiert mit');
+  return true;
+}
+// Zweikampf mit stumpfen Waffen vor seinem Hof: Rot achtet nur, wer ihn bezwingt; in einer Fehde ein Gottesurteil
+export function duelBlock(id) {
+  const b = baron(id), p = G.s.player;
+  if (!b || b.gone) return 'Der Baron ist nicht mehr Herr seiner Burg.';
+  if (b.captive) return 'Er ist in Gefangenschaft.';
+  if (G.s.day - (b.lastDuel ?? -99) < 10) return 'Ihr habt euch erst vor Kurzem gemessen.';
+  if (p.hp < p.st.maxHp * 0.6) return 'Du bist zu angeschlagen für einen Waffengang.';
+  return null;
+}
+export function duelChance(id) {
+  const b = baron(id), p = G.s.player;
+  const foe = 3 + b.level * 2 + bAnteil(id, 'rot') * 4;
+  return Math.max(0.15, Math.min(0.85, 0.5 + (p.level - foe) * 0.05));
+}
+export function baronDuel(id) {
+  if (duelBlock(id)) return null;
+  const b = baron(id), def = BARONS[id], p = G.s.player, k = wesenWert(baronWesen(id), 'zweikampf');
+  b.lastDuel = G.s.day;
+  const won = Math.random() < duelChance(id);
+  if (won) {
+    addRenown(3);
+    changeBaronRel(id, Math.round(12 * k), k >= 1.4 ? 'Er lacht, reicht dir die Hand und lässt dein Lob ausrufen' : 'Er erträgt die Niederlage mit Anstand');
+    // Gottesurteil: Ein Mann, der nur die Klinge achtet, legt die Fehde bei
+    if (b.feud && bAnteil(id, 'rot') >= 0.5) {
+      b.feud = false; b.march = null; b.offer = null; b.rel = Math.max(b.rel, 0);
+      log(`Gottesurteil: ${def.name} legt die Fehde bei. Wer ihn im Zweikampf bezwingt, mit dem streitet er nicht mehr.`, 'good');
+      if (G.familyFree) G.familyFree(id, 'Frieden mit dem Baron');
+    }
+  } else {
+    p.hp = Math.max(1, Math.round(p.hp * 0.45));
+    changeBaronRel(id, bAnteil(id, 'rot') >= 0.5 ? 5 : -3, bAnteil(id, 'rot') >= 0.5 ? 'Du unterliegst, aber er achtet deinen Mut' : 'Du unterliegst, und er lässt es dich spüren');
+  }
+  return won;
 }
 export function allianceBlock(id) {
   const b = baron(id);
@@ -441,10 +500,12 @@ export function allianceBlock(id) {
   if (b.ally) return 'Ihr seid schon verbündet.';
   if (b.feud) return 'Erst muss die Fehde beigelegt sein.';
   // Verschwägert (familie.js): schon ab 25
-  const need = G.familyKin && G.familyKin(id) ? 25 : 40;
+  // Grün sucht Schutz und schlägt früher ein, Rot will erst sehen, was du taugst
+  const need = Math.min(allianceNeed(id), G.familyKin && G.familyKin(id) ? 25 : 99);
   if (b.rel < need) return `Er traut dir noch nicht genug (Verhältnis ${b.rel}, nötig ${need}).`;
   return null;
 }
+export function allianceNeed(id) { return Math.round(40 - (wesenWert(baronWesen(id), 'schutz') - 1) * 15); }
 export function offerAlliance(id) {
   if (allianceBlock(id)) return false;
   const b = baron(id);
@@ -473,19 +534,59 @@ export function declareFeud(id, byBaron = false) {
   else { log(`Du sagst ${BARONS[id].name} die Fehde an. Ab jetzt darfst du seine Burg ${baronSite(id).name} belagern, und er wird sich wehren.`, 'bad'); }
   return true;
 }
-export function peaceCost(id) { const b = baron(id); return 150 + b.level * 120 + Math.round(baronStrength(id) * 2); }
+// Sühne nach Wesen: Blau verlangt seinen Preis, Grün ist billig zu haben, Gelb lässt sich von Ehre (Fest, Geschenk) erweichen
+export function peaceCost(id) {
+  const b = baron(id);
+  const f = 1 + bAnteil(id, 'blau') * 0.35 - bAnteil(id, 'gruen') * 0.6 - bAnteil(id, 'gelb') * Math.min(0.65, (b.honour || 0) * 0.25);
+  return Math.round(((150 + b.level * 120 + Math.round(baronStrength(id) * 2)) * Math.max(0.3, f)) / 10) * 10;
+}
+// Rot nimmt keine Sühne, solange er nicht geschlagen ist
+function redRefuses(id) { const b = baron(id); return bAnteil(id, 'rot') >= 0.5 && !(G.s.day - (b.lastLoss ?? -99) <= 10); }
 export function peaceBlock(id) {
   const b = baron(id);
   if (!b || !b.feud) return 'Ihr liegt nicht in Fehde.';
+  if (redRefuses(id)) return 'Er will kein Gold, sondern Genugtuung: Schlag sein Heer oder bezwinge ihn im Zweikampf.';
   if (G.s.gold < peaceCost(id)) return `Er verlangt ${peaceCost(id)} Gold Sühne.`;
   return null;
+}
+// Ein Friedensangebot des Barons (gold > 0: er zahlt dir, < 0: er will Gold)
+export function peaceOfferBlock(id) {
+  const b = baron(id), o = b && b.offer;
+  if (!b || !b.feud || !o || o.until < G.s.day) return 'Er hat dir keinen Frieden angeboten.';
+  if (o.gold < 0 && G.s.gold < -o.gold) return `Dafür fehlen dir ${-o.gold} Gold.`;
+  return null;
+}
+export function acceptPeaceOffer(id) {
+  if (peaceOfferBlock(id)) return false;
+  const b = baron(id), o = b.offer;
+  G.s.gold += o.gold; b.gold -= o.gold;
+  b.feud = false; b.march = null; b.offer = null; b.honour = 0; b.rel = Math.max(b.rel, -10);
+  log(`Du nimmst das Angebot von ${BARONS[id].name} an. Die Fehde ist beigelegt${o.gold > 0 ? `, er zahlt dir ${o.gold} Gold` : o.gold < 0 ? `; du zahlst ${-o.gold} Gold` : ''}.`, 'good');
+  if (G.familyFree) G.familyFree(id, 'Frieden mit dem Baron');
+  return true;
+}
+// Täglich in der Fehde: Wer bietet von sich aus Frieden an?
+function baronPeaceOffer(id, say) {
+  const b = baron(id), def = BARONS[id];
+  if (b.offer && b.offer.until >= G.s.day) return;
+  b.offer = null;
+  const days = G.s.day - (b.feudSince || G.s.day), main = wesenHaupt(baronWesen(id));
+  let gold = null, why = '';
+  if (main === 'gruen' && days >= 5 && Math.random() < 0.1) { gold = Math.round((40 + b.level * 30) / 10) * 10; why = `bietet dir Frieden an und will ${gold} Gold Tribut zahlen, damit Ruhe einkehrt`; }
+  else if (main === 'blau' && days >= 4 && baronStrength(id) < castleDefense() * 0.8 && Math.random() < 0.08) { gold = -Math.round(peaceCost(id) * 0.5 / 10) * 10; why = `rechnet nach und bietet Frieden an, für ${-gold} Gold`; }
+  else if (main === 'rot' && G.s.day - (b.lastLoss ?? -99) <= 2 && Math.random() < 0.3) { gold = 0; why = 'erkennt an, dass du ihn geschlagen hast, und bietet Frieden an'; }
+  else if (main === 'gelb' && (b.honour || 0) >= 1.5 && Math.random() < 0.2) { gold = 0; why = 'ist gerührt von deiner Großmut und bietet Frieden an'; }
+  if (gold === null) return;
+  b.offer = { gold, until: G.s.day + 6 };
+  say(id, `${def.name} ${why}. Das Angebot gilt sechs Tage (Audienz auf seiner Burg).`, 'good', true);
 }
 export function makePeace(id) {
   if (peaceBlock(id)) return false;
   const b = baron(id);
-  G.s.gold -= peaceCost(id); b.gold += peaceCost(id);
-  b.feud = false; b.march = null; b.rel = Math.max(b.rel, -15);
-  log(`Du zahlst ${BARONS[id].name} Sühne. Die Fehde ist beigelegt.`, 'good');
+  const cost = peaceCost(id);
+  G.s.gold -= cost; b.gold += cost;
+  b.feud = false; b.march = null; b.offer = null; b.honour = 0; b.rel = Math.max(b.rel, -15);
+  log(`Du zahlst ${BARONS[id].name} ${cost} Gold Sühne. Die Fehde ist beigelegt.`, 'good');
   if (G.familyFree) G.familyFree(id, 'Frieden mit dem Baron');
   return true;
 }
@@ -523,7 +624,7 @@ export function baronHelpers(target) {
     const b = baron(id), s = baronSite(id);
     if (!b || b.gone || !(b.ally || b.vassal) || b.feud || !s || s.land !== target.land) continue;
     if (target.baron === id) continue;
-    const n = Math.min(8, Math.max(2, Math.floor(b.men / 6)));
+    const n = Math.min(9, Math.max(2, Math.round(Math.floor(b.men / 6) * (0.6 + wesenWert(baronWesen(id), 'treue') * 0.6))));
     if (Math.hypot(s.x - target.x, s.y - target.y) < 260 * MAP_K && b.men > n + 4) out.push({ id, n });
   }
   return out;
@@ -590,9 +691,14 @@ export function dailyBarons() {
     // Fehde gegen dich
     // Verschwägert oder mit deinem Kind als Pfand an seinem Hof: keine Fehde (familie.js)
     const kin = !!(G.familyKin && G.familyKin(id));
-    if (!b.feud && !b.vassal && !b.ally && !kin && b.rel <= D.feudAt && G.s.day >= D.feudDay && Math.random() < 0.15 * tr.war) declareFeud(id, true);
+    // Rot ist schnell beleidigt, Grün erträgt viel, Blau fängt nur Streit an, wenn er stärker ist
+    const fehdeAt = D.feudAt + bAnteil(id, 'rot') * 10 - bAnteil(id, 'gruen') * 15;
+    const blauK = 1 + bAnteil(id, 'blau') * (Math.max(0.3, Math.min(1.5, baronStrength(id) / Math.max(1, castleDefense()))) - 1);
+    if (!b.feud && !b.vassal && !b.ally && !kin && b.rel <= fehdeAt && G.s.day >= D.feudDay && Math.random() < 0.15 * baronNeig(id, 'war', 'krieg') * blauK) declareFeud(id, true);
+    if (b.feud) baronPeaceOffer(id, say);
+    if (b.kraenk) b.kraenk = Math.max(0, b.kraenk - 0.05);
     const peace = G.lfAt && G.lfAt(baronSite(id));
-    if (b.feud && !b.march && b.men >= 14 && G.s.day - b.lastRaid >= 5 && Math.random() < 0.3 * tr.war * (peace ? (def.trait === 'rebell' ? 0.5 : 0) : 1)) {
+    if (b.feud && !b.march && b.men >= 14 && G.s.day - b.lastRaid >= 5 && !(b.offer && b.offer.until >= G.s.day) && Math.random() < 0.3 * baronNeig(id, 'war', 'krieg') * (peace ? (def.trait === 'rebell' ? 0.5 : 0) : 1)) {
       // Ein Rebell bricht den Landfrieden und zahlt Buße
       if (peace) { const fine = Math.min(b.gold, 200); b.gold -= fine; say(id, `${def.name} bricht den Landfrieden und zahlt ${fine} Gold Buße.`, 'info'); }
       baronPlanFeud(id, say);
@@ -790,7 +896,9 @@ function baronResolveMarch(id, say) {
     G.shireTint = null;
     say(id, `${def.name} hat ${t.name} erobert. Die Grafschaft ${shireName(t.id)} gehört jetzt ihm.`, 'info', true);
   } else {
-    b.losses++;
+    b.losses++; b.lastLoss = G.s.day;
+    // Für seine Seite geblutet und nichts gewonnen: Gelb fühlt sich übergangen
+    if (b.side) b.kraenk = (b.kraenk || 0) + 0.4 + bAnteil(id, 'gelb') * 0.6;
     // Manchmal gerät er selbst in Gefangenschaft (gefangen.js)
     if (G.baronMaybeCaptured && G.baronMaybeCaptured(id, t)) say(id, `${def.name} ist vor ${t.name} gescheitert und in Gefangenschaft geraten. Sein Haus muss Lösegeld aufbringen.`, 'bad', true);
     else say(id, `${def.name} ist vor ${t.name} gescheitert und hat ${lost} Mann verloren.`, 'info', loud);
@@ -813,6 +921,7 @@ function baronFeudRaid(id, t, A, men) {
     const lost = Math.round(men * rand(0.25, 0.45));
     b.men = Math.max(0, b.men - lost); b.losses++;
     addRenown(3);
+    b.lastLoss = G.s.day;
     log(`${def.name} ist vor ${home ? homeName() : t.name} gescheitert (Verteidigung ${Math.round(D)} gegen ${Math.round(A)}). Er verliert ${lost} Mann.`, 'good');
     return;
   }
@@ -842,9 +951,15 @@ function baronReconsiderSide(id, say) {
   const st = sides.map((sd) => sideStrength(th, sd));
   const best = st[0] >= st[1] ? sides[0] : sides[1];
   const ratio = Math.max(...st) / Math.max(1, Math.min(...st));
-  if (def.trait === 'wendehals' ? ratio > 1.15 && b.side !== best : def.trait !== 'frommer' && def.trait !== 'rebell' && ratio > 1.8 && b.side && b.side !== best && Math.random() < 0.3) {
+  // Wesen: Rot bleibt bei seinem Eid, Blau geht zur stärkeren Seite, Grün nur unter Druck, Gelb aus Kränkung
+  const main = wesenHaupt(baronWesen(id));
+  let go = false;
+  if (main === 'blau') go = b.side !== best && ratio > 1.15 + Math.max(0, 0.8 - bAnteil(id, 'blau'));
+  else if (main === 'gruen') go = !!b.side && b.side !== best && ratio > 1.5 && Math.random() < 0.3;
+  else if (main === 'gelb') go = !!b.side && b.side !== best && ((b.kraenk || 0) >= 2 || (ratio > 1.8 && Math.random() < 0.2));
+  if (go) {
     const old = b.side;
-    b.side = best;
+    b.side = best; b.kraenk = 0;
     say(id, `${def.name} wechselt die Seite: ${old ? `Er verlässt ${SIDE_NAME[old]} und` : 'Er'} schwört ${SIDE_NAME[best]} die Treue.`, 'info', true);
   }
 }

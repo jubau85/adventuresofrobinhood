@@ -70,6 +70,7 @@ import { heimParteien, family, married, ageText, childAge, kinWith, baronMatch, 
 import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
 import {
   BARONS, BARON_IDS, baron, baronWesen, ranking, baronStatus, baronNews, traitName, SIDE_NAME, difficulty, BARON_GIFT, giftBlock, baronGiveGift, allianceBlock, offerAlliance,
+  BARON_FEST, festBlock, baronFeast, duelBlock, baronDuel, duelChance, peaceOfferBlock, acceptPeaceOffer, allianceNeed,
   feudBlock, declareFeud, peaceBlock, peaceCost, makePeace, baronIncome, baronUpkeep, baronShires, baronStrength, baronDefense, menCap, baronSiegeBlock,
 } from './barons.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
@@ -1883,8 +1884,11 @@ function baronAudience(site) {
       </dl>
     </div>
     ${wesenBekannt(bk) ? '' : `<div class="action"><div><b>Kundschafter (${KUNDSCHAFTER_PREIS} Gold)</b><p>Er hört sich an ${def.female ? 'ihrem' : 'seinem'} Hof und in ${def.female ? 'ihrem' : 'seinem'} Lager um. Danach weißt du, wie ${def.female ? 'sie' : 'er'} denkt und womit man ${def.female ? 'sie' : 'ihn'} gewinnt.</p></div>${btn('bspy', 'Aushorchen', kundschafterBlock(bk))}</div>`}
+    ${b.feud && b.offer && b.offer.until >= G.s.day ? `<div class="action"><div><b>Sein Friedensangebot</b><p>${b.offer.gold > 0 ? `Er zahlt dir ${fmt(b.offer.gold)} Gold Tribut` : b.offer.gold < 0 ? `Er will ${fmt(-b.offer.gold)} Gold` : 'Ohne Sühne und ohne Tribut'}, wenn die Fehde endet. Das Angebot gilt bis Tag ${b.offer.until}.</p></div>${btn('bpeaceok', 'Annehmen', peaceOfferBlock(id))}</div>` : ''}
     <div class="action"><div><b>Geschenk (${BARON_GIFT} Gold)</b><p>Silber, ein guter Falke, ein Fass Wein: Das Verhältnis steigt. Einmal am Tag.</p></div>${btn('bgift', 'Schenken', giftBlock(id))}</div>
-    ${b.ally || b.vassal ? '' : `<div class="action"><div><b>Bündnis anbieten</b><p>Ab einem Verhältnis von 40: Er schickt Männer, wenn du eine Burg belagerst, steht dir gegen Angreifer bei und greift dich nicht an.</p></div>${btn('bally', 'Bündnis', allianceBlock(id))}</div>`}
+    <div class="action"><div><b>Fest zu seinen Ehren (${BARON_FEST} Gold)</b><p>Spielleute, Braten, Wein und ein Lanzenstechen im Hof. Wer gern gesehen wird, vergisst dabei manchen Streit; andere finden es verschwendet. Einmal in der Woche.</p></div>${btn('bfest', 'Fest ausrichten', festBlock(id))}</div>
+    <div class="action"><div><b>Zweikampf</b><p>Ein Waffengang mit stumpfen Waffen vor seinem Hof (Aussicht etwa ${Math.round(duelChance(id) * 100)} %). Mancher Herr achtet nur den, der ihn bezwingt${b.feud ? '; in der Fehde gilt der Sieg manchem als Gottesurteil' : ''}. Wer unterliegt, trägt Prellungen davon.</p></div>${btn('bduel', 'Fordern', duelBlock(id), 'danger')}</div>
+    ${b.ally || b.vassal ? '' : `<div class="action"><div><b>Bündnis anbieten</b><p>Ab einem Verhältnis von ${allianceNeed(id)}: Er schickt Männer, wenn du eine Burg belagerst, steht dir gegen Angreifer bei und greift dich nicht an.</p></div>${btn('bally', 'Bündnis', allianceBlock(id))}</div>`}
     ${b.feud ? `<div class="action"><div><b>Frieden schließen</b><p>Er verlangt ${fmt(peaceCost(id))} Gold Sühne. Oder du belagerst seine Burg: Fällt sie, zahlt er Lösegeld und wird dein Vasall.</p></div>${btn('bpeace', 'Sühne zahlen', peaceBlock(id))}</div>`
       : b.vassal ? '' : `<div class="action"><div><b>Fehde ansagen</b><p>Dann darfst du seine Burg belagern (das Aufgebot findest du unten). Er wird seinerseits gegen deine Burgen ziehen.</p></div>${btn('bfeud', 'Fehde', feudBlock(id), 'danger')}</div>`}
     ${baronFamilyBox(id)}
@@ -2311,6 +2315,9 @@ const ACTIONS = {
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   bgift: (d) => { baronGiveGift(d.b); refreshPanel(); },
+  bfest: (d) => { baronFeast(d.b); refreshPanel(); },
+  bduel: (d) => confirmDialog(`${BARONS[d.b].name} zum Zweikampf fordern? Stumpfe Waffen, aber harte Schläge.`, 'Fordern', () => { const won = baronDuel(d.b); if (won !== null) log(won ? `Du bezwingst ${BARONS[d.b].name} im Zweikampf!` : `${BARONS[d.b].name} wirft dich in den Staub.`, won ? 'gold' : 'bad'); refreshPanel(); }),
+  bpeaceok: (d) => { acceptPeaceOffer(d.b); refreshPanel(); },
   bspy: (d) => { if (BARONS[d.b]) sendKundschafter(`b:${d.b}`, BARONS[d.b].name, baronWesen(d.b)); refreshPanel(); },
   bally: (d) => { offerAlliance(d.b); refreshPanel(); },
   bmarry: (d) => { marryBaron(d.b); refreshPanel(); },
