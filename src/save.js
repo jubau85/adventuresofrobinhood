@@ -41,7 +41,9 @@ export function saveData() {
       banners: bannerSaveData(),
       castle: { ...s.castle, recruits: s.castle.recruits.map(unitData) },
     },
-    groups: G.groups.filter((g) => !g.army && !g.defender && !g.mirror).map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, home: g.home, provoked: g.provoked, questId: g.questId, members: g.members.map(unitData) })),
+    groups: G.groups.filter((g) => !g.army && !g.defender && !g.mirror).map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, home: g.home, provoked: g.provoked, questId: g.questId, members: g.members.map(unitData),
+      // Reisende in der Nähe, ein Zug unter deinem Geleit (verkehr.js)
+      local: g.local || undefined, escort: g.escort || undefined, escortTo: g.escortTo, escortLen: g.escortLen, ambushAt: g.ambushAt, started: g.started || undefined, forced: g.escort ? g.forced : undefined })),
   };
   return data;
 }
@@ -62,7 +64,11 @@ export function deserialize(json) {
   G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
   for (const gd of data.groups) {
     const g = spawnGroup(gd.type, { pos: { x: gd.x, y: gd.y }, questId: gd.questId, members: gd.members });
-    if (g) { g.id = gd.id; g.home = gd.home; g.provoked = gd.provoked; }
+    if (g) {
+      g.id = gd.id; g.home = gd.home; g.provoked = gd.provoked;
+      if (gd.local) g.local = true;
+      if (gd.escort) Object.assign(g, { escort: gd.escort, escortTo: gd.escortTo, escortLen: gd.escortLen, ambushAt: gd.ambushAt || [], started: !!gd.started, forced: gd.forced || null });
+    }
   }
   G.nextId = Math.max(G.nextId, data.nextId);
   pruneRemovedSites();

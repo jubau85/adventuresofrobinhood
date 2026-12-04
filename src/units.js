@@ -1562,6 +1562,8 @@ export function updateGroups(dt) {
         continue;
       }
     }
+    // Ein Zug unter deinem Geleit wartet, solange du nicht bei ihm bist (verkehr.js)
+    if (g.escort && G.escortWait && G.escortWait(g)) continue;
     if (!g.path) {
       if (g.wait > 0) { g.wait -= dt; continue; }
       if (G.pathBudget > 0) { G.pathBudget--; chooseDest(g); }

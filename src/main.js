@@ -1347,6 +1347,7 @@ else boot((hot && hot.data) || {});
 // Für die Entwicklung in der Konsole erreichbar
 window.__ritter = G;
 window.__ritterCastle = castleSite;
+window.__ritterSaveFns = { serialize, deserialize };
 window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };

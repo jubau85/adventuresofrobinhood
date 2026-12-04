@@ -45,18 +45,55 @@ export function addRenown(n) {
 }
 
 // ---------------------------------------------------------------- Aufträge
-const QUEST_TYPES_BY_FACTION = {
-  sachsen: ['lieferung', 'banditen', 'bote', 'lieferung', 'banditen'],
-  normannen: ['lieferung', 'jagd', 'bote', 'banditen'],
-  kirche: ['lieferung', 'bote', 'banditen', 'lieferung'],
-  gilde: ['lieferung', 'lieferung', 'banditen', 'bote'],
-  waldleute: ['ueberfall', 'lieferung', 'ueberfall', 'bote'],
-  franken: ['lieferung', 'banditen', 'bote', 'lieferung'],
+// Was ein Ort zu vergeben hat, nach seiner Art (Gewicht je Auftrag): Botschaften und Wegelagerer vor allem, dazu
+// Geleitschutz für Händler und Pilger, Kopfgeld auf einen Räuberhauptmann und geraubtes Gut zurückholen. Waren liefern
+// will nur noch hier und da ein Markt.
+const QUEST_MIX = {
+  burg: [['bote', 3], ['banditen', 3], ['kopfgeld', 2], ['geleit', 1], ['raubgut', 1]],
+  abtei: [['bote', 4], ['geleit', 2], ['banditen', 2], ['raubgut', 2]],
+  markt: [['geleit', 3], ['bote', 2], ['banditen', 2], ['raubgut', 2], ['lieferung', 1]],
+  stadt: [['geleit', 3], ['bote', 3], ['banditen', 2], ['raubgut', 1], ['kopfgeld', 1], ['lieferung', 1]],
+  dorf: [['banditen', 3], ['bote', 2], ['raubgut', 2], ['kopfgeld', 1]],
+  halle: [['banditen', 3], ['bote', 2], ['kopfgeld', 2]],
+  mine: [['banditen', 3], ['bote', 2], ['geleit', 1]],
 };
+// Die Waldleute vergeben ihre eigenen Aufträge; die Normannen schicken dazu Wilderern nach
+const QUEST_MIX_FACTION = { waldleute: [['ueberfall', 3], ['bote', 2]] };
+const QUEST_EXTRA = { normannen: [['jagd', 1]] };
+function questType(site) {
+  let mix = QUEST_MIX_FACTION[site.faction] || QUEST_MIX[site.type] || [['bote', 2], ['banditen', 2]];
+  mix = mix.concat(QUEST_EXTRA[site.faction] || []);
+  // Geleitschutz nur im Einzelspiel (die Reisenden rechnet sonst der Gastgeber für alle)
+  if (G.mp) mix = mix.filter(([t]) => t !== 'geleit');
+  const sum = mix.reduce((a, [, w]) => a + w, 0);
+  let r = Math.random() * sum;
+  for (const [t, w] of mix) { if (r < w) return t; r -= w; }
+  return mix[0][0];
+}
+
+// Wer einen Brief schickt und was darin steht, nach der Art des Ortes
+const SENDER = { burg: 'Der Burgherr', abtei: 'Der Abt', stadt: 'Der Rat der Stadt', markt: 'Der Marktvogt', dorf: 'Der Schulze', halle: 'Der Herr der Halle', mine: 'Der Bergvogt', lager: 'Der Anführer der Waldleute' };
+const LETTER = {
+  burg: ['eine Einladung zum Hoftag', 'eine Bitte um Waffenhilfe gegen einen Nachbarn', 'ein Heiratsangebot für eine Tochter des Hauses', 'eine Mahnung wegen eines unbezahlten Lösegelds', 'die Nachricht, dass die Fehde beigelegt ist'],
+  abtei: ['die Nachricht vom Tod des alten Priors', 'eine Bitte um Reliquien für den neuen Altar', 'eine Abschrift der Klosterregel', 'die Urkunde über eine Schenkung, mit Siegel', 'eine Einladung zur Weihe der neuen Kirche'],
+  stadt: ['die Preise vom letzten Markt', 'eine Klage wegen eines zu hohen Zolls', 'die Bitte um Geleit für die Kaufleute zur Messe', 'einen Wechselbrief eines Kaufmanns', 'eine Warnung vor falschen Münzen'],
+  markt: ['die Preise vom letzten Markt', 'eine Klage wegen eines zu hohen Zolls', 'einen Wechselbrief eines Kaufmanns', 'die Ankündigung des nächsten Jahrmarkts'],
+  dorf: ['eine Klage wegen gestohlener Schafe', 'die Bitte um einen Priester für die Kapelle', 'eine Warnung vor einer Räuberbande im Wald', 'die Nachricht von einer schlechten Ernte'],
+  halle: ['eine Einladung zum Gelage', 'eine Warnung vor einer Räuberbande', 'eine Bitte um Waffenhilfe'],
+  mine: ['eine Bitte um mehr Grubenholz', 'die Nachricht von einer neuen Erzader', 'eine Klage über Räuber an der Erzstraße'],
+  lager: ['eine Warnung vor den Häschern des Vogts', 'die Nachricht, wo der nächste Steuerzug langkommt'],
+};
+// Räuberhauptleute, auf die ein Kopfgeld ausgesetzt ist
+const CHIEF_NAMES = ['Konrad', 'Hugo', 'Gerold', 'Walter', 'Rainald', 'Odo', 'Bertram', 'Wido', 'Fulko', 'Hagen', 'Lambert', 'Eberhard', 'Gunther', 'Ulrich', 'Ralf'];
+const CHIEF_NICK = ['der Rote', 'Schwarzbart', 'Einauge', 'der Schlächter', 'Galgenstrick', 'vom Hohlweg', 'Wolfszahn', 'der Lange', 'Pechfinger', 'Eisenfaust', 'der Schinder', 'Krähenfuß'];
+// Was die Wegelagerer geraubt haben
+const LOOT = [
+  ['einen Wagen mit Tuch', 'das Tuch'], ['die Kasse eines Kaufmanns', 'die Kasse'], ['den Kelch aus der Kapelle', 'den Kelch'], ['ein Fass Wein des Burgherrn', 'das Fass'],
+  ['die Zinsabgaben eines ganzen Dorfes', 'die Abgaben'], ['ein Pferd mit Sattel und Zaumzeug', 'das Pferd'], ['die Glocke für die neue Kirche', 'die Glocke'], ['ein Bündel Urkunden mit Siegeln', 'die Urkunden'],
+];
 
 function makeQuest(site) {
-  const types = QUEST_TYPES_BY_FACTION[site.faction] || ['lieferung'];
-  const type = pick(types);
+  const type = questType(site);
   const q = { id: G.s.questSeq++, type, from: site.id, faction: site.faction, state: 'offen', created: G.s.day };
   const others = G.world.sites.filter((s) => s.id !== site.id && s.type !== 'spieler' && (s.type !== 'lager' || site.faction === 'waldleute'));
   switch (type) {
@@ -76,6 +113,40 @@ function makeQuest(site) {
       q.title = 'Wegelagerer vertreiben';
       q.desc = `Eine Bande überfällt Reisende bei ${site.name}. Zerschlag sie und kehr zurück.`;
       break;
+    case 'kopfgeld': {
+      const chief = `${pick(CHIEF_NAMES)} ${pick(CHIEF_NICK)}`;
+      q.chief = chief;
+      q.days = 7;
+      q.reward = { gold: randInt(160, 260), rep: randInt(10, 14), renown: 4 };
+      q.title = `Kopfgeld: ${chief}`;
+      q.desc = `${chief} und seine Spießgesellen plündern die Höfe um ${site.name}. ${SENDER[site.type] || 'Man'} hat ein Kopfgeld auf ihn ausgesetzt. Bring ihn zur Strecke und hol dir das Geld hier ab.`;
+      break;
+    }
+    case 'raubgut': {
+      const [what, short] = pick(LOOT);
+      q.loot = short;
+      q.days = 5;
+      q.reward = { gold: randInt(90, 160), rep: randInt(9, 13), renown: 2 };
+      q.title = 'Geraubtes Gut zurückholen';
+      q.desc = `Wegelagerer haben bei ${site.name} ${what} geraubt und sich damit in die Wälder verzogen. Stell sie und bring ${short} zurück.`;
+      break;
+    }
+    case 'geleit': {
+      // Ein Händlerzug (bei einer Abtei: Pilger) will in einen Ort in der Nähe; unterwegs lauern Räuber
+      const near = others.filter((s) => s.land === site.land && !['einsiedelei', 'lager', 'mine'].includes(s.type)
+        && Math.hypot(s.x - site.x, s.y - site.y) > 40 && Math.hypot(s.x - site.x, s.y - site.y) < 150);
+      if (!near.length) return makeBote(q, site, others);
+      const tgt = pick(near), pil = site.type === 'abtei';
+      q.target = tgt.id; q.who = pil ? 'pilger' : 'haendler';
+      q.days = 4;
+      const d = Math.hypot(tgt.x - site.x, tgt.y - site.y);
+      q.reward = { gold: Math.round(70 + d * 0.8), rep: randInt(8, 12), renown: 2 };
+      q.title = pil ? `Pilger nach ${tgt.name} geleiten` : `Händlerzug nach ${tgt.name} geleiten`;
+      q.desc = pil
+        ? `Eine Schar Pilger will nach ${tgt.name} und fürchtet die Räuber am Weg. Geh mit ihnen und sorg dafür, dass sie heil ankommen. Ohne dich warten sie.`
+        : `Ein Kaufmann will mit seinem Wagen nach ${tgt.name} und sucht ein Geleit. Reite mit und schütz den Zug vor Wegelagerern. Er zahlt bei der Ankunft. Ohne dich wartet er.`;
+      break;
+    }
     case 'jagd':
       q.days = 5;
       q.reward = { gold: randInt(100, 170), rep: randInt(10, 14), renown: 2 };
@@ -88,23 +159,33 @@ function makeQuest(site) {
       q.title = 'Steuerkasse erleichtern';
       q.desc = 'Ein Steuereintreiber ist mit seiner Wache unterwegs. Nimm ihm ab, was er den Bauern abgepresst hat.';
       break;
-    case 'bote': {
-      // Meist ein Ort in der Nähe, manchmal eine Botschaft übers Meer
-      const near = others.filter((s) => s.land === site.land && Math.hypot(s.x - site.x, s.y - site.y) < 170 * MAP_K);
-      const tgt = pick(near.length && Math.random() < 0.8 ? near : others);
-      const overSea = tgt.land !== site.land;
-      q.target = tgt.id;
-      q.days = overSea ? 7 : 5;
-      const d = Math.hypot(tgt.x - site.x, tgt.y - site.y);
-      q.reward = { gold: Math.round(30 + (d / MAP_K) * 0.6 + (overSea ? 60 : 0)), rep: randInt(4, 7) + (overSea ? 2 : 0), renown: overSea ? 2 : 1 };
-      // Einsiedler und Gruben liegen abseits: Der Brief geht an eine Person, nicht an einen Ort
-      const to = tgt.type === 'einsiedelei' ? `zum Einsiedler (${tgt.name})` : tgt.type === 'mine' ? `zum Steiger der ${tgt.name}` : `nach ${tgt.name}`;
-      q.title = tgt.type === 'einsiedelei' ? 'Botschaft an den Einsiedler' : tgt.type === 'mine' ? `Botschaft an die ${tgt.name}` : `Botschaft nach ${tgt.name}`;
-      q.desc = `Bring einen versiegelten Brief ${to}.${overSea ? ' Dafür musst du übers Meer: Schiffe fahren in Dover, Portsmouth und London.' : ''} Abgeben kannst du ihn dort im Fenster des Ortes (E).`;
-      break;
-    }
+    case 'bote': return makeBote(q, site, others);
     default: break;
   }
+  return q;
+}
+
+// Eine Botschaft: meist in einen Ort in der Nähe, manchmal übers Meer. Manche sind eilig (und jemand will sie abfangen),
+// auf manche soll eine Antwort zurück.
+function makeBote(q, site, others) {
+  q.type = 'bote';
+  const near = others.filter((s) => s.land === site.land && Math.hypot(s.x - site.x, s.y - site.y) < 170 * MAP_K);
+  const tgt = pick(near.length && Math.random() < 0.8 ? near : others);
+  const overSea = tgt.land !== site.land, d = Math.hypot(tgt.x - site.x, tgt.y - site.y);
+  const person = tgt.type === 'einsiedelei' || tgt.type === 'mine';
+  q.target = tgt.id;
+  q.days = overSea ? 7 : 5;
+  q.reward = { gold: Math.round(30 + (d / MAP_K) * 0.6 + (overSea ? 60 : 0)), rep: randInt(4, 7) + (overSea ? 2 : 0), renown: overSea ? 2 : 1 };
+  if (!overSea && !person && d < 80 * MAP_K && Math.random() < 0.3) {
+    q.eil = true; q.lauer = true; q.days = 3;
+    q.reward.gold = Math.round(q.reward.gold * 1.6); q.reward.renown += 1;
+  } else if (!overSea && !person && Math.random() < 0.2) q.lauer = true;
+  if (!overSea && !person && !q.eil && Math.random() < 0.35) { q.antwort = true; q.days += 2; q.reward.gold = Math.round(q.reward.gold * 1.4); q.reward.rep += 2; }
+  // Einsiedler und Gruben liegen abseits: Der Brief geht an eine Person, nicht an einen Ort
+  const to = tgt.type === 'einsiedelei' ? `zum Einsiedler (${tgt.name})` : tgt.type === 'mine' ? `zum Steiger der ${tgt.name}` : `nach ${tgt.name}`;
+  const what = pick(LETTER[site.type] || ['einen versiegelten Brief']);
+  q.title = tgt.type === 'einsiedelei' ? 'Botschaft an den Einsiedler' : tgt.type === 'mine' ? `Botschaft an die ${tgt.name}` : `${q.eil ? 'Eilige ' : ''}Botschaft nach ${tgt.name}`;
+  q.desc = `${SENDER[site.type] || 'Man'} schickt ${what} ${to}.${q.eil ? ' Es eilt, und man munkelt, dass jemand den Brief abfangen will.' : ''}${q.antwort ? ` Warte dort auf die Antwort und bring sie nach ${site.name} zurück.` : ''}${overSea ? ' Dafür musst du übers Meer: Schiffe fahren in den Häfen.' : ''} Abgeben kannst du ihn dort im Fenster des Ortes (E).`;
   return q;
 }
 
@@ -119,7 +200,7 @@ export function refreshTownQuests(site) {
 export function activeQuests() { return G.s.quests; }
 
 // Aufträge mit einer Gruppe: Art, Umkreis um den Ort, Mindestabstand
-const QUEST_GROUP = { banditen: ['banditen', 22, 10], jagd: ['waldleute', 24, 10], ueberfall: ['steuer', 28, 12] };
+const QUEST_GROUP = { banditen: ['banditen', 22, 10], jagd: ['waldleute', 24, 10], ueberfall: ['steuer', 28, 12], raubgut: ['banditen', 24, 10], kopfgeld: ['raubritter', 30, 14] };
 export function acceptQuest(siteId, qid) {
   const town = G.s.towns[siteId];
   const q = town.quests.find((x) => x.id === qid);
@@ -132,12 +213,16 @@ export function acceptQuest(siteId, qid) {
   let spec = QUEST_GROUP[q.type] || null;
   // Den Steuereintreiber stellt die Partei, der die Grafschaft gehört (verkehr.js)
   if (spec && spec[0] === 'steuer' && G.taxTypeAt) spec = [G.taxTypeAt(site), spec[1], spec[2]];
+  // Der Räuberhauptmann: in den ersten Tagen eine große Bande, später Raubritter mit Söldnern
+  if (q.type === 'kopfgeld' && G.s.day < 4) spec = ['banditen', spec[1], spec[2], 1.7];
   // Mehrspieler-Gast: Der Gastgeber nimmt den Auftrag für alle vom Brett und stellt die Bande auf (mpwelt.js)
   if (!(G.mpQuestGroup && G.mpQuestGroup(q, siteId, spec))) {
     if (G.onQuestTaken) G.onQuestTaken(siteId, q.id);
-    const g = spec && spawnGroup(spec[0], { near: { x: site.x, y: site.y, r: spec[1], rMin: spec[2] }, questId: q.id });
-    if (g) { q.groupId = g.id; q.tx = g.x; q.ty = g.y; }
+    const g = spec && spawnGroup(spec[0], { near: { x: site.x, y: site.y, r: spec[1], rMin: spec[2] }, questId: q.id, scale: spec[3] || 1 });
+    if (g) { q.groupId = g.id; q.tx = g.x; q.ty = g.y; if (q.chief) g.chief = q.chief; }
   }
+  // Geleitschutz: Der Zug wartet vor dem Ort auf dich (verkehr.js)
+  if (q.type === 'geleit' && G.startEscort && !G.startEscort(q, site)) { log('Der Zug ist schon ohne dich aufgebrochen.', 'bad'); return; }
   G.s.quests.push(q);
   log(`Auftrag angenommen: ${q.title}. Frist bis Tag ${q.deadline}.`, 'gold');
 }
@@ -146,6 +231,11 @@ export function questTarget(q) {
   if (q.groupId && q.state === 'aktiv') {
     const g = G.groups.find((x) => x.id === q.groupId);
     if (g) return { x: g.x, y: g.y, label: q.title };
+  }
+  if (q.type === 'geleit' && q.state === 'aktiv') {
+    const g = G.groups.find((x) => x.id === q.escortId);
+    if (g) return { x: g.x, y: g.y, label: q.title };
+    const s = siteById(q.target); return { x: s.x, y: s.y, label: s.name };
   }
   if (q.type === 'bote' && q.state === 'aktiv') { const s = siteById(q.target); return { x: s.x, y: s.y, label: s.name }; }
   const s = siteById(q.from);
@@ -173,9 +263,26 @@ export function deliverQuest(q) {
   reward(q);
 }
 
-export function claimQuest(q) { if (q.state === 'erfuellt') reward(q); }
+export function claimQuest(q) {
+  if (q.state !== 'erfuellt') return;
+  if (q.loot) log(`Du bringst ${q.loot} zurück nach ${siteById(q.from).name}.`, 'good');
+  else if (q.chief) log(`Der Räuberhauptmann ${q.chief} ist erledigt. Die Bauern um ${siteById(q.from).name} atmen auf.`, 'good');
+  reward(q);
+}
 
-export function deliverLetter(q) { if (q.type === 'bote') reward(q); }
+// Brief abgeben; soll eine Antwort zurück, geht es nun mit ihr heim zum Absender
+export function deliverLetter(q) {
+  if (q.type !== 'bote') return;
+  if (q.antwort && !q.answered) {
+    const back = siteById(q.from), at = siteById(q.target);
+    q.answered = true; q.answerFrom = q.target; q.target = q.from; q.lauer = false;
+    q.title = `Antwort nach ${back.name} bringen`;
+    q.desc = `Die versiegelte Antwort aus ${at.name} gehört nach ${back.name}. Gib sie dort im Fenster des Ortes (E) ab.`;
+    log(`In ${at.name} liest man den Brief und gibt dir eine versiegelte Antwort mit. Bring sie nach ${back.name}.`, 'gold');
+    return;
+  }
+  reward(q);
+}
 
 export function abandonQuest(q) {
   G.s.quests = G.s.quests.filter((x) => x !== q);
@@ -184,6 +291,7 @@ export function abandonQuest(q) {
     if (g) g.questId = null;
     if (G.onQuestDropped) G.onQuestDropped(q);
   }
+  if (q.escortId && G.endEscort) G.endEscort(q);
   changeRep(q.faction, -2);
   log(`Auftrag aufgegeben: ${q.title}.`);
 }
@@ -194,7 +302,9 @@ export function onQuestGroupDestroyed(g) {
   if (!q) return;
   q.state = 'erfuellt';
   const s = siteById(q.from);
-  log(`Auftrag „${q.title}“ erledigt. Hol dir die Belohnung in ${s.name}.`, 'gold');
+  if (q.chief) log(`${q.chief} liegt im Staub. Hol dir das Kopfgeld in ${s.name}.`, 'gold');
+  else if (q.loot) log(`Du nimmst den Räubern ${q.loot} wieder ab. Bring es nach ${s.name}.`, 'gold');
+  else log(`Auftrag „${q.title}“ erledigt. Hol dir die Belohnung in ${s.name}.`, 'gold');
 }
 
 export function dailyQuests() {
@@ -202,6 +312,7 @@ export function dailyQuests() {
     if (q.state === 'aktiv' && G.s.day > q.deadline) {
       G.s.quests = G.s.quests.filter((x) => x !== q);
       if (q.groupId) { const g = G.groups.find((x) => x.id === q.groupId); if (g) g.questId = null; if (G.onQuestDropped) G.onQuestDropped(q); }
+      if (q.escortId && G.endEscort) G.endEscort(q);
       log(`Frist verstrichen: ${q.title}.`, 'bad');
       changeRep(q.faction, -4);
     }
@@ -222,3 +333,6 @@ export function giveGift(site) {
   changeRep(site.faction, randInt(3, 5), true);
 }
 
+
+// Für Tests
+if (typeof window !== 'undefined') window.__ritterAuftrag = { makeQuest, acceptQuest, deliverLetter, claimQuest, questTarget, refreshTownQuests, dailyQuests, abandonQuest, onQuestGroupDestroyed };

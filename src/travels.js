@@ -24,8 +24,8 @@ export const WAGON = 40;          // so viel lädt ein Wagen
 const FOOD_PER_DAY = 3;           // Zehrgeld je Kopf und Tag
 const FERRY = 12;                 // Fährgeld je Kopf und Überfahrt
 const SEA_DAYS = 1.5;             // eine Überfahrt kostet so viel Zeit
-export const DELEGABLE = { bote: 1, lieferung: 1, banditen: 1, jagd: 1, ueberfall: 1 };
-const KIND_OF = { bote: 'bote', lieferung: 'lieferung', banditen: 'kampf', jagd: 'kampf', ueberfall: 'kampf' };
+export const DELEGABLE = { bote: 1, lieferung: 1, banditen: 1, jagd: 1, ueberfall: 1, kopfgeld: 1, raubgut: 1 };
+const KIND_OF = { bote: 'bote', lieferung: 'lieferung', banditen: 'kampf', jagd: 'kampf', ueberfall: 'kampf', kopfgeld: 'kampf', raubgut: 'kampf' };
 
 // ---------------------------------------------------------------- Wer reist
 export function companion(id) { return G.s.companions.find((c) => c.id === Number(id)) || null; }
@@ -96,7 +96,9 @@ export function planTrip(spec) {
     if (!q || q.state !== 'aktiv' || !DELEGABLE[q.type]) { out.why = 'Diesen Auftrag kann niemand mehr übernehmen.'; return out; }
     if (q.agent && trips().some((t) => t.id === q.agent)) { out.why = 'Für diesen Auftrag ist schon jemand unterwegs.'; return out; }
     out.quest = q; out.kind = KIND_OF[q.type];
-    if (q.type === 'bote') out.stops = [{ pt: sitePt(siteById(q.target)), act: 'bote' }];
+    // Soll eine Antwort zurück, geht es vom Empfänger mit ihr zum Absender
+    if (q.type === 'bote' && q.antwort && !q.answered) out.stops = [{ pt: sitePt(siteById(q.target)), act: 'antwort' }, { pt: sitePt(siteById(q.from)), act: 'bote' }];
+    else if (q.type === 'bote') out.stops = [{ pt: sitePt(siteById(q.target)), act: 'bote' }];
     else if (q.type === 'lieferung') {
       if ((store[q.good] || 0) < q.qty) { out.why = `Dafür fehlen ${q.qty - (store[q.good] || 0)} ${GOODS[q.good].name} ${out.source === 'lager' ? 'im Burglager' : 'in deiner Ladung'}.`; return out; }
       out.cargo = { [q.good]: q.qty };
@@ -299,6 +301,11 @@ function arrive(t) {
       if (st.act === 'lieferung') { G.s.towns[q.from].stock[q.good] += t.cargo[q.good] || 0; t.cargo[q.good] = 0; }
       rewardQuest(q, who);
       for (const u of us) grantXp(u, 30);
+    }
+  } else if (st.act === 'antwort') {
+    if (q && q.state === 'aktiv' && !q.answered) {
+      q.answered = true; q.answerFrom = q.target; q.target = q.from; q.lauer = false;
+      log(`${who} ${pl ? 'bekommen' : 'bekommt'} in ${st.name} die Antwort und ${pl ? 'machen' : 'macht'} sich auf den Rückweg.`);
     }
   } else if (st.act === 'kampf') tripFight(t, us, q);
   else if (st.act === 'markt1' || st.act === 'markt2') market(t, siteById(st.site), st.act === 'markt1', us);

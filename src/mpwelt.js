@@ -272,7 +272,7 @@ mpAddCommand('auftrag', (mp, from, a) => {
   mpWorldSoon(true);
   const spec = Array.isArray(a.spec) && GROUP_TYPES[a.spec[0]] ? a.spec : null;
   if (!spec) return { ok: true };
-  const g = spawnGroup(spec[0], { near: { x: site.x, y: site.y, r: numW(spec[1], 22), rMin: numW(spec[2], 10) }, questId: a.id });
+  const g = spawnGroup(spec[0], { near: { x: site.x, y: site.y, r: numW(spec[1], 22), rMin: numW(spec[2], 10) }, questId: a.id, scale: Math.min(2, Math.max(0.5, numW(spec[3], 1))) });
   if (!g) return { ok: true };
   g.questOwner = mpSeatOf(from);
   return { ok: true, gid: g.id, x: +g.x.toFixed(1), y: +g.y.toFixed(1) };

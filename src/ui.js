@@ -712,7 +712,7 @@ function letterActions(site, who = null) {
   const qs = G.s.quests.filter((q) => q.type === 'bote' && q.target === site.id);
   if (!qs.length) return '';
   const to = who || LETTER_TO[site.type] || `den Herrn von ${site.name}`;
-  return `<h3>Botschaft</h3>${qs.map((q) => `<div class="action"><div><b>${esc(q.title)}</b><p>Der versiegelte Brief aus ${esc(siteById(q.from).name)} ist bestimmt für ${esc(to)}. Belohnung ${fmt(q.reward.gold)} Gold und Ansehen ${esc(beiFaction(q.faction))}.</p></div><button class="btn primary" data-act="letter" data-q="${q.id}">Brief übergeben</button></div>`).join('')}`;
+  return `<h3>Botschaft</h3>${qs.map((q) => `<div class="action"><div><b>${esc(q.title)}</b><p>${q.answered ? `Die versiegelte Antwort aus ${esc(siteById(q.answerFrom).name)}` : `Der versiegelte Brief aus ${esc(siteById(q.from).name)}`} ist bestimmt für ${esc(to)}.${q.antwort && !q.answered ? ' Man wird dir eine Antwort mitgeben.' : ` Belohnung ${fmt(q.reward.gold)} Gold und Ansehen ${esc(beiFaction(q.faction))}.`}</p></div><button class="btn primary" data-act="letter" data-q="${q.id}">${q.answered ? 'Antwort übergeben' : 'Brief übergeben'}</button></div>`).join('')}`;
 }
 
 // Ein geplünderter Ort: leer, kein Markt, kein Gasthaus. Mit Sühne kehren die Leute früher zurück.
@@ -1121,7 +1121,7 @@ function townQuests(site) {
   const town = G.s.towns[site.id];
   const mine = relevantQuests(site).map((q) => {
     let btn = '';
-    if (q.type === 'bote' && q.target === site.id) btn = `<button class="btn primary" data-act="letter" data-q="${q.id}">Brief übergeben</button>`;
+    if (q.type === 'bote' && q.target === site.id) btn = `<button class="btn primary" data-act="letter" data-q="${q.id}">${q.answered ? 'Antwort übergeben' : 'Brief übergeben'}</button>`;
     else if (q.state === 'erfuellt') btn = `<button class="btn primary" data-act="claim" data-q="${q.id}">Belohnung abholen</button>`;
     else if (q.type === 'lieferung') btn = `<button class="btn primary" data-act="deliver" data-q="${q.id}" ${canDeliver(q) ? '' : 'disabled'}>${canDeliver(q) ? 'Liefern' : `Du hast ${G.s.cargo[q.good] || 0}/${q.qty}`}</button>`;
     return questCard(q, btn);

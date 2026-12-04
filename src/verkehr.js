@@ -13,8 +13,8 @@ import { G, log, homeName } from './state.js';
 import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T, MAP_S } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
 import { siteById, cargoFree, addCargo } from './economy.js';
-import { landAt } from './world.js';
-import { changeRep, addRenown, isAlly } from './politics.js';
+import { landAt, isWalkable } from './world.js';
+import { changeRep, addRenown, isAlly, rewardQuest } from './politics.js';
 import { castleSite } from './castle.js';
 import { SHIRES, HOME_SHIRE, shireOwner, shireTax, ownsHomeShire, shireOfSite } from './shires.js';
 import { ringR } from './plots.js';
@@ -78,6 +78,7 @@ function trafficTick(dt) {
   tickT -= dt; ambushT -= dt;
   if (tickT > 0) return;
   tickT = 2.5;
+  escortTick(); lauerTick();
   const heroes = heroSpots();
   // Wer weit weg von allen Helden ist (oder angekommen und außer Sicht), verschwindet
   for (const g of [...G.groups]) {
@@ -115,6 +116,7 @@ function wegAmbush() {
 const prevArrive = G.onGroupArrive;
 G.onGroupArrive = (g) => {
   if (g.taxRun) { taxArrive(g); return; }
+  if (g.escort) { escortArrive(g); return; }
   if (g.local) {
     g.arrived = true;
     // Angekommen: ins Tor und weg, wenn niemand hinsieht; sonst bleiben sie eine Weile stehen
@@ -135,8 +137,120 @@ G.onGroupDestroyed = (g) => {
   }
   // Wegelagerer, die gerade Reisende überfielen: Die Reisenden danken dir
   const victim = g.feud && g.feud.members && g.feud.members.length ? g.feud : g.ambushOf ? G.groups.find((o) => o.id === g.ambushOf && o.members.length) : null;
-  if (victim && GROUP_TYPES[victim.type] && (GROUP_TYPES[victim.type].civil || victim.type === 'haendler')) thank(victim);
+  if (victim && victim.escort) log(victim.type === 'pilger' ? 'Die Pilger danken Gott und dir und ziehen weiter.' : 'Der Kaufmann atmet auf, und der Zug zieht weiter.', 'good');
+  else if (victim && GROUP_TYPES[victim.type] && (GROUP_TYPES[victim.type].civil || victim.type === 'haendler')) thank(victim);
 };
+
+// ---------------------------------------------------------------- Geleitschutz und Lauer (Aufträge, politics.js)
+// Ein Händlerzug oder eine Schar Pilger, die du in einen Ort in der Nähe geleitest: Sie warten vor dem Ort, bis du bei
+// ihnen bist, und ziehen nur weiter, solange du in der Nähe bleibst. Unterwegs lauern ihnen ein- oder zweimal
+// Wegelagerer auf. Kommen sie an, zahlen sie; gehen sie unterwegs zugrunde, ist der Auftrag verloren.
+const ESCORT_NEAR = 16;
+// Ein begehbares Feld auf derselben Landmasse, möglichst auf der Straße und in Richtung (dx, dy)
+function wegSpot(x0, y0, r0, r1, dx = 0, dy = 0) {
+  const W = G.world, N = W.N, land = landAt(W, x0, y0);
+  let best = null, bs = -Infinity;
+  for (let k = 0; k < 160; k++) {
+    const a = Math.random() * Math.PI * 2, r = rnd(r0, r1);
+    const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r, xi = Math.floor(x), yi = Math.floor(y);
+    if (xi < 2 || yi < 2 || xi >= N - 2 || yi >= N - 2 || !isWalkable(W, x, y) || W.landId[yi * N + xi] !== land) continue;
+    const sc = Math.cos(a) * dx + Math.sin(a) * dy + (W.tiles[yi * N + xi] === T.ROAD ? 0.8 : 0) + Math.random() * 0.2;
+    if (sc > bs) { bs = sc; best = { x: xi + 0.5, y: yi + 0.5 }; }
+  }
+  return best;
+}
+
+G.startEscort = (q, site) => {
+  const t = siteById(q.target);
+  if (!t) return false;
+  const l = Math.hypot(t.x - site.x, t.y - site.y) || 1;
+  const pos = wegSpot(site.x, site.y, 5, 13, (t.x - site.x) / l, (t.y - site.y) / l);
+  const g = pos && spawnGroup(q.who || 'haendler', { pos });
+  if (!g) return false;
+  g.escort = q.id; g.escortTo = t.id; g.escortLen = Math.hypot(t.x - g.x, t.y - g.y);
+  g.ambushAt = [rnd(0.25, 0.55)];
+  if (g.escortLen > 80) g.ambushAt.push(rnd(0.62, 0.85));
+  g.path = null; g.forced = null; g.wait = 0;
+  q.escortId = g.id;
+  return true;
+};
+// Ohne dich warten sie (units.js, updateGroups); bist du da, brechen sie auf
+G.escortWait = (g) => {
+  if (humanDist(g.x, g.y) > ESCORT_NEAR) return true;
+  if (!g.started) {
+    g.started = true;
+    const t = siteById(g.escortTo);
+    if (t) { sendTo(g, t); log(`${g.type === 'pilger' ? 'Die Pilger brechen' : 'Der Händlerzug bricht'} mit dir nach ${t.name} auf. Bleib in ihrer Nähe.`, 'gold'); }
+  }
+  return false;
+};
+G.endEscort = (q) => {
+  const g = G.groups.find((x) => x.id === q.escortId);
+  if (g) { g.escort = null; g.local = true; }
+  q.escortId = null;
+};
+function escortArrive(g) {
+  const t = siteById(g.escortTo);
+  if (t && Math.hypot(g.x - t.x, g.y - t.y) > 10) { sendTo(g, t); return; }
+  const q = G.s.quests.find((x) => x.id === g.escort && x.state === 'aktiv');
+  g.escort = null; g.local = true; g.arrived = true; g.forced = null; g.wait = rnd(12, 25);
+  if (q) {
+    q.escortId = null;
+    log(g.type === 'pilger' ? `Die Pilger sind heil in ${t ? t.name : 'ihrem Ziel'} angekommen und segnen dich.` : `Der Händlerzug ist heil in ${t ? t.name : 'seinem Ziel'} angekommen. Der Kaufmann zahlt dich aus.`, 'good');
+    rewardQuest(q);
+  }
+}
+function escortTick() {
+  for (const q of [...G.s.quests]) {
+    if (q.type !== 'geleit' || q.state !== 'aktiv' || !q.escortId) continue;
+    const g = G.groups.find((x) => x.id === q.escortId);
+    if (!g || !g.members.length) {
+      G.s.quests = G.s.quests.filter((x) => x !== q);
+      changeRep(q.faction, -5);
+      log(`${q.who === 'pilger' ? 'Die Pilger, die du geleiten solltest, sind' : 'Der Händlerzug, den du geleiten solltest, ist'} unterwegs umgekommen. In ${siteById(q.from).name} wird man das nicht vergessen (Ansehen −5).`, 'bad');
+      continue;
+    }
+    if (!g.started || g.feud || g.engaged) continue;
+    const t = siteById(g.escortTo);
+    if (!t) continue;
+    const left = Math.hypot(t.x - g.x, t.y - g.y);
+    // Vor dem Ziel (oder vor einem geschlossenen Tor, das den Weg abbricht): angekommen
+    if (left < 10) { escortArrive(g); continue; }
+    if (!g.forced && !g.path) sendTo(g, t);
+    // Wegelagerer lauern dem Zug auf, ein Stück voraus am Weg
+    const prog = 1 - left / (g.escortLen || left);
+    if (g.ambushAt && g.ambushAt.length && prog >= g.ambushAt[0] && left > 16 && humanDist(g.x, g.y) < 30) {
+      g.ambushAt.shift();
+      const spot = wegSpot(g.x + ((t.x - g.x) / left) * 11, g.y + ((t.y - g.y) / left) * 11, 0, 4);
+      const b = spot && spawnGroup('banditen', { pos: spot, scale: 1 + Math.min(0.8, G.s.day / 25) });
+      if (b) {
+        b.ambushOf = g.id; b.wait = 0; b.path = null;
+        log(g.type === 'pilger' ? 'Aus dem Gebüsch vor den Pilgern brechen Wegelagerer hervor!' : 'Vor dem Händlerzug versperren Wegelagerer den Weg!', 'bad');
+      }
+    }
+  }
+}
+
+// Eilige oder begehrte Briefe: Unterwegs wartet jemand darauf, sie dir abzunehmen
+function lauerTick() {
+  const p = G.s.player;
+  if (!p || p.dead || G.s.abroad || G.bb || G.siege || G.tour) return;
+  for (const q of G.s.quests) {
+    if (q.type !== 'bote' || q.state !== 'aktiv' || !q.lauer || q.lauerDone || q.answered) continue;
+    const a = siteById(q.from), t = siteById(q.target);
+    if (!a || !t || a.land !== t.land) continue;
+    const total = Math.hypot(t.x - a.x, t.y - a.y), left = Math.hypot(t.x - p.x, t.y - p.y);
+    if (total < 45 || left > total * 0.72 || left < 28) continue;
+    // Nur, wenn du wirklich auf dem Weg bist (nicht weit abseits der Linie)
+    if (Math.hypot(p.x - a.x, p.y - a.y) + left > total * 1.35) continue;
+    const spot = wegSpot(p.x + ((t.x - p.x) / left) * 20, p.y + ((t.y - p.y) / left) * 20, 0, 5);
+    const b = spot && spawnGroup('banditen', { pos: spot, scale: q.eil ? 1.5 : 1.1 });
+    if (!b) continue;
+    q.lauerDone = true;
+    b.lauerOf = q.id; b.wait = 0; b.path = null;
+    log(q.eil ? 'Vor dir am Weg bewegt sich etwas im Gebüsch. Wer den Brief abfangen will, wartet dort auf dich.' : 'Vor dir am Weg lungern ein paar Gestalten herum. Sie sehen nicht aus wie Bauern.', 'bad');
+  }
+}
 
 function thank(v) {
   if (v.thanked) return;
@@ -370,4 +484,4 @@ function dailyTaxes() {
 G.dailyTraffic = dailyTaxes;
 
 // Für Tests
-if (typeof window !== 'undefined') window.__ritterVerkehr = { trafficTick, spawnLocal, ambush: wegAmbush, dailyTaxes, sendCollector, collectFromPlayer, heroSpots };
+if (typeof window !== 'undefined') window.__ritterVerkehr = { trafficTick, spawnLocal, ambush: wegAmbush, dailyTaxes, sendCollector, collectFromPlayer, heroSpots, escortTick, lauerTick };
