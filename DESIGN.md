@@ -473,7 +473,7 @@ dieselben Bilder.
 4. Reihenfolge: Bodenanschluss, dann der Baukasten mit drei Probegegenden (England, Norddeutschland, Italien Nord),
    Bilder zum Abnicken, dann alle Gegenden, zuletzt die Wahrzeichen mit Meshy (Credits vorher absprechen).
 
-### Entwurf: KI-Grundmodelle nach vier Farbenergien
+### KI-Grundmodelle nach vier Farbenergien (umgesetzt in 0.8.36)
 Jede KI (Barone, Heerführer, Bannerführer und Gefährten, Burgherren und Kastellane, Stadtherren, später auch der
 Ersatz für einen fehlenden Mitspieler) bekommt eine **Wesensart** aus vier Farben auf zwei Achsen: extrovertiert
 (Rot, Gelb) gegen introvertiert (Blau, Grün) und analytisch (Rot, Blau) gegen gefühlsmäßig (Gelb, Grün). Die Art
@@ -522,15 +522,47 @@ gemeinsamen Schlachten oder einem Kundschafter die Farbe als Punkt neben dem Nam
 Wer die Art kennt, verhandelt besser: Dem Blauen bietest du Gold, dem Roten einen Zweikampf, dem Gelben ein Fest, dem
 Grünen Schutz.
 
-**Umsetzung in Etappen:**
-1. `src/wesen.js`: Farbtabelle wie oben, `wesen(x)` (Anteile je Person, gespeichert), `wert(x, schlüssel)`;
-   Zuordnung der Barone, Heerführer, Gefährten; Anzeige in Gefolge, Banner, Baron- und Heerführer-Tafel.
-2. Kampf: Bannerführer (`bnThink`: Angriff, Rückzug, Atemholen, Omen), Heerführer (losziehen, Schlacht suchen oder
-   meiden), Belagerer (`ledgerDay`: Sturm, Aushungern, Abzug) und Verteidiger (Übergabe).
-3. Diplomatie und Verrat: Bündnisse, Fehden, Friedensangebote, Geschenke, Seitenwechsel, Verrat in der Schlacht nach Art.
-4. Wirtschaft und Ausbau der Barone (Bauordnung, Handel, Sold, Vorräte), Kastellane deiner Burgen.
-5. Messreihen je Farbe (wie `dauer.cjs`): Rot greift auch unterlegen an und hält am längsten, Blau nur ab 1,5 und
-   verliert die wenigsten Leute, Gelb schwankt mit den Omen, Grün meidet die Schlacht und verhandelt.
+**Umsetzung (`src/wesen.js` und die KI-Module):**
+- **Wesen** `{ rot, gelb, gruen, blau, seed }`, fest aus der Kennung (FNV-Hash) und einer Grundlage: fester Haupt- und
+  Nebenfarbe (Barone, Heerführer) oder Gewichten (Gefährten nach Klasse, Söldner und Werber eher Blau, Banden eher
+  Rot). Hauptfarbe 60–80 %, mit 15 % eine dritte Farbe (5–12 %). Gefährten und Truppen tragen es als `u.wesen` im
+  Spielstand; alte Stände leiten es aus `pers` ab (`wesenAusPers`, nächster Farbtyp). `wesenWert(w, schlüssel)` ist die
+  gewichtete Summe aus `WESEN_WERTE` mit ±5 % festem Zufall je Person. Die Züge der Bannerführer (`pers`: Ruhm, Mut,
+  Zucht) kommen jetzt aus dem Wesen (`persAusWesen`).
+- **Omen:** `omenLage()` von −1 bis +1 aus Aberglaube (`G.s.omen.mor`), Unglückstag −0,6, Festtag +0,5 (Ostern,
+  Pfingsten, Johannistag, Michaelis, Martinstag, Weihnachten); wirkt mit dem Omen-Gewicht der Person.
+- **Kennen:** `G.s.kennt[schlüssel]` 0–3. Gefährten im Dienst +0,2 am Tag, gemeinsame oder gegnerische Schlacht +1,
+  Audienz beim Baron +0,75 (einmal am Tag), Kundschafter (60 Gold) sofort. Bei 3 erscheint der Farbpunkt neben dem Namen
+  (Gefolge, Banner, Baronsliste, Audienz, Heerführer) mit den Neigungen in Worten, davor nur ein Eindruck.
+- **Bannerschlacht** (`banner.js`): Weichgrenze `weicht − Omen · 10 − Blau · 18` (6–32); Angriff erst ab
+  `angriff − Omen · 0,35` Kräfteverhältnis (Zaudern mit Meldung, höchstens 40 + Bedarf · 50 s); Gelb greift beim guten
+  Omen an; Blau erholt Moral schneller, sammelt sich früher und weicht geordnet; ein grüner Feind kann sich bei klarer
+  Unterlegenheit ergeben. Treue `0,15 + treue · 0,7 …`; Verrat: Rot nie, Gelb nur ab Kränkung 2, Grün nur bedrängt,
+  Blau wenn es sich rechnet. **Kränkung** (`sb.kraenk`): ohne Sold oder Brot +0,5 am Tag, Männer weggenommen +0,3,
+  andere geehrt +0,5 + Gelb; klingt um 0,12 am Tag ab. Ein gelber Verräter kommt mit 60 % nach 6–14 Tagen reuig zurück.
+- **Heerführer** (`heerfuehrer.js`): Entsatz ab `0,4 + Bedarf · 0,3 − (Schutz − 1) · 0,1` der Feindstärke, Jagd mit
+  `hunt · (1/Bedarf)^0,35`, Lust zur Jagd `0,25 + (Rot + Gelb) · 0,7`; Rot und ein gutes Omen ziehen früher los, Grün
+  sammelt länger und führt höchstens einen Feldzug je Partei. Blau und Grün weichen als klar Schwächere (unter 80 %)
+  einer Feldschlacht aus (Meldung, 20 Friedenszeit). Verluste: Sieger ×(1 + Rot · 0,15), Verlierer ×(1 + Rot · 0,2 −
+  Blau · 0,35). Belagerungsdauer + Blau · 6 − Rot · 3 Tage; Angriffswert × (1 + Blau · 0,15 + Rot · 0,05); Grün erreicht
+  mit Grün · 0,35 · (0,5 + Nachgiebigkeit des Burgvogts) eine Übergabe gegen freien Abzug.
+- **Belagerung** (`siege.js`, `belagerung.js`): Wesen der Angreifer (Heerführer, Baron, sonst ein Feldherr der Partei)
+  und Verteidiger (Baron, dein Kastellan, sonst ein Burgvogt; deine eigene Burg nicht). Sturm ab `1,25 (Leitern 1,5 −
+  Rot · 0,3) · (0,75 + angriff · 0,25 − Omen · 0,25)`; Blau wartet auf die Bresche (Meldung „will aushungern“) und
+  bleibt bis Tag 45 + Blau · 20; Grün schickt den Herold ab Tag 2 jeden zweiten Tag und zieht früher ab. Übergabe ×
+  (0,2 + Nachgiebigkeit · 1,2), Blau zusätzlich bei großer Übermacht, Omen dagegen; Abzug erkaufen × (0,4 + Gold · 0,6);
+  Ausfall nach Mut; Grün gibt früher auf.
+- **Barone** (`barons.js`): Fehde ab Verhältnis `feudAt + Rot · 10 − Grün · 15`, Blau nur als Stärkerer. Sühne ×
+  (1 + Blau · 0,35 − Grün · 0,6 − Gelb · Ehre), Rot nimmt kein Gold, solange er nicht geschlagen ist. Eigene
+  Friedensangebote: Grün mit Tribut, Blau gegen Gold (wenn er schwächer ist), Rot nach einer Niederlage, Gelb nach Fest
+  oder Geschenk; in der Audienz anzunehmen (sechs Tage). Neu: **Fest** (200 Gold, wöchentlich, Gelb +16) und
+  **Zweikampf** (alle 10 Tage, Aussicht nach Stufe; Rot achtet den Sieger, in der Fehde Gottesurteil). Geschenk ×
+  Geschenk-Wert, Bündnis ab `40 − (Schutz − 1) · 15`, Kündigung unter `10 + (0,75 − Treue) · 40`, Hilfe nach Treue.
+  Seitenwechsel: Rot nie, Blau ab Übermacht 1,15, Grün unter Druck (1,5), Gelb aus Kränkung (verlorene Feldzüge).
+  Wirtschaft: Vorhaben als geometrisches Mittel aus Charakterzug und Wesen, Bauvorlieben je Farbe, Überschuss: Rot
+  Söldner, Gelb Stiftungen, Grün hortet (1,6-fache Schwelle), Blau Anteile (+12 Gold am Tag je Anteil, höchstens 8).
+- **Kastellane** (`holdings.js`): Verteidigung + Rot · 10 + Blau · 8 + Gelb · 4, Einkünfte × (1 + Blau · 0,15 + Grün ·
+  0,05 − Rot · 0,1 − Gelb · 0,05), Ausbau × Bauneigung, Rot wirbt mehr Besatzung, Übergabe nach Wesen.
 
 ### Nächste Schritte
 - **Turniere ausbauen:** Buhurt (Gruppenkampf), Bogenschießen, eigene Turniere auf der Burg ausrichten.

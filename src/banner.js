@@ -759,6 +759,8 @@ function bnMake(bb, o) {
 // Wesensart eines fremden Bannerführers (wesen.js): Heerführer und Barone nach ihrer Art, Banden eher Rot und Gelb,
 // Heere eher Blau und Rot, sonst gemischt (fest aus der Gruppe)
 function bnFoeWesen(g) {
+  // Fest vorgegeben (Messreihen je Farbe, Probeschlachten)
+  if (g.wesenFix && g.wesenFix.seed != null) return g.wesenFix;
   if (g.probePers) return wesenAusPers(g.probePers, `probe:${g.label || g.type}`);
   const c = cmdOfGroup(g);
   if (c && cmdWesen(c.id)) return cmdWesen(c.id);
