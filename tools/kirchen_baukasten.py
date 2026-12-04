@@ -34,7 +34,7 @@
 #
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/kirchen_baukasten.py -- <ausgabe-ordner> alle [--nur normannisch,moschee]
-#     [--samples 24] [--winter 1]
+#     [--samples 24] [--winter 1] [--leben 1] [--weiter 1]
 # Ausgabe wie beim Haus-Baukasten: kirche_<stil>[_winter].png (dom_…, pfarr_… unter eigenem Namen) und haeuser.json (Fußpunkt = Mitte der Grundfläche,
 # Grundfläche ohne Querhausarme und Campanile). Packen: python3 -I tools/haus_packen.py <ausgabe> assets/baukasten
 #   --render src/render.js
@@ -65,7 +65,7 @@ def _leben(name, obs, winter):
     bau = name.endswith('_bau')
     efeu = 0.0 if bau or stil == 'moschee' else 0.6 if name.startswith('dom_') else 1.0
     LB.beleben(obs, stil, sum(map(ord, name)), winter, vogel='taube', efeu_dichte=efeu,
-               unkraut_dichte=0.5 if bau else 0.8, staerke=0.55 if bau else 1.0)
+               unkraut_dichte=0.5 if bau else 0.8, staerke=0.55 if bau else 1.0, moos=0.45)
 
 # ---------------------------------------------------------------- Stoffe: roter Putz der Kuppeln, Gold (Yamur)
 _mat_alt = H.mat
@@ -632,6 +632,9 @@ def main():
         if NUR and name not in NUR: continue
         fn, c = BAUTEN[name]
         for winter in ([False, True] if WINTER else [False]):
+            # --weiter 1: schon gerenderte Bilder überspringen (nach einem Abbruch)
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_')) else '') + name + ('_winter' if winter else '')
+            if opt.get('weiter') and key in meta and os.path.exists(os.path.join(OUT, key + '.png')): continue
             bpy.ops.wm.read_factory_settings(use_empty=True); H.MATS.clear()
             H.TINT[0] = H.TINT[1] = H.TINT[2] = 1.0
             top, xmin, xmax, ymax = fn(c)

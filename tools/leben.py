@@ -81,9 +81,10 @@ def _noise(nt, vec, scale, detail=3.0, rough=0.55, w=None):
     nt.links.new(vec, n.inputs['Vector']); return n.outputs['Fac']
 
 
-def patina(obs, name, boden=0.0, staerke=1.0, seed=0):
+def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos=1.0):
     """Gebrauchsspuren in alle Materialien der Objekte (vor B.schnee aufrufen). boden: Höhe, von der Feuchte und
-    Schmutz aufsteigen (beim Kai die Wasserlinie). staerke skaliert alles."""
+    Schmutz aufsteigen (beim Kai die Wasserlinie). staerke skaliert alles, moos zusätzlich das Moos auf allem, was nach
+    oben zeigt (auf großen Dächern wie denen der Kirchen sonst fleckig wie ein Tarnmuster)."""
     st = STIL[klima(name)]; w = (seed % 97) * 0.37
     for o in obs:
         for slot in o.material_slots:
@@ -123,7 +124,7 @@ def patina(obs, name, boden=0.0, staerke=1.0, seed=0):
             # 4) Moos und Flechten auf allem, was nach oben zeigt, in Flecken
             oben = _range(nt, nor.outputs['Z'], 0.35, 0.75)
             moos = _range(nt, _noise(nt, P, 1.9, 4, 0.6, w=w + 11), 0.48, 0.62)
-            f_moos = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', oben, moos), st['moos_a'] * staerke)
+            f_moos = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', oben, moos), st['moos_a'] * staerke * moos)
             col = _mix(nt, f_moos, col, H.L(st['moos']))
             # 5) Flechtenpunkte überall (klein)
             punkte = _range(nt, _noise(nt, P, 7.5, 2, 0.5, w=w + 17), 0.66, 0.74)
@@ -404,11 +405,11 @@ def voegel(obs, name, seed, art='taube', anzahl=None, z_min=2.2, kot=True):
 
 
 def beleben(obs, name, seed, winter=False, vogel='taube', efeu_dichte=1.0, unkraut_dichte=1.0, voegel_anzahl=None,
-            boden=0.0, staerke=1.0, z_min=2.2):
+            boden=0.0, staerke=1.0, z_min=2.2, moos=1.0):
     """Alles zusammen in der richtigen Reihenfolge: erst Pflanzen und Vögel (sie suchen die Bauten per Strahl), dann
     die Patina in die Materialien der Bauten (nicht in die der Pflanzen). Vor B.schnee aufrufen."""
     bau = [o for o in obs if o.type == 'MESH']
     if efeu_dichte: efeu(bau, name, seed, efeu_dichte, winter=winter)
     if unkraut_dichte: unkraut(bau, name, seed, winter, dichte=unkraut_dichte)
     if vogel and voegel_anzahl != 0: voegel(bau, name, seed, vogel, voegel_anzahl, z_min)
-    patina(bau, name, boden, staerke, seed)
+    patina(bau, name, boden, staerke, seed, moos)
