@@ -38,8 +38,9 @@ import { siegeStatus } from './siege.js';
 import { castleSite } from './castle.js';
 import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
-import { cmdOfGroup, leaderDef } from './heerfuehrer.js';
-import { BARONS } from './barons.js';
+import { cmdOfGroup, leaderDef, cmdWesen } from './heerfuehrer.js';
+import { BARONS, baronWesen } from './barons.js';
+import { unitWesen, wesenAusPers, persAusWesen, wesenWert, wesenAnteil, wesenHaupt, omenFuer, WESEN_WERTE, wesenLerne, wesenNeu, wesenBekannt, wesenName } from './wesen.js';
 import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
@@ -108,7 +109,7 @@ export function troopSaveData(unitData) {
   }));
 }
 export function bannerSaveData() {
-  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, slots: b.slots || null }));
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, slots: b.slots || null, kraenk: b.kraenk || 0 }));
 }
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
@@ -116,6 +117,8 @@ export function restoreTroops(list) {
     troopDress(u, d.tt);
     u.banner = d.banner || 1;
     u.xp = d.xp || 0; u.vname = !!d.vname; u.issued = d.issued || null; u.bnBattles = d.bnBattles || 0; u.kills = d.kills || 0; u.deeds = d.deeds || 0;
+    if (d.pers) u.pers = d.pers;
+    if (d.wesen) u.wesen = d.wesen;
     if (d.wounded) { u.wounded = d.wounded; u.dead = true; }
     return u;
   });
@@ -128,19 +131,22 @@ function troopDress(u, id) {
 }
 
 // ---------------------------------------------------------------- Charakter
-function persRoll(id, n) {
-  let x = (Math.imul(id + 17, 2654435761) + n * 40503) >>> 0;
-  x = (x ^ (x >>> 15)) >>> 0; x = Math.imul(x, 2246822519) >>> 0; x = (x ^ (x >>> 13)) >>> 0; x = Math.imul(x, 3266489917) >>> 0; x = (x ^ (x >>> 16)) >>> 0;
-  return (x % 1000) / 1000;
-}
+// Die Züge eines Bannerführers (Ruhmsucht, Kühnheit, Gehorsam) folgen aus seiner Wesensart (wesen.js) und wachsen danach
+// mit seinen Schlachten (bnExperience); die Farben selbst bleiben
 export function persOf(u) {
   if (!u) return { ruhm: 0.4, mut: 0.5, zucht: 0.7 };
   if (u.pers && u.pers.ruhm >= 0 && u.pers.mut >= 0 && u.pers.zucht >= 0) return u.pers;
-  const id = Number(u.id) || 1;
-  // Ruhmsucht und Gehorsam hängen etwas gegeneinander: wer nach Ruhm giert, hört schlechter auf Befehle
-  const ruhm = persRoll(id, 1), mut = persRoll(id, 2), zucht = clamp(persRoll(id, 3) * 0.8 + (1 - ruhm) * 0.25, 0, 1);
-  u.pers = { ruhm: Math.round(ruhm * 100) / 100, mut: Math.round(mut * 100) / 100, zucht: Math.round(zucht * 100) / 100 };
+  u.pers = persAusWesen(unitWesen(u));
   return u.pers;
+}
+// Wesensart eines Hauptmanns ohne eigene Figur (Probeschlacht)
+function chiefWesen(ch) { return ch ? ch.wesen || (ch.wesen = wesenAusPers(ch.pers || { ruhm: 0.4, mut: 0.5, zucht: 0.6 }, `chief:${ch.name}`)) : null; }
+// Wesensart hinter einem Banner deines Gefolges
+export function bannerWesen(sb) {
+  if (!sb || sb.lead === 'held') return null;
+  if (sb.chief) return chiefWesen(sb.chief);
+  const lead = bannerLeader(sb);
+  return lead ? unitWesen(lead) : null;
 }
 export function persText(p) {
   const w = [];
@@ -296,6 +302,7 @@ export function moveTroops(bid, tt, n, to) {
     if (u.id === list[i].capt || (list[i].bearer === u.id)) continue;
     u.banner = dest.id; u.bnBattles = 0; k++;
   }
+  if (k && list[i].lead !== 'held') list[i].kraenk = (list[i].kraenk || 0) + 0.3;
   if (k) log(`${k === 1 ? `Ein ${TROOPS[tt].one} geht` : `${k} ${TROOPS[tt].pl || TROOPS[tt].name} gehen`} zu ${dest.lead === 'held' ? 'deinem Banner' : bannerName(dest).replace('Banner von', 'dem Banner von')}.`);
   else log(`${bannerName(dest)} ist voll.`, 'bad');
 }
@@ -489,6 +496,30 @@ export function dailyTroops() {
     back++;
   }
   if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.`, 'good'); rebuildUnits(); }
+  dailyKraenkung();
+}
+// Kränkung (wesen.js, Gelb verrät nur aus Kränkung): ohne Sold oder Brot nagt es an den Bannerführern, mit der Zeit
+// vergeht es. Ein gelber Verräter kommt manchmal nach ein, zwei Wochen reuig zurück.
+function dailyKraenkung() {
+  const poor = G.s.gold <= 0 || (G.s.troopHunger || 0) > 0;
+  for (const b of bannerList()) {
+    if (b.lead === 'held' || b.probe) continue;
+    const k0 = b.kraenk || 0;
+    b.kraenk = Math.max(0, Math.round((k0 + (poor ? 0.5 : -0.12)) * 100) / 100);
+    if (k0 < 2 && b.kraenk >= 2 && wesenAnteil(bannerWesen(b), 'gelb') >= 0.3) log(`${bannerName(b).replace('Banner von ', '')} murrt, man habe ihn übergangen. Ein Geschenk, Sold oder ein Platz in der ersten Reihe würden ihn versöhnen.`, 'bad');
+  }
+  const back = (G.s.reuig || []).filter((r) => r.day <= G.s.day);
+  if (!back.length) return;
+  G.s.reuig = G.s.reuig.filter((r) => r.day > G.s.day);
+  for (const r of back) {
+    const u = makeUnit({ ...r.u, kind: 'companion', status: 'party' });
+    if (r.u.pers) u.pers = r.u.pers;
+    if (r.u.wesen) u.wesen = r.u.wesen;
+    placeNear(u, G.s.player.x, G.s.player.y, 2.5);
+    G.s.companions.push(u);
+    log(`${u.name} kehrt reuig zurück, kniet vor dir nieder und bittet um Vergebung. ${u.female ? 'Sie' : 'Er'} dient dir wieder, ohne Banner und ohne Leute.`, 'gold');
+  }
+  rebuildUnits();
 }
 // Führt ein Gefährte kein Gefolge mehr an (Garnison, verwundet, entlassen), bleibt sein Banner ohne Führer
 export function bannerLeaderOk(b) { return b.lead === 'held' || b.chief || !!bannerLeader(b); }
@@ -695,7 +726,7 @@ function bnMake(bb, o) {
   const b = {
     id: bb.banners.length + 1, side: o.side, key: o.key, sid: o.sid || null, name: o.name, leadName: o.leadName || o.name,
     color: o.color, arms: o.arms || null, lead: o.lead || null, members: o.members.slice(), form: o.form || 'linie', order: o.order || 'folgen',
-    mode: o.mode || 'stellung', plan: o.plan || 'mitte', pers: o.pers || { ruhm: 0.5, mut: 0.5, zucht: 0.6 }, lvl: o.lvl || 1,
+    mode: o.mode || 'stellung', plan: o.plan || 'mitte', pers: o.pers || { ruhm: 0.5, mut: 0.5, zucht: 0.6 }, wesen: o.wesen || null, lvl: o.lvl || 1,
     group: o.group || null, ax: 0, ay: 0, fx: 1, fy: 0, vx: 0, vy: 0, hx: 0, hy: 0, coh: 1, err: 0, thinkT: Math.random() * BN_THINK,
     state: 'bereit', tgt: null, said: {}, hitT: -99, arrowT: -99, fightT: 0, committed: false, selfWill: false, gone: false,
     sb: o.sb || null, group: o.group || null, flag: 'oben', bearer: null, kills: 0,
@@ -725,13 +756,21 @@ function bnMake(bb, o) {
   return b;
 }
 
-// Charakter eines feindlichen Bannerführers: Heerführer nach ihrer Art, Banden wild, Heere diszipliniert
-function bnFoePers(g) {
+// Wesensart eines fremden Bannerführers (wesen.js): Heerführer und Barone nach ihrer Art, Banden eher Rot und Gelb,
+// Heere eher Blau und Rot, sonst gemischt (fest aus der Gruppe)
+function bnFoeWesen(g) {
+  if (g.probePers) return wesenAusPers(g.probePers, `probe:${g.label || g.type}`);
+  const c = cmdOfGroup(g);
+  if (c && cmdWesen(c.id)) return cmdWesen(c.id);
+  if (g.baron && BARONS[g.baron]) return baronWesen(g.baron);
+  const wild = g.type === 'banditen' || g.type === 'raubritter';
+  return wesenNeu(`g:${g.type}:${g.id}`, wild ? { rot: 3, gelb: 1.6, gruen: 0.3, blau: 1 } : g.army ? { rot: 1.6, gelb: 1, gruen: 0.6, blau: 1.8 } : null);
+}
+// Charakter eines fremden Bannerführers: aus seiner Wesensart, mit etwas Zufall je Schlacht
+function bnFoePers(g, w) {
   if (g.probePers) return { ...g.probePers };
-  const c = cmdOfGroup(g), tr = c ? (leaderDef(c.id) || {}).trait : null;
-  const base = tr === 'kuehn' ? [0.7, 0.8, 0.5] : tr === 'bedacht' ? [0.3, 0.45, 0.85] : tr === 'raeuber' ? [0.8, 0.6, 0.3]
-    : g.type === 'banditen' || g.type === 'raubritter' ? [0.65, 0.55, 0.25] : g.army ? [0.5, 0.55, 0.65] : [0.45, 0.45, 0.5];
-  return { ruhm: clamp(base[0] + rand(-0.12, 0.12), 0, 1), mut: clamp(base[1] + rand(-0.12, 0.12), 0, 1), zucht: clamp(base[2] + rand(-0.12, 0.12), 0, 1) };
+  const p = persAusWesen(w);
+  return { ruhm: clamp(p.ruhm + rand(-0.08, 0.08), 0, 1), mut: clamp(p.mut + rand(-0.08, 0.08), 0, 1), zucht: clamp(p.zucht + rand(-0.08, 0.08), 0, 1) };
 }
 function bnGroupColor(g) {
   const gt = GROUP_TYPES[g.type];
@@ -751,7 +790,7 @@ function bnTakeGroup(bb, g, side) {
   if (g.bbLoyal == null) g.bbLoyal = bnLoyalty(g, side);
   const by = { fuss: [], schuetze: [], reiter: [] };
   for (const m of g.members) by[m.st.ranged ? 'schuetze' : m.st.horse ? 'reiter' : 'fuss'].push(m);
-  const cap = { fuss: 20, schuetze: 18, reiter: 14 }, pers = bnFoePers(g), color = bnGroupColor(g);
+  const cap = { fuss: 20, schuetze: 18, reiter: 14 }, wesen = bnFoeWesen(g), pers = bnFoePers(g, wesen), color = bnGroupColor(g);
   const arms = g.baron && BARONS[g.baron] ? BARONS[g.baron].arms : null;
   for (const role of ['fuss', 'schuetze', 'reiter']) {
     const list = by[role];
@@ -763,7 +802,7 @@ function bnTakeGroup(bb, g, side) {
       const nm = `${short}: ${ROLE_NAME[role]}${k > 1 ? ` ${j + 1}` : ''}`;
       bnMake(bb, {
         side, key: side === 1 ? 'feind' : 'freund', name: nm, leadName: lead.cmdLead ? lead.name : `Der Hauptmann (${ROLE_NAME[role]})`, color, arms, lead, members: part,
-        pers: { ruhm: clamp(pers.ruhm + rand(-0.08, 0.08), 0, 1), mut: pers.mut, zucht: clamp(pers.zucht + rand(-0.08, 0.08), 0, 1) },
+        pers: { ruhm: clamp(pers.ruhm + rand(-0.08, 0.08), 0, 1), mut: pers.mut, zucht: clamp(pers.zucht + rand(-0.08, 0.08), 0, 1) }, wesen,
         lvl: Math.max(1, Math.round(lead.level * 0.7)), group: g, form: 'linie', mode: 'stellung',
       });
     }
@@ -823,9 +862,10 @@ export function startBannerBattle(foes, opts = {}) {
     const members = men.slice();
     if (lead && !own && !lead.dead && !members.includes(lead)) members.unshift(lead);
     const pers = own ? { ruhm: 0.4, mut: 0.6, zucht: 1 } : lead ? persOf(lead) : sb.chief ? sb.chief.pers : { ruhm: 0.3, mut: 0.4, zucht: 0.6 };
+    const wesen = own ? null : bannerWesen(sb);
     const nb = bnMake(bb, {
       side: 0, key: own ? 'eigen' : 'gefolge', sid: sb.id, name: bannerName(sb), leadName: own ? 'Du' : lead ? lead.name : sb.chief ? sb.chief.name : 'Der Bannerträger',
-      color: playerColor(), arms: G.s.arms || null, lead: own ? p : lead, members, pers, lvl: own ? p.level : lead ? lead.level : sb.chief ? sb.chief.level : 1,
+      color: playerColor(), arms: G.s.arms || null, lead: own ? p : lead, members, pers, wesen, lvl: own ? p.level : lead ? lead.level : sb.chief ? sb.chief.level : 1,
       form: sb.form || 'linie', plan: sb.plan || 'mitte', mode: own ? 'folgen' : 'stellung', order: 'folgen', sb: sb.probe ? null : sb, bearer: bannerBearer(sb),
     });
     if (sb.traitorProbe) nb.traitorProbe = true;
@@ -1025,6 +1065,8 @@ function bnSideFor(g, bb) {
 function bnLoyalty(g, side) {
   if (g.cmd) return 0.9;
   if (g.type === 'banditen' || g.type === 'raubritter') return 1;
+  // Leute eines Barons: Rot hält zu seiner Seite, Blau wechselt, wenn es sich rechnet (wesen.js)
+  if (g.baron && BARONS[g.baron]) return clamp(wesenWert(baronWesen(g.baron), 'treue') * 0.85 + (side === 0 ? 0.1 : 0), 0.1, 0.95);
   const rep = g.faction ? G.s.rep[g.faction] || 0 : 0;
   if (side === 0) return clamp(0.3 + rep / 100 + (isAlly(g.faction) ? 0.25 : 0), 0.1, 0.95);
   return clamp(0.9 - Math.max(0, rep) / 70, 0.1, 0.95);
@@ -1094,16 +1136,28 @@ function bnTurncoats(bb) {
   }
 }
 // ---------------------------------------------------------------- Verrat in den eigenen Reihen
-// Treue eines Bannerführers (0 bis 1): Zucht hält, Ruhmsucht lockt; wer unter dir aus den Reihen aufgestiegen ist, steht
-// fester; Siege festigen, Niederlagen, Hunger und leere Kassen nagen daran
+// Treue eines Bannerführers (0 bis 1) nach seiner Wesensart (wesen.js: Rot 0,95, Gelb 0,75, Grün 0,6, Blau 0,45); wer
+// unter dir aus den Reihen aufgestiegen ist, steht fester; Siege festigen, Niederlagen, Hunger, leere Kassen und (bei
+// Gelb) Kränkung nagen daran
 export function bannerLoyalty(sb) {
   if (!sb || sb.lead === 'held') return 1;
-  const lead = sb.chief ? null : bannerLeader(sb);
-  const P = sb.chief ? sb.chief.pers : persOf(lead);
-  let v = 0.55 + P.zucht * 0.35 - P.ruhm * 0.3 + (sb.capt ? 0.12 : 0) + Math.min(0.15, (sb.wins || 0) * 0.03) - Math.min(0.15, Math.max(0, (sb.battles || 0) - (sb.wins || 0)) * 0.03);
+  const w = bannerWesen(sb);
+  let v = 0.15 + wesenWert(w, 'treue') * 0.7 + (sb.capt ? 0.08 : 0) + Math.min(0.15, (sb.wins || 0) * 0.03) - Math.min(0.15, Math.max(0, (sb.battles || 0) - (sb.wins || 0)) * 0.03);
   v -= Math.min(0.3, (G.s.troopHunger || 0) * 0.12);
   if (G.s.gold <= 0) v -= 0.1;
+  v -= Math.min(0.4, (sb.kraenk || 0) * 0.12 * (0.4 + wesenAnteil(w, 'gelb')));
   return clamp(v, 0.05, 0.98);
+}
+// Ob er nach seiner Art überhaupt verrät: Rot nie (er sagt dir offen die Fehde an), Gelb nur aus Kränkung, Grün nur unter
+// Druck (ein Feind dicht an seinem Banner), Blau, wenn es sich rechnet (die Schlacht kippt)
+function bnTraitorKind(b, bb, ratio) {
+  const w = b.wesen;
+  if (!w) return 'blau';
+  const art = wesenHaupt(w);
+  if (art === 'rot') return null;
+  if (art === 'gelb') return (b.sb && (b.sb.kraenk || 0) >= 2) ? 'gelb' : null;
+  if (art === 'gruen') return ratio < 0.75 && bb.banners.some((o) => o.side === 1 && bnActive(o) && bnDist(o, b) < 14) ? 'gruen' : null;
+  return 'blau';
 }
 export function loyaltyText(v) { return v >= 0.7 ? 'treu' : v >= 0.5 ? 'verlässlich' : v >= 0.35 ? 'wankelmütig' : 'unzuverlässig'; }
 // Alle fünf Sekunden: Steht es schlecht, läuft ein wankelmütiger Bannerführer mit seinem Banner zum Feind über (höchstens
@@ -1121,13 +1175,16 @@ function bnOwnTraitor(bb) {
     const probeReady = b.traitorProbe && bb.t > 25 && (bb.banners.some((o) => o.side === 1 && o.group && o.group.label === 'Das zweite fremde Heer') || bb.t > 75);
     if (b.traitorProbe && !probeReady) continue;
     const v = b.traitorProbe ? 0 : bannerLoyalty(b.sb);
+    const kind = b.traitorProbe ? 'blau' : bnTraitorKind(b, bb, ratio);
     if (b.traitorProbe) go = b.zoegerT != null && bb.t - b.zoegerT > 12;
-    else if (v >= 0.45 || ratio > 0.85) continue;
+    else if (!kind || v >= 0.45 || ratio > 0.85) continue;
     {
-      // Erst ein Zeichen: Er zögert und schaut zum Feind hinüber
+      // Erst ein Zeichen: Er zögert und schaut zum Feind hinüber (Grün bittet um Frieden, Gelb murrt laut)
       if (b.zoegerT == null) {
         b.zoegerT = bb.t;
-        log(`${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad');
+        log(kind === 'gruen' ? `${b.leadName} zögert und ruft, man solle mit dem Feind verhandeln, ehe noch mehr Blut fließt. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`
+          : kind === 'gelb' ? `${b.leadName} murrt laut, er sei übergangen worden, und schaut zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`
+            : `${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad');
         G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: `${b.leadName} zögert …`, color: '#ffb070', t: 0, dur: 4, big: true });
         continue;
       }
@@ -1164,6 +1221,11 @@ function bnTraitorAftermath(bb) {
   if (bb.probe || !sb || sb.probe) { log(`${tr.name} hat dich verraten. In einer echten Schlacht wären er, seine Leute und sein Banner jetzt fort.`, 'bad'); return; }
   const gone = troopList().filter((u) => u.banner === sb.id);
   G.s.troops = troopList().filter((u) => u.banner !== sb.id);
+  const cpn = typeof sb.lead === 'number' ? G.s.companions.find((c) => c.id === sb.lead) : null;
+  // Gelb verrät aus Kränkung und kommt manchmal nach ein, zwei Wochen reuig zurück (dailyKraenkung)
+  if (cpn && wesenHaupt(unitWesen(cpn)) === 'gelb' && Math.random() < 0.6) {
+    (G.s.reuig || (G.s.reuig = [])).push({ day: G.s.day + randInt(6, 14), u: { id: cpn.id, name: cpn.name, cls: cpn.cls, level: cpn.level, xp: cpn.xp || 0, eq: { ...cpn.eq }, female: cpn.female, look: cpn.look, tunic: cpn.tunic, hair: cpn.hair, wage: cpn.wage, pers: cpn.pers || null, wesen: cpn.wesen || null } });
+  }
   if (typeof sb.lead === 'number') G.s.companions = G.s.companions.filter((c) => c.id !== sb.lead);
   for (const e of bannerExtras(sb)) dismissExtra(e.uid);
   G.s.banners = bannerList().filter((x) => x !== sb);
@@ -1210,7 +1272,8 @@ function bnTick(bb) {
       const hero = b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 10;
       const canLead = b.key === 'eigen' ? hero : b.lead && !b.lead.dead && b.members.includes(b.lead);
       // Ohne Führer sammelt sie ein Sergeant, wenn sie eine Weile außer Gefahr sind und noch genug beisammen
-      if ((canLead && b.safeT > (hero ? 3 : 6)) || (b.members.length >= 4 && b.safeT > 12 && Math.random() < 0.12)) {
+      const blau = b.wesen ? wesenAnteil(b.wesen, 'blau') : 0;
+      if (!b.yielded && ((canLead && b.safeT > (hero ? 3 : 6 - blau * 4)) || (b.members.length >= 4 && b.safeT > 12 - blau * 5 && Math.random() < 0.12))) {
         b.state = 'bereit'; b.morale = Math.max(b.morale, 32); b.mode = b.key === 'eigen' ? b.order === 'halten' ? 'halten' : 'folgen' : 'halten'; b.hx = b.ax; b.hy = b.ay; b.dirty = true;
         bnSay(b, `sammeln${Math.floor(bb.t / 30)}`, b.key === 'eigen' ? 'Dein Banner sammelt sich wieder um dich.' : `${bnWho(b)} sammelt sich wieder.`, b.side === 0 ? 'good' : 'bad');
       }
@@ -1225,7 +1288,7 @@ function bnTick(bb) {
     if (b.mDebt > 0) { const k = Math.min(b.mDebt, 2.5); b.morale -= k; b.mDebt -= k; }
     if (b.morale < 0) b.morale = 0;
     // Erholung, wenn eine Weile nichts trifft; der Herr in der ersten Reihe und der Segen stärken
-    if (quiet && !rumor) b.morale = Math.min(b.mstart, b.morale + 1.2);
+    if (quiet && !rumor) b.morale = Math.min(b.mstart, b.morale + 1.2 + (b.wesen ? wesenAnteil(b.wesen, 'blau') * 0.6 : 0));
     if (b.key === 'eigen' && !p.dead && Math.hypot(p.x - b.ax, p.y - b.ay) < 6) b.morale = Math.min(b.mstart + 10, b.morale + 0.35);
     if (b.priest) b.morale = Math.min(b.mstart + 10, b.morale + 0.25);
     if (b.morale < 35) bnSay(b, `wankt${Math.floor(bb.t / 25)}`, `${bnWho(b)} wankt!`, b.side === 0 ? 'bad' : 'good');
@@ -1234,7 +1297,11 @@ function bnTick(bb) {
       b.rallied = true; b.morale += 20;
       bnSay(b, 'reliquie', `${bnWho(b)}: Der Schrein mit der Reliquie wird hochgehalten, die Wankenden fassen wieder Mut!`, 'good');
     }
-    if (b.morale < 14) bnRout(b, bb);
+    if (b.morale < bnRoutAt(b)) {
+      // Grün lässt sich, wenn die Seite unterliegt, vom Feind zum Aufgeben bewegen
+      const yields = !!b.wesen && wesenAnteil(b.wesen, 'gruen') >= 0.5 && bnSideRatio(bb, b.side) < 0.7 && Math.random() < 0.6;
+      bnRout(b, bb, yields);
+    }
   }
   // Ende: eine Seite hat kein Banner mehr im Feld
   const act0 = bb.banners.some((b) => b.side === 0 && bnActive(b)), act1 = bb.banners.some((b) => b.side === 1 && bnActive(b));
@@ -1267,9 +1334,25 @@ G.onShoved = (f) => {
   }
 };
 function bnShock(b, n) { b.mDebt = (b.mDebt || 0) + n; }
-function bnRout(b, bb) {
+// Wann ein Banner bricht (wesen.js): Rot hält bis 10, Gelb bis 18 (mit gutem Omen bis 8, mit bösem länger nicht), Grün
+// bricht schon unter 28. Blau weicht ab 30 geordnet zurück (bnThink) und flieht erst unter 12. Ohne eigene Wesensart
+// (dein Banner, Leihtruppen der Probe) wie bisher unter 14.
+function bnRoutAt(b) {
+  const w = b.wesen;
+  if (!w) return 14;
+  const v = wesenWert(w, 'weicht') - omenFuer(w) * 10 - wesenAnteil(w, 'blau') * (WESEN_WERTE.weicht[3] - 12);
+  return clamp(v, 6, 32);
+}
+// Ab welchem Kräfteverhältnis ein Bannerführer von sich aus angreift: Rot 0,8, Gelb 1 (gutes Omen: weniger), Blau 1,5, Grün 2
+function bnAttackNeed(b) { return b.wesen ? wesenWert(b.wesen, 'angriff') - omenFuer(b.wesen) * 0.35 : 1; }
+function bnSideRatio(bb, side) { return bnSidePower(bb, side) / Math.max(1, bnSidePower(bb, 1 - side)); }
+function bnRout(b, bb, yields = false) {
   b.state = 'flucht'; b.safeT = 0; b.tgt = null;
-  bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good');
+  if (yields) {
+    b.yielded = true;
+    bnSay(b, 'ergibt', `${bnWho(b)} streckt die Waffen und bittet um Gnade!`, b.side === 0 ? 'bad' : 'good');
+    G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: 'Gnade!', color: b.side === 0 ? '#ff9a5a' : '#ffd84a', t: 0, dur: 4, big: true });
+  } else bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good');
   for (const o of bb.banners) {
     if (o === b || o.gone || bnDist(o, b) > 16) continue;
     if (o.side === b.side) bnShock(o, 6); else o.morale += 5;
@@ -1403,14 +1486,17 @@ function bnThink(b, bb) {
   if (b.state === 'kampf' && b.mode !== 'rueckzug' && b.role !== 'reiter') {
     const adv = tg && bnActive(tg) ? bnPow(b) / Math.max(0.5, bnPow(tg)) : 1;
     const upper = adv >= 1.25 || (adv >= 0.9 && tg && tg.morale < b.morale - 12);
+    const blau = b.wesen ? wesenAnteil(b.wesen, 'blau') : 0;
     const why = upper ? null
+      // Blau weicht früh, aber geordnet, und schont seine Leute
+      : blau >= 0.3 && b.morale < wesenWert(b.wesen, 'weicht') + 4 && adv < 1.1 ? 'geordnet'
       : P.mut < 0.4 && b.morale < 45 && adv < 1 && Math.random() < 0.5 ? 'zaghaft'
         : b.morale < 32 && Math.random() < (0.35 + P.zucht * 0.3) * (adv < 0.8 ? 1 : 0.5) ? 'wankt'
           : (b.fat || 0) > 90 && adv < 1.1 && Math.random() < 0.45 ? 'atem' : null;
     if (why) {
-      bnTag(b, why === 'atem' ? 'holt Atem' : why === 'wankt' ? 'ordnet sich' : 'weicht', b.side === 0 ? '#ffb070' : '#d8e8a0');
+      bnTag(b, why === 'atem' ? 'holt Atem' : why === 'wankt' ? 'ordnet sich' : why === 'geordnet' ? 'weicht geordnet' : 'weicht', b.side === 0 ? '#ffb070' : '#d8e8a0');
       b.mode = 'rueckzug'; b.spot = bnBackSpot(b, tg, why === 'atem' ? 7 : 10); b.state = 'bereit'; b.resting = true; b.committed = false;
-      bnSay(b, `zurueck${Math.floor(bb.t / 30)}`, why === 'atem' ? `${bnWho(b)} löst sich aus dem Getümmel, um Atem zu holen.` : why === 'wankt' ? `${bnWho(b)} zieht sich zurück und ordnet die Reihen.` : `${bnWho(b)} weicht zurück.`, b.side === 0 ? 'bad' : 'good');
+      bnSay(b, `zurueck${Math.floor(bb.t / 30)}`, why === 'atem' ? `${bnWho(b)} löst sich aus dem Getümmel, um Atem zu holen.` : why === 'wankt' ? `${bnWho(b)} zieht sich zurück und ordnet die Reihen.` : why === 'geordnet' ? `${bnWho(b)} weicht geordnet zurück und schont seine Leute.` : `${bnWho(b)} weicht zurück.`, b.side === 0 ? 'bad' : 'good');
       // Ist der Gegner selbst müde, nutzt er die Pause
       if (why === 'atem' && tg && tg.key !== 'eigen' && tg.state === 'kampf' && (tg.fat || 0) > 55 && tg.role !== 'reiter') {
         tg.mode = 'rueckzug'; tg.spot = bnBackSpot(tg, b, 6); tg.state = 'bereit'; tg.resting = true; tg.committed = false;
@@ -1421,7 +1507,7 @@ function bnThink(b, bb) {
   }
   if (b.mode === 'rueckzug' && Math.hypot(b.spot.x - b.ax, b.spot.y - b.ay) > 1.2) return;
   if (b.resting) {
-    if (flanked || (b.morale >= Math.min(55, b.mstart - 5) && (b.fat || 0) < 35)) {
+    if (flanked || (b.morale >= Math.min(55 - (b.wesen ? wesenAnteil(b.wesen, 'blau') * 12 : 0), b.mstart - 5) && (b.fat || 0) < 35)) {
       b.resting = false;
       bnSay(b, `zurueckin${Math.floor(bb.t / 30)}`, `${bnWho(b)} hat sich gesammelt und geht wieder vor.`, b.side === 0 ? 'good' : 'bad');
     } else { b.mode = 'halten'; if (!b.hx || bb.t - (b.restT || -99) > 30) { b.hx = b.ax; b.hy = b.ay; b.restT = bb.t; } return; }
@@ -1452,6 +1538,8 @@ function bnThink(b, bb) {
     else if (b.plan === 'halten') go = d < 4;
     else if (b.plan === 'reserve') go = near || bb.banners.some((o) => o.side === 0 && !o.gone && o.state === 'kampf' && o.morale < 42) || bb.t > 180;
     else go = ownFight || near || bb.t > 100;
+    // Gelb sieht ein gutes Zeichen und wartet nicht länger
+    if (!go && b.wesen && b.plan !== 'halten' && b.plan !== 'reserve' && omenFuer(b.wesen) > 0.25 && bb.t > 15) { go = true; bnSay(b, 'omen', `${b.leadName} sieht ein gutes Zeichen am Himmel und greift an!`, 'good'); }
     // Zaghafte zögern, bis es wirklich ernst ist
     if (go && P.mut < 0.35 && !near && Math.random() < 0.5) go = false;
     if (!go) { b.mode = 'stellung'; b.spot = bnPlanSpot(b, own, bb); return; }
@@ -1460,9 +1548,24 @@ function bnThink(b, bb) {
     // Gegner und Verbündete: Wer die stärkeren Schützen hat, lässt kommen; sonst geht es vor
     const edge = bnRangedEdge(bb, b.side);
     go = !(edge > 1.3 && d > 9 && bb.t < 45);
+    // Wesensart (wesen.js): Ist die eigene Seite nach seiner Art zu schwach, wartet er ab, bis der Feind herankommt
+    // (Rot greift auch unterlegen an, Blau erst mit anderthalbfacher, Grün mit doppelter Übermacht); spätestens nach
+    // einer Weile geht es doch los
+    if (go && bnHesitates(b, bb, d)) go = false;
     if (!go) { b.mode = 'halten'; if (!b.hx) { b.hx = b.ax; b.hy = b.ay; } return; }
   }
   b.committed = true; b.mode = 'vorruecken';
+}
+function bnHesitates(b, bb, d) {
+  if (!b.wesen || d <= 9 || b.committed) return false;
+  const need = bnAttackNeed(b);
+  if (bnSideRatio(bb, b.side) >= need || bb.t >= 40 + need * 50) return false;
+  if (b.side === 1 && !bb.said.zaudern) {
+    bb.said.zaudern = true;
+    const g = wesenHaupt(b.wesen);
+    log(g === 'gruen' ? 'Der Feind zögert: Er hält seine Leute zurück und wartet, ob du ihn angreifst.' : g === 'blau' ? 'Der Feind rechnet: Er bleibt in Stellung und wartet, bis du zu ihm kommst.' : 'Der Feind wartet ab.', 'info');
+  }
+  return true;
 }
 function bnRangedEdge(bb, side) {
   const pw = (s) => bb.banners.filter((b) => b.side === s && bnActive(b)).reduce((a, b) => a + b.members.reduce((x, m) => x + (m.st.ranged ? m.st.atk / m.st.cd : 0), 0), 0);
@@ -1496,6 +1599,7 @@ function bnThinkHorse(b, bb, foes, tg, own) {
   if (b.key === 'gefolge' && b.plan === 'reserve') go = go && (bb.t > 120 || bb.banners.some((o) => o.side === 0 && !o.gone && o.morale < 42));
   if (b.key === 'gefolge' && b.plan === 'halten') go = b.selfWill || bnDist(b, tg || b) < 6;
   if (b.key === 'gefolge' && b.plan === 'sturm') go = true;
+  if (go && (b.key === 'feind' || b.key === 'freund') && !fighting && !b.recharge && bnHesitates(b, bb, tg ? bnDist(b, tg) : 99)) go = false;
   const of = b.ordForm && b.ordForm !== 'schildwall' ? b.ordForm : null;
   if (!go) { if (b.key === 'gefolge') { b.mode = 'stellung'; b.spot = bnPlanSpot(b, own, bb); } else b.mode = 'stellung'; bnSetForm(b, of || 'linie', !!of); return; }
   b.recharge = false; b.committed = true;
@@ -1904,6 +2008,7 @@ function bnExperience(bb, win) {
   const cmdG = bb.groups.find(({ g, side }) => side === 1 && g.cmd);
   const cc = cmdG ? cmdOfGroup(cmdG.g) : null, cmdN = cc && G.cmdNameOf ? G.cmdNameOf(cc) : null;
   let ups = 0, vets = 0;
+  const honored = new Set();
   for (const b of bb.banners) {
     if (b.side !== 0 || (b.key !== 'eigen' && b.key !== 'gefolge')) continue;
     for (const u of troopList()) {
@@ -1923,10 +2028,10 @@ function bnExperience(bb, win) {
         sb.wins = (sb.wins || 0) + 1;
         if ((slainOf(bb) >= 12 || cmdN) && (b.kills || 0) >= 2 && site) {
           const h = `Sieg bei ${site.name}${cmdN ? ` über ${cmdN}` : ''}`;
-          if (!sb.honors.includes(h)) sb.honors.push(h);
+          if (!sb.honors.includes(h)) { sb.honors.push(h); honored.add(sb); }
         }
       }
-      for (const tr of b.trophies || []) sb.honors.push(`Fahne erbeutet: ${tr}`);
+      for (const tr of b.trophies || []) { sb.honors.push(`Fahne erbeutet: ${tr}`); honored.add(sb); }
       if (b.flag === 'verloren') { sb.xp = Math.round(sb.xp * 0.75); log(`Die Schande eines verlorenen Banners: ${b.key === 'eigen' ? 'Dein Banner' : b.name} muss neu genäht werden und verliert an Ruf.`, 'bad'); }
       if (sb.honors.length > 8) sb.honors.splice(0, sb.honors.length - 8);
       if (bannerRank(sb) > r0) log(`${b.key === 'eigen' ? 'Dein Banner' : b.name} gilt jetzt als ${BANNER_RANKS[bannerRank(sb)].name}. Wer darunter kämpft, hält länger stand.`, 'good');
@@ -1945,6 +2050,21 @@ function bnExperience(bb, win) {
     }
   }
   if (ups) log(`Erfahrung: ${ups} Mann steigen im Rang${vets ? `, ${vets} davon sind jetzt Veteranen mit eigenem Namen` : ''}.`, 'good');
+  // Ehre für die anderen, nichts für ihn: Kränkung (wesen.js, Gelb nimmt das am schwersten)
+  if (honored.size) for (const b of bb.banners) if (b.side === 0 && b.key === 'gefolge' && b.sb && !honored.has(b.sb) && !b.gone) b.sb.kraenk = (b.sb.kraenk || 0) + 0.5 + wesenAnteil(b.wesen, 'gelb');
+  // Wer mit dir oder gegen dich gefochten hat, den kennst du danach etwas besser
+  const met = new Set();
+  for (const b of bb.banners) {
+    if (b.side === 0 && b.key === 'gefolge' && b.sb && typeof b.sb.lead === 'number') {
+      const c = G.s.companions.find((x) => x.id === b.sb.lead);
+      if (c && !met.has(`u:${c.id}`)) { met.add(`u:${c.id}`); wesenLerne(`u:${c.id}`, 1, c.name, unitWesen(c)); }
+    }
+  }
+  for (const { g } of bb.groups) {
+    const c = cmdOfGroup(g);
+    if (c && !met.has(`h:${c.id}`)) { met.add(`h:${c.id}`); wesenLerne(`h:${c.id}`, 1, G.cmdNameOf ? G.cmdNameOf(c) : c.id, cmdWesen(c.id)); }
+    else if (g.baron && BARONS[g.baron] && !met.has(`b:${g.baron}`)) { met.add(`b:${g.baron}`); wesenLerne(`b:${g.baron}`, 1, BARONS[g.baron].name, baronWesen(g.baron)); }
+  }
   // Was du den Gefallenen gestellt hast, sammeln deine Leute zum Teil wieder ein
   if (win === 0 && bb.lostGear && bb.lostGear.length) {
     const back = bb.lostGear.filter(() => Math.random() < 0.5);
@@ -2219,7 +2339,7 @@ export function bannerHud() {
     id: b.id, side: b.side, key: b.key, name: b.key === 'eigen' ? 'Dein Banner' : b.name, lead: b.leadName, men: b.members.length, start: b.start,
     morale: Math.max(0, Math.round(b.morale)), form: FORMS[b.form].name, formId: b.form, plan: b.plan, coh: b.coh,
     state: b.gone ? 'aufgerieben' : b.state === 'flucht' ? 'flieht' : b.morale < 35 ? 'wankt' : b.resting ? 'sammelt sich' : b.pend ? 'zögert' : b.selfWill && b.key === 'gefolge' ? 'eigenmächtig' : (b.fat || 0) > 80 ? 'erschöpft' : b.state === 'kampf' ? 'kämpft' : b.pursue ? 'setzt nach' : MODE_TEXT[b.mode] || '',
-    pers: b.key === 'gefolge' ? persText(b.pers) : '', color: b.color, order: b.key === 'eigen' ? b.order : b.ord || null, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
+    pers: b.key === 'gefolge' ? `${persText(b.pers)}${b.wesen && b.sb && typeof b.sb.lead === 'number' && wesenBekannt(`u:${b.sb.lead}`) ? ` · ${wesenName(b.wesen)}` : ''}` : '', color: b.color, order: b.key === 'eigen' ? b.order : b.ord || null, flag: b.flag, rank: b.sb ? bannerRank(b.sb) : 0,
     sel: sel.has(b.id), cmd: bnCmdable(b),
   });
   return { pause: bb.pause, slow: bb.slow, t: bb.t, banners: bb.banners.map(row), fallen: bb.fallen, prisoners: bb.prisoners.length, marching: bnMarching(), rumor: bb.rumor || null, selN: sel.size, cmdN: bb.banners.filter(bnCmdable).length };

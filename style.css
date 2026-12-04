@@ -603,6 +603,10 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .baron .rank { font-family: var(--font-ui); font-weight: 700; min-width: 1.6em; text-align: right; color: var(--ink-soft); }
 .baron-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .baron-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+/* Wesensart (wesen.js): Punkt in Haupt- und Nebenfarbe, sobald du jemanden durchschaust */
+.wdot { display: inline-block; width: 0.78em; height: 0.78em; margin: 0 2px 0 5px; border-radius: 50%; vertical-align: -0.05em;
+  background: conic-gradient(var(--a) 0 var(--p), var(--b) var(--p) 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+p.wesen .wdot { margin-left: 0; margin-right: 5px; }
 .baron-facts { font-size: 13px; color: var(--ink-soft); }
 .baron .score { font-family: var(--font-ui); font-weight: 700; font-size: 15px; min-width: 3em; text-align: right; }
 .baronrel { font-size: 13px; padding: 0 6px; border-radius: 8px; background: rgba(90,67,48,0.12); }

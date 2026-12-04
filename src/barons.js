@@ -20,6 +20,7 @@ import { startSiege } from './siege.js';
 import { castleDefense, burnOuterPlots, plotRects, castleSite } from './castle.js';
 import { setBaronRects, rebuildStaticWalls } from './world.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding } from './holdings.js';
+import { wesenAus } from './wesen.js';
 
 // ---------------------------------------------------------------- Schwierigkeit
 // inc: Anteil am Einkommen, days: Bauzeit, start: Burgstufe und Gebäude zu Beginn, gold: Startgold,
@@ -114,6 +115,10 @@ const BARON_TRAIT = {
   rebell: { name: 'Rebell', build: 0.9, baronRecruit: 1.3, quest: 0.9, trade: 0.9, war: 1.4, faction: null },
 };
 export function traitName(id) { return BARON_TRAIT[BARONS[id].trait].name; }
+// Wesensart (wesen.js): Kriegsherr Rot (+Blau), Rebell Rot (+Gelb), Kaufmann Blau (+Gelb), Wendehals Blau (+Grün),
+// Baumeister Grün (+Blau), frommer Ritter Gelb (+Grün)
+const BARON_BASIS = { kriegsherr: ['rot', 'blau'], rebell: ['rot', 'gelb'], kaufmann: ['blau', 'gelb'], wendehals: ['blau', 'gruen'], baumeister: ['gruen', 'blau'], frommer: ['gelb', 'gruen'] };
+export function baronWesen(id) { return BARONS[id] ? wesenAus(`b:${id}`, BARON_BASIS[BARONS[id].trait]) : null; }
 // Seiten im Krieg (war.js): Richard, Johann oder Philipp; ohne Seite kämpft der Baron für sich
 export const SIDE_NAME = { richard: 'König Richard', john: 'Prinz Johann', philipp: 'König Philipp' };
 const BARON_SIDE_FACTION = { richard: 'sachsen', john: 'normannen', philipp: 'franken' };

@@ -25,6 +25,7 @@ import { THEATERS, sideOfSeat, sideStrength, takeSeat, war, warLog } from './war
 import { isHeld, holdingOf, holdingDefense } from './holdings.js';
 import { isHomeBase } from './castle.js';
 import { mpOn, mpBroadcast } from './mp.js';
+import { wesenAus, wesenWert, omenFuer, wesenAnteil } from './wesen.js';
 
 // ---------------------------------------------------------------- Die Parteien und ihre Anführer
 // realms: wo das Heer zieht; home: wo es Männer wirbt; border: Länder, in die es nur nahe der eigenen Orte zieht (Felder);
@@ -315,6 +316,9 @@ export const TRAITS = {
 const LEADER = {};
 for (const [h, H] of Object.entries(HOSTS)) for (const l of H.leaders) LEADER[l.id] = { ...l, host: h };
 export function leaderDef(id) { return LEADER[id] || null; }
+// Wesensart (wesen.js): kühn Rot (+Gelb), bedacht Blau (+Grün), räuberisch Rot (+Blau)
+const LEADER_BASIS = { kuehn: ['rot', 'gelb'], bedacht: ['blau', 'gruen'], raeuber: ['rot', 'blau'] };
+export function cmdWesen(id) { const l = LEADER[id]; return l ? wesenAus(`h:${id}`, LEADER_BASIS[l.trait]) : null; }
 
 export const MEN_MAX = 200;
 const CMD_SPEED = 0.36;              // Felder je Sekunde Spielzeit fern vom Spieler (rund 85 Felder am Tag)

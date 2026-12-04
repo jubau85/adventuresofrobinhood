@@ -7,7 +7,7 @@ import {
   OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS, RANKS, BANNER_RANKS,
 } from './data.js';
 import {
-  bannerList, troopsOf, bannerById, bannerLeader, bannerName, persOf, persText, persHint, bannerLoyalty, loyaltyText, troopOffers, hireTroops, freeCaptains,
+  bannerList, troopsOf, bannerById, bannerLeader, bannerName, bannerWesen, persOf, persText, persHint, bannerLoyalty, loyaltyText, troopOffers, hireTroops, freeCaptains,
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
@@ -55,7 +55,7 @@ import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
   swearTo, sendSupport, supportCost, supportActive, humanOaths, oathChoices, oathLand, oathNom, isWarSide,
 } from './war.js';
-import { HOSTS, HOST_IDS, commanders, cmdName, leaderDef, statusText, TRAITS, MEN_MAX, hostEnemies } from './heerfuehrer.js';
+import { HOSTS, HOST_IDS, commanders, commander, cmdName, cmdWesen, leaderDef, statusText, TRAITS, MEN_MAX, hostEnemies } from './heerfuehrer.js';
 import { captiveList, holderName, ransomOwn, exchangeFor, swapCandidate, buyOther, breakOut, giveBack, keepCaptive, releaseHeld } from './gefangen.js';
 import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
@@ -69,9 +69,10 @@ import { PVP_NAMES, pvpPlayers, pvpDeclareFeud, pvpOffer, pvpAccept, pvpDecline,
 import { heimParteien, family, married, ageText, childAge, kinWith, baronMatch, baronMarryBlock, marryBaron, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
 import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
 import {
-  BARONS, BARON_IDS, baron, ranking, baronStatus, baronNews, traitName, SIDE_NAME, difficulty, BARON_GIFT, giftBlock, baronGiveGift, allianceBlock, offerAlliance,
+  BARONS, BARON_IDS, baron, baronWesen, ranking, baronStatus, baronNews, traitName, SIDE_NAME, difficulty, BARON_GIFT, giftBlock, baronGiveGift, allianceBlock, offerAlliance,
   feudBlock, declareFeud, peaceBlock, peaceCost, makePeace, baronIncome, baronUpkeep, baronShires, baronStrength, baronDefense, menCap, baronSiegeBlock,
 } from './barons.js';
+import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
 
 export function byId(id) { return document.getElementById(id); }
@@ -351,6 +352,8 @@ function bannerView() {
     return `<article class="quest">
       <header><span class="swatch" style="--c:${playerColor()}"></span><b>${esc(bannerName(b))}</b><span class="muted">${men.length}/${BN_MAX} Mann${wounded ? ` (+${wounded} verwundet)` : ''}${wage ? ` · Sold ${wage}/Tag` : ''} · Ruf: ${esc(BANNER_RANKS[brank].name)}${b.battles ? ` · ${b.battles} Schlachten, ${b.wins || 0} Siege` : ''} · Waffenbrüder ${bond} %</span></header>
       ${pers ? `<p><b>Charakter${b.lead === 'capt' ? ' des Hauptmanns' : ''}:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
+      ${!own && bannerWesen(b) ? (() => { const w = bannerWesen(b), key = b.chief ? '' : lead ? `u:${lead.id}` : ''; return `<p class="muted wesen"><b>Wesen:</b> ${wesenPunkt(w, key, !!b.chief)}${esc(wesenText(w, key, { force: !!b.chief, sie: !!(lead && lead.female) }))}</p>`; })() : ''}
+      ${!own && (b.kraenk || 0) >= 1 ? '<p class="warn">Er murrt, man habe ihn übergangen (keine Ehre, kein Sold, Männer weggenommen). Siege mit Ehren für sein Banner, Sold und Brot versöhnen ihn mit der Zeit.</p>' : ''}
       ${!own && !b.probe ? (() => { const v = bannerLoyalty(b); return `<p><b>Treue:</b> <span class="${v < 0.45 ? 'neg' : v >= 0.7 ? 'pos' : ''}">${esc(loyaltyText(v))}</span>${v < 0.45 ? '. Steht es in der Schlacht schlecht, könnte er mit seinem Banner zum Feind überlaufen; in deiner Nähe wagt er es nicht. Siege, Sold und volle Bäuche machen treuer.' : ''}</p>`; })() : ''}
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
@@ -363,7 +366,7 @@ function bannerView() {
   const free = freeCaptains(), vetsFree = freeVeterans().slice(0, 6), full = bl.filter((b) => !b.probe && !b.garnison).length >= BN_BANNERS;
   const add = full ? `<p class="muted">Mehr als ${BN_BANNERS} Banner kann niemand im Getümmel führen. Bis zu ${BN_GARRISON} weitere bleiben als Garnison auf deiner Burg.</p>`
     : free.length || vetsFree.length
-      ? `<div class="action"><div><b>Neues Banner</b><p>Ein Gefährte aus deinem Gefolge führt es, oder ein Veteran steigt aus den eigenen Reihen zum Hauptmann auf. Sein Charakter bestimmt, wie selbstständig er handelt. Höchstens ${BN_BANNERS} Banner.</p></div><div class="row">${free.map((c) => `<button class="btn" data-act="bnnew" data-u="${c.id}">${esc(c.name)} <span class="muted">(${esc(persText(persOf(c)))})</span></button>`).join('')}${vetsFree.map((u) => `<button class="btn" data-act="bnnew" data-u="u${u.id}">Hauptmann ${esc(u.name)} <span class="muted">(${esc(RANKS[troopRank(u)].name)}, ${esc(persText(persOf(u)))})</span></button>`).join('')}</div></div>`
+      ? `<div class="action"><div><b>Neues Banner</b><p>Ein Gefährte aus deinem Gefolge führt es, oder ein Veteran steigt aus den eigenen Reihen zum Hauptmann auf. Sein Charakter bestimmt, wie selbstständig er handelt. Höchstens ${BN_BANNERS} Banner.</p></div><div class="row">${free.map((c) => `<button class="btn" data-act="bnnew" data-u="${c.id}">${esc(c.name)}${wesenPunkt(unitWesen(c), `u:${c.id}`)} <span class="muted">(${esc(persText(persOf(c)))})</span></button>`).join('')}${vetsFree.map((u) => `<button class="btn" data-act="bnnew" data-u="u${u.id}">Hauptmann ${esc(u.name)} <span class="muted">(${esc(RANKS[troopRank(u)].name)}, ${esc(persText(persOf(u)))})</span></button>`).join('')}</div></div>`
       : '<p class="muted">Für ein weiteres Banner brauchst du einen Gefährten im Gefolge, der noch keines führt, oder einen Veteranen, der Hauptmann werden kann.</p>';
   const forms = FORM_IDS.map((id) => `<li><b>${FORMS[id].key} · ${esc(FORMS[id].name)}:</b> ${esc(FORMS[id].text)}</li>`).join('');
   const probe = G.mp ? '' : `<h3>Probeschlacht</h3>
@@ -1366,6 +1369,7 @@ function recruitCard(u, i, act) {
   return `<article class="recruit">
     <header><b>${esc(u.name)}</b><span class="muted">${u.title ? `${esc(u.title)} · ` : ''}${CLASSES[u.cls].name} · Stufe ${u.level}</span></header>
     <p>${unitStatsLine(u)}</p>
+    <p class="muted"><i>${esc(wesenEindruck(unitWesen(u)))}.</i></p>
     <p class="muted">${SLOTS.filter((s) => u.eq[s]).map((s) => ITEMS[u.eq[s]].name).join(', ') || 'ohne Ausrüstung'}</p>
     <div class="chips">${u.cost ? goldChip(u.cost) : '<span class="chip">ohne Handgeld</span>'}<span class="chip">Sold ${u.wage}/Tag</span></div>
     <button class="btn primary" data-act="${act}" data-i="${i}" ${G.s.gold >= u.cost ? '' : 'disabled'}>Anwerben</button>
@@ -1440,7 +1444,7 @@ function rosterButton(u) {
   const hp = Math.round((u.hp / u.st.maxHp) * 100);
   const tr = u.status === 'reise' ? travelerTrip(u) : null;
   const where = tr ? ` · unterwegs ${esc(towardText(tripPos(tr).to))}` : u.status === 'kastellan' ? ` · Kastellan in ${esc((siteById(u.seat) || {}).name || '?')}` : u.status === 'verwundet' ? ` · verwundet (${u.woundedDays} T.)` : u.status === 'gefangen' && u.captive ? ` · gefangen in ${esc((siteById(u.captive.at) || {}).name || '?')}` : ` · ${hp} %`;
-  return `<button class="ros${sel ? ' sel' : ''}" data-act="sel" data-u="${u.id}"><b>${esc(u.name)}</b><span>${CLASSES[u.cls].name} · St. ${u.level}${where}</span></button>`;
+  return `<button class="ros${sel ? ' sel' : ''}" data-act="sel" data-u="${u.id}"><b>${esc(u.name)}${u.kind === 'companion' ? wesenPunkt(unitWesen(u), `u:${u.id}`) : ''}</b><span>${CLASSES[u.cls].name} · St. ${u.level}${where}</span></button>`;
 }
 
 function partyView(atCastle) {
@@ -1485,7 +1489,8 @@ function partyView(atCastle) {
     <div class="detail">
       <header><h3>${esc(u.name)}</h3><span class="muted">${CLASSES[u.cls].name} · Stufe ${u.level} · ${xp}${u.wage ? ` · Sold ${u.wage}/Tag` : ''}</span></header>
       <p class="stats">${unitStatsLine(u)} · Lebenskraft ${Math.ceil(u.hp)}</p>
-      ${isPlayer ? '' : `<p class="muted"><b>Charakter:</b> ${esc(persText(persOf(u)))}. Als Bannerführer ${esc(persHint(persOf(u)))}.</p>`}
+      ${isPlayer ? '' : `<p class="muted"><b>Charakter:</b> ${esc(persText(persOf(u)))}. Als Bannerführer ${esc(persHint(persOf(u)))}.</p>
+      <p class="muted wesen"><b>Wesen:</b> ${wesenPunkt(unitWesen(u), `u:${u.id}`)}${esc(wesenText(unitWesen(u), `u:${u.id}`, { sie: u.female }))}</p>`}
       <div class="slots">${slots}</div>
       ${moves ? `<div class="row">${moves}</div>` : ''}
       <h4>Aus der Truhe anlegen</h4>
@@ -1841,7 +1846,7 @@ function baronsView() {
       <span class="rank">${i + 1}.</span>
       <span class="arms-mini">${r.arms ? armsSVG(r.arms, 28, r.name) : ''}</span>
       <div class="baron-main">
-        <div class="baron-head"><b>${esc(r.name)}</b><span class="muted">${esc(r.seat)}${r.region ? ` · ${esc(r.region)}` : ''}</span>${status}</div>
+        <div class="baron-head"><b>${esc(r.name)}${r.id ? wesenPunkt(baronWesen(r.id), `b:${r.id}`) : ''}</b><span class="muted">${esc(r.seat)}${r.region ? ` · ${esc(r.region)}` : ''}</span>${status}</div>
         <div class="baron-facts">${esc(lv(r.level))} · ${r.men} Mann · ${r.shires} Grafschaft${r.shires === 1 ? '' : 'en'} · Ruhm ${r.renown} · ${r.side ? `Seite: ${esc(SIDE_NAME[r.side] || (ALLEGIANCE[r.side] ? ALLEGIANCE[r.side].name : ''))}` : 'kämpft für sich'}${b ? ` · ${esc(traitName(r.id))}` : ''}${march}</div>
       </div>
       <span class="score" title="Rang aus Burg, Gebäuden, Grafschaften, Männern, Ruhm und Gold">${r.score}</span>
@@ -1857,6 +1862,9 @@ function baronsView() {
 function baronAudience(site) {
   const id = site.baron, b = baron(id), def = BARONS[id];
   if (!b) return '';
+  // Eine Audienz ist eine Begegnung: Wer ihn öfter besucht, durchschaut ihn
+  const bw = baronWesen(id), bk = `b:${id}`;
+  wesenBegegnung(bk, 0.75, def.name, bw);
   const lv = BUILDINGS.burg.levels[b.level].name;
   const btn = (act, label, why, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-b="${id}" ${why ? `disabled title="${esc(why)}"` : ''}>${esc(label)}</button>`;
   const con = b.con ? (b.con.kind === 'burg' ? `Ausbau zur ${BUILDINGS.burg.levels[b.con.level].name}` : `${BUILDINGS[b.con.id].name} Stufe ${b.con.level}`) : '';
@@ -1869,10 +1877,12 @@ function baronAudience(site) {
         <dt>Burg</dt><dd>${esc(lv)}${con ? ` · baut: ${esc(con)}` : ''}</dd>
         <dt>Männer</dt><dd>${b.men} von ${menCap(id)} · Kampfkraft ${baronStrength(id)} · Verteidigung ${baronDefense(id)}</dd>
         <dt>Im Krieg</dt><dd>${b.side ? `schwört ${esc(SIDE_NAME[b.side])} die Treue` : 'kämpft für sich selbst'} · ${esc(traitName(id))}</dd>
+        <dt>Wesen</dt><dd>${wesenPunkt(bw, bk)}${esc(wesenText(bw, bk, { sie: def.female }))}</dd>
         <dt>Grafschaften</dt><dd>${shires ? esc(shires) : 'keine'}</dd>
         <dt>Einkommen</dt><dd>etwa ${fmt(baronIncome(id) - baronUpkeep(id))} Gold am Tag${b.vassal ? ' (ein Viertel davon als Tribut an dich)' : ''}</dd>
       </dl>
     </div>
+    ${wesenBekannt(bk) ? '' : `<div class="action"><div><b>Kundschafter (${KUNDSCHAFTER_PREIS} Gold)</b><p>Er hört sich an ${def.female ? 'ihrem' : 'seinem'} Hof und in ${def.female ? 'ihrem' : 'seinem'} Lager um. Danach weißt du, wie ${def.female ? 'sie' : 'er'} denkt und womit man ${def.female ? 'sie' : 'ihn'} gewinnt.</p></div>${btn('bspy', 'Aushorchen', kundschafterBlock(bk))}</div>`}
     <div class="action"><div><b>Geschenk (${BARON_GIFT} Gold)</b><p>Silber, ein guter Falke, ein Fass Wein: Das Verhältnis steigt. Einmal am Tag.</p></div>${btn('bgift', 'Schenken', giftBlock(id))}</div>
     ${b.ally || b.vassal ? '' : `<div class="action"><div><b>Bündnis anbieten</b><p>Ab einem Verhältnis von 40: Er schickt Männer, wenn du eine Burg belagerst, steht dir gegen Angreifer bei und greift dich nicht an.</p></div>${btn('bally', 'Bündnis', allianceBlock(id))}</div>`}
     ${b.feud ? `<div class="action"><div><b>Frieden schließen</b><p>Er verlangt ${fmt(peaceCost(id))} Gold Sühne. Oder du belagerst seine Burg: Fällt sie, zahlt er Lösegeld und wird dein Vasall.</p></div>${btn('bpeace', 'Sühne zahlen', peaceBlock(id))}</div>`
@@ -1897,11 +1907,13 @@ function cmdRows(hosts) {
     const rows = all.filter((c) => c.host === h).map((c) => {
       const l = leaderDef(c.id), off = c.st === 'gefangen';
       const fill = Math.round((c.men / MEN_MAX) * 100);
-      return `<div class="cmdrow${off ? ' off' : ''}" title="${esc(l.text)}">
-        <div class="cmdmain"><b>${esc(cmdName(c))}</b> <span class="muted">${esc(TRAITS[l.trait].name)}</span>
+      const cw = cmdWesen(c.id), ck = `h:${c.id}`;
+      return `<div class="cmdrow${off ? ' off' : ''}" title="${esc(l.text)} ${esc(wesenText(cw, ck))}">
+        <div class="cmdmain"><b>${esc(cmdName(c))}${wesenPunkt(cw, ck)}</b> <span class="muted">${esc(TRAITS[l.trait].name)}${wesenBekannt(ck) ? ` · ${esc(wesenName(cw))}` : ''}</span>
           <p>${esc(statusText(c))}${off ? '' : ` · ${dirText(G.s.player, c)}`}${c.wins || c.losses ? ` · ${c.wins || 0} Siege, ${c.losses || 0} Niederlagen` : ''}</p></div>
         <div class="cmdmen" aria-label="${c.men} von ${MEN_MAX} Mann"><span class="cmdbar"><i style="width:${fill}%;background:${FACTIONS[H.faction].color}"></i></span><span>${c.men}</span></div>
         <button class="btn sm" data-act="cmdgo" data-x="${Math.round(c.x)}" data-y="${Math.round(c.y)}" ${off ? 'disabled' : ''}>Hinreisen</button>
+        ${wesenBekannt(ck) ? '' : `<button class="btn sm" data-act="cmdspy" data-c="${c.id}" ${kundschafterBlock(ck) ? `disabled title="${esc(kundschafterBlock(ck))}"` : `title="Ein Kundschafter hört sich in seinem Lager um (${KUNDSCHAFTER_PREIS} Gold)"`}>Aushorchen</button>`}
       </div>`;
     }).join('');
     return `<div class="cmdhost"><div class="warside"><span class="swatch" style="--c:${FACTIONS[H.faction].color}"></span><b>${esc(H.title)}</b></div>${rows}</div>`;
@@ -2299,6 +2311,7 @@ const ACTIONS = {
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   bgift: (d) => { baronGiveGift(d.b); refreshPanel(); },
+  bspy: (d) => { if (BARONS[d.b]) sendKundschafter(`b:${d.b}`, BARONS[d.b].name, baronWesen(d.b)); refreshPanel(); },
   bally: (d) => { offerAlliance(d.b); refreshPanel(); },
   bmarry: (d) => { marryBaron(d.b); refreshPanel(); },
   bward: (d) => { sendWard(Number(d.c), d.b); refreshPanel(); },
@@ -2469,6 +2482,7 @@ const ACTIONS = {
   chgold: (d) => { releaseHeld(d.k, capRef(d), true); refreshPanel(); },
   chfree: (d) => { releaseHeld(d.k, capRef(d), false); refreshPanel(); },
   wargo: (d) => { const s = siteById(d.s); if (s) travelTo({ x: s.x, y: s.y + 6 }, null); },
+  cmdspy: (d) => { const c = commander(d.c); if (c) sendKundschafter(`h:${c.id}`, cmdName(c), cmdWesen(c.id)); refreshPanel(); },
   cmdgo: (d) => { const x = +d.x, y = +d.y; if (Number.isFinite(x) && Number.isFinite(y)) travelTo({ x, y: y + 4 }, null); },
   tquest: (d) => { const f = (G.ui.qf || {})[d.q] || {}; startTrip({ kind: 'auftrag', quest: Number(d.q), who: [f.who, f.e1, f.e2].filter(Boolean) }); },
   ttrade: () => { const f = G.ui.form || {}; if (startTrip({ kind: 'handel', who: [f.who, f.e1].filter(Boolean), good: f.good, qty: f.qty === 'alle' ? 9999 : f.qty, budget: f.budget, to: f.to, buy: f.buy, to2: f.to2, repeat: f.repeat })) { G.ui.form = { qty: f.qty, budget: f.budget, repeat: false }; } },

@@ -22,6 +22,7 @@ import { dailyBarons } from './barons.js';
 import { dailyFamily } from './familie.js';
 import { dailyNordsee } from './nordsee.js';
 import { dailyKeep } from './bergfried.js';
+import { dailyWesen } from './wesen.js';
 
 export function hourOf(time = G.s.time) { return (6 + (time / DAY_LEN) * 24) % 24; }
 
@@ -77,6 +78,7 @@ function guestDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  dailyWesen();
   if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
   dailyHoldings(false);
@@ -110,6 +112,7 @@ function newDay() {
   dailyCastle();
   dailyKeep();
   dailyFamily();
+  dailyWesen();
   if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
   if (G.dailyTraffic) G.dailyTraffic();
