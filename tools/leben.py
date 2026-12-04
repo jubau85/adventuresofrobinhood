@@ -81,9 +81,9 @@ def _noise(nt, vec, scale, detail=3.0, rough=0.55, w=None):
     nt.links.new(vec, n.inputs['Vector']); return n.outputs['Fac']
 
 
-def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos=1.0):
+def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos_f=1.0):
     """Gebrauchsspuren in alle Materialien der Objekte (vor B.schnee aufrufen). boden: Höhe, von der Feuchte und
-    Schmutz aufsteigen (beim Kai die Wasserlinie). staerke skaliert alles, moos zusätzlich das Moos auf allem, was nach
+    Schmutz aufsteigen (beim Kai die Wasserlinie). staerke skaliert alles, moos_f zusätzlich das Moos auf allem, was nach
     oben zeigt (auf großen Dächern wie denen der Kirchen sonst fleckig wie ein Tarnmuster)."""
     st = STIL[klima(name)]; w = (seed % 97) * 0.37
     for o in obs:
@@ -124,7 +124,7 @@ def patina(obs, name, boden=0.0, staerke=1.0, seed=0, moos=1.0):
             # 4) Moos und Flechten auf allem, was nach oben zeigt, in Flecken
             oben = _range(nt, nor.outputs['Z'], 0.35, 0.75)
             moos = _range(nt, _noise(nt, P, 1.9, 4, 0.6, w=w + 11), 0.48, 0.62)
-            f_moos = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', oben, moos), st['moos_a'] * staerke * moos)
+            f_moos = _math(nt, 'MULTIPLY', _math(nt, 'MULTIPLY', oben, moos), st['moos_a'] * staerke * moos_f)
             col = _mix(nt, f_moos, col, H.L(st['moos']))
             # 5) Flechtenpunkte überall (klein)
             punkte = _range(nt, _noise(nt, P, 7.5, 2, 0.5, w=w + 17), 0.66, 0.74)
