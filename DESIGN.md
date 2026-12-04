@@ -536,8 +536,9 @@ Grünen Schutz.
   (Gefolge, Banner, Baronsliste, Audienz, Heerführer) mit den Neigungen in Worten, davor nur ein Eindruck.
 - **Bannerschlacht** (`banner.js`): Weichgrenze `weicht − Omen · 10 − Blau · 18` (6–32); Angriff erst ab
   `angriff − Omen · 0,35` Kräfteverhältnis (Zaudern mit Meldung, höchstens 40 + Bedarf · 50 s); Gelb greift beim guten
-  Omen an; Blau erholt Moral schneller, sammelt sich früher und weicht geordnet; ein grüner Feind kann sich bei klarer
-  Unterlegenheit ergeben. Treue `0,15 + treue · 0,7 …`; Verrat: Rot nie, Gelb nur ab Kränkung 2, Grün nur bedrängt,
+  Omen an; Blau erholt Moral schneller und weicht geordnet, kehrt nach einer Flucht aber nur zurück, wenn seine Seite
+  vorn liegt, sonst gibt es die Schlacht verloren und zieht ab; ein grüner Feind kann sich bei klarer Unterlegenheit
+  ergeben. Treue `0,15 + treue · 0,7 …`; Verrat: Rot nie, Gelb nur ab Kränkung 2, Grün nur bedrängt,
   Blau wenn es sich rechnet. **Kränkung** (`sb.kraenk`): ohne Sold oder Brot +0,5 am Tag, Männer weggenommen +0,3,
   andere geehrt +0,5 + Gelb; klingt um 0,12 am Tag ab. Ein gelber Verräter kommt mit 60 % nach 6–14 Tagen reuig zurück.
 - **Heerführer** (`heerfuehrer.js`): Entsatz ab `0,4 + Bedarf · 0,3 − (Schutz − 1) · 0,1` der Feindstärke, Jagd mit
@@ -563,6 +564,13 @@ Grünen Schutz.
   Söldner, Gelb Stiftungen, Grün hortet (1,6-fache Schwelle), Blau Anteile (+12 Gold am Tag je Anteil, höchstens 8).
 - **Kastellane** (`holdings.js`): Verteidigung + Rot · 10 + Blau · 8 + Gelb · 4, Einkünfte × (1 + Blau · 0,15 + Grün ·
   0,05 − Rot · 0,1 − Gelb · 0,05), Ausbau × Bauneigung, Rot wirbt mehr Besatzung, Übergabe nach Wesen.
+- **Messreihe** (Probe im Browser ohne Bild, Testheer 189 gegen Prinz Johns Heer 170, das ganze Feindheer auf ein Wesen
+  festgelegt, je zwei Durchgänge): **Rot** 225–353 s, 51–162 Feinde gefallen, 40–49 Fluchten, auch die eigenen
+  Verluste am höchsten (55–82); **Gelb** 73–102 s, 7–25 Feinde, bricht früh und oft (11–13 Fluchten); **Grün** 81–156 s,
+  16 Feinde, 7–9 Banner strecken die Waffen; **Blau** 82–109 s, 15–32 Feinde, keine erneute Sammlung, ein Banner gibt
+  die Schlacht verloren und zieht geordnet ab. Vor der Abzugsregel sammelte sich Blau bis zu 58-mal und verlor bis zu
+  151 Mann (480 s), das passte nicht zum Entwurf. Die Feldzugs-, Belagerungs-, Diplomatie- und Wirtschaftsproben
+  (80 bis 120 Tage) liefen ohne Seitenfehler.
 
 ### Nächste Schritte
 - **Turniere ausbauen:** Buhurt (Gruppenkampf), Bogenschießen, eigene Turniere auf der Burg ausrichten.
