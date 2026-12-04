@@ -1276,6 +1276,18 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   neben den Häusern. `haus_packen.rand_weich` blendet halbdurchsichtige Pixel auf 48 Bildpunkte zum Rand hin weich aus
   (Gebäudekanten bis 3 Bildpunkte um alles Deckende bleiben) und löscht Deckkraft unter 6; für schon gepackte Bilder
   einmalig `tools/schatten_rand.py`.
+- **Leben am Bau** (tools/leben.py, 0.8.34): Kirchen, Hafenbauten, Kais und die Burg- und Stadtmauerbaukästen wirkten
+  neben den bewohnten Häusern wie frisch geliefert. `beleben` legt nach dem Bauen und vor dem Schnee eine feste
+  Zufallszahl je Bau an (Sommer- und Winterbild passen zusammen) und ruft: `patina` (Material: Feuchte und Schmutz vom
+  Boden oder der Wasserlinie her, Regenspuren, große Flecken, Moos und Flechten auf allem, was nach oben zeigt,
+  Flechtenpunkte; je Klima nass, kalt oder trocken nach `KLIMA`), `efeu` (Ranken an den Wänden zur Kamera, suchen die
+  Wand per Strahl, enden an Fenstern und Türen), `unkraut` (Gras, Ampfer, Blüten am Fuß, Büschel auf Simsen und
+  Mauerkronen) und `voegel` (Tauben in der Stadt, Möwen am Hafen, Dohlen an Burgen, auf Firsten, Simsen und Zinnen, mit
+  Kot darunter). Abschaltbar mit `--leben 0`. Kirchendächer bekommen halbes Moos (`moos=0.45`), sonst wirken die
+  Bleidächer grün; gerade Burg- und Stadtmauerstücke wiederholen sich im Spiel Stück an Stück und bekommen nur Patina
+  und etwas Gras, Türme, Tore und Donjons Efeu und Dohlen; Holzburgen ohne Efeu, der Kai nur Patina 0,5.
+  `kirchen_baukasten.py`, `hafen_baukasten.py` und `burg_baukasten.py` setzen mit `--weiter 1` einen abgebrochenen Lauf
+  fort.
 
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
