@@ -13,13 +13,30 @@ M_TILE = 3.3
 WORLD_PX_M = 32 / (M_TILE * 0.70710678)
 
 
+def rand_weich(im, rand=48):
+    """Schatten, die das Bild am Rand abschneidet, weich auslaufen lassen und den hauchdünnen Schleier des
+    Schattenfängers (Deckkraft unter 6) entfernen; sonst stehen im Spiel dunkle Rechtecke neben den Häusern. Die Kanten
+    des Gebäudes selbst (bis 3 Bildpunkte um alles Deckende) bleiben unberührt."""
+    import numpy as np
+    a = np.asarray(im.convert('RGBA')).copy(); al = a[..., 3].astype(np.float32)
+    hh, ww = al.shape
+    yy, xx = np.mgrid[0:hh, 0:ww]
+    d = np.minimum(np.minimum(xx, ww - 1 - xx), np.minimum(yy, hh - 1 - yy)).astype(np.float32)
+    f = np.clip(d / rand, 0, 1); f = f * f * (3 - 2 * f)
+    bau = np.asarray(Image.fromarray((al >= 235).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(7))) > 0
+    neu = np.where(bau, al, al * f)
+    neu[(neu < 6) & ~bau] = 0
+    a[..., 3] = neu.round().astype(np.uint8)
+    return Image.fromarray(a, 'RGBA')
+
+
 def main(src, outdir, check=None):
     os.makedirs(outdir, exist_ok=True)
     if check: os.makedirs(check, exist_ok=True)
     meta = json.load(open(os.path.join(src, 'haeuser.json')))
     p5, kit, rauch, tot = {}, {}, {}, 0
     for key, m in sorted(meta.items()):
-        im = Image.open(os.path.join(src, key + '.png')).convert('RGBA')
+        im = rand_weich(Image.open(os.path.join(src, key + '.png')).convert('RGBA'))
         # Zuschnitt auf den Inhalt; einzelne fast durchsichtige Punkte (Rauschen des Renderers) zählen nicht mit
         a = im.getchannel('A').point(lambda v: 255 if v > 6 else 0).filter(ImageFilter.MinFilter(3))
         box = a.getbbox()

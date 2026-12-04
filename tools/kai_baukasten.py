@@ -39,6 +39,8 @@ SAMPLES = int(opt.get('samples', 20))
 NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 WINTER = opt.get('winter', '1') != '0'
 LEBEN = opt.get('leben', '1') != '0'
+HELL = float(opt.get('hell', 1.0))        # Belichtung in Blendenstufen
+PATINA = float(opt.get('patina', 0.5))
 Mesh, box, wall, zyl = H.Mesh, H.box, H.wall, H.zyl
 balken = B.balken
 os.makedirs(OUT, exist_ok=True)
@@ -330,9 +332,9 @@ def nass(obs, z_w):
             geo = nt.nodes.new('ShaderNodeNewGeometry')
             pos = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(geo.outputs['Position'], pos.inputs[0])
             z = LB._math(nt, 'MULTIPLY_ADD', LB._noise(nt, geo.outputs['Position'], 2.4, 3), 0.32, pos.outputs['Z'])
-            f_nass = LB._range(nt, z, z_w + 0.65, z_w + 1.25, 0.5, 0.0)
-            col = LB._mix(nt, f_nass, src, (0.46, 0.45, 0.42), 'MULTIPLY')
-            f_alg = LB._range(nt, z, z_w + 0.36, z_w + 0.6, 1.0, 0.0)
+            f_nass = LB._range(nt, z, z_w + 0.35, z_w + 0.85, 0.5, 0.0)
+            col = LB._mix(nt, f_nass, src, (0.66, 0.64, 0.6), 'MULTIPLY')
+            f_alg = LB._range(nt, z, z_w + 0.2, z_w + 0.42, 1.0, 0.0)
             col = LB._mix(nt, f_alg, col, H.L((0.07, 0.11, 0.05)))
             nt.links.new(col, b.inputs['Base Color'])
             r = LB._range(nt, z, z_w + 0.4, z_w + 1.1, 0.35, b.inputs['Roughness'].default_value)
@@ -451,7 +453,7 @@ def main():
                 obs, leben = bauen(g, teil, rng, winter)
                 bau = [o for o in obs if o.type == 'MESH']
                 if LEBEN:
-                    LB.patina(bau, g, boden=-D, staerke=0.9, seed=sum(map(ord, name)))
+                    LB.patina(bau, g, boden=-D, staerke=PATINA, seed=sum(map(ord, name)))
                     nass(bau, -D)
                 if winter: B.schnee(bau)
                 steg = teil.startswith('steg')
@@ -461,6 +463,9 @@ def main():
                 for o in list(sc.objects):
                     if getattr(o, 'is_shadow_catcher', False): bpy.data.objects.remove(o, do_unlink=True)
                 sc.cycles.samples = SAMPLES
+                # Die Mauern liegen fast ganz in senkrechten, schräg beleuchteten Flächen aus dunklem Stein und Holz:
+                # heller belichtet, damit sie neben dem Boden und den Häusern des Spiels nicht schwarz wirken
+                sc.view_settings.exposure = HELL
                 bpy.context.view_layer.update()
                 def px(v):
                     fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
