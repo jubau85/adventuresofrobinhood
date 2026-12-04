@@ -1275,7 +1275,13 @@ function bnTick(bb) {
       const canLead = b.key === 'eigen' ? hero : b.lead && !b.lead.dead && b.members.includes(b.lead);
       // Ohne Führer sammelt sie ein Sergeant, wenn sie eine Weile außer Gefahr sind und noch genug beisammen
       const blau = b.wesen ? wesenAnteil(b.wesen, 'blau') : 0;
-      if (!b.yielded && ((canLead && b.safeT > (hero ? 3 : 6 - blau * 4)) || (b.members.length >= 4 && b.safeT > 12 - blau * 5 && Math.random() < 0.12))) {
+      // Ein Rechner (Blau) kehrt nur zurück, wenn seine Seite noch vorn liegt; sonst zieht er mit dem Rest ab
+      // (geprüft, bevor er sich sammeln könnte, denn Blau sammelt sich mit Führer schon nach knapp 3 s)
+      if (blau >= 0.5 && !b.sb && b.key !== 'eigen' && !b.yielded && !b.abzug && b.safeT > 2 && bnSideRatio(bb, b.side) < 1) {
+        b.abzug = true;
+        bnSay(b, 'abzug', `${bnWho(b)} gibt die Schlacht verloren und zieht mit ${b.members.length} Mann geordnet ab.`, b.side === 0 ? 'bad' : 'good');
+      }
+      if (!b.yielded && !b.abzug && ((canLead && b.safeT > (hero ? 3 : 6 - blau * 4)) || (b.members.length >= 4 && b.safeT > 12 - blau * 5 && Math.random() < 0.12))) {
         b.state = 'bereit'; b.morale = Math.max(b.morale, 32); b.mode = b.key === 'eigen' ? b.order === 'halten' ? 'halten' : 'folgen' : 'halten'; b.hx = b.ax; b.hy = b.ay; b.dirty = true;
         bnSay(b, `sammeln${Math.floor(bb.t / 30)}`, b.key === 'eigen' ? 'Dein Banner sammelt sich wieder um dich.' : `${bnWho(b)} sammelt sich wieder.`, b.side === 0 ? 'good' : 'bad');
       }
