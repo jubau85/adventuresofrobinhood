@@ -1258,6 +1258,24 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   seitlich und 1 bis 2 Felder landeinwärts, auf trockenem Land ohne Weg; `wd` = Richtung vom Kai zum Liegeplatz. Das Tor
   liegt bei Nord, Atlantik und Skandinavien im Giebel (rechte Bildseite), sonst vorn; `hafenBau` spiegelt das Bild so,
   dass das Tor zum Wasser zeigt, soweit das Wasser vorn oder rechts liegt (hinten und links zeigt das Bild keine Seite).
+- **Kais nach Seegegend** (tools/kai_baukasten.py, gepackt mit tools/haus_packen.py als `haus_kai_<gegend>_<teil>`, je
+  mit Winterbild, laden bei Bedarf; LAZY in assets.js). Teile: `x`, `y` (Wasser vorn links / vorn rechts) mit Varianten
+  `_2` (Leiter im Norden, Treppe ins Wasser im Süden) und `_3` (Poller mit Tau, Taurolle, Möwe), `ecke`, `x_rand`, `y_rand`
+  (Wasser hinten: nur die Kante) und `steg_x`, `steg_y`. Bauweisen: nord Bohlwerk hinter Rammpfählen; keltisch Kantpfosten,
+  Bohlen und Flechtwerk, Bruchsteinpflaster (Wood Quay); skandinavien Kasten aus liegenden Stämmen (Bryggen); atlantik
+  Bruchsteinmauer mit Eichenholm und Reibpfählen; mittelmeer Quader mit vorspringenden Deckplatten, Gesims und Eisenringen;
+  andalus Tuff mit Ziegelbändern. Stege: Holz auf Pfahljochen im Norden, Steinmole im Süden und am Atlantik. Die Mauer
+  reicht 1,6 m bis zur Wasserlinie, ohne Schattenfänger (der Boden kommt vom Spiel); Patina 0,5, nasse Zone mit Algen an
+  der Wasserlinie, eine Blende heller belichtet (`--hell`), weil fast alles senkrecht und schräg beleuchtet ist.
+  `drawQuays` wählt je Feld der Hafenzone das Teil der Seegegend (`seeGegend`), die Variante fest nach dem Feld
+  (`kaiVariante`, je 1/7 Leiter/Treppe und Poller); Flanderns Städte behalten die gemalte Kaimauer. Kommt ein Kaibild
+  an, werden die Bodenstücke neu gezeichnet (`chunkCache.clear`). `drawBridgeSprite` zeichnet auf dem Steg am Kai
+  (`pierAt`) den Steg der Gegend, solange er lädt nichts.
+- **Schattenränder:** Der Schattenfänger zeichnet lange Schatten bis an den Rand der Renderzelle, die Bilder schnitten sie
+  dort hart ab, dazu lag ein hauchdünner Schleier (Deckkraft 1 bis 5) über der ganzen Zelle: im Spiel dunkle Rechtecke
+  neben den Häusern. `haus_packen.rand_weich` blendet halbdurchsichtige Pixel auf 48 Bildpunkte zum Rand hin weich aus
+  (Gebäudekanten bis 3 Bildpunkte um alles Deckende bleiben) und löscht Deckkraft unter 6; für schon gepackte Bilder
+  einmalig `tools/schatten_rand.py`.
 
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
