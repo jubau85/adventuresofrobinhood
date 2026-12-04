@@ -365,9 +365,9 @@ function baronBuildDays(bid, L) {
 export function menCap(id) { const b = baron(id); return 10 + b.level * 8 + baronBLevel(id, 'kaserne') * 8 + (BARONS[id].trait === 'kriegsherr' ? 8 : 0); }
 // Einkommen am Tag (vor Schwierigkeit): Grundertrag, Werkstätten, Felder, Markt und Grafschaften, weniger Sold
 export function baronIncome(id) {
-  const b = baron(id), tr = BARON_TRAIT[BARONS[id].trait];
-  let g = 22 + b.level * 18;
-  g += baronBSum(id, 'markt', [0, 15, 35, 60]) * (tr.trade > 1.2 ? 1.25 : 1);
+  const b = baron(id);
+  let g = 22 + b.level * 18 + (b.invest || 0) * 12;
+  g += baronBSum(id, 'markt', [0, 15, 35, 60]) * (baronNeig(id, 'trade', 'handel') > 1.2 ? 1.25 : 1);
   // Korn verkauft der Baron nach der Ernte im Herbst (übers Jahr wie vorher)
   const harvest = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4) === 2 ? 4 : 0;
   g += baronBSum(id, 'felder', [0, 8, 14, 22]) * harvest + baronBSum(id, 'holzfaeller', [0, 6, 11, 16]) + baronBSum(id, 'steinbruch', [0, 8, 14, 22]);
@@ -659,12 +659,12 @@ export function dailyBarons() {
     for (let k = 0; k < acts; k++) {
       const smart = Math.random() < D.smart;
       const w = {
-        bauen: b.con ? 0 : 1.2 * tr.build,
-        anwerben: b.men < menCap(id) ? 0.7 * tr.baronRecruit * (b.feud || b.march ? 1.8 : 1) : 0,
-        auftrag: 0.55 * tr.quest,
-        handel: 0.5 * tr.trade,
+        bauen: b.con ? 0 : 1.2 * baronNeig(id, 'build', 'bauen'),
+        anwerben: b.men < menCap(id) ? 0.7 * baronNeig(id, 'baronRecruit', 'werben') * (b.feud || b.march ? 1.8 : 1) : 0,
+        auftrag: 0.55 * baronNeig(id, 'quest', 'auftrag'),
+        handel: 0.5 * baronNeig(id, 'trade', 'handel'),
         // Im Landfrieden ziehen nur Rebellen in den Krieg (landfrieden.js)
-        krieg: !b.march && b.men >= 30 && G.s.day >= 8 && G.s.day - (b.lastWar || -99) >= 10 && (def.trait === 'rebell' || !(G.lfAt && G.lfAt(baronSite(id)))) ? 0.14 * tr.war : 0,
+        krieg: !b.march && b.men >= 30 && G.s.day >= 8 && G.s.day - (b.lastWar || -99) >= 10 && (def.trait === 'rebell' || !(G.lfAt && G.lfAt(baronSite(id)))) ? 0.14 * baronNeig(id, 'war', 'krieg') : 0,
       };
       // Klug: zuerst Burg und Einkommen, Krieg nur mit genug Männern
       if (smart && b.gold > (baronCost('burg', Math.min(3, b.level + 1)) || 9e9) * 0.8 && !b.con) w.bauen *= 2.5;
@@ -677,13 +677,21 @@ export function dailyBarons() {
       else if (act === 'krieg') baronPlanCampaign(id, say);
     }
     // Überschuss: Söldner für den Krieg oder eine Stiftung, die Ruhm bringt
-    const rich = Math.max(1500 + b.level * 800, b.level < 3 ? baronCost('burg', b.level + 1) * 1.2 : 0);
+    // Wesen: Rot kauft Söldner, Gelb stiftet für den Ruhm, Grün hortet für schlechte Zeiten, Blau legt sein Gold an
+    const main = wesenHaupt(baronWesen(id));
+    const rich = Math.max(1500 + b.level * 800, b.level < 3 ? baronCost('burg', b.level + 1) * 1.2 : 0) * (main === 'gruen' ? 1.6 : 1);
     if (b.gold > rich) {
       const room = menCap(id) + 20 - b.men;
-      if ((b.feud || b.side || def.trait === 'rebell') && tr.war >= 1 && room > 0) { const n = Math.min(10, room); b.men += n; b.gold -= n * 20; }
-      else {
-        b.gold -= 350; b.renown += 2;
-        if (Math.random() < 0.25) say(id, `${def.name} stiftet ${pick(['ein Glasfenster', 'einen Altar', 'eine Glocke', 'ein Spital', 'eine Brücke'])} in ${pick(G.world.sites.filter((o) => (o.type === 'abtei' || o.type === 'stadt') && o.land === baronSite(id).land)).name}.`);
+      const warlike = (b.feud || b.side || def.trait === 'rebell' || main === 'rot') && baronNeig(id, 'war', 'krieg') >= 1;
+      if (warlike && room > 0 && main !== 'gelb') { const n = Math.min(10, room); b.men += n; b.gold -= n * 20; }
+      else if (main === 'blau' && (b.invest || 0) < 8) {
+        // Anteile an Wagenzügen und Mühlen: ein wenig mehr Einkommen auf Dauer
+        b.gold -= 400; b.invest = (b.invest || 0) + 1;
+        if (Math.random() < 0.3) say(id, `${def.name} kauft Anteile an Wagenzügen und Mühlen. Sein Gold arbeitet für ihn.`);
+      } else {
+        b.gold -= 350; b.renown += main === 'gelb' ? 3 : 2;
+        const at = G.world.sites.filter((o) => (o.type === 'abtei' || o.type === 'stadt') && o.land === baronSite(id).land);
+        if (at.length && Math.random() < (main === 'gelb' ? 0.5 : 0.25)) say(id, `${def.name} stiftet ${pick(['ein Glasfenster', 'einen Altar', 'eine Glocke', 'ein Spital', 'eine Brücke'])} in ${pick(at).name}.`);
       }
     }
     // Seite im Krieg prüfen (alle paar Tage)
@@ -750,14 +758,17 @@ function baronCandidates(id) {
   }
   return out.filter((c) => c.cost);
 }
+// Was jede Farbe zuerst baut: Rot Waffen und Pferde, Gelb Saal und Kapelle, Grün Felder und Mauern, Blau Markt und Rohstoffe
+const FARB_BAU = { rot: ['kaserne', 'schmiede', 'stall'], gelb: ['halle', 'kapelle', 'markt'], gruen: ['felder', 'wehr', 'hospiz', 'schafzucht'], blau: ['markt', 'steinbruch', 'holzfaeller', 'schmiede'] };
+function farbRang(id, bid) { const w = baronWesen(id); return Object.entries(FARB_BAU).reduce((a, [f, l]) => a + (l.includes(bid) ? wesenAnteil(w, f) * 4 : 0), 0); }
 function baronStartBuild(id, smart, say) {
   const b = baron(id);
   if (b.con) return;
   const cand = baronCandidates(id);
   if (!cand.length) return;
   const order = BARON_PRIORITY[BARONS[id].trait];
-  // Klug: erst die Burg, sobald sie bezahlbar ist, sonst nach Rang in der Vorliebe und Preis
-  const rank = (c) => (c.kind === 'burg' ? -5 : order.indexOf(c.id)) + c.level * 1.5;
+  // Klug: erst die Burg, sobald sie bezahlbar ist, sonst nach Rang in der Vorliebe (Zug und Wesen) und Preis
+  const rank = (c) => (c.kind === 'burg' ? -5 : order.indexOf(c.id) - farbRang(id, c.id)) + c.level * 1.5;
   // Wie bei dir: Je größer die Burg, desto mehr Gebäude haben Platz und Leute
   const count = baronPlots(id).filter(Boolean).length, cap = 3 + b.level * 3;
   const castle = cand.find((c) => c.kind === 'burg');
@@ -811,7 +822,7 @@ function baronTrade(id, say) {
   const markets = G.world.sites.filter((o) => ['stadt', 'markt'].includes(o.type) && o.land === s.land && Math.hypot(o.x - s.x, o.y - s.y) < 220 * MAP_K);
   if (!markets.length) return;
   const m = pick(markets), d = Math.hypot(m.x - s.x, m.y - s.y) / MAP_K;
-  const gain = Math.round((28 + d * 0.25 + baronBLevel(id, 'markt') * 12 + baronBLevel(id, 'stall') * 8) * BARON_TRAIT[def.trait].trade * difficulty().inc);
+  const gain = Math.round((28 + d * 0.25 + baronBLevel(id, 'markt') * 12 + baronBLevel(id, 'stall') * 8) * baronNeig(id, 'trade', 'handel') * difficulty().inc);
   b.gold += gain; b.trades++;
   // Sichtbar: ein Handelszug in deiner Nähe, den man überfallen kann (das nimmt dir der Baron übel)
   if (baronNearPlayer(id, 140) && G.groups && !G.groups.some((g) => g.type === `zug_${id}`)) {

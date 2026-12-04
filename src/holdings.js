@@ -15,6 +15,7 @@ import { rebuildStaticWalls } from './world.js';
 import { startSiege } from './siege.js';
 import { partyCap } from './castle.js';
 import { siteById } from './economy.js';
+import { unitWesen, wesenAnteil, wesenWert, wesenBekannt, wesenName } from './wesen.js';
 
 // ---------------------------------------------------------------- Besitz
 export function holdings() { return G.s.holdings || (G.s.holdings = {}); }
@@ -79,6 +80,10 @@ const STEWARD_WAGE = 6;
 export function castellanOf(h) { return h && h.castellan ? G.s.companions.find((c) => c.id === h.castellan && c.status === 'kastellan') || null : null; }
 // Wie gut die Burg geführt wird: ein eigener Gefolgsmann besser, je erfahrener er ist
 export function holdingEff(h) { const c = castellanOf(h); return c ? Math.min(1.8, 1 + (c.level - 1) * 0.1) : 0.7; }
+// Wesen des Kastellans (wesen.js): Rot hält die Mauer mit dem Schwert, Blau mit Ordnung und Rechnung,
+// Grün baut und bessert aus, Gelb hält die Leute bei Laune. Ohne Kastellan: der Burgvogt, ohne eigene Note.
+function castellanW(h) { const c = castellanOf(h); return c ? unitWesen(c) : null; }
+function buildEff(h) { const w = castellanW(h); return holdingEff(h) * (w ? wesenWert(w, 'bauen') / 1.1 : 1); }
 export function worksDone(h) { return WORKS.slice(0, h.works).filter((w) => !w.keep || h.level >= 3); }
 // Der Donjon zählt nur, solange die Burg noch keine Festung ist
 export function nextWork(h) {
@@ -94,7 +99,7 @@ export function holdingDefense(h) {
   if (!h) return 0;
   let d = (h.level >= 3 ? 60 : 40) + worksDone(h).reduce((a, w) => a + w.def, 0) + h.garrison * 1.5 + (ORDERS[h.order].def || 0);
   const c = castellanOf(h);
-  if (c) d += c.level * 3;
+  if (c) { const w = unitWesen(c); d += c.level * 3 + wesenAnteil(w, 'rot') * 10 + wesenAnteil(w, 'blau') * 8 + wesenAnteil(w, 'gelb') * 4; }
   d -= h.dmg * 40;
   return Math.max(5, Math.round(d));
 }
@@ -104,7 +109,9 @@ export function holdingDefense(h) {
 export function holdingIncome(id) {
   const h = holdingOf(id), tax = shireTax(id);
   if (!h) return tax;
-  return Math.round(tax * (1 - ORDERS[h.order].keep));
+  // Blau wirtschaftet genau, Rot gibt für Waffen aus, Gelb für Feste
+  const w = castellanW(h), k = w ? 1 + wesenAnteil(w, 'blau') * 0.15 + wesenAnteil(w, 'gruen') * 0.05 - wesenAnteil(w, 'rot') * 0.1 - wesenAnteil(w, 'gelb') * 0.05 : 1;
+  return Math.round(tax * (1 - ORDERS[h.order].keep) * k);
 }
 export function holdingCosts() {
   const out = [];
@@ -396,7 +403,7 @@ export function holdingHolds(s) {
 // attacks: false beim Mehrspieler-Gast (Angriffe auf die gemeinsame Welt bestimmt der Gastgeber)
 export function dailyHoldings(attacks = true) {
   for (const s of heldSites()) {
-    const h = holdingOf(s), o = ORDERS[h.order], eff = holdingEff(h);
+    const h = holdingOf(s), o = ORDERS[h.order], eff = buildEff(h);
     // Schäden ausbessern, dann weiterbauen
     if (h.dmg > 0) h.dmg = Math.max(0, h.dmg - o.repair * eff);
     else if (o.works && nextWork(h)) {
@@ -404,7 +411,9 @@ export function dailyHoldings(attacks = true) {
       if (h.progress >= nextWork(h).need) finishWork(s, h);
     }
     // Besatzung: wächst bis zur Grenze der Vorgabe
-    if (h.garrison < o.cap) h.garrison = Math.min(o.cap, h.garrison + (o.grow || 1));
+    // Rot wirbt eifrig Männer für die Besatzung
+    const rw = castellanW(h), more = rw && Math.random() < wesenAnteil(rw, 'rot') * 0.6 ? 1 : 0;
+    if (h.garrison < o.cap) h.garrison = Math.min(o.cap, h.garrison + (o.grow || 1) + more);
     const c = castellanOf(h);
     if (c) grantXp(c, h.order === 'verteidigung' ? 12 : 8);
   }
@@ -425,5 +434,6 @@ export function dailyHoldings(attacks = true) {
 // Kurzer Stand für Tafeln
 export function holdingLine(s) {
   const h = holdingOf(s), c = castellanOf(h);
-  return `${c ? `Kastellan ${c.name}` : 'Burgvogt'} · ${ORDERS[h.order].name} · Besatzung ${h.garrison} · Verteidigung ${holdingDefense(h)}${h.dmg > 0 ? ` · Schäden ${Math.round(h.dmg * 100)} %` : ''}`;
+  const wk = c && wesenBekannt(`u:${c.id}`) ? ` (${wesenName(unitWesen(c))})` : '';
+  return `${c ? `Kastellan ${c.name}${wk}` : 'Burgvogt'} · ${ORDERS[h.order].name} · Besatzung ${h.garrison} · Verteidigung ${holdingDefense(h)}${h.dmg > 0 ? ` · Schäden ${Math.round(h.dmg * 100)} %` : ''}`;
 }
