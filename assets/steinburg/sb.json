@@ -1,67 +1,67 @@
 {
  "burgmauer_x_aussen": {
   "anker": [
-   35.0,
-   83.12,
+   38.0,
+   83.38,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1470,
+   1231,
    1022,
-   275,
-   380
+   284,
+   381
   ]
  },
  "burgmauer_x_aussen_schaden_1": {
   "anker": [
-   35.0,
-   83.12,
+   38.0,
+   83.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   809,
-   1619,
-   275,
-   380
+   900,
+   1646,
+   284,
+   381
   ]
  },
  "burgmauer_x_aussen_schaden_1_winter": {
   "anker": [
-   34.75,
-   83.12,
+   37.25,
+   83.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   810,
-   1619,
-   274,
-   380
+   834,
+   1628,
+   282,
+   381
   ]
  },
  "burgmauer_x_aussen_schaden_2": {
   "anker": [
-   35.75,
+   36.75,
    75.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   0,
-   2015,
-   278,
+   583,
+   2190,
+   280,
    358
   ]
  },
  "burgmauer_x_aussen_schaden_2_winter": {
   "anker": [
-   34.25,
+   36.5,
    75.38,
    0.3333
   ],
@@ -69,294 +69,294 @@
   "zelle": [
    "schaden_winter",
    0,
-   2015,
-   273,
-   358
+   2025,
+   280,
+   360
   ]
  },
  "burgmauer_x_aussen_winter": {
   "anker": [
-   34.75,
+   37.25,
+   83.38,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   1503,
+   1025,
+   282,
+   381
+  ]
+ },
+ "burgmauer_x_innen": {
+  "anker": [
+   38.0,
+   88.38,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   947,
+   1022,
+   284,
+   395
+  ]
+ },
+ "burgmauer_x_innen_schaden_1": {
+  "anker": [
+   38.0,
+   88.38,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   616,
+   1646,
+   284,
+   395
+  ]
+ },
+ "burgmauer_x_innen_schaden_1_winter": {
+  "anker": [
+   37.0,
+   88.38,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   278,
+   1628,
+   281,
+   395
+  ]
+ },
+ "burgmauer_x_innen_schaden_2": {
+  "anker": [
+   41.0,
+   80.62,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   0,
+   2190,
+   293,
+   376
+  ]
+ },
+ "burgmauer_x_innen_schaden_2_winter": {
+  "anker": [
+   41.0,
+   80.62,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1412,
+   1628,
+   299,
+   374
+  ]
+ },
+ "burgmauer_x_innen_winter": {
+  "anker": [
+   37.0,
+   88.38,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   947,
+   1025,
+   281,
+   395
+  ]
+ },
+ "burgmauer_y_aussen": {
+  "anker": [
+   35.0,
+   83.12,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   1515,
+   1022,
+   278,
+   380
+  ]
+ },
+ "burgmauer_y_aussen_schaden_1": {
+  "anker": [
+   35.0,
+   83.12,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   1184,
+   1646,
+   278,
+   380
+  ]
+ },
+ "burgmauer_y_aussen_schaden_1_winter": {
+  "anker": [
+   35.0,
+   83.12,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   559,
+   1628,
+   275,
+   382
+  ]
+ },
+ "burgmauer_y_aussen_schaden_2": {
+  "anker": [
+   36.25,
+   75.38,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   293,
+   2190,
+   290,
+   362
+  ]
+ },
+ "burgmauer_y_aussen_schaden_2_winter": {
+  "anker": [
+   36.25,
+   75.38,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1711,
+   1628,
+   290,
+   361
+  ]
+ },
+ "burgmauer_y_aussen_winter": {
+  "anker": [
+   35.0,
    83.12,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1471,
-   1022,
-   274,
-   380
-  ]
- },
- "burgmauer_x_innen": {
-  "anker": [
-   34.0,
-   88.38,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   662,
-   1022,
-   272,
-   396
-  ]
- },
- "burgmauer_x_innen_schaden_1": {
-  "anker": [
-   34.25,
-   88.38,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   0,
-   1619,
-   273,
-   396
-  ]
- },
- "burgmauer_x_innen_schaden_1_winter": {
-  "anker": [
-   34.75,
-   88.38,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   0,
-   1619,
-   274,
-   396
-  ]
- },
- "burgmauer_x_innen_schaden_2": {
-  "anker": [
-   36.0,
-   80.62,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   1368,
-   1619,
-   278,
-   374
-  ]
- },
- "burgmauer_x_innen_schaden_2_winter": {
-  "anker": [
-   35.5,
-   80.62,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   1368,
-   1619,
-   277,
-   374
-  ]
- },
- "burgmauer_x_innen_winter": {
-  "anker": [
-   34.0,
-   88.38,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   662,
-   1022,
-   272,
-   396
-  ]
- },
- "burgmauer_y_aussen": {
-  "anker": [
-   32.75,
-   83.38,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   1202,
-   1022,
-   268,
-   381
-  ]
- },
- "burgmauer_y_aussen_schaden_1": {
-  "anker": [
-   32.75,
-   83.38,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   541,
-   1619,
-   268,
-   381
-  ]
- },
- "burgmauer_y_aussen_schaden_1_winter": {
-  "anker": [
-   32.75,
-   83.38,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   542,
-   1619,
-   268,
-   381
-  ]
- },
- "burgmauer_y_aussen_schaden_2": {
-  "anker": [
-   33.25,
-   75.62,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   1646,
-   1619,
-   281,
-   361
-  ]
- },
- "burgmauer_y_aussen_schaden_2_winter": {
-  "anker": [
-   33.25,
-   75.62,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   1645,
-   1619,
-   281,
-   361
-  ]
- },
- "burgmauer_y_aussen_winter": {
-  "anker": [
-   32.75,
-   83.38,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   1203,
-   1022,
-   268,
-   381
+   1228,
+   1025,
+   275,
+   382
   ]
  },
  "burgmauer_y_innen": {
   "anker": [
-   32.75,
+   36.0,
    88.38,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   934,
+   669,
    1022,
-   268,
-   396
+   278,
+   398
   ]
  },
  "burgmauer_y_innen_schaden_1": {
   "anker": [
-   32.75,
+   36.0,
    88.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   273,
-   1619,
-   268,
-   396
+   338,
+   1646,
+   278,
+   398
   ]
  },
  "burgmauer_y_innen_schaden_1_winter": {
   "anker": [
-   32.75,
+   35.75,
    88.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   274,
-   1619,
-   268,
-   396
+   0,
+   1628,
+   278,
+   397
   ]
  },
  "burgmauer_y_innen_schaden_2": {
   "anker": [
-   33.5,
+   37.75,
    80.62,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1084,
-   1619,
-   284,
+   1462,
+   1646,
+   297,
    377
   ]
  },
  "burgmauer_y_innen_schaden_2_winter": {
   "anker": [
-   33.25,
+   35.0,
    80.62,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1084,
-   1619,
-   284,
+   1116,
+   1628,
+   296,
    377
   ]
  },
  "burgmauer_y_innen_winter": {
   "anker": [
-   33.0,
+   35.75,
    88.38,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   934,
-   1022,
-   269,
-   396
+   669,
+   1025,
+   278,
+   397
   ]
  },
  "burgtor_x": {
@@ -368,7 +368,7 @@
   "bogen": "heil",
   "zelle": [
    "heil",
-   989,
+   1703,
    0,
    344,
    548
@@ -383,8 +383,8 @@
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1006,
-   1048,
+   1676,
+   1054,
    344,
    548
   ]
@@ -398,40 +398,40 @@
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1006,
-   1048,
-   344,
+   1361,
+   1053,
+   350,
    548
   ]
  },
  "burgtor_x_schaden_2": {
   "anker": [
-   48.75,
+   49.0,
    134.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   331,
-   1048,
-   344,
-   567
+   650,
+   1054,
+   346,
+   569
   ]
  },
  "burgtor_x_schaden_2_winter": {
   "anker": [
-   48.75,
+   49.0,
    134.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   331,
-   1048,
-   344,
-   567
+   340,
+   1053,
+   345,
+   571
   ]
  },
  "burgtor_x_winter": {
@@ -443,25 +443,25 @@
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   988,
+   1693,
    0,
-   344,
+   350,
    548
   ]
  },
  "burgtor_x_zu": {
   "anker": [
-   48.75,
+   49.0,
    134.38,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1333,
+   1357,
    0,
-   344,
-   548
+   346,
+   550
   ]
  },
  "burgtor_x_zu_winter": {
@@ -473,105 +473,105 @@
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1332,
+   1349,
    0,
    344,
-   548
+   549
   ]
  },
  "burgtor_y": {
   "anker": [
-   44.25,
-   134.38,
+   46.0,
+   135.38,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1677,
+   1021,
    0,
-   331,
-   548
+   336,
+   552
   ]
  },
  "burgtor_y_schaden_1": {
   "anker": [
-   44.25,
-   134.38,
+   46.0,
+   135.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1350,
-   1048,
-   331,
-   548
+   1340,
+   1054,
+   336,
+   552
   ]
  },
  "burgtor_y_schaden_1_winter": {
   "anker": [
-   44.25,
-   134.38,
+   46.0,
+   135.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1350,
-   1048,
-   331,
-   548
+   1022,
+   1053,
+   339,
+   551
   ]
  },
  "burgtor_y_schaden_2": {
   "anker": [
-   44.25,
-   134.38,
+   46.0,
+   135.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   0,
-   1048,
-   331,
-   571
+   308,
+   1054,
+   342,
+   574
   ]
  },
  "burgtor_y_schaden_2_winter": {
   "anker": [
-   44.25,
-   134.38,
+   46.0,
+   135.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
    0,
-   1048,
-   331,
-   571
+   1053,
+   340,
+   575
   ]
  },
  "burgtor_y_winter": {
   "anker": [
-   44.25,
-   134.38,
+   44.75,
+   135.38,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1676,
+   1014,
    0,
-   331,
-   548
+   335,
+   551
   ]
  },
  "burgtor_y_zu": {
   "anker": [
-   44.25,
+   44.5,
    134.38,
    0.3333
   ],
@@ -580,13 +580,13 @@
    "heil",
    0,
    1022,
-   331,
+   332,
    548
   ]
  },
  "burgtor_y_zu_winter": {
   "anker": [
-   44.25,
+   44.5,
    134.38,
    0.3333
   ],
@@ -594,104 +594,104 @@
   "zelle": [
    "heil_winter",
    0,
-   1022,
-   331,
+   1025,
+   332,
    548
   ]
  },
  "burgturm": {
   "anker": [
-   44.25,
+   46.25,
    132.0,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   331,
+   332,
    1022,
-   331,
-   541
+   337,
+   544
   ]
  },
  "burgturm_schaden_1": {
   "anker": [
-   44.25,
+   46.5,
    132.0,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1681,
-   1048,
-   331,
-   541
+   0,
+   1646,
+   338,
+   544
   ]
  },
  "burgturm_schaden_1_winter": {
   "anker": [
-   44.25,
+   46.25,
    132.0,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1681,
-   1048,
-   331,
-   541
+   1711,
+   1053,
+   337,
+   542
   ]
  },
  "burgturm_schaden_2": {
   "anker": [
-   44.25,
-   132.0,
+   48.75,
+   133.25,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   675,
-   1048,
-   331,
-   558
+   996,
+   1054,
+   344,
+   564
   ]
  },
  "burgturm_schaden_2_winter": {
   "anker": [
-   44.25,
+   46.25,
    132.0,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   675,
-   1048,
-   331,
-   558
+   685,
+   1053,
+   337,
+   562
   ]
  },
  "burgturm_winter": {
   "anker": [
-   44.25,
+   46.25,
    132.0,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   331,
-   1022,
-   331,
-   541
+   332,
+   1025,
+   337,
+   542
   ]
  },
  "donjon": {
   "anker": [
-   124.25,
+   131.0,
    298.0,
    0.3333
   ],
@@ -700,43 +700,43 @@
    "heil",
    0,
    0,
-   693,
+   713,
    1022
   ]
  },
  "donjon_schaden_1": {
   "anker": [
-   124.25,
+   131.0,
    298.0,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   693,
+   716,
    0,
-   693,
+   713,
    1022
   ]
  },
  "donjon_schaden_1_winter": {
   "anker": [
-   123.5,
+   128.75,
    298.0,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   693,
+   714,
    0,
-   691,
-   1022
+   706,
+   1025
   ]
  },
  "donjon_schaden_2": {
   "anker": [
-   124.25,
+   131.0,
    298.0,
    0.3333
   ],
@@ -745,13 +745,13 @@
    "schaden",
    0,
    0,
-   693,
-   1048
+   716,
+   1054
   ]
  },
  "donjon_schaden_2_winter": {
   "anker": [
-   124.25,
+   128.75,
    298.0,
    0.3333
   ],
@@ -760,13 +760,13 @@
    "schaden_winter",
    0,
    0,
-   693,
-   1048
+   714,
+   1053
   ]
  },
  "donjon_winter": {
   "anker": [
-   123.75,
+   128.75,
    298.0,
    0.3333
   ],
@@ -775,98 +775,98 @@
    "heil_winter",
    0,
    0,
-   692,
-   1022
+   706,
+   1025
   ]
  },
  "festungsturm": {
   "anker": [
-   37.75,
-   150.12,
+   39.5,
+   150.38,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   693,
+   713,
    0,
-   296,
-   588
+   308,
+   592
   ]
  },
  "festungsturm_schaden_1": {
   "anker": [
-   37.75,
-   150.12,
+   39.5,
+   150.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1691,
    0,
-   296,
-   588
+   1054,
+   308,
+   592
   ]
  },
  "festungsturm_schaden_1_winter": {
   "anker": [
-   37.75,
-   150.12,
+   40.5,
+   150.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1689,
+   1737,
    0,
-   296,
-   588
+   308,
+   591
   ]
  },
  "festungsturm_schaden_2": {
   "anker": [
-   41.0,
-   150.12,
+   42.75,
+   150.38,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1386,
+   1429,
    0,
-   305,
-   625
+   320,
+   626
   ]
  },
  "festungsturm_schaden_2_winter": {
   "anker": [
-   41.0,
-   150.12,
+   42.0,
+   150.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1384,
+   1420,
    0,
-   305,
-   625
+   317,
+   628
   ]
  },
  "festungsturm_winter": {
   "anker": [
-   37.75,
-   150.12,
+   40.5,
+   150.38,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   692,
+   706,
    0,
-   296,
-   588
+   308,
+   591
   ]
  }
 }

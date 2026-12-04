@@ -1,95 +1,365 @@
 {
  "stadtmauer_ecke_nw_no": {
   "anker": [
-   33.5,
+   37.0,
    60.25,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1058,
-   449,
-   272,
-   300
+   1083,
+   454,
+   283,
+   301
   ]
  },
  "stadtmauer_ecke_nw_no_schaden_1": {
   "anker": [
-   35.5,
+   37.0,
    60.25,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1329,
-   449,
-   278,
-   300
+   1409,
+   454,
+   283,
+   301
   ]
  },
  "stadtmauer_ecke_nw_no_schaden_1_winter": {
   "anker": [
-   35.25,
+   36.0,
    60.25,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1325,
-   449,
-   278,
+   1387,
+   452,
+   280,
    300
   ]
  },
  "stadtmauer_ecke_nw_no_schaden_2": {
   "anker": [
-   33.5,
+   36.5,
    52.25,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1345,
-   841,
-   279,
-   266
+   1405,
+   862,
+   288,
+   269
   ]
  },
  "stadtmauer_ecke_nw_no_schaden_2_winter": {
   "anker": [
-   33.5,
+   36.0,
    52.25,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1340,
-   841,
-   279,
+   1399,
+   858,
+   286,
    266
   ]
  },
  "stadtmauer_ecke_nw_no_winter": {
   "anker": [
-   33.5,
+   36.0,
    60.25,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1054,
-   449,
-   272,
+   1079,
+   452,
+   280,
    300
   ]
  },
  "stadtmauer_ecke_nw_sw": {
+  "anker": [
+   37.75,
+   61.0,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   0,
+   454,
+   265,
+   314
+  ]
+ },
+ "stadtmauer_ecke_nw_sw_schaden_1": {
+  "anker": [
+   37.75,
+   61.0,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   604,
+   454,
+   265,
+   314
+  ]
+ },
+ "stadtmauer_ecke_nw_sw_schaden_1_winter": {
+  "anker": [
+   37.5,
+   60.0,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1123,
+   452,
+   264,
+   308
+  ]
+ },
+ "stadtmauer_ecke_nw_sw_schaden_2": {
+  "anker": [
+   41.0,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   0,
+   862,
+   278,
+   286
+  ]
+ },
+ "stadtmauer_ecke_nw_sw_schaden_2_winter": {
+  "anker": [
+   41.25,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   0,
+   858,
+   281,
+   286
+  ]
+ },
+ "stadtmauer_ecke_nw_sw_winter": {
+  "anker": [
+   37.5,
+   60.0,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   815,
+   452,
+   264,
+   309
+  ]
+ },
+ "stadtmauer_ecke_so_no": {
+  "anker": [
+   30.25,
+   60.25,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   543,
+   454,
+   262,
+   309
+  ]
+ },
+ "stadtmauer_ecke_so_no_schaden_1": {
+  "anker": [
+   30.25,
+   60.25,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   869,
+   454,
+   262,
+   309
+  ]
+ },
+ "stadtmauer_ecke_so_no_schaden_1_winter": {
+  "anker": [
+   29.0,
+   60.25,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   586,
+   452,
+   259,
+   312
+  ]
+ },
+ "stadtmauer_ecke_so_no_schaden_2": {
+  "anker": [
+   29.75,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   278,
+   862,
+   266,
+   286
+  ]
+ },
+ "stadtmauer_ecke_so_no_schaden_2_winter": {
+  "anker": [
+   29.25,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   281,
+   858,
+   264,
+   286
+  ]
+ },
+ "stadtmauer_ecke_so_no_winter": {
+  "anker": [
+   29.0,
+   60.25,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   0,
+   452,
+   259,
+   313
+  ]
+ },
+ "stadtmauer_ecke_so_sw": {
+  "anker": [
+   35.5,
+   54.75,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   1366,
+   454,
+   278,
+   295
+  ]
+ },
+ "stadtmauer_ecke_so_sw_schaden_1": {
+  "anker": [
+   35.5,
+   49.5,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   1127,
+   862,
+   278,
+   279
+  ]
+ },
+ "stadtmauer_ecke_so_sw_schaden_1_winter": {
+  "anker": [
+   35.5,
+   49.5,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1121,
+   858,
+   278,
+   278
+  ]
+ },
+ "stadtmauer_ecke_so_sw_schaden_2": {
+  "anker": [
+   37.0,
+   38.0,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   1693,
+   862,
+   283,
+   240
+  ]
+ },
+ "stadtmauer_ecke_so_sw_schaden_2_winter": {
+  "anker": [
+   36.75,
+   38.0,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1685,
+   858,
+   287,
+   243
+  ]
+ },
+ "stadtmauer_ecke_so_sw_winter": {
+  "anker": [
+   35.5,
+   54.75,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   1359,
+   452,
+   278,
+   294
+  ]
+ },
+ "stadtmauer_x": {
   "anker": [
    35.5,
    60.0,
@@ -98,13 +368,13 @@
   "bogen": "heil",
   "zelle": [
    "heil",
-   268,
-   449,
-   258,
+   805,
+   454,
+   278,
    309
   ]
  },
- "stadtmauer_ecke_nw_sw_schaden_1": {
+ "stadtmauer_x_schaden_1": {
   "anker": [
    35.5,
    60.0,
@@ -113,13 +383,13 @@
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1071,
-   449,
-   258,
-   308
+   1131,
+   454,
+   278,
+   309
   ]
  },
- "stadtmauer_ecke_nw_sw_schaden_1_winter": {
+ "stadtmauer_x_schaden_1_winter": {
   "anker": [
    35.5,
    60.0,
@@ -128,13 +398,103 @@
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1067,
-   449,
-   258,
-   308
+   845,
+   452,
+   278,
+   310
   ]
  },
- "stadtmauer_ecke_nw_sw_schaden_2": {
+ "stadtmauer_x_schaden_2": {
+  "anker": [
+   35.5,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   544,
+   862,
+   297,
+   284
+  ]
+ },
+ "stadtmauer_x_schaden_2_winter": {
+  "anker": [
+   35.5,
+   52.25,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   545,
+   858,
+   292,
+   284
+  ]
+ },
+ "stadtmauer_x_winter": {
+  "anker": [
+   35.5,
+   60.0,
+   0.3333
+  ],
+  "bogen": "heil_winter",
+  "zelle": [
+   "heil_winter",
+   537,
+   452,
+   278,
+   310
+  ]
+ },
+ "stadtmauer_y": {
+  "anker": [
+   35.5,
+   61.5,
+   0.3333
+  ],
+  "bogen": "heil",
+  "zelle": [
+   "heil",
+   265,
+   454,
+   278,
+   314
+  ]
+ },
+ "stadtmauer_y_schaden_1": {
+  "anker": [
+   35.5,
+   54.75,
+   0.3333
+  ],
+  "bogen": "schaden",
+  "zelle": [
+   "schaden",
+   1692,
+   454,
+   278,
+   294
+  ]
+ },
+ "stadtmauer_y_schaden_1_winter": {
+  "anker": [
+   35.5,
+   54.75,
+   0.3333
+  ],
+  "bogen": "schaden_winter",
+  "zelle": [
+   "schaden_winter",
+   1667,
+   452,
+   278,
+   296
+  ]
+ },
+ "stadtmauer_y_schaden_2": {
   "anker": [
    37.0,
    52.25,
@@ -143,660 +503,300 @@
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   0,
    841,
-   266,
-   286
-  ]
- },
- "stadtmauer_ecke_nw_sw_schaden_2_winter": {
-  "anker": [
-   36.75,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   0,
-   841,
-   266,
-   286
-  ]
- },
- "stadtmauer_ecke_nw_sw_winter": {
-  "anker": [
-   35.5,
-   60.0,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   268,
-   449,
-   258,
-   309
-  ]
- },
- "stadtmauer_ecke_so_no": {
-  "anker": [
-   27.25,
-   60.25,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   526,
-   449,
-   254,
-   309
-  ]
- },
- "stadtmauer_ecke_so_no_schaden_1": {
-  "anker": [
-   27.5,
-   60.25,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   539,
-   449,
-   254,
-   309
-  ]
- },
- "stadtmauer_ecke_so_no_schaden_1_winter": {
-  "anker": [
-   26.25,
-   60.25,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   539,
-   449,
-   250,
-   309
-  ]
- },
- "stadtmauer_ecke_so_no_schaden_2": {
-  "anker": [
-   26.5,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   266,
-   841,
-   256,
-   284
-  ]
- },
- "stadtmauer_ecke_so_no_schaden_2_winter": {
-  "anker": [
-   25.75,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   266,
-   841,
-   254,
-   284
-  ]
- },
- "stadtmauer_ecke_so_no_winter": {
-  "anker": [
-   26.25,
-   60.25,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   526,
-   449,
-   250,
-   309
-  ]
- },
- "stadtmauer_ecke_so_sw": {
-  "anker": [
-   32.25,
-   54.75,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   1330,
-   449,
-   268,
-   294
-  ]
- },
- "stadtmauer_ecke_so_sw_schaden_1": {
-  "anker": [
-   32.25,
-   49.5,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   1077,
-   841,
-   268,
-   278
-  ]
- },
- "stadtmauer_ecke_so_sw_schaden_1_winter": {
-  "anker": [
-   32.25,
-   49.5,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   1072,
-   841,
-   268,
-   278
-  ]
- },
- "stadtmauer_ecke_so_sw_schaden_2": {
-  "anker": [
-   33.0,
-   38.0,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   1624,
-   841,
-   271,
-   239
-  ]
- },
- "stadtmauer_ecke_so_sw_schaden_2_winter": {
-  "anker": [
-   33.0,
-   38.0,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   1619,
-   841,
-   271,
-   239
-  ]
- },
- "stadtmauer_ecke_so_sw_winter": {
-  "anker": [
-   32.25,
-   54.75,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   1326,
-   449,
-   268,
-   294
-  ]
- },
- "stadtmauer_x": {
-  "anker": [
-   35.25,
-   60.0,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   780,
-   449,
-   278,
-   309
-  ]
- },
- "stadtmauer_x_schaden_1": {
-  "anker": [
-   35.25,
-   60.0,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   793,
-   449,
-   278,
-   309
-  ]
- },
- "stadtmauer_x_schaden_1_winter": {
-  "anker": [
-   35.25,
-   60.0,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   789,
-   449,
-   278,
-   309
-  ]
- },
- "stadtmauer_x_schaden_2": {
-  "anker": [
-   33.75,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   795,
-   841,
-   282,
-   282
-  ]
- },
- "stadtmauer_x_schaden_2_winter": {
-  "anker": [
-   33.5,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   791,
-   841,
-   281,
-   282
-  ]
- },
- "stadtmauer_x_winter": {
-  "anker": [
-   35.25,
-   60.0,
-   0.3333
-  ],
-  "bogen": "heil_winter",
-  "zelle": [
-   "heil_winter",
-   776,
-   449,
-   278,
-   309
-  ]
- },
- "stadtmauer_y": {
-  "anker": [
-   32.25,
-   60.25,
-   0.3333
-  ],
-  "bogen": "heil",
-  "zelle": [
-   "heil",
-   0,
-   449,
-   268,
-   310
-  ]
- },
- "stadtmauer_y_schaden_1": {
-  "anker": [
-   32.25,
-   54.75,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   1607,
-   449,
-   268,
-   293
-  ]
- },
- "stadtmauer_y_schaden_1_winter": {
-  "anker": [
-   32.25,
-   54.75,
-   0.3333
-  ],
-  "bogen": "schaden_winter",
-  "zelle": [
-   "schaden_winter",
-   1603,
-   449,
-   268,
-   293
-  ]
- },
- "stadtmauer_y_schaden_2": {
-  "anker": [
-   33.25,
-   52.25,
-   0.3333
-  ],
-  "bogen": "schaden",
-  "zelle": [
-   "schaden",
-   522,
-   841,
-   273,
+   862,
+   286,
    284
   ]
  },
  "stadtmauer_y_schaden_2_winter": {
   "anker": [
-   32.5,
+   37.0,
    52.25,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   520,
-   841,
-   271,
+   837,
+   858,
+   284,
    284
   ]
  },
  "stadtmauer_y_winter": {
   "anker": [
-   32.25,
+   35.5,
    60.25,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   0,
-   449,
-   268,
-   310
+   259,
+   452,
+   278,
+   313
   ]
  },
  "stadttor_x": {
   "anker": [
-   48.75,
+   49.75,
    89.12,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   278,
+   297,
    0,
-   344,
+   350,
    412
   ]
  },
  "stadttor_x_schaden_1": {
   "anker": [
-   48.75,
+   49.75,
    89.12,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   953,
+   988,
    0,
-   344,
+   350,
    412
   ]
  },
  "stadttor_x_schaden_1_winter": {
   "anker": [
-   48.75,
+   49.25,
    89.12,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   953,
+   1326,
    0,
-   344,
-   412
+   349,
+   416
   ]
  },
  "stadttor_x_schaden_2": {
   "anker": [
-   48.75,
+   49.75,
    89.12,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   278,
+   297,
    0,
-   344,
-   436
+   351,
+   439
   ]
  },
  "stadttor_x_schaden_2_winter": {
   "anker": [
-   48.75,
+   49.25,
    89.12,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   278,
+   301,
    0,
-   344,
+   350,
    436
   ]
  },
  "stadttor_x_winter": {
   "anker": [
-   48.75,
+   49.25,
    89.12,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   278,
+   988,
    0,
-   344,
-   412
+   349,
+   416
   ]
  },
  "stadttor_x_zu": {
   "anker": [
-   48.75,
+   51.25,
    89.12,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   622,
+   647,
    0,
-   344,
+   352,
    412
   ]
  },
  "stadttor_x_zu_winter": {
   "anker": [
-   48.75,
-   89.12,
+   50.75,
+   91.88,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   622,
+   301,
    0,
-   344,
-   412
+   350,
+   422
   ]
  },
  "stadttor_y": {
   "anker": [
-   44.25,
+   46.0,
    89.12,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   966,
+   999,
    0,
-   331,
+   341,
    412
   ]
  },
  "stadttor_y_schaden_1": {
   "anker": [
-   44.25,
+   46.25,
    89.12,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1297,
+   1338,
    0,
-   331,
+   342,
    412
   ]
  },
  "stadttor_y_schaden_1_winter": {
   "anker": [
-   44.25,
-   89.12,
+   46.25,
+   90.38,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1297,
+   988,
    0,
-   331,
-   412
+   338,
+   418
   ]
  },
  "stadttor_y_schaden_2": {
   "anker": [
-   44.25,
+   46.25,
    89.12,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   622,
+   648,
    0,
-   331,
+   340,
    429
   ]
  },
  "stadttor_y_schaden_2_winter": {
   "anker": [
-   44.25,
+   46.25,
    89.12,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   622,
+   651,
    0,
-   331,
-   429
+   337,
+   431
   ]
  },
  "stadttor_y_winter": {
   "anker": [
-   44.25,
-   89.12,
+   46.0,
+   90.38,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   966,
+   651,
    0,
-   331,
-   412
+   337,
+   418
   ]
  },
  "stadttor_y_zu": {
   "anker": [
-   44.25,
+   45.5,
    89.12,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1297,
+   1340,
    0,
-   331,
+   334,
    412
   ]
  },
  "stadttor_y_zu_winter": {
   "anker": [
-   44.25,
+   44.75,
    89.12,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1297,
+   1337,
    0,
-   331,
-   412
+   332,
+   413
   ]
  },
  "stadtturm": {
   "anker": [
-   31.5,
+   43.75,
    81.62,
    0.3333
   ],
   "bogen": "heil",
   "zelle": [
    "heil",
-   1628,
+   1674,
    0,
-   260,
-   374
+   308,
+   376
   ]
  },
  "stadtturm_dach": {
   "anker": [
-   35.5,
+   41.75,
    106.62,
    0.3333
   ],
@@ -805,13 +805,13 @@
    "heil",
    0,
    0,
-   278,
-   449
+   297,
+   454
   ]
  },
  "stadtturm_dach_schaden_1": {
   "anker": [
-   35.5,
+   41.75,
    106.62,
    0.3333
   ],
@@ -820,13 +820,13 @@
    "schaden",
    0,
    0,
-   278,
-   449
+   297,
+   454
   ]
  },
  "stadtturm_dach_schaden_1_winter": {
   "anker": [
-   35.5,
+   41.75,
    106.62,
    0.3333
   ],
@@ -835,43 +835,43 @@
    "schaden_winter",
    0,
    0,
-   278,
-   449
+   301,
+   452
   ]
  },
  "stadtturm_dach_schaden_2": {
   "anker": [
-   35.75,
-   77.88,
+   43.0,
+   82.62,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
+   1680,
    0,
-   449,
-   279,
-   392
+   304,
+   409
   ]
  },
  "stadtturm_dach_schaden_2_winter": {
   "anker": [
-   35.75,
-   77.88,
+   43.0,
+   82.62,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
+   1675,
    0,
-   449,
-   279,
-   392
+   304,
+   407
   ]
  },
  "stadtturm_dach_winter": {
   "anker": [
-   35.5,
+   41.75,
    106.62,
    0.3333
   ],
@@ -880,83 +880,83 @@
    "heil_winter",
    0,
    0,
-   278,
-   449
+   301,
+   452
   ]
  },
  "stadtturm_schaden_1": {
   "anker": [
-   31.5,
+   43.75,
    81.62,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   279,
-   449,
-   260,
-   374
+   296,
+   454,
+   308,
+   376
   ]
  },
  "stadtturm_schaden_1_winter": {
   "anker": [
-   31.5,
+   43.0,
    81.62,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   279,
-   449,
-   260,
-   374
+   288,
+   452,
+   298,
+   378
   ]
  },
  "stadtturm_schaden_2": {
   "anker": [
-   34.25,
+   40.5,
    80.88,
    0.3333
   ],
   "bogen": "schaden",
   "zelle": [
    "schaden",
-   1628,
    0,
-   268,
-   406
+   454,
+   296,
+   408
   ]
  },
  "stadtturm_schaden_2_winter": {
   "anker": [
-   34.25,
+   40.75,
    80.88,
    0.3333
   ],
   "bogen": "schaden_winter",
   "zelle": [
    "schaden_winter",
-   1628,
    0,
-   268,
+   452,
+   288,
    406
   ]
  },
  "stadtturm_winter": {
   "anker": [
-   31.5,
+   43.0,
    81.62,
    0.3333
   ],
   "bogen": "heil_winter",
   "zelle": [
    "heil_winter",
-   1628,
+   1669,
    0,
-   260,
-   374
+   298,
+   378
   ]
  }
 }
