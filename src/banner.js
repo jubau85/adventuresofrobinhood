@@ -1136,15 +1136,6 @@ function bnShadow(b, bb) {
   if (!b.members.length) { b.gone = true; bnSay(b, 'weg', `${bnWho(b)} ist aufgerieben.`, b.side === 0 ? 'bad' : 'good'); return; }
   const c = bnCenter(b.members);
   if (c) { b.ax = c.x; b.ay = c.y; }
-  // Seine Schlacht ist vorbei (er ist geschlagen oder hat abgebrochen) oder seine Männer sind weit fort: Das Banner
-  // verlässt das Feld. Bis er selbst in der Schlacht steht, zählt nur der Abstand.
-  if (q && q.vsMe) b.remote.seen = true;
-  const far = bb.center && Math.hypot(b.ax - bb.center.x, b.ay - bb.center.y) > 80;
-  if ((b.remote.seen && q && !q.vsMe) || far) {
-    b.gone = true;
-    bnSay(b, 'weg', b.state === 'flucht' ? `${bnWho(b)} ist vom Feld geflohen.` : `${bnWho(b)} verlässt das Feld.`, b.side === 0 ? 'bad' : 'good');
-    return;
-  }
   if (!b.bearer || !b.members.includes(b.bearer)) b.bearer = b.members.find((m) => m !== b.lead) || b.members[0];
   const o = bnNearestFoe(b, bb.banners.filter((x) => x.side !== b.side && bnActive(x)));
   const d = o ? bnDist(o, b) : Infinity;
