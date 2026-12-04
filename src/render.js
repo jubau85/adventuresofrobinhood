@@ -5418,6 +5418,104 @@ function roadNet(W) {
   return roadNetCache;
 }
 
+// Landstraßen: so viel breiter als das Pflaster der Städte (Wegdecke gut 22 Bildpunkte, mit Rand 30)
+const ROAD_K = 1.75;
+// Die Wegtextur etwas dunkler, für den Rand (eine Fläche aus Rand und Ausbuchtungen, ohne doppelt dunkle Stellen)
+const darkTexCache = new Map();
+function texPatternDark(c, id, ox, oy) {
+  const im = ART[id];
+  if (!im) return null;
+  let cv = darkTexCache.get(id);
+  if (!cv || cv.src !== im) {
+    cv = makeCanvas(im.width, im.height); cv.src = im;
+    const g = cv.getContext('2d');
+    g.drawImage(im, 0, 0); g.fillStyle = 'rgba(38,26,12,0.32)'; g.fillRect(0, 0, im.width, im.height);
+    darkTexCache.set(id, cv);
+  }
+  const cache = c.__texD || (c.__texD = {});
+  if (!cache[id] || cache[id].cv !== cv) { cache[id] = c.createPattern(cv, 'repeat'); cache[id].cv = cv; }
+  const k = im.width / GRASS_TILES;
+  cache[id].setTransform(new DOMMatrix([HW / k, HH / k, -HW / k, HH / k, ox, oy]));
+  return cache[id];
+}
+// Stichproben alle knapp 0,2 Kacheln entlang der Wegstücke eines Chunks: Bildpunkt, Richtung und Querrichtung im Bild,
+// dazu feste Zufallswerte aus der Lage (gleich in jedem Chunk, der die Stelle zeichnet)
+function roadSamples(W, grp, x0, y0, at) {
+  const out = [], N = W.N;
+  const add = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 1e-3) return;
+    const n = Math.max(1, Math.round(len / 0.19));
+    for (let m = 0; m < n; m++) {
+      const t = (m + 0.5) / n, x = a[0] + dx * t, y = a[1] + dy * t;
+      if (x < x0 - 1.5 || y < y0 - 1.5 || x > x0 + CHUNK + 1.5 || y > y0 + CHUNK + 1.5) continue;
+      const i = Math.floor(x), j = Math.floor(y);
+      if (i < 0 || j < 0 || i >= N || j >= N || W.tiles[j * N + i] !== T.ROAD) continue;
+      const p = at(x, y), p2 = at(x + (dx / len) * 0.1, y + (dy / len) * 0.1);
+      let tx = p2[0] - p[0], ty = p2[1] - p[1];
+      const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+      const hx = Math.round(x * 24), hy = Math.round(y * 24);
+      const h = []; for (let q = 0; q < 10; q++) h.push(hash2(hx, hy, 4101 + q * 37));
+      out.push({ x: p[0], y: p[1], tx, ty, nx: -ty, ny: tx, h, cut: m === 0 });
+    }
+  };
+  for (const g of grp.segs) for (const q of g.tarms) add([g.i + 0.5, g.j + 0.5], q);
+  for (const pc of grp.pcs) { for (let k = 1; k < pc.tp.length; k++) add(pc.tp[k - 1], pc.tp[k]); }
+  return out;
+}
+// Eine Ellipse längs des Weges, um off Bildpunkte quer versetzt
+function blob(c, q, off, r, ka, kb) {
+  const cx = q.x + q.nx * off, cy = q.y + q.ny * off, a = Math.atan2(q.ty, q.tx);
+  c.moveTo(cx + Math.cos(a) * r * ka, cy + Math.sin(a) * r * ka);
+  c.ellipse(cx, cy, r * ka, r * kb, a, 0, Math.PI * 2);
+}
+// Abnutzung eines Fuhrwegs: zwei Karrenspuren, Matschflecken, Pfützen (im Frühjahr, Herbst und kahlen Winter mehr,
+// im Sommer kaum, unter Schnee keine), ein Grasstreifen in der Mitte im Frühjahr und Sommer, Steine am Rand
+function roadWear(c, sm, K, look) {
+  if (!sm.length) return;
+  const snow = look === 3, rut = 3.2 * K;
+  // Matschflecken auf der Decke
+  c.beginPath();
+  for (const q of sm) if (q.h[6] < 0.3) blob(c, q, (q.h[7] - 0.5) * 9 * K, 4 + q.h[8] * 5, 1.5, 0.55);
+  c.fillStyle = snow ? 'rgba(80,72,64,0.12)' : 'rgba(52,36,18,0.17)'; c.fill();
+  // Karrenspuren: leicht schlingernd, unterbrochen, wo eine Stichprobenkette neu ansetzt
+  for (const side of [-1, 1]) {
+    c.beginPath();
+    let open = false;
+    for (const q of sm) {
+      const off = side * (rut + (q.h[9] - 0.5) * 1.4), x = q.x + q.nx * off, y = q.y + q.ny * off;
+      if (q.cut || !open) { c.moveTo(x, y); open = true; } else c.lineTo(x, y);
+    }
+    c.strokeStyle = snow ? 'rgba(70,58,46,0.3)' : 'rgba(44,29,13,0.34)'; c.lineWidth = 2.3; c.stroke();
+    c.save(); c.translate(0, 1); c.strokeStyle = snow ? 'rgba(255,255,255,0.18)' : 'rgba(232,212,170,0.13)'; c.lineWidth = 1; c.stroke(); c.restore();
+  }
+  // Grasstreifen zwischen den Spuren
+  if (look === 0 || look === 1) {
+    c.beginPath();
+    for (const q of sm) if (q.h[2] > 0.4) blob(c, q, (q.h[5] - 0.5) * 1.5, 1.6 + q.h[0] * 1.2, 1.7, 0.55);
+    c.fillStyle = look === 0 ? 'rgba(92,118,46,0.34)' : 'rgba(104,112,48,0.26)'; c.fill();
+  }
+  // Pfützen in den Spuren, mit dem Himmel darin
+  const pw = snow ? 0 : look === 1 ? 0.018 : look === 0 ? 0.07 : 0.09;
+  if (pw) {
+    const pud = sm.filter((q) => q.h[4] < pw);
+    if (pud.length) {
+      const offOf = (q) => (q.h[1] < 0.5 ? -1 : 1) * rut;
+      // zwei ineinander laufende Lachen, nasser dunkler Rand, darin trüb der Himmel
+      const along = (q, d) => ({ ...q, x: q.x + q.tx * d, y: q.y + q.ty * d });
+      const lache = (dy, k) => { c.beginPath(); for (const q of pud) { const r = 3 + q.h[3] * 3.5; blob(c, along({ ...q, y: q.y + dy }, -r * 0.55), offOf(q), r * k, 1.5, 0.55); blob(c, along({ ...q, y: q.y + dy }, r * 0.6), offOf(q) + (q.h[7] - 0.5) * 2, r * k * (0.6 + q.h[8] * 0.4), 1.5, 0.5); } };
+      lache(0.3, 1.15); c.fillStyle = 'rgba(40,28,14,0.45)'; c.fill();
+      lache(0, 0.95); c.fillStyle = 'rgba(62,54,40,0.85)'; c.fill();
+      lache(-0.3, 0.7); c.fillStyle = look === 4 ? 'rgba(112,120,124,0.55)' : 'rgba(104,118,124,0.5)'; c.fill();
+      c.beginPath(); for (const q of pud) blob(c, along({ ...q, y: q.y - 0.8 }, q.h[5] * 2 - 1), offOf(q) + 0.5, 0.9 + q.h[3] * 0.8, 2, 0.3); c.fillStyle = 'rgba(220,228,232,0.32)'; c.fill();
+    }
+  }
+  // Steine und Kiesel am Wegrand
+  c.beginPath();
+  for (const q of sm) if (q.h[8] < 0.13) blob(c, q, (q.h[9] < 0.5 ? -1 : 1) * (6.2 * K + q.h[0] * 3), 1 + q.h[1] * 1.1, 1.2, 0.75);
+  c.fillStyle = snow ? 'rgba(110,104,98,0.7)' : 'rgba(118,110,96,0.85)'; c.fill();
+}
+
 function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
   const N = W.N, M = W.M, vh = W.vh;
   const corner = (i, j) => {
@@ -5435,14 +5533,14 @@ function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
     const ctr = tp(0.5, 0.5); ctr[1] -= lift;
     // Kettenkacheln zeichnet der geglättete Linienzug; Kreuzungen verbinden sich hier nur untereinander und mit Brücken
     const chained = net.inChain.has(j * N + i);
-    const arms = [];
+    const arms = [], tarms = [];
     const link = (a, b2) => isRoadish(W, a, b2) && (bridge || !net.inChain.has(b2 * N + a)) && !chained;
-    if (link(i, j - 1)) arms.push(tp(0.5, 0));
-    if (link(i + 1, j)) arms.push(tp(1, 0.5));
-    if (link(i, j + 1)) arms.push(tp(0.5, 1));
-    if (link(i - 1, j)) arms.push(tp(0, 0.5));
+    if (link(i, j - 1)) { arms.push(tp(0.5, 0)); tarms.push([i + 0.5, j]); }
+    if (link(i + 1, j)) { arms.push(tp(1, 0.5)); tarms.push([i + 1, j + 0.5]); }
+    if (link(i, j + 1)) { arms.push(tp(0.5, 1)); tarms.push([i + 0.5, j + 1]); }
+    if (link(i - 1, j)) { arms.push(tp(0, 0.5)); tarms.push([i, j + 0.5]); }
     for (const q of arms) q[1] -= lift;
-    segs.push({ i, j, bridge, chained, ctr, arms, tex: bridge ? null : roadTex(W, i, j, season) });
+    segs.push({ i, j, bridge, chained, ctr, arms, tarms, tex: bridge ? null : roadTex(W, i, j, season) });
   }
   if (!segs.length) return;
   // Stücke der geglätteten Ketten in diesem Chunk, nach Wegtextur getrennt
@@ -5458,12 +5556,12 @@ function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
       const bt = W.tiles[t[1] * N + t[0]] === T.BRIDGE;
       const tex = roadTex(W, t[0], t[1], season);
       if (!cur || cur.tex !== tex) {
-        if (cur) cur.pts.push(at(p[0], p[1]));
-        cur = { tex, pts: [] }; pieces.push(cur);
+        if (cur) { cur.pts.push(at(p[0], p[1])); cur.tp.push(p); }
+        cur = { tex, pts: [], tp: [] }; pieces.push(cur);
       }
       const sp = at(p[0], p[1]);
       if (bt) sp[1] -= 4;
-      cur.pts.push(sp);
+      cur.pts.push(sp); cur.tp.push(p);
     }
   }
   // nur Kacheln mit Weg in der Nähe gehören in die Schablone
@@ -5501,21 +5599,32 @@ function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
   for (const pc of pieces) { const k = pc.tex || ''; if (!byTex.has(k)) byTex.set(k, { segs: [], pcs: [] }); byTex.get(k).pcs.push(pc); }
   const art = (k) => (k ? texPattern(c, k, ox, oy) : null);
   const rc = pal.road;
-  // Rand: dieselbe Wegtextur, etwas dunkler, mit einem weichen Saum ins Gras
+  // Landstraßen sind breiter als das Pflaster der Städte: ein Fuhrweg, auf dem zwei Karren knapp aneinander vorbeikommen
+  const K = (k) => (k === 'pflaster' ? 1 : ROAD_K);
   if (ground.length || pieces.length) {
-    trace(ground, 9, pieces); c.strokeStyle = 'rgba(40,28,14,0.16)'; c.lineWidth = 19.5; c.stroke();
+    // Saum ins Gras: festgetretene, nasse Erde neben dem Weg
+    for (const [k, grp] of byTex) { trace(grp.segs, 9 * K(k), grp.pcs); c.strokeStyle = 'rgba(40,28,14,0.16)'; c.lineWidth = 19.5 * K(k) + (k === 'pflaster' ? 0 : 5); c.stroke(); }
+    // Stichproben entlang der Wege (in Kachelkoordinaten, damit benachbarte Chunks dieselben Flecken zeichnen)
+    const samp = new Map();
+    for (const [k, grp] of byTex) if (k && k !== 'pflaster') samp.set(k, roadSamples(W, grp, x0, y0, at));
+    // Rand: dieselbe Wegtextur, dunkler, mit unebenen Ausbuchtungen
+    for (const [k, grp] of byTex) {
+      const dpat = k ? texPatternDark(c, k, ox, oy) : null;
+      trace(grp.segs, 8.5 * K(k), grp.pcs); c.strokeStyle = dpat || shade(rc, 0.62); c.lineWidth = 17 * K(k); c.stroke();
+      if (!dpat) { trace(grp.segs, 8.5); c.fillStyle = shade(rc, 0.62); c.fill(); }
+      const sm = samp.get(k);
+      if (sm && dpat) { c.beginPath(); for (const q of sm) if (q.h[0] < 0.6) blob(c, q, (q.h[1] < 0.5 ? -1 : 1) * (8.5 * K(k) - 1), 3 + q.h[2] * 5, 1.5, 0.8); c.fillStyle = dpat; c.fill(); }
+    }
+    // Wegdecke, ebenfalls mit welligem Rand
     for (const [k, grp] of byTex) {
       const pat = art(k);
-      trace(grp.segs, 8.5, grp.pcs); c.strokeStyle = pat || shade(rc, 0.82); c.lineWidth = 17; c.stroke();
-      if (!pat) { trace(grp.segs, 8.5); c.fillStyle = shade(rc, 0.82); c.fill(); }
+      trace(grp.segs, 6.5 * K(k), grp.pcs); c.strokeStyle = pat || rc; c.lineWidth = 12.5 * K(k); c.stroke();
+      trace(grp.segs, 6.5 * K(k)); c.fillStyle = pat || rc; c.fill();
+      const sm = samp.get(k);
+      if (sm && pat) { c.beginPath(); for (const q of sm) if (q.h[3] < 0.5) blob(c, q, (q.h[4] < 0.5 ? -1 : 1) * (6.2 * K(k) - 1.5), 2.5 + q.h[5] * 4, 1.6, 0.75); c.fillStyle = pat; c.fill(); }
     }
-    trace(ground, 8.5, pieces); c.strokeStyle = 'rgba(38,26,12,0.3)'; c.lineWidth = 17; c.stroke();
-    // Wegdecke
-    for (const [k, grp] of byTex) {
-      const pat = art(k);
-      trace(grp.segs, 6.5, grp.pcs); c.strokeStyle = pat || rc; c.lineWidth = 12.5; c.stroke();
-      trace(grp.segs, 6.5); c.fillStyle = pat || rc; c.fill();
-    }
+    // Fuhrweg: Spuren der Karren, Matsch, Pfützen, Gras in der Mitte, Steine am Rand
+    for (const [k, sm] of samp) roadWear(c, sm, K(k), season);
     // Ohne gemalte Textur: Fahrspuren und Steinchen wie bisher
     for (const g of byTex.get('')?.segs || []) {
       c.strokeStyle = shade(rc, 0.88); c.lineWidth = 1.2;
