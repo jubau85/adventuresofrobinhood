@@ -697,6 +697,8 @@ p.wesen .wdot { margin-left: 0; margin-right: 5px; }
 .lb-lan { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 6px 8px; background: rgba(255,247,226,0.35); border: 1px solid rgba(46,31,18,0.45); }
 .lb-lanrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--font-body); font-size: 15px; color: #2e1d10; }
 .lb-lanrow .lb-sub { display: block; }
+.lb-saved { margin-top: 10px; padding: 6px 8px; width: 100%; box-sizing: border-box; background: rgba(255,247,226,0.35); border: 1px solid rgba(46,31,18,0.45); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.lb-saved h3 { margin: 0; }
 /* Testfeld im Startmenü: Auswahl der Probe */
 .testfeld { margin-top: 10px; padding: 10px 12px; border: 1px dashed rgba(90, 60, 30, 0.45); border-radius: 6px; background: rgba(255, 248, 230, 0.35); }
 .testfeld .hint { margin-bottom: 8px !important; }

@@ -37,11 +37,12 @@ import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
 } from './ui.js';
-import { serialize, deserialize, saveGame, readSave, saveSummary } from './save.js';
+import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn } from './mp.js';
 import './pvp.js';
 import './mpwelt.js';
 import './mpdorf.js';
+import { mpSaveNow, mpSendStand, mpAskSave } from './mpsave.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
@@ -136,12 +137,14 @@ function welcomeLord(site, name) {
 }
 
 // Mehrspieler-Gast: Welt aus dem Startwert des Gastgebers, gemeinsamer Stand von ihm, eigener Held an der Burg des Platzes
+// d.stand: dein gespeicherter Stand (gespeicherte Partie oder Wiederkehr in eine laufende, mpsave.js)
 function startGuest(d, who) {
   const w = { ...d.world, shires: shiresIn(d.world.shires, d.seat) };
   G.world = generateWorld(w.seed, { mp: true, seats: Object.keys(SHIRES) });
   prepareSeatLayouts();
   G.nextId = 1;
   const site = G.world.sites.find((s) => s.id === d.seat);
+  if (d.stand && d.stand.s && d.stand.s.player) { resumeGuest(d, w, site); return; }
   const spot = seatSpawn(site);
   const player = makeUnit({
     kind: 'player', cls: 'ritter', name: who.name, level: 1, female: who.female, hair: who.female ? '#7a3a1e' : '#3b2a1e',
@@ -177,6 +180,20 @@ function startGuest(d, who) {
   log(`Du bist der Partie „${G.mp.room}“ beigetreten.`, 'gold');
   welcomeLord(site, who.name);
 }
+// Mit dem eigenen Stand zurück in die Partie: Held, Gefolge, Truppen, Burg und Kasse wie zuletzt, die Welt vom Gastgeber
+function resumeGuest(d, w, site) {
+  restoreStand(d.stand, w, { seat: d.seat, mpWorld: true, castleName: site.name });
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
+  G.peasants = []; G.animals = [];
+  if (G.resetDorfMirrors) G.resetDorfMirrors();
+  spawnPeasants();
+  rebuildUnits();
+  spawnAnimals();
+  mpHookGuest();
+  G.onStock = mpNoteStock;
+  startWorld();
+  log(`Du bist zurück in der Partie „${G.mp.room}“: Tag ${G.s.day}, ${G.s.gold} Gold in der Kasse.`, 'gold');
+}
 
 // Mehrspieler (Lobby in lobby.js): Leere Adresse heißt Browser-Kanal (zweites Fenster im selben Browser), sonst WebSocket.
 // In der Desktop-App startet, wer eröffnet, das Relais auf seinem Rechner (desktop/relay.js); Mitspieler tragen dann
@@ -192,7 +209,7 @@ function desktopRelay() {
 function hostNote() {
   if (G.mpLan && G.mpLan.length) log(`Mitspieler im Heimnetz tragen als Relais ein: ${G.mpLan.join(' oder ')} (Partie „${G.mp.room}“).`, 'gold');
 }
-G.mpLeaveNow = () => { mpLeave(); log('Du hast die Partie verlassen.', 'info'); };
+G.mpLeaveNow = () => { if (G.mp && G.mp.role === 'host') mpSaveNow(false); mpLeave(); log('Du hast die Partie verlassen.', 'info'); };
 G.mpChat = (t) => mpChat(t);
 
 function startWorld() {
@@ -323,6 +340,12 @@ function buildSetupForm() {
       startAudio(); showLoading('Die Welt wird erschaffen …');
       const seed = (Math.random() * 2147483647) | 0;
       buildWorldThen(seed, !!o.seat, () => { newGame({ ...o, seed }); mpLobbyBegin(); hostNote(); });
+    },
+    mpSave: () => mpSaveSummary(),
+    readMpSave: () => readMpSave(),
+    startHostSaved: (data) => {
+      startAudio(); showLoading('Die Welt wird erschaffen …');
+      buildWorldThen(data.s.seed, true, () => { if (loadMpGame(data)) { mpLobbyBegin(); hostNote(); } else byId('loading').hidden = true; });
     },
     startGuest: (d, o) => { startAudio(); startGuest(d, o); },
   });
@@ -478,6 +501,21 @@ function loadGame() {
   }
 }
 
+// Gespeicherte Mehrspieler-Partie als Gastgeber fortsetzen (die Lobby läuft schon, mp.js mpLobbyHost mit Spielstand)
+function loadMpGame(data) {
+  try {
+    deserialize(data);
+    spawnAnimals();
+    G.messages = [];
+    startWorld();
+    log(`Die Partie geht weiter: Tag ${G.s.day}.`, 'gold');
+    return true;
+  } catch (e) {
+    log(`Laden fehlgeschlagen: ${e.message}`, 'bad');
+    return false;
+  }
+}
+
 G.onResize = () => resize();
 G.toggleFullscreen = () => {
   try {
@@ -487,7 +525,9 @@ G.toggleFullscreen = () => {
 };
 G.saveGame = (auto) => {
   if (G.s && G.s.testfeld) { if (!auto) log('Im Testfeld wird nicht gespeichert. Dein Spielstand bleibt, wie er ist.', 'bad'); return; }
-  if (mpGuest()) { if (!auto) log('Im Mehrspieler sichert der Gastgeber die Welt.', 'bad'); return; }
+  // Mehrspieler: Der Gastgeber sichert die Partie für alle (mpsave.js), ein Gast schickt ihm seinen Stand
+  if (mpGuest()) { const sent = auto ? mpSendStand() : mpAskSave(); if (!auto) log(sent ? 'Der Gastgeber sichert die Partie; dein Stand ist bei ihm.' : 'Gerade ist kein Gastgeber zu erreichen.', sent ? 'good' : 'bad'); return; }
+  if (G.mp) { const ok = mpSaveNow(true); if (!auto) log(ok ? 'Partie gespeichert, mit den Ständen aller Mitspieler.' : 'Speichern ist hier nicht möglich.', ok ? 'good' : 'bad'); return; }
   const ok = saveGame();
   if (!auto) log(ok ? 'Spielstand gespeichert.' : 'Speichern ist in diesem Browser nicht möglich.', ok ? 'good' : 'bad');
 };

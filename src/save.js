@@ -23,7 +23,8 @@ function unitData(u) {
   };
 }
 
-export function serialize() {
+export function serialize() { return JSON.stringify(saveData()); }
+export function saveData() {
   // Eine laufende Belagerung steht im Belagerungsbuch (G.s.belag): Mannstärken auf den Stand bringen
   siegeSnapshot();
   const s = G.s;
@@ -42,7 +43,7 @@ export function serialize() {
     },
     groups: G.groups.filter((g) => !g.army && !g.defender && !g.mirror).map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, home: g.home, provoked: g.provoked, questId: g.questId, members: g.members.map(unitData) })),
   };
-  return JSON.stringify(data);
+  return data;
 }
 
 export function deserialize(json) {
@@ -68,6 +69,21 @@ export function deserialize(json) {
   ensureTownStock();
   spawnPeasants();
   rebuildUnits();
+}
+
+// Mehrspieler-Gast: der eigene Stand (Held, Gefolge, Truppen, Burg, Gold, Aufträge …) kommt vom Gastgeber zurück
+// (mpsave.js), die gemeinsame Welt w ebenfalls von ihm. extra: was der Platz vorgibt (Grafschaft, Burgname).
+export function restoreStand(st, w, extra) {
+  const s = { ...st.s };
+  G.nextId = 1;
+  s.player = makeUnit(s.player);
+  s.companions = (s.companions || []).map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; return u; });
+  s.castle = { ...(s.castle || {}), recruits: ((s.castle || {}).recruits || []).map((c) => makeUnit(c)) };
+  for (const f of FACTION_IDS) if (!s.rep || s.rep[f] == null) (s.rep || (s.rep = {}))[f] = 0;
+  G.s = { ...s, ...w, ...extra };
+  // Truppen erst jetzt: Sie tragen die Farbe des Herrn (G.s.color)
+  G.s.troops = restoreTroops(s.troops);
+  G.nextId = Math.max(G.nextId, st.nextId || 1);
 }
 
 // Orte, die es in dieser Fassung nicht mehr gibt: Aufträge, Turnier und Urteil dort verfallen
@@ -111,6 +127,31 @@ export function readSave() {
   } catch (e) {
     return null;
   }
+}
+
+// Mehrspieler: die Partie des Gastgebers mit den Ständen aller Mitspieler (mpsave.js), getrennt vom Einzelspiel
+export const MP_SAVE_KEY = 'a-knights-tale-mp';
+// Im Browser teilen sich Einzelspiel und Partie einen kleinen Speicher (localStorage, etwa 5 MB): Reicht er nicht,
+// bleiben von den Gruppen der Welt nur die der Aufträge; die übrigen (Händler, Banden, Pilger) füllt die Welt neu auf.
+export function writeMpSave(data) {
+  try { if (storeWrite(MP_SAVE_KEY, JSON.stringify(data)) !== false) return true; } catch (e) { /* zu groß */ }
+  try { return storeWrite(MP_SAVE_KEY, JSON.stringify({ ...data, groups: (data.groups || []).filter((g) => g.questId) })) !== false; } catch (e) { return false; }
+}
+export function readMpSave() {
+  try {
+    const raw = storeRead(MP_SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && data.v === SAVE_VERSION && data.s && data.s.mpWorld && data.mp ? data : null;
+  } catch (e) {
+    return null;
+  }
+}
+export function mpSaveSummary(data = readMpSave()) {
+  if (!data) return null;
+  const d = new Date(data.savedAt), stands = Object.values(data.mp.stands || {}).filter((e) => e && e.name).map((e) => e.name);
+  return { room: data.mp.room || 'burg', day: data.s.day, host: data.s.player.name, players: [data.s.player.name, ...stands],
+    when: `${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` };
 }
 
 export function saveSummary(data = readSave()) {

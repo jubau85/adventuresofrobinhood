@@ -7,7 +7,7 @@
 import { G } from './state.js';
 import { byId, esc } from './ui.js';
 import { CHARGES, CHARGE_IDS, armsSVG, chargeSVG } from './heraldry.js';
-import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpChat, lobbyView, LOBBY_BARONS } from './mp.js';
+import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView, LOBBY_BARONS } from './mp.js';
 import { drawLobbyMap, lobbyMapPick, lobbyMapSeatPos } from './shiremap.js';
 import { START_CASTLES, START_IDS } from './castle.js';
 
@@ -93,6 +93,15 @@ const lobbyEvents = {
   onFail: (msg) => { lbStep = 'wahl'; lbStatus = msg; renderLobby(); },
 };
 
+// Gespeicherte Mehrspieler-Partie (nur der Gastgeber hat sie): fortsetzen unter demselben Namen der Partie
+function savedBox() {
+  const i = lbHooks.mpSave && lbHooks.mpSave();
+  if (!i) return '';
+  return `<div class="lb-saved"><h3>Gespeicherte Partie</h3>
+    <p class="lb-sub">„${esc(i.room)}“ · Tag ${i.day} · ${esc(i.players.join(', '))} · gespeichert ${esc(i.when)}</p>
+    <button type="button" class="btn" data-lb="hostload">Fortsetzen</button></div>`;
+}
+
 function renderLobby() {
   const card = byId('lobby-card');
   lbSig = ''; lbSigArms = '';
@@ -108,6 +117,7 @@ function renderLobby() {
           <h3>Partie eröffnen</h3>
           <label class="lb-field">Name der Partie<input id="lb-room-host" value="burg" maxlength="32" autocomplete="off"></label>
           <button type="button" class="btn primary" data-lb="host">Eröffnen</button>
+          ${savedBox()}
         </div>
         <div class="lb-col">
           <h3>Partie beitreten</h3>
@@ -166,10 +176,16 @@ function renderLobbyParts() {
     return;
   }
   const me = v.me, arms = me.arms || { field: me.color, metal: 'gold', charge: 'loewe' };
-  const info = v.role === 'host'
+  let info = v.role === 'host'
     ? (v.lan && v.lan.length ? `Du bist Gastgeber. Mitspieler tragen ein: Partie <b>${esc(v.room)}</b>, Adresse <b>${esc(v.lan.map((a) => a.replace(/^ws:\/\//, '').replace(/:8765$/, '')).join(' oder '))}</b>.`
       : `Du bist Gastgeber. Mitspieler treten der Partie <b>${esc(v.room)}</b> bei.`)
     : 'Stell deinen Ritter ein, wähl deine Grafschaft und melde dich bereit. Der Gastgeber startet das Spiel.';
+  // Gespeicherte Partie: Wer unter seinem alten Namen kommt, bekommt seinen Ritter zurück
+  if (v.saved) {
+    const back = (v.back || []).length ? ` Zurück erwartet: ${esc(v.back.join(', '))}.` : '';
+    info += `<br>Gespeicherte Partie vom Tag ${v.saved.day}. Wer unter seinem alten Namen beitritt, bekommt Ritter, Gefolge, Burg und Grafschaft zurück; Neue wählen eine Grafschaft, die noch niemandem gehört.${back}`;
+    if (me.fixed) info += ' <b>Dein Ritter kommt aus dem Spielstand.</b>';
+  }
   set('lb-info', info);
   // Dein Ritter: Wappen, Name, Figur, Farbe, Metall, Bild
   set('lb-arms', armsSVG(arms, 64, 'Dein Wappen'));
@@ -202,7 +218,7 @@ function renderLobbyParts() {
   set('lb-seatinfo', seat ? `<p><b>${esc(seat.name)}</b>, Sitz auf der Burg ${esc(seat.castle)} (${esc(seat.realm)}).</p><p>${esc(seat.text)}</p><p class="lb-sub">Bisher halten ${esc(seat.lord)} die Burg. Du beginnst als ihr Herr, die Abgaben der Grafschaft gehören dir. Die Burg ist zu Beginn eine ${esc(sc.name)}, und du baust sie aus wie eine eigene.</p>` : '');
   const diffName = (LOBBY_DIFF.find((d) => d[0] === v.difficulty) || LOBBY_DIFF[0])[1];
   // Schwierigkeit und Anfangsburg stellt der Gastgeber für alle ein
-  set('lb-diff', v.role === 'host'
+  set('lb-diff', v.role === 'host' && !v.saved
     ? `<div class="lb-field">Schwierigkeit der Barone <div class="seg">${LOBBY_DIFF.map(([k, n]) => `<button type="button" class="btn sm${v.difficulty === k ? ' primary' : ''}" data-lb="diff" data-v="${k}">${n}</button>`).join('')}</div></div>
       <div class="lb-field">Burg zu Beginn <div class="seg">${START_IDS.map((k) => `<button type="button" class="btn sm${v.start === k ? ' primary' : ''}" data-lb="burgstart" data-v="${k}">${esc(START_CASTLES[k].name)}</button>`).join('')}</div><p class="lb-sub">${esc(sc.text)}</p></div>
       <div class="lb-field">Barone <div class="seg">${LOBBY_BARONS.map((n) => `<button type="button" class="btn sm${v.barone === n ? ' primary' : ''}" data-lb="barone" data-v="${n}">${n ? n : 'keine'}</button>`).join('')}</div><p class="lb-sub">${esc(baronNote(v.barone))}</p></div>`
@@ -215,6 +231,9 @@ function renderLobbyParts() {
       <td>${st ? `${esc(st.name)} <span class="lb-sub">(${esc(st.castle)})</span>` : '–'}</td>
       <td>${p.ready ? '✔' : '…'}</td></tr>`;
   }).join(''));
+  // Ritter und Grafschaft aus dem Spielstand stehen fest
+  for (const id of ['lb-name', 'lb-seat']) { const el = byId(id); if (el) el.disabled = !!me.fixed; }
+  for (const el of document.querySelectorAll('#lb-fig button, #lb-colors button, #lb-metal button, #lb-charges button')) if (me.fixed) el.disabled = true;
   set('lb-chatlog', v.chat.map((c) => `<div><b>${esc(c.name)}:</b> ${esc(c.text)}</div>`).join('') || '<div class="muted">Noch keine Nachrichten.</div>');
   const log = byId('lb-chatlog'); if (log) log.scrollTop = log.scrollHeight;
   const guests = v.players.filter((p) => !p.host);
@@ -251,7 +270,7 @@ function onMapMove(e) {
 function onLobbyClick(e) {
   if (e.target.id === 'lb-map') {
     const id = mapPoint(e), v = lobbyView(), s = id && v && v.seats.find((x) => x.id === id);
-    if (s && (s.free || id === v.me.seat)) mpLobbyChoose({ seat: id });
+    if (s && !v.me.fixed && (s.free || id === v.me.seat)) mpLobbyChoose({ seat: id });
     return;
   }
   const b = e.target.closest('[data-lb]');
@@ -261,6 +280,14 @@ function onLobbyClick(e) {
     lbProfile = lbHooks.profile();
     const url = isDesktop() ? lbHooks.desktopRelay() : '';
     mpLobbyHost({ room: roomName(byId('lb-room-host').value), kind: url ? 'relais' : 'kanal', url, lan: G.mpLan || null }, lbProfile, lobbyEvents);
+    lbStep = 'lobby'; lbStatus = ''; renderLobby();
+    lanTick();
+  } else if (act === 'hostload') {
+    const data = lbHooks.readMpSave && lbHooks.readMpSave();
+    if (!data) { lbStatus = 'Der Spielstand lässt sich nicht lesen.'; renderLobby(); return; }
+    lbProfile = { ...lbHooks.profile(), name: data.s.player.name, color: data.s.color, arms: data.s.arms, female: !!data.s.player.female };
+    const url = isDesktop() ? lbHooks.desktopRelay() : '';
+    mpLobbyHost({ room: roomName(data.mp.room), kind: url ? 'relais' : 'kanal', url, lan: G.mpLan || null }, lbProfile, lobbyEvents, data);
     lbStep = 'lobby'; lbStatus = ''; renderLobby();
     lanTick();
   } else if (act === 'join') {
@@ -284,16 +311,19 @@ function onLobbyClick(e) {
   else if (act === 'burgstart') mpLobbyChoose({ start: b.dataset.v });
   else if (act === 'barone') mpLobbyChoose({ barone: Number(b.dataset.v) });
   else if (act === 'start') {
+    const saved = mpLobbySaved();
     const r = mpLobbyStart();
     if (!r) return;
     closeLobby();
+    if (saved) { lbHooks.startHostSaved(saved); return; }
     lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, barone: r.barone, seat: r.seat });
   } else if (act === 'leave') { mpLobbyLeave(); lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }
 
 function onLobbyChange(e) {
-  if (e.target.id === 'lb-seat') { mpLobbyChoose({ seat: e.target.value }); e.target.blur(); }
+  // Neu zeichnen lassen: Ist die Grafschaft schon vergeben, springt die Auswahl auf die eigene zurück
+  if (e.target.id === 'lb-seat') { mpLobbyChoose({ seat: e.target.value }); e.target.blur(); lbSig = ''; }
   if (e.target.id === 'lb-name') sendName(e.target.value);
 }
 // Name: kurz nach dem Tippen an alle

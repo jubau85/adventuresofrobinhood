@@ -104,11 +104,13 @@ export function mpJoin(opts, onWelcome, onFail) {
 }
 
 // Fenster zu oder neu geladen: kurz Bescheid sagen, damit die anderen nicht erst auf die Zeitüberschreitung warten
-if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { const mp = G.mp; if (mp && mp.tr) try { mp.tr.broadcast('tschuess', {}); } catch (e) { /* schon zu */ } });
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { const mp = G.mp; if (mp && mp.tr) try { if (mp.phase === 'game' && G.mpBeforeLeave) G.mpBeforeLeave(mp); mp.tr.broadcast('tschuess', {}); } catch (e) { /* schon zu */ } });
 
 export function mpLeave() {
   const mp = G.mp;
   if (!mp) return;
+  // Eigenen Stand beim Gastgeber lassen, als Gastgeber die Stände an die anderen (mpsave.js)
+  if (G.mpBeforeLeave) try { G.mpBeforeLeave(mp); } catch (e) { /* trotzdem gehen */ }
   mp.tr.broadcast('tschuess', {});
   mp.tr.close();
   for (const p of mp.peers.values()) dropHero(p);
@@ -217,12 +219,27 @@ function seatFree(mp, id, want) {
   if (typeof o === 'string' && o.startsWith('p:')) return o === `p:${id}` && want === id;
   return true;
 }
+// Gespeicherte Stände früherer Mitspieler (mpsave.js): Wer unter demselben Namen wiederkommt, bekommt seine Grafschaft
+// samt Ritter, Gefolge und Burg zurück
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+function standSeat(mp, name) {
+  for (const [seat, e] of Object.entries(mp.stands || {})) {
+    if (!e || !sameName(e.name, name) || mp.seats[seat] || seat === mp.seat) continue;
+    if (((G.s.shires || {})[seat] || {}).owner === `p:${seat}`) return seat;
+  }
+  return null;
+}
 function welcome(mp, from, d) {
   const p = peer(mp, from);
   Object.assign(p, { name: d.name || 'Gast', color: d.color, arms: d.arms, female: d.female });
   let seat = Object.keys(mp.seats).find((s) => mp.seats[s] === from) || null;
   if (!seat) {
-    seat = d.want && seatFree(mp, d.want, d.want) ? d.want : seatOrder().find((id) => seatFree(mp, id, null)) || null;
+    // Kommt jemand unter demselben Namen neu, während sein alter Anschluss noch als verbunden gilt (Absturz, neu
+    // gestartet), ist der alte fort
+    const now = performance.now() / 1000;
+    for (const pid of Object.values(mp.seats)) { const q = mp.peers.get(pid); if (q && pid !== from && sameName(q.name, p.name) && now - q.last > 4) peerGone(mp, pid, 'hat neu verbunden'); }
+    const back = standSeat(mp, p.name);
+    seat = back || (d.want && seatFree(mp, d.want, d.want) ? d.want : seatOrder().find((id) => seatFree(mp, id, null)) || null);
     if (!seat) { mp.tr.send(from, 'willkommen', { voll: true }); return; }
     mp.seats[seat] = from;
     claimShire(seat, `p:${seat}`, true);
@@ -231,7 +248,8 @@ function welcome(mp, from, d) {
   p.seat = seat;
   remember(mp, p);
   p.joinUntil = performance.now() / 1000 + JOIN_GRACE;
-  mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {} });
+  const st = (mp.stands || {})[seat], stand = st && st.data && sameName(st.name, p.name) ? st.data : null;
+  mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });
   mp.tr.broadcast('sitze', { seats: mp.seats });
   mp.hash.world = '';
 }
@@ -518,6 +536,9 @@ function colorsTaken(mp, exceptId) {
   const t = new Set();
   if (exceptId !== mp.id && mp.profile) t.add(mp.profile.color);
   for (const p of mp.peers.values()) if (p.id !== exceptId && p.color) t.add(p.color);
+  // Gespeicherte Partie: Die Farben der Mitspieler aus dem Spielstand bleiben ihnen, auch wenn sie noch fehlen
+  const own = exceptId === mp.id ? mp.seat : (mp.peers.get(exceptId) || {}).seat;
+  for (const [seat, e] of Object.entries(mp.stands || {})) if (e && e.color && seat !== own) t.add(e.color);
   return t;
 }
 function freeColor(mp, forId, want) { const t = colorsTaken(mp, forId); return want && !t.has(want) ? want : LOBBY_COLORS.find((c) => !t.has(c)) || want; }
@@ -525,6 +546,8 @@ function seatsTaken(mp, exceptId) {
   const t = new Set();
   if (exceptId !== mp.id && mp.seat) t.add(mp.seat);
   for (const p of mp.peers.values()) if (p.id !== exceptId && p.seat) t.add(p.seat);
+  // Gespeicherte Partie: Grafschaften, die schon einem Menschen oder Baron gehören, sind nicht frei
+  for (const id of Object.keys(mp.blocked || {})) t.add(id);
   return t;
 }
 function freeSeat(mp, forId, want) { const t = seatsTaken(mp, forId); return want && SHIRES[want] && !t.has(want) ? want : seatOrder().find((id) => !t.has(id)) || null; }
@@ -538,16 +561,53 @@ function takeProfile(mp, forId, f, old) {
 // Wie viele Barone die Partie hat (0 bis 12, barons.js MP_BARON_MAX); Vorgabe 6
 export const LOBBY_BARONS = [0, 2, 4, 6, 8, 10, 12];
 function lobbyBarons(n) { const v = Number(n); return Number.isFinite(v) ? Math.max(0, Math.min(12, Math.round(v))) : 6; }
-export function mpLobbyHost(opts, profile, ev = {}) {
+// saved: eine gespeicherte Partie (save.js readMpSave), die weitergeht. Dann stehen Schwierigkeit, Anfangsburg, Barone
+// und die Grafschaften fest; der Gastgeber spielt seinen Ritter aus dem Spielstand, frühere Mitspieler bekommen ihren
+// zurück, wenn sie unter demselben Namen beitreten, neue wählen eine Grafschaft, die noch niemandem gehört.
+export function mpLobbyHost(opts, profile, ev = {}, saved = null) {
   const mp = newSession('host', opts);
   mp.phase = 'lobby'; mp.ev = ev;
-  mp.profile = { ...profile, ...cleanProfile(profile, profile) };
-  mp.seat = freeSeat(mp, mp.id, profile.seat);
-  mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'holzburg', barone: lobbyBarons(profile.barone), chat: [] };
   mp.lan = opts.lan || null;
+  if (saved) {
+    const s = saved.s;
+    mp.saved = saved;
+    mp.profile = { ...profile, ...cleanProfile({ name: s.player.name, color: s.color, arms: s.arms, female: !!s.player.female }, {}) };
+    mp.seat = s.seat;
+    mp.known = { ...(saved.mp.known || {}) };
+    mp.stands = {};
+    for (const [seat, e] of Object.entries(saved.mp.stands || {})) if (SHIRES[seat] && e && e.name && seat !== s.seat) mp.stands[seat] = e;
+    // Wer im Spielstand eine Grafschaft hat, aber keinen Stand (etwa nach einem Wechsel des Gastgebers), kommt mit
+    // seinem Namen trotzdem auf seine Grafschaft
+    for (const [seat, k] of Object.entries(mp.known)) if (SHIRES[seat] && seat !== s.seat && !mp.stands[seat] && k && k.name && ((s.shires || {})[seat] || {}).owner === `p:${seat}`) mp.stands[seat] = { name: k.name, color: k.color, data: null };
+    mp.blocked = {};
+    for (const [id, v] of Object.entries(s.shires || {})) {
+      const o = v && v.owner;
+      if (!SHIRES[id] || id === s.seat || typeof o !== 'string') continue;
+      if (o.startsWith('b:')) mp.blocked[id] = 'Baron';
+      else if (o.startsWith('p:') || o === 'spieler') mp.blocked[id] = (mp.stands[id] && mp.stands[id].name) || ((mp.known[o.slice(2)] || {}).name) || 'Mitspieler';
+    }
+    mp.lobby = { difficulty: s.difficulty || 'leicht', start: START_CASTLES[s.startCastle] ? s.startCastle : 'holzburg', barone: lobbyBarons(s.baronCount), chat: [], saved: { day: s.day } };
+  } else {
+    mp.profile = { ...profile, ...cleanProfile(profile, profile) };
+    mp.seat = freeSeat(mp, mp.id, profile.seat);
+    mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'holzburg', barone: lobbyBarons(profile.barone), chat: [] };
+  }
   G.mp = mp;
   lobbyChanged(mp);
   return mp;
+}
+export function mpLobbySaved() { return (G.mp && G.mp.saved) || null; }
+// Lobby einer gespeicherten Partie: Gehört eine Grafschaft einem früheren Mitspieler dieses Namens, bekommt er sie
+// samt Farbe und Wappen
+function lobbyBack(mp, p) {
+  if (!mp.saved) return false;
+  const taken = new Set([mp.seat, ...[...mp.peers.values()].filter((q) => q !== p && q.seat).map((q) => q.seat)]);
+  const seat = Object.keys(mp.stands || {}).find((id) => sameName(mp.stands[id].name, p.name) && !taken.has(id));
+  if (!seat) return false;
+  const e = mp.stands[seat];
+  p.seat = seat; p.fixed = true;
+  Object.assign(p, cleanProfile({ name: e.name, color: e.color || p.color, arms: e.arms || p.arms, female: 'female' in e ? !!e.female : !!p.female }, p));
+  return true;
 }
 
 export function mpLobbyJoin(opts, profile, ev = {}) {
@@ -577,6 +637,7 @@ export function mpLobbyChoose(patch) {
     mp.tr.send(mp.hostId, 'wahl', patch);
     return;
   }
+  if (mp.saved) return;   // gespeicherte Partie: steht alles fest
   if (patch.difficulty && ['leicht', 'mittel', 'schwer'].includes(patch.difficulty)) mp.lobby.difficulty = patch.difficulty;
   if (patch.start && START_CASTLES[patch.start]) mp.lobby.start = patch.start;
   if (patch.barone != null) mp.lobby.barone = lobbyBarons(patch.barone);
@@ -622,9 +683,12 @@ function lobbyChat(mp, name, text) {
 }
 
 function lobbyState(mp) {
-  const players = [{ id: mp.id, ...me(), seat: mp.seat, ready: true, host: true }];
-  for (const p of mp.peers.values()) players.push({ id: p.id, name: p.name, color: p.color, arms: p.arms, female: p.female, seat: p.seat, ready: !!p.ready, host: false });
-  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, players, lan: mp.lan || null };
+  const players = [{ id: mp.id, ...me(), seat: mp.seat, ready: true, host: true, fixed: !!mp.saved }];
+  for (const p of mp.peers.values()) players.push({ id: p.id, name: p.name, color: p.color, arms: p.arms, female: p.female, seat: p.seat, ready: !!p.ready, host: false, fixed: !!p.fixed });
+  // Gespeicherte Partie: Tag, und welche Grafschaften schon jemandem gehören (früheren Mitspielern, Baronen)
+  const reserved = mp.saved ? Object.entries(mp.blocked || {}).filter(([id]) => !players.some((q) => q.seat === id)) : null;
+  const back = mp.saved ? Object.values(mp.stands || {}).map((e) => e.name) : null;
+  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, players, lan: mp.lan || null, saved: mp.lobby.saved || null, reserved, back };
 }
 
 function lobbyChanged(mp) {
@@ -640,16 +704,20 @@ function lobbyMessage(mp, from, type, d) {
       const p = peer(mp, from), pr = cleanProfile(d, p.name ? p : {});
       pr.color = freeColor(mp, from, pr.color); pr.arms.field = pr.color;
       Object.assign(p, pr);
-      p.seat = freeSeat(mp, from, p.seat || null);
+      p.fixed = false;
+      if (!lobbyBack(mp, p)) p.seat = freeSeat(mp, from, p.seat || null);
       if (!p.seat) { mp.tr.send(from, 'willkommen', { voll: true }); mp.peers.delete(from); return; }
       lobbyChanged(mp);
     } else if (type === 'wahl') {
       const p = mp.peers.get(from);
       if (!p) return;
       p.last = now;
-      if (d.seat && freeSeat(mp, from, d.seat) === d.seat) p.seat = d.seat;
       if (typeof d.ready === 'boolean') p.ready = d.ready;
-      if (d.profile) Object.assign(p, takeProfile(mp, from, d.profile, p));
+      // Wer seinen Ritter aus dem Spielstand zurückbekommt, behält Grafschaft und Wappen
+      if (!p.fixed) {
+        if (d.seat && freeSeat(mp, from, d.seat) === d.seat) p.seat = d.seat;
+        if (d.profile) { Object.assign(p, takeProfile(mp, from, d.profile, p)); lobbyBack(mp, p); }
+      }
       lobbyChanged(mp);
     } else if (type === 'da') { const p = mp.peers.get(from); if (p) p.last = now; }
     else if (type === 'tschuess') { if (mp.peers.delete(from)) lobbyChanged(mp); }
@@ -704,9 +772,10 @@ export function lobbyView() {
   if (!st) return { role: mp.role, room: mp.room, waiting: true, chat: mp.lobby.chat };
   const mine = st.players.find((p) => p.id === mp.id) || {};
   const others = st.players.filter((p) => p.id !== mp.id);
-  const seatBy = new Map(others.map((p) => [p.seat, p.name])), colorBy = new Map(others.map((p) => [p.color, p.name]));
+  const seatBy = new Map([...(st.reserved || []), ...others.map((p) => [p.seat, p.name])]), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
     role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'holzburg', barone: lobbyBarons(st.barone), players: st.players, me: mine,
+    saved: st.saved || null, back: st.back || null,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),
     allReady: st.players.every((p) => p.ready), chat: mp.lobby.chat,

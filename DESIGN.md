@@ -289,7 +289,8 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   aus dem Netz eine Freigabe für Verbindungen ins Heimnetz; die Desktop-App ist davon nicht betroffen.
 - **Feldschlachten zwischen Menschen, Dorfleben und Tiere gemeinsam (0.8.37):** siehe „Feldschlacht zwischen Menschen
   und gemeinsames Dorfleben“ weiter unten.
-- **Noch offen (7c):** Speichern einer Mehrspieler-Partie für alle, Steam-Lobby.
+- **Mehrspieler-Partie speichern und fortsetzen (0.8.37):** siehe „Mehrspieler-Partie speichern“ weiter unten.
+- **Noch offen (7c):** Steam-Lobby und Verbindung über Steam.
 
 ## Burg in drei Ringen, Familie und Fahrende (0.8.4)
 - **Drei Ringe:** Die Burg wächst nach dem Vorbild des Donjons von Rochester in drei Ringen: der **Donjon** mit Räumen
@@ -1124,6 +1125,33 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   für alle leer stehen (`dorfPluendern`, Brand und Brache rechnet der Gastgeber).
 - **Probe:** 21 Bewohner und 35 Tiere um den Gast, alle mit gleicher Kennung und Rolle, im Mittel 0,2 Felder
   auseinander; Jagd, Toter, Nacht (alle im Haus) und Plünderung gelten bei beiden.
+
+## Mehrspieler-Partie speichern (0.8.37)
+
+- **Wer speichert (`mpsave.js`):** Der Gastgeber sichert die Partie unter eigenem Schlüssel (`a-knights-tale-mp`, in
+  der Desktop-App als Datei im Benutzerordner); der Einzelspiel-Stand bleibt unberührt. Darin stehen die gemeinsame
+  Welt mit seinem eigenen Stand (wie im Einzelspiel) und der Stand jedes Mitspielers: Held, Gefolge, Truppen und
+  Banner, Burg, Gold, Waren, Aufträge, Ansehen, Familie (alles außer der gemeinsamen Welt, den Märkten und dem
+  Belagerungsbuch, etwa 4 KB je Gast). Gespeichert wird jeden Morgen und auf Wunsch; dann bittet der Gastgeber alle
+  Gäste um ihren Stand (`standBitte` → `stand`) und schreibt die Partie, sobald die Antworten da sind, noch einmal.
+  „Speichern“ bei einem Gast schickt seinen Stand und bittet den Gastgeber, die ganze Partie zu sichern (`sichern`).
+- **Wer geht:** Ein Gast lässt beim Gehen (auch beim Schließen des Fensters) seinen Stand beim Gastgeber. Geht der
+  Gastgeber, schickt er allen die Stände samt seinem eigenen (`staende`): Wer nach ihm Gastgeber wird, sichert sie
+  weiter, und der alte Gastgeber bekommt seinen Ritter zurück, wenn er wiederkommt.
+- **Fortsetzen:** In der Lobby unter „Partie eröffnen“ steht die gespeicherte Partie (Name, Tag, Spieler) mit
+  „Fortsetzen“. Schwierigkeit, Anfangsburg, Barone und der Ritter des Gastgebers kommen aus dem Spielstand. Wer unter
+  seinem alten Namen beitritt (Groß- und Kleinschreibung gleich), bekommt Grafschaft, Farbe, Wappen und Stand zurück;
+  sein Ritter ist in der Lobby fest. Neue wählen eine Grafschaft, die noch niemandem gehört (Grafschaften von
+  Menschen und Baronen sind gesperrt). Beim Start lädt der Gastgeber die Welt, jeder Zurückgekehrte bekommt mit dem
+  Willkommensgruß seinen Stand und steht, wo er beim Speichern stand.
+- **Wiederkehr in eine laufende Partie:** Dasselbe gilt ohne Laden: Wer geht und unter seinem Namen wiederkommt,
+  macht weiter, wo er war. Hängt sein alter Anschluss noch (Absturz), gilt er als fort.
+- **Größe:** Eine Partie ist wie ein Einzelspiel-Stand etwa 3 MB groß, fast alles die Gruppen der Welt. Reicht im
+  Browser der Speicher neben dem Einzelspiel nicht, bleiben davon nur die Gruppen der Aufträge (etwa 0,8 MB); die
+  übrigen füllt die Welt neu auf.
+- **Probe (drei Fenster):** speichern mit Gast, beide schließen, fortsetzen mit dem Gast unter seinem Namen und einem
+  Neuen; Gold, Ruhm, Waren, Merkmale, Platz und Gefolge sind wieder da; Wiederkehr in die laufende Partie;
+  Gastgeberwechsel mit Übergabe der Stände.
 
 ## Stätten statt gezeichneter Platzhalter (0.8.30)
 
