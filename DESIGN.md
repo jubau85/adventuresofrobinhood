@@ -1289,6 +1289,27 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   `kirchen_baukasten.py`, `hafen_baukasten.py` und `burg_baukasten.py` setzen mit `--weiter 1` einen abgebrochenen Lauf
   fort.
 
+## Witterung, Kleinkram am Boden, Ortsboden (0.8.35)
+- **Witterung** (tools/leben.py `patina`): kräftigere Regenspuren (Multiplikator 0,54/0,52/0,48), größere helle und
+  dunkle Flecken (0,72 … 1,10), dazu ein neunter Schritt für Putz, Lehm und Kalk: abgeplatzte Stellen zum Fuß hin
+  (darunter Lehm oder bei Kalk grauer Stein, Rauschen 1,5 bei 0,575 … 0,605) und Wasserflecken von der Traufe
+  (Multiplikator Ocker). Stärken je Klima in `STIL` (`platz_a`, `wasser_a`). `haus_baukasten.py` belebt jetzt auch die
+  Wohnhäuser (Patina, etwas Efeu, Unkraut, keine Vögel) und setzt mit `--weiter 1` einen Lauf fort. `_einfach` prüft
+  gemerkte Materialien auf Gültigkeit (nach dem Leeren der Szene zwischen zwei Häusern).
+- **Kleinkram am Boden** (tools/bodenkram.py, tools/bodenkram_packen.py): Äste, Zweige, Laub (Sommer, Herbst, kahl),
+  Nadelstreu (Zapfen und Zweiglein), Steine, Felsbrocken mit Moos, Grasbüschel, Blumen, Farn, Pilze, Fliegenpilze,
+  Maulwurfshügel, Disteln, je Jahreszeit, im Schnee mit fleckigem Schnee nur obenauf. Etwas größer als in Wirklichkeit
+  (`GROESSE`), sonst verschwinden sie im Bild. Gepackt auf zwei Bildpunkte je Weltpixel in `assets/boden/kram.webp`
+  (`BODENKRAM_ZELLEN`, `BODENKRAM_P5`). `drawBodenkram` (render.js) setzt je Feld nach Gelände (Wald, Nadelwald, Wiese,
+  Hügel, trocken, Fels, neben Häusern) null bis zwei Dinge an eine feste Zufallsstelle auf die Kachelhöhe, nur in
+  Chunks ab halber Größe, nicht im Ortskern, nicht auf Schlamm und Klippen.
+- **Ortsboden** (tools/boden_regional.py `ortsboden_*`, render.js `ortsTritt`): In Dörfern, Städten, Burghöfen und auf
+  Höfen ist der Rasen zertreten: Erde mit Kieseln, Trittstellen und Grasresten, im Herbst und kahlen Winter Matsch.
+  Die Maske entsteht je Chunk (gemerkt, neu, sobald Gebäude dazukommen): rings um jedes Haus nach außen auslaufend
+  (1,8 Felder, Kleinzeug 0,9), auf dem Platz in der Ortsmitte, um Höfe (2,6) und Lager (2,8), in ummauerten Städten
+  überall; der Rand wird mit Rauschen ausgefranst. Gilt für Wiese und Straßenfelder (unter dem Pflaster lag sonst Wiese),
+  nicht im warmen Süden. In der Schichtfolge der weichen Übergänge liegt der Ortsboden über Wiese und Waldboden.
+
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit
   eigenem Zufall (`mulberry32(seed ^ strHash(id))`). Je Viertel um die Ortsmitte eine Treppe von Ecken [X, Y] (ohne

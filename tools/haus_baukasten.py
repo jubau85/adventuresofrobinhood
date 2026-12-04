@@ -4,7 +4,7 @@
 #
 # Aufruf (Blender als Python-Modul):
 #   /opt/blender-venv/bin/python tools/haus_baukasten.py -- <ausgabe-ordner> <gegend|alle> [--samples 24] [--winter 1]
-#     [--nur kate,langhaus] [--leben 0]
+#     [--nur kate,langhaus] [--leben 0] [--weiter 1]
 # Ausgabe je Haus: <gegend>_<haus>.png (und <gegend>_<haus>_winter.png mit Schnee auf dem Dach), haeuser.json mit
 # Fußpunkt (Mitte der Grundfläche), Rauchpunkt, Grundfläche und Höhe. tools/haus_packen.py schneidet zu und schreibt
 # die Tabellen fürs Spiel. Die Länge L liegt längs der x-Achse des Spiels, die Tür auf der Seite zur Kamera links vorn.
@@ -28,6 +28,7 @@ NUR = set(opt['nur'].split(',')) if opt.get('nur') else None
 SAMPLES = int(opt.get('samples', 24))
 # Leben am Bau (tools/leben.py): Patina, Fugenschmutz, vergrautes Holz, Unkraut, Efeu; --leben 0 schaltet es ab
 LEBEN = opt.get('leben', '1') != '0'
+WEITER = opt.get('weiter', '0') != '0'          # --weiter 1: schon gerenderte Häuser (Bild und Eintrag in haeuser.json) überspringen
 os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- Materialien
@@ -1199,10 +1200,14 @@ def main():
     from bpy_extras.object_utils import world_to_camera_view
     regions = list(GEGENDEN) if WHICH == 'alle' else WHICH.split(',')
     meta = {}
+    mpfad = os.path.join(OUT, 'haeuser.json')
+    if WEITER and os.path.exists(mpfad): meta = json.load(open(mpfad))
     for g in regions:
         for name, spec0 in GEGENDEN[g].items():
             if NUR and name not in NUR: continue
             for winter in ([False, True] if WINTER else [False]):
+                key = f'{g}_{name}' + ('_winter' if winter else '')
+                if WEITER and key in meta and os.path.exists(os.path.join(OUT, key + '.png')): continue
                 spec = dict(spec0, gegend=g)
                 if winter: spec['roof'] = 'schnee'; spec['winter'] = True
                 sc, root, cam, top = scene_for(spec)
@@ -1217,7 +1222,6 @@ def main():
                 def px(v):
                     fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
                     return [round(fx * cell, 1), round((1 - fy) * cell, 1)]
-                key = f'{g}_{name}' + ('_winter' if winter else '')
                 sc.render.filepath = os.path.join(OUT, key + '.png')
                 bpy.ops.render.render(write_still=True)
                 L, D = spec['L'], spec['D']
@@ -1230,8 +1234,9 @@ def main():
                 meta[key] = {'fusspunkt': px((0, 0, 0)), 'zelle': cell, 'pxm': PX_M, 'grund': [L, D], 'hoehe': round(top, 2), 'rauch': rauch,
                              # Ecken der Grundfläche im Bild (zur Prüfung)
                              'ecken': [px((-L / 2, -D / 2, 0)), px((L / 2, -D / 2, 0)), px((L / 2, D / 2, 0)), px((-L / 2, D / 2, 0))]}
+                json.dump(meta, open(mpfad, 'w'), indent=1)
                 print('fertig', key, flush=True)
-    json.dump(meta, open(os.path.join(OUT, 'haeuser.json'), 'w'), indent=1)
+    json.dump(meta, open(mpfad, 'w'), indent=1)
 
 # tools/burg_baukasten.py lädt diese Datei für Materialien und Bauteile, ohne Häuser zu rendern
 if __name__ == '__main__':
