@@ -842,7 +842,7 @@ export function startBannerBattle(foes, opts = {}) {
   for (const b of own) if (b.priest) { const pr = b.members.find((m) => m.priest); log(`Der Feldgeistliche segnet ${b.key === 'eigen' ? 'dein Banner' : b.name.replace('Banner von', 'das Banner von')}: Gott ist mit uns!`, 'good'); if (pr) pr.blessT = 4; }
   // Die Zeit steht still, bis du die Banner aufgestellt hast (im Mehrspieler nicht: sie läuft für alle weiter)
   if (G.mp) {
-    log('Die Banner stellen sich auf, die Zeit läuft weiter. Formation mit 4 bis 7, Befehl mit 1 bis 3, Pläne der Gefährten in der Schlachtleiste oben.', 'gold');
+    log('Die Banner stellen sich auf, die Zeit läuft weiter. Formation mit 4 bis 7, Befehl mit 1 bis 3, Pläne der Gefährten in der Schlachtleiste.', 'gold');
     return true;
   }
   bb.pause = true;

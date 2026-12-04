@@ -123,12 +123,79 @@ export function cycleBattleBar() {
   try { localStorage.setItem('ritter-schlachtleiste', G.ui.bbSize); } catch (e) { /* ohne Speicher */ }
   renderBattleBar(true);
 }
+// Ort der Schlachtleiste: oben in der Mitte, links, rechts, unten oder frei, wohin man sie am Griff ⠿ (oder an einer
+// freien Stelle der Leiste) gezogen hat. Gilt für dieses Gerät; der freie Platz wird als Anteil der Fenstergröße gemerkt,
+// damit er auch bei anderer Fenstergröße passt, und so begrenzt, dass die Leiste immer ganz zu sehen ist.
+const BB_ORTE = [['oben', 'oben'], ['links', 'links'], ['rechts', 'rechts'], ['unten', 'unten'], ['frei', 'frei', 'Wo du sie hingezogen hast: am Griff ⠿ links in der Leiste ziehen']];
+export function battleBarPlace() {
+  if (!G.ui.bbOrt) {
+    let v = null, xy = null;
+    try { v = localStorage.getItem('ritter-schlachtleiste-ort'); xy = JSON.parse(localStorage.getItem('ritter-schlachtleiste-xy') || 'null'); } catch (e) { /* ohne Speicher */ }
+    G.ui.bbXY = Array.isArray(xy) && Number.isFinite(xy[0]) && Number.isFinite(xy[1]) ? xy : null;
+    G.ui.bbOrt = BB_ORTE.some(([k]) => k === v) && (v !== 'frei' || G.ui.bbXY) ? v : 'oben';
+  }
+  return G.ui.bbOrt;
+}
+function saveBattleBarPlace() {
+  try { localStorage.setItem('ritter-schlachtleiste-ort', G.ui.bbOrt); if (G.ui.bbXY) localStorage.setItem('ritter-schlachtleiste-xy', JSON.stringify(G.ui.bbXY.map((v) => Math.round(v * 1000) / 1000))); } catch (e) { /* ohne Speicher */ }
+}
+export function setBattleBarPlace(v) {
+  battleBarPlace();
+  if (!BB_ORTE.some(([k]) => k === v)) return;
+  if (v === 'frei' && !G.ui.bbXY) {   // noch nie gezogen: dort frei machen, wo sie gerade steht
+    const el = byId('battlebar'), host = el && el.offsetParent;
+    if (el && host && !el.hidden) { const r = el.getBoundingClientRect(), hr = host.getBoundingClientRect(); G.ui.bbXY = [(r.left - hr.left) / hr.width, (r.top - hr.top) / hr.height]; } else G.ui.bbXY = [0.3, 0.08];
+  }
+  G.ui.bbOrt = v;
+  saveBattleBarPlace();
+  placeBattleBar();
+}
+function placeBattleBar() {
+  const el = byId('battlebar');
+  if (!el) return;
+  const ort = battleBarPlace();
+  for (const [k] of BB_ORTE) el.classList.toggle(`at-${k}`, k === ort);
+  const host = el.offsetParent;
+  if (ort === 'frei' && G.ui.bbXY && host) {
+    const W = host.clientWidth, H = host.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
+    el.style.left = `${Math.round(Math.max(4, Math.min(W - w - 4, G.ui.bbXY[0] * W)))}px`;
+    el.style.top = `${Math.round(Math.max(4, Math.min(H - h - 4, G.ui.bbXY[1] * H)))}px`;
+  } else if (el.style.left || el.style.top) { el.style.left = ''; el.style.top = ''; }
+}
+// Ziehen am Griff oder an einer freien Stelle der Leiste (nicht an Knöpfen und Kärtchen); erst ab ein paar Bildpunkten
+function dragBattleBar(bar, e) {
+  const host = bar.offsetParent;
+  if (!host) return;
+  e.preventDefault(); e.stopPropagation();
+  const hr = host.getBoundingClientRect(), r = bar.getBoundingClientRect();
+  const ox = e.clientX - r.left, oy = e.clientY - r.top, sx = e.clientX, sy = e.clientY;
+  let moved = false;
+  try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ältere Browser */ }
+  const move = (ev) => {
+    if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+    moved = true; bar.classList.add('dragging');
+    G.ui.bbOrt = 'frei'; G.ui.bbXY = [(ev.clientX - ox - hr.left) / hr.width, (ev.clientY - oy - hr.top) / hr.height];
+    placeBattleBar();
+  };
+  const up = () => {
+    bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+    bar.classList.remove('dragging');
+    if (!moved) return;
+    // gemerkt wird, wo sie nach dem Begrenzen wirklich steht
+    const rr = bar.getBoundingClientRect(), hh = host.getBoundingClientRect();
+    G.ui.bbXY = [(rr.left - hh.left) / hh.width, (rr.top - hh.top) / hh.height];
+    saveBattleBarPlace();
+    if (G.ui.panel === 'optionen') renderPanel();
+  };
+  bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+}
+const BB_GRIP = '<span class="grip" title="Ziehen: Schlachtleiste verschieben (Ort auch unter Optionen)" aria-hidden="true">⠿</span>';
 export function renderBattleBar(force = false) {
   const el = byId('battlebar');
   if (!el) return;
   const h = bannerHud();
   if (!h) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el._h = ''; } return; }
-  el.hidden = false;
+  if (el.hidden) { el.hidden = false; force = true; }
   const size = battleBarSize();
   el.classList.toggle('small', size !== 'voll');
   el.classList.toggle('off', size === 'aus');
@@ -146,9 +213,9 @@ export function renderBattleBar(force = false) {
   if (size !== 'voll') {
     const kb = (on, act, data, key, title) => `<button class="${on ? 'on' : ''}" data-bact="${act}" ${data} title="${esc(title)}"><kbd>${key}</kbd></button>`;
     const html = size === 'aus'
-      ? `${h.pause ? goBtn : ''}<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN} <kbd>Tab</kbd></button>`
-      : `<div class="brow">${goBtn}${G.mp ? '' : kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${sel.length ? `<span class="sep"></span><span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(allOrd(o), 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
-    if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
+      ? `${BB_GRIP}${h.pause ? goBtn : ''}<button data-bact="size" title="Schlachtleiste zeigen (Tab)">Schlacht ${mineN} : ${foeN} <kbd>Tab</kbd></button>`
+      : `<div class="brow">${BB_GRIP}${goBtn}${G.mp ? '' : kb(h.slow, 'slow', '', 'X', 'Zeitlupe (X)')}${kb(h.rumor === 'geruecht', 'show', '', 'C', 'Zeig dich deinen Leuten (C)')}${sel.length ? `<span class="sep"></span><span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(allOrd(o), 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}` : ''}<span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
+    if (force || el._h !== html) { el.innerHTML = html; el._h = html; placeBattleBar(); }
     return;
   }
   const fb = (f) => `<button class="${allForm(f) ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)}"><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
@@ -171,13 +238,13 @@ export function renderBattleBar(force = false) {
   const march = (h.marching || []).map((m) => `<div class="bchip side${m.side}"><span class="swatch" style="--c:${m.color}"></span><b>${esc(m.name)}</b><span>${m.men} Mann · ${m.side === 0 ? 'eilt zu Hilfe' : 'zieht heran'} · etwa ${m.eta} s</span></div>`).join('');
   const mini = !!G.ui.bbMini;
   const men = (l) => l.reduce((a, b) => a + b.men, 0);
-  const html = `<div class="brow">${goBtn}${G.mp ? '' : `<button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button>`}<button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span><span class="grow"></span><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button></div>
+  const html = `<div class="brow">${BB_GRIP}${goBtn}${G.mp ? '' : `<button class="${h.slow ? 'on' : ''}" data-bact="slow"><kbd>X</kbd>Zeitlupe</button>`}<button class="${h.rumor === 'geruecht' ? 'on warnbtn' : ''}" data-bact="show" title="Helm ab: Zeig dich deinen Leuten"><kbd>C</kbd>${h.rumor === 'geruecht' ? 'Zeig dich!' : 'Sammeln'}</button><span class="muted">${mineN} : ${foeN} Mann · gefallen ${h.fallen[0]} : ${h.fallen[1]}${h.prisoners ? ` · ${h.prisoners} Gefangene` : ''}</span><span class="grow"></span><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button></div>
     ${sel.length ? `<div class="brow cmds"><span class="blabel">Befehl an</span><span class="selwho" title="${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map(fb).join('')}<span class="sep"></span>${ORD.map(ob).join('')}${h.cmdN > 1 ? `<span class="sep"></span><button class="${allSel ? 'on' : ''}" data-bact="all" title="Alle deine Banner wählen; noch einmal: nur dein eigenes"><kbd>0</kbd>Alle</button>` : ''}</div>` : ''}
     ${mini ? `<div class="brow"><span class="muted">Deine ${mine.length} Banner: ${men(mine)} Mann${friends.length ? ` · Verbündete ${men(friends)}` : ''} · Feinde ${men(foes)}${march ? ' · Verstärkung im Anmarsch' : ''}</span></div>`
     : `<div class="brow mine">${mine.map(chip).join('')}</div>
     ${friends.length || foes.length ? `<div class="brow">${groupChips(friends)}${groupChips(foes)}</div>` : ''}
     ${march ? `<div class="brow"><span class="blabel">Im Anmarsch</span>${march}</div>` : ''}`}`;
-  if (force || el._h !== html) { el.innerHTML = html; el._h = html; }
+  if (force || el._h !== html) { el.innerHTML = html; el._h = html; placeBattleBar(); }
 }
 
 // ---------------------------------------------------------------- Truppen werben (banner.js)
@@ -308,7 +375,7 @@ function bannerView() {
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
-    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und ${G.mp ? 'die Zeit läuft weiter (im Mehrspieler läuft sie für alle): Gib deine Befehle gleich in der Schlachtleiste oben.' : 'die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe.'} Befehle gehen an die gewählten Banner (Klick auf ihr Kärtchen in der Schlachtleiste oder ihre Fahne, mit Umschalt oder Strg mehrere, <kbd>0</kbd> alle): folgen (<kbd>1</kbd>), Stellung halten (<kbd>2</kbd>), vorrücken (<kbd>3</kbd>), Fliehenden nachsetzen (<kbd>8</kbd>), Formation (<kbd>4</kbd> bis <kbd>7</kbd>). Ob ein Bannerführer gehorcht, hängt an seiner Zucht, seinem Mut und Ruhm und an der Furcht seiner Leute: Bauern vor Rittern zögern oder weichen, Ruhmsüchtige stürmen ohne Befehl los. Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
+    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und ${G.mp ? 'die Zeit läuft weiter (im Mehrspieler läuft sie für alle): Gib deine Befehle gleich in der Schlachtleiste (am Griff ⠿ verschiebbar).' : 'die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe.'} Befehle gehen an die gewählten Banner (Klick auf ihr Kärtchen in der Schlachtleiste oder ihre Fahne, mit Umschalt oder Strg mehrere, <kbd>0</kbd> alle): folgen (<kbd>1</kbd>), Stellung halten (<kbd>2</kbd>), vorrücken (<kbd>3</kbd>), Fliehenden nachsetzen (<kbd>8</kbd>), Formation (<kbd>4</kbd> bis <kbd>7</kbd>). Ob ein Bannerführer gehorcht, hängt an seiner Zucht, seinem Mut und Ruhm und an der Furcht seiner Leute: Bauern vor Rittern zögern oder weichen, Ruhmsüchtige stürmen ohne Befehl los. Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
     <ul class="plain">${forms}</ul>
     <h3>Zubehör, Glaube und Aberglaube</h3>
     <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
@@ -2081,6 +2148,8 @@ function optionenPanel() {
       <p class="hint">Ohne Balken und Zahlen siehst du es den Kämpfern an: Wer die Hälfte seines Lebens verloren hat, ist blutig und verdreckt, wer kaum noch steht, noch mehr. Dein eigenes Leben steht immer oben in der Leiste.</p>
       <div class="gfx" role="group" aria-label="Meldungen"><span class="label">Meldungen (V)</span>${seg('logm', [['alle', 'alle'], ['wichtig', 'nur wichtige'], ['aus', 'aus']], logMode())}</div>
       <div class="gfx" role="group" aria-label="Schlachtleiste"><span class="label">Schlachtleiste (Tab)</span>${seg('bbs', [['voll', 'voll'], ['klein', 'klein'], ['aus', 'aus']], battleBarSize())}</div>
+      <div class="gfx wrap" role="group" aria-label="Ort der Schlachtleiste"><span class="label">Ort der Schlachtleiste</span>${seg('bbo', BB_ORTE, battleBarPlace())}</div>
+      <p class="hint">In der Schlacht kannst du die Leiste auch am Griff ⠿ ganz links (oder an einer freien Stelle) packen und hinziehen, wo sie dich nicht stört; das Spiel merkt sich den Platz.</p>
       <button class="btn" data-act="menu">Zurück zum Menü</button>
     </div>`,
   };
@@ -2441,6 +2510,7 @@ const ACTIONS = {
   vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
   bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },
+  bbo: (d) => { setBattleBarPlace(d.v); renderPanel(); },
   newgame: () => confirmDialog('Ein neues Spiel beginnen? Der aktuelle Fortschritt geht verloren, wenn du nicht gespeichert hast.', 'Neues Spiel', () => { closePanel(); if (G.showTitle) G.showTitle(); }),
 };
 
@@ -2458,6 +2528,8 @@ export function initUI() {
   // Schlachtleiste (banner.js): sofort beim Drücken, weil sie sich laufend erneuert
   const bar = byId('battlebar');
   if (bar) bar.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    if (e.target.closest('.grip') || !e.target.closest('button, .bchip, [data-bact]')) { dragBattleBar(bar, e); return; }
     const b = e.target.closest('[data-bact]');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -2474,6 +2546,8 @@ export function initUI() {
     else if (a === 'size') { cycleBattleBar(); return; }
     renderBattleBar(true);
   });
+  // Freier Platz der Schlachtleiste: bei anderer Fenstergröße neu begrenzen
+  window.addEventListener('resize', () => { if (bar && !bar.hidden) placeBattleBar(); });
   // Ein Klick auf eine Meldung öffnet die Chronik
   byId('log').addEventListener('click', (e) => { if (e.target.closest('[data-logmode]')) { cycleLogMode(); return; } if (e.target.closest('.msg') && G.started) openPanel('chronik'); });
   G.rumor = rumor;

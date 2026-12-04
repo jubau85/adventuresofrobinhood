@@ -766,7 +766,8 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   - Schärfe nach Bildrate (`adaptResolution` in main.js): unter 36 Bildern je Sekunde ein Viertel weniger Pixeldichte
     (bis zur einfachen), über 56 nach 12 s wieder schärfer. Auf hochauflösenden Laptops die größte Hilfe.
 - **Leisten**: Meldungen `alle | wichtig | aus` (V, `ritter-meldungen`; „wichtig“ ohne `chatter` aus `bnSay` und ohne
-  bloße Hinweise, in der Schlacht höchstens fünf), Schlachtleiste `voll | klein | aus` (Tab, `ritter-schlachtleiste`).
+  bloße Hinweise, in der Schlacht höchstens fünf), Schlachtleiste `voll | klein | aus` (Tab, `ritter-schlachtleiste`), Ort `oben | links | rechts | unten | frei`
+  (`ritter-schlachtleiste-ort`, freier Platz als Anteil der Fenstergröße in `ritter-schlachtleiste-xy`).
 - **Frontwechsel**: `bannerHit` merkt bei Nahkampftreffern Angreifer je Mann (`hitBy`) und je Banner. Wer eben getroffen
   wurde, schlägt zurück, auch außerhalb seiner Leine; ein angegriffenes Banner (nicht Schützen) wechselt das Ziel auf den
   Angreifer und nimmt den Kampf an (`committed`). Vorher marschierte ein Banner, dessen Ziel woanders stand, weiter.
@@ -1309,6 +1310,13 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   (1,8 Felder, Kleinzeug 0,9), auf dem Platz in der Ortsmitte, um Höfe (2,6) und Lager (2,8), in ummauerten Städten
   überall; der Rand wird mit Rauschen ausgefranst. Gilt für Wiese und Straßenfelder (unter dem Pflaster lag sonst Wiese),
   nicht im warmen Süden. In der Schichtfolge der weichen Übergänge liegt der Ortsboden über Wiese und Waldboden.
+- **Kathedralen** (world.js `CATHEDRAL_K`): 1,4 Felder je Einheit `len` statt 1,75, also ein Fünftel kürzer; Bild,
+  Grundfläche, Kollision, Portal und Platzsuche hängen alle daran. Bildmaßstab `L / KIT[key][0]` (etwa 0,8).
+- **Schlachtleiste verschiebbar** (ui.js `battleBarPlace`, `setBattleBarPlace`, `placeBattleBar`, `dragBattleBar`):
+  Klassen `at-oben | at-links | at-rechts | at-unten | at-frei` (style.css). Ziehen am Griff `.grip` oder an einer
+  Stelle ohne Knopf und Kärtchen, erst ab 4 Bildpunkten, mit Zeigerfang; jedes Ziehen macht den Ort zu „frei“. Der
+  Platz wird beim Zeichnen, beim Wechsel voll/klein/aus und bei Fenstergrößenänderung so begrenzt, dass die Leiste
+  ganz im Bild bleibt. Die schmale Anordnung unter 1100 Bildpunkten Breite gilt nur noch für oben und unten.
 
 ## Städte nach Plan und Stadtgebäude nach Landesart (0.8.33)
 - **Grundriss** (world.js `planCity`, `inCityPlan`, `cityInside`, `cityGateDir`): vor dem Straßenbau, je Stadt mit

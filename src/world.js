@@ -487,8 +487,9 @@ function markWalls(W, arr) {
 // jedes Feld, dessen Mitte darin liegt; dünne Zäune sperren jedes Feld, das sie berühren.
 // Straßen und Brücken sperrt ein Ortsgebäude nie, das Feld vor der Tür bleibt frei.
 export const REACH = 0.1;
-// Länge der Kathedrale im Spiel je Einheit von len (data.js): seit 0.8.34 mit den größeren Städten gewachsen (vorher 1,3)
-export const CATHEDRAL_K = 1.75;
+// Länge der Kathedrale im Spiel je Einheit von len (data.js): 0.8.34 mit den größeren Städten auf 1,75 gewachsen (vorher
+// 1,3), seit 0.8.35 wieder ein Fünftel kleiner
+export const CATHEDRAL_K = 1.4;
 const SOLID_KINDS = { house: 1, church: 1, longhall: 1, klause: 1, stollen: 1, halde: 1, landmark: 1, stall: 1, well: 1, tent: 1, fence: 1, deko: 1 };
 function solidRects(b) {
   if (!SOLID_KINDS[b.kind] || !b.wx) return null;
