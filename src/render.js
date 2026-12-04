@@ -5663,6 +5663,80 @@ function softGround(c, cvs, W, x0, y0, ox, oy, cs, look) {
   return true;
 }
 
+// ---------------------------------------------------------------- Kleinkram am Boden
+// tools/bodenkram.py, gepackt mit tools/bodenkram_packen.py: Äste, Zweige, Laub, Nadelstreu, Steine, Felsbrocken,
+// Grasbüschel, Wildblumen, Farn, Pilze, Disteln und Maulwurfshügel. Fest je Feld (hash2) nach Bodenart, Klimazone und
+// Jahreszeit gewählt und in die Bodenstücke gemalt: Das kostet nur beim Bau eines Stücks etwas. Nicht in und um Orte,
+// nicht auf Äckern, Wegen, Sand und Wasser; an Gebäuden nur Gras und Kiesel. Fehlt ein Bild für die Jahreszeit (im
+// Schnee haben nur Äste, Steine, Felsen und dürre Halme eines), bleibt die Stelle frei.
+const BODENKRAM_P5 = {"ast_1":[10.33,6.27,0.5],"ast_1_kahl":[10.0,6.27,0.5],"ast_1_winter":[10.33,6.27,0.5],"ast_2":[8.0,5.27,0.5],"ast_2_kahl":[7.67,5.27,0.5],"ast_2_winter":[8.0,5.27,0.5],"ast_3":[6.33,4.27,0.5],"ast_3_kahl":[6.0,4.27,0.5],"ast_3_winter":[6.33,4.27,0.5],"blumen_blau":[6.67,8.27,0.5],"blumen_gelb":[5.67,8.93,0.5],"blumen_rot":[5.0,7.93,0.5],"blumen_weiss":[6.67,8.27,0.5],"distel":[4.67,11.6,0.5],"farn":[10.67,8.27,0.5],"farn_herbst":[10.67,8.27,0.5],"fels_1":[9.67,8.6,0.5],"fels_1_herbst":[9.67,8.6,0.5],"fels_1_winter":[9.67,8.6,0.5],"fels_2":[9.67,8.6,0.5],"fels_2_herbst":[9.67,8.6,0.5],"fels_2_winter":[9.67,8.6,0.5],"fels_moos":[10.33,8.93,0.5],"fels_moos_herbst":[10.33,8.93,0.5],"fels_moos_winter":[10.33,8.93,0.5],"fliegenpilz":[6.67,6.93,0.5],"gras_1":[6.33,9.27,0.5],"gras_1_herbst":[6.33,9.27,0.5],"gras_1_kahl":[6.33,9.27,0.5],"gras_1_winter":[6.33,9.27,0.5],"gras_2":[8.33,9.6,0.5],"gras_2_herbst":[8.33,9.6,0.5],"gras_2_kahl":[8.33,9.6,0.5],"gras_2_winter":[8.33,9.6,0.5],"gras_trocken":[7.33,9.93,0.5],"laub_1":[11.67,5.6,0.5],"laub_1_herbst":[11.67,5.6,0.5],"laub_1_kahl":[11.67,5.6,0.5],"laub_2":[7.67,4.6,0.5],"laub_2_herbst":[7.67,4.6,0.5],"laub_2_kahl":[7.67,4.6,0.5],"maulwurf":[7.0,4.27,0.5],"nadelstreu":[6.33,4.93,0.5],"pilze":[6.67,6.6,0.5],"steine_1":[4.33,6.6,0.5],"steine_1_winter":[4.0,6.6,0.5],"steine_2":[7.67,4.93,0.5],"steine_2_winter":[7.67,4.93,0.5],"steine_3":[8.33,3.27,0.5],"steine_3_winter":[8.33,3.27,0.5],"zweige_1":[8.0,7.93,0.5],"zweige_1_kahl":[8.0,7.93,0.5],"zweige_2":[11.0,5.6,0.5],"zweige_2_kahl":[11.0,5.6,0.5]};
+const BK = {
+  wald: [['ast_1', 3], ['ast_2', 3], ['ast_3', 2], ['zweige_1', 3], ['zweige_2', 2], ['laub_1', 4], ['laub_2', 3], ['farn', 3], ['pilze', 1], ['fliegenpilz', 0.4], ['steine_1', 0.8], ['fels_moos', 0.8], ['gras_1', 1]],
+  nadel: [['nadelstreu', 4], ['zweige_1', 2], ['ast_2', 2], ['ast_3', 1], ['farn', 1], ['pilze', 1], ['fliegenpilz', 0.5], ['fels_moos', 1], ['steine_2', 0.6]],
+  wiese: [['gras_1', 4], ['gras_2', 3], ['blumen_weiss', 1.6], ['blumen_gelb', 1.6], ['blumen_blau', 0.7], ['blumen_rot', 0.6], ['steine_1', 1], ['steine_3', 0.8], ['maulwurf', 0.9], ['zweige_2', 0.4], ['fels_1', 0.3]],
+  huegel: [['steine_1', 2], ['steine_2', 2], ['steine_3', 1.5], ['fels_1', 1.5], ['fels_2', 1.2], ['gras_2', 2], ['gras_1', 1]],
+  trocken: [['gras_trocken', 4], ['distel', 2], ['steine_1', 2], ['steine_2', 1.5], ['fels_2', 1], ['zweige_2', 0.8]],
+  fels: [['steine_1', 2], ['steine_2', 2], ['steine_3', 1], ['fels_1', 1], ['fels_2', 1]],
+  haus: [['gras_1', 2], ['gras_2', 1], ['steine_3', 1]],
+};
+// Gewicht je Jahreszeit (look: 0 Frühling, 1 Sommer, 2 Herbst, 3 Schnee, 4 kahler Winter)
+function bkGewicht(name, w, look) {
+  if (name.startsWith('blumen')) return look === 0 ? w * 1.6 : look === 1 ? w : 0;
+  if (name.startsWith('pilze') || name === 'fliegenpilz') return look === 2 ? w * 2.2 : look === 1 ? w * 0.6 : 0;
+  if (name.startsWith('laub')) return look === 2 ? w * 2 : look === 4 ? w * 1.3 : w * 0.7;
+  return w;
+}
+function bkBild(name, look, schnee) {
+  const da = (n) => (BODENKRAM_P5[n] && ART['bk_' + n] ? n : null);
+  if (schnee) return da(name + '_winter');
+  if (look === 2) return da(name + '_herbst') || da(name);
+  if (look >= 3) return da(name + '_kahl') || da(name + '_herbst') || da(name);
+  return da(name);
+}
+function bkWahl(liste, h, look) {
+  let sum = 0;
+  for (const [n, w] of liste) sum += bkGewicht(n, w, look);
+  let x = h * sum;
+  for (const [n, w] of liste) { x -= bkGewicht(n, w, look); if (x < 0) return n; }
+  return null;
+}
+function drawBodenkram(c, W, x0, y0, ox, oy, season) {
+  if (!ART.bk_steine_1) return;   // Bogen noch nicht geladen (onArt baut die Bodenstücke dann neu)
+  const N = W.N, M = W.M, vh = W.vh, keep = W.treeKeep;
+  for (let j = y0; j < y0 + CHUNK; j++) for (let i = x0; i < x0 + CHUNK; i++) {
+    const k = j * N + i, t = W.tiles[k];
+    if (t !== T.GRASS && t !== T.FOREST && t !== T.HILLS) continue;
+    const kp = keep ? keep[k] : 0;
+    if (kp === 2) continue;
+    const h0 = hash2(i, j, 4711);
+    const warm = warmAt(W, i + 0.5, j + 0.5);
+    const look = season === 3 && warm ? 4 : season;
+    const schnee = season === 3 && !warm && tileSnow > 0.5;
+    const tex = groundTex(W, t, season, i, j);
+    if (tex === 'schlamm' || (tex && tex.startsWith('klippe'))) continue;
+    let liste, n;
+    if (kp === 1) { if (t !== T.GRASS || h0 > 0.22) continue; liste = BK.haus; n = 1; }
+    else if (tex === 'fels' || tex === 'fels_winter') { liste = BK.fels; n = h0 < 0.5 ? 1 : 0; }
+    else if (t === T.FOREST) { liste = W.elev[k] > 56 || hash2(i >> 1, j >> 1, 4713) < 0.25 ? BK.nadel : BK.wald; n = h0 < 0.6 ? 1 : 2; }
+    else if (warm || bodenZone(W, i, j) === 'karg') { liste = BK.trocken; n = h0 < 0.32 ? 1 : 0; }
+    else if (t === T.HILLS) { liste = BK.huegel; n = h0 < 0.5 ? 1 : 0; }
+    else { liste = BK.wiese; n = h0 < 0.44 ? 1 : h0 < 0.52 ? 2 : 0; }
+    if (!n) continue;
+    const hT = vh[j * M + i], hR = vh[j * M + i + 1], hB = vh[(j + 1) * M + i + 1], hL = vh[(j + 1) * M + i];
+    const sx = isoX(i, j) + ox, sy = isoY(i, j) + oy;
+    for (let q = 0; q < n; q++) {
+      const name = bkWahl(liste, hash2(i + q * 7, j - q * 3, 4717), look);
+      const id = name && bkBild(name, look, schnee);
+      if (!id) continue;
+      const a = BODENKRAM_P5[id], im = ART['bk_' + id];
+      const u = 0.22 + hash2(i, j + q * 11, 4719) * 0.56, v = 0.22 + hash2(i + q * 13, j, 4721) * 0.56;
+      const hh = hT + (hR - hT) * u + (hL - hT) * v + (hT - hR - hL + hB) * u * v;
+      const px = sx + (u - v) * HW, py = sy + (u + v) * HH - hh;
+      c.drawImage(im, px - a[0], py - a[1], im.width * a[2], im.height * a[2]);
+    }
+  }
+}
+
 function renderChunk(cx, cy, cs = 1) {
   renderStats.chunks++;
   const W = G.world;
@@ -5686,6 +5760,8 @@ function renderChunk(cx, cy, cs = 1) {
   }
   texBatch = null;
   for (let j = y0; j < y0 + CHUNK; j++) for (let i = x0; i < x0 + CHUNK; i++) drawTile(c, W, i, j, ox, oy, pal, season, noise, 2);
+  // Kleinkram nur, wo man ihn erkennen kann (die fernen Stufen sind ein Viertel so groß oder kleiner)
+  if (cs >= 0.5) drawBodenkram(c, W, x0, y0, ox, oy, season);
   drawRoads(c, W, x0, y0, ox, oy, pal, season);
   drawFords(c, W, x0, y0, ox, oy, season);
   drawQuays(c, W, x0, y0, ox, oy);
@@ -7865,7 +7941,7 @@ onArt((id) => {
   if (id.startsWith('burg_') || id.startsWith('eigen_')) { G.staticDirty = true; G.castleDirty = true; }
   // Gemalte Häuser: zwischengespeicherte Hausbilder neu zeichnen
   if (id.startsWith('bau_') || id.startsWith('pal_') || id.startsWith('york_') || id.startsWith('fl_') || id.startsWith('ort_') || id.startsWith('haus_') || id.startsWith('staette_')) { partCache.clear(); G.staticDirty = true; }
-  if (id.startsWith('york_bruecke') || id.startsWith('fl_steinbruecke') || id.startsWith('fl_kaimauer') || id.startsWith('haus_kai_')) chunkCache.clear();
+  if (id.startsWith('york_bruecke') || id.startsWith('fl_steinbruecke') || id.startsWith('fl_kaimauer') || id.startsWith('haus_kai_') || id.startsWith('bk_')) chunkCache.clear();
   if (id.startsWith('sm_')) G.staticDirty = true;
   if (id.startsWith('hb_')) { G.staticDirty = true; G.castleDirty = true; }
   if (id.startsWith('th_')) { G.staticDirty = true; if (id.startsWith('th_steg')) chunkCache.clear(); }
