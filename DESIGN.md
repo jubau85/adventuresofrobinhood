@@ -234,8 +234,9 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Barone, Krieg, Grafschaften, Schäden, Bauten, Wetter, Turniere, Hinrichtungen (`SHARED_KEYS` in `mp.js`). Er schickt
   den ganzen Stand (nicht nur Änderungen), alle 3 s, wenn sich etwas geändert hat, die Märkte alle 8 s, die Uhr zweimal
   je Sekunde. Gäste rechnen täglich nur Persönliches (Sold, Aufträge, eigene Begegnungen; `guestDay` in `sim.js`).
-  Dorfleben und Tiere rechnet jeder für sich; alle Gruppen der Welt und die Belagerungen rechnet der Gastgeber
-  (`mpwelt.js`, siehe unten).
+  Alle Gruppen der Welt und die Belagerungen (`mpwelt.js`, siehe unten) sowie seit 0.8.37 Dorfleben und Tiere
+  (`mpdorf.js`) rechnet der Gastgeber. Noch bei jedem für sich laufen die Szenen eines Turniers und einer Hinrichtung
+  (Ort und Tag sind gemeinsam), dazu Schmuck wie Wetterteilchen, Vögel und Boote im Hafen.
 - **Befehle:** Was ein Gast an der gemeinsamen Welt ändert, geht als Befehl an den Gastgeber: Markt-Lager nach Kauf
   und Verkauf, gewonnene und verlorene Grafschaften, Diplomatie (`diplo`), angenommene und aufgegebene Aufträge
   (`auftrag`, `auftragWeg`), eigene Belagerungen (`belagern`) und Heere vor seiner Heimburg (`heimBelagerung`).
