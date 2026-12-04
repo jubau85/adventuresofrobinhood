@@ -101,7 +101,7 @@ let canvas = null, ctx = null;
 let lowCv = null, lowCtx = null;
 let chunksVisible = 24;
 // Für die Bildraten-Anzeige (main.js): gezeigte Figuren, gezeichnete Dinge, neu gemalte Figurenbilder je Bild
-export const renderStats = { figs: 0, objs: 0, cells: 0, horses: 0, lods: 0 };
+export const renderStats = { figs: 0, objs: 0, cells: 0, horses: 0, lods: 0, chunks: 0 };
 const chunkCache = new Map();
 let cacheSeason = -1;
 let partLook = '';                 // Aussehen (Schnee ja/nein, Bäume), mit dem Burgen und Häuser zuletzt gebaut wurden
@@ -366,10 +366,11 @@ function windowOn(c, b, face, u0, u1, z0, z1, lit) {
   if (night && lit) addLight(face === 'R' ? b.x + b.wx / 2 : b.x, face === 'R' ? b.y : b.y + b.wy / 2, (z0 + z1) / 2, 22, 0.8);
 }
 
-function drawHouse(c, b) {
+// part: 'ruhe' ohne Flammen (für das Zwischenbild), sonst alles
+function drawHouse(c, b, part) {
   if (hafenWait(b)) return;
   const hs = houseSprite(b);
-  if (hs && drawHouseSprite(c, b, hs)) { if (b.dmg > 0 || b.fire > G.time) drawPaintedDamage(c, b, hs); return; }
+  if (hs && drawHouseSprite(c, b, hs)) { if (b.dmg > 0 || b.fire > G.time) drawPaintedDamage(c, b, hs, part); return; }
   const wall = WALLS[b.wall] || WALLS.plaster;
   const v = b.v ?? hash2(Math.round(b.x * 10), Math.round(b.y * 10), 3);
   if (b.shutter === undefined) b.shutter = v < 0.6 ? Math.floor(v * 10) : null;
@@ -414,7 +415,7 @@ function drawHouse(c, b) {
     b.smoke = empty ? null : P(b.x + b.wx * 0.2, b.y - b.wy * 0.15, b.h + b.rh * 0.8 + 6);
   }
   if (b.tavern) drawTavernFront(c, b);
-  if (b.dmg > 0) drawDamage(c, b);
+  if (b.dmg > 0 || b.fire > G.time) drawDamage(c, b, part);
 }
 
 // ---------------------------------------------------------------- Bild-Zwischenspeicher
@@ -422,10 +423,10 @@ function drawHouse(c, b) {
 // (oder bei Brand und Gerüst) wird direkt gezeichnet, damit alles scharf und lebendig bleibt.
 const partCache = new Map();
 let cacheScale = 1, cacheOn = true, cacheUsed = 0, cacheMax = 400;
-function cachedDraw(c, o, bounds, fn) {
+function cachedDraw(c, o, bounds, fn, extra = '') {
   if (!cacheOn) { fn(c); return; }
   cacheUsed++;
-  const key = `${lookKey()}|${darkness() > 0.2 ? 1 : 0}|${cacheScale}`;
+  const key = `${lookKey()}|${darkness() > 0.2 ? 1 : 0}|${cacheScale}|${extra}`;
   let e = partCache.get(o);
   const ax = isoX(o.x, o.y), ay = isoY(o.x, o.y);
   if (!e || e.key !== key) {
@@ -433,6 +434,8 @@ function cachedDraw(c, o, bounds, fn) {
     const sc = cacheScale;
     const cv = makeCanvas(Math.max(1, Math.ceil((xmax - xmin) * sc)), Math.max(1, Math.ceil((ymax - ymin) * sc)));
     const g = cv.getContext('2d');
+    // Weit draußen kleiner vorgehalten: beim Zeichnen dann fast 1 : 1 statt jedes Bild stark verkleinert
+    if (sc < 1) g.imageSmoothingQuality = 'high';
     g.setTransform(sc, 0, 0, sc, (-ax - xmin) * sc, (-ay - ymin) * sc);
     const bz = baseZ; baseZ = 0;
     const l0 = lights.length;
@@ -458,9 +461,22 @@ function houseBounds(b) {
 }
 function drawHouseFast(c, b) {
   if (b.cons < 1) { drawHouseStage(c, b); return; }
-  if (b.dmg > 0 || b.fire > G.time || b.tavern || abandonedId(b.site)) { drawHouse(c, b); return; }
+  if (b.tavern || abandonedId(b.site)) { drawHouse(c, b); return; }
   if (hafenWait(b)) return;
-  cachedDraw(c, b, houseBounds(b), (g) => drawHouse(g, b));
+  // Schäden (Ruß, Löcher, Gerüst, Baustoffe) kommen mit ins Zwischenbild, die Stufe steht im Schlüssel; nur die Flammen
+  // werden jedes Bild neu gemalt. Vorher zeichnete jedes beschädigte Haus alles in jedem Bild (in großen Städten ein
+  // Drittel der Zeichenzeit).
+  const burning = b.fire > G.time, d = b.dmg > 0 ? Math.ceil(b.dmg * 20) : 0;
+  let bounds = houseBounds(b), extra = '';
+  if (d || burning) {
+    extra = `${d}|${burning ? 1 : 0}|${eigenLoose('steinquader_2') ? 1 : 0}${eigenLoose('bauholz_1') ? 1 : 0}`;
+    bounds = [bounds[0] - 30, bounds[1] + 12, bounds[2], bounds[3] + 20];
+  }
+  cachedDraw(c, b, bounds, (g) => drawHouse(g, b, 'ruhe'), extra);
+  if (burning) {
+    const hs = houseSprite(b);
+    if (hs && P5[hs.id] && ART[hs.id]) drawPaintedDamage(c, b, hs, 'feuer'); else drawDamage(c, b, 'feuer');
+  }
 }
 function drawChurchFast(c, b) {
   if (abandonedId(b.site)) { drawChurch(c, b); return; }
@@ -1221,9 +1237,11 @@ function drawAimBar(c, w, h, aim) {
 }
 
 // Brand- und Belagerungsschäden: Ruß, Löcher im Dach, eingestürzte Sparren, danach ein Gerüst
-function drawDamage(c, b) {
-  const d = b.dmg, burning = b.fire > G.time;
+// part: 'ruhe' nur Ruß, Löcher und Gerüst; 'feuer' nur die Flammen; sonst beides
+function drawDamage(c, b, part) {
+  const d = b.dmg || 0, burning = b.fire > G.time;
   const x0 = b.x - b.wx / 2, x1 = b.x + b.wx / 2, y0 = b.y - b.wy / 2, y1 = b.y + b.wy / 2;
+  if (part === 'feuer') { if (burning) drawHouseFlames(c, b); return; }
   c.save();
   c.globalAlpha = Math.min(0.8, 0.25 + d * 0.6);
   poly(c, [P(x0, y1, 0), P(x1, y1, 0), P(x1, y1, b.h * (0.4 + d * 0.5)), P(x0, y1, b.h * 0.3)], '#2a2220');
@@ -1240,16 +1258,18 @@ function drawDamage(c, b) {
       for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(p[0] + j * 4 - 3, p[1] - 4); c.lineTo(p[0] + j * 4 + 3, p[1] + 4); c.stroke(); }
     }
   }
-  if (burning) {
-    const top = P(b.x, b.y, b.h + b.rh * 0.6);
-    for (let k = 0; k < 5; k++) {
-      const fx = top[0] + (k - 2) * 6, fl = 1 + Math.sin(G.time * 11 + k * 1.7) * 0.25;
-      c.fillStyle = '#e8762a'; c.beginPath(); c.moveTo(fx - 4, top[1]); c.quadraticCurveTo(fx, top[1] - 16 * fl, fx + 4, top[1]); c.fill();
-      c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(fx - 2, top[1]); c.quadraticCurveTo(fx, top[1] - 9 * fl, fx + 2, top[1]); c.fill();
-    }
-    if (Math.random() < 0.35) smokeEmit(top[0], top[1] - 10, 1);
-    addLight(b.x, b.y, b.h + 10, 50, 1.2);
-  } else drawScaffold(c, b.x, b.y, b.wx + 0.25, b.wy + 0.25, b.h + 6);
+  if (!burning) drawScaffold(c, b.x, b.y, b.wx + 0.25, b.wy + 0.25, b.h + 6);
+  else if (part !== 'ruhe') drawHouseFlames(c, b);
+}
+function drawHouseFlames(c, b) {
+  const top = P(b.x, b.y, b.h + b.rh * 0.6);
+  for (let k = 0; k < 5; k++) {
+    const fx = top[0] + (k - 2) * 6, fl = 1 + Math.sin(G.time * 11 + k * 1.7) * 0.25;
+    c.fillStyle = '#e8762a'; c.beginPath(); c.moveTo(fx - 4, top[1]); c.quadraticCurveTo(fx, top[1] - 16 * fl, fx + 4, top[1]); c.fill();
+    c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(fx - 2, top[1]); c.quadraticCurveTo(fx, top[1] - 9 * fl, fx + 2, top[1]); c.fill();
+  }
+  if (Math.random() < 0.35) smokeEmit(top[0], top[1] - 10, 1);
+  addLight(b.x, b.y, b.h + 10, 50, 1.2);
 }
 
 // Friedhof: hintere Hälfte mit Gräbern, vordere Zaunhälfte getrennt
@@ -2471,19 +2491,21 @@ function sootSprite(id) {
   return cv;
 }
 function strHashR(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function drawPaintedDamage(c, b, hs) {
+// part: 'ruhe' nur Ruß und Gerüst (für das Zwischenbild); 'feuer' nur Flammen, Schein und Rauch; sonst alles
+function drawPaintedDamage(c, b, hs, part) {
   const d = Math.min(1, b.dmg || 0), burning = b.fire > G.time, a = P5[hs.id], im = ART[hs.id];
   if (!a || !im) return;
   const [px, py] = P(b.x, b.y, 0), sc = hs.sc, w = im.width * a[2] * sc, h = im.height * a[2] * sc;
   const left = hs.flip ? -(w - a[0] * sc) : -a[0] * sc, top = -a[1] * sc;
   // Ruß
-  const so = sootSprite(hs.id), alpha = Math.min(0.92, 0.25 + d * 0.85);
+  const so = part !== 'feuer' && sootSprite(hs.id), alpha = Math.min(0.92, 0.25 + d * 0.85);
   if (so && alpha > 0.02) {
     c.save(); c.globalAlpha = alpha; c.translate(px, py); if (hs.flip) c.scale(-1, 1);
     c.drawImage(so, -a[0] * sc, top, w, h);
     c.restore();
   }
   if (burning) {
+    if (part === 'ruhe') return;
     // Flammen aus dem Dach: mehrere Zungen über die obere Hälfte des Bildes verteilt, flackernd
     const r = mulberry32((b.idx || 1) * 31 + 7), n = 4 + Math.round(d * 4), t = G.time;
     // Feuerschein über dem Dach
@@ -2513,6 +2535,7 @@ function drawPaintedDamage(c, b, hs) {
     addLight(b.x, b.y, b.h + 10, 50, 1.2);
     return;
   }
+  if (part === 'feuer') return;
   // Ausbesserung: Gerüst vor dem Haus, Steine und Bauholz daneben
   const sh = Math.max(b.h + 6, -top * 0.62);
   drawScaffoldPoles(c, b.x, b.y, b.wx + 0.3, b.wy + 0.3, sh);
@@ -5641,11 +5664,12 @@ function softGround(c, cvs, W, x0, y0, ox, oy, cs, look) {
 }
 
 function renderChunk(cx, cy, cs = 1) {
+  renderStats.chunks++;
   const W = G.world;
   const season = lookSeason();
   const pal = lookPal();
   tileSnow = snowLevel();
-  const cvs = makeCanvas((CHUNK * TW) * cs, (CHUNK * TH + PAD_TOP + 4) * cs);
+  const cvs = makeCanvas(Math.ceil(CHUNK * TW * cs), Math.ceil((CHUNK * TH + PAD_TOP + 4) * cs));
   const c = cvs.getContext('2d');
   c.scale(cs, cs);
   const x0 = cx * CHUNK, y0 = cy * CHUNK;
@@ -5665,7 +5689,7 @@ function renderChunk(cx, cy, cs = 1) {
   drawRoads(c, W, x0, y0, ox, oy, pal, season);
   drawFords(c, W, x0, y0, ox, oy, season);
   drawQuays(c, W, x0, y0, ox, oy);
-  return { cvs, x: -ox, y: -oy, s: cs, w: cvs.width / cs, h: cvs.height / cs };
+  return { cvs, x: -ox, y: -oy, s: cs, w: CHUNK * TW, h: CHUNK * TH + PAD_TOP + 4 };
 }
 
 // Furten (world.js, placeFords): flaches, helles Wasser über einer Kiesbank, zwei Reihen Trittsteine von Ufer zu Ufer und
@@ -5718,20 +5742,23 @@ function drawFords(c, W, x0, y0, ox, oy, season) {
   c.restore();
 }
 
-// Weit herausgezoomt: die Bodenkachel halb (lv 1) oder ein Viertel so groß (lv 2), aus der vollen verkleinert. Sonst
-// würden Dutzende großer Kacheln je Bild stark verkleinert gezeichnet (teuer, und es flimmert).
+// Weit herausgezoomt: die Bodenkachel halb (lv 1) oder ein Viertel so groß (lv 2), gleich in dieser Größe gemalt. Sonst
+// würden Dutzende großer Kacheln je Bild stark verkleinert gezeichnet (teuer, und es flimmert). Bis 0.8.34 wurde dafür
+// erst die volle Kachel gemalt und dann verkleinert; volle und kleine Kacheln zusammen passten nicht in den Speicher,
+// und ganz draußen wurde jede Sekunde der halbe Boden neu gemalt.
 function getChunkLod(cx, cy, lv) {
   const key = (cy * G.world.CN + cx) * 8 + 4 + lv;
   let ch = chunkCache.get(key);
   if (ch) { chunkCache.delete(key); chunkCache.set(key, ch); return ch; }
-  const src = getChunk(cx, cy, 1), d = 1 << lv;
-  const cvs = makeCanvas(Math.max(1, Math.ceil(src.cvs.width / d)), Math.max(1, Math.ceil(src.cvs.height / d)));
-  const g = cvs.getContext('2d');
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(src.cvs, 0, 0, cvs.width, cvs.height);
-  ch = { ...src, cvs };
+  ch = renderChunk(cx, cy, 1 / (1 << lv));
   chunkCache.set(key, ch);
+  trimChunks(ch.cvs.width * ch.cvs.height);
   return ch;
+}
+// Speicher für Bodenkacheln begrenzen (rund 40 Millionen Bildpunkte), aber nie weniger als gerade sichtbar
+function trimChunks(px) {
+  const max = Math.max(chunksVisible * 2 + 6, Math.floor(40e6 / px));
+  while (chunkCache.size > max) chunkCache.delete(chunkCache.keys().next().value);
 }
 // Je näher die Kamera, desto feiner werden die Kacheln gerendert (Speicher bleibt begrenzt)
 function getChunk(cx, cy, cs = 1) {
@@ -5740,10 +5767,7 @@ function getChunk(cx, cy, cs = 1) {
   if (ch) { chunkCache.delete(key); chunkCache.set(key, ch); return ch; }
   ch = renderChunk(cx, cy, cs);
   chunkCache.set(key, ch);
-  // Speicher für Bodenkacheln begrenzen (rund 40 Millionen Bildpunkte), aber nie weniger als gerade sichtbar
-  const px = CHUNK * TW * cs * (CHUNK * TH + PAD_TOP + 4) * cs;
-  const max = Math.max(chunksVisible * 2 + 6, Math.floor(40e6 / px));
-  while (chunkCache.size > max) chunkCache.delete(chunkCache.keys().next().value);
+  trimChunks(ch.cvs.width * ch.cvs.height);
   return ch;
 }
 
@@ -8003,16 +8027,22 @@ export function render() {
 
   const cs = low ? 1 : Math.max(1, Math.min(3, Math.ceil(z * dpr - 0.15)));
   cacheOn = low || z * dpr <= 2.6;
-  cacheScale = low ? 1 : Math.max(1, Math.min(2, Math.ceil(z * dpr - 0.15)));
+  // Weit draußen halten die Zwischenbilder nur die halbe oder viertel Größe (nie kleiner als gezeigt)
+  const zs = z * dpr;
+  cacheScale = low ? 1 : zs <= 0.25 ? 0.25 : zs <= 0.5 ? 0.5 : Math.max(1, Math.min(2, Math.ceil(zs - 0.15)));
   // Platz für alles, was im letzten Bild zu sehen war, plus Reserve (kein ständiges Neuzeichnen)
   cacheMax = Math.max(Math.floor(300 / (cacheScale * cacheScale)), Math.ceil(cacheUsed * 1.3) + 20);
   cacheUsed = 0;
   let nVis = 0;
   const glv = low ? 0 : z * dpr < 0.31 ? 2 : z * dpr < 0.62 ? 1 : 0;
+  // Nur Kacheln im Bild malen und bauen: Das Rechteck der Kachelnummern deckt in der Schrägsicht rund doppelt so viel
+  // Fläche ab, wie zu sehen ist (Lage wie in renderChunk)
+  const chW = CHUNK * TW, chH = CHUNK * TH + PAD_TOP + 4;
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    const gx = isoX(cx * CHUNK, cy * CHUNK + CHUNK), gy = isoY(cx * CHUNK, cy * CHUNK) - PAD_TOP;
+    if (gx > isoR || gx + chW < isoL || gy > isoB || gy + chH < isoT) continue;
     const ch = glv ? getChunkLod(cx, cy, glv) : getChunk(cx, cy, cs);
     nVis++;
-    if (ch.x > isoR || ch.x + ch.w < isoL || ch.y > isoB || ch.y + ch.h < isoT) continue;
     wc.drawImage(ch.cvs, ch.x, ch.y, ch.w, ch.h);
   }
   chunksVisible = nVis;

@@ -1054,6 +1054,10 @@ function updateFx(dt) {
 function updateCamera(dt) {
   const p = G.s.player;
   const tx = isoX(p.x, p.y), ty = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y) - 12;
+  // Weiter weg als anderthalb Bildschirme (nach einer Reise, aus der Gefangenschaft, beim Laden): hinspringen statt über
+  // das Land dazwischen zu gleiten. Sonst malt jedes Bild unterwegs neuen Boden (über halb Europa bis zu Sekunden je Bild).
+  const far = 1.5 * Math.max(G.view.w, G.view.h) / G.cam.zoom;
+  if (Math.abs(tx - G.cam.x) > far || Math.abs(ty - G.cam.y) > far) { G.cam.x = tx; G.cam.y = ty; return; }
   const k = Math.min(1, dt * 6);
   G.cam.x += (tx - G.cam.x) * k;
   G.cam.y += (ty - G.cam.y) * k;
@@ -1102,8 +1106,8 @@ function perfTick(dt) {
   const n = perf.frames;
   // Neu gemalte Figuren-, Pferde- und Verkleinerungsbilder je Sekunde (viele davon heißt: der Bildspeicher reicht nicht)
   const rs = renderStats, per = (v) => Math.round(v / perf.t);
-  G.perf = { fps: n / perf.t, worst: perf.worst * 1000, sim: perf.sim / n, draw: perf.draw / n, units: G.units.length, figs: rs.figs, objs: rs.objs, cells: per(rs.cells), horses: per(rs.horses), lods: per(rs.lods), cache: rs.cache };
-  rs.cells = 0; rs.horses = 0; rs.lods = 0;
+  G.perf = { fps: n / perf.t, worst: perf.worst * 1000, sim: perf.sim / n, draw: perf.draw / n, units: G.units.length, figs: rs.figs, objs: rs.objs, cells: per(rs.cells), horses: per(rs.horses), lods: per(rs.lods), chunks: per(rs.chunks), cache: rs.cache };
+  rs.cells = 0; rs.horses = 0; rs.lods = 0; rs.chunks = 0;
   perf.sim = 0; perf.draw = 0; perf.frames = 0; perf.worst = 0; perf.t = 0;
   const on = showFps() && G.started;
   if (!on) { if (fpsEl) fpsEl.hidden = true; return; }
@@ -1111,7 +1115,7 @@ function perfTick(dt) {
   const P = G.perf, f = Math.round(P.fps);
   fpsEl.hidden = false;
   fpsEl.className = f >= 50 ? 'gut' : f >= 30 ? 'mittel' : 'schlecht';
-  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
+  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
 }
 
 let last = performance.now(), hudT = 0, miniT = 0;
