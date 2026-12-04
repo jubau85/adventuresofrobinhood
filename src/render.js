@@ -5471,10 +5471,13 @@ let pierMap = null;
 function pierAt(W, i, j) {
   if (!pierMap || pierMap.W !== W) {
     pierMap = { W, m: new Map() };
+    // Jeder Liegeplatz hat seinen Steg (große Städte bis zu vier), nicht nur der erste
     for (const s of W.sites) {
       if (!s.quay || !s.dock) continue;
-      const qx = Math.floor(s.quay.x), qy = Math.floor(s.quay.y);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W.tiles[(qy + dy) * W.N + qx + dx] === T.BRIDGE && !(W.ford && W.ford[(qy + dy) * W.N + qx + dx])) pierMap.m.set((qy + dy) * W.N + qx + dx, { d: dx ? 'x' : 'y', g: seeGegend(s) });
+      for (const bt of s.berths || [{ quay: s.quay }]) {
+        const qx = Math.floor(bt.quay.x), qy = Math.floor(bt.quay.y);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (W.tiles[(qy + dy) * W.N + qx + dx] === T.BRIDGE && !(W.ford && W.ford[(qy + dy) * W.N + qx + dx])) pierMap.m.set((qy + dy) * W.N + qx + dx, { d: dx ? 'x' : 'y', g: seeGegend(s) });
+      }
     }
   }
   return pierMap.m.get(j * W.N + i) || null;
