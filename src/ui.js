@@ -38,7 +38,7 @@ import { landAt } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
 } from './dynamics.js';
-import { tourneyAt, canJoin, joinTourney } from './tournament.js';
+import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending } from './tournament.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
@@ -920,10 +920,12 @@ function tourneyAction(site) {
   const tr = tourneyAt(site);
   if (!tr) return '';
   const when = tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `am Tag ${tr.day}`;
-  const names = tr.knights.map((k) => `<span class="swatch" style="--c:${k.col}"></span>${esc(k.player ? `${G.s.player.name} (du)` : k.name)}`).join(', ');
+  // Im Mehrspieler stehen Mitspieler mit ihrem Sitz in der Liste (tournament.js)
+  const names = tr.knights.map((k) => `<span class="swatch" style="--c:${k.col}"></span>${esc(tourneyIsMe(k) ? `${G.s.player.name} (du)` : k.seat ? `${k.name} (Mitspieler)` : k.name)}`).join(', ');
   const p = G.s.player;
   let btn;
-  if (tr.joined) btn = '<span class="chip">Angemeldet</span>';
+  if (tourneyJoined(tr)) btn = '<span class="chip">Angemeldet</span>';
+  else if (tourneyPending()) btn = '<span class="chip">Die Herolde tragen dich ein …</span>';
   else if (!p.eq.pferd) btn = '<span class="chip">Ohne Pferd kein Tjost</span>';
   else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${fmt(tr.fee)} Gold</button>`;
   return `<h3>Turnier ${when}</h3>

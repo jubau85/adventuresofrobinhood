@@ -42,6 +42,7 @@ import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBe
 import './pvp.js';
 import './mpwelt.js';
 import './mpdorf.js';
+import './mpturnier.js';
 import { mpSaveNow, mpSendStand, mpAskSave } from './mpsave.js';
 import './reisende.js';
 import './verkehr.js';

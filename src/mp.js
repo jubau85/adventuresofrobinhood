@@ -482,6 +482,8 @@ function moveHeroes(dt) {
     if (h.mhp) { u.st.maxHp = h.mhp; u.hp = Math.max(0, Math.min(h.mhp, h.hp ?? h.mhp)); }
     if (h.sw && !(u.swing > 0)) u.swing = 0.3;
     if (u.swing > 0) u.swing -= dt;
+    // Reitet der Held gerade eine Bahn im Turnier, setzt ihn tournament.js (sonst hinkte er seinen Meldungen nach)
+    if (u.tjHold > G.time) continue;
     const dx = h.x - u.x, dy = h.y - u.y, d = Math.hypot(dx, dy);
     if (d > 6) { u.x = h.x; u.y = h.y; }
     else if (d > 0.01) {

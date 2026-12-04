@@ -15,6 +15,7 @@ import { makeVillager } from './life.js';
 import { isBlighted } from './dynamics.js';
 import { sfxAt } from './audio.js';
 import { CHARGES } from './heraldry.js';
+import { mpBroadcast, mpSendTo, mpCommand, mpWorldSoon } from './mp.js';
 
 const KNIGHT_NAMES = [
   'Sir Baldwin de Montclair', 'Sir Aymer de Rochefort', 'Sir Gilbert of Wycombe', 'Sir Raoul le Hardi', 'Sir Thurstan of Holderness',
@@ -69,6 +70,46 @@ const LANE = 0.55;            // Abstand der Bahnen von der Schranke
 
 const ease = (k) => 0.35 * k * k + 0.65 * k;
 const akk = (n) => n.replace(/^Der /, 'den ');
+
+// ---------------------------------------------------------------- Mehrspieler
+// Der Gastgeber führt das Turnier: Er nimmt die Anmeldungen an, lost, wer gegen wen reitet, wertet jeden Durchgang und
+// kürt den Sieger. Die Gäste spiegeln den Ablauf (t.mirror): Jede Wendung kommt als Meldung 'turnier' (mpturnier.js),
+// dazu jede Sekunde der ganze Stand, damit auch sieht, wer später kommt. Reitet ein Gast selbst, zielt er bei sich und
+// schickt, wie gut seine Lanze kam ('lanze'); der Gastgeber wartet beim Zusammenprall kurz darauf. Die Liste
+// (G.s.tourney) ist für alle gleich, darum steht ein Spieler darin mit seinem Sitz (seat); im Einzelspiel trägt dein
+// Eintrag player. Jeder bekommt Preis, Ruhm und Blessuren selbst, aus denselben Meldungen.
+const tjSeat = () => (G.mp && G.mp.seat) || null;
+const tjMe = (k) => !!k && (G.mp ? !!k.seat && k.seat === tjSeat() : !!k.player);
+const tjHuman = (k) => !!k && !!(k.player || k.seat);
+const tjHost = () => !G.mp || G.mp.role === 'host';
+const tjRemote = (seat) => (G.remoteUnits || []).find((u) => u.rk === 'held' && u.seat === seat && !u.dead) || null;
+// Was der eigene Held hört und sieht (der Gastgeber führt das Turnier auch, wenn nur ein Gast dort ist)
+const tjHear = (t, r = 70) => Math.hypot(G.s.player.x - t.lx, G.s.player.y - t.ly) < r;
+let tjPend = 0, tjNewsKey = null, tjNewsAt = 0, tjLastSnap = null;
+function tjHeroes() {
+  const out = [G.s.player];
+  if (G.mp) for (const u of G.remoteUnits || []) if (u.rk === 'held' && !u.dead) out.push(u);
+  return out;
+}
+// Kennung der Liste: Meldungen für eine andere (ältere) Liste gelten nicht
+function tjSig(tr) { return [...`${tr.site}|${tr.day}|${tr.knights.map((k) => `${k.name}/${k.seat || ''}`).join(',')}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7); }
+function tjSend(t, d) { if (G.mp && !t.mirror) mpBroadcast('turnier', { s: t.sig, ...d }); }
+function tjToHost(type, d) { const mp = G.mp; if (mp && mp.hostId) mpSendTo(mp.hostId, type, d); }
+function heraldText(tr, s) {
+  const n = tr.day - G.s.day, when = n <= 0 ? 'Heute' : n === 1 ? 'Morgen' : `In ${n} Tagen (Tag ${tr.day})`;
+  return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold. Die Schranken sind auf der Karte markiert.`;
+}
+// Beim Gast: Ein neues Turnier kommt mit der Welt des Gastgebers, die Herolde rufen es auch hier aus
+// (erst nach gut einer Sekunde: die Uhr kommt eigens, und der Gast soll den Tag des Gastgebers schon haben)
+function tjNews(tr) {
+  const key = tr && !tr.done ? `${tr.site}|${tr.day}` : '';
+  if (key !== tjNewsKey) { tjNewsKey = key; tjNewsAt = performance.now() + 1200; return; }
+  if (!key || !tjNewsAt || performance.now() < tjNewsAt) return;
+  tjNewsAt = 0;
+  if (tr.day < G.s.day) return;
+  const s = G.world.sites.find((x) => x.id === tr.site);
+  if (s) log(heraldText(tr, s), 'gold');
+}
 
 // ---------------------------------------------------------------- Ankündigung
 // Lage der Zelte und Grundflächen des Platzes (Schranke, Tribüne, Fahnen, Zelte) – render.js malt sie genau so
@@ -155,7 +196,8 @@ function syncObstacles() {
 }
 
 function announce() {
-  const p = G.s.player, land = landAt(G.world, p.x, p.y);
+  // Im Mehrspieler rufen die Herolde in der Gegend irgendeines Helden aus
+  const p = pick(tjHeroes()), land = landAt(G.world, p.x, p.y);
   let cand = G.world.sites.filter((s) => HOST_TYPES[s.type] && s.land === land && !isBlighted(s) && Math.hypot(s.x - p.x, s.y - p.y) > 12 && Math.hypot(s.x - p.x, s.y - p.y) < 130 * MAP_K);
   if (!cand.length) return;
   if (!G.s.flags.tourneys) { const ashby = cand.find((s) => s.id === 'ashby'); if (ashby) cand = [ashby]; }
@@ -173,7 +215,8 @@ function announce() {
       joined: false, done: false,
     };
     G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
-    log(`Herolde rufen aus: In ${day - G.s.day} Tagen (Tag ${day}) wird vor ${s.name} ein Turnier gehalten! Preis ${G.s.tourney.prize} Gold, Startgeld ${G.s.tourney.fee} Gold. Die Schranken sind auf der Karte markiert.`, 'gold');
+    log(heraldText(G.s.tourney, s), 'gold');
+    if (G.mp) mpWorldSoon();
     return;
   }
 }
@@ -200,6 +243,7 @@ export function cheatTourney() {
     for (const c of partyMembers()) { c.x = p.x + 0.6; c.y = p.y + 0.4; }
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - 12;
     log(`Testmodus: Heute zur zehnten Stunde ist Turnier vor ${s.name}. Melde dich in ${s.name} an (E) oder schau zu.`, 'gold');
+    if (G.mp) mpWorldSoon();
     return true;
   }
   log('Kein Ort für ein Turnier in der Nähe.', 'bad');
@@ -220,7 +264,7 @@ export function dailyTourney() {
 // Ohne dich: Ein Sieger wird ausgelost, nach Können gewichtet
 function finishUnseen(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site);
-  if (tr.joined) { log(`Du bist nicht zum Turnier in ${s.name} erschienen. Das Startgeld ist verfallen.`, 'bad'); }
+  if (tourneyJoined(tr)) { log(`Du bist nicht zum Turnier in ${s.name} erschienen. Das Startgeld ist verfallen.`, 'bad'); }
   const w = tr.knights.slice().sort((a, b) => (b.skill + Math.random() * 0.5) - (a.skill + Math.random() * 0.5))[0];
   const p = G.s.player;
   if (Math.hypot(s.x - p.x, s.y - p.y) < 120 * MAP_K) log(`${w.name} hat das Turnier von ${s.name} gewonnen, heißt es.`);
@@ -229,32 +273,78 @@ function finishUnseen(tr) {
 
 // ---------------------------------------------------------------- Anmelden
 export function tourneyAt(site) { const tr = G.s.tourney; return tr && tr.site === site.id && !tr.done ? tr : null; }
-export function canJoin(tr) { return !!G.s.player.eq.pferd && !tr.joined && G.s.gold >= tr.fee && !(G.tour && G.tour.stage !== 'warten'); }
+export function tourneyJoined(tr) { return G.mp ? tr.knights.some(tjMe) : !!tr.joined; }
+export function tourneyIsMe(k) { return tjMe(k); }
+export function tourneyPending() { return performance.now() - tjPend < 6000; }
+export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneyJoined(tr) && !tourneyPending() && G.s.gold >= tr.fee && !(G.tour && G.tour.stage !== 'warten'); }
 export function joinTourney() {
   const tr = G.s.tourney;
   if (!tr || !canJoin(tr)) return false;
+  const told = `Du trägst dich in die Turnierliste ein. Sei am Tag ${tr.day} ab der zehnten Stunde bei den Schranken.`;
+  if (G.mp) {
+    // Die Liste führt der Gastgeber: Er trägt dich ein, das Startgeld zahlst du, wenn er zusagt
+    tjPend = performance.now();
+    mpCommand('turnierMelden', { site: tr.site, day: tr.day, name: G.s.player.name, col: playerColor() }, (r) => {
+      tjPend = 0;
+      if (!r || !r.ok) { log((r && r.msg) || 'Die Herolde tragen dich nicht mehr ein.', 'bad'); return; }
+      G.s.gold -= tr.fee;
+      const cur = G.s.tourney;
+      if (cur && cur.site === tr.site && cur.day === tr.day && Array.isArray(r.knights)) cur.knights = r.knights;
+      log(told, 'good');
+    });
+    return true;
+  }
   G.s.gold -= tr.fee;
   tr.joined = true;
-  // Der schwächste Ritter tritt für dich zurück
-  let weak = 0;
-  tr.knights.forEach((k, i) => { if (k.skill < tr.knights[weak].skill) weak = i; });
-  tr.knights.splice(weak, 1);
-  tr.knights.unshift({ name: G.s.player.name, col: playerColor(), player: true, skill: 0 });
-  log(`Du trägst dich in die Turnierliste ein. Sei am Tag ${tr.day} ab der zehnten Stunde bei den Schranken.`, 'good');
+  tjEnlist(tr, { name: G.s.player.name, col: playerColor(), player: true, skill: 0 });
+  log(told, 'good');
   if (G.tour) { endTour(); }
   return true;
+}
+// Der schwächste Ritter tritt für den Neuen zurück (nie ein Spieler). Wer sich zuletzt einträgt, steht vorn: Zwei
+// Spieler, die sich für dasselbe Turnier melden, reiten in der ersten Runde gegeneinander.
+function tjEnlist(tr, k) {
+  let weak = -1;
+  tr.knights.forEach((o, i) => { if (!tjHuman(o) && (weak < 0 || o.skill < tr.knights[weak].skill)) weak = i; });
+  if (weak < 0) return false;
+  tr.knights.splice(weak, 1);
+  tr.knights.unshift(k);
+  return true;
+}
+// Beim Gastgeber: ein Spieler (auch er selbst) meldet sich an
+export function tourneyEnlist(seat, a) {
+  const tr = G.s.tourney;
+  if (!tr || tr.done || !a || tr.site !== a.site || tr.day !== a.day) return { ok: false, msg: 'Dieses Turnier gibt es nicht mehr.' };
+  if (!seat) return { ok: false };
+  if (tr.knights.some((k) => k.seat === seat)) return { ok: false, msg: 'Du stehst schon in der Turnierliste.' };
+  if (G.tour && G.tour.stage !== 'warten') return { ok: false, msg: 'Das Turnier hat schon begonnen. Die Herolde nehmen niemanden mehr auf.' };
+  const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'Ein fremder Ritter';
+  const col = /^#[0-9a-f]{6}$/i.test(a.col || '') ? a.col : '#2c4f86';
+  if (!tjEnlist(tr, { name, col, seat, skill: 0 })) return { ok: false, msg: 'Die Turnierliste ist voll.' };
+  if (seat !== tjSeat()) log(`${name} trägt sich in die Turnierliste ein.`);
+  if (G.tour) endTour();
+  mpWorldSoon();
+  return { ok: true, knights: tr.knights };
 }
 
 // ---------------------------------------------------------------- Ablauf am Turniertag
 // G.tour lebt nur, solange du in der Nähe bist, und wird nicht gespeichert.
 function setupTour(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site);
-  const t = { tr, site: s, lx: tr.lx, ly: tr.ly, stage: 'warten', t: 0, knights: [], spectators: [], match: null, queue: [], round: 0, lock: false, aim: null, cheer: 0 };
-  // Ritter an ihren Zelten
+  const mirror = !tjHost();
+  const t = { tr, site: s, lx: tr.lx, ly: tr.ly, stage: 'warten', t: 0, knights: [], spectators: [], match: null, queue: [], round: 0, lock: false, aim: null, cheer: 0,
+    mirror, sig: tjSig(tr), snapT: 0, seen: new Set() };
+  // Ritter an ihren Zelten. me: dein Held; human: ein Spieler (du oder ein Mitspieler, der mit seinem eigenen Helden
+  // reitet; fehlt der gerade, steht ein unsichtbarer Platzhalter an seinem Zelt)
   tr.knights.forEach((k, i) => {
-    let u;
-    if (k.player) u = G.s.player;
-    else {
+    let u, stand = null;
+    const me = tjMe(k), human = tjHuman(k);
+    if (me) u = G.s.player;
+    else if (human) {
+      const tent = tentSpot(t, i);
+      stand = { x: tent.x, y: tent.y, stand: true, st: {}, eq: {}, level: 1 };
+      u = tjRemote(k.seat) || stand;
+    } else {
       u = makeUnit({ kind: 'npc', cls: 'ritter', name: k.name, level: 3 + Math.round(k.skill * 6), eq: { waffe: 'langschwert', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, x: 0, y: 0 });
       u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
       // Ein Wappen für jeden Ritter (aus seinem Namen), das seine Schabracke trägt
@@ -263,10 +353,17 @@ function setupTour(tr) {
       u.mounted = true; u.noSep = true; u.tourney = true;
     }
     const tent = tentSpot(t, i);
-    if (!k.player) { u.x = tent.x; u.y = tent.y; faceDir(u, t.lx - tent.x, 0); }
-    t.knights.push({ ...k, u, out: false, tent });
+    if (!human) { u.x = tent.x; u.y = tent.y; faceDir(u, t.lx - tent.x, 0); }
+    t.knights.push({ ...k, u, me, human, stand, i, out: false, tent });
   });
-  G.extras = t.knights.filter((k) => !k.player).map((k) => k.u);
+  G.extras = t.knights.filter((k) => !k.human).map((k) => k.u);
+  G.tour = t;
+  // Beim Gast schauen die Bewohner des Gastgebers zu (mpdorf.js); wer später kommt, übernimmt gleich dessen letzten Stand
+  if (mirror) {
+    rebuildUnits();
+    if (tjLastSnap && tjLastSnap.s === t.sig && performance.now() - tjLastSnap.at < 3000) applySnap(t, tjLastSnap);
+    return;
+  }
   // Zuschauer vor der Tribüne und an den Seiten
   const n = (G.fpsAvg || 60) >= 40 ? 26 : 14;
   const roles = ['buerger', 'bauer', 'magd', 'buerger', 'kind', 'baeuerin', 'haendler', 'handwerker'];
@@ -280,7 +377,6 @@ function setupTour(tr) {
     G.peasants.push(v);
     t.spectators.push(v);
   }
-  G.tour = t;
   rebuildUnits();
 }
 
@@ -296,6 +392,7 @@ export function endTour() {
   G.extras = [];
   const p = G.s.player;
   p.lance = false; p.lanceDown = false; p.lanceBroken = false;
+  for (const k of t.knights) if (k.human && !k.me && k.u) { k.u.lance = false; k.u.lanceDown = false; k.u.lanceBroken = false; k.u.tjHold = 0; }
   G.tour = null;
   rebuildUnits();
 }
@@ -303,32 +400,39 @@ export function endTour() {
 export function updateTourney(dt) {
   syncObstacles();
   const tr = G.s.tourney, p = G.s.player;
+  if (G.mp && !tjHost()) tjNews(tr);
   if (!tr || tr.done) { if (G.tour) endTour(); return; }
-  const near = Math.hypot(tr.lx - p.x, tr.ly - p.y) < 70;
+  // Ein Eintrag aus dem Einzelspiel (player) gehört im Mehrspieler dem Gastgeber
+  if (G.mp && tjHost() && tjSeat()) for (const k of tr.knights) if (k.player) { delete k.player; k.seat = tjSeat(); mpWorldSoon(); }
+  // Der Gastgeber führt das Turnier, solange irgendein Held in der Nähe ist; ein Gast spiegelt es, solange er selbst da ist
+  const near = (tjHost() ? tjHeroes() : [p]).some((h) => Math.hypot(tr.lx - h.x, tr.ly - h.y) < 70);
+  // Neue Liste (jemand hat sich eingetragen): Platz neu aufstellen
+  if (G.tour && G.tour.sig !== tjSig(tr)) endTour();
   if (!G.tour) {
     if (G.s.day === tr.day && near && hourOf() >= 8 && hourOf() < 21) setupTour(tr);
     return;
   }
   const t = G.tour;
   if (!near) { endTour(); return; }
+  t.mirror = !tjHost();
   t.t += dt;
   if (t.cheer > 0) t.cheer -= dt;
+  // Mitspieler reiten mit ihren eigenen Helden: jedes Bild nachsehen, ob der Held (noch) da ist
+  for (const k of t.knights) if (k.human && !k.me) k.u = tjRemote(k.seat) || k.stand;
   // Wer aus dem Sattel geworfen wurde, liegt eine Weile im Sand (render.js zeichnet ihn liegend)
   for (const k of t.knights) if (k.u.downT > 0) { k.u.downT -= dt; k.u.moving = false; k.u.run = false; if (k.u.downT <= 0) k.u.downT = 0; }
   for (const v of t.spectators) updateSpectator(v, t, dt);
+  // Der Gastgeber schickt jede Sekunde den ganzen Stand
+  if (!t.mirror && G.mp) { t.snapT += dt; if (t.snapT >= 1) { t.snapT = 0; tjSend(t, snapOf(t)); } }
   if (t.stage === 'warten') {
-    for (const k of t.knights) if (!k.player) idleKnight(k, dt);
-    if (hourOf() >= 10) {
-      t.stage = 'tjost'; t.t = 0;
-      t.queue = pairs(t.knights);
-      log(`Fanfaren! Das Turnier von ${t.site.name} beginnt. ${t.knights.length} Ritter reiten in die Schranken.`, 'gold');
-      shout(t, ['Hurra!', 'Es geht los!', 'Seht nur die Banner!']);
-    }
+    for (const k of t.knights) if (!k.human) idleKnight(k, dt);
+    if (!t.mirror && hourOf() >= 10) { beginJoust(t); tjSend(t, { e: 'los' }); }
     return;
   }
   if (t.stage === 'tjost') {
-    for (const k of t.knights) if (!k.player && (!t.match || (t.match.a !== k && t.match.b !== k))) idleKnight(k, dt);
+    for (const k of t.knights) if (!k.human && (!t.match || (t.match.a !== k && t.match.b !== k))) idleKnight(k, dt);
     if (!t.match) {
+      if (t.mirror) return;
       if (t.pauseT > 0) { t.pauseT -= dt; return; }
       if (!t.queue.length) {
         const alive = t.knights.filter((k) => !k.out);
@@ -343,9 +447,16 @@ export function updateTourney(dt) {
     return;
   }
   if (t.stage === 'ende') {
-    for (const k of t.knights) if (!k.player) idleKnight(k, dt);
-    if (t.t > 30) { tr.done = true; endTour(); }
+    for (const k of t.knights) if (!k.human) idleKnight(k, dt);
+    if (!t.mirror && t.t > 30) { tr.done = true; endTour(); if (G.mp) mpWorldSoon(); }
   }
+}
+
+function beginJoust(t) {
+  t.stage = 'tjost'; t.t = 0;
+  t.queue = pairs(t.knights);
+  if (tjHear(t)) log(`Fanfaren! Das Turnier von ${t.site.name} beginnt. ${t.knights.length} Ritter reiten in die Schranken.`, 'gold');
+  shout(t, ['Hurra!', 'Es geht los!', 'Seht nur die Banner!']);
 }
 
 function pairs(list) {
@@ -356,26 +467,55 @@ function pairs(list) {
 
 const ROUND_NAME = ['Erste Runde', 'Halbfinale', 'Finale'];
 function startMatch(t, [a, b]) {
-  const p = G.s.player;
-  const withPlayer = a.player || b.player;
-  if (withPlayer && Math.hypot(p.x - t.lx, p.y - t.ly) > 30) {
-    // Nicht da: kampflos verloren
-    const other = a.player ? b : a, me = a.player ? a : b;
-    me.out = true;
-    log(`Der Herold ruft deinen Namen, doch du bist nicht bei den Schranken. ${other.name} kommt kampflos weiter.`, 'bad');
+  // Ein Spieler, der nicht bei den Schranken ist, wenn der Herold ruft, verliert kampflos
+  const absent = [a, b].find((k) => k.human && !tjPresent(t, k));
+  if (absent) {
+    const other = absent === a ? b : a;
+    absent.out = true;
+    kampflos(t, absent, other);
+    tjSend(t, { e: 'kampflos', k: absent.i, o: other.i });
     return;
   }
-  const m = { a, b, pass: 0, ptsA: 0, ptsB: 0, phase: 'aufstellen', t: 0, dirA: 1, player: withPlayer };
+  beginMatch(t, a, b, t.round);
+  tjSend(t, { e: 'match', a: a.i, b: b.i, r: t.round });
+}
+function tjPresent(t, k) {
+  const u = k.me ? G.s.player : tjRemote(k.seat);
+  return !!u && Math.hypot(u.x - t.lx, u.y - t.ly) <= 30;
+}
+function kampflos(t, k, other) {
+  if (k.me) log(`Der Herold ruft deinen Namen, doch du bist nicht bei den Schranken. ${other.name} kommt kampflos weiter.`, 'bad');
+  else if (t && tjHear(t, 40)) log(`Der Herold ruft ${k.name} auf, doch niemand reitet vor. ${other.name} kommt kampflos weiter.`);
+}
+// Ein Gang beginnt: bei allen gleich (beim Gast auf die Meldung des Gastgebers). Ein Gang mit einem Spieler läuft
+// langsamer (m.human), damit er zielen kann.
+function beginMatch(t, a, b, round) {
+  const p = G.s.player, me = a.me || b.me;
+  const m = { a, b, pass: 0, ptsA: 0, ptsB: 0, phase: 'aufstellen', t: 0, dirA: 1, me, human: a.human || b.human, q: {}, got: {} };
   t.match = m;
-  if (withPlayer) {
+  const key = `${round}:${a.i}:${b.i}`, fresh = !t.seen.has(key);
+  t.seen.add(key);
+  if (me) {
     t.lock = true;
     p.path = null; p.attackTarget = null; p.huntTarget = null;
     p.mounted = true; p.lance = true; p.lanceDown = false; p.lanceBroken = false;
-    const foe = a.player ? b : a;
-    log(`${ROUND_NAME[Math.min(2, t.round)]}: Du gegen ${foe.name}. Senke die Lanze im richtigen Moment (Leertaste oder Klick)!`, 'gold');
-  } else if (t.round === 2 || t.knights.filter((k) => !k.out).length === 2) log(`Das Finale: ${a.name} gegen ${b.name}!`, 'gold');
+    const foe = a.me ? b : a;
+    if (fresh) log(`${ROUND_NAME[Math.min(2, round)]}: Du gegen ${foe.name}. Senke die Lanze im richtigen Moment (Leertaste oder Klick)!`, 'gold');
+  } else if (fresh && tjHear(t) && (round === 2 || t.knights.filter((k) => !k.out).length === 2)) log(`Das Finale: ${a.name} gegen ${b.name}!`, 'gold');
+  else if (fresh && tjHear(t) && a.human && b.human) log(`${ROUND_NAME[Math.min(2, round)]}: ${a.name} und ${b.name} reiten gegeneinander!`, 'gold');
   for (const k of [a, b]) { k.u.lance = true; k.u.lanceDown = false; k.u.lanceBroken = false; k.u.mounted = true; }
+  return m;
 }
+// Neue Phase eines Gangs. Frische Lanzen nur beim ersten Anlauf (danach reitet, wessen Lanze brach, mit dem Stumpf)
+function setPhase(t, m, ph, tt = 0) {
+  if (ph === 'anlauf' && m.phase === 'aufstellen') { m.a.u.lanceBroken = false; m.b.u.lanceBroken = false; }
+  m.phase = ph; m.t = tt;
+  if (ph === 'anlauf') {
+    m.hit = false; m.resolved = false; m.sentQ = false; m.myQ = undefined;
+    if (m.me) startAim(t, m);
+  }
+}
+const phaseMsg = (m) => ({ e: 'phase', a: m.a.i, b: m.b.i, ph: m.phase, p: m.pass, d: m.dirA, pa: m.ptsA, pb: m.ptsB, t: +m.t.toFixed(2) });
 
 function laneStart(t, m, k) {
   // Reiter A beginnt links auf der Nordbahn, B rechts auf der Südbahn; nach jedem Durchgang wenden sie
@@ -390,33 +530,54 @@ function updateMatch(t, m, dt) {
     let ready = true;
     for (const k of [m.a, m.b]) {
       const s = laneStart(t, m, k), u = k.u;
+      // Ein Mitspieler reitet selbst zur Bahn; bereit, sobald sein Held dort angekommen ist
+      if (k.human && !k.me) { if (!u.stand && Math.hypot(s.x - u.x, s.y - u.y) > 0.9) ready = false; continue; }
       const d = Math.hypot(s.x - u.x, s.y - u.y);
-      if (d > 0.15) { ready = false; rideRoute(t, u, s.x, s.y, dt, k.player ? 2.6 : 2.1); } else { u.moving = false; u.tRoute = null; face(u, s.dir, 0); }
+      if (d > 0.15) { ready = false; rideRoute(t, u, s.x, s.y, dt, k.me ? 2.6 : 2.1); } else { u.moving = false; u.tRoute = null; face(u, s.dir, 0); }
     }
-    if (ready || m.t > 30) { m.phase = 'anlauf'; m.t = 0; A.lanceBroken = false; B.lanceBroken = false; if (m.player) startAim(t, m); }
+    if (!t.mirror && (ready || m.t > 30)) { setPhase(t, m, 'anlauf'); tjSend(t, phaseMsg(m)); }
     return;
   }
   if (m.phase === 'anlauf') {
-    const dur = m.player ? PASS_T : PASS_T * 0.85;
+    const dur = m.human ? PASS_T : PASS_T * 0.85;
     const k = Math.min(1, m.t / dur), e = ease(k);
     for (const kn of [m.a, m.b]) {
       const s = laneStart(t, m, kn), u = kn.u;
       // Der Abgeworfene bleibt, wo er hingefallen ist
-      if (m.unhorsed === kn) { u.moving = false; u.run = false; u.lanceDown = false; continue; }
-      u.x = s.x + s.dir * 10.8 * e; u.y = s.y; face(u, s.dir, 0); u.moving = true; u.run = true; u.anim += dt * (0.6 + k);
+      if (m.unhorsed === kn) { u.moving = false; u.run = false; u.lanceDown = false; u.tjHold = 0; continue; }
+      if (u.stand) continue;
+      u.x = s.x + s.dir * 10.8 * e; u.y = s.y; face(u, s.dir, 0); u.moving = true; u.run = true; u.anim = (u.anim || 0) + dt * (0.6 + k);
       u.lanceDown = k > 0.22;
+      // Den Helden eines Mitspielers setzt hier die Bahn, nicht seine (etwas späteren) Meldungen (mp.js)
+      if (kn.human && !kn.me) u.tjHold = G.time + 0.25;
     }
     if (t.aim) t.aim.m = Math.min(1, k / IMPACT);
-    if (!m.hit && k >= IMPACT) { m.hit = true; resolvePass(t, m); }
+    if (!m.hit && k >= IMPACT) {
+      m.hit = true; m.hitT = 0;
+      if (m.me) {
+        const r = aimQuality(t.aim);
+        m.myQ = r.q;
+        if (r.why) G.fx.push({ kind: 'text', x: G.s.player.x, y: G.s.player.y + 0.6, text: r.why, color: '#ff9a80', t: -0.4, dur: 1.8 });
+        if (t.mirror && !m.sentQ) { m.sentQ = true; tjToHost('lanze', { s: t.sig, a: m.a.i, b: m.b.i, p: m.pass, q: r.q }); }
+        t.aim = null;
+      }
+    }
+    // Der Gastgeber wertet den Durchgang; reitet ein Mitspieler, wartet er kurz auf dessen Lanze (sie kommt über das Netz)
+    if (m.hit && !m.resolved && !t.mirror) {
+      m.hitT += dt;
+      const wait = [m.a, m.b].some((kn) => kn.human && !kn.me && m.q[`${kn === m.a ? 'a' : 'b'}${m.pass}`] === undefined && tjRemote(kn.seat));
+      if (!wait || m.hitT > 1.2) { m.resolved = true; resolvePass(t, m); }
+    }
     if (k >= 1) {
       for (const kn of [m.a, m.b]) { kn.u.moving = false; kn.u.lanceDown = false; }
+      if (t.mirror || !m.resolved) return;
       m.pass++; m.hit = false; m.dirA = -m.dirA;
       const a = m.ptsA, b = m.ptsB;
       const decided = m.unhorsed || (m.pass >= 3 && a !== b) || m.pass >= 5;
       // Erst wenn der Gestürzte sich aufgerappelt hat, ist der Gang vorbei
-      if (m.unhorsed) { m.phase = 'sturz'; m.t = 0; return; }
+      if (m.unhorsed) { setPhase(t, m, 'sturz'); tjSend(t, phaseMsg(m)); return; }
       if (decided) { endMatch(t, m); return; }
-      m.phase = 'wenden'; m.t = 0;
+      setPhase(t, m, 'wenden'); tjSend(t, phaseMsg(m));
     }
     return;
   }
@@ -424,18 +585,19 @@ function updateMatch(t, m, dt) {
     // Der Sieger trabt am Bahnende aus, der Gestürzte liegt, Knappen laufen herbei
     const win = m.unhorsed === m.a ? m.b : m.a;
     win.u.moving = false; win.u.run = false;
-    if (m.unhorsed.u.downT <= 0 || m.t > 8) endMatch(t, m);
+    if (!t.mirror && (m.unhorsed.u.downT <= 0 || m.t > 8)) endMatch(t, m);
     return;
   }
   if (m.phase === 'wenden') {
     // Am Bahnende wenden die Pferde im Bogen nach außen, weg von der Schranke
-    const dur = m.player ? 2.8 : 2.4, q = Math.min(1, m.t / (dur * 0.8));
+    const dur = m.human ? 2.8 : 2.4, q = Math.min(1, m.t / (dur * 0.8));
     for (const kn of [m.a, m.b]) {
       const s = laneStart(t, m, kn), u = kn.u, out = kn === m.a ? -1 : 1;
+      if (u.stand) continue;
       face(u, -s.dir * Math.cos(Math.PI * q), out * Math.sin(Math.PI * q));
-      u.moving = q < 1; u.run = false; u.anim += dt * 0.3;
+      u.moving = q < 1; u.run = false; u.anim = (u.anim || 0) + dt * 0.3;
     }
-    if (m.t > dur) { m.phase = 'anlauf'; m.t = 0; if (m.player) startAim(t, m); }
+    if (!t.mirror && m.t > dur) { setPhase(t, m, 'anlauf'); tjSend(t, phaseMsg(m)); }
   }
 }
 
@@ -514,6 +676,9 @@ export function joustPress() {
   const t = G.tour;
   if (!t || !t.aim || t.aim.pressed !== null) return false;
   t.aim.pressed = t.aim.m;
+  // Als Gast gleich dem Gastgeber sagen, wie gut die Lanze kam: Er wertet den Durchgang
+  const m = t.match;
+  if (t.mirror && m && m.me && !m.sentQ) { m.sentQ = true; tjToHost('lanze', { s: t.sig, a: m.a.i, b: m.b.i, p: m.pass, q: aimQuality(t.aim).q }); }
   return true;
 }
 
@@ -526,9 +691,11 @@ function aimQuality(aim) {
 
 // ---------------------------------------------------------------- Zusammenprall
 function stability(k) {
-  if (!k.player) return k.skill * 0.6;
-  const p = G.s.player;
-  return clamp(p.st.def / 40 + (p.st.horse ? p.st.horse.def / 10 : 0) + p.level * 0.02, 0, 0.6);
+  if (!k.human) return k.skill * 0.6;
+  // Ein Spieler sitzt so fest wie Rüstung, Ross und Erfahrung seines Helden (beim Mitspieler aus dessen Meldung, mp.js)
+  const u = k.me ? G.s.player : k.u;
+  if (!u || u.stand || !u.st) return 0.3;
+  return clamp((u.st.def || 0) / 40 + (u.st.horse ? (u.st.horse.def || 0) / 10 : 0) + (u.level || 1) * 0.02, 0, 0.6);
 }
 
 function strike(q, foeStab) {
@@ -541,19 +708,21 @@ function strike(q, foeStab) {
 const PTS = { verfehlt: 0, treffer: 1, bruch: 2, abwurf: 3 };
 const SHOUT = { verfehlt: 'Verfehlt', treffer: 'Treffer!', bruch: 'Lanzenbruch!', abwurf: 'Abgeworfen!' };
 
+// Nur wer das Turnier führt (Einzelspiel, Gastgeber), wertet; die Gäste bekommen das Ergebnis (gang)
 function resolvePass(t, m) {
-  let qa, qb, why = null;
   const qNpc = (k) => clamp(k.skill + rand(-0.38, 0.22), 0, 1);
-  if (m.a.player) { const r = aimQuality(t.aim); qa = r.q; why = r.why; } else qa = qNpc(m.a);
-  if (m.b.player) { const r = aimQuality(t.aim); qb = r.q; why = r.why; } else qb = qNpc(m.b);
-  t.aim = null;
-  const ra = strike(qa, stability(m.b)), rb = strike(qb, stability(m.a));
+  const qOf = (k, side) => (k.me ? (m.myQ ?? 0) : k.human ? (m.q[side + m.pass] ?? 0) : qNpc(k));
+  const ra = strike(qOf(m.a, 'a'), stability(m.b)), rb = strike(qOf(m.b, 'b'), stability(m.a));
   m.ptsA += Math.min(2, PTS[ra]); m.ptsB += Math.min(2, PTS[rb]);
+  passFx(t, m, ra, rb);
+  tjSend(t, { e: 'gang', a: m.a.i, b: m.b.i, p: m.pass, ra, rb, pa: m.ptsA, pb: m.ptsB });
+}
+// Was beim Zusammenprall zu sehen ist: Rufe, Splitter, wer fällt, die Menge
+function passFx(t, m, ra, rb) {
   const A = m.a.u, B = m.b.u;
   const fxText = (u, text, col) => G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.2, text, color: col, t: 0, dur: 1.6 });
   fxText(B, SHOUT[ra], ra === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   fxText(A, SHOUT[rb], rb === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
-  if (why) G.fx.push({ kind: 'text', x: G.s.player.x, y: G.s.player.y + 0.6, text: why, color: '#ff9a80', t: -0.4, dur: 1.8 });
   if (ra === 'bruch' || ra === 'abwurf') { A.lanceBroken = true; splinter(t.lx, t.ly, A); }
   if (rb === 'bruch' || rb === 'abwurf') { B.lanceBroken = true; splinter(t.lx, t.ly, B); }
   if (ra === 'abwurf') unhorse(m.b, m);
@@ -582,9 +751,11 @@ function unhorse(k, m) {
   u.downT = 4.5; u.downTotal = 4.5; u.fallT = G.time; u.downDir = -(u.facing || 1);
   u.moving = false; u.run = false; u.path = null; u.tRoute = null;
   G.fx.push({ kind: 'staub', x: u.x, y: u.y, t: 0, dur: 1.2 });
-  G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.player ? '#7a5232' : '#3a2a22', look: k.player ? null : u.lookObj, t: 0, dur: 3 });
-  u.y += k === m.a ? -0.7 : 0.7;
-  if (k.player) {
+  G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.human ? '#7a5232' : '#3a2a22', look: k.human ? null : u.lookObj, t: 0, dur: 3 });
+  // Den Helden eines Mitspielers wirft dessen eigenes Spiel zur Seite (seine Meldung bringt ihn dorthin)
+  u.tjHold = 0;
+  if (!(k.human && !k.me) && !u.stand) u.y += k === m.a ? -0.7 : 0.7;
+  if (k.me) {
     const p = G.s.player;
     p.hp = Math.max(1, Math.round(p.hp - p.st.maxHp * 0.25));
     log('Du wirst aus dem Sattel gehoben und landest hart im Sand!', 'bad');
@@ -592,37 +763,51 @@ function unhorse(k, m) {
 }
 
 function endMatch(t, m) {
-  let win, lose;
-  if (m.unhorsed) { lose = m.unhorsed; win = lose === m.a ? m.b : m.a; }
-  else if (m.ptsA !== m.ptsB) { win = m.ptsA > m.ptsB ? m.a : m.b; lose = win === m.a ? m.b : m.a; }
-  else { win = Math.random() < 0.5 ? m.a : m.b; lose = win === m.a ? m.b : m.a; m.lot = true; }
+  let win, lot = false;
+  if (m.unhorsed) win = m.unhorsed === m.a ? m.b : m.a;
+  else if (m.ptsA !== m.ptsB) win = m.ptsA > m.ptsB ? m.a : m.b;
+  else { win = Math.random() < 0.5 ? m.a : m.b; lot = true; }
+  const lose = win === m.a ? m.b : m.a;
+  tjSend(t, { e: 'ende', a: m.a.i, b: m.b.i, w: win.i, lot, pa: m.ptsA, pb: m.ptsB, r: t.round, un: m.unhorsed ? m.unhorsed.i : -1 });
+  applyEnd(t, m, win, lose, lot);
+}
+// Ausgang eines Gangs, bei allen gleich: Jeder bekommt Ruhm und Preis für seinen eigenen Helden
+function applyEnd(t, m, win, lose, lot) {
   lose.out = true;
+  m.lot = lot;
   const score = `${Math.max(m.ptsA, m.ptsB)}:${Math.min(m.ptsA, m.ptsB)}${m.lot ? ', das Los entscheidet' : ''}`;
-  if (win.player) log(`Du besiegst ${akk(lose.name)}${m.unhorsed ? ' und hebst ihn aus dem Sattel' : ` nach Punkten (${score})`}!`, 'good');
-  else if (lose.player) {
+  if (win.me) log(`Du besiegst ${akk(lose.name)}${m.unhorsed ? ' und hebst ihn aus dem Sattel' : ` nach Punkten (${score})`}!`, 'good');
+  else if (lose.me) {
     log(`${win.name} besiegt dich${m.unhorsed ? '' : ` nach Punkten (${score})`}. Für dich ist das Turnier vorbei.`, 'bad');
     const r = t.round;
     if (r >= 1) { addRenown(r >= 2 ? 6 : 3); }
     if (r >= 2) { const prize = Math.round(t.tr.prize / 3); G.s.gold += prize; log(`Als Zweiter erhältst du ${prize} Gold.`, 'good'); }
-  } else if (Math.hypot(G.s.player.x - t.lx, G.s.player.y - t.ly) < 40) log(`${win.name} schlägt ${akk(lose.name)}${m.unhorsed ? ' aus dem Sattel' : ` (${score})`}.`);
-  if (m.player) {
-    t.lock = false;
+  } else if (tjHear(t, 40)) log(`${win.name} schlägt ${akk(lose.name)}${m.unhorsed ? ' aus dem Sattel' : ` (${score})`}.`);
+  if (m.me) {
+    t.lock = false; t.aim = null;
     const p = G.s.player;
     p.lance = false; p.lanceDown = false; p.mounted = !!p.st.horse;
     p.x = t.lx + rand(-1, 1); p.y = t.ly + 2.4;
   }
-  // Der Abgeworfene geht zu Fuß zu seinem Zelt (sein Pferd ist davongelaufen)
-  for (const k of [m.a, m.b]) { if (!k.player) { k.u.lanceDown = false; k.u.mounted = k !== m.unhorsed; } }
+  // Der Abgeworfene geht zu Fuß zu seinem Zelt (sein Pferd ist davongelaufen); ein Mitspieler legt die Lanze ab
+  for (const k of [m.a, m.b]) {
+    if (!k.human) { k.u.lanceDown = false; k.u.mounted = k !== m.unhorsed; }
+    else if (!k.me) { k.u.lance = false; k.u.lanceDown = false; k.u.tjHold = 0; }
+  }
   t.match = null;
   t.pauseT = 4;
   for (const k of [m.a, m.b]) k.u.tRoute = null;
 }
 
 function crown(t, k) {
+  tjSend(t, { e: 'krone', k: k ? k.i : -1 });
+  applyCrown(t, k);
+}
+function applyCrown(t, k) {
   t.stage = 'ende'; t.t = 0;
   const s = t.site;
-  if (!k) { t.tr.done = true; return; }
-  if (k.player) {
+  if (!k) { if (!t.mirror) t.tr.done = true; return; }
+  if (k.me) {
     const prize = t.tr.prize;
     G.s.gold += prize;
     log(`Du gewinnst das Turnier von ${s.name}! Die Menge jubelt, die Herolde rufen deinen Namen. Preis: ${prize} Gold.`, 'gold');
@@ -630,9 +815,9 @@ function crown(t, k) {
     if (s.faction) changeRep(s.faction, 8);
     G.s.flags.champion = (G.s.flags.champion || 0) + 1;
     G.celebrate = { label: `Turniersieger von ${s.name}`, t0: G.time, x: G.s.player.x, y: G.s.player.y };
-  } else log(`${k.name} gewinnt das Turnier von ${s.name}!`, 'gold');
+  } else if (tjHear(t)) log(`${k.name} gewinnt das Turnier von ${s.name}!`, 'gold');
   t.cheer = 6;
-  shout(t, [`Hoch lebe ${k.player ? G.s.player.name : k.name}!`, 'Ein Champion!', 'Hurra! Hurra!']);
+  shout(t, [`Hoch lebe ${k.me ? G.s.player.name : k.name}!`, 'Ein Champion!', 'Hurra! Hurra!']);
 }
 
 // ---------------------------------------------------------------- Zuschauer
@@ -646,7 +831,9 @@ function updateSpectator(v, t, dt) {
 }
 
 function shout(t, lines) {
-  const vs = t.spectators.filter((v) => !v.say);
+  // Beim Gast rufen die Bewohner, die der Gastgeber schickt (mpdorf.js)
+  const crowd = t.mirror ? (G.peasants || []).filter((v) => v.mirror && !v.hidden && !v.dead && Math.hypot(v.x - t.lx, v.y - t.ly) < 9) : t.spectators;
+  const vs = crowd.filter((v) => !v.say);
   for (let k = 0; k < 2 && vs.length; k++) { const v = vs.splice(Math.floor(Math.random() * vs.length), 1)[0]; v.say = { text: pick(lines), t: -k * 0.6, dur: 2.6 }; }
 }
 
@@ -672,7 +859,104 @@ export function tourneyStatus() {
   if (t.stage === 'ende') return `Turnier in ${t.site.name}: vorbei`;
   const m = t.match;
   if (!m) return `Turnier in ${t.site.name}: Die nächsten Ritter reiten ein`;
-  return `Turnier: ${m.a.player ? 'Du' : m.a.name} <b>${m.ptsA}</b> gegen <b>${m.ptsB}</b> ${m.b.player ? 'Du' : m.b.name} · Durchgang ${Math.min(5, m.pass + 1)}`;
+  return `Turnier: ${m.a.me ? 'Du' : m.a.name} <b>${m.ptsA}</b> gegen <b>${m.ptsB}</b> ${m.b.me ? 'Du' : m.b.name} · Durchgang ${Math.min(5, m.pass + 1)}`;
+}
+
+// ---------------------------------------------------------------- Mehrspieler: Meldungen
+// Der ganze Stand für Gäste, die später kommen oder etwas verpasst haben
+function snapOf(t) {
+  const m = t.match;
+  return { e: 'st', st: t.stage, r: t.round, out: t.knights.map((k) => (k.out ? 1 : 0)),
+    m: m ? { a: m.a.i, b: m.b.i, ph: m.phase, t: +m.t.toFixed(2), p: m.pass, pa: m.ptsA, pb: m.ptsB, d: m.dirA, un: m.unhorsed ? m.unhorsed.i : -1 } : null };
+}
+// Ein Gang endet beim Gast ohne Meldung (er hat den Ausgang verpasst): nur aufräumen
+function quietEnd(t) {
+  const m = t.match;
+  if (!m) return;
+  if (m.me) { t.lock = false; t.aim = null; const p = G.s.player; p.lance = false; p.lanceDown = false; p.mounted = !!p.st.horse; }
+  for (const k of [m.a, m.b]) { if (k.human && !k.me) { k.u.lance = false; k.u.lanceDown = false; k.u.tjHold = 0; } k.u.tRoute = null; }
+  t.match = null;
+}
+function applySnap(t, d) {
+  if (d.st !== 'warten' && t.stage === 'warten') beginJoust(t);
+  if (d.st === 'ende' && t.stage !== 'ende') { t.stage = 'ende'; t.t = 0; }
+  t.round = d.r | 0;
+  if (Array.isArray(d.out)) t.knights.forEach((k, i) => { k.out = !!d.out[i]; });
+  const s = d.m;
+  if (!s) { if (t.match) quietEnd(t); return; }
+  const a = t.knights[s.a], b = t.knights[s.b];
+  if (!a || !b || a === b) return;
+  let m = t.match;
+  if (m && (m.a !== a || m.b !== b)) { quietEnd(t); m = null; }
+  if (!m) m = beginMatch(t, a, b, t.round);
+  m.pass = s.p | 0; m.ptsA = s.pa | 0; m.ptsB = s.pb | 0; m.dirA = s.d < 0 ? -1 : 1;
+  if (s.un >= 0 && !m.unhorsed && t.knights[s.un]) m.unhorsed = t.knights[s.un];
+  if (m.phase !== s.ph) setPhase(t, m, s.ph, +s.t || 0);
+  else if (Math.abs(m.t - (+s.t || 0)) > 0.6) m.t = +s.t || 0;
+}
+const PHASES = { aufstellen: 1, anlauf: 1, sturz: 1, wenden: 1 };
+// Beim Gast: eine Meldung des Gastgebers (mpturnier.js)
+export function tourneyNet(d) {
+  if (!d || typeof d !== 'object') return;
+  const tr = G.s.tourney, t = G.tour;
+  if (d.e === 'st') tjLastSnap = { ...d, at: performance.now() };
+  // Wer angemeldet ist, aber nicht da, hört trotzdem, dass er kampflos verloren hat
+  if (d.e === 'kampflos' && (!t || t.sig !== d.s) && tr && tjSig(tr) === d.s) {
+    const k = tr.knights[d.k], o = tr.knights[d.o];
+    if (k && o && tjMe(k)) kampflos(null, { ...k, me: true }, o);
+    return;
+  }
+  if (!t || !t.mirror || d.s !== t.sig) return;
+  const K = (i) => (Number.isInteger(i) && t.knights[i]) || null;
+  const cur = () => { const m = t.match; return m && m.a === K(d.a) && m.b === K(d.b) ? m : null; };
+  switch (d.e) {
+    case 'st': applySnap(t, d); break;
+    case 'los': if (t.stage === 'warten') beginJoust(t); break;
+    case 'match': {
+      const a = K(d.a), b = K(d.b);
+      if (!a || !b || a === b) break;
+      if (t.stage === 'warten') beginJoust(t);
+      if (t.match) quietEnd(t);
+      t.round = d.r | 0;
+      beginMatch(t, a, b, t.round);
+      break;
+    }
+    case 'phase': {
+      const m = cur();
+      if (!m || !PHASES[d.ph]) break;
+      m.pass = d.p | 0; m.dirA = d.d < 0 ? -1 : 1; m.ptsA = d.pa | 0; m.ptsB = d.pb | 0;
+      // Am Bahnende angekommen (beim Gast ist der Anlauf ein wenig später dran): die Reiter dorthin setzen
+      if (d.ph === 'wenden') for (const kn of [m.a, m.b]) if (!(kn.human && !kn.me) && !kn.u.stand && m.unhorsed !== kn) { const s = laneStart(t, m, kn); kn.u.x = s.x; kn.u.y = s.y; kn.u.moving = false; kn.u.lanceDown = false; }
+      setPhase(t, m, d.ph, +d.t || 0);
+      break;
+    }
+    case 'gang': {
+      const m = cur();
+      if (!m || m.got[d.p] || PTS[d.ra] === undefined || PTS[d.rb] === undefined) break;
+      m.got[d.p] = true; m.ptsA = d.pa | 0; m.ptsB = d.pb | 0;
+      passFx(t, m, d.ra, d.rb);
+      break;
+    }
+    case 'ende': {
+      const m = cur(), w = K(d.w);
+      if (!w) break;
+      if (!m || (w !== m.a && w !== m.b)) { const l = K(d.w === d.a ? d.b : d.a); if (l) l.out = true; if (t.match && (t.match.a === w || t.match.b === w)) quietEnd(t); break; }
+      m.ptsA = d.pa | 0; m.ptsB = d.pb | 0; t.round = d.r | 0;
+      if (d.un >= 0 && !m.unhorsed && K(d.un)) m.unhorsed = K(d.un);
+      applyEnd(t, m, w, w === m.a ? m.b : m.a, !!d.lot);
+      break;
+    }
+    case 'krone': if (t.stage !== 'ende') applyCrown(t, K(d.k)); break;
+    case 'kampflos': { const k = K(d.k), o = K(d.o); if (k && o && !k.out) { k.out = true; kampflos(t, k, o); } break; }
+  }
+}
+// Beim Gastgeber: Ein Gast sagt, wie gut seine Lanze kam
+export function tourneyLance(seat, d) {
+  const t = G.tour, m = t && t.match;
+  if (!m || t.mirror || !d || !seat || d.s !== t.sig || d.a !== m.a.i || d.b !== m.b.i || d.p !== m.pass || m.resolved) return;
+  const side = m.a.human && m.a.seat === seat ? 'a' : m.b.human && m.b.seat === seat ? 'b' : null;
+  if (!side || m.q[side + m.pass] !== undefined) return;
+  m.q[side + m.pass] = clamp(+d.q || 0, 0, 1);
 }
 
 // Schranken, Tribüne und Zelte stehen am Vortag und am Turniertag
@@ -681,4 +965,4 @@ export function tourneyLayout() {
   if (!tr || G.s.day < tr.day - 1 || G.s.day > tr.day) return null;
   return { lx: tr.lx, ly: tr.ly, knights: tr.knights, building: G.s.day < tr.day, host: G.world.sites.find((s) => s.id === tr.site) };
 }
-if (typeof window !== 'undefined') window.__ritterTurnier = { knightsFor };
+if (typeof window !== 'undefined') window.__ritterTurnier = { knightsFor, joustPress, joinTourney };

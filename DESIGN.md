@@ -234,9 +234,9 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Barone, Krieg, Grafschaften, Schäden, Bauten, Wetter, Turniere, Hinrichtungen (`SHARED_KEYS` in `mp.js`). Er schickt
   den ganzen Stand (nicht nur Änderungen), alle 3 s, wenn sich etwas geändert hat, die Märkte alle 8 s, die Uhr zweimal
   je Sekunde. Gäste rechnen täglich nur Persönliches (Sold, Aufträge, eigene Begegnungen; `guestDay` in `sim.js`).
-  Alle Gruppen der Welt und die Belagerungen (`mpwelt.js`, siehe unten) sowie seit 0.8.37 Dorfleben und Tiere
-  (`mpdorf.js`) rechnet der Gastgeber. Noch bei jedem für sich laufen die Szenen eines Turniers und einer Hinrichtung
-  (Ort und Tag sind gemeinsam), dazu Schmuck wie Wetterteilchen, Vögel und Boote im Hafen.
+  Alle Gruppen der Welt und die Belagerungen (`mpwelt.js`, siehe unten), seit 0.8.37 Dorfleben und Tiere
+  (`mpdorf.js`) und seit 0.8.38 die Turniere (`mpturnier.js`) rechnet der Gastgeber. Noch bei jedem für sich laufen
+  die Szene einer Hinrichtung (Ort und Tag sind gemeinsam) und Schmuck wie Wetterteilchen, Vögel und Boote im Hafen.
 - **Befehle:** Was ein Gast an der gemeinsamen Welt ändert, geht als Befehl an den Gastgeber: Markt-Lager nach Kauf
   und Verkauf, gewonnene und verlorene Grafschaften, Diplomatie (`diplo`), angenommene und aufgegebene Aufträge
   (`auftrag`, `auftragWeg`), eigene Belagerungen (`belagern`) und Heere vor seiner Heimburg (`heimBelagerung`).
@@ -1126,6 +1126,26 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   für alle leer stehen (`dorfPluendern`, Brand und Brache rechnet der Gastgeber).
 - **Probe:** 21 Bewohner und 35 Tiere um den Gast, alle mit gleicher Kennung und Rolle, im Mittel 0,2 Felder
   auseinander; Jagd, Toter, Nacht (alle im Haus) und Plünderung gelten bei beiden.
+- **Turniere (`mpturnier.js`, 0.8.38):** Die Liste (`G.s.tourney`) ist gemeinsam; ein Spieler steht darin mit seinem
+  Sitz (`seat`), nicht mit `player` (das bleibt dem Einzelspiel). Anmelden ist ein Befehl an den Gastgeber
+  (`turnierMelden`): Er streicht den schwächsten fremden Ritter, setzt den Spieler vorn ein und schickt die Welt
+  gleich; das Startgeld zahlt der Spieler, wenn er zusagt. Wer sich zuletzt einträgt, steht vorn, so reiten zwei
+  Spieler in der ersten Runde gegeneinander. Die Herolde rufen im Land irgendeines Helden aus, beim Gast kommt der Ruf
+  mit der Welt. Der Gastgeber führt das Turnier, solange irgendein Held näher als 70 Felder ist: Er lost, startet und
+  beendet jeden Gang und wertet jeden Durchgang. Jede Wendung geht als `turnier` an alle (`los`, `match`, `phase`,
+  `gang` mit beiden Stößen und Punkten, `ende`, `krone`, `kampflos`), dazu jede Sekunde der ganze Stand (`st`), mit
+  dem auch ein später Kommender gleich mitsieht. Der Gast spiegelt den Platz (`t.mirror`): eigene fremde Ritter an
+  denselben Zelten, die er selbst reiten lässt; die Zuschauer kommen als Bewohner vom Gastgeber (`mpdorf.js`). Ein
+  Mitspieler reitet mit seinem eigenen Helden: Zur Bahn reitet er selbst, im Anlauf setzt jeder ihn nach der Formel
+  der Bahn (`u.tjHold` hält `moveHeroes` in `mp.js` so lange an), sonst hinkte er seinen Meldungen nach. Zielen tut
+  jeder bei sich; ein Gast schickt die Güte seines Stoßes beim Senken (oder beim Zusammenprall: 0) als `lanze`, und
+  der Gastgeber wartet am Zusammenprall bis zu 1,2 s darauf. Preis, Ruhm, Ansehen, Blessuren und Sturz bekommt jeder
+  für seinen eigenen Helden aus denselben Meldungen. Wer nicht bei den Schranken ist, wenn der Herold ruft, verliert
+  kampflos (auch ein Gast weit weg hört es). Meldungen tragen die Kennung der Liste (`s`), ältere gelten nicht.
+- **Probe (zwei Fenster):** Beide melden sich an, die Liste ist bei beiden gleich, beide zahlen 25 Gold; Gastgeber
+  gegen Gast in der ersten Runde, beide Reiter auf derselben Bahn (höchstens 0,26 Felder Abstand), ein Sieger und ein
+  Besiegter, dieselben Ausgeschiedenen und derselbe Turniersieger bei beiden, der Preis geht an den richtigen.
+  Senkt der Gast die Lanze nie, wartet der Gastgeber kurz und wertet den Stoß als verfehlt.
 
 ## Mehrspieler-Partie speichern (0.8.37)
 
