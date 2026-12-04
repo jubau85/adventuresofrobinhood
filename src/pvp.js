@@ -172,12 +172,14 @@ function localByRid(rid) {
 }
 function troopKind() { return 'gefaehrte'; }
 // bearers: Fahnenträger deiner Banner (banner.js, G.ownBearers): Name des Führers, beim eigenen Banner leer
-function enc(u, bearers) {
+// sid: Kennung des Banners, in dem der Mann steht (Truppen: u.banner; Gefährten: das Banner, das sie führen), für die
+// Feldschlacht zwischen Menschen (banner.js, Schattenbanner der Mitspieler)
+function enc(u, bearers, sid = null) {
   const fl = (u.mounted ? 1 : 0) | (u.swing > 0 ? 2 : 0) | (u.run ? 4 : 0) | (u.female ? 8 : 0);
   const fb = bearers && bearers.has(u) ? String(bearers.get(u) || '').slice(0, 24) : null;
   return [ridOf(u), troopKind(u), u.cls, +u.x.toFixed(2), +u.y.toFixed(2), Math.max(0, Math.round(u.hp)), Math.round(u.st.maxHp), fl,
     u.eq.waffe || null, u.eq.ruestung || null, u.eq.schild || null, u.eq.pferd || null, u.tunic || null, u.livery || null, u.look || null, u.level || 1,
-    u.group ? u.group.id : 0, u.name || '', fb];
+    u.group ? u.group.id : 0, u.name || '', fb, sid];
 }
 
 let troopT = 0, sentEmpty = true;
@@ -197,16 +199,22 @@ mpOnTick((mp, dt) => {
   if (troopT < 0.25) return;
   troopT = 0;
   const list = [];
-  for (const c of partyMembers()) if (!c.dead && !c.hidden) list.push(enc(c));
-  // Die Männer deiner Banner in deiner Nähe (die Besatzung daheim auf der Burg sehen die anderen nicht)
+  // Deine Banner (Name, Formation, Lage, Moral, Führer): Die anderen stellen sie in einer Feldschlacht als Schattenbanner auf
+  const bn = G.ownBannerMeta ? G.ownBannerMeta() : [], leads = new Map();
+  for (const m of bn) if (typeof m[6] === 'string' && m[6][0] === 'c') leads.set(Number(m[6].slice(1)), m[0]);
+  for (const c of partyMembers()) if (!c.dead && !c.hidden) list.push(enc(c, null, leads.get(c.id) ?? null));
+  // Die Männer deiner Banner in deiner Nähe (die Besatzung daheim auf der Burg sehen die anderen nicht); wer in einer
+  // Schlacht steht, auch weiter weg, sonst gälte er beim Gegner als gefallen
   const hp = G.s.player, bearers = G.ownBearers ? G.ownBearers() : null;
   for (const u of G.s.troops || []) {
     if (list.length >= TRUPP_MAX) break;
-    if (!u.dead && !u.hidden && !u.probe && Math.hypot(u.x - hp.x, u.y - hp.y) < 60) list.push(enc(u, bearers));
+    if (!u.dead && !u.hidden && !u.probe && (Math.hypot(u.x - hp.x, u.y - hp.y) < 60 || (G.bb && u.bnr && !u.bnr.gone))) list.push(enc(u, bearers, u.banner ?? null));
   }
   if (!list.length && sentEmpty && !hitFx.length && !shots.length && !deaths.length) return;
   sentEmpty = !list.length;
-  mpBroadcast('trupp', { u: list, fx: hitFx.splice(0), sh: shots.splice(0), tot: deaths.splice(0) });
+  // vs: gegen wen deine Feldschlacht gerade geht (banner.js): Endet sie, verlassen deine Banner bei den anderen das Feld
+  const vs = G.bb && G.bb.remote ? [...G.bb.remote.keys()] : null;
+  mpBroadcast('trupp', { u: list, bn, vs, fx: hitFx.splice(0), sh: shots.splice(0), tot: deaths.splice(0) });
 });
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -216,7 +224,7 @@ mpOn('trupp', (mp, from, d, p) => {
   if (!G.remoteUnits) G.remoteUnits = [];
   for (const r of d.u.slice(0, TRUPP_MAX)) {
     if (!Array.isArray(r) || typeof r[0] !== 'string' || !CLASSES[r[2]]) continue;
-    const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name, fb] = r;
+    const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name, fb, sid] = r;
     seen.add(rid);
     let u = T.get(rid);
     const eq = { waffe: ITEMS[w] ? w : null, ruestung: ITEMS[ru] ? ru : null, schild: ITEMS[sc] ? sc : null, pferd: ITEMS[pf] ? pf : null };
@@ -229,6 +237,7 @@ mpOn('trupp', (mp, from, d, p) => {
     const eqKey = JSON.stringify(eq);
     if (u._eqKey !== eqKey) { u._eqKey = eqKey; u.eq = eq; computeStats(u); }
     u.rk = 'gefaehrte'; u.seat = p.seat; u.gid = gid | 0;
+    u.rsid = sid != null && Number.isFinite(+sid) ? +sid : null;
     if (p.unit) { u.feinde = p.unit.feinde; u.waldAlly = p.unit.waldAlly; }
     u.tx = num(x, u.x); u.ty = num(y, u.y);
     u.st.maxHp = Math.max(1, num(mhp, 1)); u.hp = Math.max(0, Math.min(u.st.maxHp, num(hp, 1)));
@@ -242,7 +251,19 @@ mpOn('trupp', (mp, from, d, p) => {
     u.flagLbl = typeof fb === 'string' ? fb.slice(0, 24) : null;
     if (u.flagLbl != null) { u.flagColor = p.color || null; u.flagArms = p.arms && typeof p.arms === 'object' ? p.arms : null; u.flagOwner = String(p.name || '').slice(0, 24); }
   }
-  for (const [rid, u] of T) if (!seen.has(rid)) { T.delete(rid); G.remoteUnits = G.remoteUnits.filter((o) => o !== u); }
+  // Wer nicht mehr gemeldet wird, ist gefallen oder fort: als tot markiert, damit niemand auf sein Abbild weiterschlägt
+  // (Ziele, Notwehr und Nahkampf merken sich die Figur selbst, banner.js m.tgt/m.close/m.hitBy)
+  for (const [rid, u] of T) if (!seen.has(rid)) { T.delete(rid); u.dead = true; G.remoteUnits = G.remoteUnits.filter((o) => o !== u); }
+  p.vsMe = Array.isArray(d.vs) && d.vs.includes(mp.id);
+  // Die Banner des Mitspielers: [Kennung, Name, Formation, Lage, Moral, Stufe, Führer, Fahne, Zusammenhalt, Müdigkeit]
+  const B = p.bn || (p.bn = new Map());
+  B.clear();
+  for (const m of Array.isArray(d.bn) ? d.bn.slice(0, 16) : []) {
+    if (!Array.isArray(m) || !Number.isFinite(+m[0])) continue;
+    B.set(+m[0], { sid: +m[0], name: String(m[1] || '').slice(0, 48), form: typeof m[2] === 'string' ? m[2] : 'linie', st: m[3] === 'flucht' ? 'flucht' : m[3] === 'kampf' ? 'kampf' : 'bereit',
+      mo: Math.max(0, Math.min(120, num(m[4], 60))), lvl: Math.max(1, Math.min(20, num(m[5], 1))), lead: typeof m[6] === 'string' ? m[6].slice(0, 12) : null,
+      fl: m[7] === 'verloren' ? 'verloren' : m[7] === 'unten' ? 'unten' : 'oben', co: Math.max(0, Math.min(1, num(m[8], 1))), fa: Math.max(0, Math.min(100, num(m[9], 0))) });
+  }
   const byRid = (rid) => (rid === 'h' ? p.unit : rid[0] === 'w' ? G.mirrorMember && G.mirrorMember(Number(rid.slice(1))) : T.get(rid));
   for (const [rid, dmg, crit] of Array.isArray(d.fx) ? d.fx.slice(0, 40) : []) {
     const u = byRid(rid);
@@ -304,7 +325,9 @@ G.onRemoteHit = (a, t, ranged, ox, oy, charge) => {
   const ak = a === G.s.player ? 'held' : a.kind === 'companion' ? 'gefaehrte' : 'bande';
   // Wer in einer Bannerschlacht kämpft, schlägt in deren Gangart (banner.js, BN_PACE): pm verlangsamt den Schaden beim Empfänger
   const pm = G.bb && (a.bnr || a === G.s.player) && G.bannerPace ? G.bannerPace : 0;
-  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name, pm });
+  // Aus welchem Banner, und steht der Mann in Formation? Der Empfänger rechnet damit die Formation des Angreifers (bannerHit)
+  const bs = G.bb && a.bnr && !a.bnr.gone && a.bnr.side === 0 && a.bnr.sid != null ? a.bnr.sid : null;
+  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name, pm, bs, fi: bs != null && a.inForm ? 1 : 0 });
 };
 mpOn('treffer', (mp, from, d) => {
   if (!d || typeof d.rid !== 'string' || !G.s) return;
@@ -313,7 +336,11 @@ mpOn('treffer', (mp, from, d) => {
   // Held und Gefolge treffen nur Feinde in einer Fehde (alte Meldungen nach einem Friedensschluss zählen nicht)
   const seat = mpSeatOf(from);
   if (d.ak !== 'bande' && !t.group && pvpWith(seat) !== 'fehde') return;
-  applyRemoteHit(t, { ...d, peer: from, seat });
+  // Der Angreifer, wie er hier zu sehen ist, und sein Schattenbanner in deiner Schlacht (banner.js)
+  const q = mp.peers.get(from), aid = typeof d.aid === 'string' ? d.aid : 'h';
+  const src = q ? (aid === 'h' ? q.unit : q.troops ? q.troops.get(aid) : null) : null;
+  const bnr = d.bs != null && G.bb ? G.bb.banners.find((b) => b.remote && b.remote.peer === from && b.remote.sid === +d.bs && !b.gone) || null : null;
+  applyRemoteHit(t, { ...d, peer: from, seat, src: src || null, bnr, fi: !!d.fi });
   if (t === G.s.player && t.dead) log(`${String(d.by || humanName(seat)).slice(0, 24)} hat dich niedergeschlagen.`, 'bad');
 });
 

@@ -158,9 +158,16 @@ export function siteSpots(s) {
 }
 
 // ---------------------------------------------------------------- Bewohner anlegen
+const dorfGast = () => !!(G.mp && G.mp.role === 'guest');
 export function spawnVillagers() {
-  G.peasants = [];
   resetLife();
+  G.addVillager = addVillager;
+  G.evacuate = evacuate;
+  G.repopulate = repopulate;
+  // Mehrspieler-Gast: Die Bewohner kommen vom Gastgeber (mpdorf.js); die schon gespiegelten bleiben
+  if (dorfGast()) { G.peasants = (G.peasants || []).filter((v) => v.mirror); return; }
+  G.peasants = [];
+  if (G.resetDorfMirrors) G.resetDorfMirrors();
   const homes = G.world.sites.concat(G.world.farms || [], G.world.camps || []);
   for (const site of homes) {
     // Ein geplünderter Ort bleibt leer, bis die Leute zurückkehren
@@ -168,9 +175,6 @@ export function spawnVillagers() {
     let stall = 0;
     for (const role of rolesFor(site)) G.peasants.push(makeVillager(site, role, role === 'haendler' ? stall++ : 0));
   }
-  G.addVillager = addVillager;
-  G.evacuate = evacuate;
-  G.repopulate = repopulate;
 }
 
 // Wer in einem Ort lebt: Grundrollen je Ortstyp, mehr Leute in großen Orten, Bettler, abzüglich der Getöteten
@@ -202,6 +206,7 @@ function rolesFor(site) {
 
 // Nach der Plünderung: Alle fliehen aus dem Ort und verschwinden im Umland
 export function evacuate(site) {
+  if (dorfGast()) return;
   for (const v of G.peasants) {
     if (v.home !== site || v.dead) continue;
     const a = Math.random() * Math.PI * 2, r = (site.clear || 6) + 6 + Math.random() * 4;
@@ -215,6 +220,7 @@ export function evacuate(site) {
 
 // Die Leute kehren zurück: Sie kommen von außen und gehen in ihre Häuser
 export function repopulate(site) {
+  if (dorfGast()) return;
   let stall = 0;
   for (const role of rolesFor(site)) {
     const v = makeVillager(site, role, role === 'haendler' ? stall++ : 0);
@@ -240,6 +246,7 @@ export function makeVillager(site, role, stall = 0) {
 
 // Neue Leute ziehen zu (nach einem Überfall)
 export function addVillager(site) {
+  if (dorfGast()) return;
   const pool = (ROLES[site.type] || ['bauer']).filter((r) => r !== 'priester' && r !== 'wirt');
   const v = makeVillager(site, pick(pool), Math.floor(Math.random() * 4));
   G.peasants.push(v);
@@ -859,6 +866,8 @@ export function funeralProps() { return funerals.filter((f) => f.stage === 'grab
 
 // Was keiner gesehen hat, ist nach zwei Tagen beerdigt
 export function dailyBurials() {
+  // Gräber gehören zur gemeinsamen Welt: Beim Gast kommen sie vom Gastgeber
+  if (dorfGast()) return;
   const pd = G.s.pendingDead || {};
   for (const [id, n] of Object.entries(pd)) {
     if (!n) continue;
@@ -899,12 +908,15 @@ function endFuneral(f) {
 const say = (v, text) => { v.say = { text, t: 0, dur: 3.6 }; };
 
 export function updateFunerals(dt) {
-  const p = G.s.player, h = hourOf();
-  // Neue Begräbnisse in Orten in deiner Nähe
+  // Beim Gast gehen die Begräbnisse des Gastgebers über die Spiegel der Bewohner (mpdorf.js)
+  if (dorfGast()) return;
+  const p = G.s.player, h = hourOf(), heroes = G.heroes || [p];
+  const away = (s, r) => !heroes.some((u) => Math.abs(s.x - u.x) + Math.abs(s.y - u.y) <= r);
+  // Neue Begräbnisse in Orten in deiner Nähe (beim Gastgeber auch bei den Gästen)
   if (h >= 8 && h < 18) {
     for (const s of G.world.sites) {
       if (!s.cemetery || !(G.s.pendingDead && G.s.pendingDead[s.id] > 0)) continue;
-      if (Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > 55 || (s.funeralPause || 0) > G.time) continue;
+      if (away(s, 55) || (s.funeralPause || 0) > G.time) continue;
       if (funerals.some((f) => f.site === s) || (G.siege && G.siege.site === s)) continue;
       if (G.groups.some((g) => g.army && g.members.length && Math.hypot(g.x - s.x, g.y - s.y) < 30)) continue;
       startFuneral(s);
@@ -913,7 +925,7 @@ export function updateFunerals(dt) {
   for (const f of funerals.slice()) {
     f.t += dt;
     const all = [f.priest, ...f.bearers, ...f.mourners];
-    if (all.some((v) => v.dead) || Math.abs(f.site.x - p.x) + Math.abs(f.site.y - p.y) > 70) { endFuneral(f); continue; }
+    if (all.some((v) => v.dead) || away(f.site, 70)) { endFuneral(f); continue; }
     if (f.stage === 'sammeln') {
       let ready = true;
       all.forEach((v, k) => { const tx = f.start.x + (k % 3) * 0.5 - 0.5, ty = f.start.y + Math.floor(k / 3) * 0.6; chaseTo(v, tx, ty, dt, 0.2, 0.7); if (Math.hypot(tx - v.x, ty - v.y) > 0.6) ready = false; });

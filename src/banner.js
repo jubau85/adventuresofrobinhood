@@ -813,6 +813,121 @@ function bnTakeGroup(bb, g, side) {
   if (g.mirror) for (const b of bb.banners.slice(n0)) b.shadow = true;
 }
 
+// ---------------------------------------------------------------- Feldschlacht zwischen Menschen
+// Zwei Herren in Fehde: Jeder rechnet seine eigenen Banner; die des anderen stehen bei ihm als Schattenbanner (b.remote:
+// Mitspieler und Kennung des Banners). Wer darin steht, Formation, Lage, Moral und Fahne kommen mit den Truppenmeldungen
+// (pvp.js, trupp: u.rsid und bn); wer daraus verschwindet, ist gefallen. Schläge gehen an den Besitzer, der den Schaden
+// mit der Formation beider Banner rechnet (treffer mit bs und fi). Jeder entscheidet sein Ende selbst.
+const PVP_CALM = 90;   // so lange nach einer Feldschlacht entrollt keiner die Banner gegen denselben Mitspieler
+function bnPeerOk(q) {
+  return !!(q && q.seat && q.troops && G.pvpWithSeat && G.pvpWithSeat(q.seat) === 'fehde' && !((G.pvpCalm || {})[q.id] > G.time));
+}
+// Mitspieler in Fehde, deren Banner nah genug stehen (mindestens vier Mann im Umkreis von 40, einer näher als BN_START_R)
+function bnRemoteFoes(p) {
+  const mp = G.mp, out = [];
+  if (!mp || !mp.peers) return out;
+  for (const q of mp.peers.values()) {
+    if (!bnPeerOk(q)) continue;
+    let n = 0, near = false;
+    for (const u of q.troops.values()) {
+      if (u.dead || u.rsid == null) continue;
+      const d = Math.hypot(u.x - p.x, u.y - p.y);
+      if (d < 40) n++;
+      if (d < BN_START_R) near = true;
+    }
+    if (n >= 4 && near) out.push(q);
+  }
+  return out;
+}
+function bnRemoteName(q, meta) {
+  const owner = String(q.name || 'Mitspieler').slice(0, 24);
+  if (!meta || meta.lead === 'h') return `Banner von ${owner}`;
+  return `${meta.name || 'Banner'} (${owner})`;
+}
+function bnRemoteBanner(bb, q, sid, men, side) {
+  const meta = q.bn ? q.bn.get(sid) : null, p = G.s.player;
+  let lead = null;
+  if (meta && meta.lead === 'h') lead = q.unit && !q.unit.dead && !q.unit.hidden && Math.hypot(q.unit.x - p.x, q.unit.y - p.y) < 60 ? q.unit : null;
+  else if (meta && meta.lead) lead = men.find((u) => u.rid === meta.lead) || null;
+  if (lead && !men.includes(lead)) men.unshift(lead);
+  const b = bnMake(bb, {
+    side, key: side === 1 ? 'feind' : 'freund', name: bnRemoteName(q, meta), leadName: meta && meta.lead === 'h' ? String(q.name || '') : lead ? lead.name : 'Der Bannerträger',
+    color: q.color || '#888', arms: q.arms && typeof q.arms === 'object' ? q.arms : null, lead, members: men, lvl: meta ? meta.lvl : 1,
+    form: meta && FORMS[meta.form] ? meta.form : 'linie', mode: 'stellung', bearer: men.find((u) => u.flagLbl != null) || null,
+  });
+  b.shadow = true; b.remote = { peer: q.id, sid };
+  return b;
+}
+// Die Banner eines Mitspielers in die Schlacht nehmen (auch Männer, die später dazukommen)
+function bnTakeRemote(bb, q, side) {
+  const R = bb.remote || (bb.remote = new Map());
+  if (!R.has(q.id)) R.set(q.id, { name: String(q.name || 'Mitspieler').slice(0, 24), side });
+  const p = G.s.player, by = new Map();
+  for (const u of q.troops.values()) {
+    if (u.dead || u.rsid == null || (u.bnr && !u.bnr.gone) || Math.hypot(u.x - p.x, u.y - p.y) > 60) continue;
+    if (!by.has(u.rsid)) by.set(u.rsid, []);
+    by.get(u.rsid).push(u);
+  }
+  let n = 0;
+  for (const [sid, men] of by) {
+    const b = bb.banners.find((x) => x.remote && x.remote.peer === q.id && x.remote.sid === sid && !x.gone);
+    if (b) { for (const m of men) { m.bnr = b; m.tgt = null; b.members.push(m); } b.start += men.length; continue; }
+    bnRemoteBanner(bb, q, sid, men, side); n++;
+  }
+  return n;
+}
+// Schattenbanner eines Mitspielers: Lage aus den Figuren, alles andere aus seiner Meldung
+function bnShadowRemote(b, bb) {
+  const q = G.mp && G.mp.peers ? G.mp.peers.get(b.remote.peer) : null;
+  const before = b.members.length;
+  b.members = b.members.filter((m) => !m.dead && m.bnr === b && !!q && (m === q.unit ? !m.hidden : !!q.troops && q.troops.get(m.rid) === m));
+  if (b.members.length < before) { bb.fallen[b.side] += before - b.members.length; b.hitT = bb.t; }
+  if (!b.members.length) { b.gone = true; bnSay(b, 'weg', `${bnWho(b)} ist aufgerieben.`, b.side === 0 ? 'bad' : 'good'); return; }
+  const c = bnCenter(b.members);
+  if (c) { b.ax = c.x; b.ay = c.y; }
+  // Seine Schlacht ist vorbei (er ist geschlagen oder hat abgebrochen) oder seine Männer sind weit fort: Das Banner
+  // verlässt das Feld. Bis er selbst in der Schlacht steht, zählt nur der Abstand.
+  if (q && q.vsMe) b.remote.seen = true;
+  const far = bb.center && Math.hypot(b.ax - bb.center.x, b.ay - bb.center.y) > 80;
+  if ((b.remote.seen && q && !q.vsMe) || far) {
+    b.gone = true;
+    bnSay(b, 'weg', b.state === 'flucht' ? `${bnWho(b)} ist vom Feld geflohen.` : `${bnWho(b)} verlässt das Feld.`, b.side === 0 ? 'bad' : 'good');
+    return;
+  }
+  if (!b.bearer || !b.members.includes(b.bearer) || b.bearer.flagLbl == null) b.bearer = b.members.find((m) => m.flagLbl != null) || b.members.find((m) => m !== b.lead) || b.members[0];
+  const o = bnNearestFoe(b, bb.banners.filter((x) => x.side !== b.side && bnActive(x)));
+  const d = o ? bnDist(o, b) : Infinity;
+  if (o) { const dx = o.ax - b.ax, dy = o.ay - b.ay, dd = Math.hypot(dx, dy) || 1; b.fx = dx / dd; b.fy = dy / dd; }
+  const meta = q && q.bn ? q.bn.get(b.remote.sid) : null;
+  if (meta) {
+    if (FORMS[meta.form]) b.form = meta.form;
+    b.morale = meta.mo; b.coh = meta.co; b.fat = meta.fa; b.lvl = meta.lvl;
+    if (meta.fl === 'verloren') b.flag = 'verloren';
+  }
+  const was = b.state;
+  b.state = meta && meta.st === 'flucht' ? 'flucht' : d < 6 ? 'kampf' : 'bereit';
+  if (b.state === 'flucht' && was !== 'flucht') bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good');
+  if (b.state === 'kampf') b.hitT = bb.t;
+}
+// Deine Banner für die Mitspieler (pvp.js, trupp): [Kennung, Name, Formation, Lage, Moral, Stufe, Führer, Fahne,
+// Zusammenhalt, Müdigkeit]; Führer 'h' du, 'c…' ein Gefährte, 't…' ein Hauptmann
+G.ownBannerMeta = () => {
+  if (!G.s || !G.started) return [];
+  const p = G.s.player, out = [], inBattle = new Map();
+  if (G.bb) for (const b of G.bb.banners) if (b.side === 0 && b.sb && !b.shadow && (b.key === 'eigen' || b.key === 'gefolge')) inBattle.set(b.sb.id, b);
+  for (const sb of bannerList()) {
+    if (sb.garnison || sb.probe) continue;
+    const b = inBattle.get(sb.id);
+    if (!b && !troopsOf(sb.id).some((u) => Math.hypot(u.x - p.x, u.y - p.y) < 60)) continue;
+    const lead = sb.lead === 'held' ? 'h' : sb.chief ? null : sb.lead === 'capt' ? `t${sb.capt}` : `c${sb.lead}`;
+    const ld = sb.lead === 'held' ? p : bannerLeader(sb);
+    const name = sb.lead === 'held' ? `Banner von ${p.name}` : bannerName(sb);
+    out.push(b ? [sb.id, name, b.form, b.gone ? 'flucht' : b.state, Math.round(b.morale), b.lvl || 1, lead, b.flag, +(b.coh ?? 1).toFixed(2), Math.round(b.fat || 0)]
+      : [sb.id, name, sb.form || 'linie', 'bereit', 60, ld ? ld.level || 1 : 1, lead, 'oben', 1, 0]);
+  }
+  return out;
+};
+
 // ---------------------------------------------------------------- Schlacht: Beginn
 // Im Mehrspieler hält die Schlacht die Zeit nicht an (die läuft für alle weiter); sonst wie allein
 function bnCanFight() {
@@ -847,8 +962,11 @@ function bnCheckStart(dt) {
     }
   }
   const foes = G.groups.filter((g) => fit(g) && g.engaged && Math.hypot(g.x - p.x, g.y - p.y) < 40);
-  if (foes.reduce((a, g) => a + g.members.length, 0) < 4) return;
-  startBannerBattle(foes);
+  // Mitspieler in Fehde mit ihren Bannern in der Nähe (Feldschlacht zwischen Menschen)
+  const remote = G.mp && !(G.s.safeTime > 0) ? bnRemoteFoes(p) : [];
+  if (foes.reduce((a, g) => a + g.members.length, 0) < 4 && !remote.length) return;
+  if (remote.length) log(`${remote.map((q) => String(q.name || 'Ein Mitspieler')).join(' und ')} ${remote.length > 1 ? 'stellen' : 'stellt'} sich mit ${remote.length > 1 ? 'ihren' : 'seinen'} Bannern zur Feldschlacht!`, 'bad');
+  startBannerBattle(foes, { remote });
 }
 
 export function startBannerBattle(foes, opts = {}) {
@@ -873,6 +991,7 @@ export function startBannerBattle(foes, opts = {}) {
     if (sb.traitorProbe) nb.traitorProbe = true;
   }
   for (const g of foes) bnTakeGroup(bb, g, 1);
+  for (const q of opts.remote || []) bnTakeRemote(bb, q, 1);
   for (const g of opts.allies || []) bnTakeGroup(bb, g, 0);
   // Wer gerade mit dem Gegner im Kampf lag und dir nicht feind ist, kämpft an deiner Seite
   for (const g of foes) { const f = g.feud; if (f && !bb.groups.some((x) => x.g === f) && !groupHostile(f) && !f.mirror && f.members.length) bnTakeGroup(bb, f, 0); }
@@ -993,12 +1112,23 @@ export function updateBannerBattle(dt) {
       for (const b of bb.banners.slice(n0)) { b.mode = 'vorruecken'; b.committed = true; }
       log(`${GROUP_TYPES[g.type].nom} ${GROUP_TYPES[g.type].pl ? 'greifen' : 'greift'} in die Schlacht ein!`, 'bad');
     }
+    // Mitspieler: Wer schon dabei ist, bringt neue Männer mit; wer in Fehde dazustößt, steht auf der anderen Seite
+    if (G.mp && G.mp.peers) {
+      for (const q of G.mp.peers.values()) {
+        const known = bb.remote && bb.remote.has(q.id);
+        if (!known && (!bnPeerOk(q) || !bnRemoteFoes(p).includes(q))) continue;
+        if (known && !q.troops) continue;
+        const n0 = bb.banners.length, side = known ? bb.remote.get(q.id).side : 1;
+        if (bnTakeRemote(bb, q, side) && !known) log(`${String(q.name || 'Ein Mitspieler')} greift mit ${bb.banners.length - n0 > 1 ? 'seinen Bannern' : 'seinem Banner'} in die Schlacht ein!`, 'bad');
+      }
+    }
   }
 }
 
 // Schattenbanner (beim Gast): Wer noch steht, meldet der Gastgeber; hier nur Lage, Blickrichtung, Stärke und ob es noch
 // kämpft. Wer aus der Meldung verschwindet, ist gefallen.
 function bnShadow(b, bb) {
+  if (b.remote) { bnShadowRemote(b, bb); return; }
   const g = b.group, alive = !!g && G.groups.includes(g);
   const before = b.members.length;
   b.members = b.members.filter((m) => !m.dead && m.bnr === b && alive && g.members.includes(m));
@@ -1006,6 +1136,15 @@ function bnShadow(b, bb) {
   if (!b.members.length) { b.gone = true; bnSay(b, 'weg', `${bnWho(b)} ist aufgerieben.`, b.side === 0 ? 'bad' : 'good'); return; }
   const c = bnCenter(b.members);
   if (c) { b.ax = c.x; b.ay = c.y; }
+  // Seine Schlacht ist vorbei (er ist geschlagen oder hat abgebrochen) oder seine Männer sind weit fort: Das Banner
+  // verlässt das Feld. Bis er selbst in der Schlacht steht, zählt nur der Abstand.
+  if (q && q.vsMe) b.remote.seen = true;
+  const far = bb.center && Math.hypot(b.ax - bb.center.x, b.ay - bb.center.y) > 80;
+  if ((b.remote.seen && q && !q.vsMe) || far) {
+    b.gone = true;
+    bnSay(b, 'weg', b.state === 'flucht' ? `${bnWho(b)} ist vom Feld geflohen.` : `${bnWho(b)} verlässt das Feld.`, b.side === 0 ? 'bad' : 'good');
+    return;
+  }
   if (!b.bearer || !b.members.includes(b.bearer)) b.bearer = b.members.find((m) => m !== b.lead) || b.members[0];
   const o = bnNearestFoe(b, bb.banners.filter((x) => x.side !== b.side && bnActive(x)));
   const d = o ? bnDist(o, b) : Infinity;
@@ -1873,7 +2012,7 @@ export function bannerHit(a, t, face, ranged, charge) {
     else if (face === 0.5) { bt.morale -= 0.08; if (Ft && bt.form === 'keil') mul *= 1.2; }
     bt.hitT = bb.t; if (ranged) bt.arrowT = bb.t;
     // Nahkampf: Der Getroffene und sein Banner merken sich, wer sie angreift (Notwehr und Frontwechsel)
-    if (!ranged) { t.hitBy = a; t.hitByT = bb.t; if (ba && ba.side !== bt.side) { bt.hitBy = ba; bt.hitByT = bb.t; } }
+    if (!ranged) { t.hitBy = a.src || a; t.hitByT = bb.t; if (ba && ba.side !== bt.side) { bt.hitBy = ba; bt.hitByT = bb.t; } }
   }
   if (ba) ba.hitT = bb.t;
   // Der erste Aufprall eines Keils erschüttert die Reihe, auf die er trifft
@@ -1995,6 +2134,15 @@ function bnEnd(bb, win) {
     if (g.bbSwitched === 'zu dir') changeRep(g.faction, 10); else changeRep(g.faction, -15);
   }
   for (const g of G.groups) if (g.bbMarch === bb) { g.bbMarch = null; g.path = null; g.wait = rand(2, 5); }
+  // Feldschlacht gegen Mitspieler: eine Weile Ruhe vor ihnen, und wer gesiegt hat, hört davon
+  if (bb.remote && bb.remote.size) {
+    const calm = G.pvpCalm || (G.pvpCalm = {}), names = [...bb.remote.values()].filter((r) => r.side === 1).map((r) => r.name);
+    for (const id of bb.remote.keys()) calm[id] = G.time + PVP_CALM;
+    if (names.length && !bb.probe) {
+      if (win === 0) { log(`Du hast ${names.join(' und ')} im Feld geschlagen.`, 'gold'); addRenown(3); }
+      else if (win === 1) log(`${names.join(' und ')} ${names.length > 1 ? 'haben' : 'hat'} dich im Feld geschlagen.`, 'bad');
+    }
+  }
   const pr = bb.prisoners.length;
   const head = win === 0 ? 'Sieg! Das Feld gehört dir.' : win === 1 ? 'Die Schlacht ist verloren. Deine Banner fliehen.' : 'Die Heere trennen sich ohne Entscheidung.';
   log(`${head} Gefallen: ${lost} der Deinen, ${slain} Feinde${pr ? `, ${pr} Gefangene${win === 0 && !bb.probe ? ` (Lösegeld ${ransom} Gold)` : ''}` : ''}.`, win === 0 ? 'gold' : 'bad');
@@ -2375,7 +2523,7 @@ G.ownBearers = () => {
 // dazu die Fahnen über den Leuten der Mitspieler (Farbe und Wappen ihres Herrn)
 function remoteFlags(out) {
   for (const u of G.remoteUnits || []) {
-    if (u.team !== 'remote' || u.flagLbl == null || u.dead) continue;
+    if (u.team !== 'remote' || u.flagLbl == null || u.dead || (G.bb && u.bnr && !u.bnr.gone)) continue;
     out.push({ x: u.x, y: u.y, color: u.flagColor || u.tunic || '#888', arms: u.flagArms || null, side: 2, morale: null, label: u.flagLbl ? `${u.flagLbl} (${u.flagOwner || ''})` : u.flagOwner || '' });
   }
   return out;

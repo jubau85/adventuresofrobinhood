@@ -31,6 +31,10 @@ export const ANIMAL_INFO = {
 };
 
 const DEER_TARGET = 130, DUCK_TARGET = 80;
+// Mehrspieler (mpdorf.js): Beim Gast kommen die Tiere vom Gastgeber; jedes Tier hat dafür eine Kennung
+const tierGast = () => !!(G.mp && G.mp.role === 'guest');
+let animalSeq = 0;
+G.animalKinds = ANIMAL_INFO;
 
 function animalOk(kind, x, y) {
   const t = tileAt(G.world, x, y);
@@ -54,7 +58,7 @@ function addHerd(kind, home, n, r, site = null, farFromPlayer = 0) {
     if (!p) continue;
     if (farFromPlayer && p0 && Math.hypot(p.x - p0.x, p.y - p0.y) < farFromPlayer) continue;
     G.animals.push({
-      kind, x: p.x, y: p.y, home: { x: home.x, y: home.y }, r, site, hp: ANIMAL_INFO[kind].hp,
+      id: ++animalSeq, kind, x: p.x, y: p.y, home: { x: home.x, y: home.y }, r, site, hp: ANIMAL_INFO[kind].hp,
       goal: null, wait: rand(0, 6), facing: Math.random() < 0.5 ? 1 : -1, anim: rand(0, 10),
       moving: false, v: Math.random(), flee: 0, flash: 0, dead: false,
     });
@@ -102,6 +106,7 @@ function spawnWild(kind, count, far) {
 
 export function spawnAnimals() {
   G.animals = [];
+  if (tierGast()) return;
   for (const s of G.world.sites.concat(G.world.farms || [])) {
     for (const [kind, h] of Object.entries(farmHerds(s))) {
       if (!h.n) continue;
@@ -119,12 +124,13 @@ export function spawnAnimals() {
 // Nach dem Ausbau der Schafzucht: die Herde zieht auf die neue Weide
 export function refreshCastleHerd() {
   const s = castleSite();
-  if (!s) return;
+  if (!s || tierGast()) return;
   G.animals = G.animals.filter((a) => !(a.kind === 'schaf' && a.site === s.id));
   for (const q of castlePastures(s)) addHerd('schaf', { x: q.x, y: q.y }, q.n, q.r, s.id);
 }
 
 export function replenishAnimals() {
+  if (tierGast()) return;
   const count = (kind) => G.animals.filter((a) => a.kind === kind).length;
   if (count('hirsch') < DEER_TARGET) spawnWild('hirsch', 6, 25);
   if (count('reh') < DEER_TARGET * 0.7) spawnWild('reh', 5, 25);
@@ -160,33 +166,53 @@ export function animalTitle(a) {
 
 export function hitAnimal(a, dmg, shooter) {
   if (a.dead) return;
-  a.hp -= dmg;
   a.flash = 0.2;
   // Blut statt eines hellen Flecks (units.js, hitFx; über G, sonst kreisen die Module)
   if (G.hitFx && shooter) G.hitFx(a, shooter.x, shooter.y, 'blut', 0.8);
   G.fx.push({ kind: 'text', x: a.x, y: a.y, text: String(dmg), color: '#fff4d8', t: 0, dur: 0.8 });
+  // Ein Tier des Gastgebers (mpdorf.js): Er rechnet den Treffer, die Beute kommt zurück
+  if (a.mirror) { if (G.mpAnimalShot) G.mpAnimalShot(a, dmg, shooter); return; }
+  if (woundAnimal(a, dmg, shooter)) killAnimal(a);
+}
+// Treffer, Flucht vor dem Schützen; wahr, wenn das Tier fällt
+function woundAnimal(a, dmg, shooter) {
+  a.hp -= dmg;
   if (WILD[a.kind] || a.kind === 'ente' || a.kind === 'huhn') {
     const d = Math.hypot(a.x - shooter.x, a.y - shooter.y) || 0.01;
     a.goal = { x: a.x + ((a.x - shooter.x) / d) * 8, y: a.y + ((a.y - shooter.y) / d) * 8 };
     a.flee = 3; a.wait = 0;
   }
-  if (a.hp <= 0) killAnimal(a);
+  return a.hp <= 0;
+}
+// Beim Gastgeber: Ein Gast hat getroffen (mpdorf.js). Fällt das Tier, verschwindet es hier; die Beute bekommt der Gast.
+G.hitAnimalFrom = (a, dmg, from, peer) => {
+  if (a.dead) return false;
+  a.flash = 0.2;
+  if (!woundAnimal(a, dmg, from)) return false;
+  dropAnimal(a, 30, peer);
+  return true;
+};
+function dropAnimal(a, dur, by = null) {
+  a.dead = true;
+  G.animals = G.animals.filter((x) => x !== a);
+  G.fx.push({ kind: 'kadaver', x: a.x, y: a.y, animal: a.kind, facing: a.facing, away: a.away, t: 0, dur });
+  if (G.mpDorfDeath) G.mpDorfDeath({ kind: a.kind, x: a.x, y: a.y, facing: a.facing, away: a.away, dur }, by);
+  if (G.s.player.huntTarget === a) G.s.player.huntTarget = null;
 }
 
 // Ein Jäger aus dem Dorf erlegt ein Tier: kein Ertrag für dich, nur ein Tier weniger im Wald
 export function takeAnimal(a) {
-  if (a.dead) return;
-  a.dead = true;
-  G.animals = G.animals.filter((x) => x !== a);
-  G.fx.push({ kind: 'kadaver', x: a.x, y: a.y, animal: a.kind, facing: a.facing, away: a.away, t: 0, dur: 3 });
-  if (G.s.player.huntTarget === a) G.s.player.huntTarget = null;
+  if (a.dead || a.mirror) return;
+  dropAnimal(a, 3);
 }
 
 function killAnimal(a) {
+  dropAnimal(a, 30);
+  animalReward(a);
+}
+// Beute und Folgen für den Schützen (beim Gast auch für ein Tier des Gastgebers, mpdorf.js)
+function animalReward(a) {
   const info = ANIMAL_INFO[a.kind];
-  a.dead = true;
-  G.animals = G.animals.filter((x) => x !== a);
-  G.fx.push({ kind: 'kadaver', x: a.x, y: a.y, animal: a.kind, facing: a.facing, away: a.away, t: 0, dur: 30 });
   const loot = [];
   let lost = 0;
   for (const good of ['fleisch', 'felle']) {
@@ -211,8 +237,8 @@ function killAnimal(a) {
     changeRep('normannen', -2);
     if (Math.random() < 0.5) changeRep('waldleute', 1);
   }
-  if (G.s.player.huntTarget === a) G.s.player.huntTarget = null;
 }
+G.animalReward = animalReward;
 
 // Wie Wild auf Störung reagiert: Hirsche fliehen, wenn du zu nahe kommst
 // Tierlaute: Kühe muhen, Schafe blöken, Hühner gackern, und der Hahn kräht (am Morgen viel öfter). Jede Art hat eine
@@ -238,12 +264,17 @@ function animalVoices(dt) {
 }
 
 export function updateAnimals(dt) {
-  const p = G.s.player;
   animalVoices(dt);
+  // Beim Gast gleiten die Tiere des Gastgebers (mpdorf.js); hier nur das Aufblitzen nach einem Treffer
+  if (tierGast()) { for (const a of G.animals) { if (a.flash > 0) a.flash -= dt; if (a.moving) a.anim += dt; } return; }
+  const heroes = G.heroes || [G.s.player];
   for (const a of G.animals) {
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;
-    if (Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > 55) continue;
+    // Der nächste Held (beim Gastgeber auch die der Gäste): Fern von allen ruht das Tier
+    let p = null, pd = 55;
+    for (const h of heroes) { const m = Math.abs(a.x - h.x) + Math.abs(a.y - h.y); if (m <= pd) { pd = m; p = h; } }
+    if (!p) continue;
     if (WILD[a.kind]) {
       const d = Math.hypot(a.x - p.x, a.y - p.y) || 0.01;
       if (d < (p.mounted ? 7 : 4.5) * (a.kind === 'reh' ? 1.25 : 1) && a.flee <= 0) {

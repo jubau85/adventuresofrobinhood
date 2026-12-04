@@ -686,7 +686,10 @@ export function updateProjectiles(dt) {
 export function applyRemoteHit(t, info) {
   if (!t || t.dead) return;
   const a = { st: { atk: Math.max(1, +info.atk || 1), horse: info.hatk ? { atk: +info.hatk } : null }, mounted: !!info.hatk, team: 'remote', x: +info.x, y: +info.y, peer: info.peer || null, seat: info.seat || null, aid: info.aid || null,
-    paceMul: info.pm > 0 && info.pm < 1 ? +info.pm : 0 };
+    paceMul: info.pm > 0 && info.pm < 1 ? +info.pm : 0,
+    // Feldschlacht zwischen Menschen (pvp.js, banner.js): das Schattenbanner des Angreifers (seine Formation zählt) und
+    // der Angreifer, wie er hier zu sehen ist (wer getroffen wird, wendet sich gegen ihn)
+    bnr: info.bnr || null, inForm: !!info.fi, src: info.src || null };
   if (t.group) { engageGroup(t.group, info.seat || '?'); t.group.byRemote = true; }
   t.lastRemote = info.by || null;
   applyHit(a, t, !!info.r, a.x, a.y, info.c === 2 ? 'lanze' : !!info.c);
@@ -757,7 +760,13 @@ function unitDown(t, killer) {
   // Auswertung der Feldschlacht (Testmodus): wer fällt durch wen
   if (g && g.tac && killer && killer.group) { const ks = G.killStats || (G.killStats = {}); const k = `${killer.group.type}:${killer.role || '?'}>${t.role || '?'}`; ks[k] = (ks[k] || 0) + 1; }
   countDead(t);
-  if (t.kind === 'peasant') { villagerKilled(t); return; }
+  if (t.kind === 'peasant') {
+    // Mehrspieler (mpdorf.js): Ein Spiegel beim Gast meldet den Toten dem Gastgeber; beim Gastgeber sehen ihn die Gäste fallen
+    if (t.mirror) { if (G.mpVillagerDown) G.mpVillagerDown(t); }
+    else if (G.mpDorfDeath) G.mpDorfDeath(t);
+    villagerKilled(t);
+    return;
+  }
   // Mehrspieler: Ein Mitspieler hat getroffen, er bekommt die Erfahrung (mpwelt.js)
   if (killer && killer.team === 'remote') { if (G.onRemoteKill) G.onRemoteKill(killer, t); }
   // Erfahrung nur für Kämpfe, an denen du beteiligt bist
@@ -881,6 +890,8 @@ export function updateUnits(dt) {
   // wir in jedem Bild durch.
   const heroes = [p];
   for (const o of G.remoteUnits || []) if (!o.dead && o.rk === 'held') heroes.push(o);
+  // Für Tiere und Dorfleben (animals.js, life.js): Beim Gastgeber leben die Orte um jeden Helden (mpdorf.js)
+  G.heroes = heroes;
   const nearHero = (u) => { for (const h of heroes) if (Math.abs(u.x - h.x) + Math.abs(u.y - h.y) < 90) return true; return false; };
   G.awakeT = (G.awakeT || 0) - dt;
   if (G.awakeT <= 0 || !G.awake || G.awakeN !== G.units.length || G.awakeBb !== G.bb) {
@@ -947,8 +958,10 @@ export function updateUnits(dt) {
       }
     }
   }
+  // Bewohner beim Gast spiegeln den Gastgeber (mpdorf.js) und rechnen nichts selbst
   for (const v of G.peasants) {
-    if (Math.abs(v.x - p.x) + Math.abs(v.y - p.y) < 60) updateVillager(v, dt);
+    if (v.mirror) continue;
+    for (const h of heroes) if (Math.abs(v.x - h.x) + Math.abs(v.y - h.y) < 60) { updateVillager(v, dt); break; }
   }
   updateSayings(dt);
   separate(dt);

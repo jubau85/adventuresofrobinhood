@@ -41,6 +41,7 @@ import { serialize, deserialize, saveGame, readSave, saveSummary } from './save.
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn } from './mp.js';
 import './pvp.js';
 import './mpwelt.js';
+import './mpdorf.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
@@ -161,6 +162,9 @@ function startGuest(d, who) {
   placeNear(squire, player.x, player.y, 1);
   G.s.companions.push(squire);
   G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null;
+  // Bewohner und Tiere kommen vom Gastgeber (mpdorf.js)
+  G.peasants = []; G.animals = [];
+  if (G.resetDorfMirrors) G.resetDorfMirrors();
   spawnPeasants();
   // Die Gruppen der Welt (Banden, Heere, Händler) rechnet der Gastgeber und schickt sie (mpwelt.js)
   rebuildUnits();

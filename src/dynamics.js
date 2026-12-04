@@ -282,6 +282,19 @@ function plunder(s) {
     const n = Math.min(randInt(3, 8), cargoFree());
     if (n > 0 && !recent) { addCargo(good, n); loot.push(`${n} ${GOODS[good].name}`); }
   }
+  // Mehrspieler-Gast: Brand, Flucht und Brache rechnet der Gastgeber für alle (mpdorf.js); hier nur gleich vermerkt
+  if (G.mp && G.mp.role === 'guest') {
+    G.s.blight[s.id] = G.s.day + 12 + (G.s.slain[s.id] || 0) * 2;
+    if (!G.s.abandoned) G.s.abandoned = {};
+    G.s.abandoned[s.id] = G.s.blight[s.id]; G.s.raided[s.id] = G.s.day;
+    if (G.mpPlunder) G.mpPlunder(s);
+  } else plunderShared(s);
+  G.s.flags.raids = (G.s.flags.raids || 0) + 1;
+  log(`Ihr plündert ${s.name}: ${loot.join(', ')}. Rauch steigt über den Dächern auf, die Bewohner fliehen mit dem, was sie tragen können. ${s.name} ist verlassen.`, 'bad');
+}
+
+// Die Folgen einer Plünderung für die Welt: Häuser brennen, die Leute fliehen, der Ort steht leer
+function plunderShared(s) {
   // Ein paar Häuser gehen in Flammen auf
   const hs = siteHouses(s.id).filter((h) => standing(h) && !(h.fire > G.time)).sort((x, y) => Math.hypot(x.x - s.x, x.y - s.y) - Math.hypot(y.x - s.x, y.y - s.y));
   for (const h of hs.slice(0, randInt(2, 4))) hurt(h, rand(0.5, 1), true);
@@ -293,19 +306,23 @@ function plunder(s) {
   if (G.evacuate) G.evacuate(s);
   const tr = G.s.tourney;
   if (tr && tr.site === s.id && !tr.done) { tr.done = true; log(`Das Turnier in ${s.name} fällt aus.`, 'bad'); }
-  G.s.flags.raids = (G.s.flags.raids || 0) + 1;
-  log(`Ihr plündert ${s.name}: ${loot.join(', ')}. Rauch steigt über den Dächern auf, die Bewohner fliehen mit dem, was sie tragen können. ${s.name} ist verlassen.`, 'bad');
 }
+G.plunderShared = plunderShared;
 
 // Ein Bewohner fällt: Der Ort trauert und verödet länger
 export function villagerKilled(v) {
   const s = v.home;
   if (!s) return;
-  G.s.slain[s.id] = (G.s.slain[s.id] || 0) + 1;
-  G.s.blight[s.id] = Math.max(G.s.blight[s.id] || 0, G.s.day + 10) + 2;
+  slainShared(s);
   if (s.faction) changeRep(s.faction, -3);
   changeRep('kirche', -1);
 }
+// Was zur gemeinsamen Welt gehört (beim Gastgeber auch für den Toten eines Gastes, mpdorf.js)
+function slainShared(s) {
+  G.s.slain[s.id] = (G.s.slain[s.id] || 0) + 1;
+  G.s.blight[s.id] = Math.max(G.s.blight[s.id] || 0, G.s.day + 10) + 2;
+}
+G.villagerKilledShared = (s) => { if (s && G.s.slain) slainShared(s); };
 
 // ---------------------------------------------------------------- Stiften und Sühne
 export function rebuildNeed(s) {

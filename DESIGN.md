@@ -287,8 +287,9 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - **Verbindung (`net.js`):** Browser-Kanal (zwei Fenster auf einem Rechner), WebSocket-Relais (`desktop/relay.js`,
   in der Desktop-App beim Eröffnen eingebaut, sonst `node tools/relay.mjs`), später Steam. Chrome verlangt für Seiten
   aus dem Netz eine Freigabe für Verbindungen ins Heimnetz; die Desktop-App ist davon nicht betroffen.
-- **Noch offen (7c):** Feldschlachten zwischen Menschen, Dorfleben und Tiere gemeinsam (bisher rechnet sie jeder für
-  sich, sie sehen also bei jedem etwas anders aus), Speichern einer Mehrspieler-Partie für alle, Steam-Lobby.
+- **Feldschlachten zwischen Menschen, Dorfleben und Tiere gemeinsam (0.8.37):** siehe „Feldschlacht zwischen Menschen
+  und gemeinsames Dorfleben“ weiter unten.
+- **Noch offen (7c):** Speichern einer Mehrspieler-Partie für alle, Steam-Lobby.
 
 ## Burg in drei Ringen, Familie und Fahrende (0.8.4)
 - **Drei Ringe:** Die Burg wächst nach dem Vorbild des Donjons von Rochester in drei Ringen: der **Donjon** mit Räumen
@@ -1091,6 +1092,38 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
 - **Treffer:** Schläge aus einer Bannerschlacht tragen die Gangart der Schlacht (`pm`, BN_PACE 0,3) über die Rechner; der Empfänger rechnet den Schaden damit. So wiegen Hiebe in beide Richtungen gleich.
 - **Fahnen der Mitspieler:** In der Truppenmeldung (`trupp`) steht beim Fahnenträger eines Banners der Name seines Führers; die anderen zeichnen darüber die Fahne in Farbe und Wappen des Herrn.
 - **Belagerung:** Befehl `belagerungTat` (Gast an Gastgeber, `siegeActFor`): `werk` (nur wer führt; bezahlt beim Gast, bei Ablehnung zurück), `sturm` (nur Angreifer, nur mit Weg hinein), `verhandeln` (je Spieler einmal am Tag), `abzug` (nur wer führt), `freikauf` (Verteidiger; bezahlt wird nur bei Annahme). Das Belagerungsbuch für die Tafel trägt dazu die Aussichten (Übermacht, Sturmfaktor, Übergabe, Freikauf und Preis) und den Bergfried (Wasser, Platz). Die KI des Lagers baut bei einer Gastbelagerung weiter mit, falls der Gast fern ist.
+
+## Feldschlacht zwischen Menschen und gemeinsames Dorfleben (0.8.37)
+
+- **Feldschlacht (`banner.js`, `pvp.js`):** Liegen zwei Spieler in Fehde und stehen ihre Banner nah beieinander (vier
+  Mann oder mehr, einer davon in Reichweite), beginnt bei beiden eine Bannerschlacht. Jeder rechnet seine eigenen
+  Banner; die des anderen stehen bei ihm als **Schattenbanner** (`b.remote = { peer, sid }`, Name „Banner von …“,
+  Farbe und Wappen des Herrn, Fahnenträger aus der Meldung). Die Truppenmeldung (`trupp`) trägt dafür je Mann die
+  Kennung seines Banners (`sid`) und je Banner Formation, Lage, Moral, Stufe, Führer, Fahne, Zusammenhalt und
+  Müdigkeit (`bn`, aus `G.ownBannerMeta`). Wer aus der Meldung verschwindet, ist gefallen; ein Mann, der bei seinem
+  Herrn nicht mehr gemeldet wird, gilt auch beim anderen als tot (`u.dead`), damit niemand auf sein Abbild einschlägt.
+- **Treffer:** Ein Schlag auf einen Mann des anderen geht an dessen Rechner (`treffer`) mit Banner (`bs`) und ob der
+  Angreifer in Formation steht (`fi`); der Empfänger rechnet ihn mit Formation, Flanke, Schildwall und Gangart wie
+  einen eigenen (`bannerHit`), der Getroffene wendet sich gegen den Angreifer, wie er bei ihm zu sehen ist.
+- **Ende:** Die Meldung sagt auch, gegen wen die eigene Schlacht gerade geht (`vs`). Endet sie beim anderen (er ist
+  geschlagen oder bricht ab) oder sind seine Männer über 80 Felder fort, verlassen seine Banner das Feld („ist vom
+  Feld geflohen“, „verlässt das Feld“). Am Ende: „Du hast … im Feld geschlagen“ (Ruhm) oder „… hat dich im Feld
+  geschlagen“; 90 Sekunden lang beginnt zwischen beiden keine neue Feldschlacht (`G.pvpCalm`).
+- **Probe (zwei Fenster, Relais):** je 16 Mann; eine Seite bricht, Verluste kommen bei beiden an (11 und 12 Mann
+  übrig), Sieger und Verlierer erfahren den Ausgang, ihr Banner gilt beim Verlierer als verloren, keine neue Schlacht
+  gleich danach.
+- **Dorfleben und Tiere (`mpdorf.js`):** Der Gastgeber rechnet die Bewohner und Tiere um jeden Helden (auch um die der
+  Gäste: Tagesablauf, Jagd der Dorfjäger, Begräbnisse, Flucht des Wildes). Jeder Gast bekommt zweimal je Sekunde,
+  was um seinen Helden zu sehen ist (`dorf`): das Aussehen eines Bewohners einmal (Rolle, Ort, Kleider, Werkzeug),
+  danach Platz, Blick, Gang, Tätigkeit und Last; Tiere mit Art, Platz, Gangart und Hof. Beim Gast gleiten sie
+  gleichmäßig von Meldung zu Meldung und rechnen nichts selbst; wer im Haus ist, fehlt in der Meldung. Was ein
+  Bewohner zu dir sagt, entsteht bei jedem selbst. Etwa 5 KB/s je Gast in einem Dorf.
+- **Was der Gast tut:** Ein Schuss auf ein Tier geht an den Gastgeber (`tierSchuss`); der rechnet Treffer und Flucht,
+  die Beute bekommt der Schütze (`tierErlegt`). Ein erschlagener Bewohner zählt beim Gastgeber für alle (`dorfTot`,
+  die Folgen für das Ansehen trägt der Gast); eine Plünderung lässt die Leute auch beim Gastgeber fliehen und den Ort
+  für alle leer stehen (`dorfPluendern`, Brand und Brache rechnet der Gastgeber).
+- **Probe:** 21 Bewohner und 35 Tiere um den Gast, alle mit gleicher Kennung und Rolle, im Mittel 0,2 Felder
+  auseinander; Jagd, Toter, Nacht (alle im Haus) und Plünderung gelten bei beiden.
 
 ## Stätten statt gezeichneter Platzhalter (0.8.30)
 

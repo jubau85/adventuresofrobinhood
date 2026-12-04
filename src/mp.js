@@ -437,6 +437,9 @@ function migrate(mp) {
 function dropHero(p) {
   // Held, Gefolge und Auftrags-Banden des Mitspielers verschwinden (pvp.js)
   if (G.remoteUnits) G.remoteUnits = G.remoteUnits.filter((u) => u !== p.unit && u.peer !== p.id);
+  // Als tot markiert, damit niemand auf die Abbilder weiterschlägt (pvp.js)
+  if (p.unit) p.unit.dead = true;
+  if (p.troops) for (const u of p.troops.values()) u.dead = true;
   p.unit = null;
   if (p.troops) p.troops.clear();
 }
