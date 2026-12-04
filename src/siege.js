@@ -16,13 +16,14 @@ import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, p
 import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside, castleShape, castleYard, castleExtent } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
-import { baronConquered, baron } from './barons.js';
+import { baronConquered, baron, baronWesen } from './barons.js';
 import { sfxAt } from './audio.js';
-import { isHeld, isOwnSite, holdingOf, conquer, holdingSiegeOver, holdingHolds } from './holdings.js';
+import { isHeld, isOwnSite, holdingOf, conquer, holdingSiegeOver, holdingHolds, castellanOf } from './holdings.js';
 import { seatSiegeOver } from './war.js';
 import { SHIRES, claimShire } from './shires.js';
 import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
-import { cmdSiegeOver } from './heerfuehrer.js';
+import { cmdSiegeOver, cmdWesen } from './heerfuehrer.js';
+import { wesenAus, unitWesen } from './wesen.js';
 import { troopList, troopGone, garrisonTroops, startBannerBattle, bannerList } from './banner.js';
 import { hasRoom } from './bergfried.js';
 import {
@@ -601,9 +602,25 @@ function defCount(sg) {
   return (alive(sg.def) ? sg.def.members.length : 0) + (isHome(sg.site) ? garrisonTroops().length : 0);
 }
 function defMembers(sg) { return [...(alive(sg.def) ? sg.def.members : []), ...(isHome(sg.site) ? garrisonTroops() : [])]; }
+// Wer die Belagerer führt: ein Heerführer, ein Baron oder ein Feldherr der Partei (du selbst: null)
+function attackerWesen(sg) {
+  if (sg.lead || sg.side === 'att' || !sg.army) return null;
+  if (sg.cmd) return cmdWesen(sg.cmd);
+  if (sg.army.baron) return baronWesen(sg.army.baron);
+  return wesenAus(`a:${sg.army.faction || sg.army.type}:${sg.site.id}`, { rot: 1.5, gelb: 1, gruen: 0.5, blau: 1.2 });
+}
+// Wer einen Ort verteidigt: Baron, dein Kastellan oder ein Burgvogt der Partei (deine eigene Burg: null, du entscheidest)
+export function defenderWesen(s) {
+  if (!s || isHome(s) || isOwnSite(s) || s.mpHome || s.type === 'spieler') return null;
+  if (s.baron) return baronWesen(s.baron);
+  if (isHeld(s)) { const k = castellanOf(holdingOf(s)); return k ? unitWesen(k) : null; }
+  return wesenAus(`s:${s.id}`);
+}
 function siegeCtx(sg) {
   const p = G.s.player, s = sg.site, aMen = alive(sg.army) ? sg.army.members.length : 0, dMen = defCount(sg);
+  sg.aW = attackerWesen(sg); sg.dW = sg.side === 'def' ? null : defenderWesen(s);
   return {
+    aW: sg.aW, dW: sg.dW,
     aMen, dMen, qa: quality(alive(sg.army) ? sg.army.members : []), qd: sg.L && sg.L.inKeep ? (sg.L.keepQ || 1) : quality(defMembers(sg)),
     near: humanDist(s.x, s.y) < SIEGE_FAR, lead: !!sg.lead || sg.side === 'att', home: isHome(s) || isOwnSite(s),
     inside: !!(sg.walls && sg.walls.inside(p.x, p.y)),

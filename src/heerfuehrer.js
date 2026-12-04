@@ -20,7 +20,7 @@ import { SHIRES, shireOwner, shireName } from './shires.js';
 import { siteById } from './economy.js';
 import { spawnGroup, removeGroup, rebuildUnits, humanDist } from './units.js';
 import { isWalkable, landAt, nearestWalkable } from './world.js';
-import { startSiege, siteBuildings, damageBuilding } from './siege.js';
+import { startSiege, siteBuildings, damageBuilding, defenderWesen } from './siege.js';
 import { THEATERS, sideOfSeat, sideStrength, takeSeat, war, warLog } from './war.js';
 import { isHeld, holdingOf, holdingDefense } from './holdings.js';
 import { isHomeBase } from './castle.js';
@@ -319,6 +319,10 @@ export function leaderDef(id) { return LEADER[id] || null; }
 // Wesensart (wesen.js): kühn Rot (+Gelb), bedacht Blau (+Grün), räuberisch Rot (+Blau)
 const LEADER_BASIS = { kuehn: ['rot', 'gelb'], bedacht: ['blau', 'gruen'], raeuber: ['rot', 'blau'] };
 export function cmdWesen(id) { const l = LEADER[id]; return l ? wesenAus(`h:${id}`, LEADER_BASIS[l.trait]) : null; }
+// Wie viel Übermacht ein Heerführer braucht, ehe er angreift (Rot wenig, Grün viel; ein gutes Omen macht Mut)
+function cmdNeed(c) { const w = cmdWesen(c.id); return Math.max(0.6, wesenWert(w, 'angriff') - omenFuer(w) * 0.35); }
+// Zur Schlacht drängt, wer nach außen lebt (Rot, Gelb)
+function cmdForsch(c) { const w = cmdWesen(c.id); return wesenAnteil(w, 'rot') + wesenAnteil(w, 'gelb'); }
 
 export const MEN_MAX = 200;
 const CMD_SPEED = 0.36;              // Felder je Sekunde Spielzeit fern vom Spieler (rund 85 Felder am Tag)
@@ -791,17 +795,38 @@ function placeName(x, y) {
 }
 // Feldschlacht fern von allen Menschen: Mannstärke, Güte der Truppe und Kriegsglück
 function fieldBattle(a, b) {
-  const st = (c) => c.men * (HOSTS[c.host].qual || 1) * rand(0.8, 1.25) * (c.st === 'belagerung' ? 0.9 : 1);
-  const sa = st(a), sb = st(b);
+  // Der Schwächere weicht aus, wenn er rechnet (Blau) oder sich und die Seinen schonen will (Grün)
+  if (evades(a, b) || evades(b, a)) return;
+  const wa = cmdWesen(a.id), wb = cmdWesen(b.id);
+  const fx = (c, w) => (1 + (wesenWert(w, 'zucht') - 0.5) * 0.1) * (1 + omenFuer(w) * 0.08);
+  const st = (c, w) => c.men * (HOSTS[c.host].qual || 1) * rand(0.8, 1.25) * (c.st === 'belagerung' ? 0.9 : 1) * fx(c, w);
+  const sa = st(a, wa), sb = st(b, wb);
   const win = sa >= sb ? a : b, lose = win === a ? b : a;
+  const ww = win === a ? wa : wb, wl = win === a ? wb : wa;
   const ratio = Math.min(sa, sb) / Math.max(sa, sb, 1);
-  const lw = Math.round(win.men * rand(0.06, 0.16) * (0.5 + ratio)), ll = Math.round(lose.men * rand(0.45, 0.7));
+  // Rot kämpft bis zuletzt und blutet dafür, Blau löst sich geordnet
+  const lw = Math.round(win.men * rand(0.06, 0.16) * (0.5 + ratio) * (1 + wesenAnteil(ww, 'rot') * 0.15));
+  const ll = Math.round(lose.men * rand(0.45, 0.7) * (1 + wesenAnteil(wl, 'rot') * 0.2 - wesenAnteil(wl, 'blau') * 0.35));
   win.men = Math.max(1, win.men - lw); lose.men = Math.max(0, lose.men - ll);
   const at = placeName((a.x + b.x) / 2, (a.y + b.y) / 2);
   cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose, 'acc')}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose, 'dat')} sind gefallen oder versprengt.`, 'info', win);
   battleMorale(win, lose);
   won(win);
   beaten(lose, win, lose.men);
+}
+// Ausweichen vor der Feldschlacht: nur wer klar unterlegen ist, und nur einmal, bis der Friede abläuft
+function evades(c, e) {
+  if (c.st === 'jagd' && c.hunt === e.id) return false;
+  const w = cmdWesen(c.id);
+  const k = wesenAnteil(w, 'blau') * 0.55 + wesenAnteil(w, 'gruen') * 0.6 - wesenAnteil(w, 'rot') * 0.3;
+  if (k <= 0 || c.men >= e.men * 0.8 || Math.random() >= k) return false;
+  const besiege = c.st === 'belagerung', s = besiege && siteById(c.tgt);
+  c.peace = clock() + 20; c.tgt = null; c.hunt = null;
+  const home = nearestOwn(c, true);
+  c.st = 'rueckzug';
+  if (!home || !setRoute(c, home.id)) { c.st = 'werben'; c.route = null; }
+  cmdNews(c, `${cmdName(c)} weicht ${cmdName(e, 'dat')} aus${s ? ` und hebt die Belagerung von ${s.name} auf` : ''} (${c.men} gegen ${e.men} Mann).`, 'info', c);
+  return true;
 }
 // Kriegsglück der Seiten (nur in den Kriegen um England und die Normandie)
 function battleMorale(win, lose) {
@@ -823,7 +848,8 @@ function beaten(c, by, men) {
   c.tgt = null; c.hunt = null; c.peace = clock() + 60;
   // Hat ein Mensch den Heerführer selbst vom Pferd geholt, ist er dessen Gefangener (gefangen.js)
   const human = c.capBy || null;
-  if (human || c.hurt || c.men < 12 || Math.random() < 0.15) {
+  const cw = cmdWesen(c.id);
+  if (human || c.hurt || c.men < 12 || Math.random() < 0.15 + wesenAnteil(cw, 'rot') * 0.1 - wesenAnteil(cw, 'blau') * 0.05) {
     const home = MAT.has(c.id) && nearestOwn(c, true);
     c.st = 'gefangen'; c.until = G.s.day + randInt(12, 20); c.why = human ? 'gefangen' : c.hurt || (c.men < 12 && Math.random() < 0.5) ? 'verwundet' : 'gefangen'; c.route = null; c.men = 0;
     c.hurt = false; c.capBy = null;
@@ -938,7 +964,10 @@ function pickTarget(c) {
 }
 function beginSiege(c, s) {
   // Eine Belagerung dauert: Bis Hunger, Bliden oder Stollen sie entscheiden, hat die Gegenseite Zeit für den Entsatz
-  c.st = 'belagerung'; c.tgt = s.id; c.at = null; c.until = G.s.day + randInt(6, 12);
+  // Blau hungert aus und wartet länger, Rot will es schnell entscheiden
+  const sw = cmdWesen(c.id);
+  c.st = 'belagerung'; c.tgt = s.id; c.at = null;
+  c.until = G.s.day + Math.max(4, randInt(6, 12) + Math.round(wesenAnteil(sw, 'blau') * 6 - wesenAnteil(sw, 'rot') * 3));
   const g = MAT.get(c.id);
   if ((g || humanDist(s.x, s.y) < 90) && !G.siege && !G.battle && realSiege(c, s)) return;
   if (g) dematerialize(c, g);
@@ -1029,7 +1058,9 @@ function resolveSiege(c) {
   const H = HOSTS[c.host], s = siteById(c.tgt);
   const kind = s && targetKind(H, s);
   if (!kind) { c.st = 'werben'; c.tgt = null; return; }
-  const A = c.men * (H.qual || 1) * (LEADER[c.id].trait === 'bedacht' ? 1.1 : 1) * rand(0.85, 1.15);
+  const cw = cmdWesen(c.id);
+  // Blau baut Werke und plant, Rot stürmt mit Wucht, aber blutiger
+  const A = c.men * (H.qual || 1) * (1 + wesenAnteil(cw, 'blau') * 0.15 + wesenAnteil(cw, 'rot') * 0.05) * rand(0.85, 1.15);
   let D;
   if (isHeld(s)) D = holdingDefense(holdingOf(s)) * 1.25;
   else if (SHIRES[s.id]) {
@@ -1040,8 +1071,11 @@ function resolveSiege(c) {
     else D += 35;
   } else D = s.cityWall ? 90 : s.type === 'burg' ? 80 : s.palisade ? 60 : 40;
   D *= rand(0.85, 1.15);
-  const ok = Math.random() < Math.max(0.12, Math.min(0.85, 0.45 + ((A - D) / (A + D)) * 0.9));
-  const lost = Math.round(c.men * (ok ? rand(0.1, 0.22) : rand(0.25, 0.45)));
+  // Grün bietet freien Abzug an: Mancher Burgvogt übergibt, ehe Blut fließt
+  const dw = defenderWesen(s);
+  const terms = !isHeld(s) && Math.random() < wesenAnteil(cw, 'gruen') * 0.35 * (0.5 + wesenWert(dw, 'nachgiebig'));
+  const ok = terms || Math.random() < Math.max(0.12, Math.min(0.85, 0.45 + ((A - D) / (A + D)) * 0.9));
+  const lost = Math.round(c.men * (terms ? rand(0.02, 0.06) : (ok ? rand(0.1, 0.22) : rand(0.25, 0.45)) * (1 + wesenAnteil(cw, 'rot') * 0.3)));
   c.men = Math.max(1, c.men - lost);
   const w = war();
   if (ok) {
@@ -1050,7 +1084,8 @@ function resolveSiege(c) {
       const foe = enemySide(H);
       w.morale[H.side] = (w.morale[H.side] || 0) + 8; w.morale[foe] = (w.morale[foe] || 0) - 5;
     }
-    if (kind === 'seat') takeSeat(s, H.faction, `${cmdName(c)} hat ${s.name} gestürmt`);
+    if (terms) cmdNews(c, `Die Besatzung von ${s.name} übergibt ${cmdName(c, 'dat')} gegen freien Abzug.`, 'info', s);
+    if (kind === 'seat') takeSeat(s, H.faction, terms ? `${s.name} hat sich ${cmdName(c, 'dat')} ergeben` : `${cmdName(c)} hat ${s.name} gestürmt`);
     else sack(s, c, false);
     c.st = 'werben'; c.tgt = null; c.stay = G.s.day + 1;
     c.at = s.faction === H.faction ? s.id : null;
@@ -1136,14 +1171,21 @@ function plan(c) {
   const dist = (e) => Math.hypot(e.x - c.x, e.y - c.y);
   // Entsatz: Ein Feind belagert einen Ort der eigenen Seite in der Nähe
   const chasing = (e) => commanders().filter((o) => o.host === c.host && o.st === 'jagd' && o.hunt === e.id).length;
-  const relief = foes.filter((e) => e.st === 'belagerung' && dist(e) < 260 * MAP_S && c.men >= e.men * 0.7 && chasing(e) < 2).sort((a, b) => dist(a) - dist(b))[0];
+  // Wesen: Wer viel Übermacht braucht, eilt nur stark zu Hilfe; Grün schützt die Seinen trotzdem gern
+  const cw = cmdWesen(c.id), need = cmdNeed(c), forsch = cmdForsch(c);
+  const reliefK = Math.max(0.55, Math.min(1.2, 0.4 + need * 0.3 - (wesenWert(cw, 'schutz') - 1) * 0.1));
+  const relief = foes.filter((e) => e.st === 'belagerung' && dist(e) < 260 * MAP_S && c.men >= e.men * reliefK && chasing(e) < 2).sort((a, b) => dist(a) - dist(b))[0];
   if (relief && c.men >= 50 && !hurt) { hunt(c, relief, 'eilt'); return; }
-  if (c.men >= c.want && !hurt) {
+  // Rot und ein gutes Omen lassen früher losziehen, Grün sammelt länger
+  const wantK = Math.max(0.75, Math.min(1.15, 1 - wesenAnteil(cw, 'rot') * 0.2 - Math.max(0, omenFuer(cw)) * 0.15 + wesenAnteil(cw, 'gruen') * 0.1));
+  if (c.men >= c.want * wantK && !hurt) {
     // Einen schwächeren Feind in der Nähe stellen
-    const prey = foes.filter((e) => dist(e) < 220 * MAP_S && e.men <= c.men * tr.hunt && chasing(e) < 1).sort((a, b) => dist(a) - dist(b))[0];
-    if (prey && (LEADER[c.id].trait === 'kuehn' || Math.random() < 0.5)) { hunt(c, prey, 'zieht'); return; }
+    const huntK = tr.hunt * Math.pow(1 / need, 0.35);
+    const prey = foes.filter((e) => dist(e) < 220 * MAP_S && e.men <= c.men * huntK && chasing(e) < 1).sort((a, b) => dist(a) - dist(b))[0];
+    if (prey && Math.random() < Math.max(0.15, Math.min(1, 0.25 + forsch * 0.7 + omenFuer(cw) * 0.2))) { hunt(c, prey, 'zieht'); return; }
     const camp = commanders().filter((o) => o.host === c.host && (o.st === 'zug' || o.st === 'belagerung')).length;
-    if (camp < 2) {
+    const zahm = wesenAnteil(cw, 'gruen') >= 0.5;
+    if (camp < (zahm ? 1 : 2) && (!zahm || Math.random() < 0.5)) {
       const t = pickTarget(c);
       if (t && t.route) {
         c.st = 'zug'; c.tgt = t.s.id; assignRoute(c, hereNode(c), t.route);

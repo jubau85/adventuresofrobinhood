@@ -14,6 +14,7 @@ import { ringR, outerR } from './plots.js';
 import { hasRoom } from './bergfried.js';
 import { seasonIndex } from './sim.js';
 import { weatherKind } from './weather.js';
+import { wesenWert, wesenAnteil, omenFuer } from './wesen.js';
 
 // Mauervorteil: So viele Angreifer wiegt ein Verteidiger hinter dieser Mauer auf (gleiche Güte vorausgesetzt)
 export const MAUER = { offen: 1.25, holz: 2.0, stein: 2.5, festung: 3.0, bergfried: 4.0 };
@@ -178,6 +179,11 @@ export function yieldChance(sg, aMen, dMen, qa = 1, qd = 1) {
   if (r > 2) c += 0.18; else if (r > 1.3) c += 0.08;
   if (L.dSick > 0.3) c += 0.1;
   if (L.relief) c -= 0.35;
+  // Wesen des Burgherrn: Rot ergibt sich kaum, Grün schont die Seinen, Blau rechnet die Übermacht, Gelb liest die Zeichen
+  const w = sg.dW;
+  if (w) {
+    c = c * (0.2 + wesenWert(w, 'nachgiebig') * 1.2) + wesenAnteil(w, 'blau') * (r > 2 ? 0.3 : r > 1.3 ? 0.12 : 0) - omenFuer(w) * 0.15;
+  }
   return clamp(c, 0, 0.92);
 }
 // Lassen sich die Angreifer den Abzug abkaufen? Hungernde, kranke, mutlose Heere eher
@@ -190,6 +196,8 @@ export function bribeChance(sg, aMen, dMen, qa = 1, qd = 1) {
   const r = stormRatio(sg, aMen, dMen, qa, qd);
   if (r > 1.6) c -= 0.3; else if (r > 1.1) c -= 0.12;
   if (activeRing(L) && activeRing(L).hp <= 0) c -= 0.15;
+  // Wer Gold schätzt (Blau), lässt sich den Abzug eher abkaufen als einer, der Ruhm sucht (Rot)
+  if (sg.aW) c *= 0.4 + wesenWert(sg.aW, 'gold') * 0.6;
   return clamp(c, 0.03, 0.9);
 }
 export function bribePrice(sg, aMen) { return Math.round((aMen * 9 * (0.6 + sg.L.aMor / 100)) / 10) * 10; }
@@ -298,7 +306,7 @@ export function ledgerDay(sg, ctx) {
     ev.push({ k: 'tod', side: 'a', n, why: 'gegenmine' }, { k: 'zerstoert', id: 'stollen' });
   }
   // --- Ausfall bei Nacht (ohne dich): Mutige Besatzungen wagen ihn, solange kein Ring ums Lager geht
-  if (!ctx.home && !L.inKeep && L.dMor > 55 && ctx.dMen > ctx.aMen * 0.35 && G.s.day - L.sallied > 3 && Math.random() < 0.12) {
+  if (!ctx.home && !L.inKeep && L.dMor > 55 && ctx.dMen > ctx.aMen * 0.35 && G.s.day - L.sallied > 3 && Math.random() < 0.12 * (ctx.dW ? 0.5 + wesenWert(ctx.dW, 'mut') : 1)) {
     ev.push(...sallyResult(sg, ctx));
   }
   // --- Vorräte und Wasser der Verteidiger
@@ -340,16 +348,29 @@ export function ledgerDay(sg, ctx) {
   if (!ctx.lead) {
     const r = stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), entry = bestEntry(L);
     const desperate = L.aFood <= 0 || !!(L.relief && L.relief.day - G.s.day <= 1);
-    if (L.aMor <= 8 || ctx.aMen < L.aMen0 * 0.3 || day > 45) { ev.push({ k: 'abzug' }); return ev; }
+    // Wesen des Feldherrn: Rot stürmt früh, Gelb wenn die Zeichen gut stehen, Grün verhandelt und zieht eher ab,
+    // Blau stürmt nur durch eine Bresche und hungert sonst aus
+    const aw = ctx.aW, rot = wesenAnteil(aw, 'rot'), gruen = wesenAnteil(aw, 'gruen'), blau = wesenAnteil(aw, 'blau');
+    const omen = aw ? omenFuer(aw) : 0;
+    const limit = aw ? 45 + Math.round(blau * 20 - gruen * 15) : 45;
+    if (L.aMor <= 8 + (aw ? gruen * 15 : 0) || ctx.aMen < L.aMen0 * 0.3 || day > limit) { ev.push({ k: 'abzug' }); return ev; }
     // Wurde der Sturm auf diesem Weg eben abgeschlagen, wartet das Heer auf eine Bresche, mehr Männer oder Hunger drinnen
-    const rep = L.repelled, again = rep && rep.entry === entry && G.s.day - rep.day < 4 && r < (rep.ratio || 0) * 1.25 && !desperate;
-    if (entry && !again && (r >= (entry === 'leitern' ? 1.5 : 1.25) || (desperate && r >= 0.95))) { ev.push({ k: 'sturm', entry, r }); return ev; }
+    const rep = L.repelled, again = rep && rep.entry === entry && G.s.day - rep.day < (aw ? Math.round(4 - rot * 2) : 4) && r < (rep.ratio || 0) * 1.25 && !desperate;
+    const fk = aw ? 0.75 + wesenWert(aw, 'angriff') * 0.25 - omen * 0.25 : 1;
+    const need = (entry === 'leitern' ? 1.5 - (aw ? rot * 0.3 : 0) : 1.25) * fk;
+    const waits = aw && blau >= 0.5 && entry !== 'bresche' && entry !== 'offen' && !desperate;
+    if (entry && !again && !waits && (r >= need || (desperate && r >= 0.95))) {
+      if (aw && omen > 0.3 && wesenAnteil(aw, 'gelb') >= 0.4) say('Die Zeichen stehen günstig. Mit Gesang und erhobenen Fahnen rückt das Heer zum Sturm vor.');
+      ev.push({ k: 'sturm', entry, r }); return ev;
+    }
+    if (waits && entry && r >= need && !L.saidWait) { L.saidWait = true; say('Der Feldherr lässt nicht stürmen. Er will die Burg aushungern, bis eine Bresche klafft.'); }
     if (desperate && r < 0.7 && L.aMor < 20) { ev.push({ k: 'abzug' }); return ev; }
-    // Ein Herold vor dem Tor: Übergabe gegen freien Abzug
-    if (day >= 3 && (day % 4 === 3 || (L.hunger || L.thirst))) ev.push({ k: 'herold' });
+    // Ein Herold vor dem Tor: Übergabe gegen freien Abzug (Grün schickt ihn früh und oft)
+    const herold = aw && gruen >= 0.4 ? day >= 2 && day % 2 === 0 : day >= 3 && day % 4 === 3;
+    if (herold || (day >= 3 && (L.hunger || L.thirst))) ev.push({ k: 'herold' });
   }
   // --- Die Verteidiger geben auf, wenn nichts mehr geht
-  if (L.dMor <= 3 || (L.inKeep && L.keepFood <= -2)) ev.push({ k: 'aufgabe' });
+  if (L.dMor <= 3 + (ctx.dW ? wesenAnteil(ctx.dW, 'gruen') * 8 : 0) || (L.inKeep && L.keepFood <= -2)) ev.push({ k: 'aufgabe' });
   return ev;
 }
 
