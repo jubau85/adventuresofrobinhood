@@ -1779,3 +1779,66 @@ der Arm schon unten war. Jetzt wird die Hand selbst gemessen:
   behalten ihre eigene Haltung; Figuren ohne Messung den alten Weg.
 - **Prüfen:** Probebilder je Bewegung, Richtung und Bild mit eingeblendeten Achsen, bis jede Waffe in jeder Phase
   dem Unterarm folgt.
+
+## Lehnswesen, Heerfolge, Versorgung und Sold (0.8.43, in Arbeit)
+
+Ziel: Die Herren der Karte 1194 sind die Mächte im Land. Sie halten Land, leben von seinen Abgaben, halten davon eine
+kleine Hausmacht, folgen ihrem König in den Krieg und mehren ihre Macht durch Fehde, Heirat und Bündnis. Kein Graf
+kann aus eigener Kraft ein großes Heer führen; große Heere bringen nur Könige und Bündnisse auf, und nur eine Weile.
+Die sechs Barone entfallen: Jeder Herr ist jetzt einer. Spielstände älterer Fassungen passen nicht (Version 13).
+
+### Begriffe
+
+- **Herrscher** (war.js ALLEGIANCE: König Richard, Prinz Johann, König Philipp, Kaiser Heinrich …): oberster Lehnsherr
+  seiner Partei. Er hält das Krongut, führt seine drei Heerführer (heerfuehrer.js) und ruft seine Vasallen.
+- **Herr** (herren.js): Graf, Herzog, Herr, Bischof oder Abt. Vasall des Herrschers seiner Partei (`l.partei`, aus dem
+  Sitz; Bischöfe tragen weiter die Farbe der Kirche, folgen aber dem Herrscher ihres Landes). Sheriffs sind Beamte des
+  Königs: Das Land ihrer Grafschaft ist Krongut, sie führen dessen Aufgebot.
+- **Halter** eines Ortes: ein Herr (`g:…`, `b:…`), eine Partei (Krongut, Kirchengut, Gildestadt; Schlüssel wie bisher
+  der Burgbesitz), du (`spieler`) oder ein Mitspieler (`p:<Sitz>`). Der Halter bekommt die Abgaben des Ortes.
+- **Burgbezirk** (shires.js, bisher „Grafschaft“ genannt): eine Burg mit den Orten ringsum. Wer die Burg nimmt, nimmt die
+  Orte des Bezirks, die ihr bisheriger Halter hielt. Die Burgbezirke bleiben die Einheit für Krieg und Eroberung.
+- **Lehen** (Gebiet der Karte 1194): Am Anfang hält jeder weltliche oder geistliche Herr die Orte seines Gebiets
+  (auch weiterer Gebiete, wenn er mehrere hat); die Orte der Krongebiete hält die Partei des Ortes.
+
+### Stufe A – Land und Lehen
+
+- `lehen.js`: Halter je Ort (`G.s.lehen.orte`, nur Abweichungen vom Anfang), Lehnsherr je Herr, Herrscher je Partei
+  und Land, Abgaben, Hausmacht, Schatz, Schwierigkeitsgrade.
+- **Einkommen** eines Herrn je Tag: Abgaben seiner Orte (Burg 10, Stadt 15, Markt 8, Abtei und Halle 6, Dorf 3) mal
+  Schwierigkeit. **Hausmacht**: Ritter und Knechte, Sold im Mittel 0,8 Gold je Mann und Tag; er wirbt, solange Einkommen
+  und Schatz reichen, und kann er nicht zahlen, laufen Leute fort. Ein Graf mit Burg, Markt und drei Dörfern hält so
+  gut 20 bis 30 Mann, ein großer Fürst einige hundert.
+- **Schwierigkeit** (leicht, mittel, schwer, meisterlich) zusätzlich zu den vier Farben (wesen.js): Die Farbe sagt,
+  *was* ein Herr will (Rot greift an, Gelb sucht Feste und Bündnisse, Grün hält Treue und baut, Blau rechnet und wartet),
+  der Grad, *wie gut* er es kann: Einkommen, wie oft er das Klügste wählt, wie früh er dir grollt und Fehde ansagt,
+  wie stark seine Leute sind, wie treu die Vasallen ihrem Herrscher folgen.
+- **Barone entfallen**: ihre sechs erfundenen Burgen, die Liste in der Lobby und der Reiter „Barone“. Was an ihnen hing,
+  geht an die Herren: Fehde mit dir, Heirat, Verlobung und Pfand eines Kindes, Gefangenschaft und Lösegeld, Gesandte,
+  Geschenke, Bündnis und Frieden, Hilfe verbündeter Herren bei deinen Belagerungen, Belagerung ihrer Burgen.
+- Reiter **„Herren und Lehen“** auf der großen Karte: je Herrscher seine Vasallen mit Land, Hausmacht, Haltung zu dir
+  und (wenn bekannt) ihrer Farbe; die Ebene „Besitz“ färbt das Land nach den Haltern.
+
+### Stufe B – Versorgung und Sold
+
+Jedes Heer (deine Banner, die Heerführer, die Leute der Herren, die Aufgebote) zahlt täglich Sold aus der Kasse seines
+Herrn und isst aus seinem Tross. Nachschub kauft es in eigenen und befreundeten Orten, in Feindesland plündert es (das
+verheert das Land und kostet Ansehen). Hunger senkt die Moral, bringt Seuchen und Fahnenflucht; im Winter ist alles
+knapper. Die Heerführer werben nur so viele Männer, wie das Krongut ihrer Partei bezahlen kann.
+
+### Stufe C – Heerfolge
+
+Führt ein Herrscher Krieg, ruft er seine Vasallen in Reichweite auf. Jeder schuldet Männer nach seinem Land (Ritter je
+Burg und Halle, Knechte je Dorf und Markt, mehr je Stadt), 40 Tage ohne Sold. Er kommt, schickt Schildgeld, kommt zu spät
+oder verweigert sich, je nach Treue, Farbe, eigener Fehde und Weg. Die Aufgebote ziehen als eigene Gruppen mit Fahne zum
+Heerführer und stärken ihn; nach 40 Tagen zahlt der Herrscher oder sie ziehen heim. Wer sich verweigert, fällt in
+Ungnade, wer es wiederholt, verliert sein Lehen oder verfällt der Acht. Hast du einem Herrscher geschworen, ruft er
+auch dich: Folge leisten (mit deinen Bannern zum Sammelplatz), Schildgeld zahlen oder ablehnen.
+
+### Stufe D – Politik der Herren
+
+Fehden werden mit der Hausmacht geführt: Die Leute ziehen gegen die Burgen des Gegners, und wer eine nimmt, hält ihren
+Bezirk (der Herrscher bestätigt oder ahndet es). Häuser heiraten untereinander, Erbtöchter bringen ihr Land mit, stirbt
+ein Haus aus, fällt sein Lehen an den Herrscher, der es einem treuen Vasallen gibt. Verwandte und Verbündete helfen in
+Fehden, gegen zu Starke bilden sich Bündnisse. Starke Vasallen schwacher Herrscher begehren auf oder wechseln die
+Partei. Herren, die du besiegst oder die dir schwören, werden deine Vasallen, und du kannst sie aufbieten.
