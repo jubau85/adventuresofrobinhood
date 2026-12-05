@@ -244,10 +244,12 @@ function herrStep(l, o, dt) {
       o.dead = 0; o.gen = (o.gen || 0) + 1; o.x = p.x; o.y = p.y; o.at = l.seat; o.to = null; o.until = herrNow() + DAY_LEN;
       // Der Nachfolger trägt einen Namen aus der Gegend
       o.nach = hnErfinde(s, `${l.id}#${o.gen}`, !!l.female, !herrBischof(l) && l.kind !== 'abt' && l.kind !== 'sheriff');
-      o.vakant = 0;
+      o.vakant = 0; o.captive = null; o.acht = null; o.bann = null;
       // Wer erbt oder belehnt wird, bekommt sein Land (haeuser.js)
       if (G.herrNachfolge) G.herrNachfolge(l, o);
-      if (humanDist(s.x, s.y) < 400) log(`In ${s.name} hat ${herrDisplayName(l, o)} das Erbe angetreten.`);
+      const t = `In ${s.name} hat ${herrDisplayName(l, o)} das Erbe angetreten.`;
+      if (Math.hypot(s.x - G.s.player.x, s.y - G.s.player.y) < 400) log(t);
+      if (G.mpHerrKunde) G.mpHerrKunde(t, [l.id]);   // die Mitspieler hören es nach ihrem Ort (mpherren.js)
     }
     return;
   }
@@ -461,7 +463,7 @@ G.herrenAmOrt = (ids, siteId) => {
 // ---------------------------------------------------------------- Begegnung
 addHook('onTravelerClick', (g, u) => {
   if (!g.herrId || g.engaged) return false;
-  const l = HERR_BY_ID && HERR_BY_ID.get(g.herrId);
+  const l = herrById(g.herrId);
   if (!l) return false;
   const o = herrState(l), seat = herrSite(l.seat), to = o.to && herrSite(o.to), at = !o.to && herrSite(o.at);
   const nm = herrDisplayName(l, o), Nm = nm[0].toUpperCase() + nm.slice(1);
@@ -513,7 +515,7 @@ function herrMitre(c, x, y, s) {
 }
 // Zeichen der Herren auf der großen Karte (render.js drawMap, nahe Stufe); Name ab starker Vergrößerung
 G.drawHerrenMap = (c, v, w, h, miniPos) => {
-  if (!G.world || herrGast()) return;
+  if (!G.world) return;
   const big = v.s > 1.1;
   c.save();
   c.textAlign = 'left';

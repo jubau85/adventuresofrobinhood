@@ -99,6 +99,10 @@ function guestDay() {
   dailyHostedTourney();
   dailyFest();
   dailyHeerfolge();
+  // Dein Verhältnis zu den Herren: Fehden mit dir, Tribut deiner Vasallen, Heerzüge gegen deine Burgen (die Welt der
+  // Herren rechnet der Gastgeber, mpherren.js)
+  dailyHerrpolitik();
+  if (G.dailyFehden) G.dailyFehden();
   if (G.dailyCaptives) G.dailyCaptives(false);
   if (G.dailyLandfrieden) G.dailyLandfrieden(false);
   if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();

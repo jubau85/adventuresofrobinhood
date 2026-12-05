@@ -49,7 +49,15 @@ export function herrStufe(l) { const inc = herrEinkommen(l); return inc >= 90 ? 
 export function herrBund(id) { return !!herrPol(id).bund; }
 export function herrVasallVonDir(id) { return !!herrPol(id).vasall; }
 export function herrInFehde(id) { return !!fehdeZwischen(id, 'held'); }
-export function herrGefangen(id) { return !!herrPol(id).captive; }
+export function herrGefangen(id) { return !!herrHaft(id); }
+// Gefangenschaft eines Herrn: gehört zur Welt (herren.js, o.captive); ältere Spielstände hatten sie in hPol
+export function herrHaft(id) {
+  const l = herrById(id);
+  if (!l) return null;
+  const o = herrState(l), p = G.s.hPol && G.s.hPol[id];
+  if (p && p.captive) { if (!o.captive && !o.dead) o.captive = p.captive; delete p.captive; }
+  return o.captive || null;
+}
 export const meineVasallen = () => herren().filter((l) => herrDa(l.id) && herrVasallVonDir(l.id));
 export const meineVerbuendeten = () => herren().filter((l) => herrDa(l.id) && herrBund(l.id) && !herrVasallVonDir(l.id));
 const hpAnteil = (id, f) => wesenAnteil(herrWesen(herrById(id)), f);
@@ -410,7 +418,7 @@ export function dailyHerrpolitik() {
     const l = herrById(id);
     if (!l) { delete G.s.hPol[id]; continue; }
     const p = herrPol(id), o = herrState(l);
-    if (o.dead || p.captive) continue;
+    if (o.dead || herrGefangen(id)) continue;
     const k = herrKasse(l);
     // Vasallen zahlen Tribut: ein Viertel ihres Einkommens
     if (p.vasall) { const t = Math.max(2, Math.round(herrEinkommen(l) * 0.25)); const n = Math.min(t, Math.max(0, Math.floor(k.gold))); k.gold -= n; G.s.gold += n; p.tribut = (p.tribut || 0) + n; }

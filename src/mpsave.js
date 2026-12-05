@@ -7,6 +7,7 @@
 
 import { G } from './state.js';
 import { mpOn, mpOnTick, mpSendTo, mpBroadcast, mpSeatOf, SHARED_KEYS } from './mp.js';
+import { HERREN_WELT_KEYS } from './mpherren.js';
 import { saveData, writeMpSave } from './save.js';
 import { SAVE_VERSION } from './data.js';
 import { SHIRES } from './shires.js';
@@ -14,11 +15,11 @@ import { SHIRES } from './shires.js';
 // Nach einer Antwort eines Gastes kurz warten, ob noch mehr kommen, dann einmal schreiben
 const STAND_WAIT = 2.5, STAND_MAX = 4e6;
 
-// Was dem Spieler allein gehört: alles außer der gemeinsamen Welt, den Märkten und dem Belagerungsbuch (die
-// Belagerungen rechnet der Gastgeber)
+// Was dem Spieler allein gehört: alles außer der gemeinsamen Welt, den Märkten, dem Belagerungsbuch (die
+// Belagerungen rechnet der Gastgeber) und der Welt der Herren (mpherren.js)
 export function ownStand() {
   const d = saveData();
-  for (const k of [...SHARED_KEYS, 'towns', 'belag']) delete d.s[k];
+  for (const k of [...SHARED_KEYS, 'towns', 'belag', ...HERREN_WELT_KEYS]) delete d.s[k];
   delete d.groups;
   return d;
 }

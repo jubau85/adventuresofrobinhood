@@ -2,8 +2,8 @@
 // - Heerführer (heerfuehrer.js): von einem feindlichen Heerführer in der Feldschlacht oder von einem Menschen, der den
 //   Heerführer selbst vom Pferd holt. Stand am Heerführer: c.captor (wer ihn hält), c.heldAt (wo), c.until (wann seine
 //   Partei das Lösegeld zahlt; bei Menschen nie von selbst), c.offer (Lösegeld, das seine Partei einem Menschen bietet).
-// - Herren (herrpolitik.js): wenn ihr Heerzug in der Fehde vor deiner Burg scheitert. Stand: G.s.hPol[id].captive =
-//   { by, at, since, until, ransom, offer }.
+// - Herren (herrpolitik.js): wenn ihr Heerzug in der Fehde vor deiner Burg scheitert. Stand am Herrn (herren.js, gehört
+//   zur Welt): o.captive = { by, at, since, until, ransom, offer } (bis 0.8.43 in G.s.hPol[id].captive).
 //   Solange er gefangen ist, ruht seine KI.
 // - Deine Gefährten: Fallen sie gegen Truppen einer Partei, eines Herrn oder gegen Wegelagerer, werden sie manchmal
 //   gefangen statt verwundet (status 'gefangen', u.captive).
@@ -24,10 +24,10 @@ import { rand, randInt, pick } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { siteById } from './economy.js';
 import { HOSTS, commanders, commander, cmdName, holdCommander, freeCommander } from './heerfuehrer.js';
-import { herrById } from './herren.js';
+import { herrById, herren, herrState } from './herren.js';
 import { isHerrHalter, herrKasse } from './lehen.js';
 import { changeHerrRel } from './fehden.js';
-import { herrPol, herrName, herrStufe } from './herrpolitik.js';
+import { herrPol, herrName, herrStufe, herrHaft } from './herrpolitik.js';
 const herrSitz = (id) => { const l = herrById(id); return l ? siteById(l.seat) : null; };
 import { castleSite } from './castle.js';
 import { spawnGroup, rebuildUnits, partyMembers, computeStats } from './units.js';
@@ -113,9 +113,9 @@ export function captiveList() {
     out.push({ kind: 'heerfuehrer', ref: c.id, name: cmdName(c), owner: HOSTS[c.host] ? HOSTS[c.host].title : c.host, ownerF: HOSTS[c.host] && HOSTS[c.host].faction,
       by: c.captor, at: c.heldAt, since: c.since, until: isHuman(c.captor) ? null : c.until, ransom: ransomFor('heerfuehrer', c.id), offer: c.offer || 0, held: isMine(c.captor) });
   }
-  for (const id of Object.keys(G.s.hPol || {})) {
-    const k = G.s.hPol[id].captive;
-    if (!k || !herrById(id)) continue;
+  for (const l of herren()) {
+    const id = l.id, k = herrHaft(id);
+    if (!k) continue;
     out.push({ kind: 'herr', ref: id, name: herrName(id), owner: 'sein Haus', by: k.by, at: k.at, since: k.since, until: isHuman(k.by) ? null : k.until, ransom: k.ransom, offer: k.offer || 0, held: isMine(k.by) });
   }
   for (const u of G.s.companions) {
@@ -193,13 +193,22 @@ G.cmdCaptured = (c, by) => {
   }
 };
 // Ein Herr scheitert in der Fehde vor deiner Burg: manchmal gerät er in deine Gefangenschaft (herrpolitik.js)
+// Im Mehrspieler setzt der Gastgeber die Gefangenschaft (Welt); der Gast meldet sie (Befehl herrFang)
 G.herrMaybeCaptured = (id, site) => {
-  const p = herrPol(id);
-  if (!herrById(id) || p.captive || Math.random() >= 0.2) return false;
-  p.captive = { by: myKey(), at: site.id, since: G.s.day, until: G.s.day + randInt(15, 25), ransom: ransomFor('herr', id) };
-  p.march = null;
+  const l = herrById(id);
+  if (!l || herrHaft(id) || Math.random() >= 0.2) return false;
+  const k = { by: myKey(), at: site.id, since: G.s.day, until: G.s.day + randInt(15, 25), ransom: ransomFor('herr', id) };
+  herrState(l).captive = k;
+  if (G.mp && G.mp.role === 'guest') mpCommand('herrFang', { id, at: site.id, ransom: k.ransom });
+  herrPol(id).march = null;
   return true;
 };
+mpAddCommand('herrFang', (mp, from, a) => {
+  const seat = mpSeatOf(from), l = a && herrById(a.id);
+  if (!seat || !l || herrState(l).dead || herrHaft(l.id)) return { ok: false };
+  herrState(l).captive = { by: `p:${seat}`, at: typeof a.at === 'string' ? a.at : l.seat, since: G.s.day, until: G.s.day + 20, ransom: Math.max(50, Math.min(2000, a.ransom | 0)) };
+  return { ok: true };
+});
 
 // ---------------------------------------------------------------- Tageslauf
 // world: Heerführer und Herren (Einzelspiel und Gastgeber); immer: eigener Held und Gefährten
@@ -246,20 +255,23 @@ function dailyWorldCaptives() {
       }
     }
   }
-  for (const id of Object.keys(G.s.hPol || {})) {
-    const l = herrById(id), k = G.s.hPol[id].captive;
-    if (!k || !l) continue;
+  for (const l of herren()) {
+    const id = l.id, k = herrHaft(id);
+    if (!k) continue;
     const kasse = herrKasse(l), nm = herrName(id), Nm = nm.charAt(0).toUpperCase() + nm.slice(1);
-    if (Math.random() < escapeChance(k.by, k.since, 0.03)) { freeHerr(id, `${Nm} ist aus der Gefangenschaft entkommen.`); if (isMine(k.by)) { log(`${Nm} ist dir entkommen! Er wird dir das nicht vergessen.`, 'bad'); changeHerrRel(id, -10); } continue; }
-    if (isHuman(k.by)) { if (!k.offer && G.s.day - k.since >= 3) { k.offer = Math.min(k.ransom, Math.max(50, Math.floor(kasse.gold))); if (isMine(k.by)) log(`Das Haus von ${nm} bietet ${k.offer} Gold Lösegeld.`, 'gold'); } continue; }
+    // Hält ihn ein Mitspieler, bekommt der die Nachricht (mpherren.js)
+    const an = (text, kind, rel = 0) => { if (isMine(k.by)) { log(text, kind); if (rel) changeHerrRel(id, rel); } else if (G.mpKundeAn) G.mpKundeAn(k.by, text, kind, rel ? { id, n: rel } : null); };
+    if (Math.random() < escapeChance(k.by, k.since, 0.03)) { freeHerr(id, `${Nm} ist aus der Gefangenschaft entkommen.`); if (isHuman(k.by)) an(`${Nm} ist dir entkommen! Er wird dir das nicht vergessen.`, 'bad', -10); continue; }
+    if (isHuman(k.by)) { if (!k.offer && G.s.day - k.since >= 3) { k.offer = Math.min(k.ransom, Math.max(50, Math.floor(kasse.gold))); an(`Das Haus von ${nm} bietet ${k.offer} Gold Lösegeld.`, 'gold'); } continue; }
     // Seine Leute zahlen, sobald das Geld beisammen ist
     if (G.s.day >= (k.until || 0) && kasse.gold >= k.ransom) { kasse.gold -= k.ransom; freeHerr(id, `${Nm} ist gegen ${k.ransom} Gold Lösegeld frei.`); }
   }
 }
 function freeHerr(id, text) {
-  const p = G.s.hPol && G.s.hPol[id];
-  if (!p) return;
-  p.captive = null;
+  const l = herrById(id);
+  if (!l) return;
+  herrHaft(id);
+  herrState(l).captive = null;
   if (text) log(text, 'info');
 }
 
@@ -291,11 +303,12 @@ function worldOp(who, op, kind, ref) {
     if (op === 'freilassen' || op === 'loesegeld' || op === 'tausch') { freeCommander(c, null); return { ok: true, gold: op === 'loesegeld' ? (c.offer || ransomFor('heerfuehrer', c.id)) : 0 }; }
   }
   if (kind === 'herr') {
-    const p = G.s.hPol && G.s.hPol[ref], k = p && p.captive, l = herrById(ref);
+    const l = herrById(ref), k = l && herrHaft(ref);
     if (!k || !l) return { ok: false, msg: 'Er ist nicht mehr gefangen.' };
-    if (op === 'kaufen' || op === 'befreien') { if (isHuman(k.by)) return { ok: false, msg: 'Ein Mensch hält ihn.' }; p.captive = { by: who, at: (prisonFor(who, 0, 0) || {}).id, since: G.s.day, ransom: k.ransom }; return { ok: true }; }
+    const o = herrState(l);
+    if (op === 'kaufen' || op === 'befreien') { if (isHuman(k.by)) return { ok: false, msg: 'Ein Mensch hält ihn.' }; o.captive = { by: who, at: (prisonFor(who, 0, 0) || {}).id, since: G.s.day, ransom: k.ransom }; return { ok: true }; }
     if (k.by !== who) return { ok: false, msg: 'Du hältst ihn nicht.' };
-    if (op === 'freilassen' || op === 'loesegeld' || op === 'tausch') { const kasse = herrKasse(l), gold = op === 'loesegeld' ? Math.max(0, Math.min(Math.floor(kasse.gold), k.offer || k.ransom)) : 0; if (gold) kasse.gold -= gold; p.captive = null; return { ok: true, gold }; }
+    if (op === 'freilassen' || op === 'loesegeld' || op === 'tausch') { const kasse = herrKasse(l), gold = op === 'loesegeld' ? Math.max(0, Math.min(Math.floor(kasse.gold), k.offer || k.ransom)) : 0; if (gold) kasse.gold -= gold; o.captive = null; return { ok: true, gold }; }
   }
   return { ok: false, msg: 'Das geht nicht.' };
 }

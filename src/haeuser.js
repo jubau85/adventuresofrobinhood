@@ -75,16 +75,18 @@ function hsStand() {
   return L;
 }
 // Was im Land geschieht: für die Tafel gemerkt; gemeldet, wenn du davon hörst
+// Im Mehrspieler hört jeder Gast davon nach seinem eigenen Ort (mpherren.js); darum stehen die Herren im Eintrag (ids)
 function hsLage(text, ids, kind = 'info', still = false) {
   const L = hsStand(), first = ids.map((id) => herrById(id)).find(Boolean), s = first && hsSite(first.seat);
   const h = hoertDavon(...ids);
-  L.lage.push({ day: G.s.day, t: text, r: s ? s.realm : null, h });
+  L.lage.push({ day: G.s.day, t: text, r: s ? s.realm : null, h, ids: ids.filter((id) => typeof id === 'string' && !id.startsWith('p:')).slice(0, 4) });
   if (L.lage.length > HS_LAGE_MAX) L.lage.splice(0, L.lage.length - HS_LAGE_MAX);
   if (h && !still) log(text, kind);
+  if (!still && G.mpHerrKunde) G.mpHerrKunde(text, ids, kind === 'bad' ? 'info' : kind);
 }
 // Die jüngsten Ereignisse für die Tafel: was du gehört hast oder was in deinem Land geschah
 export function lageImLand(realm = null, n = 10) {
-  return hsStand().lage.filter((e) => e.h || (realm && e.r === realm)).slice(-n).reverse();
+  return hsStand().lage.filter((e) => (e.ids && e.ids.length ? hoertDavon(...e.ids) : e.h) || (realm && e.r === realm)).slice(-n).reverse();
 }
 
 // ---------------------------------------------------------------- Bindungen

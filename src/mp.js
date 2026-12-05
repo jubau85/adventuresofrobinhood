@@ -253,6 +253,7 @@ function welcome(mp, from, d) {
   mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });
   mp.tr.broadcast('sitze', { seats: mp.seats });
   mp.hash.world = '';
+  if (G.mpHerrenBald) G.mpHerrenBald();   // der Stand der Herren (mpherren.js)
 }
 
 // Gastgeber: ein Gast, der nach einem Aussetzer wieder da ist, bekommt seinen Platz zurück, wenn er noch frei ist
@@ -448,6 +449,7 @@ function migrate(mp) {
     mp.tr.broadcast('sitze', { seats: mp.seats });
     log('Der Gastgeber ist fort. Du führst die Partie jetzt weiter.', 'gold');
     if (G.onBecomeHost) G.onBecomeHost();
+    if (G.mpHerrenBald) G.mpHerrenBald();
   } else mp.hostId = alive[0];
 }
 

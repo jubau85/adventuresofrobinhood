@@ -11,15 +11,19 @@
 // - Auch du: Wer den Landfrieden immer wieder bricht, verfällt der Acht; wer einen Bischof erschlägt oder bei der Kirche
 //   ganz in Verruf gerät, dem Bann. Dann greifen dich die Herren und die Leute des Königs an, wo sie dich treffen.
 //   Buße beim Bischof, Sühne beim Sheriff oder Grafen des Reichs.
-// Stand: G.s.hRel { 'a|b': Wert } (Herren untereinander), G.s.hHeld { id: Wert } (zu dir), G.s.hFehden [{ a, b, seit }]
-// (b = 'held' für eine Fehde mit dir), je Herr o.ehre, o.acht { bis, reich }, o.bann { bis, von };
-// dein Stand G.s.acht { reich, bis }, G.s.bann { bis, von }. Im Mehrspieler rechnet der Gastgeber die Herren.
+// Stand: G.s.hRel { 'a|b': Wert } (Herren untereinander), G.s.hFehden [{ a, b, seit }] (Fehden unter Herren), je Herr
+// o.ehre, o.acht { bis, reich }, o.bann { bis, von }: Das gehört zur Welt. Dein eigener Stand: G.s.hHeld { id: Wert }
+// (Verhältnis zu dir), G.s.heldFehden [{ a, b: 'held', seit, vonHeld }] (seit 0.8.44; vorher mit in hFehden),
+// G.s.acht { reich, bis }, G.s.bann { bis, von }.
+// Mehrspieler (seit 0.8.44, mpherren.js): Der Gastgeber rechnet die Welt der Herren und schickt sie allen; jeder Mensch
+// rechnet sein eigenes Verhältnis zu den Herren und seine eigenen Fehden. Was ein Gast an der Welt ändert (Kasse,
+// Ehre, Acht), geht als Befehl an den Gastgeber (herrWelt); Nachrichten aus der Welt hört jeder nach seinem Ort.
 import { G, log } from './state.js';
 import { FACTIONS } from './data.js';
 import { changeRep, addRenown } from './politics.js';
 import { herren, herrState, herrDisplayName, herrById } from './herren.js';
 import { KINGDOMS, kingdomOfRealm, kingOf, activeAt } from './landfrieden.js';
-import { difficulty } from './lehen.js';
+import { difficulty, herrKasse } from './lehen.js';
 
 const FH_FEHDE_AB = -45;     // so tief, dann droht die Fehde
 const FH_TROTZ_AB = -75;     // so tief, dann auch im Landfrieden
@@ -70,8 +74,26 @@ export function changeHerrRel(id, n, why = '') {
 function fhEhre(id, d) { const l = herrById(id); if (l) { const o = herrState(l); o.ehre = Math.max(-30, Math.min(30, (o.ehre || 0) + d)); } }
 
 // ---------------------------------------------------------------- Fehden, Acht und Bann
-const fhFehden = () => (G.s.hFehden = G.s.hFehden || []);
-export function fehdeZwischen(a, b) { return fhFehden().find((f) => (f.a === a && f.b === b) || (f.a === b && f.b === a)) || null; }
+// Fehden unter Herren (Welt); ältere Spielstände hatten deine Fehden mit darin: Sie wandern in deinen eigenen Stand
+function fhFehden() {
+  const F = (G.s.hFehden = G.s.hFehden || []);
+  if (!F.some((f) => f.b === 'held' || f.a === 'held')) return F;
+  const H = fhHeldF();
+  for (const f of F) if (f.b === 'held' && !H.some((h) => h.a === f.a)) H.push({ a: f.a, b: 'held', seit: f.seit, vonHeld: !!f.vonHeld });
+  return (G.s.hFehden = F.filter((f) => f.b !== 'held' && f.a !== 'held'));
+}
+// Deine Fehden mit Herren (dein eigener Stand)
+const fhHeldF = () => (G.s.heldFehden = G.s.heldFehden || []);
+export function fehdeZwischen(a, b) {
+  if (a === 'held' || b === 'held') { fhFehden(); const id = a === 'held' ? b : a; return fhHeldF().find((f) => f.a === id) || null; }
+  return fhFehden().find((f) => (f.a === a && f.b === b) || (f.a === b && f.b === a)) || null;
+}
+// Eine Nachricht aus der Welt der Herren: Du hörst sie, wenn sie dich angeht; im Mehrspieler hören die Mitspieler sie nach
+// ihrem Ort (mpherren.js). ohne: der Platz, der sie schon selbst gemeldet hat
+function fhKunde(text, ids, kind = 'info', ohne = null) {
+  if (ohne !== 'ich' && !(ohne && G.mp && ohne === G.mp.seat) && fhHoert(...ids)) log(text, kind);
+  if (G.mpHerrKunde) G.mpHerrKunde(text, ids, kind, ohne);
+}
 const fhAktiv = (x) => !!(x && x.bis >= fhTag());
 export function herrFreiwild(id) { const l = herrById(id); if (!l) return false; const o = herrState(l); return !o.dead && (fhAktiv(o.acht) || fhAktiv(o.bann)); }
 export function heldFreiwild() { return !!G.s && (fhAktiv(G.s.acht) || fhAktiv(G.s.bann)); }
@@ -99,46 +121,52 @@ function fhHoert(...ids) {
   });
 }
 
-function fhAcht(id, reich, warum) {
-  const l = herrById(id); if (!l) return;
+function fhAcht(id, reich, warum, ohne = null) {
+  const l = herrById(id); if (!l || !KINGDOMS[reich]) return;
   const o = herrState(l);
   o.acht = { bis: fhTag() + FH_ACHT_TAGE, reich };
   const king = kingOf(reich);
-  if (fhHoert(id)) log(`${fhCap(king.name)} verhängt die Acht über ${fhName(id)}: ${warum}. Er ist vogelfrei; wer ihn erschlägt oder fängt, verdient sich ein Kopfgeld.`, 'gold');
+  fhKunde(`${fhCap(king.name)} verhängt die Acht über ${fhName(id)}: ${warum}. Er ist vogelfrei; wer ihn erschlägt oder fängt, verdient sich ein Kopfgeld.`, [id], 'gold', ohne);
 }
-function fhBann(id, warum) {
+function fhBann(id, warum, ohne = null) {
   const l = herrById(id); if (!l) return;
   const o = herrState(l), s = fhSite(l.seat);
   const bischof = herren().filter((b) => b.kind === 'bischof' && !herrState(b).dead).map((b) => ({ b, d: Math.hypot(fhSite(b.seat).x - s.x, fhSite(b.seat).y - s.y) })).sort((x, y) => x.d - y.d)[0];
   const von = bischof ? herrDisplayName(bischof.b) : 'der Bischof';
   o.bann = { bis: fhTag() + FH_BANN_TAGE, von };
-  if (fhHoert(id)) log(`${fhCap(von)} spricht den Bann über ${fhName(id)} aus: ${warum}. Kein Priester darf ihm die Messe lesen, und wer ihn angreift, tut kein Unrecht.`, 'gold');
+  fhKunde(`${fhCap(von)} spricht den Bann über ${fhName(id)} aus: ${warum}. Kein Priester darf ihm die Messe lesen, und wer ihn angreift, tut kein Unrecht.`, [id], 'gold', ohne);
 }
 
 function fhFehdeBeginn(a, b, grund) {
   const la = herrById(a), lb = b === 'held' ? null : herrById(b);
   if (!la || fehdeZwischen(a, b)) return;
   const lf = fhLandfrieden(la);
-  fhFehden().push({ a, b, seit: fhTag() });
   if (b === 'held') {
+    fhHeldF().push({ a, b, seit: fhTag() });
     log(`${fhCap(fhName(a))} sagt dir die Fehde an${grund ? ` (${grund})` : ''}! Seine Leute greifen dich an, wo sie dich treffen, und verheeren dein Land. Sühne kannst du ihm anbieten, wenn du ihm begegnest.`, 'bad');
-  } else if (fhHoert(a, b)) {
-    log(`${fhCap(fhName(a))} sagt ${fhName(b)} die Fehde an${grund ? ` (${grund})` : ''}. Ihre Leute werden einander das Land verheeren.`, 'info');
+    // Die Acht verhängt der König über ihn (Welt): beim Gast der Gastgeber
+    if (lf) {
+      log(`${fhCap(kingOf(lf).name)} verhängt die Acht über ${fhName(a)}: Er hat den Landfrieden gebrochen und dir die Fehde angesagt. Er ist vogelfrei; wer ihn erschlägt oder fängt, verdient sich ein Kopfgeld.`, 'gold');
+      herrWelt({ k: 'acht', id: a, reich: lf, warum: 'Er hat den Landfrieden gebrochen und einem Ritter die Fehde angesagt' }, true);
+    }
+    void lb;
+    return;
   }
-  if (lf) fhAcht(a, lf, `Er hat den Landfrieden gebrochen und ${b === 'held' ? 'dir' : fhName(b)} die Fehde angesagt`);
-  void lb;
+  fhFehden().push({ a, b, seit: fhTag() });
+  fhKunde(`${fhCap(fhName(a))} sagt ${fhName(b)} die Fehde an${grund ? ` (${grund})` : ''}. Ihre Leute werden einander das Land verheeren.`, [a, b]);
+  if (lf) fhAcht(a, lf, `Er hat den Landfrieden gebrochen und ${fhName(b)} die Fehde angesagt`);
 }
 function fhFehdeEnde(f, text) {
-  const F = fhFehden(), i = F.indexOf(f);
+  const F = f.b === 'held' ? fhHeldF() : fhFehden(), i = F.indexOf(f);
   if (i >= 0) F.splice(i, 1);
-  if (f.b !== 'held') fhAddRel(f.a, f.b, Math.max(0, -10 - herrRel(f.a, f.b)));
-  else fhAddHeld(f.a, Math.max(0, -10 - herrHeldRel(f.a)));
-  if (text && fhHoert(f.a, f.b)) log(text, f.b === 'held' ? 'good' : 'info');
+  if (f.b !== 'held') { fhAddRel(f.a, f.b, Math.max(0, -10 - herrRel(f.a, f.b))); if (text) fhKunde(text, [f.a, f.b]); return; }
+  fhAddHeld(f.a, Math.max(0, -10 - herrHeldRel(f.a)));
+  if (text) log(text, 'good');
 }
 // Fehde mit dir (herrpolitik.js): von dir angesagt (vonHeld) oder von ihm
 export function fehdeHeldBeginn(id, vonHeld = false) {
   if (!herrById(id) || fehdeZwischen(id, 'held')) return;
-  if (vonHeld) { fhFehden().push({ a: id, b: 'held', seit: fhTag(), vonHeld: true }); fhAddHeld(id, -30); }
+  if (vonHeld) { fhHeldF().push({ a: id, b: 'held', seit: fhTag(), vonHeld: true }); fhAddHeld(id, -30); }
   else fhFehdeBeginn(id, 'held', null);
   if (G.herrFehdeMitHeld) G.herrFehdeMitHeld(id);
 }
@@ -153,8 +181,42 @@ export function herrEhreAendern(id, d) { fhEhre(id, d); }
 export function herrenFehdeAnsagen(a, b, grund) { fhFehdeBeginn(a, b, grund); }
 export function herrenFehdeEnde(a, b, text) { const f = fehdeZwischen(a, b); if (f) fhFehdeEnde(f, text); }
 export function hoertDavon(...ids) { return fhHoert(...ids); }
-// Ein Herr ist tot: seine Fehden enden
-function fhTod(id) { for (const f of fhFehden().slice()) if (f.a === id || f.b === id) fhFehdeEnde(f, null); }
+// Ein Herr ist tot: seine Fehden enden (die deinen auch; die Mitspieler beenden ihre im Tageslauf)
+function fhTod(id) {
+  for (const f of fhFehden().slice()) if (f.a === id || f.b === id) fhFehdeEnde(f, null);
+  for (const f of fhHeldF().slice()) if (f.a === id) fhFehdeEnde(f, null);
+}
+
+// ---------------------------------------------------------------- Änderungen an der Welt der Herren
+// Was ein Mensch an der Welt der Herren ändert: Kasse (Gold, Männer), Ehre, Acht, Bann. Beim Gast geht es an den
+// Gastgeber (mpherren.js), der es anwendet und mit dem nächsten Stand allen schickt; Kasse und Ehre ändert der Gast
+// gleich auch bei sich, damit die Tafel stimmt. selbst: Die Nachricht hat der Mensch schon selbst bekommen.
+export function herrWelt(op, selbst = false) {
+  if (!op || !op.k) return;
+  if (fhGast()) {
+    if (G.mpHerrWelt) G.mpHerrWelt(op);
+    if (op.k === 'kasse' || op.k === 'ehre') herrWeltAnwenden(op);
+    return;
+  }
+  herrWeltAnwenden(op, selbst ? (G.mp && G.mp.seat ? G.mp.seat : 'ich') : null);
+}
+// Anwenden (Einzelspiel, Gastgeber; ohne: der Platz, der die Nachricht schon hat)
+export function herrWeltAnwenden(op, ohne = null) {
+  const l = herrById(op.id);
+  if (!l || herrState(l).dead) return false;
+  const num = (v, a) => Math.max(-a, Math.min(a, Number.isFinite(+v) ? +v : 0));
+  if (op.k === 'kasse') {
+    const k = herrKasse(l);
+    k.gold = Math.max(0, Math.round(k.gold + num(op.gold, 5000)));
+    k.men = Math.max(0, Math.round(k.men + num(op.men, 200)));
+    return true;
+  }
+  if (op.k === 'ehre') { fhEhre(l.id, num(op.d, 10)); return true; }
+  const warum = typeof op.warum === 'string' ? op.warum.slice(0, 160) : '';
+  if (op.k === 'acht') { if (!fhAktiv(herrState(l).acht)) fhAcht(l.id, op.reich, warum, ohne); return true; }
+  if (op.k === 'bann') { if (!fhAktiv(herrState(l).bann)) fhBann(l.id, warum, ohne); return true; }
+  return false;
+}
 
 // ---------------------------------------------------------------- Turniere (tournament.js)
 // Die Herren der Gegend für ein Turnier: weltlich, nicht geächtet; sie werden eingeladen und reiten hin
@@ -210,7 +272,7 @@ G.herrFallFehde = (l, o, byHeld) => {
   const frei = fhAktiv(o.acht) || fhAktiv(o.bann), fehde = fehdeZwischen(id, 'held');
   fhTod(id);
   if (!byHeld) {
-    if (fhHoert(id)) log(`${Nm} ist im Kampf gefallen. Ein Nachfolger wird sich finden.`, 'info');
+    fhKunde(`${Nm} ist im Kampf gefallen. Ein Nachfolger wird sich finden.`, [id]);
     return true;
   }
   if (frei) {
@@ -290,12 +352,18 @@ G.herrenFehdeDialog = (l, o, g, u) => {
   return out;
 };
 
-// ---------------------------------------------------------------- Tageslauf (Gastgeber oder Einzelspiel)
+// ---------------------------------------------------------------- Tageslauf
+// Die Welt der Herren rechnet der Gastgeber (oder das Einzelspiel); dein eigenes Verhältnis zu ihnen jeder für sich
 export function dailyFehden() {
-  if (!G.s || !G.world || fhGast() || !G.herrenNahe) return;
+  if (!G.s || !G.world || !G.herrenNahe) return;
+  if (!fhGast()) fhWeltTag();
+  fhHeldTag();
+}
+function fhWeltTag() {
   const day = fhTag(), L = herren();
-  // Groll verblasst
-  for (const R of [G.s.hRel || {}, G.s.hHeld || {}]) for (const k of Object.keys(R)) {
+  // Groll unter den Herren verblasst
+  const R = G.s.hRel || {};
+  for (const k of Object.keys(R)) {
     if (R[k] < 0) R[k] = Math.min(0, R[k] + 1); else if (R[k] > 0) R[k] = Math.max(0, R[k] - 1);
     if (!R[k]) delete R[k];
   }
@@ -317,52 +385,30 @@ export function dailyFehden() {
     if (fhLandfrieden(lx) && r > FH_TROTZ_AB) continue;   // im Landfrieden hält er still, solange er kann
     fhFehdeBeginn(x, y, 'alter Groll vom Turnier und aus dem Land');
   }
-  // Fehden mit dir: Wer dir lange grollt, sagt sie an
-  for (const [id, v] of Object.entries(G.s.hHeld || {})) {
-    if (v > difficulty().fehde || fehdeZwischen(id, 'held') || Math.random() > 0.1) continue;
-    const l = herrById(id);
-    if (!fhWeltlich(l) || herrState(l).dead || herrFreiwild(id)) continue;
-    if (G.herrFriedlich && G.herrFriedlich(id)) continue;
-    if (fhLandfrieden(l) && v > FH_TROTZ_AB) continue;
-    fhFehdeBeginn(id, 'held', 'er hat dir die Schmach nicht vergessen');
-    if (G.herrFehdeMitHeld) G.herrFehdeMitHeld(id);
-  }
-  // Der Lauf der Fehden
+  // Der Lauf der Fehden unter Herren
   for (const f of fhFehden().slice()) {
-    const la = herrById(f.a), lb = f.b === 'held' ? null : herrById(f.b);
-    if (!la || herrState(la).dead || (f.b !== 'held' && (!lb || herrState(lb).dead))) { fhFehdeEnde(f, null); continue; }
-    const oa = herrState(la), dauer = day - f.seit;
-    if (f.b === 'held') {
-      // Er verheert dein Land (wenn du eine Burg hast) und bietet nach einer Weile selbst Frieden an
-      if (G.s.castle && Math.random() < 0.12 && !f.vonHeld) {
-        const verlust = Math.min(G.s.gold, 15 + Math.floor(Math.random() * 30));
-        G.s.gold -= verlust;
-        log(`Leute von ${fhName(f.a)} haben deine Bauern überfallen und Vieh weggetrieben (−${verlust} Gold an Abgaben).`, 'bad');
-      }
-      if (dauer > 20 && Math.random() < 0.05) fhFehdeEnde(f, `${fhCap(fhName(f.a))} ist der Fehde müde und lässt dir Frieden anbieten. Die Fehde ist beendet.`);
-      continue;
-    }
-    const ob = herrState(lb);
+    const la = herrById(f.a), lb = herrById(f.b);
+    if (!la || herrState(la).dead || !lb || herrState(lb).dead) { fhFehdeEnde(f, null); continue; }
+    const dauer = day - f.seit;
     // Verheerung
     if (Math.random() < 0.3) {
       const [x, y] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
       fhEhre(y, -1); fhAddRel(x, y, -3);
       if (Math.random() < 0.04 && !herrState(herrById(x)).bann) fhBann(x, `Seine Leute haben in der Fehde gegen ${fhName(y)} Kirchengut geplündert`);
-      else if (fhHoert(x, y) && Math.random() < 0.35) log(`In der Fehde zwischen ${fhName(f.a)} und ${fhName(f.b)} brennen Dörfer: ${fhCap(fhName(x))} verheert das Land von ${fhName(y)}.`, 'info');
+      else if (Math.random() < 0.35) fhKunde(`In der Fehde zwischen ${fhName(f.a)} und ${fhName(f.b)} brennen Dörfer: ${fhCap(fhName(x))} verheert das Land von ${fhName(y)}.`, [x, y]);
     }
-    // Ein Treffen in der Ferne kann einen das Leben kosten (nicht, wenn er gerade leibhaftig in deiner Nähe reitet)
+    // Ein Treffen in der Ferne kann einen das Leben kosten (nicht, wenn er gerade leibhaftig in der Nähe eines Menschen reitet)
     if (Math.random() < 0.02) {
       const [tot, sieger] = Math.random() < 0.5 ? [la, lb] : [lb, la];
       const ot = herrState(tot);
       if (!ot.g) {
         ot.dead = day;
-        if (fhHoert(tot.id, sieger.id)) log(`${fhCap(herrDisplayName(tot, ot))} ist in der Fehde gegen ${herrDisplayName(sieger)} gefallen.`, 'info');
+        fhKunde(`${fhCap(herrDisplayName(tot, ot))} ist in der Fehde gegen ${herrDisplayName(sieger)} gefallen.`, [tot.id, sieger.id]);
         fhTod(tot.id);
         continue;
       }
     }
     if (dauer > 8 && Math.random() < 0.07) fhFehdeEnde(f, `${fhCap(fhName(f.a))} und ${fhName(f.b)} legen ihre Fehde bei; Vermittler haben eine Sühne ausgehandelt.`);
-    void oa; void ob;
   }
   // Freiwild: Nachbarn jagen ihn, oder er tut Buße
   for (const l of L) {
@@ -371,17 +417,45 @@ export function dailyFehden() {
     if (o.acht && o.acht.bis < day) o.acht = null;
     if (o.bann && o.bann.bis < day) o.bann = null;
     if (!o.acht && !o.bann) continue;
-    if (o.bann && Math.random() < 0.04) { o.bann = null; if (fhHoert(l.id)) log(`${fhCap(herrDisplayName(l, o))} tut Buße und wird vom Bann gelöst.`, 'info'); continue; }
+    if (o.bann && Math.random() < 0.04) { o.bann = null; fhKunde(`${fhCap(herrDisplayName(l, o))} tut Buße und wird vom Bann gelöst.`, [l.id]); continue; }
     if (!o.g && Math.random() < 0.04) {
       o.dead = day;
-      if (fhHoert(l.id)) log(`${fhCap(herrDisplayName(l, o))}, der vogelfrei war, ist von Nachbarn erschlagen worden. Das Kopfgeld haben sie sich geteilt.`, 'info');
+      fhKunde(`${fhCap(herrDisplayName(l, o))}, der vogelfrei war, ist von Nachbarn erschlagen worden. Das Kopfgeld haben sie sich geteilt.`, [l.id]);
       fhTod(l.id);
     }
   }
-  // Deine Acht und dein Bann laufen ab; wer bei der Kirche ganz in Verruf gerät, wird gebannt
+}
+// Dein Stand: Groll gegen dich verblasst, wer dir lange grollt, sagt dir die Fehde an, deine Fehden laufen, deine Acht
+// und dein Bann laufen ab
+function fhHeldTag() {
+  const day = fhTag(), H = G.s.hHeld || {};
+  for (const k of Object.keys(H)) {
+    if (H[k] < 0) H[k] = Math.min(0, H[k] + 1); else if (H[k] > 0) H[k] = Math.max(0, H[k] - 1);
+    if (!H[k]) delete H[k];
+  }
+  for (const [id, v] of Object.entries(H)) {
+    if (v > difficulty().fehde || fehdeZwischen(id, 'held') || Math.random() > 0.1) continue;
+    const l = herrById(id);
+    if (!fhWeltlich(l) || herrState(l).dead || herrFreiwild(id)) continue;
+    if (G.herrFriedlich && G.herrFriedlich(id)) continue;
+    if (fhLandfrieden(l) && v > FH_TROTZ_AB) continue;
+    fhFehdeBeginn(id, 'held', 'er hat dir die Schmach nicht vergessen');
+    if (G.herrFehdeMitHeld) G.herrFehdeMitHeld(id);
+  }
+  for (const f of fhHeldF().slice()) {
+    const la = herrById(f.a);
+    if (!la || herrState(la).dead) { fhFehdeEnde(f, null); continue; }
+    // Er verheert dein Land (wenn du eine Burg hast) und bietet nach einer Weile selbst Frieden an
+    if (G.s.castle && Math.random() < 0.12 && !f.vonHeld) {
+      const verlust = Math.min(G.s.gold, 15 + Math.floor(Math.random() * 30));
+      G.s.gold -= verlust;
+      log(`Leute von ${fhName(f.a)} haben deine Bauern überfallen und Vieh weggetrieben (−${verlust} Gold an Abgaben).`, 'bad');
+    }
+    if (day - f.seit > 20 && Math.random() < 0.05) fhFehdeEnde(f, `${fhCap(fhName(f.a))} ist der Fehde müde und lässt dir Frieden anbieten. Die Fehde ist beendet.`);
+  }
   if (G.s.acht && G.s.acht.bis < day) { G.s.acht = null; log('Die Acht über dich ist abgelaufen. Du bist nicht mehr vogelfrei.', 'good'); }
   if (G.s.bann && G.s.bann.bis < day) { G.s.bann = null; log('Der Bann über dich ist aufgehoben.', 'good'); }
-  if (!fhAktiv(G.s.bann) && (G.s.rep.kirche || 0) <= -75) G.heldBann('Du hast dich zu oft an der Kirche und ihren Leuten vergangen');
+  if (!fhAktiv(G.s.bann) && ((G.s.rep || {}).kirche || 0) <= -75) G.heldBann('Du hast dich zu oft an der Kirche und ihren Leuten vergangen');
 }
 
 // ---------------------------------------------------------------- Politik-Tafel (ui.js)
@@ -391,7 +465,7 @@ export const ACHT_SUEHNE_BOTEN = FH_SUEHNE + 150;
 // Sühne für eine Fehde mit dir, durch einen Boten
 export function fehdeSuehne(id) {
   const f = fehdeZwischen(id, 'held');
-  if (!f || fhGast()) return false;
+  if (!f) return false;
   const preis = fehdeSuehnePreis(id) + FH_BOTE;
   if (G.s.gold < preis) { log(`Dafür fehlen dir ${preis - G.s.gold} Gold.`, 'bad'); return false; }
   G.s.gold -= preis;
@@ -413,7 +487,7 @@ export function fehdenListe() {
   if (!G.s) return { fehden: [], meine: [], frei: [], acht: null, bann: null };
   const F = fhFehden();
   const fehden = F.filter((f) => f.b !== 'held' && fhHoert(f.a, f.b)).map((f) => ({ a: fhName(f.a), b: fhName(f.b), seit: f.seit }));
-  const meine = F.filter((f) => f.b === 'held').map((f) => ({ id: f.a, name: fhName(f.a), seit: f.seit, vonHeld: !!f.vonHeld, preis: fehdeSuehnePreis(f.a) + FH_BOTE }));
+  const meine = fhHeldF().map((f) => ({ id: f.a, name: fhName(f.a), seit: f.seit, vonHeld: !!f.vonHeld, preis: fehdeSuehnePreis(f.a) + FH_BOTE }));
   const frei = herren().filter((l) => herrFreiwild(l.id) && fhHoert(l.id)).map((l) => ({ name: herrDisplayName(l), stand: herrStand(l.id) }));
   const acht = fhAktiv(G.s.acht) ? { in: KINGDOMS[G.s.acht.reich].in, king: kingOf(G.s.acht.reich).name, bis: G.s.acht.bis, preis: ACHT_SUEHNE_BOTEN, vorOrt: FH_SUEHNE } : null;
   const bann = fhAktiv(G.s.bann) ? { bis: G.s.bann.bis, preis: FH_BUSSE } : null;
@@ -425,4 +499,4 @@ G.fehdeSuehne = fehdeSuehne;
 G.achtSuehne = achtSuehne;
 if (typeof window !== 'undefined') window.__fehden = { herrRel, herrHeldRel, fehdeZwischen, herrFreiwild, heldFreiwild, dailyFehden, fehdenListe, fhAddRel, fhAddHeld, fhFehdeBeginn, fhAcht, fhBann, fehdeSuehne, achtSuehne };
 // Große Karte (herren.js drawHerrenMap): Vogelfreie bekommen einen roten Ring
-G.herrFreiwildMap = (id) => !fhGast() && herrFreiwild(id);
+G.herrFreiwildMap = (id) => herrFreiwild(id);

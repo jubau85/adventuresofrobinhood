@@ -37,7 +37,7 @@ function encMember(m) {
 function encGroup(g, seat) {
   const lead = g.members[0];
   const fl = (g.engaged && (!g.foes || g.foes.has(seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0);
-  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), g.members.map(encMember), g.leadSeat || ''];
+  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), g.members.map(encMember), g.leadSeat || '', g.herrId || ''];
 }
 function siegeOut() {
   const sg = G.siege;
@@ -92,7 +92,7 @@ mpOn('gruppen', (mp, from, d) => {
   let changed = false;
   for (const r of d.g.slice(0, 160)) {
     if (!Array.isArray(r) || !GROUP_TYPES[r[1]] || !Array.isArray(r[9])) continue;
-    const [id, type, fl, questId, qOwner, herrHeer, faction, x, y, ms, leadSeat] = r;
+    const [id, type, fl, questId, qOwner, herrHeer, faction, x, y, ms, leadSeat, herrId] = r;
     seen.add(id);
     let g = old.get(id);
     if (!g) {
@@ -101,6 +101,8 @@ mpOn('gruppen', (mp, from, d) => {
       changed = true;
     }
     g.faction = FACTIONS[faction] ? faction : null; g.herrHeer = typeof herrHeer === 'string' && herrHeer ? herrHeer : null; g.questId = questId || null; g.questOwner = qOwner || null; g.leadSeat = leadSeat || null;
+    // Ein Herr (herren.js): Die Begegnung rechnet der Gast mit seinem eigenen Verhältnis zu ihm
+    g.herrId = typeof herrId === 'string' && herrId ? herrId : null;
     g.engaged = !!(fl & 1) || (g.localEngage || 0) > G.time; g.provoked = !!(fl & 2); g.army = !!(fl & 4); g.defender = fl & 8 ? 1 : null;
     g.tx = numW(x, g.x); g.ty = numW(y, g.y);
     const was = new Map(g.members.map((m) => [m.id, m])), keep = [];
