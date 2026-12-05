@@ -7235,9 +7235,22 @@ const TOOL3D = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer',
 const wantsCape = (u) => u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview';
 // Gemalte Umhänge (tools/umhang.py): je Körper, Bewegung und Ebene [Bilder, Zellbreite, Zellhöhe, Fußpunkt x, y, belegte
 // Zellen r0b0 r0b1 …]. Ein Bildpunkt = 26/120 Weltpixel wie bei den Heldenbögen. Ebene hinten: vor der Figur gemalt
-// (zu Pferd nach dem Pferd), vorn: nach ihr. Für Schlag und Treffer gibt es noch keine, dort der gezeichnete Umhang.
+// (zu Pferd nach dem Pferd), vorn: nach ihr. Für Schlag und Treffer gibt es keine eigenen, dort der des Stehens.
 const UMHANG = {"held_gehen_hinten":[8,83,83,45.0,109.0,"1111111111111111111111111111111100000000000000000000000011111111"],"held_gehen_vorn":[8,71,85,37.0,110.0,"1111111111111111111111111111111111111111111111111111111111111111"],"held_laufen_hinten":[8,82,82,45.0,108.0,"1111111111111111111111111111111100000000000000000000000011111111"],"held_laufen_vorn":[8,68,82,36.0,112.0,"1111111111111111111111111111111111111111111111111111111111111111"],"held_reiten_hinten":[1,64,67,32.0,108.0,"11110001"],"held_reiten_vorn":[1,70,68,36.0,108.0,"11111111"],"held_stehen_hinten":[4,74,81,41.0,103.0,"11011111101110110010011001001101"],"held_stehen_vorn":[4,64,84,34.0,108.0,"11111111111111111111111111111111"],"heldin_gehen_hinten":[8,87,98,44.0,102.0,"1111111111111111111111111111111100000000000000000000000011111111"],"heldin_gehen_vorn":[8,72,105,35.0,102.0,"1111111111111111111111111111111111111111111111111111111111111111"],"heldin_laufen_hinten":[8,86,96,44.0,103.0,"1111111111111111111111111111111100000000000000000000000011111111"],"heldin_laufen_vorn":[8,73,100,36.0,103.0,"1111111111111111111111111111111111111111111111111111111111111111"],"heldin_reiten_hinten":[1,65,64,32.0,101.0,"11110001"],"heldin_reiten_vorn":[1,71,71,36.0,104.0,"11111111"],"heldin_stehen_hinten":[4,75,94,40.0,97.0,"11011111101110110010011001001101"],"heldin_stehen_vorn":[4,63,105,33.0,100.0,"11111111111111111111111111111111"]};
 const CAPE_ANIM = { stehen: 'stehen', gehen: 'gehen', laufen: 'laufen', reiten: 'reiten', reiten_nah: 'reiten' };
+// Im Kampf bleibt der Umhang (seit 0.8.42): der ruhige Umhang des Stehens, von vorn und von der Seite nur die hintere
+// Ebene (sonst läge der Saum über dem schlagenden Arm), von hinten auch die vordere, die den Rücken deckt
+const CAPE_KAMPF = new Set(['kampfhaltung', 'schlag', 'stich', 'hacken', 'wuchthieb', 'schildstoss', 'abwehr', 'getroffen', 'bogen', 'nachladen']);
+// Vorlehnen beim Schlag (seit 0.8.42): die Meshy-Bewegungen schlagen aufrecht; die ganze Figur neigt sich um den Fußpunkt
+// in die Schlagrichtung, beim Ausholen ein wenig zurück. Stärke je Bewegung in Bogenmaß.
+const LEAN3D = { schlag: 0.15, hacken: 0.17, wuchthieb: 0.2, stich: 0.19, schildstoss: 0.17, kampfhaltung: 0.05 };
+function leanOf(anim, frame, n) {
+  const amp = LEAN3D[anim];
+  if (!amp) return 0;
+  if (anim === 'kampfhaltung') return amp;
+  const p = (frame + 0.5) / n;
+  return amp * (p < 0.35 ? -0.3 * Math.sin(Math.PI * p / 0.35) : Math.sin(Math.PI * Math.min(1, (p - 0.35) / 0.6)));
+}
 const capeCache = new Map();
 function capeCell(body, anim, layer, dir, frame, color) {
   const key = `${body}_${anim}_${layer}`, m = UMHANG[key];
@@ -7259,11 +7272,13 @@ function capeCell(body, anim, layer, dir, frame, color) {
 }
 // Beide Ebenen eines Bildes bereit? Dann den gemalten Umhang, sonst den gezeichneten
 function paintedCape(u, anim, dir, frame, color) {
-  const a = CAPE_ANIM[anim];
+  const kampf = CAPE_KAMPF.has(anim), a = kampf ? 'stehen' : CAPE_ANIM[anim];
   if (!a) return null;
+  if (kampf) frame = 0;
   const body = u.female ? 'heldin' : 'held';
   const back = capeCell(body, a, 'hinten', dir, frame, color), front = capeCell(body, a, 'vorn', dir, frame, color);
-  return back && front ? { back, front } : null;
+  if (!back || !front) return null;
+  return { back, front: kampf && !(dir >= 4 && dir <= 6) ? null : front, kampf };
 }
 const CAPE_K = FIG3D_H / 120;
 function drawCapeCell(c, part, ox, oy) {
@@ -7330,14 +7345,28 @@ function drawModel3d(c, u, L, m, key) {
     if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
   };
   // Umhang der Spielerhelden: gemalt (hinten, Figur, vorn), wo es die Bilder gibt, sonst gezeichnet
-  // Für Bewegungen ohne gemalten Umhang (Hiebe, Abwehr, Fallen) gibt es keinen gezeichneten Ersatz: der lag als Klotz über
-  // der Figur.
+  // Hiebe, Abwehr und Treffer tragen den Umhang des Stehens (CAPE_KAMPF); beim Fallen und Sterben keinen.
   const capeOn = wantsCape(u) && !u._noCape, painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
+  // Vorlehnen: seitlich eine Drehung um den Fußpunkt, zur Kamera hin oder von ihr weg ein leichtes Stauchen
+  let lean = !m && !tiny ? leanOf(anim, frame, (M.bewegungen[anim] || { bilder: 1 }).bilder) : 0, squash = 1;
+  if (lean) {
+    const a = dir * Math.PI / 4, sx = Math.sin(a) - Math.cos(a), sy = (Math.sin(a) + Math.cos(a)) / 2, n = Math.hypot(sx, sy);
+    squash = 1 - Math.abs(lean) * 0.35 * Math.abs(sy / n);
+    lean *= (sx / n) * f;
+    c.rotate(lean); c.scale(1, squash);
+  }
+  // Im Kampf hängt der Umhang des Stehens an der Hüfte: er folgt dem Ausfallschritt und dem Ducken
+  let cx = ox, cy = oy;
+  if (painted && painted.kampf) {
+    const h1 = pt('Hips'), h0 = modelPoint(key, 'stehen', dir, 0, 'Hips');
+    if (h1 && h0) { cx += h1.x - h0.x; cy += h1.y - h0.y; }
+  }
   gear(true);
-  if (painted) drawCapeCell(c, painted.back, ox, oy);
+  if (painted) drawCapeCell(c, painted.back, cx, cy);
   c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
-  if (painted) drawCapeCell(c, painted.front, ox, oy);
+  if (painted) drawCapeCell(c, painted.front, cx, cy);
   gear(false);
+  if (lean || squash !== 1) { c.scale(1, 1 / squash); c.rotate(-lean); }
   if (horse) paintHorseHead(c, horse);
   figSS = null;
   if (snap) c.restore(); else c.scale(f, 1);

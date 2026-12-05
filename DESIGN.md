@@ -1708,3 +1708,44 @@ zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
   Ladeleiste in einem Zug. Nach dem Neustart setzt das Spiel wie „Fortsetzen“ mit Ladeleiste fort oder zeigt das
   Startmenü ohne Vorspann; vor dem Neustart ist G.started aus, damit das Speichern beim Verbergen der Seite den
   geladenen Stand nicht überschreibt. In der Desktop-Anwendung (Electron unter Xvfb): Start 70 s, Laden 76 s.
+
+## Herren, Feste, Fehden, Acht und Bann, Wappen 1194 (0.8.42)
+
+- **Herrschaften 1194 (herrschaften.js, herrschaften_daten.js):** Gebiete der Karte 1194 (tools/herrschaften1194) als
+  Ebene der großen Karte mit Färbung nach Zoom, Reich, Grafschaft oder Besitz. Jede Grafschaft und jedes Hochstift hat
+  einen Ort (137 neue, Spielstand-Version 12); Gegend, Partei und Waren kommen aus der Umgebung.
+- **Herren (herren.js, herren_namen.js):** Ids `g:<gebiet>` (weltlich, Graf oder Sheriff) und `b:<ort>` (Bischof, Abt).
+  Fern von den Helden nur gerechnet (G.s.herren: Lage, Ziel, Aufenthalt, Generation, Nachfolgerhaus), nah als Gruppe
+  mit Gefolge (herrMaterialize). Namen regional, 105 historische Amtsinhaber (HN_FIX). Fällt ein Herr, folgt nach einem
+  Monat ein Nachfolger; aus einem neuen Haus mit neuem Wappen.
+- **Feste und eigene Turniere (feste.js, tournament.js):** FEST_ARTEN hausfest und hoftag, TJ_AUSRICHTEN klein und
+  gross; geladene Herren reiten über G.herrenEinladen zum Ort und bleiben bis zum Morgen danach.
+- **Turnierlisten (tjListe):** Herren aus der Gegend (G.herrenTurnierRitter, Stadt 4, sonst 3, Umkreis 380 Felder) plus
+  Ritter der Gegend bis 8. Jeder Gang zählt (G.herrenTurnierGang): Verlierer Ehre −2 (aus dem Sattel −3), Sieger +2;
+  zwischen zwei Herren Beziehung −10 (−18); besiegt der Held einen Herrn, dessen Haltung zum Helden −8 (−15).
+  Turniere ohne den Helden werden als Baum ausgewürfelt (finishUnseen).
+- **Fehden (fehden.js):** Beziehungen G.s.hRel ('a|b' als Abweichung von der Grundhaltung: gleiche Partei +10,
+  Rivalen −15), G.s.hHeld, Fehden G.s.hFehden [{a, b, seit, vonHeld}] (b = 'held' für den Spieler). Täglich
+  (dailyFehden): Abklingen; Fehde unter Nachbarn (Sitze bis 700 Felder) zu 12 %, wenn die Beziehung unter −45 liegt;
+  unter Landfrieden nur ab −75, dann folgt die Acht. Gegen den Helden ab −60 zu 10 %. In der Fehde Raubzüge (30 %, bei
+  4 % davon Kirchengut, dann Bann), Sühne nach 8 Tagen zu 7 %. Vogelfreie tun zu 4 % Buße oder werden zu 4 %
+  erschlagen. Acht 60 Tage, Bann 90 (für den Helden 135).
+- **Kampf:** groupsFeud lässt Gefolge in Fehde aufeinander los; groupHostile fragt G.herrFeindHeld (Fehde mit dem
+  Helden; in der Acht die Herren jenes Reichs und Königsleute ohne Auftrag, Heer, Belagerung; im Bann alle weltlichen
+  Herren). provokeGroup kostet bei Vogelfreien und Fehdegegnern kein Ansehen. herrFallen meldet, ob der Held den Herrn
+  erschlug (o.kampf 'held' oder 'npc'); Kopfgeld 150 Gold, Ruhm 6, Ansehen beim König +6.
+- **Sühne:** Fehde mit dem Helden für FH_SUEHNE (300) je nach Haltung, Acht bei Graf oder Sheriff des Reichs (450),
+  Bann als Buße bei Bischof oder Abt (250). Knöpfe in der Begegnung (herrenFehdeDialog) und in der Politik-Übersicht.
+- **Wappen (wappen.js, wappen1194_daten.js, heraldry.js):** 105 Wappen aus Siegeln und frühen Wappenrollen
+  (tools/wappen1194, Erzeuger daten.mjs mit Prüfung des Wortschatzes), `sicher` 1 belegt, 0 zugeschrieben. Ohne
+  Überlieferung ein Wappen nach der Farbregel (Metall auf Farbe), aus dem Schlüssel des Herrn gewürfelt. Heraldry.js
+  kennt jetzt Tinkturen (TINKTUREN), Heroldsbilder (TEIL: Balken, Pfahl, Schrägbalken, Sparren, Kreuz, Schildhaupt,
+  geteilt, gespalten, geviert, geschacht, gerautet, Feh, Bord u. a.) und mehrere Bilder (n 1, 2, 3, 6, chargeSpots).
+  Schild, Schabracke und Wappenrock zeichnen Heroldsbild und Bilder (drawTeilRect), Zwischenspeicher nach armsKey.
+  Blasonierung auf Deutsch (wappenText). Bischöfe und Äbte führen keins.
+- **Held im Kampf (render.js):** LEAN3D neigt die Figur bei Schlag, Hacken, Wuchthieb, Stich und Schildstoß um den
+  Fußpunkt (beim Ausholen leicht zurück); zur Kamera hin oder weg wird sie leicht gestaucht. CAPE_KAMPF: Im Kampf trägt
+  der Held den gemalten Umhang des Stehens, an der Hüfte verankert (Hüftpunkt der Bewegung minus Hüftpunkt im Stehen);
+  von vorn und von der Seite nur die hintere Ebene, von hinten beide. Beim Fallen und Sterben kein Umhang.
+- **Abteien:** Kräutergarten mit 12 Beeten um den Brunnen, Gemüsebeete, Obstgarten; 10 Mönche (Kathedralkloster 14),
+  die pflücken, jäten und morgens und abends in der Kirche beten.
