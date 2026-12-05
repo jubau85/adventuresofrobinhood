@@ -77,6 +77,7 @@ import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruc
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
 import { sym, symInstall, symFill } from './symbole.js';
 import { initTips, tipCheck, hideTip, begriff, tipAttr, tipText, LEX } from './erklaer.js';
+import { SCHRITTE, initRatgeber, renderRatgeber, ratgeberMark, ratgeberDone, ratgeberReset, ratgeberState } from './ratgeber.js';
 
 export function byId(id) { return document.getElementById(id); }
 
@@ -115,6 +116,7 @@ export function updateHUD() {
   const now = performance.now();
   for (const el of byId('log').children) el.classList.toggle('old', now - Number(el.dataset.t) > 25000);
   renderBattleBar();
+  renderRatgeber();
 }
 
 // ---------------------------------------------------------------- Schlachtleiste (banner.js)
@@ -514,7 +516,7 @@ function hilfeBox() {
   return `<aside class="tafelhilfe" role="note">${sym('info')}<div><b>Worum geht es hier?</b><p>${esc(HILFE[key])}</p><p class="muted">Alle Begriffe erklärt: Hilfe <kbd>H</kbd>, Reiter „Lexikon“. Über unterstrichene Begriffe und Werte fahren zeigt mehr.</p></div><button class="btn sm" data-act="hilfezu">Verstanden</button></aside>`;
 }
 
-const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', optionen: 'o', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
+const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', optionen: 'o', help: 'start', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
 
 export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
@@ -527,6 +529,9 @@ export function openPanel(kind, arg = null, tab = null) {
   const hasHelp = !!HILFE[kind] || kind === 'town' || Object.keys(HILFE).some((h) => h.startsWith(`${kind}:`));
   G.ui.hilfe = opts().erklaer !== false && hasHelp ? !hilfeSeen(kind) : false;
   hideTip();
+  if (kind === 'castle') ratgeberMark('burg');
+  if (kind === 'town') ratgeberMark('ort');
+  if (kind === 'party') ratgeberMark('ausruest');
   if (kind === 'party' && !G.ui.sel) G.ui.sel = G.s.player.id;
   if (kind === 'town' && arg) refreshTownQuests(arg);
   byId('panel').hidden = false;
@@ -2301,31 +2306,51 @@ function chronikPanel() {
   };
 }
 
+// Hilfe: Erste Schritte (Ziel, Leisten, Ratgeber), Steuerung nach Gruppen, Tipps und das Lexikon aller Begriffe
+const KEYS = [
+  ['stiefel', 'Bewegen', [['Klick', 'Gehen, Gegner angreifen, Orte ansteuern'], ['Shift + Klick', 'Laufen statt gehen'], ['W A S D', 'Direkt laufen'], ['R', 'Auf- und absitzen'], ['E', 'Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors'], ['B', 'Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)'], ['T', 'Zeitraffer auf Reisen']]],
+  ['schwert', 'Kampf', [['Leertaste', 'Nächsten Feind angreifen, beim Tjost die Lanze senken'], ['F oder 1 2 3', 'Gefolge: folgen, Stellung halten, angreifen'], ['Klick auf Tier', 'Mit dem Bogen jagen: Fleisch und Felle'], ['Klick auf Bettler', 'Almosen geben (3 Gold)'], ['Tab', 'Schlachtleiste: voll, klein oder aus']]],
+  ['tafel', 'Tafeln', [['I', 'Gefolge & Ausrüstung'], ['J', 'Aufträge'], ['P', 'Politik'], ['M', 'Karte'], ['N', 'Chronik: alle Meldungen zum Nachlesen'], ['H', 'Diese Hilfe'], ['Esc', 'Tafel schließen, Menü']]],
+  ['auge', 'Anzeige und Ton', [['Mausrad, + −', 'Zoomen'], ['V', 'Meldungen: alle, nur wichtige oder aus'], ['G', 'Grafik wechseln: klar, Pixel, Retro (Amiga-Stil)'], ['L', 'Musik an und aus'], ['K', 'Geräusche an und aus'], ['F3', 'Bildrate anzeigen'], ['Enter', 'Im Mehrspieler zu allen sprechen'], ['F9', 'Testmodus mit Cheats']]],
+];
+const HUD_ERKL = [
+  ['gold', 'c-gold', 'Gold', 'Dein Geld für Sold, Bauten und Einkäufe.'],
+  ['ruhm', 'c-ruhm', 'Ruhm', 'Wie bekannt du bist. Öffnet Belagerungen und höhere Burgstufen.'],
+  ['leben', 'c-leben', 'Lebenskraft', 'Deine Lebenspunkte, jetzt und höchstens.'],
+  ['gefolge', 'c-gefolge', 'Gefolge', 'Gefährten im Feld und deine Plätze.'],
+  ['ladung', 'c-ladung', 'Ladung', 'Mitgetragene Waren und deine Tragkraft.'],
+];
+function helpStart() {
+  const st = ratgeberState();
+  const steps = SCHRITTE.map((x) => `<li class="${ratgeberDone(x.id) ? 'ok' : ''}">${sym(ratgeberDone(x.id) ? 'haken' : x.s)}<div><b>${x.t}</b><p>${x.x}</p></div></li>`).join('');
+  return `<div class="hilfe-start">
+    <p class="lede">Du kehrst aus dem Heiligen Land heim. Von deinem Erbe ist nur ein Burgstall geblieben. Baue ${esc(homeName())} aus, sammle Gefolge, Gold und Ruhm, gewinne Verbündete und erobere Grafschaften.${G.mp ? '' : ' Steht deine Festung und hast du zwei mächtige Verbündete, ist dein Haus gerettet.'}</p>
+    <div class="cols">
+      <div><h3>${sym('tafel')}Die Kopfleiste</h3><ul class="hud-erkl">${HUD_ERKL.map(([k, c, n, x]) => `<li${tipAttr(k)}><i class="ico ${c}">${sym(k)}</i><b>${n}</b><span>${x}</span></li>`).join('')}</ul>
+        <p class="hint">Fahre mit der Maus über einen Wert oben (oder tippe ihn an), dann erklärt er sich mit den Zahlen von jetzt. Gold zeigt deine Tagesbilanz.</p>
+        <h3>${sym('menue')}Die Befehlsleiste</h3><p>Unten stehen alle Tafeln und Befehle. Jeder Knopf erklärt sich beim Überfahren und nennt seine Taste. Ist das Fenster schmal, bleiben nur die Symbole.</p>
+        <h3>${sym('info')}Tafeln</h3><p>Oben rechts in jeder Tafel öffnet <b>?</b> eine kurze Erklärung. Punktiert unterstrichene Begriffe erklären sich beim Überfahren.</p></div>
+      <div><h3>${sym('kompass')}Erste Schritte</h3><ol class="rg-list gross">${steps}</ol>
+        ${st && st.aus ? '<button class="btn sm" data-act="ratgeberan">Ratgeber wieder einblenden</button>' : ''}</div>
+    </div></div>`;
+}
+function helpKeys() {
+  return `<div class="keygroups">${KEYS.map(([s, t, rows]) => `<section><h3>${sym(s)}${t}</h3><dl class="keys">${rows.map(([k, d]) => `<dt>${esc(k)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></section>`).join('')}</div>`;
+}
+function helpLexikon() {
+  const list = Object.entries(LEX).sort((x, y) => x[1].t.localeCompare(y[1].t, 'de')).map(([k, e]) => {
+    const x = typeof e.x === 'function' ? e.x() : e.x;
+    return `<article class="lex-e" data-s="${esc(`${e.t} ${String(x).replace(/<[^>]+>/g, ' ')}`.toLowerCase())}"><h4>${e.s ? sym(e.s) : ''}${esc(e.t)}</h4>${x}</article>`;
+  }).join('');
+  return `<label class="lex-such">${sym('lupe')}<input id="lex-such" type="search" placeholder="Begriff suchen, etwa Ansehen oder Sold" autocomplete="off" spellcheck="false" value="${esc(G.ui.lexQ || '')}"></label><div class="lex">${list}</div><p class="muted lex-leer" hidden>Nichts gefunden.</p>`;
+}
 function helpPanel() {
+  const tabs = [['start', 'Erste Schritte'], ['steuerung', 'Steuerung'], ['tipps', 'Tipps'], ['lexikon', 'Lexikon']];
+  if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'start';
+  const t = G.ui.tab;
   return {
-    title: 'Steuerung & Tipps', tabs: [],
-    body: `<div class="cols">
-      <div><h3>Steuerung</h3><dl class="keys">
-        <dt>Klick</dt><dd>Gehen, Gegner angreifen, Orte ansteuern</dd>
-        <dt>W A S D</dt><dd>Direkt laufen</dd>
-        <dt>E</dt><dd>Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors</dd>
-        <dt>B</dt><dd>Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)</dd>
-        <dt>R</dt><dd>Auf- und absitzen</dd>
-        <dt>Leertaste</dt><dd>Nächsten Feind angreifen, beim Tjost die Lanze senken</dd>
-        <dt>Klick auf Bettler</dt><dd>Almosen geben (3 Gold)</dd>
-        <dt>Klick auf Tier</dt><dd>Mit dem Bogen jagen: Fleisch und Felle</dd>
-        <dt>F oder 1 2 3</dt><dd>Gefolge: folgen, Stellung halten, angreifen</dd>
-        <dt>T</dt><dd>Zeitraffer auf Reisen</dd>
-        <dt>I J P M</dt><dd>Gefolge, Aufträge, Politik, Karte</dd>
-        <dt>N</dt><dd>Chronik: alle Meldungen zum Nachlesen</dd>
-        <dt>Mausrad, + −</dt><dd>Zoomen</dd>
-        <dt>L</dt><dd>Musik an und aus</dd>
-        <dt>K</dt><dd>Geräusche an und aus</dd>
-        <dt>G</dt><dd>Grafik wechseln: klar, Pixel, Retro (Amiga-Stil)</dd>
-        <dt>Esc</dt><dd>Tafel schließen, Menü</dd>
-        <dt>F9</dt><dd>Testmodus mit Cheats</dd>
-      </dl></div>
-      <div><h3>So kommst du voran</h3><ol class="tips">
+    title: 'Hilfe', sub: 'Erste Schritte, Tasten, Tipps und alle Begriffe erklärt', tabs,
+    body: t === 'steuerung' ? helpKeys() : t === 'lexikon' ? helpLexikon() : t === 'tipps' ? `<div class="tipps"><ol class="tips">
         <li>In ${esc(homeName())} zuerst ein <b>Holzfällerlager</b> und einen <b>Rittersaal</b> errichten. Dann zur <b>Holzburg</b> ausbauen.</li>
         <li>In deiner Burg öffnet ein Klick auf ein <b>Gebäude</b> oder einen <b>Bauplatz</b> nur dieses Gebäude, der Bergfried (oder <kbd>E</kbd>) die ganze Burg. Ein Klick auf den Boden dazwischen führt dich einfach dorthin, etwa um hinter den Mauern Schutz zu suchen. Häuser, Kirchen und Burggebäude kann niemand durchschreiten.</li>
         <li>Siedlungen vergeben <b>Aufträge</b>. Sie bringen Gold, Ruhm und Ansehen.</li>
@@ -2352,8 +2377,22 @@ function helpPanel() {
         <li><b>Bettler</b> sitzen vor den Stadttoren und Kirchen. Almosen freuen die Kirche, und manchmal weiß ein Bettler etwas Nützliches.</li>
         <li>Das <b>Wetter</b> wechselt: Regen, Nebel und im Winter Schnee, der nach und nach liegen bleibt und im Frühling taut. Bei Regen bleiben viele Leute drinnen.</li>
         <li>Im <b>Gasthaus</b> übernachtest du mit deinem Gefolge: voll geheilt, bis zum Abend ausgeruht (+10 % Angriff und Abwehr, +15 % Erfahrung), und der Wirt erzählt Gerüchte.</li>
-      </ol></div>
-    </div>`,
+      </ol></div>` : helpStart(),
+    after: t !== 'lexikon' ? null : () => {
+      const inp = byId('lex-such');
+      if (!inp) return;
+      const filter = () => {
+        const q = inp.value.trim().toLowerCase();
+        G.ui.lexQ = inp.value;
+        let n = 0;
+        for (const el of document.querySelectorAll('#panel-body .lex-e')) { const hit = !q || el.dataset.s.includes(q); el.hidden = !hit; if (hit) n++; }
+        const leer = document.querySelector('#panel-body .lex-leer');
+        if (leer) leer.hidden = n > 0;
+      };
+      inp.addEventListener('input', filter);
+      filter();
+      if (!matchMedia('(pointer: coarse)').matches) inp.focus();
+    },
   };
 }
 
@@ -2379,6 +2418,8 @@ function victoryPanel() {
 // ---------------------------------------------------------------- Aktionen
 function questById(id) { return G.s.quests.find((q) => q.id === Number(id)); }
 
+// Handel auf einem Markt, im Lager, auf See (für den Ratgeber)
+const TRADE_ACTS = new Set(['buy', 'sell', 'sellstore', 'sellstoreall', 'kbuy', 'ksell', 'osbuy', 'ossell', 'campbuy']);
 const ACTIONS = {
   close: () => closePanel(),
   tafelhilfe: () => { G.ui.hilfe = !G.ui.hilfe; },
@@ -2609,7 +2650,8 @@ const ACTIONS = {
   menu: () => openPanel('menu'),
   res: (d) => { setOpt('aufloesung', d.v); renderPanel(); },
   opt: (d) => { setOpt(d.k, d.v === '1'); renderPanel(); },
-  hilfereset: () => { try { localStorage.removeItem('ritter-tafelhilfe'); } catch (e) { /* ohne Speicher */ } if (G.s) G.s.ratgeber = null; log('Die Erklärungen erscheinen wieder beim ersten Öffnen jeder Tafel.', 'good'); },
+  ratgeberan: () => { const st = ratgeberState(); if (st) { st.aus = false; st.zu = false; } setOpt('ratgeber', true); },
+  hilfereset: () => { try { localStorage.removeItem('ritter-tafelhilfe'); } catch (e) { /* ohne Speicher */ } ratgeberReset(); log('Die Erklärungen erscheinen wieder beim ersten Öffnen jeder Tafel.', 'good'); },
   optv: (d) => { setOpt(d.k, d.v); renderPanel(); },
   vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
@@ -2624,6 +2666,7 @@ export function initUI() {
   symInstall();
   symFill();
   initTips();
+  initRatgeber();
   // Kunde: wichtige Nachricht (Geburt, Rückkehr von einer Reise); bleibt stehen, bis man klickt (höchstens 30 Sekunden)
   const kunde = byId('kunde');
   if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });
@@ -2665,6 +2708,7 @@ export function initUI() {
     const f = ACTIONS[b.dataset.act];
     if (!f) return;
     f(b.dataset);
+    if (TRADE_ACTS.has(b.dataset.act)) ratgeberMark('handel');
     if (b.dataset.act !== 'close' && G.ui.panel) refreshPanel();
   });
   // Formulare in Tafeln (Reisen & Handel): Auswahl merken und die Schätzung neu rechnen

@@ -73,6 +73,43 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .stat, #hud-date, #hud-clock { cursor: help; border-radius: 3px; }
 .stat:focus-visible, #hud-date:focus-visible, #hud-clock:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
+/* ---------------------------------------------------------------- Ratgeber „Erste Schritte“ (ratgeber.js) */
+#ratgeber {
+  position: absolute; z-index: 4; left: max(12px, env(safe-area-inset-left, 0px)); top: 50px; width: min(300px, calc(100% - 220px));
+  background: rgba(24, 16, 10, 0.86); border: 1px solid rgba(216, 181, 74, 0.45); border-radius: 5px; box-shadow: 0 4px 14px var(--shadow);
+  color: var(--bone); font-size: 13.5px; line-height: 1.35;
+}
+#ratgeber.zu { width: auto; }
+.rg-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; background: transparent; color: var(--parchment); cursor: pointer; font: 15px var(--font-head); text-align: left; }
+.rg-head .sym { color: var(--gold); width: 16px; height: 16px; }
+.rg-head b { font-weight: 400; flex: 1; }
+.rg-head .rg-n { font: 700 12px var(--font-ui); color: var(--oak); background: var(--gold); border-radius: 9px; padding: 0 7px; }
+.rg-head .rg-auf { width: 13px; height: 13px; color: var(--parchment-3); }
+.rg-head:focus-visible, .rg-aus:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.rg-list { list-style: none; margin: 0; padding: 2px 10px 6px; display: flex; flex-direction: column; gap: 3px; }
+.rg-list li { display: flex; align-items: flex-start; gap: 8px; color: var(--parchment-2); }
+.rg-list li > .sym { width: 15px; height: 15px; margin-top: 1px; color: var(--parchment-3); }
+.rg-list li b { font-weight: 500; }
+.rg-list li p { margin: 2px 0 4px; color: var(--parchment-3); font-size: 13px; }
+.rg-list li.ok { color: rgba(241, 231, 207, 0.55); }
+.rg-list li.ok b { text-decoration: line-through; text-decoration-color: rgba(159, 214, 122, 0.6); }
+.rg-list li.ok > .sym { color: #9fd67a; }
+.rg-list li.jetzt b { color: #fff3d0; }
+.rg-list li.jetzt > .sym { color: var(--gold); }
+.rg-fertig { margin: 0 10px 6px; color: #b9e29a; }
+.rg-fuss { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px 7px; border-top: 1px solid rgba(216, 181, 74, 0.2); font-size: 12px; color: var(--parchment-3); }
+.rg-fuss kbd { color: var(--gold); }
+.rg-aus { border: none; background: transparent; color: var(--parchment-3); cursor: pointer; font: 12px var(--font-ui); padding: 0; text-decoration: underline; }
+.rg-aus:hover { color: var(--bone); }
+/* In der Hilfe: dieselbe Liste auf Pergament */
+.rg-list.gross { padding: 0; gap: 6px; }
+.rg-list.gross li { color: var(--ink); font-size: 14px; }
+.rg-list.gross li > .sym { color: var(--gold-deep); width: 18px; height: 18px; }
+.rg-list.gross li p { color: var(--ink-soft); display: block; }
+.rg-list.gross li.ok b { color: var(--ink-soft); text-decoration-color: rgba(77, 122, 51, 0.7); }
+.rg-list.gross li.ok > .sym { color: var(--moss); }
+@media (max-width: 720px) { #ratgeber { top: 58px; width: min(270px, calc(100% - 150px)); font-size: 13px; } }
+
 /* ---------------------------------------------------------------- Minikarte, Meldungen, Hinweis */
 #minimap {
   position: absolute; z-index: 4; right: max(12px, env(safe-area-inset-right, 0px)); top: 58px;
@@ -486,6 +523,24 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .keys { display: grid; grid-template-columns: max-content 1fr; gap: 5px 14px; font-family: var(--font-ui); font-size: 14px; }
 .keys dt { font-weight: 700; }
 .keys dd { margin: 0; }
+/* Hilfe: Tastengruppen, Kopfleisten-Erklärung, Lexikon */
+.keygroups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 28px; }
+.keygroups h3 .sym, .hilfe-start h3 .sym { margin-right: 8px; color: var(--gold-deep); vertical-align: -0.12em; }
+.hud-erkl { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.hud-erkl li { display: grid; grid-template-columns: 26px 8.5em minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; background: var(--oak); color: var(--bone); cursor: help; font-size: 14px; }
+.hud-erkl li span { color: var(--parchment-2); }
+.lex-such { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 6px 10px; border: 1px solid var(--parchment-3); border-radius: 4px; background: rgba(255, 248, 230, 0.55); color: var(--ink-soft); }
+.lex-such input { flex: 1; min-width: 0; border: none; background: transparent; font: 15px var(--font-ui); color: var(--ink); outline: none; }
+.lex-such:focus-within { border-color: var(--gold-deep); box-shadow: 0 0 0 2px rgba(210, 166, 69, 0.35); }
+.lex { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 16px; }
+.lex-e { padding: 8px 12px; border-left: 3px solid var(--gold-deep); background: rgba(255, 248, 230, 0.35); border-radius: 3px; font-size: 14px; line-height: 1.4; }
+.lex-e h4 { margin: 0 0 3px; font-family: var(--font-head); font-weight: 400; font-size: 17px; }
+.lex-e h4 .sym { margin-right: 6px; color: var(--gold-deep); }
+.lex-e p { margin: 3px 0 0; }
+.lex-e .tip-sum { font-weight: 600; }
+.lex-e .tip-list { list-style: none; margin: 2px 0 0; padding: 0; font-size: 13px; }
+.lex-e .tip-list li { display: flex; justify-content: space-between; gap: 12px; }
+.lex-e .pos { color: #2f6a1c; } .lex-e .neg { color: var(--wax); }
 .tips { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
 .victory { max-width: 62ch; }
 
