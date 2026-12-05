@@ -48,6 +48,8 @@ const HS_WALL = { burg: 2.2, stadt: 1.8, halle: 1.4, abtei: 1.1, markt: 1, dorf:
 const HS_GARN = { burg: 0.6, stadt: 0.5, halle: 0.5, abtei: 0.3, markt: 0.3, dorf: 0.25 };
 
 const hsGast = () => !!(G.mp && G.mp.role === 'guest');
+// Du als Halter: 'spieler', im Mehrspieler 'p:<Sitz>' (so steht es im gemeinsamen Stand G.s.lehen)
+const hsIch = () => (G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler');
 const hsKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const hsCap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const hsName = (id) => { const l = herrById(id); return l ? herrDisplayName(l) : 'ein Herr'; };
@@ -312,7 +314,7 @@ function hsHeldErbt(l, o, orte, k, ehe) {
   for (const s of orte) {
     if (ortHalter(s) !== l.id) continue;
     if (s.type === 'burg' && SHIRES[s.id]) { if (erbeHolding(s, null)) burgen++; }
-    else setOrtHalter(s, 'spieler');
+    else setOrtHalter(s, hsIch());
   }
   const gold = Math.max(0, Math.floor(k.gold * 0.6));
   k.gold -= gold; G.s.gold += gold;
@@ -336,7 +338,7 @@ function hsBelehnung(l, o, e, kh) {
   for (const s of orte) {
     if (ortHalter(s) !== e.partei) continue;
     if (s.type === 'burg' && SHIRES[s.id] && erbeHolding(s, null)) bez = s;
-    else setOrtHalter(s, 'spieler');
+    else setOrtHalter(s, hsIch());
   }
   hsHeldBekommtVasallen(l);
   G.s.lehnsGnade = G.s.day;
@@ -355,7 +357,7 @@ function hsHeldBekommtVasallen(l) {
 // die Orte deiner Burgbezirke zahlen schon über deren Abgaben
 G.lehenEinkommen = () => {
   if (!G.s || !G.world) return 0;
-  const ich = G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler', drin = new Set();
+  const ich = hsIch(), drin = new Set();
   for (const id of Object.keys(SHIRES)) { const o = shireOwner(id); if (o !== 'spieler' && o !== ich) continue; drin.add(id); for (const s of shireSites(id)) drin.add(s.id); }
   let g = 0;
   for (const s of halterOrte(ich)) if (!drin.has(s.id)) g += ortAbgabe(s);

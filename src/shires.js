@@ -341,6 +341,8 @@ export function shireHerrFarbe(id) { const h = shireHalter(id), l = isHerrHalter
 // Die Burg wechselt den Halter, und mit ihr der Bezirk: Was der bisherige Herr der Burg darin hielt, geht an den neuen.
 // Fällt sie im Krieg an eine Partei, deren Vasall sie schon hält, bleibt alles, wie es ist.
 function shireHalterWechsel(id, neu, herr) {
+  // Im gemeinsamen Stand (G.s.lehen) heißt ein Mensch 'p:<Sitz>', auch der Gastgeber
+  if (neu === 'spieler' && G.mp && G.mp.seat) neu = `p:${G.mp.seat}`;
   const seat = G.world && G.world.sites.find((s) => s.id === id);
   const alt = seat && ortHalter(seat);
   if (!alt || alt === neu) return;

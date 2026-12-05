@@ -141,7 +141,8 @@ export function vasallenVon(k) { return herren().filter((l) => lehnsherr(l) === 
 // ---------------------------------------------------------------- Namen und Farben der Halter
 export function halterName(h) {
   if (!h) return 'niemand';
-  if (h === 'spieler') return 'du';
+  if (h === 'spieler' || (G.mp && G.mp.seat && h === `p:${G.mp.seat}`)) return 'du';
+  if (typeof h === 'string' && h.startsWith('p:')) { const i = G.mpSeatInfo ? G.mpSeatInfo(h.slice(2)) : null; return (i && i.name) || 'ein Mitspieler'; }
   const l = herrById(h);
   if (l) return herrDisplayName(l);
   return FACTIONS[h] ? FACTIONS[h].short : String(h);

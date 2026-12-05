@@ -52,6 +52,8 @@ const HERR_GONE_R = 125;      // so weit weg verschwindet er wieder in die Rechn
 const HERR_MAT_MAX = 6;       // höchstens so viele zugleich
 const HERR_SPEED = 0.45;      // Felder je Sekunde, wenn nur gerechnet wird (etwa wie die Gruppe zu Pferd)
 let HERR_LIST = null, HERR_BY_ID = null, HERR_LIST_W = null, herrTickT = 0, herrCleaned = false;
+// Die Figur eines leibhaftigen Herrn (Herr-ID → Einheit): nicht im Spielstand, sonst hinge die Gruppe daran (Zirkel)
+const HERR_LEAD = new Map();
 
 const herrBischof = (l) => l.kind === 'bischof';
 // Titel, die im Namen der Karte vorn stehen (sonst heißt der Mann nur mit Namen, etwa „William Marshal“)
@@ -262,9 +264,11 @@ function herrStep(l, o, dt) {
 
 export function herrDisplayName(l, o = herrState(l)) {
   if (!o.gen) return l.name;
-  if (o.nach) return `${l.title} ${o.nach}`;
+  // Nachfolger eines Königs, der das Land als Graf hielt (Karte 1194), erben nur die Grafschaft, nicht die Krone
+  const titel = /^(König|Königin|Kaiser)$/.test(l.title) ? (l.female ? 'Gräfin' : 'Graf') : l.title;
+  if (o.nach) return `${titel} ${o.nach}`;
   const s = herrSite(l.seat);
-  return l.kind === 'sheriff' ? `der neue Sheriff von ${l.gebietName}` : `der neue ${l.title} von ${l.gebietName || (s && s.name)}`;
+  return l.kind === 'sheriff' ? `der neue Sheriff von ${l.gebietName}` : `${l.female ? 'die neue' : 'der neue'} ${titel} von ${l.gebietName || (s && s.name)}`;
 }
 
 // ---------------------------------------------------------------- leibhaftig in der Welt
@@ -328,7 +332,8 @@ function herrenTick(dt) {
     // Aus dem Spielstand: Gruppen ohne Herrn (die Verbindung geht beim Speichern verloren) räumen; sie erscheinen neu
     herrCleaned = true;
     for (const g of [...G.groups]) if ((g.type === 'herr' || g.type === 'bischof') && !g.herrId) removeGroup(g);
-    for (const o of Object.values(G.s.herren || {})) o.g = null;
+    for (const o of Object.values(G.s.herren || {})) { o.g = null; delete o.lead; }
+    HERR_LEAD.clear();
   }
   const live = [];
   for (const l of L) {
@@ -337,17 +342,19 @@ function herrenTick(dt) {
     if (o.g && !g) {
       // Die Gruppe ist fort: gefallen oder von anderer Hand entfernt
       o.g = null;
-      if (o.lead && o.lead.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o, o.kampf !== 'npc');
-      o.lead = null; o.despawned = false;
+      const ld = HERR_LEAD.get(l.id);
+      if (ld && ld.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o, o.kampf !== 'npc');
+      HERR_LEAD.delete(l.id); o.despawned = false;
     }
-    if (g && o.lead && o.lead.hp <= 0 && !o.dead) {
+    const lead = g && HERR_LEAD.get(l.id);
+    if (lead && lead.hp <= 0 && !o.dead) {
       // Der Herr ist gefallen, sein Gefolge zerstreut sich (verkehr.js räumt es weg, wenn niemand mehr hinsieht)
       herrFallen(l, o, !!(g.engaged || g.provoked) || !g.feud);
-      g.herrId = null; g.local = true; o.g = null; o.lead = null;
+      g.herrId = null; g.local = true; o.g = null; HERR_LEAD.delete(l.id);
       continue;
     }
     if (g) {
-      if (humanDist(g.x, g.y) > HERR_GONE_R && !g.engaged && !g.feud) { o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; o.lead = null; continue; }
+      if (humanDist(g.x, g.y) > HERR_GONE_R && !g.engaged && !g.feud) { o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; HERR_LEAD.delete(l.id); continue; }
       herrLiveTick(l, o, g, step);
       live.push(l);
       continue;
@@ -366,7 +373,7 @@ function herrenTick(dt) {
     near.sort((a, b) => a[0] - b[0]);
     for (const [, l, o] of near.slice(0, HERR_MAT_MAX - live.length)) {
       const g = herrMaterialize(l, o);
-      if (g) o.lead = g.members[0];
+      if (g) HERR_LEAD.set(l.id, g.members[0]);
     }
   }
 }
@@ -383,7 +390,7 @@ G.herrenRaffen = (sec) => {
     const g = o.g ? herrGroupOf(o) : null;
     if (g) {
       if (g.engaged || g.feud || g.provoked) continue;
-      o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; o.lead = null;
+      o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; HERR_LEAD.delete(l.id);
     } else if (o.g) o.g = null;
     todo.push([l, o]);
   }

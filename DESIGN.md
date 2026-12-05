@@ -1896,5 +1896,10 @@ Der Gastgeber rechnet alles; neuer Stand in `G.s.lehen` (gemeinsame Welt): `oben
 - **Anzeige:** In der Herren-Tafel steht unter jedem Herrn sein Haus (Ehen, Bündnisse, Lehnsherr, Aftervasallen,
   Aufstand, Heerzug), darunter der Abschnitt „Lage im Land“ mit den Nachrichten, die dich erreichen (aus deinem Reich
   oder von Herren, die du kennst). Die Audienz zeigt das Haus ebenfalls; das Lexikon erklärt es unter „Häuser der Herren“.
+- **Mehrspieler:** Alles rechnet der Gastgeber. Im gemeinsamen Stand heißt jeder Mensch `p:<Sitz>`, auch der
+  Gastgeber (`shireHalterWechsel` übersetzt `spieler`). Erben und belehnt werden kann dort vorerst nur der Gastgeber,
+  denn die Familien und Eide der Gäste liegen bei ihnen.
+- **Speichern:** Die Figur eines leibhaftigen Herrn steht nicht mehr im Herrenstand (`HERR_LEAD` in herren.js); vorher
+  scheiterte jedes Speichern still an einem Zirkelbezug, solange ein Herr in der Nähe war (seit 0.8.42).
 - **Messung** (60 Tage, Einzelspiel, mittel): 4 Fehden mit Heerzug, 1 Ort genommen, 11 Hochzeiten, 3 Todesfälle,
   2 Häuser ohne Erben, 3 Aufstände (2 niedergeworfen), 3 Lehen neu vergeben; rund 2 bis 3 ms je Tag.
