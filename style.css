@@ -505,6 +505,13 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .mapwrap { width: 100%; display: flex; justify-content: center; position: relative; }
 #bigmap { touch-action: none; cursor: grab; border-radius: 4px; }
 .mapbox { position: relative; line-height: 0; }
+.maplayer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; font-family: var(--font-ui); font-size: 13px; }
+.maplayer .label { margin-right: 2px; }
+.maplayer .maplod { margin-left: 8px; }
+.mapinfo { max-width: 760px; margin: 8px auto 0; font-family: var(--font-ui); font-size: 14px; }
+.mapinfo-card { padding: 8px 12px; border: 1px solid var(--parchment-3); border-radius: 4px; background: rgba(255,248,230,0.35); }
+.mapinfo-card p { margin: 4px 0; }
+.mapinfo-card .row { margin-top: 6px; gap: 6px; }
 .mapzoom { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; line-height: 1; }
 .mapzoom .btn { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; }
 #bigmap { max-width: 100%; border-radius: 4px; background: #1d2418; cursor: crosshair; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3); }

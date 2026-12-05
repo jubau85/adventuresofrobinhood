@@ -33,7 +33,8 @@ import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleTy
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail } from './units.js';
 import { seasonIndex, yearOf, clockText, passHours, hourOf } from './sim.js';
 import { buffActive } from './life.js';
-import { drawMap, miniToWorld } from './render.js';
+import { drawMap, miniToWorld, mapLod } from './render.js';
+import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js';
 import { landAt } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
@@ -1858,7 +1859,21 @@ function eventList() {
 }
 
 let mapView = null;
-const mapState = { zoom: 2, cx: null, cy: null };
+// zoom 1 zeigt die ganze Karte; bis 2,4 die Reiche, bis 6 die Grafschaften, darüber Orte, Herren und Heere (mapLod)
+const MAP_ZOOM_MAX = 40;
+const mapState = { zoom: 7, cx: null, cy: null, layer: 'auto', info: null };
+const MAP_LAYERS = [['auto', 'Nach Zoom', 'Weit draußen die Reiche, näher die Grafschaften und Herrschaften von 1194'], ['reiche', 'Reiche', 'Die Königreiche und großen Machtbereiche um 1194'],
+  ['grafschaften', 'Grafschaften', 'Grafschaften, Herzogtümer, Bistümer, Kronländer und Stadtrepubliken um 1194'], ['besitz', 'Besitz', 'Wer die Burgen und ihre Grafschaften im Spiel hält (Krieg und Abgaben)']];
+const LOD_NAMES = ['', 'Reiche', 'Grafschaften', 'Orte, Herren und Heere'];
+// Kärtchen zu einem Gebiet (Klick auf die Karte, solange keine Orte zu sehen sind)
+function mapInfoHtml() {
+  const g = mapState.info;
+  if (!g) return '<p class="muted">Ein Klick auf ein Land zeigt, wer dort um 1194 herrscht. Ganz nah herangezoomt reist ein Klick zum Ort.</p>';
+  const r = reichKurz(g.block);
+  return `<div class="mapinfo-card"><div><b>${esc(g.name)}</b> <span class="muted">· ${esc(artName(g.art))} · ${esc(r.name)}</span></div>
+    <div>Herr: <b>${esc(g.herr)}</b></div>${g.text ? `<p>${esc(g.text)}</p>` : ''}
+    <div class="row"><button class="btn sm" data-act="mapgebiet">Heranzoomen</button><button class="btn sm" data-act="mapreise">Dorthin reisen</button></div></div>`;
+}
 // ---------------------------------------------------------------- Grafschaften
 function ownerSwatch(o) { return `<span class="swatch" style="--c:${ownerColor(o)}"></span>`; }
 function shireCard(id, withSeat = false) {
@@ -2108,10 +2123,11 @@ function mapPanel() {
   if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `${baronCountText()} Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
   if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
-    title: 'Die Karte des Abendlandes', sub: 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur mit dem Schiff. Gestrichelt: Grenzen der Grafschaften, getönt in der Farbe ihres Herrn. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
-    body: `<div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte von England und Frankreich"></canvas>
+    title: 'Die Karte des Abendlandes', sub: 'Mausrad oder + und − zoomen, Ziehen verschiebt. Weit draußen siehst du die Reiche, näher die Grafschaften und Herrschaften von 1194, ganz nah die Orte, Herren und Heere; dann reist ein Klick zum Ort. Übers Meer geht es nur mit dem Schiff. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
+    body: `<div class="maplayer" role="group" aria-label="Färbung der Karte"><span class="label">Färbung</span>${MAP_LAYERS.map(([k, n, t]) => `<button class="btn sm${mapState.layer === k ? ' primary' : ''}" data-act="maplayer" data-l="${k}" title="${esc(t)}" aria-pressed="${mapState.layer === k}">${n}</button>`).join('')}<span class="muted maplod" id="maplod"></span></div>
+      <div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte des Abendlandes"></canvas>
       <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" aria-label="Hineinzoomen">+</button><button class="btn sm" data-act="mapzoom" data-d="-1" aria-label="Herauszoomen">−</button><button class="btn sm" data-act="mapzoom" data-d="home" aria-label="Zu dir springen">◎</button></div></div></div>
-      <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p>${eventList()}`,
+      <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p><div class="mapinfo" id="mapinfo">${mapInfoHtml()}</div>${eventList()}`,
     after: () => {
       const cv = byId('bigmap');
       const wrap = cv.closest('.mapwrap');
@@ -2122,8 +2138,10 @@ function mapPanel() {
       c.scale(2, 2);
       const p = G.s.player;
       if (mapState.cx === null) { mapState.cx = p.x; mapState.cy = p.y; }
+      const lodEl = byId('maplod');
       const draw = () => {
-        mapView = drawMap(c, w, w, { big: true, zoom: mapState.zoom, cx: mapState.cx, cy: mapState.cy });
+        mapView = drawMap(c, w, w, { big: true, zoom: mapState.zoom, cx: mapState.cx, cy: mapState.cy, layer: mapState.layer });
+        if (lodEl) lodEl.textContent = `Zu sehen: ${LOD_NAMES[mapLod(mapState.zoom)]}`;
         // Mitte auf den tatsächlich gezeigten Ausschnitt setzen (am Rand begrenzt)
         const mid = miniToWorld(w / 2, w / 2, mapView);
         mapState.cx = mid.x; mapState.cy = mid.y;
@@ -2145,6 +2163,14 @@ function mapPanel() {
         if (!d || d.moved) return;
         const q = at(e);
         const wp = miniToWorld(q.x, q.y, mapView);
+        // Solange die Orte nicht zu sehen sind, zeigt ein Klick das Land (wer dort herrscht) statt zu reisen
+        if (mapLod(mapState.zoom) < 3) {
+          mapState.info = herrschaftAt(wp.x, wp.y);
+          mapState.infoAt = wp;
+          const box = byId('mapinfo');
+          if (box) box.innerHTML = mapInfoHtml();
+          return;
+        }
         let target = wp, site = null, best = 7 / Math.max(1, mapView.s);
         best = Math.max(best, 4);
         for (const s of G.world.sites) { const dd = Math.hypot(s.x - wp.x, s.y - wp.y); if (dd < best) { best = dd; site = s; target = s; } }
@@ -2153,7 +2179,7 @@ function mapPanel() {
       cv.onwheel = (e) => {
         e.preventDefault();
         const q = at(e), before = miniToWorld(q.x, q.y, mapView);
-        mapState.zoom = Math.max(1, Math.min(5, mapState.zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
+        mapState.zoom = Math.max(1, Math.min(MAP_ZOOM_MAX, mapState.zoom * (e.deltaY < 0 ? 1.25 : 0.8)));
         draw();
         const after = miniToWorld(q.x, q.y, mapView);
         mapState.cx += before.x - after.x; mapState.cy += before.y - after.y;
@@ -2500,9 +2526,33 @@ const ACTIONS = {
   kunload: () => { const n = unloadAll(); log(n ? `${n} Ladungen ausgeladen.` : 'Im Gepäck ist kein Platz mehr.', n ? '' : 'bad'); },
   kcoast: (d) => { if (sailCoast(G.ui.arg.id, d.to)) closePanel(); },
   mapzoom: (d) => {
-    if (d.d === 'home') { mapState.cx = G.s.player.x; mapState.cy = G.s.player.y; mapState.zoom = Math.max(mapState.zoom, 2); }
-    else mapState.zoom = Math.max(1, Math.min(5, mapState.zoom * (d.d === '1' ? 1.5 : 1 / 1.5)));
+    if (d.d === 'home') { mapState.cx = G.s.player.x; mapState.cy = G.s.player.y; mapState.zoom = Math.max(mapState.zoom, 7); }
+    else mapState.zoom = Math.max(1, Math.min(MAP_ZOOM_MAX, mapState.zoom * (d.d === '1' ? 1.5 : 1 / 1.5)));
     if (G.ui.redrawMap) G.ui.redrawMap();
+  },
+  maplayer: (d) => {
+    mapState.layer = d.l;
+    document.querySelectorAll('.maplayer [data-act="maplayer"]').forEach((b) => { const on = b.dataset.l === d.l; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', String(on)); });
+    if (G.ui.redrawMap) G.ui.redrawMap();
+  },
+  // Kärtchen eines Gebiets: heranzoomen bis zu den Orten oder zum nächsten Ort im Gebiet reisen
+  mapgebiet: () => {
+    const g = mapState.info;
+    if (!g) return;
+    mapState.cx = g.lab[0]; mapState.cy = g.lab[1]; mapState.zoom = Math.max(7, mapState.zoom);
+    if (G.ui.redrawMap) G.ui.redrawMap();
+  },
+  mapreise: () => {
+    const g = mapState.info;
+    if (!g) return;
+    const at = mapState.infoAt || gebietSitz(g);
+    let best = null, bd = Infinity;
+    for (const s of G.world.sites) {
+      if (s.type === 'mine' || s.type === 'einsiedelei') continue;
+      const h = herrschaftAt(s.x, s.y), dd = Math.hypot(s.x - at.x, s.y - at.y) * (h === g ? 1 : 3);
+      if (dd < bd) { bd = dd; best = s; }
+    }
+    if (best) travelTo(best, best);
   },
   inn: () => {
     const site = G.ui.arg, cost = innCost();

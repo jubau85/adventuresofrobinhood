@@ -31,6 +31,7 @@ import { homeGateClosed, homeSite } from './siege.js';
 import { baron, baronColor, baronPlots, baronLayout, BARONS } from './barons.js';
 import { drawCharge, drawKnightPlate, chargeFit } from './heraldry.js';
 import { drawShires } from './shires.js';
+import { drawHerrschaften, drawHerrschaftNamen } from './herrschaften.js';
 import { siteColor } from './holdings.js';
 import { tripPos } from './travels.js';
 import { campaignArrows } from './war.js';
@@ -39,9 +40,9 @@ import { bannerFlags } from './banner.js';
 
 // Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
 // und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
-function drawCommanders(c, v, w, h, big) {
+function drawCommanders(c, v, w, h, big, lod = 3) {
   const marks = commanderMarks();
-  if (big) {
+  if (big && lod >= 3) {
     c.save(); c.setLineDash([5, 4]); c.lineWidth = 1.6;
     for (const m of marks) {
       if (!m.to) continue;
@@ -63,7 +64,7 @@ function drawCommanders(c, v, w, h, big) {
     c.beginPath(); c.moveTo(q.x + 1, q.y - poleH); c.lineTo(q.x + 13 * u, q.y - poleH + 1.5 * u); c.lineTo(q.x + 9 * u, q.y - poleH + 4.5 * u);
     c.lineTo(q.x + 13 * u, q.y - poleH + 8 * u); c.lineTo(q.x + 1, q.y - poleH + 8.5 * u); c.closePath(); c.fill(); c.stroke();
     c.fillStyle = '#f3ead2'; c.beginPath(); c.arc(q.x, q.y + 2 * u, 2.2 * u, 0, Math.PI * 2); c.fill();
-    if (!big) continue;
+    if (!big || lod < 3) continue;
     const label = `${m.name} · ${m.men}`;
     c.font = '700 11px "Alegreya Sans", sans-serif'; c.textAlign = 'left';
     c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,6,0.9)'; c.strokeText(label, q.x + 15, q.y - poleH + 8);
@@ -8673,6 +8674,8 @@ function buildMinimap() {
   minimapSeason = lookKey();
 }
 
+// Detailstufe der großen Karte nach dem Zoom (1 = ganze Karte): Reiche, Grafschaften, Orte
+export function mapLod(zoom) { return zoom < 2.4 ? 1 : zoom < 6 ? 2 : 3; }
 // Kartenansicht: v = { ox, oy, s, dx, dy } (Welt -> Bild: (x - ox) * s + dx)
 export function miniPos(x, y, v) { return { x: (x - v.ox) * v.s + v.dx, y: (y - v.oy) * v.s + v.dy }; }
 export function miniToWorld(mx, my, v) { return { x: (mx - v.dx) / v.s + v.ox, y: (my - v.dy) / v.s + v.oy }; }
@@ -8693,12 +8696,22 @@ export function drawMap(c, w, h, opts = {}) {
     const s = opts.zoom || 2.3;
     v = { ox: p.x - w / (2 * s), oy: p.y - h / (2 * s), s, dx: 0, dy: 0 };
   }
+  // Detailstufe der großen Karte (mapLod): 1 nur die Reiche, 2 die Grafschaften und Herrschaften mit Städten und Burgen,
+  // 3 alle Orte, Herren und Heere. Die Färbung folgt der Stufe oder ist fest gewählt (Reiche, Grafschaften, Besitz).
+  const lod = big ? mapLod(opts.zoom || 1) : 3;
+  const layer = opts.layer || 'auto';
+  const tint = layer === 'auto' ? (lod === 1 ? 'reiche' : 'grafschaften') : layer;
   c.clearRect(0, 0, w, h);
   c.fillStyle = '#35627d'; c.fillRect(0, 0, w, h);
-  c.imageSmoothingEnabled = false;
+  c.imageSmoothingEnabled = v.s > 1.2;
   c.drawImage(minimapBase, v.dx - v.ox * v.s, v.dy - v.oy * v.s, N * v.s, N * v.s);
   c.imageSmoothingEnabled = true;
-  if (big) { drawMapDecor(c, v); drawShires(c, v); drawCampaigns(c, v); }
+  if (big) {
+    if (tint === 'besitz') drawShires(c, v);
+    else drawHerrschaften(c, v, W, { mode: tint, alpha: lod === 3 ? 0.32 : 0.6 });
+    drawMapDecor(c, v, lod, tint);
+    if (lod >= 2) drawCampaigns(c, v);
+  }
   // Furten: ein kurzer heller Strich quer über den Fluss (ab einer gewissen Vergrößerung)
   if (big && v.s > 0.9 && W.fords) {
     c.strokeStyle = 'rgba(224,206,150,0.95)'; c.lineWidth = Math.max(1.5, v.s * 0.8); c.lineCap = 'round';
@@ -8710,6 +8723,7 @@ export function drawMap(c, w, h, opts = {}) {
   }
   for (const g of G.groups) {
     if (g.army && g.cmd && !g.siege) continue;
+    if (lod < 2 || (lod < 3 && !g.army)) continue;
     if (g.army) {
       const q = miniPos(g.x, g.y, v);
       c.fillStyle = armyColor(g); c.strokeStyle = '#1d140c'; c.lineWidth = 1.5;
@@ -8722,7 +8736,7 @@ export function drawMap(c, w, h, opts = {}) {
     c.beginPath(); c.arc(q.x, q.y, big ? 3 : 2.4, 0, Math.PI * 2); c.fill();
   }
   // Gefährten auf Reisen: Punkt in deiner Farbe, auf der großen Karte mit gestrichelter Strecke
-  for (const t of G.s.trips || []) {
+  for (const t of lod >= 2 ? G.s.trips || [] : []) {
     const pos = tripPos(t), q = miniPos(pos.x, pos.y, v);
     if (big) {
       const a = miniPos(t.from.x, t.from.y, v), b = miniPos(pos.to.x, pos.to.y, v);
@@ -8746,7 +8760,7 @@ export function drawMap(c, w, h, opts = {}) {
     const q = miniPos(mk.x, mk.y, v), r = big ? 10 : 6.5;
     placed.push({ x0: q.x - r - 2, y0: q.y - r - 2, x1: q.x + r + 2, y1: q.y + r + 2 });
     let cap = null;
-    if (big) {
+    if (big && lod >= 2) {
       c.font = '700 12px "Alegreya Sans", sans-serif';
       const tw = c.measureText(mk.label).width;
       cap = { x: q.x, y: q.y + r + 15, tw };
@@ -8754,7 +8768,10 @@ export function drawMap(c, w, h, opts = {}) {
     }
     return { mk, q, r, cap };
   });
-  const order = W.sites.slice().sort((a, b) => RANK[a.type] - RANK[b.type]);
+  const home = castleSite();
+  // Stufe 1: nur deine Burg; Stufe 2: Städte mit Namen, Burgen ohne
+  const shown = (s) => lod >= 3 || s === home || s.type === 'spieler' || (lod === 2 && (s.type === 'stadt' || s.type === 'burg'));
+  const order = W.sites.filter(shown).sort((a, b) => RANK[a.type] - RANK[b.type]);
   for (const s of order) {
     const q = miniPos(s.x, s.y, v);
     if (q.x < -20 || q.y < -20 || q.x > w + 20 || q.y > h + 20) continue;
@@ -8776,6 +8793,7 @@ export function drawMap(c, w, h, opts = {}) {
     }
     placed.push({ x0: q.x - r - 1, y0: q.y - r - 1, x1: q.x + r + 1, y1: q.y + r + 1 });
     if (!big && v.s < 4) continue;
+    if (lod === 2 && s.type === 'burg' && s !== home) continue;
     const fs = big ? (s.type === 'stadt' || s.type === 'spieler' ? 13 : 11) : 11;
     c.font = `600 ${fs}px "Alegreya Sans", sans-serif`;
     const label = s.type === 'lager' ? s.name.replace(/^Lager im /, '') : s.name;
@@ -8789,11 +8807,13 @@ export function drawMap(c, w, h, opts = {}) {
       placed.push(box);
       c.textAlign = al;
       c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,6,0.85)';
-      c.strokeText(label, lx, ly); c.fillStyle = s === castleSite() ? '#ffe9a0' : '#f3ead2'; c.fillText(label, lx, ly);
+      c.strokeText(label, lx, ly); c.fillStyle = s === home ? '#ffe9a0' : '#f3ead2'; c.fillText(label, lx, ly);
       break;
     }
   }
-  drawCommanders(c, v, w, h, big);
+  // Namen der Reiche oder Gebiete nach den Orten: Sie weichen deren Namen aus
+  if (big && tint !== 'besitz') drawHerrschaftNamen(c, v, lod === 1 ? 'reiche' : 'grafschaften', placed);
+  if (lod >= 2) drawCommanders(c, v, w, h, big, lod);
   c.textAlign = 'center';
   for (const { mk, q, r, cap } of marks) {
     const k = big ? 0.35 : ((G.time || 0) * 0.8) % 1;
@@ -8951,13 +8971,14 @@ function drawEventPointers(c, w, h) {
   }
 }
 
-// Große Karte: Fährlinien, Landschaftsnamen, Windrose
-function drawMapDecor(c, v) {
+// Große Karte: Fährlinien, Landschaftsnamen, Windrose. Die Namen der Länder stehen nur in der Ansicht „Besitz“ (sonst
+// zeigt die Karte die Reiche von 1194), die Meere immer, Sehenswürdigkeiten und Fähren erst beim Heranzoomen.
+function drawMapDecor(c, v, lod = 3, tint = 'besitz') {
   const W = G.world;
   c.save();
   c.setLineDash([5, 4]);
   c.strokeStyle = 'rgba(240,230,200,0.75)'; c.lineWidth = 1.5;
-  for (const f of FERRIES) {
+  for (const f of lod >= 2 ? FERRIES : []) {
     const a = W.sites.find((s) => s.id === f.a), b = W.sites.find((s) => s.id === f.b);
     if (!a || !b) continue;
     const pa = miniPos((a.dock || a).x, (a.dock || a).y, v), pb = miniPos((b.dock || b).x, (b.dock || b).y, v);
@@ -8966,6 +8987,7 @@ function drawMapDecor(c, v) {
   c.setLineDash([]);
   c.textAlign = 'center';
   for (const r of REGIONS) {
+    if (!r.sea && tint !== 'besitz') continue;
     const t = geoToTile(r.lon, r.lat), q = miniPos(t.x, t.y, v);
     const fs = Math.round(15 * r.size * Math.max(0.75, Math.min(1.6, v.s / 1.6)));
     c.font = r.sea ? `italic 500 ${fs}px "Alegreya", Georgia, serif` : `600 ${fs}px "IM Fell English SC", Georgia, serif`;
@@ -8978,7 +9000,7 @@ function drawMapDecor(c, v) {
     if ('letterSpacing' in c) c.letterSpacing = '0px';
   }
   // Sehenswürdigkeiten
-  for (const p of POIS) {
+  for (const p of lod >= 3 ? POIS : []) {
     const t = geoToTile(p.lon, p.lat), q = miniPos(t.x, t.y, v);
     c.fillStyle = '#e8dcb8'; c.strokeStyle = '#2a1e14'; c.lineWidth = 1.2;
     c.beginPath(); c.moveTo(q.x, q.y - 5); c.lineTo(q.x + 4, q.y); c.lineTo(q.x, q.y + 5); c.lineTo(q.x - 4, q.y); c.closePath(); c.fill(); c.stroke();

@@ -51,9 +51,9 @@ export const ARTEN = {
 // Grenzlinien, über die die Flutung nicht hinweggeht (Länge, Breite)
 export const SCHRANKEN = [
   // England – Schottland: Tweed, Cheviots, Liddel, Solway
-  [[-1.9, 55.8], [-2.0, 55.77], [-2.12, 55.72], [-2.25, 55.65], [-2.32, 55.6], [-2.45, 55.4], [-2.6, 55.28], [-2.8, 55.13], [-2.95, 55.05], [-3.05, 54.98], [-3.2, 54.9]],
+  [[-1.9, 55.8], [-2.0, 55.77], [-2.12, 55.72], [-2.25, 55.65], [-2.32, 55.6], [-2.45, 55.4], [-2.6, 55.28], [-2.8, 55.13], [-2.95, 55.05], [-3.05, 54.98], [-3.2, 54.93], [-3.4, 54.9], [-3.6, 54.86], [-3.9, 54.8]],
   // Frankreich – Reich: Schelde, Cambrésis, Argonne, Langres, Saône, Rhône (die „vier Flüsse“)
-  [[3.4, 51.5], [3.8, 51.42], [4.18, 51.4], [4.3, 51.3], [4.25, 51.2], [4.0, 51.1], [3.72, 51.05], [3.6, 50.85], [3.39, 50.6], [3.4, 50.4], [3.24, 50.18], [3.6, 49.95], [4.15, 49.88], [4.6, 49.78], [4.9, 49.55], [4.95, 49.2], [4.9, 48.85], [4.98, 48.55], [5.2, 48.2], [5.45, 47.98], [5.75, 47.75], [5.59, 47.45], [5.39, 47.19], [5.05, 46.95], [4.85, 46.78], [4.91, 46.56], [4.83, 46.31], [4.78, 46.0], [4.82, 45.75], [4.87, 45.52], [4.82, 45.2], [4.89, 44.93], [4.75, 44.55], [4.7, 44.13], [4.81, 43.95], [4.63, 43.68], [4.7, 43.5], [4.85, 43.33], [4.85, 43.2]],
+  [[3.4, 51.5], [3.8, 51.42], [4.18, 51.4], [4.3, 51.3], [4.25, 51.2], [4.0, 51.1], [3.72, 51.05], [3.6, 50.85], [3.39, 50.6], [3.4, 50.4], [3.24, 50.18], [3.6, 49.95], [4.15, 49.88], [4.6, 49.78], [4.9, 49.55], [4.95, 49.2], [4.9, 48.85], [4.98, 48.55], [5.2, 48.2], [5.45, 47.98], [5.75, 47.75], [5.59, 47.45], [5.39, 47.19], [5.05, 46.95], [4.85, 46.78], [4.91, 46.56], [4.83, 46.31], [4.78, 46.0], [4.76, 45.75], [4.81, 45.52], [4.8, 45.2], [4.89, 44.93], [4.75, 44.55], [4.7, 44.13], [4.81, 43.95], [4.63, 43.68], [4.7, 43.5], [4.85, 43.33], [4.85, 43.2]],
   // Pyrenäen (Roussillon und Cerdanya gehören zu Aragón)
   [[-1.85, 43.45], [-1.6, 43.25], [-1.2, 43.05], [-0.75, 42.95], [-0.3, 42.82], [0.3, 42.72], [0.8, 42.75], [1.4, 42.62], [1.75, 42.58], [2.05, 42.68], [2.2, 42.82], [2.5, 42.9], [2.8, 42.92], [3.1, 42.93], [3.3, 42.93]],
   // Kirchenstaat – Sizilien: von Terracina zum Tronto
@@ -70,22 +70,57 @@ const G = [];
 function t(id, name, block, art, herr, text, ...seeds) { G.push({ id, name, block, art, herr, text, seeds }); }
 
 // ---------------------------------------------------------------- England und die walisische Mark
-t('eng', 'Königsland England', 'anjou', 'krone', 'König Richard I. Löwenherz',
-  'England ist das am straffsten regierte Land Europas: Sheriffs verwalten die Grafschaften für den König, ein Drittel des Landes steht unter Forstrecht. Während Richard fort ist, regiert Erzbischof Hubert Walter als Justiziar. Prinz Johanns Güter (Cornwall, Devon, Nottingham, Lancaster) hat Richard im Frühjahr 1194 eingezogen.',
-  [-1.31, 51.06, 1], [-1.26, 51.75, 1], [-0.9, 52.24, 1], [-1.15, 52.95, 1], [-1.08, 53.96, 1], [-0.54, 53.23, 1], [1.0, 52.65, 0.8],
-  [-2.2, 52.6, 1], [-2.6, 51.4, 1], [-3.53, 50.72, 1], [-4.6, 50.45, 1], [-1.75, 55.2, 0.9], [-2.93, 54.89, 0.9], [-2.75, 54.05, 1],
-  [0.5, 51.85, 0.8], [0.6, 51.2, 0.8], [-0.3, 51.3, 0.9], [-1.7, 54.3, 0.9], [-0.6, 54.0, 0.9], [-2.0, 53.4, 0.9]);
+// England ist um 1194 in rund vierzig Grafschaften (Shires) geteilt. Die meisten verwaltet ein Sheriff für den König,
+// einige tragen einen Grafen (Earl) im Titel. Dazwischen liegen die Freiheiten der Kirche und die Pfalzen.
+const SHERIFF = 'ein Sheriff für König Richard';
+const SH_TEXT = 'Ein Sheriff verwaltet die Grafschaft für den König: Er treibt die Abgaben ein, hält Gericht und führt das Aufgebot. Während Richard fort ist, regiert Erzbischof Hubert Walter als Justiziar.';
+t('northumberland', 'Northumberland', 'anjou', 'krone', SHERIFF, 'Die Grenzgrafschaft gegen die Schotten, mit den Burgen Newcastle, Bamburgh und Alnwick. ' + SH_TEXT, [-1.95, 55.25, 1], [-1.75, 55.5, 0.9], [-2.1, 55.05, 0.9], [-1.62, 55.02, 0.9]);
+t('cumberland', 'Cumberland', 'anjou', 'krone', SHERIFF, 'Das Land um Carlisle hält der König seit 1157 wieder gegen die Schotten. ' + SH_TEXT, [-3.1, 54.75, 1], [-2.85, 54.92, 0.9], [-3.3, 54.5, 0.8]);
+t('westmorland', 'Westmorland', 'anjou', 'krone', SHERIFF, 'Täler und Fells um Appleby und Kendal. ' + SH_TEXT, [-2.62, 54.48, 0.8], [-2.5, 54.6, 0.7]);
+t('lancashire', 'Lancashire', 'anjou', 'krone', SHERIFF, 'Die Ehre Lancaster gehörte Prinz Johann; Richard hat sie im Frühjahr 1194 eingezogen. ' + SH_TEXT, [-2.65, 53.85, 1], [-2.45, 53.6, 0.9], [-2.75, 54.08, 0.9], [-3.05, 54.25, 0.7]);
+t('westriding', 'West Riding', 'anjou', 'krone', SHERIFF, 'Der westliche Teil von Yorkshire, vom Pennines-Moor bis Pontefract und dem Ainsty um York. ' + SH_TEXT, [-1.5, 53.75, 1], [-1.95, 53.95, 0.9], [-1.25, 53.5, 0.9], [-1.25, 53.9, 0.8], [-1.12, 53.94, 0.8]);
+t('northriding', 'North Riding', 'anjou', 'krone', SHERIFF, 'Der nördliche Teil von Yorkshire mit Richmond, den Abteien der Zisterzienser und den Mooren. ' + SH_TEXT, [-1.45, 54.35, 1], [-0.95, 54.3, 0.9], [-1.9, 54.35, 0.8]);
+t('eastriding', 'East Riding', 'anjou', 'krone', SHERIFF, 'Die Wolds und Holderness, das den Grafen von Aumale gehört. ' + SH_TEXT, [-0.6, 53.95, 0.9], [-0.25, 53.85, 0.8]);
+t('derbyshire', 'Derbyshire', 'anjou', 'weltlich', 'Graf Wilhelm de Ferrers', 'Die Ferrers, Grafen von Derby, sitzen auf der Burg Tutbury. Bleigruben im Peak.', [-1.6, 53.05, 1], [-1.75, 53.3, 0.9], [-1.5, 52.85, 0.8]);
+t('nottinghamshire', 'Nottinghamshire', 'anjou', 'krone', SHERIFF, 'Die Burg von Nottingham hielten Prinz Johanns Leute, bis Richard sie im März 1194 belagerte und einnahm. Der Sherwood ist königlicher Forst. ' + SH_TEXT, [-1.1, 53.05, 0.9], [-1.0, 53.3, 0.8]);
+t('lincolnshire', 'Lincolnshire', 'anjou', 'krone', SHERIFF, 'Die zweitgrößte Grafschaft Englands, reich an Wolle und Häfen. ' + SH_TEXT, [-0.4, 53.2, 1], [-0.15, 52.95, 0.9], [-0.25, 53.5, 0.9], [-0.5, 52.85, 0.8]);
+t('shropshire', 'Shropshire', 'anjou', 'krone', SHERIFF, 'Die Mark gegen Powys, mit Shrewsbury und Ludlow. ' + SH_TEXT, [-2.7, 52.65, 0.85], [-2.6, 52.45, 0.8]);
+t('staffordshire', 'Staffordshire', 'anjou', 'krone', SHERIFF, SH_TEXT, [-2.05, 52.8, 0.9], [-2.0, 52.55, 0.8]);
+t('leicester', 'Leicestershire', 'anjou', 'weltlich', 'Graf Robert von Beaumont', 'Die Beaumonts gehören zu den größten Grundherren der Midlands; der Graf sitzt auf der Burg von Leicester.', [-1.15, 52.65, 0.9], [-1.0, 52.75, 0.7]);
+t('rutland', 'Rutland', 'anjou', 'krone', SHERIFF, 'Die kleinste Grafschaft, ein Wittum der Königinnen, mit der Halle von Oakham.', [-0.65, 52.65, 0.35]);
+t('northamptonshire', 'Northamptonshire', 'anjou', 'krone', SHERIFF, 'Die Burg von Northampton ist ein Lieblingsort der Könige für ihre Hoftage. ' + SH_TEXT, [-0.9, 52.3, 1], [-1.1, 52.15, 0.8], [-0.55, 52.5, 0.7]);
+t('huntingdonshire', 'Huntingdonshire', 'anjou', 'weltlich', 'Graf David von Huntingdon', 'Der Bruder des Königs von Schottland hält die Ehre Huntingdon als Lehen des englischen Königs.', [-0.2, 52.38, 0.55]);
+t('cambridgeshire', 'Cambridgeshire', 'anjou', 'krone', SHERIFF, 'Kornland südlich der Fens; die Insel Ely gehört dem Bischof. ' + SH_TEXT, [0.1, 52.18, 0.7]);
+t('norfolk', 'Norfolk', 'anjou', 'weltlich', 'Graf Roger Bigod', 'Die Bigods von Framlingham, eine der mächtigsten Baronsfamilien Ostenglands. Norwich ist nach London und York eine der größten Städte des Reiches.', [1.0, 52.65, 1], [1.3, 52.72, 0.9], [0.6, 52.7, 0.8]);
+t('suffolk', 'Suffolk', 'anjou', 'krone', SHERIFF, 'Der Westen gehört dem Abt von Bury, im Osten steht die Burg der Bigods in Framlingham. ' + SH_TEXT, [1.15, 52.15, 0.9], [1.4, 52.3, 0.7]);
+t('essex', 'Essex', 'anjou', 'krone', SHERIFF, 'Der Titel des Grafen von Essex ist seit 1189 verwaist. ' + SH_TEXT, [0.5, 51.8, 1], [0.85, 51.9, 0.8], [0.35, 51.6, 0.7]);
+t('hertfordshire', 'Hertfordshire', 'anjou', 'weltlich', 'Graf Richard de Clare', 'Die Clares, Grafen von Hertford, sitzen in Clare und Tonbridge.', [-0.25, 51.85, 0.8]);
+t('middlesex', 'Middlesex', 'anjou', 'krone', SHERIFF, 'Das Land vor den Toren Londons; seinen Sheriff wählen die Bürger der Stadt.', [-0.38, 51.56, 0.45]);
+t('bedfordshire', 'Bedfordshire', 'anjou', 'krone', SHERIFF, SH_TEXT, [-0.45, 52.1, 0.6]);
+t('buckinghamshire', 'Buckinghamshire', 'anjou', 'krone', SHERIFF, 'Die Chiltern-Wälder und das Tal von Aylesbury. ' + SH_TEXT, [-0.8, 51.82, 0.75], [-0.85, 52.05, 0.6]);
+t('oxfordshire', 'Oxfordshire', 'anjou', 'weltlich', 'Graf Aubrey de Vere', 'Der Graf von Oxford hat seine Güter vor allem in Essex, um die Burg Hedingham. In Oxford lehren Magister an den Schulen.', [-1.3, 51.8, 0.85], [-1.35, 52.0, 0.7]);
+t('berkshire', 'Berkshire', 'anjou', 'krone', SHERIFF, 'Mit Windsor, Wallingford und der Abtei Reading. ' + SH_TEXT, [-1.3, 51.5, 0.75], [-0.9, 51.45, 0.65]);
+t('wiltshire', 'Wiltshire', 'anjou', 'weltlich', 'Graf Wilhelm von Salisbury', 'Kreideland mit großen Schafweiden; der Bischof hat seinen Dom auf dem Hügel von Old Sarum.', [-1.85, 51.3, 1], [-2.0, 51.1, 0.8]);
+t('hampshire', 'Hampshire', 'anjou', 'krone', SHERIFF, 'Winchester, die alte Königsstadt mit dem Schatz, und der New Forest. ' + SH_TEXT, [-1.3, 51.1, 1], [-1.0, 51.2, 0.8], [-1.5, 50.95, 0.8]);
+t('surrey', 'Surrey', 'anjou', 'weltlich', 'Graf Hamelin de Warenne', 'Der Halbbruder König Heinrichs II. hält Lewes, Reigate und Conisbrough.', [-0.45, 51.25, 0.75]);
+t('sussex', 'Sussex', 'anjou', 'weltlich', 'Graf Wilhelm d’Aubigny', 'Die Grafen von Arundel halten die Burg über dem Fluss Arun.', [-0.5, 50.95, 0.85], [0.15, 50.95, 0.8]);
+t('kent', 'Kent', 'anjou', 'krone', SHERIFF, 'Der Weg nach Dover und über das Meer; viel Land gehört dem Erzbischof. ' + SH_TEXT, [0.75, 51.25, 0.9], [0.4, 51.3, 0.8], [1.1, 51.15, 0.7]);
+t('dorset', 'Dorset', 'anjou', 'krone', SHERIFF, SH_TEXT, [-2.4, 50.8, 0.8], [-2.1, 50.75, 0.7]);
+t('somerset', 'Somerset', 'anjou', 'krone', SHERIFF, 'Die Levels um Glastonbury und die Mendips. ' + SH_TEXT, [-2.75, 51.05, 0.9], [-3.1, 51.1, 0.8], [-2.5, 51.25, 0.8]);
+t('devon', 'Devon', 'anjou', 'weltlich', 'Graf Wilhelm de Redvers', 'Die Redvers halten Exeter, Plympton und die Insel Wight. Im Dartmoor graben Zinnbergleute.', [-3.6, 50.75, 1], [-3.9, 51.0, 0.9], [-4.0, 50.5, 0.8]);
+t('cornwall', 'Cornwall', 'anjou', 'krone', 'König Richard (Prinz Johann 1194 eingezogen)', 'Richard hatte seinem Bruder Cornwall geschenkt und es ihm nach dem Aufstand wieder genommen. Zinn aus den Gruben geht bis nach Köln.', [-4.75, 50.45, 0.9], [-5.2, 50.2, 0.7], [-4.45, 50.6, 0.8]);
+t('gloucester', 'Gloucestershire', 'anjou', 'weltlich', 'Prinz Johann (durch seine Frau Isabella), 1194 eingezogen',
+  'Johann hat sich gegen seinen Bruder erhoben. Im Mai 1194 unterwirft er sich, Richard verzeiht ihm, behält aber seine Güter.', [-2.2, 51.8, 0.9], [-2.0, 51.95, 0.8], [-2.35, 51.62, 0.8]);
+t('worcestershire', 'Worcestershire', 'anjou', 'krone', SHERIFF, 'Den Sheriff stellen seit Generationen die Beauchamps; drei Hundertschaften gehören dem Bischof. ' + SH_TEXT, [-2.15, 52.32, 0.8], [-2.0, 52.1, 0.6]);
+t('herefordshire', 'Herefordshire', 'anjou', 'krone', SHERIFF, 'Die Mark gegen Wales, mit vielen Burgen der Marcher-Herren. ' + SH_TEXT, [-2.75, 52.1, 0.8]);
+t('warwickshire', 'Warwickshire', 'anjou', 'weltlich', 'Graf Waleran von Beaumont', 'Die Grafen von Warwick sind Vettern der Beaumonts von Leicester.', [-1.55, 52.3, 0.85], [-1.65, 52.5, 0.7]);
 t('london', 'London', 'anjou', 'stadt', 'Bürgermeister Heinrich FitzAilwin',
   'Seit 1191 eine anerkannte Kommune mit eigenem Bürgermeister, die reichste Stadt des Reiches. Die Bürger haben einen großen Teil von Richards Lösegeld aufgebracht.', [-0.1, 51.51, 0.13]);
 t('chester', 'Pfalzgrafschaft Chester', 'anjou', 'weltlich', 'Graf Ranulf von Blundeville',
-  'Der Graf hat in Cheshire fast königliche Rechte: eigene Gerichte und keinen Sheriff des Königs.', [-2.75, 53.15, 0.5]);
-t('norfolk', 'Grafschaft Norfolk', 'anjou', 'weltlich', 'Graf Roger Bigod', 'Die Bigods von Framlingham, eine der mächtigsten Baronsfamilien Ostenglands.', [1.34, 52.22, 0.35]);
-t('leicester', 'Ehre Leicester', 'anjou', 'weltlich', 'Graf Robert von Beaumont', 'Die Beaumonts gehören zu den größten Grundherren der Midlands.', [-1.13, 52.64, 0.35]);
-t('gloucester', 'Grafschaft Gloucester', 'anjou', 'weltlich', 'Prinz Johann (durch seine Frau Isabella), 1194 eingezogen',
-  'Johann hat sich gegen seinen Bruder erhoben. Im Mai 1194 unterwirft er sich, Richard verzeiht ihm, behält aber seine Güter.', [-2.24, 51.86, 0.4]);
+  'Der Graf hat in Cheshire fast königliche Rechte: eigene Gerichte und keinen Sheriff des Königs.', [-2.6, 53.2, 0.9], [-2.3, 53.15, 0.7]);
 t('durham', 'Pfalz Durham', 'anjou', 'geistlich', 'Bischof Hugo von Le Puiset',
   'Zwischen Tyne und Tees ist der Bischof Landesherr: eigene Gerichte, eigene Münze, eigenes Aufgebot gegen die Schotten. Dazu gehören Norham und Islandshire am Tweed.',
-  [-1.6, 54.72, 0.5], [-2.08, 55.68, 0.12]);
+  [-1.7, 54.7, 0.9], [-1.4, 54.65, 0.7], [-2.08, 55.68, 0.12]);
 t('hexham', 'Hexhamshire', 'anjou', 'geistlich', 'Erzbischof Gottfried von York',
   'Eine Freiheit des Erzbischofs von York, in der der Sheriff nichts zu sagen hat. Erzbischof Gottfried ist König Richards Halbbruder.', [-2.1, 54.95, 0.13]);
 t('ely', 'Insel Ely', 'anjou', 'geistlich', 'Bischof Wilhelm Longchamp',
@@ -322,8 +357,8 @@ t('freigrafschaft', 'Pfalzgrafschaft Burgund', 'reich', 'weltlich', 'Pfalzgraf O
 t('besancon', 'Erzbistum Besançon', 'reich', 'geistlich', 'Erzbischof von Besançon', '', [6.02, 47.24, 0.15]);
 t('savoyen', 'Grafschaft Savoyen', 'reich', 'weltlich', 'Graf Thomas I. (unter Vormundschaft)',
   'Die Grafen halten die Alpenpässe am Mont Cenis und am Großen Sankt Bernhard.', [5.92, 45.57, 0.5], [6.93, 46.4, 0.35], [7.32, 45.74, 0.4], [7.05, 45.14, 0.35]);
-t('lyon', 'Lyonnais', 'reich', 'geistlich', 'Erzbischof von Lyon, Graf von Lyon', 'Seit 1173 ist der Erzbischof Herr der Stadt und des Umlands, Primas der gallischen Kirche.', [4.95, 45.78, 0.3]);
-t('vienne', 'Vienne', 'reich', 'geistlich', 'Erzbischof von Vienne', '', [4.98, 45.48, 0.22]);
+t('lyon', 'Lyonnais', 'reich', 'geistlich', 'Erzbischof von Lyon, Graf von Lyon', 'Seit 1173 ist der Erzbischof Herr der Stadt und des Umlands, Primas der gallischen Kirche.', [4.85, 45.76, 0.45], [4.95, 45.8, 0.3]);
+t('vienne', 'Vienne', 'reich', 'geistlich', 'Erzbischof von Vienne', '', [4.88, 45.52, 0.4], [4.98, 45.48, 0.22]);
 t('dauphine', 'Albon und Viennois', 'reich', 'weltlich', 'Gräfin Beatrix von Albon', '', [5.72, 45.19, 0.5], [5.9, 44.6, 0.35]);
 t('viviers', 'Vivarais', 'reich', 'geistlich', 'Bischof von Viviers', 'Westlich der Rhône, aber Reichsland: Der Bischof hat seine Rechte vom Kaiser.', [4.5, 44.6, 0.35]);
 t('forcalquier', 'Grafschaft Forcalquier', 'reich', 'weltlich', 'Graf Wilhelm IV.', '', [5.78, 43.96, 0.35]);
