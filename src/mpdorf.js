@@ -27,7 +27,7 @@ const dorfSent = new Map();
 const dorfRecent = [];
 let dorfT = 0;
 
-const LOOK_KEYS = ['scarf', 'cap', 'apron', 'hat', 'small', 'helm', 'tool', 'bow', 'patches', 'crutch', 'beard', 'staff', 'baron'];
+const LOOK_KEYS = ['scarf', 'cap', 'apron', 'hat', 'small', 'helm', 'tool', 'bow', 'patches', 'crutch', 'beard', 'staff'];
 function encLook(v) {
   return [v.id, v.home ? v.home.id : null, v.role || null, v.name || '', v.female ? 1 : 0, v.tunic || null, v.look || null, v.hair || null, v.tracht || null,
     LOOK_KEYS.map((k) => v[k] ?? null), v.stall || 0];

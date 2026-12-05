@@ -39,7 +39,8 @@ import { castleSite } from './castle.js';
 import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef, cmdWesen } from './heerfuehrer.js';
-import { BARONS, baronWesen } from './barons.js';
+import { herrById, herrDisplayName } from './herren.js';
+import { herrWesen, herrFarbe } from './lehen.js';
 import { unitWesen, wesenAusPers, persAusWesen, wesenWert, wesenAnteil, wesenHaupt, omenFuer, WESEN_WERTE, wesenLerne, wesenNeu, wesenBekannt, wesenName } from './wesen.js';
 import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
@@ -756,7 +757,7 @@ function bnMake(bb, o) {
   return b;
 }
 
-// Wesensart eines fremden Bannerführers (wesen.js): Heerführer und Barone nach ihrer Art, Banden eher Rot und Gelb,
+// Wesensart eines fremden Bannerführers (wesen.js): Heerführer und Herren nach ihrer Art, Banden eher Rot und Gelb,
 // Heere eher Blau und Rot, sonst gemischt (fest aus der Gruppe)
 function bnFoeWesen(g) {
   // Fest vorgegeben (Messreihen je Farbe, Probeschlachten)
@@ -764,7 +765,8 @@ function bnFoeWesen(g) {
   if (g.probePers) return wesenAusPers(g.probePers, `probe:${g.label || g.type}`);
   const c = cmdOfGroup(g);
   if (c && cmdWesen(c.id)) return cmdWesen(c.id);
-  if (g.baron && BARONS[g.baron]) return baronWesen(g.baron);
+  const hl = bnHerr(g);
+  if (hl) return herrWesen(hl);
   const wild = g.type === 'banditen' || g.type === 'raubritter';
   return wesenNeu(`g:${g.type}:${g.id}`, wild ? { rot: 3, gelb: 1.6, gruen: 0.3, blau: 1 } : g.army ? { rot: 1.6, gelb: 1, gruen: 0.6, blau: 1.8 } : null);
 }
@@ -774,9 +776,12 @@ function bnFoePers(g, w) {
   const p = persAusWesen(w);
   return { ruhm: clamp(p.ruhm + rand(-0.08, 0.08), 0, 1), mut: clamp(p.mut + rand(-0.08, 0.08), 0, 1), zucht: clamp(p.zucht + rand(-0.08, 0.08), 0, 1) };
 }
+// Der Herr, dem ein Heer gehört (herrpolitik.js)
+function bnHerr(g) { return g && g.herrHeer ? herrById(g.herrHeer) : null; }
 function bnGroupColor(g) {
   const gt = GROUP_TYPES[g.type];
-  if (g.baron && BARONS[g.baron]) return BARONS[g.baron].color;
+  const hl = bnHerr(g);
+  if (hl) return herrFarbe(hl);
   return LIVERY[g.faction] || gt.livery || (g.faction && FACTIONS[g.faction] ? FACTIONS[g.faction].color : '#7a3a2a');
 }
 const ROLE_NAME = { fuss: 'Fußvolk', schuetze: 'Schützen', reiter: 'Reiter' };
@@ -793,7 +798,7 @@ function bnTakeGroup(bb, g, side) {
   const by = { fuss: [], schuetze: [], reiter: [] };
   for (const m of g.members) by[m.st.ranged ? 'schuetze' : m.st.horse ? 'reiter' : 'fuss'].push(m);
   const cap = { fuss: 20, schuetze: 18, reiter: 14 }, wesen = bnFoeWesen(g), pers = bnFoePers(g, wesen), color = bnGroupColor(g);
-  const arms = g.baron && BARONS[g.baron] ? BARONS[g.baron].arms : null;
+  const arms = bnHerr(g) && G.herrWappen ? G.herrWappen(bnHerr(g)) : null;
   for (const role of ['fuss', 'schuetze', 'reiter']) {
     const list = by[role];
     if (!list.length) continue;
@@ -1197,8 +1202,8 @@ function bnSideFor(g, bb) {
 function bnLoyalty(g, side) {
   if (g.cmd) return 0.9;
   if (g.type === 'banditen' || g.type === 'raubritter') return 1;
-  // Leute eines Barons: Rot hält zu seiner Seite, Blau wechselt, wenn es sich rechnet (wesen.js)
-  if (g.baron && BARONS[g.baron]) return clamp(wesenWert(baronWesen(g.baron), 'treue') * 0.85 + (side === 0 ? 0.1 : 0), 0.1, 0.95);
+  // Leute eines Herrn: Rot hält zu seiner Seite, Blau wechselt, wenn es sich rechnet (wesen.js)
+  if (bnHerr(g)) return clamp(wesenWert(herrWesen(bnHerr(g)), 'treue') * 0.85 + (side === 0 ? 0.1 : 0), 0.1, 0.95);
   const rep = g.faction ? G.s.rep[g.faction] || 0 : 0;
   if (side === 0) return clamp(0.3 + rep / 100 + (isAlly(g.faction) ? 0.25 : 0), 0.1, 0.95);
   return clamp(0.9 - Math.max(0, rep) / 70, 0.1, 0.95);
@@ -2107,7 +2112,7 @@ function bnEnd(bb, win) {
     if (side === 1) {
       if (win !== 1) {
         g.engaged = false; g.foes = null; g.path = null; g.wait = rand(4, 8); g.peace = G.time + 120;
-        if (g.members.length && 1 - g.members.length / startN >= 0.4 && G.groups.includes(g)) victorySpoils(g.type, g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel'), g.baron, !!g.questId);
+        if (g.members.length && 1 - g.members.length / startN >= 0.4 && G.groups.includes(g)) victorySpoils(g.type, g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel'), g.herrHeer, !!g.questId);
       } else { g.engaged = false; g.path = null; g.wait = rand(6, 10); g.peace = G.time + 60; }
     } else { g.feud = null; g.path = null; g.wait = rand(3, 6); g.peace = G.time + 30; }
   }
@@ -2210,7 +2215,7 @@ function bnExperience(bb, win) {
   for (const { g } of bb.groups) {
     const c = cmdOfGroup(g);
     if (c && !met.has(`h:${c.id}`)) { met.add(`h:${c.id}`); wesenLerne(`h:${c.id}`, 1, G.cmdNameOf ? G.cmdNameOf(c) : c.id, cmdWesen(c.id)); }
-    else if (g.baron && BARONS[g.baron] && !met.has(`b:${g.baron}`)) { met.add(`b:${g.baron}`); wesenLerne(`b:${g.baron}`, 1, BARONS[g.baron].name, baronWesen(g.baron)); }
+    else if (bnHerr(g) && !met.has(`l:${g.herrHeer}`)) { met.add(`l:${g.herrHeer}`); wesenLerne(`l:${g.herrHeer}`, 1, herrDisplayName(bnHerr(g)), herrWesen(bnHerr(g))); }
   }
   // Was du den Gefallenen gestellt hast, sammeln deine Leute zum Teil wieder ein
   if (win === 0 && bb.lostGear && bb.lostGear.length) {

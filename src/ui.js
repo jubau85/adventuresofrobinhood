@@ -68,13 +68,17 @@ import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, h
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
 import { PVP_NAMES, pvpPlayers, pvpDeclareFeud, pvpOffer, pvpAccept, pvpDecline, pvpEndAlliance, pvpGift, GIFTS } from './pvp.js';
-import { heimParteien, family, married, ageText, childAge, kinWith, baronMatch, baronMarryBlock, marryBaron, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
+import { heimParteien, family, married, ageText, childAge, kinWith, herrMatch, herrMarryBlock, marryHerr, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
 import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
 import {
-  BARONS, BARON_IDS, baron, baronWesen, ranking, baronStatus, baronNews, traitName, SIDE_NAME, difficulty, BARON_GIFT, giftBlock, baronGiveGift, allianceBlock, offerAlliance,
-  BARON_FEST, festBlock, baronFeast, duelBlock, baronDuel, duelChance, peaceOfferBlock, acceptPeaceOffer, allianceNeed,
-  feudBlock, declareFeud, peaceBlock, peaceCost, makePeace, baronIncome, baronUpkeep, baronShires, baronStrength, baronDefense, menCap, baronSiegeBlock,
-} from './barons.js';
+  herrenAmSitz, herrPol, herrStatus, herrName, herrStufe, herrGeistlich, herrDa, herrBund, herrVasallVonDir, herrInFehde, herrGefangen, meineVasallen,
+  meineVerbuendeten, herrLehnsText, herrBezirke, herrBurgen, HERR_GABE, HERR_FEST, gabeBlock, herrGeschenk, festBlock, herrFestGeben, duellBlock,
+  duellChance, herrDuell, bundNoetig, bundBlock, herrBundAnbieten, herrBundKuendigen, fehdeBlock, herrFehdeAnsagen, herrSuehnePreis, friedenBlock,
+  herrFriedenKaufen, angebotBlock, herrAngebotAnnehmen, burgHerr,
+} from './herrpolitik.js';
+import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte, ortHalter, isHerrHalter, halterName, vasallenVon } from './lehen.js';
+import { herren, herrById, herrState, herrDisplayName } from './herren.js';
+import { herrHeldRel } from './fehden.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
 import { sym, symInstall, symFill } from './symbole.js';
@@ -481,7 +485,7 @@ const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auft
 const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
-  map: 'karte', barone: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
+  map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
   sonst: 'feder', fahrt: 'schiff', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
@@ -505,7 +509,7 @@ const HILFE = {
   'politics:list': 'Dein Ansehen bei jeder Partei. Ab +50 bist du verbündet, ab −30 wird sie feindlich. Aufträge heben das Ansehen beim Auftraggeber, Kämpfe gegen eine Partei senken es.',
   'politics:uebersicht': 'Wer mit wem Krieg führt, wer in Fehde liegt, wer wen gefangen hält und wo Landfrieden gilt.',
   'map:map': 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur per Schiff von einem Hafen aus.',
-  'map:barone': 'Die Barone wirtschaften, bauen ihre Burgen aus und führen Fehden, auch gegen dich. Hier siehst du ihre Stärke und wie sie zu dir stehen.',
+  'map:herren': 'Die Herren halten ihr Land als Lehen, besolden davon ihre Hausmacht und führen Fehden, auch gegen dich. Hier siehst du ihre Stärke und wie sie zu dir stehen.',
   'map:krieg': 'Die Kriege der Könige: Jede Partei hat drei Heerführer, die Männer werben, einander zur Schlacht stellen und Burgen belagern.',
   'map:grafschaften': 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein besonderer Vorzug.',
   'map:mitspieler': 'Frieden, Fehde und Bündnis mit den anderen Herren der Partie.',
@@ -663,10 +667,10 @@ function townPanel() {
   const f = site.faction;
   const town = G.s.towns[site.id];
   const shire = shireOfSite(site);
-  const sub = site.baron && BARONS[site.baron]
-    ? `${esc(siteTypeName(site))} · <span class="swatch" style="--c:${BARONS[site.baron].color}"></span>${esc(BARONS[site.baron].name)} · ${esc(baronStatus(site.baron))}${shire ? ` · Grafschaft ${esc(shireName(shire))}` : ''}`
-    : `${esc(siteTypeName(site))} · ${swatch(f)}${esc(FACTIONS[f].name)} · ${repPill(f)}${shire ? ` · ${SHIRES[site.id] ? 'Sitz der Grafschaft' : 'Grafschaft'} ${esc(shireName(shire))}` : ''}`;
-  if (isHostileFaction(f) && !site.baron) {
+  // Sitzt hier ein Herr (herrpolitik.js), steht er mit seinem Verhältnis zu dir in der Kopfzeile
+  const hl = herrenAmSitz(site).find((l) => !herrGeistlich(l)) || herrenAmSitz(site)[0];
+  const sub = `${esc(siteTypeName(site))} · ${swatch(f)}${esc(FACTIONS[f].name)} · ${repPill(f)}${hl ? ` · ${esc(capFirst(herrDisplayName(hl)))} (${esc(herrStatus(hl.id))})` : ''}${shire ? ` · ${SHIRES[site.id] ? 'Sitz der Grafschaft' : 'Grafschaft'} ${esc(shireName(shire))}` : ''}`;
+  if (isHostileFaction(f)) {
     return {
       title: site.name, sub, tabs: [],
       body: `<div class="notice bad"><p>Die Wachen von ${esc(site.name)} verwehren dir den Zutritt. Die ${esc(FACTIONS[f].name)} sind dir feindlich gesinnt.</p><p>Erledige Aufträge für ihre Freunde, mach Geschenke an verbündete Höfe oder meide ihre Rivalen, damit sich das wieder ändert.</p></div><div class="actions">${letterActions(site, 'den Herrn der Stadt; die Torwache reicht ihn weiter, auch wenn sie dich nicht einlässt')}${siegeAt(site) ? siegeActions() : ''}${besiegeActions(site)}${site.port ? harbourActions(site) : ''}${blightActions(site)}${raidAction(site)}</div>`,
@@ -691,7 +695,7 @@ function townInfo(site) {
     <div>
       <p class="lede">${esc(site.desc)}</p>
       <dl class="facts">
-        <dt>Herrschaft</dt><dd>${site.baron && BARONS[site.baron] ? `<span class="swatch" style="--c:${BARONS[site.baron].color}"></span>${esc(BARONS[site.baron].name)} <span class="muted">(steht zu den ${esc(FACTIONS[f].short)})</span>` : `${swatch(f)}${esc(FACTIONS[f].name)}`}</dd>
+        <dt>Herrschaft</dt><dd>${swatch(f)}${esc(FACTIONS[f].name)}${hvLehen(site)}</dd>
         <dt>Dein Ansehen</dt><dd>${repPill(f)}</dd>
         <dt>Entsteht hier</dt><dd>${list(Object.keys(siteEco(site).raw))}</dd>
         ${siteEco(site).works.length ? `<dt>Werkstätten</dt><dd>${siteEco(site).works.map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
@@ -701,7 +705,7 @@ function townInfo(site) {
       </dl>
     </div>
     <div class="actions">
-      ${site.baron ? baronAudience(site) : ''}
+      ${herrenAmSitz(site).map((l) => hvAudienz(site, l)).join('')}
       ${letterActions(site)}
       ${siegeAt(site) ? siegeActions() : ''}
       ${besiegeActions(site)}
@@ -1249,17 +1253,17 @@ const STATE_TEXT = { daheim: 'daheim', pfand: 'als Pfand am Hof von', verlobt: '
 function familyView() {
   const f = family(), p = G.s.player;
   const sp = f.spouse;
-  const spouse = sp ? `<div class="notice good"><p><b>${esc(sp.name)}</b>, ${esc(sp.house)} · verheiratet seit Tag ${sp.day}${sp.from ? ` · ${esc(BARONS[sp.from].short)} ist dein Schwiegervater und sagt dir keine Fehde an` : ''}.</p></div>`
-    : `<div class="notice"><p>Du bist noch nicht verheiratet. Eine Heirat bindet Häuser aneinander: Um ein Kind eines Barons wirbst du an seinem Hof (Audienz in seiner Burg, ab einem Verhältnis von 25). Hier kannst du um eine Braut oder einen Bräutigam aus einem der großen Häuser werben. Brautgabe ${BRAUTGABE} Gold, die andere Seite gibt eine Mitgift.</p></div>
+  const spouse = sp ? `<div class="notice good"><p><b>${esc(sp.name)}</b>, ${esc(sp.house)} · verheiratet seit Tag ${sp.day}${sp.from ? ` · ${esc(capFirst(herrName(sp.from)))} ist ${herrById(sp.from) && herrById(sp.from).female ? 'deine Schwiegermutter' : 'dein Schwiegervater'} und sagt dir keine Fehde an` : ''}.</p></div>`
+    : `<div class="notice"><p>Du bist noch nicht verheiratet. Eine Heirat bindet Häuser aneinander: Um ein Kind eines Herrn wirbst du an seinem Hof (Audienz an seinem Sitz, ab einem Verhältnis von 25). Hier kannst du um eine Braut oder einen Bräutigam aus einem der großen Häuser werben. Brautgabe ${BRAUTGABE} Gold, die andere Seite gibt eine Mitgift.</p></div>
       ${heimParteien().map((fid) => { const m = houseMatch(fid), why = houseMarryBlock(fid); return `<div class="action"><div><b>${esc(m.name)} ${esc(m.house)}</b><p>${esc(FACTIONS[fid].name)}: Ansehen bei den ${esc(FACTIONS[fid].short)} +15, Ruhm +4.</p></div><button class="btn" data-act="fmarry" data-f="${fid}" ${why ? `disabled title="${esc(why)}"` : ''}>Werben</button></div>`; }).join('')}`;
   const kids = f.children.length ? f.children.map((c) => {
-    const where = c.at ? ` ${esc(BARONS[c.at].name)}` : '';
+    const where = c.at ? ` ${esc(herrName(c.at))}` : '';
     const act = c.state === 'pfand' ? `<button class="btn sm" data-act="frecall" data-c="${c.id}">Heimholen</button>` : '';
     return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>${esc(STATE_TEXT[c.state] || c.state)}${where}${c.state === 'daheim' && childAge(c) < WARD_AGE ? ` (als Pfand ab einem halben Jahr)` : ''}</p></div>${act}</div>`;
   }).join('') : `<p class="muted">${sp ? 'Noch keine Kinder. Sie kommen mit der Zeit (in der Kemenate des Bergfrieds öfter).' : 'Kinder kommen, wenn du verheiratet bist.'}</p>`;
-  const kin = BARON_IDS.filter((id) => kinWith(id)).map((id) => BARONS[id].short);
+  const kin = [...new Set([f.spouse && f.spouse.from, ...f.children.map((c) => c.at)].filter(Boolean))].filter((id) => kinWith(id)).map((id) => capFirst(herrName(id)));
   return `${spouse}${sp ? gesandtHtml(sp) : ''}<h3>Kinder</h3>${kids}
-    <p class="hint">Ein Jahr hat ${YEAR_DAYS} Tage. Ein Kind kann als Pfand des Friedens an den Hof eines Barons gehen oder mit seinem Haus verlobt werden (Audienz in seiner Burg). Verschwägerte Barone sagen dir keine Fehde an und schließen schon ab einem Verhältnis von 25 ein Bündnis. Sagst du einem Baron die Fehde an, während dein Kind als Pfand bei ihm lebt, wird es seine Geisel.${kin.length ? ` Verschwägert mit: ${esc(kin.join(', '))}.` : ''}</p>`;
+    <p class="hint">Ein Jahr hat ${YEAR_DAYS} Tage. Ein Kind kann als Pfand des Friedens an den Hof eines Herrn gehen oder mit seinem Haus verlobt werden (Audienz an seinem Sitz). Verschwägerte Herren sagen dir keine Fehde an und schließen schon ab einem Verhältnis von 25 ein Bündnis. Sagst du einem Herrn die Fehde an, während dein Kind als Pfand bei ihm lebt, wird es seine Geisel.${kin.length ? ` Verschwägert mit: ${esc(kin.join(', '))}.` : ''}</p>`;
 }
 // Gesandtschaft (gesandte.js): Gemahlin oder Gemahl reist in der Kutsche mit Leibwache an einen Hof
 // (über G.gesandt, damit ui.js gesandte.js nicht einbinden muss: sonst ändert sich die Ladereihenfolge der Module)
@@ -1275,7 +1279,7 @@ function gesandtHtml(sp) {
   const wache = Number(F.gsWache) === 4 ? 4 : 2, gift = !!F.gsGeschenk;
   const cost = GESANDT_WACHE[wache] + (gift ? GESANDT_GESCHENK : 0);
   const why = gesandtBlock() || z.why || (G.s.gold < cost ? `Dafür fehlen dir ${cost - G.s.gold} Gold.` : null);
-  const eff = z.kind === 'baron' ? `Verhältnis zu ${BARONS[z.id].short} +${12 + (gift ? 10 : 0) + (wache >= 4 ? 2 : 0)} (jetzt ${z.rel})` : `Ansehen bei den ${FACTIONS[z.id].short} +${8 + (gift ? 7 : 0)} (jetzt ${z.rep})`;
+  const eff = z.kind === 'herr' ? `Verhältnis zu ${capFirst(herrName(z.id))} +${12 + (gift ? 10 : 0) + (wache >= 4 ? 2 : 0)} (jetzt ${z.rel})` : `Ansehen bei den ${FACTIONS[z.id].short} +${8 + (gift ? 7 : 0)} (jetzt ${z.rep})`;
   return `<h3>Gesandtschaft</h3><p class="muted">${wer} kann an einen Hof reisen, in der Kutsche und mit Leibwache, und dort für dein Haus Freundschaft pflegen. Am Hof bleibt ${sp.female ? 'sie' : 'er'} zwei Tage. Unterwegs lauern Wegelagerer; mit vier Mann Leibwache ist die Reise fast sicher. Solange ${sp.female ? 'sie' : 'er'} fort ist, werden keine Kinder geboren.</p>
     <div class="action"><div><b>Reise an einen Hof</b>
       <p><select data-field="f.gsZiel">${ziele.map((t) => `<option value="${esc(key(t))}" ${t === z ? 'selected' : ''}>${esc(t.name)}${t.why ? ' (verschlossen)' : ''}</option>`).join('')}</select>
@@ -1284,19 +1288,19 @@ function gesandtHtml(sp) {
       <p>${esc(eff)}, Ruhm +${gift ? 3 : 2}.</p>${why ? `<p class="warn">${esc(why)}</p>` : ''}</div>
       <button class="btn primary" data-act="gsend" data-z="${esc(key(z))}" data-w="${wache}" data-g="${gift ? 1 : 0}" ${why ? 'disabled' : ''}>Aufbrechen (${cost} Gold)</button></div>`;
 }
-function baronFamilyBox(id) {
-  const b = baron(id), def = BARONS[id], f = family();
-  if (!b || b.human) return '';
-  const btn = (act, label, why, extra = '') => `<button class="btn" data-act="${act}" data-b="${id}" ${extra} ${why ? `disabled title="${esc(why)}"` : ''}>${esc(label)}</button>`;
+// Familie bei der Audienz: um ein Kind des Herrn werben, eigene Kinder als Pfand schicken oder verloben (familie.js)
+function hvFamilie(l) {
+  const id = l.id, f = family();
+  if (herrGeistlich(l)) return '';
+  const btn = (act, label, why, extra = '') => `<button class="btn" data-act="${act}" data-b="${esc(id)}" ${extra} ${why ? `disabled title="${esc(why)}"` : ''}>${esc(label)}</button>`;
   let h = '';
-  const m = baronMatch(id);
-  if (f.spouse && f.spouse.from === id) h += `<p class="good">${esc(f.spouse.name)} ist deine ${f.spouse.female ? 'Frau' : 'Mann'}: Ihr seid verschwägert.</p>`;
-  else if (!married() && m) h += `<div class="action"><div><b>Um ${esc(m.name)} werben</b><p>${esc(m.house)}. Brautgabe ${BRAUTGABE} Gold, Mitgift etwa ${fmt(dowryOf(id))} Gold. Verhältnis +25, Ruhm +6; verschwägert sagt er dir keine Fehde an.</p></div>${btn('bmarry', 'Werben', baronMarryBlock(id))}</div>`;
-  const home = f.children.filter((c) => c.state === 'daheim');
-  for (const c of home) {
-    h += `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>Als Pfand an seinen Hof: Verhältnis +20 und weiter steigend, er hält Frieden. Oder mit seinem Haus verloben: Verhältnis +25, ihr seid verschwägert.</p></div>${btn('bward', 'Als Pfand', wardBlock(c, id), `data-c="${c.id}"`)}${btn('bbetroth', 'Verloben', betrothBlock(c, id), `data-c="${c.id}"`)}</div>`;
+  const m = herrMatch(id), Nm = capFirst(herrDisplayName(l));
+  if (f.spouse && f.spouse.from === id) h += `<p class="good">${esc(f.spouse.name)} ist ${f.spouse.female ? 'deine Frau' : 'dein Mann'}: Ihr seid verschwägert.</p>`;
+  else if (!married() && m) h += `<div class="action"><div><b>Um ${esc(m.name)} werben</b><p>${esc(m.house)}. Brautgabe ${BRAUTGABE} Gold, Mitgift etwa ${fmt(dowryOf(id))} Gold. Verhältnis +25, Ruhm +6; verschwägert sagt ${esc(Nm)} dir keine Fehde an.</p></div>${btn('hheirat', 'Werben', herrMarryBlock(id))}</div>`;
+  for (const c of f.children.filter((x) => x.state === 'daheim')) {
+    h += `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>Als Pfand an diesen Hof: Verhältnis +20 und weiter steigend, der Herr hält Frieden. Oder mit dem Haus verloben: Verhältnis +25, ihr seid verschwägert.</p></div>${btn('hpfand', 'Als Pfand', wardBlock(c, id), `data-c="${c.id}"`)}${btn('hverlob', 'Verloben', betrothBlock(c, id), `data-c="${c.id}"`)}</div>`;
   }
-  for (const c of f.children.filter((x) => x.at === id && x.state !== 'daheim')) h += `<p class="muted">${esc(c.name)}: ${esc(STATE_TEXT[c.state])} ${esc(def.short)}.</p>`;
+  for (const c of f.children.filter((x) => x.at === id && x.state !== 'daheim')) h += `<p class="muted">${esc(c.name)}: ${esc(STATE_TEXT[c.state])} ${esc(herrDisplayName(l))}.</p>`;
   return h ? `<h3>Familie</h3>${h}` : '';
 }
 
@@ -1800,7 +1804,7 @@ function politicsPanel() {
 
 // ---------------------------------------------------------------- Politik: Übersicht
 // Kriege der Parteien, Landfrieden, deine Fehden und Feinde, Bündnisse und Eide, Gefangene und Geiseln
-const KIND_LABEL = { heerfuehrer: 'Heerführer', baron: 'Baron', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind' };
+const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind' };
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function overviewView() {
   const p = G.s.player, a = allegiance();
@@ -1816,7 +1820,6 @@ function overviewView() {
   const lfRows = lf.filter((q) => q.active || q.breaches || q.war).map((q) => li(`${q.active ? `<b>Landfrieden ${esc(q.in)}</b>, ausgerufen von ${esc(q.king)}, bis Tag ${q.until}.` : `${esc(capFirst(q.name))}: kein Landfrieden mehr.`}${q.breaches ? ` Deine Brüche: ${q.breaches} von ${LF_WAR_AT}.` : ''}${q.war ? ` <b>${esc(capFirst(q.king))} hat dir den Krieg erklärt.</b>` : ''}`)).join('');
   // Fehden und Feinde
   const feuds = [];
-  for (const id of BARON_IDS) { const b = baron(id); if (b && b.feud) feuds.push(li(`Du liegst in Fehde mit <b>${esc(BARONS[id].name)}</b>.`)); }
   for (const pl of pvpPlayers()) if (pl.st === 'fehde') feuds.push(li(`Du liegst in Fehde mit <b>${esc(pl.name)}</b>.`));
   for (const f of FACTION_IDS) if (isHostileFaction(f)) feuds.push(li(`${sw(f)}Die ${esc(FACTIONS[f].name)} sind dir feind.`));
   // Fehden der Herren, Acht und Bann (fehden.js)
@@ -1831,14 +1834,14 @@ function overviewView() {
   const allies = [];
   if (a) allies.push(li(`Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen.`));
   for (const f of FACTION_IDS) if (isAlly(f)) allies.push(li(`${sw(f)}Die ${esc(FACTIONS[f].name)} sind deine Verbündeten.`));
-  for (const id of BARON_IDS) { const b = baron(id); if (b && b.vassal) allies.push(li(`<b>${esc(BARONS[id].name)}</b> ist dein Vasall.`)); else if (b && b.ally) allies.push(li(`<b>${esc(BARONS[id].name)}</b> ist dein Verbündeter.`)); }
+  for (const l of meineVasallen()) allies.push(li(`<b>${esc(capFirst(herrDisplayName(l)))}</b> ist dein Vasall.`));
+  for (const l of meineVerbuendeten()) allies.push(li(`<b>${esc(capFirst(herrDisplayName(l)))}</b> ist dein Verbündeter.`));
   for (const pl of pvpPlayers()) if (pl.st === 'buendnis') allies.push(li(`Bündnis mit <b>${esc(pl.name)}</b>.`));
   const others = [];
   if (G.mp) {
     const mine = G.mp.seat ? `p:${G.mp.seat}` : null;
     for (const [k, h] of Object.entries(humanOaths())) if (k !== mine && h && ALLEGIANCE[h.side]) { const info = G.mpSeatInfo ? G.mpSeatInfo(k.slice(2)) : null; others.push(li(`${esc(info ? info.name : k.slice(2))} hat ${esc(ALLEGIANCE[h.side].name)} geschworen.`)); }
   }
-  for (const id of BARON_IDS) { const b = baron(id); if (b && b.side && SIDE_NAME[b.side]) others.push(li(`${esc(BARONS[id].name)} hält zu ${esc(SIDE_NAME[b.side])}.`)); }
   // Gefangene und Geiseln
   const caps = captiveList();
   const capRow = (q) => {
@@ -1972,87 +1975,92 @@ const WAREN_BILD = {
 };
 function wareIcon(g) { return WAREN_BILD[g] ? `<img class="ware-bild" src="${WAREN_BILD[g]}" alt="" loading="lazy">` : '<span class="ware-bild"></span>'; }
 
-// ---------------------------------------------------------------- Barone (barons.js)
-// Wie viele Herren um das Land ringen: die Barone und du (im Mehrspieler legt der Gastgeber die Zahl der Barone fest)
-const ZAHL = ['Kein', 'Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf', 'Dreizehn'];
-function baronCountText() {
-  const n = BARON_IDS.filter((id) => baron(id)).length;
-  if (!n) return 'In dieser Partie gibt es keine Barone.';
-  if (G.mp) return `${ZAHL[n] || n} ${n === 1 ? 'Baron ringt' : 'Barone ringen'} mit euch um Macht und Land.`;
-  return `${ZAHL[n + 1] || n + 1} Herren ringen um Macht und Land, du bist einer davon.`;
+// ---------------------------------------------------------------- Herren und Lehen (herrpolitik.js, lehen.js)
+// Jeder Herr der Karte 1194 hält Land (Burgbezirke) als Lehen seines Königs, hat eine Hausmacht aus seinem Einkommen
+// und ein Verhältnis zu dir. Die Audienz an seinem Sitz ersetzt die der sechs Barone bis 0.8.42.
+const HV_STUFE = ['', 'kleiner Herr', 'Graf', 'großer Fürst'];
+const hvSite = (id) => G.world.sites.find((s) => s.id === id) || null;
+// Wer einen Ort als Lehen hält, wenn es nicht die Partei selbst ist (Kopfzeile der Orts-Tafel)
+function hvLehen(site) {
+  const h = ortHalter(site);
+  if (!isHerrHalter(h) || !herrDa(h)) return '';
+  return ` · Lehen von <b>${esc(capFirst(halterName(h)))}</b>`;
 }
-// Rangliste aller Herren (die Barone und du), dazu ihre Nachrichten
-function playerRankRow() {
-  const plots = castlePlots().reduce((a, p) => a + (p ? p.lv : 0), 0);
-  const shires = Object.values(G.s.shires || {}).filter((v) => v.owner === 'spieler').length;
-  const men = G.s.companions.length;
-  const score = Math.round(G.s.castle.level * 100 + plots * 22 + shires * 90 + men * 6 + G.s.renown + G.s.gold / 12);
-  return { id: null, name: `${G.s.player.name} (du)`, seat: homeName(), region: '', color: playerColor(), arms: G.s.arms, level: G.s.castle.level, men, shires, renown: G.s.renown, score, side: allegiance() };
+function hvAmt(l) {
+  const s = hvSite(l.seat), sn = s ? s.name : '';
+  if (l.kind === 'abt') return `Abt, Herr von ${l.gebietName || sn}`;
+  if (l.kind === 'bischof') return `${l.title} in ${sn}`;
+  if (l.kind === 'sheriff') return `der Mann des Königs in ${l.gebietName}`;
+  return `${l.female ? 'Herrin' : 'Herr'} von ${l.gebietName || sn}`;
 }
-function baronsView() {
-  const rows = ranking(playerRankRow());
-  const lv = (l) => BUILDINGS.burg.levels[l].name;
-  const table = rows.map((r, i) => {
-    const b = r.id ? baron(r.id) : null;
-    const status = b ? `<span class="baronrel ${b.feud ? 'bad' : b.ally || b.vassal ? 'good' : ''}">${esc(baronStatus(r.id))}</span>` : '<span class="muted">du</span>';
-    const march = b && b.march ? ` · zieht gegen ${esc((siteById(b.march.target) || {}).name || '')}` : '';
-    return `<div class="baron${r.id ? '' : ' mine'}">
-      <span class="rank">${i + 1}.</span>
-      <span class="arms-mini">${r.arms ? armsSVG(r.arms, 28, r.name) : ''}</span>
+// Eine Zeile je Herr (Reiter „Herren und Lehen“)
+function hvZeile(l) {
+  const id = l.id, o = herrState(l), k = herrKasse(l), s = hvSite(l.seat), p = herrPol(id);
+  const nm = capFirst(herrDisplayName(l, o)), bez = herrBezirke(l);
+  const cls = herrInFehde(id) ? 'bad' : herrBund(id) || herrVasallVonDir(id) ? 'good' : '';
+  const wap = G.herrWappen ? G.herrWappen(l, o) : null;
+  const zug = p.march ? ` · zieht gegen ${esc((hvSite(p.march.target) || {}).name || 'dich')}` : '';
+  const gef = herrGefangen(id) ? ' · in deiner Gefangenschaft' : '';
+  return `<div class="baron">
+      <span class="arms-mini">${wap ? armsSVG(wap, 28, nm) : ''}</span>
       <div class="baron-main">
-        <div class="baron-head"><b>${esc(r.name)}${r.id ? wesenPunkt(baronWesen(r.id), `b:${r.id}`) : ''}</b><span class="muted">${esc(r.seat)}${r.region ? ` · ${esc(r.region)}` : ''}</span>${status}</div>
-        <div class="baron-facts">${esc(lv(r.level))} · ${r.men} Mann · ${r.shires} Grafschaft${r.shires === 1 ? '' : 'en'} · Ruhm ${r.renown} · ${r.side ? `Seite: ${esc(SIDE_NAME[r.side] || (ALLEGIANCE[r.side] ? ALLEGIANCE[r.side].name : ''))}` : 'kämpft für sich'}${b ? ` · ${esc(traitName(r.id))}` : ''}${march}</div>
+        <div class="baron-head"><b>${esc(nm)}${wesenPunkt(herrWesen(l), `l:${id}`)}</b><span class="muted">${esc(hvAmt(l))}${s ? ` · Sitz ${esc(s.name)}` : ''}</span><span class="baronrel ${cls}">${esc(herrStatus(id))}</span></div>
+        <div class="baron-facts">${herrGeistlich(l) ? 'Kirchenfürst' : esc(HV_STUFE[herrStufe(l)])} · ${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag · ${bez.length ? `${bez.length} Burgbezirk${bez.length === 1 ? '' : 'e'}` : 'kein Burgbezirk'} · ${esc(herrLehnsText(l))}${zug}${gef}</div>
       </div>
-      <span class="score" title="Rang aus Burg, Gebäuden, Grafschaften, Männern, Ruhm und Gold">${r.score}</span>
-      ${r.id ? `<button class="btn sm" data-act="barongo" data-b="${r.id}">Hinreisen</button>` : ''}
+      <button class="btn sm" data-act="herrgo" data-b="${esc(id)}">Hinreisen</button>
     </div>`;
-  }).join('');
-  const news = baronNews(14).map((e) => `<li><span class="muted">Tag ${e.day}</span> ${esc(e.text)}</li>`).join('');
-  return `<div class="barons">${table}</div>
-    <p class="hint">Besuche einen Baron in seiner Burg (E an der Burg): Dort kannst du ihm Geschenke machen, ein Bündnis schließen, ihm die Fehde ansagen oder Frieden schließen. Verbündete schicken dir Männer vor fremde Burgen, Vasallen zahlen Tribut. Wer ihre Handelszüge überfällt, macht sich Feinde.</p>
-    <h3>Nachrichten von den Baronen</h3>${news ? `<ul class="warnews">${news}</ul>` : '<p class="muted">Noch gibt es nichts zu berichten.</p>'}`;
 }
-// Audienz in der Burg eines Barons
-function baronAudience(site) {
-  const id = site.baron, b = baron(id), def = BARONS[id];
-  if (!b) return '';
-  // Eine Audienz ist eine Begegnung: Wer ihn öfter besucht, durchschaut ihn
-  const bw = baronWesen(id), bk = `b:${id}`;
-  wesenBegegnung(bk, 0.75, def.name, bw);
-  const lv = BUILDINGS.burg.levels[b.level].name;
-  const btn = (act, label, why, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-b="${id}" ${why ? `disabled title="${esc(why)}"` : ''}>${esc(label)}</button>`;
-  const con = b.con ? (b.con.kind === 'burg' ? `Ausbau zur ${BUILDINGS.burg.levels[b.con.level].name}` : `${BUILDINGS[b.con.id].name} Stufe ${b.con.level}`) : '';
-  const shires = baronShires(id).map((sid) => SHIRES[sid].name).join(', ');
-  return `<h3>Audienz bei ${esc(def.name)}</h3>
-    <div class="notice${b.feud ? ' bad' : b.ally || b.vassal ? ' good' : ''}">
-      <div class="baron-audience"><span class="arms-mini">${armsSVG(def.arms, 44, def.name)}</span><p>${esc(def.desc)}</p></div>
+function herrenView() {
+  const pl = G.s.player, d = difficulty();
+  const lebend = herren().filter((l) => herrDa(l.id));
+  const vas = meineVasallen(), bund = meineVerbuendeten(), fehde = lebend.filter((l) => herrInFehde(l.id));
+  const schon = new Set([...vas, ...bund, ...fehde].map((l) => l.id));
+  const nah = lebend.filter((l) => !schon.has(l.id)).map((l) => { const s = hvSite(l.seat); return { l, d: s ? Math.hypot(s.x - pl.x, s.y - pl.y) : Infinity }; })
+    .sort((a, b) => a.d - b.d).slice(0, 12).map((x) => x.l);
+  const block = (titel, list, leer) => `<h3>${titel}</h3>${list.length ? `<div class="barons">${list.map(hvZeile).join('')}</div>` : `<p class="muted">${leer}</p>`}`;
+  const a = allegiance();
+  const eid = a && ALLEGIANCE[a] ? `<p>Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen. ${vasallenVon(a).length} Herren halten ihr Land von ${esc(ALLEGIANCE[a].name)}.</p>` : '<p>Noch hast du niemandem den Treueid geschworen: Du bist frei und keinem König Heerfolge schuldig.</p>';
+  return `<div class="notice"><p><b>Schwierigkeit: ${esc(d.name)}.</b> ${esc(d.text)}</p>${eid}</div>
+    ${block('Deine Vasallen', vas, 'Noch hält niemand sein Land von dir. Nimmst du einem Herrn eine Burg, beugt er das Knie und wird dein Vasall: Er zahlt Tribut und schickt Männer.')}
+    ${block('Deine Verbündeten', bund, 'Du hast mit keinem Herrn ein Bündnis. Ab einem freundlichen Verhältnis schlägt mancher ein (Audienz an seinem Sitz).')}
+    ${block('In Fehde mit dir', fehde, 'Kein Herr liegt mit dir in Fehde.')}
+    ${block('Herren in deiner Nähe', nah, 'In deiner Nähe sitzt kein Herr.')}
+    <p class="hint">Besuche einen Herrn an seinem Sitz (E an seiner Burg, Halle oder Stadt): Dort kannst du ihm Geschenke machen, ein Fest geben, ihn zum Zweikampf fordern, ein Bündnis schließen, um ein Kind seines Hauses werben, ihm die Fehde ansagen oder Sühne zahlen. Wie er antwortet, hängt von seinem Wesen ab. Seine Hausmacht wächst mit seinem Land: Wer mehr Burgbezirke hält, kann mehr Männer besolden.</p>`;
+}
+// Audienz an seinem Sitz
+function hvAudienz(site, l) {
+  const id = l.id, o = herrState(l), p = herrPol(id), k = herrKasse(l);
+  const nm = herrDisplayName(l, o), Nm = capFirst(nm), er = l.female ? 'sie' : 'er', ihn = l.female ? 'sie' : 'ihn', sein = l.female ? 'ihrem' : 'seinem';
+  const w = herrWesen(l), wk = `l:${id}`;
+  // Eine Audienz ist eine Begegnung: Wer ihn öfter besucht, durchschaut ihn (wesen.js)
+  wesenBegegnung(wk, 0.75, Nm, w);
+  const geist = herrGeistlich(l), fehde = herrInFehde(id), rel = herrHeldRel(id), vas = herrVasallVonDir(id), bund = herrBund(id);
+  const btn = (act, label, why, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-b="${esc(id)}" ${why ? `disabled title="${esc(why)}"` : ''}>${esc(label)}</button>`;
+  const wap = G.herrWappen ? G.herrWappen(l, o) : null;
+  const bez = herrBezirke(l), burgen = herrBurgen(l), part = herrPartei(l);
+  const offer = fehde && p.offer && p.offer.until >= G.s.day ? p.offer : null;
+  const cls = fehde ? ' bad' : bund || vas ? ' good' : '';
+  return `<h3>Audienz bei ${esc(nm)}</h3>
+    <div class="notice${cls}">
+      <div class="baron-audience">${wap ? `<span class="arms-mini">${armsSVG(wap, 44, Nm)}</span>` : ''}<p>${esc(Nm)}, ${esc(hvAmt(l))}${geist ? '' : `, ${esc(HV_STUFE[herrStufe(l)])}`}.</p></div>
       <dl class="facts">
-        <dt>Verhältnis zu dir</dt><dd>${esc(baronStatus(id))} (${b.rel > 0 ? '+' : ''}${b.rel})</dd>
-        <dt>Burg</dt><dd>${esc(lv)}${con ? ` · baut: ${esc(con)}` : ''}</dd>
-        <dt>Männer</dt><dd>${b.men} von ${menCap(id)} · Kampfkraft ${baronStrength(id)} · Verteidigung ${baronDefense(id)}</dd>
-        <dt>Im Krieg</dt><dd>${b.side ? `schwört ${esc(SIDE_NAME[b.side])} die Treue` : 'kämpft für sich selbst'} · ${esc(traitName(id))}</dd>
-        <dt>Wesen</dt><dd>${wesenPunkt(bw, bk)}${esc(wesenText(bw, bk, { sie: def.female }))}</dd>
-        <dt>Grafschaften</dt><dd>${shires ? esc(shires) : 'keine'}</dd>
-        <dt>Einkommen</dt><dd>etwa ${fmt(baronIncome(id) - baronUpkeep(id))} Gold am Tag${b.vassal ? ' (ein Viertel davon als Tribut an dich)' : ''}</dd>
+        <dt>Verhältnis zu dir</dt><dd>${esc(herrStatus(id))} (${rel > 0 ? '+' : ''}${rel})</dd>
+        <dt>Lehen</dt><dd>${esc(capFirst(herrLehnsText(l)))}${part && FACTIONS[part] ? ` · ${swatch(part)}${esc(FACTIONS[part].short)}` : ''}</dd>
+        <dt>Land</dt><dd>${bez.length ? esc(bez.join(', ')) : 'kein Burgbezirk'}${burgen.length ? ` · ${burgen.length} Burg${burgen.length === 1 ? '' : 'en'}` : ''} · ${halterOrte(id).length} Orte</dd>
+        <dt>Hausmacht</dt><dd>${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag${vas ? ' (ein Viertel davon als Tribut an dich)' : ''}</dd>
+        <dt>Wesen</dt><dd>${wesenPunkt(w, wk)}${esc(wesenText(w, wk, { sie: !!l.female }))}</dd>
       </dl>
     </div>
-    ${wesenBekannt(bk) ? '' : `<div class="action"><div><b>Kundschafter (${KUNDSCHAFTER_PREIS} Gold)</b><p>Er hört sich an ${def.female ? 'ihrem' : 'seinem'} Hof und in ${def.female ? 'ihrem' : 'seinem'} Lager um. Danach weißt du, wie ${def.female ? 'sie' : 'er'} denkt und womit man ${def.female ? 'sie' : 'ihn'} gewinnt.</p></div>${btn('bspy', 'Aushorchen', kundschafterBlock(bk))}</div>`}
-    ${b.feud && b.offer && b.offer.until >= G.s.day ? `<div class="action"><div><b>Sein Friedensangebot</b><p>${b.offer.gold > 0 ? `Er zahlt dir ${fmt(b.offer.gold)} Gold Tribut` : b.offer.gold < 0 ? `Er will ${fmt(-b.offer.gold)} Gold` : 'Ohne Sühne und ohne Tribut'}, wenn die Fehde endet. Das Angebot gilt bis Tag ${b.offer.until}.</p></div>${btn('bpeaceok', 'Annehmen', peaceOfferBlock(id))}</div>` : ''}
-    <div class="action"><div><b>Geschenk (${BARON_GIFT} Gold)</b><p>Silber, ein guter Falke, ein Fass Wein: Das Verhältnis steigt. Einmal am Tag.</p></div>${btn('bgift', 'Schenken', giftBlock(id))}</div>
-    <div class="action"><div><b>Fest zu seinen Ehren (${BARON_FEST} Gold)</b><p>Spielleute, Braten, Wein und ein Lanzenstechen im Hof. Wer gern gesehen wird, vergisst dabei manchen Streit; andere finden es verschwendet. Einmal in der Woche.</p></div>${btn('bfest', 'Fest ausrichten', festBlock(id))}</div>
-    <div class="action"><div><b>Zweikampf</b><p>Ein Waffengang mit stumpfen Waffen vor seinem Hof (Aussicht etwa ${Math.round(duelChance(id) * 100)} %). Mancher Herr achtet nur den, der ihn bezwingt${b.feud ? '; in der Fehde gilt der Sieg manchem als Gottesurteil' : ''}. Wer unterliegt, trägt Prellungen davon.</p></div>${btn('bduel', 'Fordern', duelBlock(id), 'danger')}</div>
-    ${b.ally || b.vassal ? '' : `<div class="action"><div><b>Bündnis anbieten</b><p>Ab einem Verhältnis von ${allianceNeed(id)}: Er schickt Männer, wenn du eine Burg belagerst, steht dir gegen Angreifer bei und greift dich nicht an.</p></div>${btn('bally', 'Bündnis', allianceBlock(id))}</div>`}
-    ${b.feud ? `<div class="action"><div><b>Frieden schließen</b><p>Er verlangt ${fmt(peaceCost(id))} Gold Sühne. Oder du belagerst seine Burg: Fällt sie, zahlt er Lösegeld und wird dein Vasall.</p></div>${btn('bpeace', 'Sühne zahlen', peaceBlock(id))}</div>`
-      : b.vassal ? '' : `<div class="action"><div><b>Fehde ansagen</b><p>Dann darfst du seine Burg belagern (das Aufgebot findest du unten). Er wird seinerseits gegen deine Burgen ziehen.</p></div>${btn('bfeud', 'Fehde', feudBlock(id), 'danger')}</div>`}
-    ${baronFamilyBox(id)}
-    ${b.feud ? baronSiegeBox(site) : ''}`;
-}
-function baronSiegeBox(site) {
-  if (isHeld(site) || siegeAt(site)) return '';
-  const why = besiegeBlock(site);
-  return `<h3>Burg belagern</h3>
-    <div class="notice"><p>Mit einem Aufgebot aus Söldnern ziehst du vor ${esc(site.name)}. Die Besatzung zählt rund ${baron(site.baron).men} Mann. Fällt die Burg, zahlt ${esc(BARONS[site.baron].name)} Lösegeld, gibt dir seine Grafschaften und wird dein Vasall.</p>${why ? `<p class="muted">${esc(why)}</p>` : ''}</div>
-    ${LEVIES.map((l) => `<div class="action"><div><b>${esc(l.name)}: ${l.n} Söldner</b><p>Handgeld für ${l.n} Mann (je ${MERC_COST} Gold) und das Belagerungsgerät mit Trebuchet (${SIEGE_GEAR} Gold).</p></div><button class="btn danger" data-act="besiege" data-n="${l.n}" ${besiegeBlock(site, l.n) ? 'disabled' : ''}>Belagern (${fmt(levyCost(l.n))} Gold)</button></div>`).join('')}`;
+    ${wesenBekannt(wk) ? '' : `<div class="action"><div><b>Kundschafter (${KUNDSCHAFTER_PREIS} Gold)</b><p>Er hört sich an ${sein} Hof und in ${sein} Lager um. Danach weißt du, wie ${er} denkt und womit man ${ihn} gewinnt.</p></div>${btn('herrspy', 'Aushorchen', kundschafterBlock(wk))}</div>`}
+    ${offer ? `<div class="action"><div><b>Friedensangebot</b><p>${offer.gold > 0 ? `${esc(Nm)} zahlt dir ${fmt(offer.gold)} Gold` : offer.gold < 0 ? `${esc(Nm)} will ${fmt(-offer.gold)} Gold` : 'Ohne Sühne und ohne Tribut'}, wenn die Fehde endet. Das Angebot gilt bis Tag ${offer.until}.</p></div>${btn('herrangebot', 'Annehmen', angebotBlock(id))}</div>` : ''}
+    <div class="action"><div><b>Geschenk (${HERR_GABE} Gold)</b><p>Silber, ein guter Falke, ein Fass Wein: Das Verhältnis steigt, je nach Wesen mehr oder weniger. Einmal am Tag.</p></div>${btn('herrgabe', 'Schenken', gabeBlock(id))}</div>
+    <div class="action"><div><b>Fest zu ${l.female ? 'ihren' : 'seinen'} Ehren (${HERR_FEST} Gold)</b><p>Spielleute, Braten, Wein und ein Lanzenstechen im Hof. Wer gern gesehen wird, vergisst dabei manchen Streit; andere finden es verschwendet. Einmal in der Woche.</p></div>${btn('herrfest', 'Fest ausrichten', festBlock(id))}</div>
+    ${geist ? '' : `<div class="action"><div><b>Zweikampf</b><p>Ein Waffengang mit stumpfen Waffen vor ${sein} Hof (Aussicht etwa ${Math.round(duellChance(id) * 100)} %). Mancher Herr achtet nur den, der ihn bezwingt${fehde ? '; in der Fehde gilt der Sieg manchem als Gottesurteil' : ''}. Wer unterliegt, trägt Prellungen davon.</p></div>${btn('herrduell', 'Fordern', duellBlock(id), 'danger')}</div>`}
+    ${geist || vas ? '' : bund ? `<div class="action"><div><b>Bündnis kündigen</b><p>Ihr seid verbündet. Kündigst du, kühlt das Verhältnis ab (−15), und du darfst ${sein === 'ihrem' ? 'ihre' : 'seine'} Burgen wieder belagern.</p></div>${btn('herrkuend', 'Kündigen', null)}</div>`
+      : `<div class="action"><div><b>Bündnis anbieten</b><p>Ab einem Verhältnis von etwa ${bundNoetig(id)}: ${capFirst(er)} schickt Männer, wenn du eine Burg belagerst, und sagt dir keine Fehde an.</p></div>${btn('herrbund', 'Bündnis', bundBlock(id))}</div>`}
+    ${fehde ? `<div class="action"><div><b>Sühne zahlen</b><p>${esc(Nm)} verlangt ${fmt(herrSuehnePreis(id))} Gold. Oder du nimmst ${l.female ? 'ihre' : 'seine'} Burg: Dann zahlt ${er} Lösegeld und wird dein Vasall.</p></div>${btn('herrfrieden', 'Sühne zahlen', friedenBlock(id))}</div>`
+      : geist || vas ? '' : `<div class="action"><div><b>Fehde ansagen</b><p>Dann darfst du ${l.female ? 'ihre' : 'seine'} Burgen belagern, ohne als Räuber zu gelten. ${capFirst(er)} wird ${sein === 'ihrem' ? 'ihrerseits' : 'seinerseits'} mit ${sein === 'ihrem' ? 'ihrer' : 'seiner'} Hausmacht gegen deine Burgen ziehen.</p></div>${btn('herrfehde', 'Fehde', fehdeBlock(id), 'danger')}</div>`}
+    ${hvFamilie(l)}`;
 }
 
 // ---------------------------------------------------------------- Krieg (war.js)
@@ -2135,7 +2143,7 @@ function warView() {
     <h3>Kriegsnachrichten</h3>${news ? `<ul class="warnews">${news}</ul>` : '<p class="muted">Noch ist es ruhig.</p>'}`;
 }
 
-const MAP_TABS = [['map', 'Karte'], ['krieg', 'Krieg'], ['grafschaften', 'Grafschaften'], ['barone', 'Barone']];
+const MAP_TABS = [['map', 'Karte'], ['krieg', 'Krieg'], ['grafschaften', 'Grafschaften'], ['herren', 'Herren und Lehen']];
 const mapTabs = () => (G.mp ? [...MAP_TABS, ['mitspieler', 'Mitspieler']] : MAP_TABS);
 // Mehrspieler: Diplomatie mit den anderen Menschen (pvp.js)
 const PVP_TEXT = {
@@ -2178,7 +2186,7 @@ function mapPanel() {
   if (G.ui.tab === 'grafschaften') {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
-  if (G.ui.tab === 'barone') return { title: 'Die Barone', sub: `${baronCountText()} Schwierigkeit: ${esc(difficulty().name)}.`, tabs: mapTabs(), body: baronsView() };
+  if (G.ui.tab === 'herren') return { title: 'Herren und Lehen', sub: 'Jeder Herr hält sein Land als Lehen seines Königs und besoldet davon seine Leute. Hier siehst du deine Vasallen, Verbündeten und Feinde und die Herren in deiner Nähe.', tabs: mapTabs(), body: herrenView() };
   if (G.ui.tab === 'krieg') return { title: 'Der Krieg um England und Frankreich', sub: 'Die Parteien erobern einander die Grafschaften. Jede hat drei Heerführer, die Männer anwerben, einander zur Schlacht stellen und Burgen belagern.', tabs: mapTabs(), body: warView() };
   return {
     title: 'Die Karte des Abendlandes', sub: 'Mausrad oder + und − zoomen, Ziehen verschiebt. Weit draußen siehst du die Reiche, näher die Grafschaften und Herrschaften von 1194, ganz nah die Orte, Herren und Heere; dann reist ein Klick zum Ort. Übers Meer geht es nur mit dem Schiff. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
@@ -2521,22 +2529,23 @@ const ACTIONS = {
   tab: (d) => { G.ui.tab = d.tab; refreshPanel(); byId('panel-body').scrollTop = 0; },
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
-  bgift: (d) => { baronGiveGift(d.b); refreshPanel(); },
-  bfest: (d) => { baronFeast(d.b); refreshPanel(); },
-  bduel: (d) => confirmDialog(`${BARONS[d.b].name} zum Zweikampf fordern? Stumpfe Waffen, aber harte Schläge.`, 'Fordern', () => { const won = baronDuel(d.b); if (won !== null) log(won ? `Du bezwingst ${BARONS[d.b].name} im Zweikampf!` : `${BARONS[d.b].name} wirft dich in den Staub.`, won ? 'gold' : 'bad'); refreshPanel(); }),
-  bpeaceok: (d) => { acceptPeaceOffer(d.b); refreshPanel(); },
-  bspy: (d) => { if (BARONS[d.b]) sendKundschafter(`b:${d.b}`, BARONS[d.b].name, baronWesen(d.b)); refreshPanel(); },
-  bally: (d) => { offerAlliance(d.b); refreshPanel(); },
-  bmarry: (d) => { marryBaron(d.b); refreshPanel(); },
-  bward: (d) => { sendWard(Number(d.c), d.b); refreshPanel(); },
-  bbetroth: (d) => { betroth(Number(d.c), d.b); refreshPanel(); },
+  herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },
+  herrfest: (d) => { herrFestGeben(d.b); refreshPanel(); },
+  herrduell: (d) => confirmDialog(`${capFirst(herrName(d.b))} zum Zweikampf fordern? Stumpfe Waffen, aber harte Schläge.`, 'Fordern', () => { const won = herrDuell(d.b); if (won !== null) log(won ? `Du bezwingst ${herrName(d.b)} im Zweikampf!` : `${capFirst(herrName(d.b))} wirft dich in den Staub.`, won ? 'gold' : 'bad'); refreshPanel(); }),
+  herrangebot: (d) => { herrAngebotAnnehmen(d.b); refreshPanel(); },
+  herrspy: (d) => { const l = herrById(d.b); if (l) sendKundschafter(`l:${d.b}`, capFirst(herrDisplayName(l)), herrWesen(l)); refreshPanel(); },
+  herrbund: (d) => { herrBundAnbieten(d.b); refreshPanel(); },
+  herrkuend: (d) => confirmDialog(`Das Bündnis mit ${herrName(d.b)} kündigen? Das Verhältnis kühlt ab.`, 'Kündigen', () => { herrBundKuendigen(d.b); refreshPanel(); }),
+  hheirat: (d) => { marryHerr(d.b); refreshPanel(); },
+  hpfand: (d) => { sendWard(Number(d.c), d.b); refreshPanel(); },
+  hverlob: (d) => { betroth(Number(d.c), d.b); refreshPanel(); },
   fmarry: (d) => { marryHouse(d.f); refreshPanel(); },
   gsend: (d) => G.gesandt && G.gesandt.sendGesandtschaft(d.z, Number(d.w), d.g === '1'),
   frecall: (d) => { recallWard(Number(d.c)); refreshPanel(); },
   room: (d) => { startRoom(d.r); refreshPanel(); },
-  bfeud: (d) => confirmDialog(`${BARONS[d.b].name} die Fehde ansagen? Er wird gegen deine Burgen ziehen, und seine Freunde sehen das ungern.`, 'Fehde', () => { declareFeud(d.b); refreshPanel(); }),
-  bpeace: (d) => { makePeace(d.b); refreshPanel(); },
-  barongo: (d) => { const s = G.world.sites.find((x) => x.baron === d.b); if (s) { closePanel(); travelTo({ x: s.x, y: s.y + 6 }, null); } },
+  herrfehde: (d) => confirmDialog(`${capFirst(herrName(d.b))} die Fehde ansagen? Die Hausmacht zieht gegen deine Burgen, und gilt dort Landfrieden, brichst du ihn.`, 'Fehde', () => { herrFehdeAnsagen(d.b); refreshPanel(); }),
+  herrfrieden: (d) => { herrFriedenKaufen(d.b); refreshPanel(); },
+  herrgo: (d) => { const l = herrById(d.b), s = l && hvSite(l.seat); if (s) { closePanel(); travelTo({ x: s.x, y: s.y + 6 }, null); } },
   donate: () => donate(G.ui.arg),
   tjoin: () => joinTourney(),
   sdef: () => joinSiege('def'),
@@ -2702,7 +2711,8 @@ const ACTIONS = {
   hire: (d) => hire(Number(d.i)),
   besiege: (d) => {
     const site = G.ui.arg, n = Number(d.n);
-    confirmDialog(site.baron ? `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold. Fällt die Burg, wird ${BARONS[site.baron].name} dein Vasall.` : `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold, und die ${FACTIONS[site.faction].short} werden dir das nicht verzeihen (Ansehen −25 sofort).`, 'Belagern', () => { if (startOwnSiege(site, n)) closePanel(); else refreshPanel(); });
+    const bh = burgHerr(site);
+    confirmDialog(bh ? `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold. Fällt die Burg, zahlt ${herrName(bh)} Lösegeld und wird dein Vasall.${herrInFehde(bh) ? '' : ' Ohne Fehdebrief gilt das als Überfall: Er sagt dir die Fehde an.'}` : `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold, und die ${FACTIONS[site.faction].short} werden dir das nicht verzeihen (Ansehen −25 sofort).`, 'Belagern', () => { if (startOwnSiege(site, n)) closePanel(); else refreshPanel(); });
   },
   sabort: () => confirmDialog('Die Belagerung aufgeben? Die Söldner ziehen ab, das Handgeld ist fort.', 'Aufgeben', () => { abortOwnSiege(); closePanel(); }),
   warswear: (d) => {

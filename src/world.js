@@ -217,10 +217,10 @@ export function ringCrossings(W, s, R) {
 // 3: +x +y). Die Mauer ist der Rand der Fläche (Felder mit einem Nachbarn draußen, auch schräg), so bleibt sie
 // geschlossen. Der Bergfried steht nicht mehr in der Mitte, sondern hinten im Hof, weit weg vom Tor (wie in Rochester,
 // Dover und Hedingham); davor Halle, Kapelle, Stall oder Schmiede und der Brunnen (render.js castlePieces).
-// Deine Burg und die Burgen mit Bauplätzen (Barone, Grafschaftssitze) behalten ihr Quadrat: Dort liegen die Bauplätze.
+// Deine Burg und die Burgen mit Bauplätzen (Grafschaftssitze der Mitspieler) behalten ihr Quadrat: Dort liegen die Bauplätze.
 const CPLAN_R = 4;
 export function castlePlanOf(s, R = CPLAN_R) {
-  return s && s.cplan && R === CPLAN_R && s.type === 'burg' && !s.ringR && !s.baron && !s.plotSeat ? s.cplan : null;
+  return s && s.cplan && R === CPLAN_R && s.type === 'burg' && !s.ringR && !s.plotSeat ? s.cplan : null;
 }
 function cpIn(P, dx, dy) {
   const ux = Math.abs(dx), uy = Math.abs(dy);
@@ -288,7 +288,7 @@ export function castleYardRects(s) {
 // Grundriss wählen (nach den Straßen, vor den Häusern): einige Formen aus dem Zufall der Burg, die mit dem wenigsten
 // Wasser und den wenigsten Straßenfeldern längs der Mauer gewinnt. Danach Bergfried und Hofgebäude.
 function planCastle(W, s) {
-  if (s.type !== 'burg' || s.baron || s.plotSeat) return;
+  if (s.type !== 'burg' || s.plotSeat) return;
   const N = W.N, rng = mulberry32((W.seed ^ strHash('bering:' + s.id)) >>> 0);
   const tile = (dx, dy) => { const x = s.tx + dx, y = s.ty + dy; return x < 1 || y < 1 || x >= N - 1 || y >= N - 1 ? T.WATER : W.tiles[y * N + x]; };
   const isRoad = (dx, dy) => { const t = tile(dx, dy); return t === T.ROAD || t === T.BRIDGE; };
@@ -676,7 +676,7 @@ export function updateBuildingBlock(W, b) {
     const v = W.wallStatic[i] | (n ? 1 : 0);
     if (v === W.blockStatic[i]) continue;
     W.blockStatic[i] = v;
-    // Die beweglichen Hindernisse (deine Burg, Barone, Turnierplatz, Belagerung) bleiben, wie sie sind
+    // Die beweglichen Hindernisse (deine Burg, Mitspieler, Turnierplatz, Belagerung) bleiben, wie sie sind
     W.block[i] = v || (W.dynBlock && W.dynBlock[i]) ? 1 : 0;
   }
 }
@@ -705,12 +705,12 @@ export function setPlayerWalls(W, on, rects, R, R2) {
   // Äußerer Ring der Burg (0: keiner)
   if (R2 !== undefined) W.playerR2 = R2;
   if (rects) W.playerRects = rects;
-  // Gebäude deiner Burg, der Burgen der Barone (barons.js) und der Burgen deiner Mitspieler (castle.js) zusammen
-  if (rects || W.baronDirty) {
-    W.castleObs = [...(W.playerRects || []), ...(W.baronRects || []), ...(W.peerRects || [])].map((r) => makeObstacle(r.x, r.y, r.wx, r.wy, { pen: !!r.pen, castle: true }));
+  // Gebäude deiner Burg und der Burgen deiner Mitspieler (castle.js) zusammen
+  if (rects || W.peerDirty) {
+    W.castleObs = [...(W.playerRects || []), ...(W.peerRects || [])].map((r) => makeObstacle(r.x, r.y, r.wx, r.wy, { pen: !!r.pen, castle: true }));
     W.cgrid = new Map();
     for (const o of W.castleObs) gridAdd(W.cgrid, N, o);
-    W.baronDirty = false;
+    W.peerDirty = false;
   }
   W.block = new Uint8Array(W.blockStatic);
   W.penTile = new Uint8Array(N * N);
@@ -731,16 +731,10 @@ export function setPlayerWalls(W, on, rects, R, R2) {
   if (W.afterBlock) W.afterBlock();
 }
 
-// Gebäude auf den Bauplätzen der Barone als Hindernis (Rechtecke {x, y, wx, wy, pen})
-export function setBaronRects(W, rects) {
-  W.baronRects = rects;
-  W.baronDirty = true;
-  if (W.blockStatic) setPlayerWalls(W, !!W.playerWalls);
-}
 // Mehrspieler: Gebäude auf den Bauplätzen der Burgen deiner Mitspieler
 export function setPeerRects(W, rects) {
   W.peerRects = rects;
-  W.baronDirty = true;
+  W.peerDirty = true;
   if (W.blockStatic) setPlayerWalls(W, !!W.playerWalls);
 }
 
@@ -883,7 +877,7 @@ function longPath(W, sx, sy, gx, gy, tx, ty) {
 // ---------------------------------------------------------------- Generator
 // opts.mp: Mehrspieler-Welt ohne Heimburg (jeder Spieler sitzt auf der Burg seiner Grafschaft); alle Teilnehmer
 // erzeugen sie gleich. opts.seats: die Burgen, auf denen ein Mensch sitzen kann. Um sie ist Platz für Bauplätze wie
-// um Ashcombe und die Burgen der Barone (plotSeat).
+// um Ashcombe und die Sitzburgen der Mitspieler (plotSeat).
 let GEN_MP = false, GEN_SEATS = new Set();
 // Die Erzeugung läuft als Generator in Abschnitten: generateWorld rechnet alles auf einmal; prepareWorld gibt die Seite
 // nach jedem Abschnitt frei (Ladeleiste, Eingaben) und legt die fertige Welt bereit, die generateWorld dann nur abholt.
@@ -1593,9 +1587,9 @@ function waterDist(W, cx, cy, r) {
 // Mindestabstand zweier Orte: die eigene Burg braucht Platz, Lager kommen mit wenig aus
 function siteGap(a, b) {
   const lager = a.type === 'lager' || b.type === 'lager';
-  // Die eigene Burg und die Burgen der Barone brauchen Platz für ihre Bauplätze
+  // Die eigene Burg und die Sitzburgen der Mitspieler brauchen Platz für ihre Bauplätze
   if (a.type === 'spieler' || b.type === 'spieler') return lager ? 30 : 44;
-  if (a.baron || b.baron || a.plotSeat || b.plotSeat) return lager ? 18 : 26;
+  if (a.plotSeat || b.plotSeat) return lager ? 18 : 26;
   if (lager) return 16;
   return a.clear + b.clear + 2;
 }
@@ -1616,13 +1610,12 @@ const REMOTE = { mine: 1, einsiedelei: 1 };
 const REMOTE_GAP = 17;
 function placeSettlements(W, rng) {
   const N = W.N;
-  // Mehrspieler: keine Heimburg Ashcombe und keine festen Baronsburgen; die Barone bekommen zu Beginn zufällige freie
-  // Grafschaftsburgen (barons.js, placeMpBarons)
-  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler' && !d.baron) : SETTLEMENTS;
+  // Mehrspieler: keine Heimburg Ashcombe
+  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler') : SETTLEMENTS;
   const order = defs.filter((d) => !REMOTE[d.type]).concat(defs.filter((d) => REMOTE[d.type]));
   for (const def0 of order) {
     const def = { ...def0, clear: siteRadius(def0) };
-    // Mehrspieler: Burgen, die ein Mensch halten kann, brauchen Platz wie eine Baronsburg
+    // Mehrspieler: Burgen, die ein Mensch halten kann, brauchen Platz für Bauplätze
     if (GEN_SEATS.has(def.id) && def.type === 'burg') { def.plotSeat = true; def.clear = Math.max(def.clear, siteRadius({ type: 'burg', clear: 9 })); }
     const g = geoToTile(def.lon, def.lat);
     const gx = Math.floor(g.x), gy = Math.floor(g.y);
@@ -1906,7 +1899,7 @@ function addFields(W, s, rng) {
   const keepR = s.type === 'halle' ? PALISADE_R + 1.4 : 0;
   for (let k = 0; k < n; k++) {
     const a = rng() * Math.PI * 2;
-    const r = (s.type === 'spieler' || s.baron || s.plotSeat ? 11 : s.cityPlan ? s.clear + 1.5 : 5.5) + rng() * 3;
+    const r = (s.type === 'spieler' || s.plotSeat ? 11 : s.cityPlan ? s.clear + 1.5 : 5.5) + rng() * 3;
     const cx = Math.floor(s.x + Math.cos(a) * r), cy = Math.floor(s.y + Math.sin(a) * r);
     const w = 2 + Math.floor(rng() * 3), h = 2 + Math.floor(rng() * 2);
     for (let y = cy; y < cy + h; y++) for (let x = cx; x < cx + w; x++) {
@@ -2005,7 +1998,7 @@ const TAVERN_NAMES = ['Zum Goldenen Krug', 'Zur Krone', 'Zum Weißen Hirsch', 'Z
 
 // Friedhof neben der Kirche (oder am Ortsrand), umzäunt, mit Steinkreuz
 function placeCemetery(W, s) {
-  if (s.type === 'lager' || s.type === 'spieler' || s.type === 'mine' || s.type === 'einsiedelei' || s.baron || s.plotSeat) return;
+  if (s.type === 'lager' || s.type === 'spieler' || s.type === 'mine' || s.type === 'einsiedelei' || s.plotSeat) return;
   const church = W.buildings.find((b) => b.site === s.id && (b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale')));
   const pref = church ? { x: church.x + (church.wx || 2) / 2 + 1.6, y: church.y - 0.6 } : { x: s.x - 4.5, y: s.y - 2.5 };
   const wx = 2.6, wy = 2.0, N = W.N;
@@ -2717,7 +2710,7 @@ function genBuildings(W, s, rng) {
     }
   };
   if (s.plotSeat) tavern(s.clear + 8, 3);
-  else if (s.type !== 'stadt' && s.type !== 'halle' && !s.baron) tavern();
+  else if (s.type !== 'stadt' && s.type !== 'halle') tavern();
   switch (s.type) {
     case 'stadt':
       genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral);
@@ -2784,8 +2777,8 @@ function genBuildings(W, s, rng) {
     }
     case 'burg':
       s.castleLevel = s.castleLevel || (s.id === 'torquilstone' ? 3 : 2);
-      // Burgen der Barone: Die Gebäude stehen auf Bauplätzen wie bei dir (barons.js), dazu nur ein paar Katen weiter draußen
-      if (s.baron || s.plotSeat) { ring(s.plotSeat ? 8 : 5, s.clear + 9, s.clear + 11, (x, y) => house(x, y)); break; }
+      // Sitzburgen der Mitspieler: Die Gebäude stehen auf Bauplätzen wie bei dir, dazu nur ein paar Katen weiter draußen
+      if (s.plotSeat) { ring(s.plotSeat ? 8 : 5, s.clear + 9, s.clear + 11, (x, y) => house(x, y)); break; }
       ring(12, 6.4, s.clear - 0.5, (x, y) => house(x, y));
       smithy();
       break;

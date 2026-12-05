@@ -11,7 +11,7 @@ import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt,
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
-import { changeBaronRel } from './barons.js';
+import { changeHerrRel } from './fehden.js';
 import { cargoFree, addCargo, siteById } from './economy.js';
 import { castleSite, homeBase, bLevel, castleBonusAt, workingPlots } from './castle.js';
 import { hourOf, passHours } from './sim.js';
@@ -795,14 +795,16 @@ function groupDestroyed(g) {
   if (G.onGroupDestroyed) G.onGroupDestroyed(g);
   // Mehrspieler: Den letzten Schlag hat ein Mitspieler geführt, Beute und Ehre gehen an ihn (mpwelt.js)
   if (g.lastKiller && g.lastKiller.team === 'remote' && G.onRemoteVictory) G.onRemoteVictory(g, items);
-  else if (!g.probe) victorySpoils(g.type, items, g.baron, !!g.questId);
+  else if (!g.probe) victorySpoils(g.type, items, g.herrHeer, !!g.questId);
   onQuestGroupDestroyed(g);
   if (G.onQuestDone && g.questOwner) G.onQuestDone(g);
   const i = G.groups.indexOf(g);
   if (i >= 0) G.groups.splice(i, 1);
 }
 // Beute, Ansehen und Ruhm für einen Sieg über eine Gruppe (auch beim Gast, wenn der Gastgeber die Gruppe gerechnet hat)
-export function victorySpoils(type, items, baronId = null, quest = false) {
+export function victorySpoils(type, items, herrId = null, quest = false) {
+  // Das Heer eines Herrn trägt seinen Namen (herrpolitik.js)
+  if (herrId && G.herrHeerTyp) G.herrHeerTyp(herrId);
   const gt = GROUP_TYPES[type];
   if (!gt) return;
   const gold = randInt(gt.gold[0], gt.gold[1]);
@@ -822,7 +824,7 @@ export function victorySpoils(type, items, baronId = null, quest = false) {
   }
   log(`Sieg über ${quest ? 'die gesuchte Bande' : gt.acc}! Beute: ${loot.join(', ')}.`, 'good');
   if (gt.kill) for (const [f, v] of Object.entries(gt.kill)) changeRep(f, v);
-  if (baronId) changeBaronRel(baronId, gt.army ? -12 : -30, gt.army ? 'Du hast sein Heer geschlagen' : 'Du hast seinen Handelszug überfallen');
+  if (herrId) changeHerrRel(herrId, gt.army ? -12 : -30, gt.army ? 'Du hast sein Heer geschlagen' : 'Du hast seinen Handelszug überfallen');
   if (gt.renown) addRenown(gt.renown);
 }
 
@@ -1422,8 +1424,8 @@ export function spawnGroup(type, opts = {}) {
   }
   if (!g.members.length) return null;
   // Bewaffnete einer Partei tragen deren Livree (Heere, Wachen, Streifen); Wegelagerer und Zivile bleiben, wie sie sind
-  // Heere und Handelszüge der Barone tragen deren Farbe (barons.js)
-  if (gt.baron) g.baron = gt.baron;
+  // Das Heer eines Herrn gehört ihm (herrpolitik.js)
+  if (gt.herrHeer) g.herrHeer = gt.herrHeer;
   const liv = LIVERY[g.faction] || gt.livery;
   if (liv) for (const m of g.members) if (m.cls === 'soldat' || m.cls === 'ritter' || (gt.livery && m.cls !== 'haendler')) { m.tunic = liv; m.livery = liv; }
   G.groups.push(g);

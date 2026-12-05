@@ -19,10 +19,10 @@ import { FACTIONS } from './data.js';
 import { changeRep, addRenown } from './politics.js';
 import { herren, herrState, herrDisplayName, herrById } from './herren.js';
 import { KINGDOMS, kingdomOfRealm, kingOf, activeAt } from './landfrieden.js';
+import { difficulty } from './lehen.js';
 
 const FH_FEHDE_AB = -45;     // so tief, dann droht die Fehde
 const FH_TROTZ_AB = -75;     // so tief, dann auch im Landfrieden
-const FH_HELD_AB = -60;      // so tief zu dir, dann sagt er dir die Fehde an
 const FH_ACHT_TAGE = 60, FH_BANN_TAGE = 90;
 const FH_KOPFGELD = 150;
 const FH_BUSSE = 250, FH_SUEHNE = 300;
@@ -57,6 +57,15 @@ export function herrHeldRel(id) { return Math.max(-100, Math.min(100, (G.s.hHeld
 function fhAddHeld(id, d) {
   const H = (G.s.hHeld = G.s.hHeld || {});
   H[id] = Math.max(-120, Math.min(120, (H[id] || 0) + d));
+}
+// Dein Verhältnis zu einem Herrn ändern (Geschenk, Fest, Überfall …); Groll wiegt je nach Schwierigkeit schwerer
+export function changeHerrRel(id, n, why = '') {
+  if (!id || !n) return;
+  const vor = herrHeldRel(id);
+  fhAddHeld(id, n < 0 ? Math.round(n * difficulty().groll) : n);
+  const nach = herrHeldRel(id);
+  if (why && nach !== vor) log(`${fhCap(fhName(id))}: ${why} (Verhältnis ${nach > vor ? '+' : ''}${nach - vor})`, nach > vor ? 'good' : 'bad');
+  if (G.herrRelGeaendert) G.herrRelGeaendert(id);
 }
 function fhEhre(id, d) { const l = herrById(id); if (l) { const o = herrState(l); o.ehre = Math.max(-30, Math.min(30, (o.ehre || 0) + d)); } }
 
@@ -125,6 +134,18 @@ function fhFehdeEnde(f, text) {
   if (f.b !== 'held') fhAddRel(f.a, f.b, Math.max(0, -10 - herrRel(f.a, f.b)));
   else fhAddHeld(f.a, Math.max(0, -10 - herrHeldRel(f.a)));
   if (text && fhHoert(f.a, f.b)) log(text, f.b === 'held' ? 'good' : 'info');
+}
+// Fehde mit dir (herrpolitik.js): von dir angesagt (vonHeld) oder von ihm
+export function fehdeHeldBeginn(id, vonHeld = false) {
+  if (!herrById(id) || fehdeZwischen(id, 'held')) return;
+  if (vonHeld) { fhFehden().push({ a: id, b: 'held', seit: fhTag(), vonHeld: true }); fhAddHeld(id, -30); }
+  else fhFehdeBeginn(id, 'held', null);
+  if (G.herrFehdeMitHeld) G.herrFehdeMitHeld(id);
+}
+export function fehdeHeldEnde(id, text) {
+  const f = fehdeZwischen(id, 'held');
+  if (f) fhFehdeEnde(f, text);
+  else if (text) log(text, 'good');
 }
 // Ein Herr ist tot: seine Fehden enden
 function fhTod(id) { for (const f of fhFehden().slice()) if (f.a === id || f.b === id) fhFehdeEnde(f, null); }
@@ -251,19 +272,14 @@ G.herrenFehdeDialog = (l, o, g, u) => {
   const f = fehdeZwischen(id, 'held');
   if (f) {
     const preis = fehdeSuehnePreis(id);
-    out.buttons.push({ label: `Sühne anbieten (${preis} Gold)`, fn: () => {
+    if (G.herrWillGenugtuung && G.herrWillGenugtuung(id)) out.text += ' Er will kein Gold, sondern Genugtuung.';
+    else out.buttons.push({ label: `Sühne anbieten (${preis} Gold)`, fn: () => {
       if (G.s.gold < preis) { log(`Dafür fehlen dir ${preis - G.s.gold} Gold.`, 'bad'); return; }
       G.s.gold -= preis;
       fhFehdeEnde(f, `${fhCap(herrDisplayName(l, o))} nimmt deine Sühne an. Die Fehde ist beigelegt.`);
     } });
   } else if (fhWeltlich(l) && !herrFreiwild(id)) {
-    out.buttons.push({ label: 'Fehde ansagen', fn: () => {
-      fhFehden().push({ a: id, b: 'held', seit: fhTag(), vonHeld: true });
-      fhAddHeld(id, -30);
-      log(`Du sagst ${herrDisplayName(l, o)} die Fehde an. Nun darfst du ihn und seine Leute angreifen, und er dich.`, 'bad');
-      const s = fhSite(l.seat);
-      if (G.onBreach && s) G.onBreach(s, 'fehde');
-    } });
+    out.buttons.push({ label: 'Fehde ansagen', fn: () => { if (G.herrFehdeAnsagen) G.herrFehdeAnsagen(id); } });
   }
   return out;
 };
@@ -297,11 +313,13 @@ export function dailyFehden() {
   }
   // Fehden mit dir: Wer dir lange grollt, sagt sie an
   for (const [id, v] of Object.entries(G.s.hHeld || {})) {
-    if (v > FH_HELD_AB || fehdeZwischen(id, 'held') || Math.random() > 0.1) continue;
+    if (v > difficulty().fehde || fehdeZwischen(id, 'held') || Math.random() > 0.1) continue;
     const l = herrById(id);
     if (!fhWeltlich(l) || herrState(l).dead || herrFreiwild(id)) continue;
+    if (G.herrFriedlich && G.herrFriedlich(id)) continue;
     if (fhLandfrieden(l) && v > FH_TROTZ_AB) continue;
     fhFehdeBeginn(id, 'held', 'er hat dir die Schmach nicht vergessen');
+    if (G.herrFehdeMitHeld) G.herrFehdeMitHeld(id);
   }
   // Der Lauf der Fehden
   for (const f of fhFehden().slice()) {
@@ -361,7 +379,7 @@ export function dailyFehden() {
 }
 
 // ---------------------------------------------------------------- Politik-Tafel (ui.js)
-export function fehdeSuehnePreis(id) { return 80 + Math.max(0, -herrHeldRel(id)) * 2; }
+export function fehdeSuehnePreis(id) { return G.herrSuehnePreis ? G.herrSuehnePreis(id) : 80 + Math.max(0, -herrHeldRel(id)) * 2; }
 const FH_BOTE = 20;                       // ein Bote bringt das Sühnegeld
 export const ACHT_SUEHNE_BOTEN = FH_SUEHNE + 150;
 // Sühne für eine Fehde mit dir, durch einen Boten

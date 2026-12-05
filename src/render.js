@@ -29,7 +29,8 @@ import { gallowsFor } from './justice.js';
 import { snowLevel, lookSeason, treeSeason, weatherKind, precip } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
-import { baron, baronColor, baronPlots, baronLayout, BARONS } from './barons.js';
+import { herrById } from './herren.js';
+import { herrFarbe } from './lehen.js';
 import { drawCharge, drawKnightPlate, chargeFit, drawTeilRect, armsKey, chargeSpots } from './heraldry.js';
 import { drawShires } from './shires.js';
 import { drawHerrschaften, drawHerrschaftNamen } from './herrschaften.js';
@@ -97,7 +98,8 @@ function drawCampaigns(c, v) {
 }
 
 // Farbe eines Heeres: dein Aufgebot in deinen Farben, sonst die der Partei
-function armyColor(g) { return g.baron ? baronColor(g.baron) : g.own || !g.faction ? playerColor() : FACTIONS[g.faction].color; }
+// Das Heer eines Herrn in seiner Farbe (herrpolitik.js)
+function armyColor(g) { const hl = g.herrHeer && herrById(g.herrHeer); return hl ? herrFarbe(hl) : g.own || !g.faction ? playerColor() : FACTIONS[g.faction].color; }
 
 let canvas = null, ctx = null;
 let lowCv = null, lowCtx = null;
@@ -3530,7 +3532,6 @@ function buildStaticParts() {
   for (const s of W.sites) {
     if (s.cityWall) parts.push(...cityWallParts(s));
     if (s.type === 'burg') parts.push(...castlePieces(s, s.castleLevel, siteColor(s), s.ringR || 4));
-    if (s.baron) parts.push(...baronCastleParts(s));
     if (s.mpHome === 'peer') parts.push(...peerCastleParts(s));
     if (s.palisade) parts.push(...palisadeRing(s, s.palisade));
     if (s.cemetery) {
@@ -4338,40 +4339,6 @@ function drawFlame(c, x, y, z) {
   addLight(x, y, z + 4, 34, 1);
 }
 
-// Burg eines Barons (barons.js): dieselben gemalten Gebäude auf denselben Bauplätzen wie bei dir, in seiner Farbe,
-// dazu die Baustelle, an der er gerade arbeitet. Mauern und Bergfried zeichnet castlePieces nach seiner Burgstufe.
-function baronCastleParts(s) {
-  const id = s.baron, b = baron(id);
-  if (!b) return [];
-  const parts = [], z0 = groundZ(G.world, s.x, s.y), col = baronColor(id);
-  const add = (x, y, f) => parts.push({ x, y, d: x + y, z: z0, f });
-  const addFlat = (x, y, f) => parts.push({ x, y, d: x + y - 0.5, z: z0, f });
-  const plots = baronPlots(id), lay = baronLayout(id), con = b.con;
-  // Bildbögen nur für Burgen in deiner Nähe anfordern (sie brauchen entpackt viel Speicher), siehe prefetchArt
-  const near = Math.hypot(s.x - G.s.player.x, s.y - G.s.player.y) < NEAR_BOGEN;
-  lay.forEach((p, i) => {
-    const pl = plots[i], building = con && con.kind === 'bau' && con.plot === i;
-    if (!pl && !building) return;
-    const bid = pl ? pl.id : con.id, L = pl ? pl.lv : 0;
-    const base = eigenBase(bid, L, p), sid = base && eigenPick(base, 0, near);
-    if (L && sid) { add(p.x, p.y, (c) => drawEigen(c, sid, p, bid, 0, col)); addCastleActors(add, bid, L, p, 0, sid, col); }
-    else if (L && eigenWaiting(base)) rebuildLater();
-    else if (L) { addCastleBuilding(add, bid, L, p, s); addNewCastleBuilding(add, addFlat, bid, L, p, s); }
-    if (building) {
-      const hof = p.size < 3 ? '_hof' : '', b1 = !L && bid !== 'wehr' && eigenPick(`baustelle${hof}_1`, 0, near), b2 = b1 && eigenPick(`baustelle${hof}_2`, 0, near);
-      const prog = () => Math.max(0, Math.min(1, (G.s.day - (con.done - (con.days || 1)) + G.s.time / DAY_LEN) / (con.days || 1)));
-      if (b1 && b2) add(p.x, p.y, (c) => p5(c, prog() < 0.5 ? b1 : b2, p.x, p.y, 1, false, col));
-      else add(p.x, p.y, (c) => drawScaffold(c, p.x, p.y, p.size * 0.7, p.size * 0.7, 30));
-      add(p.x + p.size * 0.4 + 0.4, p.y + p.size * 0.4, (c) => drawWorker(c, p.x + p.size * 0.4 + 0.4, p.y + p.size * 0.4, 'hammer', 0.5, { col: '#8a6e4b', flip: true, speed: 4.5 }));
-    }
-  });
-  // Der Baron baut seine Burg aus: Gerüst am Bergfried
-  if (con && con.kind === 'burg') add(s.x - 1.1, s.y - 0.2, (c) => { drawScaffold(c, s.x - 1.1, s.y - 1.1, 2.4, 2.4, 70); drawStones(c, s.x + 1.2, s.y + 1.4, 6); });
-  // Ein Banner in seiner Farbe am Tor
-  add(s.x + 1.4, s.y + 4.6, (c) => banner(c, s.x + 1.4, s.y + 4.6, 30, col));
-  return parts;
-}
-
 // Hof einer Burg mit eigenem Grundriss (world.js planCastle): Rittersaal, Kapelle und Stall, Schmiede oder Unterkunft auf
 // 2×2-Plätzen vor dem Bergfried, als Hof-Bilder des Burgbaus (eigen_*_hof_<stufe>), dazu der Brunnen
 const CP_ID = { rittersaal: 'halle', kapelle: 'kapelle', stall: 'stall', schmiede: 'schmiede', unterkunft: 'kaserne' };
@@ -4452,7 +4419,7 @@ function peerCastleParts(s) {
 
 // ---------------------------------------------------------------- Bildbögen vorausladen und freigeben
 // Die Bögen aus Paket 6 brauchen entpackt viel Speicher (alle zusammen rund 500 MB). Geladen werden die der eigenen
-// Burg (auch das Gebäude, das gerade gebaut wird) und die der Baronsburgen in deiner Nähe, bevor du ankommst.
+// Burg (auch das Gebäude, das gerade gebaut wird) und die der Mitspieler in deiner Nähe, bevor du ankommst.
 // Burgen weit weg geben ihre Bögen wieder frei; kommst du zurück, werden sie neu geladen.
 const NEAR_BOGEN = 90, FAR_BOGEN = 170;
 let prefetchT = 0;
@@ -4476,7 +4443,7 @@ export function prefetchArt(dt) {
   const plots = castlePlots(), lay = castleLayout(), con = G.s.castle.construction;
   plots.forEach((b, i) => { if (b && lay[i]) take(eigenBase(b.id, b.lv, lay[i]), b.dmg ? 2 : 0, true); });
   if (con && con.plot !== undefined && lay[con.plot] && BUILDINGS[con.id]) take(eigenBase(con.id, con.level, lay[con.plot]), 0, true);
-  // Burgen der Mitspieler wie die der Barone
+  // Burgen der Mitspieler
   for (const s of W.sites) {
     const b = s.mpHome === 'peer' && peerCastle(s);
     if (!b) continue;
@@ -4484,15 +4451,6 @@ export function prefetchArt(dt) {
     if (d > FAR_BOGEN) continue;
     const lay = peerLayout(s, b);
     (b.p || []).forEach((q, i) => { if (q && lay[i] && BUILDINGS[q[0]]) take(eigenBase(q[0], q[1], lay[i]), q[2] ? 2 : 0, d < NEAR_BOGEN); });
-  }
-  // Baronsburgen: in der Nähe laden, in mittlerer Entfernung behalten
-  for (const s of W.sites) {
-    if (!s.baron) continue;
-    const b = baron(s.baron), d = Math.hypot(s.x - pl.x, s.y - pl.y);
-    if (!b || d > FAR_BOGEN) continue;
-    const bl = baronLayout(s.baron);
-    baronPlots(s.baron).forEach((q, i) => { if (q && bl[i]) take(eigenBase(q.id, q.lv, bl[i]), 0, d < NEAR_BOGEN); });
-    if (b.con && b.con.kind === 'bau' && bl[b.con.plot]) take(eigenBase(b.con.id, b.con.level, bl[b.con.plot]), 0, d < NEAR_BOGEN);
   }
   // Burgen mit eigenem Grundriss: die Gebäude im Hof
   for (const s of W.sites) {
@@ -6896,7 +6854,7 @@ const ROLLE3D = {
   bauer: 'bauer', fischer: 'bauer', hirte: 'bauer', knecht: 'bauer', baeuerin: 'frau', magd: 'frau', kind: 'kind',
   buerger: 'buerger', haendler: 'buerger', reisender: 'buerger', vogt: 'buerger', wirt: 'handwerker', handwerker: 'handwerker',
   bergmann: 'handwerker', schmied: 'handwerker', moench: 'geistlicher', priester: 'geistlicher', einsiedler: 'geistlicher',
-  wache: 'soldat', bettler: 'bettler', jaeger: 'jaeger', baron: 'held_edel',
+  wache: 'soldat', bettler: 'bettler', jaeger: 'jaeger',
 };
 function modelFor(u, m) {
   if (u.hidden) return null;
@@ -7113,14 +7071,14 @@ function wappenSchabracke(tg, mask, lage, sx, sy, CW, CH, arms) {
   tg.putImageData(md, 0, 0);
   return T.ready;
 }
-// Wappen des Reiters: du und dein Gefolge, die Mitspieler und ihre Leute, die Barone und ihre Heere
+// Wappen des Reiters: du und dein Gefolge, die Mitspieler und ihre Leute, die Herren und ihre Heere
 function riderArms(u) {
   if (u.arms) return u.arms;
   if (u.kind === 'player' || u.kind === 'companion' || u.kind === 'soldat' || u.kind === 'preview') return (G.s && G.s.arms) || null;
   const pe = u.peer != null && G.mp && G.mp.peers && G.mp.peers.get(u.peer);
   if (pe && pe.arms) return pe.arms;
-  const b = u.group && u.group.baron && BARONS[u.group.baron];
-  return (b && b.arms) || null;
+  const hl = u.group && u.group.herrHeer && herrById(u.group.herrHeer);
+  return (hl && G.herrWappen && G.herrWappen(hl)) || null;
 }
 
 function horseCell(kind, anim, dir, frame, color, arms = null, lv = 0) {

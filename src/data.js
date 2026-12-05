@@ -22,7 +22,7 @@ export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 12;   // 12: Orte der Herrschaften 1194; 11: Karte mit 12256 Feldern (ein Feld gut 200 m); 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
+export const SAVE_VERSION = 13;   // 13: Lehnswesen (Herren statt Barone); 12: Orte der Herrschaften 1194; 11: Karte mit 12256 Feldern (ein Feld gut 200 m); 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -470,7 +470,7 @@ export const NPC_TYPES = {
   gauklerwagen: { cls: 'zivil', name: 'Prinzipal der Gaukler', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'gaukler', wagon: 'gaukler', motley: true },
   postkutscher: { cls: 'zivil', name: 'Postkutscher', eq: { pferd: 'zelter' }, lv: [1, 1], look: 'post', wagon: 'post' },
   postreiter: { cls: 'soldat', name: 'Postreiter', eq: { waffe: 'kurzschwert', ruestung: 'gambeson', pferd: 'zelter' }, lv: [1, 2], look: 'post' },
-  // Händler der Händlerzüge (Gilde, Barone) fahren mit dem Handelskarren (render.js, WAGONS.handel)
+  // Händler der Händlerzüge (Gilde, Herren) fahren mit dem Handelskarren (render.js, WAGONS.handel)
   haendler: { cls: 'zivil', name: 'Händler', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'haendler', wagon: 'handel' },
   // Grafen, Sheriffs und Bischöfe mit ihrem Gefolge (herren.js)
   graf: { cls: 'ritter', name: 'Graf', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [3, 5], look: 'franken' },
@@ -1812,19 +1812,6 @@ export const SETTLEMENTS = [
     desc: 'Der Sitz der alten Hochkönige. Auf dem Hügel steht der Stein des Schicksals, der aufschreit, wenn der wahre König ihn berührt.' },
   { id: 'kildare', name: 'Quelle der heiligen Brigid', type: 'einsiedelei', feature: 'quelle', faction: 'kirche', clear: 3, realm: 'ir', lon: -6.93, lat: 53.15, produces: [], demands: [],
     desc: 'Bei Kildare entspringt die Quelle der heiligen Brigid. Die Nonnen hüten dort ein Feuer, das nie erlischt.' },
-  // ---------------- Die Burgen der sechs Barone (barons.js): Ihre Burgstufe und Gebäude wachsen im Spiel
-  { id: 'garw', name: 'Castell Garw', type: 'burg', baron: 'gwilym', faction: 'sachsen', clear: 9, realm: 'wa', lon: -3.45, lat: 52.55, produces: ['wolle', 'fleisch', 'felle'], demands: ['wein', 'eisen', 'salz', 'getreide'],
-    desc: 'Die Burg des Gwilym ap Rhys in den Bergen von Powys. Von hier sieht man die Täler, in denen die Marcher-Barone ihre Leute verloren haben.' },
-  { id: 'glenarden', name: 'Glenarden', type: 'burg', baron: 'malcolm', faction: 'schotten', clear: 9, realm: 'sc', lon: -3.95, lat: 56.45, produces: ['felle', 'wolle', 'holz'], demands: ['wein', 'getreide', 'eisen', 'salz'],
-    desc: 'Die Burg Malcolms am Rand der Highlands, wo die Händler aus Perth die Felle der Clans kaufen.' },
-  { id: 'montcabre', name: 'Montcabré', type: 'burg', baron: 'raoul', faction: 'normannen', clear: 9, realm: 'nd', lon: 0.45, lat: 49.15, produces: ['getreide', 'wein', 'stein'], demands: ['eisen', 'wolle', 'salz', 'fleisch'],
-    desc: 'Die Burg des Raoul de Montcabré im Lieuvin. Französische Boten gehen hier ein und aus, sagt man.' },
-  { id: 'ravensmere', name: 'Ravensmere', type: 'burg', baron: 'hugh', faction: 'normannen', clear: 9, realm: 'en', lon: -1.45, lat: 51.3, produces: ['stein', 'wolle', 'getreide'], demands: ['wein', 'eisen', 'salz', 'holz'],
-    desc: 'Die Burg des Hugh de Ravensmere in Hampshire, umgeben von Steinbrüchen und Gerüsten. Er baut immer an irgendetwas.' },
-  { id: 'kirkwold', name: 'Kirkwold', type: 'burg', baron: 'geoffrey', faction: 'sachsen', clear: 9, realm: 'en', lon: -1.1, lat: 52.6, produces: ['getreide', 'bier', 'wolle'], demands: ['wein', 'eisen', 'salz', 'stein'],
-    desc: 'Die Burg Geoffreys von Kirkwold zwischen Charnwood und den Kornfeldern von Leicester. Hier wird mehr gebetet als gezecht.' },
-  { id: 'rathcarraig', name: 'Rathcarraig', type: 'burg', baron: 'fergal', faction: 'iren', clear: 9, realm: 'ir', lon: -7.5, lat: 53.2, produces: ['fleisch', 'felle', 'holz'], demands: ['wein', 'eisen', 'salz', 'getreide'],
-    desc: 'Die Burg des Fergal Ó Duibhne in den Mittellanden, auf einem alten Ringwall gebaut. Normannen sind hier nicht willkommen.' },
   // ---------------- Die Niederlande: Holland, Zeeland, Utrecht, Brabant, Lüttich, Luxemburg
   { id: 'dordrecht', name: 'Dordrecht', type: 'markt', faction: 'holland', clear: 7, realm: 'nl', lon: 4.67, lat: 51.81, port: true, produces: ['fleisch', 'salz', 'bier'], demands: ['wein', 'holz', 'eisen'],
     desc: 'Der Zollplatz des Grafen von Holland, wo Maas und Rhein zusammenfließen. Kein Schiff kommt hier vorbei, ohne zu zahlen.' },
@@ -2480,7 +2467,7 @@ export const REGIONS = [
 
 // Hallen heißen je nach Land anders
 const HALL_NAME = { en: 'Sächsische Halle', wa: 'Walisische Fürstenhalle', sc: 'Halle eines Clanherrn', ir: 'Halle eines irischen Königs', pr: 'Burgwall der Balten' };
-export function siteTypeName(s) { return s.baron ? 'Burg eines Barons' : s.type === 'halle' && HALL_NAME[s.realm] ? HALL_NAME[s.realm] : TYPE_NAME[s.type]; }
+export function siteTypeName(s) { return s.type === 'halle' && HALL_NAME[s.realm] ? HALL_NAME[s.realm] : TYPE_NAME[s.type]; }
 export const TYPE_NAME = {
   spieler: 'Dein Burgstall', stadt: 'Stadt', markt: 'Marktflecken', halle: 'Sächsische Halle', burg: 'Burg',
   abtei: 'Abtei', lager: 'Lager', dorf: 'Dorf', mine: 'Erzgrube', einsiedelei: 'Mystischer Ort',

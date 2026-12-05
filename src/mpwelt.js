@@ -37,7 +37,7 @@ function encMember(m) {
 function encGroup(g, seat) {
   const lead = g.members[0];
   const fl = (g.engaged && (!g.foes || g.foes.has(seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0);
-  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.baron || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), g.members.map(encMember), g.leadSeat || ''];
+  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), g.members.map(encMember), g.leadSeat || ''];
 }
 function siegeOut() {
   const sg = G.siege;
@@ -92,7 +92,7 @@ mpOn('gruppen', (mp, from, d) => {
   let changed = false;
   for (const r of d.g.slice(0, 160)) {
     if (!Array.isArray(r) || !GROUP_TYPES[r[1]] || !Array.isArray(r[9])) continue;
-    const [id, type, fl, questId, qOwner, baronId, faction, x, y, ms, leadSeat] = r;
+    const [id, type, fl, questId, qOwner, herrHeer, faction, x, y, ms, leadSeat] = r;
     seen.add(id);
     let g = old.get(id);
     if (!g) {
@@ -100,7 +100,7 @@ mpOn('gruppen', (mp, from, d) => {
       G.groups.push(g);
       changed = true;
     }
-    g.faction = FACTIONS[faction] ? faction : null; g.baron = baronId || null; g.questId = questId || null; g.questOwner = qOwner || null; g.leadSeat = leadSeat || null;
+    g.faction = FACTIONS[faction] ? faction : null; g.herrHeer = typeof herrHeer === 'string' && herrHeer ? herrHeer : null; g.questId = questId || null; g.questOwner = qOwner || null; g.leadSeat = leadSeat || null;
     g.engaged = !!(fl & 1) || (g.localEngage || 0) > G.time; g.provoked = !!(fl & 2); g.army = !!(fl & 4); g.defender = fl & 8 ? 1 : null;
     g.tx = numW(x, g.x); g.ty = numW(y, g.y);
     const was = new Map(g.members.map((m) => [m.id, m])), keep = [];
@@ -223,7 +223,7 @@ G.onRemoteKill = (killer, t) => { if (isHost() && killer.peer) mpSendTo(killer.p
 // Beute und Ehre für den, der den letzten Schlag geführt hat
 G.onRemoteVictory = (g, items) => {
   const k = g.lastKiller;
-  if (isHost() && k && k.peer) mpSendTo(k.peer, 'sieg', { type: g.type, items: items.slice(0, 24), baron: g.baron || null, quest: !!g.questId });
+  if (isHost() && k && k.peer) mpSendTo(k.peer, 'sieg', { type: g.type, items: items.slice(0, 24), herr: g.herrHeer || null, quest: !!g.questId });
 };
 // Ein Auftrag eines Gastes ist erledigt
 G.onQuestDone = (g) => {
@@ -254,7 +254,7 @@ mpOn('erlegt', (mp, from, d) => {
 });
 mpOn('sieg', (mp, from, d) => {
   if (from !== mp.hostId || !d || !GROUP_TYPES[d.type]) return;
-  victorySpoils(d.type, (Array.isArray(d.items) ? d.items : []).filter((id) => ITEMS[id]), d.baron || null, !!d.quest);
+  victorySpoils(d.type, (Array.isArray(d.items) ? d.items : []).filter((id) => ITEMS[id]), typeof d.herr === 'string' ? d.herr : null, !!d.quest);
 });
 mpOn('auftragFertig', (mp, from, d) => { if (from === mp.hostId && d) onQuestGroupDestroyed({ questId: d.questId }); });
 

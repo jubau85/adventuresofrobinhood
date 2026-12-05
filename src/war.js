@@ -16,7 +16,6 @@ import { changeRep, addRenown } from './politics.js';
 import { siteById } from './economy.js';
 import { startSiege } from './siege.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding, applyHoldings } from './holdings.js';
-import { sideStrengthBonus, isBaronOwner, ownerBaron, baron } from './barons.js';
 import { isHomeBase, castleSite } from './castle.js';
 import { mpCommand } from './mp.js';
 import { sideCommanderStrength, cmdOfGroup, cmdName } from './heerfuehrer.js';
@@ -80,7 +79,7 @@ export const ALLEGIANCE = {
 const OATH_NOM = { krakau: 'der Herzog von Krakau', mieszko: 'Mieszko der Alte', gaelen: 'die gälischen Könige', welfen: 'die Welfen',
   lombardenbund: 'der Lombardische Bund', doge: 'der Doge von Venedig', kalif: 'der Kalif al-Mansur' };
 export function oathNom(k) { return OATH_NOM[k] || (ALLEGIANCE[k] ? ALLEGIANCE[k].name : ''); }
-const OATH_BY_REALM = { en: ['richard', 'john'], wa: ['richard', 'john'], nd: ['richard', 'philipp'], aq: ['richard', 'philipp'], fr: ['philipp', 'richard'],
+export const OATH_BY_REALM = { en: ['richard', 'john'], wa: ['richard', 'john'], nd: ['richard', 'philipp'], aq: ['richard', 'philipp'], fr: ['philipp', 'richard'],
   ok: ['philipp', 'richard'], fl: ['philipp', 'richard'], ko: ['philipp'], sc: ['wilhelm', 'richard'], ir: ['john', 'gaelen'], de: ['kaiser', 'welfen'], rh: ['kaiser', 'welfen'],
   dk: ['knut'], pl: ['krakau', 'mieszko'], pr: ['krakau', 'mieszko'],
   nl: ['graf_holland', 'herzog_brabant', 'kaiser'], se: ['knut_schweden'], no: ['sverre'], at: ['leopold', 'kaiser'], ch: ['berthold', 'thomas_savoyen', 'kaiser'],
@@ -141,16 +140,12 @@ export function sideOfOwner(th, owner) {
   if (owner === 'spieler') { const a = allegiance(); return a && THEATERS[th].sides[a] ? a : null; }
   // Grafschaften der Mitspieler zählen für die Seite, der sie geschworen haben
   if (typeof owner === 'string' && owner.startsWith('p:')) { const h = humanOaths()[owner]; return h && THEATERS[th].sides[h.side] ? h.side : null; }
-  // Grafschaften eines Barons zählen für die Seite, der er die Treue geschworen hat
-  if (isBaronOwner(owner)) { const b = baron(ownerBaron(owner)); return b && b.side && THEATERS[th].sides[b.side] ? b.side : null; }
   return Object.keys(THEATERS[th].sides).find((k) => THEATERS[th].sides[k] === owner) || null;
 }
 export function sideOfSeat(th, s) { return sideOfOwner(th, shireOwner(s.id)); }
 export function sideName(th, side) { return THEATERS[th].names[side]; }
 export function sideTitle(th, side) { const n = sideName(th, side); return n[0].toUpperCase() + n.slice(1); }
-// Die Burg, auf der ein Baron sitzt (Mehrspieler: eine Grafschaftsburg), zählt nicht zum Kriegsziel: Die Heerführer
-// belagern sie nicht, sie ist sein eigenes Lehen
-function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => !s.baron && (T.goal ? T.goal.includes(s.id) : true)); }
+function goalSeats(th) { const T = THEATERS[th]; return theaterSeats(th).filter((s) => (T.goal ? T.goal.includes(s.id) : true)); }
 export function sideColor(th, side) { return FACTIONS[THEATERS[th].sides[side]].color; }
 function enemyOf(th, side) { return Object.keys(THEATERS[th].sides).find((k) => k !== side); }
 
@@ -169,7 +164,6 @@ export function sideStrength(th, side) {
     if (h.side === side) st += Math.max(0, Math.min(30, h.bonus | 0));
     if (h.help && h.help.side === side && h.help.until >= G.s.day) st += Math.max(0, Math.min(20, h.help.add | 0));
   }
-  st += sideStrengthBonus(th, side);
   // Die Heere der Heerführer dieser Seite (je 12 Mann ein Punkt)
   st += sideCommanderStrength(th, side);
   return Math.max(10, Math.round(st));
@@ -180,7 +174,7 @@ export function sideStrength(th, side) {
 // Das Heer ist vor der Burg: in deiner Nähe eine echte Belagerung, sonst nach Stärke ausgewürfelt
 function resolveCampaign(c) {
   const s = siteById(c.target), th = c.th, T = THEATERS[th];
-  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome || s.baron) return;
+  if (!s || sideOfSeat(th, s) === c.side || isHomeBase(s) || s.mpHome) return;
   const p = G.s.player;
   if (!G.siege && !G.battle && Math.hypot(s.x - p.x, s.y - p.y) < 100 * MAP_K && startSiege(s, c.army, Math.min(0.8, 0.45 + G.s.day * 0.01))) {
     warLog(`${GROUP_TYPES[c.army].nom} schlägt vor ${s.name} das Lager auf. Die Belagerung beginnt, ganz in deiner Nähe.`, 'bad', false);
@@ -208,7 +202,7 @@ function resolveCampaign(c) {
 
 // Eine Burg wechselt im Krieg den Herrn. Deine eigene verlierst du an den Sieger.
 export function takeSeat(s, faction, how) {
-  if (isHomeBase(s) || s.mpHome || s.baron) return;
+  if (isHomeBase(s) || s.mpHome) return;
   if (isHeld(s)) { loseHolding(s, `Kriegsnachricht: ${how}! Deine Burg ${s.name} ist verloren, die Grafschaft ${shireName(s.id)} fällt an die ${FACTIONS[faction].short}.`, faction); checkEnds(); return; }
   if (s.faction === faction) return;
   (G.s.siteFaction || (G.s.siteFaction = {}))[s.id] = faction;

@@ -20,7 +20,9 @@ import { callStorm } from './siege.js';
 import { startTrip, planTrip, updateTrips } from './travels.js';
 import { initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport } from './war.js';
 import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer.js';
-import { initBarons, applyBarons, dailyBarons, DIFFICULTY, barons, declareFeud, changeBaronRel, baronConquered, BARONS } from './barons.js';
+import { DIFFICULTY } from './lehen.js';
+import { dailyHerrpolitik, herrPol, herrFehdeAnsagen, herrErobert } from './herrpolitik.js';
+import { changeHerrRel } from './fehden.js';
 import { endSiegeNow } from './siege.js';
 import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } from './wirtschaft.js';
 import { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally } from './reliquien.js';
@@ -87,7 +89,7 @@ function newGame(opts) {
     x: at.x, y: at.y,
   });
   G.s = {
-    seed, castleName, color, seat: seat || null, mpWorld: !!seat, baronCount: seat ? (opts.barone == null ? 6 : opts.barone) : undefined, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
+    seed, castleName, color, seat: seat || null, mpWorld: !!seat, startCastle: start, arms: arms || { field: color, metal: 'gold', charge: 'loewe' }, day: 1, time: DAY_LEN * (2 / 24), gold: 300, renown: 0, difficulty: difficulty || 'leicht',
     rep: { sachsen: 10, normannen: -5, kirche: 0, gilde: 0, waldleute: -5, franken: -10, schotten: 0, iren: 0, kaiser: -5, welfen: 10, daenen: 0, kleinpolen: 0, grosspolen: 0, balten: -25,
       holland: 0, brabant: 0, schweden: 0, norweger: 0, babenberger: -10, ungarn: 0, zaehringer: 0, savoyen: 0, lombarden: 0, venedig: 0, sizilien: 5, kastilien: 5, leon: 0, aragon: 0, navarra: 5, portugal: 0, almohaden: -10 },
     damage: {}, graves: {}, pendingDead: {}, deadDay: {}, buff: null, blight: {}, slain: {}, raided: {},
@@ -96,7 +98,7 @@ function newGame(opts) {
     towns: {}, quests: [], questSeq: 1, order: 'folgen', companions: [], flags: {}, stats: { quests: 0 }, safeTime: 0,
     player,
   };
-  // Testfeld (startTestfeld): eigene kleine Karte, nichts wird gespeichert, keine Barone, Heerführer und Weltgeschehen
+  // Testfeld (startTestfeld): eigene kleine Karte, nichts wird gespeichert, keine Heerführer und kein Weltgeschehen
   if (opts.test) { G.s.testfeld = opts.test; G.s.cheat = { used: true }; }
   const squire = makeUnit({ kind: 'companion', cls: 'knecht', name: 'Oswin Langbein', level: 1, eq: { ...CLASSES.knecht.start }, status: 'party' });
   squire.wage = CLASSES.knecht.wage;
@@ -240,10 +242,6 @@ function startWorld() {
     }
   }
   const test = !!G.s.testfeld;
-  // Die Barone: im neuen Spiel (oder einem Spielstand ohne sie) ihre Burgen anlegen, sonst Burgstufen übertragen
-  // (nicht im Testfeld: dort gibt es nur Ashcombe und Nottingham)
-  if (test) G.s.barons = G.s.barons || {};
-  else if (!G.s.barons) initBarons(); else applyBarons();
   applyDamage();
   applyHoldings();
   applyPeerCastles();
@@ -1382,4 +1380,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { cheatDo, bodenZone, bodenAnteile, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyBarons, barons, declareFeud, changeBaronRel, applyBarons, baronConquered, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, baronNames: () => Object.keys(G.s.barons || {}).map((id) => ({ id, name: BARONS[id].name, region: BARONS[id].region, female: !!BARONS[id].female })), initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { cheatDo, bodenZone, bodenAnteile, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

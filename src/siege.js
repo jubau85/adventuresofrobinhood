@@ -16,11 +16,13 @@ import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, p
 import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside, castleShape, castleYard, castleExtent } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
-import { baronConquered, baron, baronWesen } from './barons.js';
+import { herrWesen, herrKasse } from './lehen.js';
+import { herrById } from './herren.js';
+import { burgHerr } from './herrpolitik.js';
 import { sfxAt } from './audio.js';
 import { isHeld, isOwnSite, holdingOf, conquer, holdingSiegeOver, holdingHolds, castellanOf } from './holdings.js';
 import { seatSiegeOver } from './war.js';
-import { SHIRES, claimShire } from './shires.js';
+import { SHIRES } from './shires.js';
 import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
 import { cmdSiegeOver, cmdWesen } from './heerfuehrer.js';
 import { wesenAus, unitWesen } from './wesen.js';
@@ -37,7 +39,7 @@ const ATTACKER = {
   normannen: { en: 'heer_richard', wa: 'heer_richard', nd: 'heer_philipp', fr: 'heer_philipp', fl: 'heer_philipp', aq: 'heer_philipp', ok: 'heer_philipp', ir: 'heer_iren' },
   sachsen: { en: 'heer_john', wa: 'heer_john' },
   franken: { fr: 'heer_normandie', fl: 'heer_normandie', nd: 'heer_normandie', aq: 'heer_normandie', ok: 'heer_normandie' },
-  // Die Barone in Irland greifen nach den Ländern der gälischen Könige
+  // Die anglonormannischen Herren in Irland greifen nach den Ländern der gälischen Könige
   iren: { ir: 'heer_john' },
   // Im Reich: Staufer gegen Welfen; die Dänen bedroht der Kaiser
   kaiser: { de: 'heer_welfen', it: 'heer_lombarden' },
@@ -187,7 +189,7 @@ export function startSiege(target = null, armyType = null, scale = null, opts = 
   const W = G.world, p = G.s.player, land = landAt(W, p.x, p.y);
   if (!target) {
     // Grafschaftsburgen belagern die Heere im Krieg (war.js); hier geht es um Städte, Hallen und Märkte
-    const cand = W.sites.filter((s) => ['burg', 'stadt', 'halle', 'markt'].includes(s.type) && !SHIRES[s.id] && !s.baron && s.land === land && !isHeld(s) && !(G.s.abandoned && (G.s.abandoned[s.id] || 0) > G.s.day) && ATTACKER[s.faction] && ATTACKER[s.faction][s.realm]
+    const cand = W.sites.filter((s) => ['burg', 'stadt', 'halle', 'markt'].includes(s.type) && !SHIRES[s.id] && s.land === land && !isHeld(s) && !(G.s.abandoned && (G.s.abandoned[s.id] || 0) > G.s.day) && ATTACKER[s.faction] && ATTACKER[s.faction][s.realm]
       && Math.hypot(s.x - p.x, s.y - p.y) > 18 && Math.hypot(s.x - p.x, s.y - p.y) < 85 * MAP_K);
     if (!cand.length) return false;
     target = pick(cand);
@@ -602,18 +604,19 @@ function defCount(sg) {
   return (alive(sg.def) ? sg.def.members.length : 0) + (isHome(sg.site) ? garrisonTroops().length : 0);
 }
 function defMembers(sg) { return [...(alive(sg.def) ? sg.def.members : []), ...(isHome(sg.site) ? garrisonTroops() : [])]; }
-// Wer die Belagerer führt: ein Heerführer, ein Baron oder ein Feldherr der Partei (du selbst: null)
+// Wer die Belagerer führt: ein Heerführer, ein Herr (herrpolitik.js) oder ein Feldherr der Partei (du selbst: null)
 function attackerWesen(sg) {
   if (sg.lead || sg.side === 'att' || !sg.army) return null;
   if (sg.cmd) return cmdWesen(sg.cmd);
-  if (sg.army.baron) return baronWesen(sg.army.baron);
+  if (sg.army.herrHeer && herrById(sg.army.herrHeer)) return herrWesen(herrById(sg.army.herrHeer));
   return wesenAus(`a:${sg.army.faction || sg.army.type}:${sg.site.id}`, { rot: 1.5, gelb: 1, gruen: 0.5, blau: 1.2 });
 }
-// Wer einen Ort verteidigt: Baron, dein Kastellan oder ein Burgvogt der Partei (deine eigene Burg: null, du entscheidest)
+// Wer einen Ort verteidigt: der Herr der Burg, dein Kastellan oder ein Burgvogt der Partei (deine eigene Burg: null, du entscheidest)
 export function defenderWesen(s) {
   if (!s || isHome(s) || isOwnSite(s) || s.mpHome || s.type === 'spieler') return null;
-  if (s.baron) return baronWesen(s.baron);
   if (isHeld(s)) { const k = castellanOf(holdingOf(s)); return k ? unitWesen(k) : null; }
+  const herr = burgHerr(s);
+  if (herr && herrById(herr)) return herrWesen(herrById(herr));
   return wesenAus(`s:${s.id}`);
 }
 function siegeCtx(sg) {
@@ -1134,7 +1137,7 @@ function saveLedger(sg) {
   if (!sg || sg.mirror || !sg.L || G.mp) { if (!sg) G.s.belag = null; return; }
   G.s.belag = {
     L: sg.L, site: sg.site.id, type: sg.army.type, camp: sg.camp, men: alive(sg.army) ? sg.army.members.length : 0, def: alive(sg.def) ? sg.def.members.length : 0,
-    lead: !!sg.lead, side: sg.side || null, cmd: sg.cmd || null, noTake: !!sg.noTake, faction: sg.army.faction || null, baron: sg.army.baron || null, levy: sg.levy || 0,
+    lead: !!sg.lead, side: sg.side || null, cmd: sg.cmd || null, noTake: !!sg.noTake, faction: sg.army.faction || null, herrHeer: sg.army.herrHeer || null, levy: sg.levy || 0,
   };
 }
 export function siegeSnapshot() { if (G.siege && G.siege.L) saveLedger(G.siege); else if (G.s && !G.siege) G.s.belag = null; }
@@ -1156,7 +1159,7 @@ export function restoreSiege() {
   if (!army) return false;
   while (army.members.length > b.men) { const m = army.members.pop(); m.dead = true; }
   if (b.faction) army.faction = b.faction;
-  if (b.baron) army.baron = b.baron;
+  if (b.herrHeer) army.herrHeer = b.herrHeer;
   for (const m of army.members) { m.x = pos.x + rand(-1.5, 1.5); m.y = pos.y + rand(-1.5, 1.5); }
   army.siege = true; army.path = null; army.wait = 0;
   const sg = G.siege = makeSiegeObj(s, army, b.camp, { lead: b.lead });
@@ -1222,13 +1225,12 @@ function endSiege(sg, how, quiet = false) {
     if (how === 'gefallen') {
       if (!terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35));
       if (terms) { addRenown(6); log(`${name} ergibt sich dir. Du hältst Wort: Die Besatzung zieht frei ab, niemand wird geschändet. Das spricht sich herum.`, 'gold'); }
-      if (s.baron) baronConquered(s.baron); else conquer(sg);
+      conquer(sg);
     } else if (how === 'abgewehrt') log(how0 === 'entsetzt' ? `Ein Entsatzheer hat dein Aufgebot vor ${name} zersprengt.` : `Deine Belagerung von ${name} ist gescheitert. Die Überlebenden deines Aufgebots zerstreuen sich.`, 'bad');
     else log(`Dein Aufgebot zieht von ${name} ab, ohne die Burg genommen zu haben. Die Söldner gehen ihrer Wege.`, 'bad');
   } else if (mine) {
-    holdingSiegeOver(s, how, alive(sg.def) ? sg.def.members.length : 0, sg.army && sg.army.faction);
-    // Ein Baron in Fehde nimmt die Grafschaft für sich
-    if (how === 'gefallen' && sg.army && sg.army.baron && !isHeld(s)) { claimShire(s.id, `b:${sg.army.baron}`); G.shireTint = null; }
+    // Das Heer eines Herrn in Fehde nimmt die Burg für sich (herrpolitik.js)
+    holdingSiegeOver(s, how, alive(sg.def) ? sg.def.members.length : 0, sg.army && sg.army.faction, sg.army && sg.army.herrHeer);
     if (how === 'abgewehrt') log(how0 === 'entsetzt' ? `${name} ist entsetzt! Die Belagerer sind fort.` : `Die Belagerung deiner Burg ${name} ist abgeschlagen!`, 'good');
   } else if (how === 'gefallen') {
     if (!terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.4) damageBuilding(b, rand(0.2, 0.45));
@@ -1239,7 +1241,7 @@ function endSiege(sg, how, quiet = false) {
       G.s.gold -= lost;
       for (const g of Object.keys(G.s.castle.storage)) G.s.castle.storage[g] = Math.floor(G.s.castle.storage[g] * (terms ? 0.75 : 0.6));
       log(terms ? `${name} ist übergeben. Die Besatzung zieht frei ab; die Feinde nehmen ${lost} Gold und einen Teil der Vorräte und ziehen wieder ab.` : `${name} wurde gestürmt und geplündert! Verloren: ${lost} Gold und ein Teil der Vorräte.`, 'bad');
-      if (sg.army && sg.army.baron && baron(sg.army.baron)) baron(sg.army.baron).gold += lost;
+      if (sg.army && sg.army.herrHeer && herrById(sg.army.herrHeer)) herrKasse(herrById(sg.army.herrHeer)).gold += lost;
     } else {
       const town = G.s.towns[s.id];
       if (town) for (const g of Object.keys(town.stock)) town.stock[g] = Math.floor(town.stock[g] * (terms ? 0.75 : 0.5));

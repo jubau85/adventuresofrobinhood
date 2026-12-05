@@ -7,13 +7,15 @@
 import { G } from './state.js';
 import { byId, esc } from './ui.js';
 import { CHARGES, CHARGE_IDS, armsSVG, chargeSVG } from './heraldry.js';
-import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView, LOBBY_BARONS } from './mp.js';
+import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView } from './mp.js';
 import { drawLobbyMap, lobbyMapPick, lobbyMapSeatPos } from './shiremap.js';
 import { START_CASTLES, START_IDS } from './castle.js';
+import { DIFFICULTY } from './lehen.js';
 
 let lbHooks = null, lbStep = 'wahl', lbStatus = '', lbProfile = null, lbSig = '', lbSigArms = '', lbNameT = null, lbHover = null, lbMapReq = 0, lbLanOn = false, lbLanGames = [];
-const LOBBY_DIFF = [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer']];
-function baronNote(n) { return n ? `${n === 1 ? 'Ein Baron sitzt' : `${n} Barone sitzen`} zu Beginn auf zufälligen freien Grafschaftsburgen, über die ganze Karte verteilt.` : 'Keine Barone: Nur ihr und die großen Parteien teilt euch das Land.'; }
+const LOBBY_DIFF = [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer'], ['meisterlich', 'Meisterlich']];
+// Was die Schwierigkeit für die Herren bedeutet (lehen.js)
+function diffText(d) { return (DIFFICULTY[d] || DIFFICULTY.leicht).text; }
 const isDesktop = () => !!(window.ritterDesktop && window.ritterDesktop.relay);
 
 export function initLobby(h) {
@@ -219,10 +221,10 @@ function renderLobbyParts() {
   const diffName = (LOBBY_DIFF.find((d) => d[0] === v.difficulty) || LOBBY_DIFF[0])[1];
   // Schwierigkeit und Anfangsburg stellt der Gastgeber für alle ein
   set('lb-diff', v.role === 'host' && !v.saved
-    ? `<div class="lb-field">Schwierigkeit der Barone <div class="seg">${LOBBY_DIFF.map(([k, n]) => `<button type="button" class="btn sm${v.difficulty === k ? ' primary' : ''}" data-lb="diff" data-v="${k}">${n}</button>`).join('')}</div></div>
+    ? `<div class="lb-field">Schwierigkeit der Herren <div class="seg">${LOBBY_DIFF.map(([k, n]) => `<button type="button" class="btn sm${v.difficulty === k ? ' primary' : ''}" data-lb="diff" data-v="${k}">${n}</button>`).join('')}</div></div>
       <div class="lb-field">Burg zu Beginn <div class="seg">${START_IDS.map((k) => `<button type="button" class="btn sm${v.start === k ? ' primary' : ''}" data-lb="burgstart" data-v="${k}">${esc(START_CASTLES[k].name)}</button>`).join('')}</div><p class="lb-sub">${esc(sc.text)}</p></div>
-      <div class="lb-field">Barone <div class="seg">${LOBBY_BARONS.map((n) => `<button type="button" class="btn sm${v.barone === n ? ' primary' : ''}" data-lb="barone" data-v="${n}">${n ? n : 'keine'}</button>`).join('')}</div><p class="lb-sub">${esc(baronNote(v.barone))}</p></div>`
-    : `<p class="lb-note">Schwierigkeit der Barone: <b>${esc(diffName)}</b> · Burg zu Beginn: <b>${esc(sc.name)}</b> · Barone: <b>${v.barone ? v.barone : 'keine'}</b></p><p class="lb-sub">${esc(sc.text)} ${esc(baronNote(v.barone))}</p>`);
+      <p class="lb-sub">${esc(diffText(v.difficulty))}</p>`
+    : `<p class="lb-note">Schwierigkeit der Herren: <b>${esc(diffName)}</b> · Burg zu Beginn: <b>${esc(sc.name)}</b></p><p class="lb-sub">${esc(sc.text)} ${esc(diffText(v.difficulty))}</p>`);
   // Spieler
   set('lb-players', v.players.map((p) => {
     const st = v.seats.find((x) => x.id === p.seat);
@@ -309,14 +311,13 @@ function onLobbyClick(e) {
   else if (act === 'charge') mpLobbyChoose({ profile: { arms: { charge: b.dataset.v } } });
   else if (act === 'diff') mpLobbyChoose({ difficulty: b.dataset.v });
   else if (act === 'burgstart') mpLobbyChoose({ start: b.dataset.v });
-  else if (act === 'barone') mpLobbyChoose({ barone: Number(b.dataset.v) });
   else if (act === 'start') {
     const saved = mpLobbySaved();
     const r = mpLobbyStart();
     if (!r) return;
     closeLobby();
     if (saved) { lbHooks.startHostSaved(saved); return; }
-    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, barone: r.barone, seat: r.seat });
+    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat });
   } else if (act === 'leave') { mpLobbyLeave(); lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }

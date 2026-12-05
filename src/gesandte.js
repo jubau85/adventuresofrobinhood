@@ -1,9 +1,9 @@
 // Gesandtschaften: Deine Gemahlin (oder dein Gemahl) reist in der Kutsche mit Leibwache an einen Hof, um Freundschaft zu
 // pflegen, wie es die großen Damen der Zeit taten (Eleonore von Aquitanien, Mathilde, Konstanze). Ziele sind die Burgen
-// der Barone und die Höfe der Parteien (ihre Hauptstädte), soweit sie über Land zu erreichen sind.
+// der Herren in der Nähe (herren.js) und die Höfe der Parteien (ihre Hauptstädte), soweit sie über Land zu erreichen sind.
 // - Aufbruch auf der Burgtafel, Reiter „Familie“: Ziel, Leibwache (2 oder 4 Mann, Sold für die Reise) und auf Wunsch ein
 //   Geschenk (Gold). Die Kutsche fährt sichtbar über die Straßen (Gruppe „gesandtschaft“, Wagen wie der Steuereintreiber).
-// - Am Hof bleibt sie zwei Tage: Das Verhältnis zum Baron oder das Ansehen bei der Partei steigt, mit Geschenk mehr, dazu Ruhm.
+// - Am Hof bleibt sie zwei Tage: Das Verhältnis zum Herrn oder das Ansehen bei der Partei steigt, mit Geschenk mehr, dazu Ruhm.
 // - Unterwegs kann sie überfallen werden: Die Leibwache wehrt das meist ab, mit vier Mann fast immer. Misslingt es, ist das
 //   Geschenk verloren, und sie kehrt um. Ihr selbst geschieht nichts.
 // - Zurück auf der Burg: eine Kunde oben im Bild. Solange sie fort ist, werden keine Kinder geboren.
@@ -15,7 +15,9 @@ import { landAt } from './world.js';
 import { changeRep, addRenown } from './politics.js';
 import { castleSite } from './castle.js';
 import { ringR } from './plots.js';
-import { BARONS, BARON_IDS, baron, baronSite, changeBaronRel } from './barons.js';
+import { herren } from './herren.js';
+import { herrHeldRel, changeHerrRel } from './fehden.js';
+import { herrDa, herrName, herrInFehde, herrGefangen } from './herrpolitik.js';
 import { family } from './familie.js';
 import { TAX_CAPITALS } from './verkehr.js';
 
@@ -33,17 +35,20 @@ GROUP_TYPES.gesandtschaft = {
 const reise = () => family().reise || null;
 export function spouseAway() { return !!reise(); }
 
-// Mögliche Ziele: Barone (ohne Fehde, kein Mensch) und Höfe der Parteien, beide auf derselben Insel wie deine Burg
+// Mögliche Ziele: die zehn nächsten Herren (ohne Fehde) und die Höfe der Parteien, auf derselben Insel wie deine Burg
 export function gesandtZiele() {
   const home = castleSite(), f = family();
   if (!home || !f.spouse) return [];
   const land = home.land != null ? home.land : landAt(G.world, home.x, home.y);
   const out = [];
-  for (const id of BARON_IDS) {
-    const b = baron(id), s = baronSite(id);
-    if (!b || b.gone || b.human || !s || s.land !== land) continue;
-    out.push({ kind: 'baron', id, site: s.id, name: `${BARONS[id].name} auf ${s.name}`, why: b.feud ? 'Mitten in einer Fehde empfängt er niemanden aus deinem Haus.' : null, rel: b.rel, dist: Math.hypot(s.x - home.x, s.y - home.y) });
+  const herrZiele = [];
+  for (const l of herren()) {
+    const s = siteById(l.seat);
+    if (!herrDa(l.id) || !s || s.land !== land || s.id === home.id) continue;
+    const why = herrInFehde(l.id) ? 'Mitten in einer Fehde empfängt er niemanden aus deinem Haus.' : herrGefangen(l.id) ? 'Er ist in Gefangenschaft.' : null;
+    herrZiele.push({ kind: 'herr', id: l.id, site: s.id, name: `${herrName(l.id)} in ${s.name}`, why, rel: herrHeldRel(l.id), dist: Math.hypot(s.x - home.x, s.y - home.y) });
   }
+  out.push(...herrZiele.sort((a, b) => a.dist - b.dist).slice(0, 10));
   for (const [fid, caps] of Object.entries(TAX_CAPITALS)) {
     if (!FACTIONS[fid] || fid === 'almohaden') continue;
     let best = null, bd = Infinity;
@@ -52,7 +57,7 @@ export function gesandtZiele() {
     const rep = (G.s.rep || {})[fid] ?? 0;
     out.push({ kind: 'hof', id: fid, site: best.id, name: `Hof der ${FACTIONS[fid].short} in ${best.name}`, why: rep <= -40 ? `Die ${FACTIONS[fid].short} sind deinem Haus zu feindlich (${rep}).` : null, rep, dist: bd });
   }
-  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'baron' ? -1 : 1) || (a.dist || 0) - (b.dist || 0));
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'herr' ? -1 : 1) || (a.dist || 0) - (b.dist || 0));
 }
 
 export function gesandtBlock() {
@@ -115,11 +120,11 @@ G.onGesandtArrive = (g) => {
 function atCourt(r) {
   const f = family(), sp = f.spouse, gift = r.geschenk;
   let txt;
-  if (r.kind === 'baron') {
-    const n = 12 + (gift ? 10 : 0) + (r.wache >= 4 ? 2 : 0);
-    changeBaronRel(r.id, n, `Besuch von ${sp.name}`);
-    r.result = `${BARONS[r.id].short} empfängt sie mit allen Ehren (Verhältnis +${n})`;
-    txt = `${sp.name} ist bei ${BARONS[r.id].name} angekommen. ${r.result}.`;
+  if (r.kind === 'herr') {
+    const n = 12 + (gift ? 10 : 0) + (r.wache >= 4 ? 2 : 0), nm = herrName(r.id);
+    changeHerrRel(r.id, n, `Besuch von ${sp.name}`);
+    r.result = `${nm.charAt(0).toUpperCase() + nm.slice(1)} empfängt sie mit allen Ehren (Verhältnis +${n})`;
+    txt = `${sp.name} ist bei ${nm} angekommen. ${r.result}.`;
   } else {
     const n = 8 + (gift ? 7 : 0);
     changeRep(r.id, n);
@@ -177,7 +182,7 @@ export function gesandtStatus() {
   const r = reise(), f = family();
   if (!r || !f.spouse) return null;
   const s = siteById(r.site);
-  const ziel = r.kind === 'baron' ? `${BARONS[r.id].name}${s ? ` auf ${s.name}` : ''}` : `dem Hof der ${FACTIONS[r.id].short}${s ? ` in ${s.name}` : ''}`;
+  const ziel = r.kind === 'herr' ? `${herrName(r.id)}${s ? ` in ${s.name}` : ''}` : `dem Hof der ${FACTIONS[r.id].short}${s ? ` in ${s.name}` : ''}`;
   return r.phase === 'hin' ? `unterwegs zu ${ziel}` : r.phase === 'hof' ? `zu Gast bei ${ziel} (bis Tag ${r.until})` : `auf der Heimreise`;
 }
 

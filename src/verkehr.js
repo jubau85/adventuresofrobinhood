@@ -9,7 +9,7 @@
 //   bringen die Truhen in deren Hauptstadt (TAX_CAPITALS: London, Rouen, Chinon und Dublin für Johann und das
 //   normannische Aufgebot, Paris, Trifels, Braunschweig, Roskilde, Krakau, Posen, Edinburgh, Limerick ...). Wer sie
 //   überfällt, hat die Truhe.
-import { G, log, homeName } from './state.js';
+import { G, log, homeName, addHook } from './state.js';
 import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T, MAP_S } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
 import { siteById, cargoFree, addCargo } from './economy.js';
@@ -113,21 +113,20 @@ function wegAmbush() {
 }
 
 // ---------------------------------------------------------------- Ankunft und Ende einer Gruppe
-const prevArrive = G.onGroupArrive;
-G.onGroupArrive = (g) => {
-  if (g.taxRun) { taxArrive(g); return; }
-  if (g.escort) { escortArrive(g); return; }
+addHook('onGroupArrive', (g) => {
+  if (g.taxRun) { taxArrive(g); return true; }
+  if (g.escort) { escortArrive(g); return true; }
   if (g.local) {
     g.arrived = true;
     // Angekommen: ins Tor und weg, wenn niemand hinsieht; sonst bleiben sie eine Weile stehen
     if (humanDist(g.x, g.y) > 26) removeGroup(g);
     else g.wait = rnd(10, 25);
-    return;
+    return true;
   }
-  if (prevArrive) prevArrive(g);
-};
+  return false;
+});
 
-G.onGroupDestroyed = (g) => {
+addHook('onGroupDestroyed', (g) => {
   // Die Geldtruhe des Steuereintreibers
   if (g.chest && !(g.lastKiller && g.lastKiller.team === 'remote')) {
     G.s.gold += g.chest;
@@ -139,7 +138,7 @@ G.onGroupDestroyed = (g) => {
   const victim = g.feud && g.feud.members && g.feud.members.length ? g.feud : g.ambushOf ? G.groups.find((o) => o.id === g.ambushOf && o.members.length) : null;
   if (victim && victim.escort) log(victim.type === 'pilger' ? 'Die Pilger danken Gott und dir und ziehen weiter.' : 'Der Kaufmann atmet auf, und der Zug zieht weiter.', 'good');
   else if (victim && GROUP_TYPES[victim.type] && (GROUP_TYPES[victim.type].civil || victim.type === 'haendler')) thank(victim);
-};
+});
 
 // ---------------------------------------------------------------- Geleitschutz und Lauer (Aufträge, politics.js)
 // Ein Händlerzug oder eine Schar Pilger, die du in einen Ort in der Nähe geleitest: Sie warten vor dem Ort, bis du bei
@@ -271,10 +270,9 @@ function thank(v) {
 
 // ---------------------------------------------------------------- Reden mit Reisenden (Klick, main.js)
 const BUY_K = 0.8;
-const prevClick = G.onTravelerClick;
-G.onTravelerClick = (g, u) => {
+addHook('onTravelerClick', (g, u) => {
   const gt = GROUP_TYPES[g.type];
-  if (!gt || g.engaged) return prevClick ? prevClick(g, u) : false;
+  if (!gt || g.engaged) return false;
   const rob = { label: gt.tax ? 'Überfallen' : 'Ausrauben', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } };
   const conseq = gt.kill ? Object.entries(gt.kill).map(([f, v]) => `${FACTIONS[f].short} ${v > 0 ? '+' : ''}${v}`).join(', ') : '';
   const dest = g.destSite && siteById(g.destSite);
@@ -311,8 +309,8 @@ G.onTravelerClick = (g, u) => {
       'Ziehen lassen', null, null, rob);
     return true;
   }
-  return prevClick ? prevClick(g, u) : false;
-};
+  return false;
+});
 
 // ---------------------------------------------------------------- Steuern
 // Wann im Vierteljahr der Steuereintreiber aufbricht (am dritten Tag jeder Jahreszeit)

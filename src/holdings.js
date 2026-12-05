@@ -6,7 +6,10 @@
 
 import { G, log, playerColor } from './state.js';
 import { FACTIONS, LIVERY, MAP_K } from './data.js';
-import { baronColor, baronSiegeBlock, baronHelpers } from './barons.js';
+import { burgHerr, herrDa, herrName, herrBelagerBlock, herrHelfer, herrBelagerungBeginnt, herrErobert } from './herrpolitik.js';
+import { herrFarbe, herrPartei } from './lehen.js';
+import { herrById } from './herren.js';
+const herrParteiVon = (id) => { const l = herrById(id); return l ? herrPartei(l) : null; };
 import { rand, randInt } from './rng.js';
 import { SHIRES, HOME_SHIRE, claimShire, shireTax, shireName, shireOwner, ownerColor, isHumanOwner } from './shires.js';
 import { changeRep, addRenown, isAlly } from './politics.js';
@@ -31,7 +34,10 @@ export function siteColor(s) {
   // Mehrspieler: die Burg eines anderen Menschen in seiner Farbe
   const o = s && SHIRES[s.id] ? shireOwner(s.id) : null;
   if (isHumanOwner(o)) return ownerColor(o);
-  return s && s.baron ? baronColor(s.baron) : s && s.faction ? FACTIONS[s.faction].color : null;
+  // Burgen und Hallen eines Herrn in seiner Farbe (lehen.js)
+  const herr = s && (s.type === 'burg' || s.type === 'halle') && G.s && burgHerr(s);
+  if (herr) return herrFarbe(herrById(herr));
+  return s && s.faction ? FACTIONS[s.faction].color : null;
 }
 export function heldSites() { return Object.keys(holdings()).map(siteById).filter(Boolean); }
 
@@ -220,8 +226,9 @@ export function siegeHelpers(s) {
 
 // Was eine Belagerung verhindert (ohne Angabe der Größe: was jede verhindert)
 export function besiegeBlock(s, n = null) {
-  if (!s || s.type !== 'burg' || (!SHIRES[s.id] && !s.baron)) return 'Belagern kannst du nur die Burgen, die eine Grafschaft beherrschen, und die Burgen der Barone.';
-  if (s.baron) { const why = baronSiegeBlock(s); if (why) return why; }
+  if (!s || s.type !== 'burg' || !SHIRES[s.id]) return 'Belagern kannst du nur die Burgen, die eine Grafschaft beherrschen.';
+  const herrWhy = herrBelagerBlock(s);
+  if (herrWhy) return herrWhy;
   if (isOwnSite(s)) return `${s.name} gehört dir schon.`;
   // Mehrspieler: die Burg eines anderen Menschen nur in einer Fehde (pvp.js)
   const own0 = shireOwner(s.id);
@@ -251,10 +258,10 @@ function levyUnits(s, n) {
         out.push(m);
       }
     }
-    // Verbündete Barone und Vasallen schicken Männer in ihren Farben
-    for (const { id, n: k } of baronHelpers(s)) for (let j = 0; j < k; j++) {
+    // Verbündete Herren und deine Vasallen schicken Männer in ihren Farben (herrpolitik.js)
+    for (const { id, n: k, color } of herrHelfer(s)) for (let j = 0; j < k; j++) {
       const m = makeNpc(j % 3 === 2 ? 'armbrust' : 'soldat', pos.x + rand(-1, 1), pos.y + rand(-1, 1), bonus);
-      m.tunic = baronColor(id); m.livery = baronColor(id); m.ally = `b:${id}`;
+      m.tunic = color; m.livery = color; m.ally = id;
       out.push(m);
     }
     return out;
@@ -277,8 +284,10 @@ export function startOwnSiege(s, n) {
   const sg = G.siege;
   sg.lead = true; sg.side = 'att'; sg.levy = n;
   if (human && G.noteAttack) G.noteAttack(s);
-  // Eine Fehde mit einem Baron (oder einem Mitspieler) ist seine Sache, nicht die seiner Partei
-  if (!s.baron && !human) {
+  // Hält ein Herr die Burg und liegt ihr nicht in Fehde, wird daraus jetzt eine (herrpolitik.js)
+  herrBelagerungBeginnt(s);
+  // Eine Fehde mit einem Mitspieler ist seine Sache, nicht die seiner Partei
+  if (!human) {
     changeRep(s.faction, -25);
     for (const f of Object.keys(FACTIONS)) if (rivalsOf(f, s.faction)) changeRep(f, 4);
   }
@@ -289,9 +298,9 @@ export function startOwnSiege(s, n) {
 
 // Die Burg ist gefallen: Burg und Grafschaft gehen an dich, die überlebenden Söldner bleiben als Besatzung
 export function conquer(sg) {
-  const s = sg.site, from = s.faction;
+  const s = sg.site, from = s.faction, vorHerr = burgHerr(s);
   const own = sg.army ? sg.army.members.filter((m) => !m.ally && !m.dead).length : 0;
-  holdings()[s.id] = { since: G.s.day, from, castellan: null, order: 'ausgewogen', garrison: Math.max(4, Math.min(30, own)), dmg: 0.5, works: 0, progress: 0, level: s.castleLevel || 2, lastAttack: G.s.day };
+  holdings()[s.id] = { since: G.s.day, from, fromHerr: vorHerr || null, castellan: null, order: 'ausgewogen', garrison: Math.max(4, Math.min(30, own)), dmg: 0.5, works: 0, progress: 0, level: s.castleLevel || 2, lastAttack: G.s.day };
   applyHoldings();
   claimShire(s.id);
   const gold = Math.round(rand(180, 320) / 10) * 10;
@@ -303,11 +312,13 @@ export function conquer(sg) {
   log(`${s.name} ist dein! Die Besatzung streckt die Waffen, dein Banner weht über dem Bergfried. Im Burgschatz: ${gold} Gold. ${Math.max(4, Math.min(30, own))} Söldner bleiben als Besatzung.`, 'gold');
   if (home) log(`Prinz Johns Vogt ist aus Pontefract verjagt. Das ${SHIRES[HOME_SHIRE].name} gehört wieder dir, und niemand verlangt mehr Abgaben von ${G.s.castleName || 'Ashcombe'}.`, 'gold');
   log(`Setz in ${s.name} einen Kastellan ein (E an der Burg), sonst führt ein gedungener Burgvogt die Geschäfte.`);
+  if (vorHerr) herrErobert(vorHerr, s);
 }
 
 // Die Burg ist verloren: Die Grafschaft geht an die früheren Herren, der Kastellan schlägt sich verwundet heim
 // to: wer die Burg bekommt (sonst die früheren Herren); eine andere Partei als die frühere wird neuer Herr des Ortes
-export function loseHolding(s, text, to = null) {
+// herr: der Herr (lehen.js), der sie nimmt; ohne Angabe holt sie sich ihr früherer Herr zurück, wenn er noch lebt
+export function loseHolding(s, text, to = null, herr = null) {
   const h = holdingOf(s);
   if (!h) return;
   const c = castellanOf(h);
@@ -317,7 +328,8 @@ export function loseHolding(s, text, to = null) {
   if (c) log(`${c.name} hat sich verwundet nach Hause durchgeschlagen.`, 'bad');
   const lord = to || h.from;
   if (lord && lord !== s.faction) { (G.s.siteFaction || (G.s.siteFaction = {}))[s.id] = lord; s.faction = lord; }
-  claimShire(s.id, lord);
+  const neuHerr = herr || (!to && h.fromHerr && herrDa(h.fromHerr) ? h.fromHerr : null);
+  claimShire(s.id, lord, false, neuHerr);
   applyHoldings();
   rebuildUnits();
 }
@@ -386,9 +398,11 @@ function counterattack(s, h) {
 }
 
 // Nach einer echten Belagerung deiner eroberten Burg (siege.js)
-export function holdingSiegeOver(s, how, defenders, by = null) {
+// herr: ein Herr (herrpolitik.js), dessen Heer die Burg genommen hat; sie fällt an ihn
+export function holdingSiegeOver(s, how, defenders, by = null, herr = null) {
   const h = holdingOf(s);
   if (!h) return;
+  if (how === 'gefallen' && herr && herrDa(herr)) { const f = herrParteiVon(herr); loseHolding(s, `${s.name} ist gefallen! Burg und Grafschaft ${shireName(s.id)} gehören jetzt ${herrName(herr)}.`, f && f !== h.from ? f : null, herr); return; }
   if (how === 'gefallen') { loseHolding(s, `${s.name} ist gefallen! Die Grafschaft ${shireName(s.id)} ${by && by !== h.from ? `fällt an die ${FACTIONS[by].short}` : 'geht an die früheren Herren zurück'}.`, by); return; }
   h.garrison = Math.max(3, defenders);
   h.dmg = Math.min(0.8, h.dmg + 0.25);

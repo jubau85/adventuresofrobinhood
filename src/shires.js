@@ -7,7 +7,8 @@
 import { G, log, homeName, playerColor } from './state.js';
 import { FACTIONS, GEO, DAYS_PER_SEASON, MAP_S } from './data.js';
 import { landAt } from './world.js';
-import { BARONS, isBaronOwner, ownerBaron, baronColor } from './barons.js';
+import { ortHalter, setOrtHalter, isHerrHalter, halterPartei, halterName, herrFarbe } from './lehen.js';
+import { herrById } from './herren.js';
 
 // Sitz (Burg) → Name der Grafschaft, Vorzug für ihren Herrn und Erklärung
 // goods: Waren täglich ins Burglager, gold: Gold täglich, def: Verteidigung der Burg, ruhm: Ruhm täglich,
@@ -290,8 +291,8 @@ export function ownedShires() { const st = shireState(); return Object.keys(SHIR
 // Mehrspieler: Grafschaften eines anderen Menschen heißen 'p:<seine Grafschaft>'; Name und Farbe kennt mp.js (G.mpSeatInfo)
 export function isHumanOwner(o) { return typeof o === 'string' && o.startsWith('p:'); }
 function humanInfo(o) { return (G.mpSeatInfo && G.mpSeatInfo(o.slice(2))) || { name: `Herr von ${SHIRES[o.slice(2)] ? SHIRES[o.slice(2)].name : '?'}`, color: '#8a8070' }; }
-export function ownerPhrase(o) { return o === 'spieler' ? 'in deiner Hand' : isHumanOwner(o) ? `in der Hand von ${humanInfo(o).name}` : isBaronOwner(o) && BARONS[ownerBaron(o)] ? `in der Hand von ${BARONS[ownerBaron(o)].name}` : o && FACTIONS[o] ? `in der Hand der ${FACTIONS[o].short}` : 'herrenlos'; }
-export function ownerName(o) { return o === 'spieler' ? `${G.s && G.s.seat ? G.s.player.name : homeName()} (du)` : isHumanOwner(o) ? humanInfo(o).name : isBaronOwner(o) && BARONS[ownerBaron(o)] ? BARONS[ownerBaron(o)].name : o && FACTIONS[o] ? FACTIONS[o].short : 'niemand'; }
+export function ownerPhrase(o) { return o === 'spieler' ? 'in deiner Hand' : isHumanOwner(o) ? `in der Hand von ${humanInfo(o).name}` : o && FACTIONS[o] ? `in der Hand der ${FACTIONS[o].short}` : 'herrenlos'; }
+export function ownerName(o) { return o === 'spieler' ? `${G.s && G.s.seat ? G.s.player.name : homeName()} (du)` : isHumanOwner(o) ? humanInfo(o).name : o && FACTIONS[o] ? FACTIONS[o].short : 'niemand'; }
 // Eine Farbe abdunkeln, bis sie auf hellem Grund lesbar ist
 function darken(col) {
   const h = String(col || '#666').replace('#', ''), n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16);
@@ -300,7 +301,7 @@ function darken(col) {
   r = Math.round(r * k); g = Math.round(g * k); b = Math.round(b * k);
   return `rgb(${r},${g},${b})`;
 }
-export function ownerColor(o) { return o === 'spieler' ? playerColor() : isHumanOwner(o) ? humanInfo(o).color : isBaronOwner(o) ? baronColor(ownerBaron(o)) : o && FACTIONS[o] ? FACTIONS[o].color : '#8a8070'; }
+export function ownerColor(o) { return o === 'spieler' ? playerColor() : isHumanOwner(o) ? humanInfo(o).color : o && FACTIONS[o] ? FACTIONS[o].color : '#8a8070'; }
 
 // Abgaben einer Grafschaft am Tag (Grundbetrag und je Ort)
 export function shireTax(id) {
@@ -327,22 +328,44 @@ export function shireRenown() { return ownedShires().reduce((a, id) => a + (SHIR
 export function shireFerryFactor() { return ownedShires().reduce((a, id) => Math.min(a, SHIRES[id].faehre ?? 1), 1); }
 export function ownsHomeShire() { return shireOwner(HOME_SHIRE) === 'spieler'; }
 
+// Der Herr, der die Burg einer Grafschaft hält (lehen.js): ein Herr der Karte 1194, eine Partei (Krongut), du oder
+// ein Mitspieler. Die Grafschaft selbst zählt im Krieg für seine Partei (shireOwner).
+export function shireHalter(id) { const seat = G.world.sites.find((s) => s.id === id); return seat ? ortHalter(seat) : null; }
+export function shireHerrName(id) {
+  const h = shireHalter(id), l = isHerrHalter(h) && herrById(h);
+  if (!l) return ownerName(shireOwner(id));
+  const f = halterPartei(h);
+  return `${halterName(h)}${f && FACTIONS[f] ? ` (${FACTIONS[f].short})` : ''}`;
+}
+export function shireHerrFarbe(id) { const h = shireHalter(id), l = isHerrHalter(h) && herrById(h); return l ? herrFarbe(l) : ownerColor(shireOwner(id)); }
+// Die Burg wechselt den Halter, und mit ihr der Bezirk: Was der bisherige Herr der Burg darin hielt, geht an den neuen.
+// Fällt sie im Krieg an eine Partei, deren Vasall sie schon hält, bleibt alles, wie es ist.
+function shireHalterWechsel(id, neu, herr) {
+  const seat = G.world && G.world.sites.find((s) => s.id === id);
+  const alt = seat && ortHalter(seat);
+  if (!alt || alt === neu) return;
+  if (!herr && isHerrHalter(alt) && halterPartei(alt) === neu) return;
+  for (const s of [seat, ...shireSites(id)]) if (ortHalter(s) === alt) setOrtHalter(s, neu);
+}
+
 // Grafschaft übernehmen (Eroberung, Testmodus)
 // quiet: ohne Meldung (Mehrspieler-Start). Ein Gast meldet den Wechsel dem Gastgeber (G.onClaimShire, mp.js).
-export function claimShire(id, who = 'spieler', quiet = false) {
+// herr: ein Herr (lehen.js), der die Burg für seine Partei (who) nimmt
+export function claimShire(id, who = 'spieler', quiet = false, herr = null) {
   const st = shireState();
+  if (st[id]) shireHalterWechsel(id, herr || who, herr);
   if (!st[id] || st[id].owner === who) return;
   st[id].owner = who;
   G.shireTint = null;
   if (G.onClaimShire) G.onClaimShire(id, who);
   if (quiet) return;
   if (who === 'spieler') log(`Du beherrschst jetzt die Grafschaft ${SHIRES[id].name}. ${SHIRES[id].text}`, 'gold');
-  else log(`${SHIRES[id].name} fällt an ${ownerName(who)}.`);
+  else log(`${SHIRES[id].name} fällt an ${herr ? halterName(herr) : ownerName(who)}.`);
 }
 
 // ---------------------------------------------------------------- Karte
 // Farbe der Herren als zarte Fläche, Grenzen als Linie, Namen in der Mitte. v: Ausschnitt aus drawMap.
-// Die Grafschaften der Menschen (deine und im Mehrspieler die der Mitspieler) kräftiger als die der Parteien und Barone
+// Die Grafschaften der Menschen (deine und im Mehrspieler die der Mitspieler) kräftiger als die der Parteien und Herren
 const humanLand = (o) => o === 'spieler' || isHumanOwner(o);
 function tintCanvas(W) {
   const key = Object.keys(SHIRES).map((id) => { const o = shireOwner(id); return o + (humanLand(o) ? ownerColor(o) : ''); }).join(',') + playerColor();

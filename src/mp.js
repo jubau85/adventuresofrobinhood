@@ -1,5 +1,5 @@
 // Mehrspieler (Phase 7, Kern): Ein Spieler ist Gastgeber und rechnet die gemeinsame Welt – Uhrzeit und Tage, Märkte,
-// Barone, Krieg, Grafschaften, Schäden und Bauten, Wetter. Die Gäste spielen ihren Helden mit Gefolge, Gold und
+// Lehen der Herren, Krieg, Grafschaften, Schäden und Bauten, Wetter. Die Gäste spielen ihren Helden mit Gefolge, Gold und
 // Aufträgen selbst und bekommen die Welt vom Gastgeber; ihr Dorfleben, Tiere und Begegnungen unterwegs rechnet jeder
 // für sich. Die Welt hat keine Heimburg: Jeder Mensch herrscht über eine Grafschaft (sein Platz), hält ihre Burg und
 // rechnet Burg, Lager und Abgaben selbst. Im gemeinsamen Stand heißen die Grafschaften eines Menschen
@@ -11,7 +11,6 @@
 import { G, log } from './state.js';
 import { openTransport, netId } from './net.js';
 import { makeUnit, computeStats } from './units.js';
-import { applyBarons } from './barons.js';
 import { SETTLEMENTS, FACTIONS, FACTION_IDS, HERALDRY } from './data.js';
 import { isHostileFaction, isAlly } from './politics.js';
 import { SHIRES, claimShire } from './shires.js';
@@ -23,8 +22,8 @@ import { ALLEGIANCE, war, oathReport } from './war.js';
 
 // Was zur gemeinsamen Welt gehört; alles andere im Spielstand gehört dem einzelnen Spieler
 export const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'snow', 'ice', 'damage', 'blight', 'abandoned', 'slain', 'raided',
-  'graves', 'pendingDead', 'deadDay', 'freedAt', 'cons', 'worldSig', 'barons', 'baronLog', 'war', 'shires', 'walls', 'siteLevel',
-  'siteFaction', 'mines', 'tourney', 'lastTourney', 'hanging', 'campState', 'mpCastles', 'startCastle', 'pvp', 'landfrieden', 'omen'];
+  'graves', 'pendingDead', 'deadDay', 'freedAt', 'cons', 'worldSig', 'war', 'shires', 'walls', 'siteLevel',
+  'siteFaction', 'lehen', 'mines', 'tourney', 'lastTourney', 'hanging', 'campState', 'mpCastles', 'startCastle', 'pvp', 'landfrieden', 'omen'];
 const MARKET_KEYS = ['towns'];
 // Wer neu beitritt, erzeugt erst die Welt (das dauert einige Sekunden, in denen er nichts sendet): so lange Schonfrist
 const HERO_EVERY = 0.1, CLOCK_EVERY = 0.5, WORLD_EVERY = 3, MARKET_EVERY = 8, HELLO_EVERY = 2, PEER_TIMEOUT = 15, HOST_TIMEOUT = 15, JOIN_GRACE = 120;
@@ -212,12 +211,12 @@ export function mpSeatOf(id) { const mp = G.mp; if (!mp) return null; if (id ===
 export function mpWorldSoon(markets = false) { const mp = G.mp; if (mp && mp.role === 'host') { mp.hash.world = ''; mp.t.world = WORLD_EVERY; if (markets) { mp.hash.market = ''; mp.t.market = MARKET_EVERY; } } }
 
 // Gastgeber: ein neuer Mitspieler klopft an. Er bekommt eine freie Grafschaft (die gewünschte, wenn sie frei ist) und
-// den ganzen Weltstand. Frei ist, was keinem Menschen und keinem Baron gehört; eine verwaiste Grafschaft
+// den ganzen Weltstand. Frei ist, was keinem Menschen gehört; eine verwaiste Grafschaft
 // ('p:<sie selbst>') bekommt nur, wer sie vorher hatte.
 function seatFree(mp, id, want) {
   if (!SHIRES[id] || mp.seats[id]) return false;
   const o = ((G.s.shires || {})[id] || {}).owner;
-  if (o === 'spieler' || (typeof o === 'string' && o.startsWith('b:'))) return false;
+  if (o === 'spieler') return false;
   if (typeof o === 'string' && o.startsWith('p:')) return o === `p:${id}` && want === id;
   return true;
 }
@@ -325,12 +324,11 @@ function storeOath(seat, e) {
 G.onOath = () => { const mp = G.mp; if (!mp) return; if (mp.role === 'host') storeOath(mp.seat, oathReport()); else mp.t.hello = HELLO_EVERY; };
 
 function applyWorld(w) {
-  const s = G.s, mp = G.mp, before = { barons: JSON.stringify(s.barons || null), damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };
+  const s = G.s, mp = G.mp, before = { damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };
   const day = s.day, time = s.time, castles = JSON.stringify(s.mpCastles || null);
   if (w.shires && mp) w.shires = shiresIn(w.shires, mp.seat);
   Object.assign(s, w);
   s.day = day; s.time = time;   // die Uhr kommt über 'uhr'
-  if (JSON.stringify(s.barons || null) !== before.barons) applyBarons();
   if (JSON.stringify(s.damage || null) !== before.damage) applyDamage();
   if (JSON.stringify(s.cons || null) !== before.cons) applyCons();
   if (JSON.stringify(s.mpCastles || null) !== castles) applyPeerCastles();
@@ -521,7 +519,7 @@ export function mpHookGuest() {
 }
 
 // ---------------------------------------------------------------- Lobby (vor dem Spiel)
-// Der Gastgeber eröffnet, Gäste klopfen an und erscheinen in der Liste. Jeder wählt eine freie Baronsburg und meldet
+// Der Gastgeber eröffnet, Gäste klopfen an und erscheinen in der Liste. Jeder wählt eine freie Grafschaftsburg und meldet
 // sich bereit; der Gastgeber stellt die Schwierigkeit ein und startet. Dann erschafft er die Welt und schickt jedem
 // seinen Willkommensgruß mit dem Weltstand (wie beim späteren Beitreten). Was die Lobby anzeigt, liefert lobbyView().
 // ev: { onLobby(view), onStart(), onWelcome(d), onClosed(msg), onFail(msg) } – Rückmeldungen an die Oberfläche
@@ -550,7 +548,7 @@ function seatsTaken(mp, exceptId) {
   const t = new Set();
   if (exceptId !== mp.id && mp.seat) t.add(mp.seat);
   for (const p of mp.peers.values()) if (p.id !== exceptId && p.seat) t.add(p.seat);
-  // Gespeicherte Partie: Grafschaften, die schon einem Menschen oder Baron gehören, sind nicht frei
+  // Gespeicherte Partie: Grafschaften, die schon einem Menschen gehören, sind nicht frei
   for (const id of Object.keys(mp.blocked || {})) t.add(id);
   return t;
 }
@@ -562,10 +560,10 @@ function takeProfile(mp, forId, f, old) {
   return np;
 }
 
-// Wie viele Barone die Partie hat (0 bis 12, barons.js MP_BARON_MAX); Vorgabe 6
-export const LOBBY_BARONS = [0, 2, 4, 6, 8, 10, 12];
-function lobbyBarons(n) { const v = Number(n); return Number.isFinite(v) ? Math.max(0, Math.min(12, Math.round(v))) : 6; }
-// saved: eine gespeicherte Partie (save.js readMpSave), die weitergeht. Dann stehen Schwierigkeit, Anfangsburg, Barone
+// Schwierigkeit der Herren (lehen.js DIFFICULTY)
+const LOBBY_DIFFS = ['leicht', 'mittel', 'schwer', 'meisterlich'];
+function lobbyDiff(d) { return LOBBY_DIFFS.includes(d) ? d : 'leicht'; }
+// saved: eine gespeicherte Partie (save.js readMpSave), die weitergeht. Dann stehen Schwierigkeit, Anfangsburg
 // und die Grafschaften fest; der Gastgeber spielt seinen Ritter aus dem Spielstand, frühere Mitspieler bekommen ihren
 // zurück, wenn sie unter demselben Namen beitreten, neue wählen eine Grafschaft, die noch niemandem gehört.
 export function mpLobbyHost(opts, profile, ev = {}, saved = null) {
@@ -587,14 +585,13 @@ export function mpLobbyHost(opts, profile, ev = {}, saved = null) {
     for (const [id, v] of Object.entries(s.shires || {})) {
       const o = v && v.owner;
       if (!SHIRES[id] || id === s.seat || typeof o !== 'string') continue;
-      if (o.startsWith('b:')) mp.blocked[id] = 'Baron';
-      else if (o.startsWith('p:') || o === 'spieler') mp.blocked[id] = (mp.stands[id] && mp.stands[id].name) || ((mp.known[o.slice(2)] || {}).name) || 'Mitspieler';
+      if (o.startsWith('p:') || o === 'spieler') mp.blocked[id] = (mp.stands[id] && mp.stands[id].name) || ((mp.known[o.slice(2)] || {}).name) || 'Mitspieler';
     }
-    mp.lobby = { difficulty: s.difficulty || 'leicht', start: START_CASTLES[s.startCastle] ? s.startCastle : 'holzburg', barone: lobbyBarons(s.baronCount), chat: [], saved: { day: s.day } };
+    mp.lobby = { difficulty: lobbyDiff(s.difficulty), start: START_CASTLES[s.startCastle] ? s.startCastle : 'holzburg', chat: [], saved: { day: s.day } };
   } else {
     mp.profile = { ...profile, ...cleanProfile(profile, profile) };
     mp.seat = freeSeat(mp, mp.id, profile.seat);
-    mp.lobby = { difficulty: profile.difficulty || 'leicht', start: START_CASTLES[profile.start] ? profile.start : 'holzburg', barone: lobbyBarons(profile.barone), chat: [] };
+    mp.lobby = { difficulty: lobbyDiff(profile.difficulty), start: START_CASTLES[profile.start] ? profile.start : 'holzburg', chat: [] };
   }
   G.mp = mp;
   lobbyChanged(mp);
@@ -642,9 +639,8 @@ export function mpLobbyChoose(patch) {
     return;
   }
   if (mp.saved) return;   // gespeicherte Partie: steht alles fest
-  if (patch.difficulty && ['leicht', 'mittel', 'schwer'].includes(patch.difficulty)) mp.lobby.difficulty = patch.difficulty;
+  if (patch.difficulty && LOBBY_DIFFS.includes(patch.difficulty)) mp.lobby.difficulty = patch.difficulty;
   if (patch.start && START_CASTLES[patch.start]) mp.lobby.start = patch.start;
-  if (patch.barone != null) mp.lobby.barone = lobbyBarons(patch.barone);
   if (patch.seat && freeSeat(mp, mp.id, patch.seat) === patch.seat) mp.seat = patch.seat;
   if (patch.profile) mp.profile = { ...mp.profile, ...takeProfile(mp, mp.id, patch.profile, mp.profile) };
   lobbyChanged(mp);
@@ -654,8 +650,8 @@ export function mpLobbyChoose(patch) {
 export function mpLobbyStart() {
   const mp = G.mp;
   if (!mp || mp.role !== 'host' || mp.phase !== 'lobby') return null;
-  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone });
-  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, seat: mp.seat, profile: { ...mp.profile } };
+  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start });
+  return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, seat: mp.seat, profile: { ...mp.profile } };
 }
 export function mpLobbyBegin() {
   const mp = G.mp;
@@ -689,10 +685,10 @@ function lobbyChat(mp, name, text) {
 function lobbyState(mp) {
   const players = [{ id: mp.id, ...me(), seat: mp.seat, ready: true, host: true, fixed: !!mp.saved }];
   for (const p of mp.peers.values()) players.push({ id: p.id, name: p.name, color: p.color, arms: p.arms, female: p.female, seat: p.seat, ready: !!p.ready, host: false, fixed: !!p.fixed });
-  // Gespeicherte Partie: Tag, und welche Grafschaften schon jemandem gehören (früheren Mitspielern, Baronen)
+  // Gespeicherte Partie: Tag, und welche Grafschaften schon jemandem gehören (früheren Mitspielern)
   const reserved = mp.saved ? Object.entries(mp.blocked || {}).filter(([id]) => !players.some((q) => q.seat === id)) : null;
   const back = mp.saved ? Object.values(mp.stands || {}).map((e) => e.name) : null;
-  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, barone: mp.lobby.barone, players, lan: mp.lan || null, saved: mp.lobby.saved || null, reserved, back };
+  return { room: mp.room, hostId: mp.id, difficulty: mp.lobby.difficulty, start: mp.lobby.start, players, lan: mp.lan || null, saved: mp.lobby.saved || null, reserved, back };
 }
 
 function lobbyChanged(mp) {
@@ -778,7 +774,7 @@ export function lobbyView() {
   const others = st.players.filter((p) => p.id !== mp.id);
   const seatBy = new Map([...(st.reserved || []), ...others.map((p) => [p.seat, p.name])]), colorBy = new Map(others.map((p) => [p.color, p.name]));
   return {
-    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: st.difficulty, start: START_CASTLES[st.start] ? st.start : 'holzburg', barone: lobbyBarons(st.barone), players: st.players, me: mine,
+    role: mp.role, room: mp.room, kind: mp.kind, lan: st.lan, difficulty: lobbyDiff(st.difficulty), start: START_CASTLES[st.start] ? st.start : 'holzburg', players: st.players, me: mine,
     saved: st.saved || null, back: st.back || null,
     seats: seatIds().map((id) => ({ id, free: !seatBy.has(id), by: seatBy.get(id) || null, ...lobbySeatInfo(id) })),
     colors: HERALDRY.map((h) => ({ ...h, by: colorBy.get(h.color) || null })),

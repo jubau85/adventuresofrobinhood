@@ -9,7 +9,9 @@
 import { G, log, homeName } from './state.js';
 import { GOODS } from './data.js';
 import { addRenown, changeRep } from './politics.js';
-import { BARON_IDS, baron } from './barons.js';
+import { meineVerbuendeten, herrInFehde } from './herrpolitik.js';
+import { herrHeldRel, changeHerrRel } from './fehden.js';
+import { herren } from './herren.js';
 import { setFamilyKeepBonus, setWeddingHook, setBirthHook, kinWith } from './familie.js';
 
 export const KEEP_FLOORS = [
@@ -26,12 +28,12 @@ export const ROOMS = {
   wachstube: { floor: 'eingang', lv: 1, name: 'Wachstube', cost: { gold: 140, holz: 25 }, days: 1, eff: 'Wachen rund um die Uhr: Verteidigung +10.' },
   waffenkammer: { floor: 'eingang', lv: 2, name: 'Waffenkammer', cost: { gold: 380, holz: 20, eisen: 20 }, days: 2, eff: 'Speere, Armbrüste und Bolzen für die Burgwache: Bei einer Belagerung verteidigen drei Mann mehr.' },
   vorbau: { floor: 'eingang', lv: 3, name: 'Vorbau mit Zugbrücke', cost: { gold: 700, stein: 80 }, days: 3, eff: 'Die Treppe zum Eingang liegt in einem eigenen Turm mit Zugbrücke: Verteidigung +20.' },
-  saal: { floor: 'saal', lv: 2, name: 'Großer Saal', cost: { gold: 450, holz: 40, stein: 30 }, days: 2, eff: 'Bankette, Gericht und Empfänge: alle vier Tage +1 Ruhm, Geschenke an Barone wirken stärker (+4).' },
+  saal: { floor: 'saal', lv: 2, name: 'Großer Saal', cost: { gold: 450, holz: 40, stein: 30 }, days: 2, eff: 'Bankette, Gericht und Empfänge: alle vier Tage +1 Ruhm, Geschenke an Herren wirken stärker (+4).' },
   kapelle: { floor: 'saal', lv: 2, name: 'Hauskapelle', cost: { gold: 380, stein: 30, wein: 5 }, days: 2, eff: 'Hochzeit und Taufe im eigenen Haus: +3 Ruhm bei jeder Hochzeit und Geburt, alle drei Tage +1 Ansehen bei der Kirche.' },
   schreibstube: { floor: 'saal', lv: 3, name: 'Schreibstube', cost: { gold: 600, holz: 20, stein: 20 }, days: 2, eff: 'Ein Schreiber führt Buch über Pacht und Abgaben: +10 % auf alle Einnahmen des Tages.' },
   kemenate: { floor: 'ober', lv: 2, name: 'Kemenate', cost: { gold: 400, holz: 30, wolle: 10 }, days: 2, eff: 'Warme Gemächer mit Kamin für den Burgherrn und seine Familie: Kinder kommen öfter zur Welt.' },
   kinderstube: { floor: 'ober', lv: 3, name: 'Kinderstube', cost: { gold: 450, holz: 30, wolle: 10 }, days: 2, eff: 'Lehrer für Lesen, Reiten und Fechten: Deine Kinder sind als Pfand mehr wert (+10 Verhältnis).' },
-  gaeste: { floor: 'ober', lv: 3, name: 'Gästegemach', cost: { gold: 500, holz: 20, stein: 30 }, days: 2, eff: 'Würdige Kammern für Gesandte: Verbündete und verschwägerte Barone schätzen dich jeden dritten Tag etwas mehr.' },
+  gaeste: { floor: 'ober', lv: 3, name: 'Gästegemach', cost: { gold: 500, holz: 20, stein: 30 }, days: 2, eff: 'Würdige Kammern für Gesandte: Verbündete und verschwägerte Herren schätzen dich jeden dritten Tag etwas mehr.' },
   schatz: { floor: 'ober', lv: 3, name: 'Schatzkammer', cost: { gold: 800, stein: 50, eisen: 20 }, days: 3, eff: 'Hinter eisernen Türen: Bei Überfällen und Plünderungen verlierst du nur halb so viel Gold.' },
   wehrgang: { floor: 'wehr', lv: 3, name: 'Wehrgang und Ecktürme', cost: { gold: 900, stein: 90 }, days: 3, eff: 'Vier Ecktürme mit Zinnen und ein Ausguck über das Land: Verteidigung +20.' },
 };
@@ -86,7 +88,9 @@ export function dailyKeep() {
   if (hasRoom('saal') && G.s.day % 4 === 0) addRenown(1);
   if (hasRoom('kapelle') && G.s.day % 3 === 0) changeRep('kirche', 1);
   if (hasRoom('gaeste') && G.s.day % 3 === 0) {
-    for (const id of BARON_IDS) { const b = baron(id); if (b && !b.gone && !b.feud && (b.ally || kinWith(id)) && b.rel < 80) b.rel++; }
+    const ids = new Set(meineVerbuendeten().map((l) => l.id));
+    for (const l of herren()) if (kinWith(l.id)) ids.add(l.id);
+    for (const id of ids) if (!herrInFehde(id) && herrHeldRel(id) < 80) changeHerrRel(id, 1);
   }
 }
 

@@ -932,7 +932,7 @@ G.cmdNameOf = cmdName;
 // ---------------------------------------------------------------- Belagerung
 // Was ein Heer an einem Ort tun kann: 'seat' (Grafschaftsburg einnehmen), 'pluender' (Stadt oder Burg plündern), null
 export function targetKind(H, s) {
-  if (!s || isHomeBase(s) || s.mpHome || s.baron || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
+  if (!s || isHomeBase(s) || s.mpHome || s.type === 'spieler' || CMD_REMOTE[s.type]) return null;
   if ((G.s.sacked && (G.s.sacked[s.id] || 0) > G.s.day)) return null;
   const foes = enemyFactions(H);
   if (SHIRES[s.id] && s.type === 'burg') {
@@ -942,7 +942,7 @@ export function targetKind(H, s) {
     if (!FACTIONS[o] || !foes.includes(o)) return null;
     return thR || (H.plunder || []).includes(s.realm) ? 'pluender' : 'seat';
   }
-  if (!RAID_TYPES[s.type] || s.baron || isHeld(s) || !foes.includes(s.faction)) return null;
+  if (!RAID_TYPES[s.type] || isHeld(s) || !foes.includes(s.faction)) return null;
   return 'pluender';
 }
 function busyTargets() { return new Set(commanders().filter((c) => (c.st === 'zug' || c.st === 'belagerung') && c.tgt).map((c) => c.tgt)); }
@@ -1067,7 +1067,7 @@ function resolveSiege(c) {
     // Grafschaftsburg: Mauern und Besatzung, im Krieg dazu ein Teil der Stärke der Seite, die sie hält
     D = (s.castleLevel >= 3 ? 125 : 100);
     if (H.th && kind === 'seat') D += sideStrength(H.th, enemySide(H)) * 0.3;
-    // Außerhalb der beiden großen Kriege hält eine starke Besatzung die Burg (die Barone in Irland, die Burgvögte im Reich)
+    // Außerhalb der beiden großen Kriege hält eine starke Besatzung die Burg (die Herren in Irland, die Burgvögte im Reich)
     else D += 35;
   } else D = s.cityWall ? 90 : s.type === 'burg' ? 80 : s.palisade ? 60 : 40;
   D *= rand(0.85, 1.15);

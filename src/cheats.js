@@ -125,7 +125,7 @@ function testOwnSiege() {
   const p = G.s.player, n = 30;
   G.s.renown = Math.max(G.s.renown, SIEGE_RENOWN);
   if (G.s.gold < levyCost(n)) G.s.gold = levyCost(n) + 500;
-  const cand = G.world.sites.filter((s) => s.type === 'burg' && SHIRES[s.id] && !s.baron && !isOwnSite(s) && !besiegeBlock(s, n))
+  const cand = G.world.sites.filter((s) => s.type === 'burg' && SHIRES[s.id] && !isOwnSite(s) && !besiegeBlock(s, n))
     .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
   const s = cand[0];
   if (!s) { log('Keine Grafschaftsburg lässt sich gerade belagern.', 'bad'); return; }

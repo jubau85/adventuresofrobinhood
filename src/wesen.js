@@ -2,7 +2,7 @@
 // gegen introvertiert (Grün, Blau), analytisch (Rot, Blau) gegen gefühlsmäßig (Gelb, Grün). Jede Figur hat eine
 // Hauptfarbe (60 bis 80 %), eine Nebenfarbe und selten eine dritte. Jeder Wert ist die nach diesen Anteilen gewichtete
 // Summe der Farbwerte, dazu ein kleiner fester Zufall je Person. Die Mischung folgt fest aus der Kennung und einer
-// Neigung (Baron, Heerführer, Klasse): Gastgeber und Gäste rechnen dasselbe, und der Spielstand muss sie nur für
+// Neigung (Herr, Heerführer, Klasse): Gastgeber und Gäste rechnen dasselbe, und der Spielstand muss sie nur für
 // Gefährten und Hauptleute tragen (damit alte Stände ihren Charakter behalten).
 //
 // Was du davon siehst: erst nur einen Eindruck („wirkt hitzig“), nach einigen Begegnungen, gemeinsamen Schlachten oder
@@ -47,7 +47,7 @@ export const WESEN_WERTE = {
   ruhm: [0.85, 0.68, 0.18, 0.25],
   mut: [0.88, 0.58, 0.22, 0.5],
   zucht: [0.3, 0.32, 0.62, 0.9],
-  // Barone (barons.js): Gewicht der Vorhaben
+  // Herren (herrpolitik.js, lehen.js): Gewicht der Vorhaben
   krieg: [1.7, 0.9, 0.45, 1.0],
   werben: [1.6, 1.0, 0.8, 0.9],
   bauen: [0.8, 1.0, 1.4, 1.3],
@@ -95,7 +95,7 @@ export function wesenNeu(key, basis = null) {
   return w;
 }
 const W_CACHE = new Map();
-// Fest aus der Kennung (Barone, Heerführer, Burgvögte): einmal gerechnet, dann gemerkt
+// Fest aus der Kennung (Herren, Heerführer, Burgvögte): einmal gerechnet, dann gemerkt
 export function wesenAus(key, basis = null) {
   let w = W_CACHE.get(key);
   if (!w) { w = wesenNeu(key, basis); W_CACHE.set(key, w); }

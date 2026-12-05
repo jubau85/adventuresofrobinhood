@@ -6,7 +6,7 @@
 //   sie an Nachrichten bringt. Ein Klick: Für zwei Münzen erzählt der Kutscher, was er gehört hat, oder du überfällst sie
 //   (Beute, aber Ärger mit der Gilde und den Normannen).
 // - Die Steuereintreiber fahren in einer Kutsche mit Geldtruhe (data.js, NPC vogt).
-import { G, log, homeName } from './state.js';
+import { G, log, homeName, addHook } from './state.js';
 import { GROUP_TYPES } from './data.js';
 import { siteById } from './economy.js';
 import { addRenown, changeRep } from './politics.js';
@@ -19,7 +19,7 @@ const GAUKLER_PLAY = 15, GAUKLER_FEST = 120, POST_NEWS = 2;
 const reiseGast = () => !!(G.mp && G.mp.role === 'guest');
 
 // Ankunft einer Gruppe an ihrem Ziel (units.js, beim Gastgeber oder allein)
-G.onGroupArrive = (g) => {
+addHook('onGroupArrive', (g) => {
   const gt = GROUP_TYPES[g.type];
   if (!gt) return;
   if (g.forced) { g.forced = null; if (gt.entertain) feast(); return; }
@@ -31,7 +31,7 @@ G.onGroupArrive = (g) => {
     if (near) log(`Fahrende Gaukler sind in ${s.name} angekommen: Jongleure, ein Feuerschlucker und ein Bänkelsänger spielen auf dem Platz.`);
   }
   if (gt.post && near && Math.random() < 0.6) log(`Die Postkutsche ist in ${s.name} eingetroffen. Man erzählt: „${rumor(s)}“`);
-};
+});
 
 // Ein Fest auf deiner Burg
 function feast() {
@@ -69,7 +69,7 @@ function news(g) {
 }
 
 // Klick auf eine Figur der Fahrenden (main.js, clickUnit): true, wenn hier entschieden wurde
-G.onTravelerClick = (g, u) => {
+addHook('onTravelerClick', (g, u) => {
   const gt = GROUP_TYPES[g.type];
   if (!gt || g.engaged || (!gt.entertain && !gt.post)) return false;
   if (gt.entertain) {
@@ -83,7 +83,7 @@ G.onTravelerClick = (g, u) => {
   confirmDialog(`Die Postkutsche${dest ? ` nach ${dest.name}` : ''}: Briefe mit Siegeln, ein Postreiter und ein müder Kutscher. Für ${POST_NEWS} Gold erzählt er, was er unterwegs gehört hat.${conseq ? ` Ein Überfall bringt Beute, aber Ärger (${conseq}).` : ''}`,
     `Nachrichten (${POST_NEWS} Gold)`, () => news(g), null, { label: 'Überfallen', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } });
   return true;
-};
+});
 
 // Für Tests
 if (typeof window !== 'undefined') window.__ritterReise = { feast, play };

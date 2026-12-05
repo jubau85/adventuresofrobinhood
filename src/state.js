@@ -32,6 +32,15 @@ export const G = {
 export function uid() { return G.nextId++; }
 
 // chatter: Geplauder (etwa „Banner wankt!“ in der Schlacht), das bei „nur wichtige Meldungen“ nicht eingeblendet wird
+// Haken, an die sich mehrere Module hängen (G.onTravelerClick, G.onGroupArrive, G.onGroupDestroyed): Jeder Teil kommt
+// in eine Liste, gleich in welcher Reihenfolge die Module geladen werden. Gibt ein Teil true zurück, ist das Ereignis
+// erledigt, und die übrigen werden nicht mehr gefragt.
+const G_HOOKS = {};
+export function addHook(name, fn) {
+  const list = G_HOOKS[name] || (G_HOOKS[name] = []);
+  list.push(fn);
+  G[name] = (...a) => { for (const f of list) if (f(...a) === true) return true; return false; };
+}
 export function log(text, kind = 'info', chatter = false) {
   G.messages.push({ text, kind, t: performance.now(), chatter });
   if (G.messages.length > 60) G.messages.shift();
