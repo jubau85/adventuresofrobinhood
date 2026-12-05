@@ -177,6 +177,8 @@ function onMessage(mp, env) {
   if (mp.role === 'host' && type === 'hallo') return welcome(mp, from, d);
   if (type === 'willkommen') return mp.role === 'guest' && !mp.welcomed ? welcomed(mp, from, d) : null;
   if (mp.role === 'guest' && !mp.welcomed) return;
+  // Beim Wiederbeitritt ist der Spielstand kurz leer: Uhr, Welt und Märkte erst, wenn er wieder da ist
+  if (!G.s && (type === 'uhr' || type === 'welt' || type === 'maerkte')) return;
   const p = peer(mp, from);
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
