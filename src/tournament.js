@@ -97,7 +97,7 @@ function tjSend(t, d) { if (G.mp && !t.mirror) mpBroadcast('turnier', { s: t.sig
 function tjToHost(type, d) { const mp = G.mp; if (mp && mp.hostId) mpSendTo(mp.hostId, type, d); }
 function heraldText(tr, s) {
   const n = tr.day - G.s.day, when = n <= 0 ? 'Heute' : n === 1 ? 'Morgen' : `In ${n} Tagen (Tag ${tr.day})`;
-  return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold. Die Schranken sind auf der Karte markiert.`;
+  return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten${tr.host ? `, ausgerichtet von ${tr.host.name}` : ''}! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold. Die Schranken sind auf der Karte markiert.`;
 }
 // Beim Gast: Ein neues Turnier kommt mit der Welt des Gastgebers, die Herolde rufen es auch hier aus
 // (etwas später: die Uhr des Gastgebers geht der Welt zwar voraus, doch der Tag soll sicher schon nachgeholt sein)
@@ -134,8 +134,10 @@ export function tourneyCore(lx, ly, n = 8) {
   return r;
 }
 
-export function findLists(s) {
+// weit: für ein selbst ausgerichtetes Turnier vor der eigenen Burg darf der Platz auch ein gutes Stück entfernt liegen
+export function findLists(s, weit = false) {
   const W = G.world, N = W.N, M = W.M;
+  const FL_TRIES = weit ? 1680 : 840, FL_HALF = FL_TRIES / 2, FL_RING = weit ? 42 : 21, FL_BOX = weit ? 90 : 60;
   const tileOk = (x, y, soft) => {
     if (x < 2 || y < 2 || x >= N - 2 || y >= N - 2) return false;
     const i = y * N + x, t = W.tiles[i];
@@ -144,24 +146,24 @@ export function findLists(s) {
   };
   // Was sonst noch steht: alle Gebäude (auch eingestürzte), Galgen, Lagerfeuer, Orte, Belagerungszelte
   const box = [];
-  for (const b of W.buildings) if (Math.abs(b.x - s.x) < 60 && Math.abs(b.y - s.y) < 60) box.push([b.x, b.y, (b.wx || 1) / 2 + 0.6, (b.wy || 1) / 2 + 0.6]);
+  for (const b of W.buildings) if (Math.abs(b.x - s.x) < FL_BOX && Math.abs(b.y - s.y) < FL_BOX) box.push([b.x, b.y, (b.wx || 1) / 2 + 0.6, (b.wy || 1) / 2 + 0.6]);
   for (const o of W.sites) {
-    if (Math.abs(o.x - s.x) > 70 || Math.abs(o.y - s.y) > 70) continue;
+    if (Math.abs(o.x - s.x) > FL_BOX + 10 || Math.abs(o.y - s.y) > FL_BOX + 10) continue;
     const g = gallowsFor(o);
     if (g) box.push([g.x, g.y, 1.6, 1.6]);
     if (o !== s) { const R = Math.min(o.clear || 4, 6); box.push([o.x, o.y, R, R]); }
   }
-  for (const c of W.camps || []) if (Math.abs(c.x - s.x) < 60) box.push([c.x, c.y, 2.4, 2.4]);
-  for (const o of W.pois || []) if (o.x !== undefined && Math.abs(o.x - s.x) < 60) box.push([o.x, o.y, 2.5, 2.5]);
+  for (const c of W.camps || []) if (Math.abs(c.x - s.x) < FL_BOX) box.push([c.x, c.y, 2.4, 2.4]);
+  for (const o of W.pois || []) if (o.x !== undefined && Math.abs(o.x - s.x) < FL_BOX) box.push([o.x, o.y, 2.5, 2.5]);
   const sg = G.siege;
   if (sg && sg.tents) for (const t of sg.tents) box.push([t.x, t.y, 1, 1]);
   const CN = W.CN;
   let best = null;
-  for (let k = 0; k < 840; k++) {
+  for (let k = 0; k < FL_TRIES; k++) {
     // erste Runde streng, zweite: Weg oder Acker nur unter Zuschauern und im Abstand, nie unter Bauten und Bahnen
-    const relax = k >= 420;
+    const relax = k >= FL_HALF;
     if (relax && best) break;
-    const a = (k * 2.399) % (Math.PI * 2), r = (s.clear || 7) + 4 + ((k % 420) % 21) * 1.3;
+    const a = (k * 2.399) % (Math.PI * 2), r = (s.clear || 7) + 4 + ((k % FL_HALF) % FL_RING) * 1.3;
     const lx = Math.round(s.x + Math.cos(a) * r) + 0.5, ly = Math.round(s.y + Math.sin(a) * r) + 0.5;
     const core = tourneyCore(lx, ly);
     let ok = true, lo = Infinity, hi = -Infinity;
@@ -276,7 +278,9 @@ export function tourneyAt(site) { const tr = G.s.tourney; return tr && tr.site =
 export function tourneyJoined(tr) { return G.mp ? tr.knights.some(tjMe) : !!tr.joined; }
 export function tourneyIsMe(k) { return tjMe(k); }
 export function tourneyPending() { return performance.now() - tjPend < 6000; }
-export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneyJoined(tr) && !tourneyPending() && G.s.gold >= tr.fee && !(G.tour && G.tour.stage !== 'warten'); }
+// Wer das Turnier selbst ausrichtet, reitet ohne Startgeld
+export function tourneyFee(tr) { const h = G.s.hostedTourney; return h && h.site === tr.site && h.day === tr.day ? 0 : tr.fee; }
+export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneyJoined(tr) && !tourneyPending() && G.s.gold >= tourneyFee(tr) && !(G.tour && G.tour.stage !== 'warten'); }
 export function joinTourney() {
   const tr = G.s.tourney;
   if (!tr || !canJoin(tr)) return false;
@@ -287,20 +291,101 @@ export function joinTourney() {
     mpCommand('turnierMelden', { site: tr.site, day: tr.day, name: G.s.player.name, col: playerColor() }, (r) => {
       tjPend = 0;
       if (!r || !r.ok) { log((r && r.msg) || 'Die Herolde tragen dich nicht mehr ein.', 'bad'); return; }
-      G.s.gold -= tr.fee;
+      G.s.gold -= tourneyFee(tr);
       const cur = G.s.tourney;
       if (cur && cur.site === tr.site && cur.day === tr.day && Array.isArray(r.knights)) cur.knights = r.knights;
       log(told, 'good');
     });
     return true;
   }
-  G.s.gold -= tr.fee;
+  G.s.gold -= tourneyFee(tr);
   tr.joined = true;
   tjEnlist(tr, { name: G.s.player.name, col: playerColor(), player: true, skill: 0 });
   log(told, 'good');
   if (G.tour) { endTour(); }
   return true;
 }
+// ---------------------------------------------------------------- Selbst ausrichten
+// Ein Herr ruft vor seiner Burg ein Turnier aus: Preisgeld und Ausrichtung (Schranken, Tribüne, Zelte, Speisen) zahlt
+// er vorab, die Startgelder der Ritter bekommt er; die Herren der Gegend reiten mit. Am Ende gibt es Ruhm und Ansehen,
+// ob er selbst mitreitet oder nur zusieht. Die Liste führt im Mehrspieler der Gastgeber (turnierAusrichten).
+export const TJ_AUSRICHTEN = {
+  klein: { name: 'Kleines Turnier', prize: 150, cost: 80, fee: 20, renown: 6, rep: 2, days: 4, herren: 2 },
+  gross: { name: 'Großes Turnier', prize: 400, cost: 220, fee: 40, renown: 14, rep: 4, days: 6, herren: 4 },
+};
+const TJ_PAUSE = 20;          // so viele Tage, bis man wieder ausrichten kann
+export function hostTourneyBlock(size) {
+  const cfg = TJ_AUSRICHTEN[size], tr = G.s.tourney;
+  if (!cfg) return 'Unbekannte Größe.';
+  if (G.s.gold < cfg.prize + cfg.cost) return `Dafür fehlen dir ${cfg.prize + cfg.cost - G.s.gold} Gold.`;
+  if (G.s.hostTourneyDay && G.s.day - G.s.hostTourneyDay < TJ_PAUSE) return `Dein letztes Turnier ist erst ${G.s.day - G.s.hostTourneyDay} Tage her. Ab Tag ${G.s.hostTourneyDay + TJ_PAUSE} kannst du wieder eines ausrufen.`;
+  if (tr && !tr.done) {
+    const s = G.world.sites.find((x) => x.id === tr.site);
+    return `Es ist schon ein Turnier ausgerufen (${s ? s.name : '?'}, Tag ${tr.day}). Warte, bis es vorbei ist.`;
+  }
+  return '';
+}
+// Die Ritter: Herren der Gegend (herren.js), dazu Ritter aus den Orten ringsum
+function tjHostKnights(site, cfg) {
+  const lords = G.herrenNahe ? G.herrenNahe(site.x, site.y, 500, true).slice(0, cfg.herren) : [];
+  const names = lords.map((l) => l.name).concat(knightsFor(site, 8)).filter((n, i, a) => a.indexOf(n) === i).slice(0, 8);
+  const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
+  return names.map((name, i) => ({ name, col: cols[i % cols.length], skill: Math.round(rand(i < lords.length ? 0.55 : 0.3, i < lords.length ? 0.9 : 0.85) * 100) / 100 }));
+}
+// Beim Gastgeber (oder im Einzelspiel): das Turnier anlegen
+export function tourneyHost(seat, a) {
+  const cfg = TJ_AUSRICHTEN[a && a.size];
+  const site = cfg && G.world.sites.find((x) => x.id === a.site);
+  if (!site) return { ok: false, msg: 'Diesen Ort gibt es nicht.' };
+  const tr = G.s.tourney;
+  if (tr && !tr.done) return { ok: false, msg: 'Es ist schon ein Turnier ausgerufen. Warte, bis es vorbei ist.' };
+  const lists = findLists(site, true);
+  if (!lists) return { ok: false, msg: `Vor ${site.name} ist kein ebener, freier Platz für Schranken und Tribüne.` };
+  if (G.tour) endTour();
+  const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'Ein Herr';
+  G.s.tourney = {
+    site: site.id, day: G.s.day + cfg.days, lx: lists.lx, ly: lists.ly, prize: cfg.prize, fee: cfg.fee,
+    knights: tjHostKnights(site, cfg), joined: false, done: false, host: { seat: seat || 'solo', name, size: a.size },
+  };
+  G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
+  if (G.mp) mpWorldSoon();
+  return { ok: true, day: G.s.tourney.day };
+}
+export function hostTourney(size) {
+  const why = hostTourneyBlock(size);
+  if (why) { log(why, 'bad'); return false; }
+  const cfg = TJ_AUSRICHTEN[size], site = G.homeSeat ? G.homeSeat() : null;
+  if (!site) { log('Ohne eigene Burg kannst du kein Turnier ausrichten.', 'bad'); return false; }
+  const args = { size, site: site.id, name: G.s.player.name };
+  const done = (r) => {
+    if (!r || !r.ok) { log((r && r.msg) || 'Die Herolde rufen kein Turnier aus.', 'bad'); return; }
+    G.s.gold -= cfg.prize + cfg.cost;
+    G.s.hostTourneyDay = G.s.day;
+    G.s.hostedTourney = { site: site.id, day: r.day, size };
+    log(`Deine Herolde reiten aus: In ${r.day - G.s.day} Tagen (Tag ${r.day}) hältst du vor ${site.name} ein ${cfg.name.replace(/^\S+ /, (w) => w.toLowerCase())}. Preis ${cfg.prize} Gold, Startgeld ${cfg.fee} Gold. Du kannst selbst mitreiten (E an der Burg) oder zusehen.`, 'gold');
+  };
+  if (G.mp) { mpCommand('turnierAusrichten', args, done); return true; }
+  done(tourneyHost('solo', args));
+  return true;
+}
+// Nach dem Turnier (am Morgen danach, vor dailyTourney): Der Ausrichter bekommt die Startgelder, Ruhm und Ansehen.
+// Jeder Spieler führt sein eigenes Turnier (G.s.hostedTourney), auch der Gast, bei dem die Liste nur gespiegelt ist.
+export function dailyHostedTourney() {
+  const h = G.s.hostedTourney;
+  if (!h || G.s.day <= h.day) return;
+  G.s.hostedTourney = null;
+  const cfg = TJ_AUSRICHTEN[h.size] || TJ_AUSRICHTEN.klein;
+  const tr = G.s.tourney;
+  const riders = tr && tr.site === h.site && tr.day === h.day ? tr.knights.filter((k) => !tjHuman(k)).length : 7;
+  const s = G.world.sites.find((x) => x.id === h.site);
+  const fees = riders * cfg.fee;
+  G.s.gold += fees;
+  addRenown(cfg.renown);
+  const fac = s && s.faction && FACTIONS[s.faction] ? s.faction : null;
+  if (fac) changeRep(fac, cfg.rep);
+  log(`Dein Turnier ist vorüber. Man spricht im ganzen Land davon (Ruhm +${cfg.renown}${fac ? `, Ansehen bei ${FACTIONS[fac].short} +${cfg.rep}` : ''}). Die Startgelder bringen ${fees} Gold.`, 'gold');
+}
+
 // Der schwächste Ritter tritt für den Neuen zurück (nie ein Spieler). Wer sich zuletzt einträgt, steht vorn: Zwei
 // Spieler, die sich für dasselbe Turnier melden, reiten in der ersten Runde gegeneinander.
 function tjEnlist(tr, k) {

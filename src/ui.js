@@ -39,7 +39,8 @@ import { landAt } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
 } from './dynamics.js';
-import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending } from './tournament.js';
+import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney } from './tournament.js';
+import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
@@ -1005,7 +1006,7 @@ function tourneyAction(site) {
   if (tourneyJoined(tr)) btn = '<span class="chip">Angemeldet</span>';
   else if (tourneyPending()) btn = '<span class="chip">Die Herolde tragen dich ein …</span>';
   else if (!p.eq.pferd) btn = '<span class="chip">Ohne Pferd kein Tjost</span>';
-  else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${fmt(tr.fee)} Gold</button>`;
+  else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${tourneyFee(tr) ? `${fmt(tr.fee)} Gold` : 'Mitreiten'}</button>`;
   return `<h3>Turnier ${when}</h3>
     <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment. Ab der zehnten Stunde bei den Schranken sein!</p><p class="muted">${names}</p></div>${btn}</div>`;
 }
@@ -1296,6 +1297,7 @@ function castlePanel() {
   if (seat || bLevel('schmiede') || bLevel('stall')) tabs.push(['ruest', seat ? 'Ausrüster' : 'Rüstkammer']);
   if (seat || bLevel('markt')) tabs.push(['markt', 'Markt']);
   if (G.s.castle.level >= 1) tabs.push(['bergfried', 'Bergfried']);
+  tabs.push(['feste', 'Feste']);
   tabs.push(['familie', 'Familie']);
   const site = castleSite();
   // Aufgebot aus den eigenen Dörfern, Sergeanten und Ritter, wenn die Burg groß genug ist (banner.js)
@@ -1306,6 +1308,7 @@ function castlePanel() {
     case 'ausbau': body = homeShireNote() + gateAction() + castleBuild(); break;
     case 'bergfried': body = keepView(); break;
     case 'familie': body = familyView(); break;
+    case 'feste': body = festeView(site); break;
     case 'halle': body = castleHall(); break;
     case 'gefolge': body = partyView(true); break;
     case 'lager': body = castleStore(); break;
@@ -1493,6 +1496,38 @@ function castleHall() {
   return `<p class="meta">Im Feld ${partyMembers().length}/${partyCap()} · In der Garnison ${G.s.companions.filter((c) => c.status === 'garnison').length} · Neue Anwärter ${next ? `in ${next} ${next === 1 ? 'Tag' : 'Tagen'}` : 'morgen'}</p>
     ${cards ? `<div class="rgrid">${cards}</div>` : '<p class="muted">Heute hat sich niemand gemeldet.</p>'}
     <p class="hint">Wer nicht mehr ins Gefolge passt, bleibt in der Garnison und verteidigt ${esc(homeName())}.${isAlly('waldleute') ? '' : ' Langbogenschützen kommen nur, wenn die Waldleute dir vertrauen.'}</p>`;
+}
+
+// Feste und Turniere auf der eigenen Burg (feste.js, tournament.js)
+function festeView(site) {
+  const f = G.s.fest;
+  const plan = f ? `<div class="notice"><p><b>${esc(FEST_ARTEN[f.size].name)} am Tag ${f.day}${f.day === G.s.day ? ' (heute Abend)' : ''}.</b> ${f.names.length ? `Geladen: ${esc(f.names.join(', '))}. Sie reiten mit ihrem Gefolge zur Burg und bleiben bis zum Morgen danach.` : 'Ihr feiert unter euch.'} Sei am Abend in der Burg, sonst feiert der Kastellan ohne dich.</p></div>` : '';
+  const festCards = Object.entries(FEST_ARTEN).map(([k, c]) => {
+    const why = f ? '' : festSperre(k), kost = festKosten(k), wer = festGaeste(k);
+    return `<article class="bcard">
+      <header><b>${esc(c.name)}</b><span class="lvl">in ${c.days} Tagen</span></header>
+      <p class="muted">${esc(c.text)}</p>
+      <p><span class="label">Gäste</span> ${wer.length ? esc(wer.map((x) => x.name).join(', ')) : 'Niemand ist nah genug; du feierst mit deinen Leuten.'}</p>
+      <div class="chips">${goldChip(c.gold)}${costChips(c.waren)}</div>
+      ${kost.extra ? `<p class="muted small">Was im Lager fehlt, kaufen deine Leute für ${fmt(kost.extra)} Gold dazu.</p>` : ''}
+      ${why ? `<p class="muted small">${esc(why)}</p>` : ''}
+      <button class="btn${why || f ? '' : ' primary'}" data-act="fest" data-size="${k}" ${why || f ? 'disabled' : ''}>Gäste laden</button>
+    </article>`;
+  }).join('');
+  const tr = site && tourneyAt(site);
+  const tjCards = tr ? tourneyAction(site) : `<div class="bgrid">${Object.entries(TJ_AUSRICHTEN).map(([k, c]) => {
+    const why = hostTourneyBlock(k);
+    return `<article class="bcard">
+      <header><b>${esc(c.name)}</b><span class="lvl">in ${c.days} Tagen</span></header>
+      <p class="muted">Schranken, Tribüne und Zelte vor deiner Burg. Acht Ritter, darunter ${c.herren} Herren der Gegend. Du zahlst Preisgeld und Ausrichtung, die Startgelder (${c.fee} Gold je Ritter) bekommst du. Danach Ruhm +${c.renown}. Du kannst selbst ohne Startgeld mitreiten.</p>
+      <div class="chips">${goldChip(c.prize + c.cost)}<span class="chip">Preis ${fmt(c.prize)}</span></div>
+      ${why ? `<p class="muted small">${esc(why)}</p>` : ''}
+      <button class="btn${why ? '' : ' primary'}" data-act="hosttj" data-size="${k}" ${why ? 'disabled' : ''}>Turnier ausrufen</button>
+    </article>`;
+  }).join('')}</div>`;
+  return `<h3>Fest geben</h3>${plan}<div class="bgrid">${festCards}</div>
+    <h3>Turnier ausrichten</h3>${tjCards}
+    <p class="hint">Gäste kommen nur, wenn sie rechtzeitig da sein können: Beim Hausfest die nächsten Nachbarn, zum Hoftag auch Grafen und Bischöfe von weiter her.</p>`;
 }
 
 function prodText(prod) {
@@ -2574,6 +2609,8 @@ const ACTIONS = {
     for (const c of partyMembers()) c.hp = c.st.maxHp;
     log('Ihr rastet vier Stunden und kommt wieder zu Kräften.', 'good');
   },
+  hosttj: (d) => hostTourney(d.size),
+  fest: (d) => planFest(d.size),
   buy: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buy(site, d.good, Number(d.n)); },
   sell: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sell(site, d.good, d.n === 'all' ? 9999 : Number(d.n)); },
   buyitem: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyItem(site, d.id); },

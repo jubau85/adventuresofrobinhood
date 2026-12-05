@@ -145,7 +145,8 @@ function herrBuildList() {
     if (same) { addSeat(same, seat); continue; }
     // Ein Bischof, der schon an seiner Kathedrale steht, ist zugleich Herr seines Hochstifts
     if (geistlich && bishopSeats.has(seat.id)) continue;
-    const id = `g:${g.id}`, fix = HN_FIX[id];
+    // Amtsinhaber: zum Gebiet, bei geistlichen Gebieten sonst zum Sitz (Abtei Fulda, Hochstift Worms …)
+    const id = `g:${g.id}`, fix = HN_FIX[id] || (geistlich ? HN_FIX[`b:${seat.id}`] : null);
     let title = h.title, name, female = /in$/.test(h.title), erfunden = false;
     if (fix) { title = fix.t || title; name = fix.n; female = !!fix.f; }
     else if (h.kind === 'sheriff' || /^\S+ von /.test(h.name)) { name = hnErfinde(seat, id, female); erfunden = true; }
@@ -157,8 +158,8 @@ function herrBuildList() {
       name = r.name; if (r.title) title = r.title;
     }
     const full = HN_TITEL_ZEIGEN.test(h.name) || fix || erfunden || title !== h.title ? `${title} ${name}` : name;
-    // Derselbe Mann in zwei Gebieten (etwa ein Sheriff für zwei Grafschaften); erfundene Namen können sich nur gleichen
-    const twin = !erfunden && byName.get(full);
+    // Derselbe Sheriff für zwei Grafschaften (Hugh Bardolf, Simon de Beauchamp); zwei Grafen können gleich heißen
+    const twin = !erfunden && title === 'Sheriff' && byName.get(full);
     if (twin) { addSeat(twin, seat); continue; }
     const kind = geistlich ? (title === 'Abt' || title === 'Äbtissin' || title === 'Prior' || title === 'Fürstabt' || title === 'Fürstäbtissin' ? 'abt' : 'bischof') : h.kind;
     const c = gebietFarbe(g);
@@ -207,13 +208,24 @@ function herrState(l) {
 
 // Nächstes Ziel: meist heim, sonst einer der Orte des Gebiets
 function herrNextStop(l, o) {
+  const gz = herrGastZiel(o);
+  if (gz) return gz.site;
   if (o.at !== l.seat || !l.stops.length) return l.seat;
   return l.stops[Math.floor(Math.random() * l.stops.length)];
 }
 
-function herrStayFor(l, siteId) {
+function herrStayFor(l, siteId, o = null) {
+  // Als Gast beim Fest eines Helden: bis zum Morgen nach dem Festtag
+  const gz = o && herrGastZiel(o);
+  if (gz && siteId === gz.site) return Math.max(0.2 * DAY_LEN, (gz.day + 1.3) * DAY_LEN - herrNow());
   const atHome = siteId === l.seat;
   return (atHome ? herrRnd(1, herrGeistlich(l) ? 4 : 3) : herrRnd(0.3, 0.9)) * DAY_LEN;
+}
+
+// Einladung zu einem Fest (feste.js): gilt bis zum Festtag; danach geht es wie gewohnt weiter
+function herrGastZiel(o) {
+  if (o.gast && G.s.day > o.gast.day + 1) o.gast = null;
+  return o.gast && G.s.day <= o.gast.day ? o.gast : null;
 }
 
 // Fern von den Helden: geradeaus weiter
@@ -232,7 +244,7 @@ function herrStep(l, o, dt) {
     const s = herrSite(o.to), p = s ? herrStandAt(s) : null;
     if (!p) { o.to = null; return; }
     const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy), step = HERR_SPEED * dt;
-    if (d <= step) { o.x = p.x; o.y = p.y; o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at); }
+    if (d <= step) { o.x = p.x; o.y = p.y; o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at, o); }
     else { o.x += (dx / d) * step; o.y += (dy / d) * step; }
   } else if (herrNow() >= o.until) {
     o.to = herrNextStop(l, o);
@@ -276,7 +288,7 @@ function herrLiveTick(l, o, g, dt) {
   if (g.engaged || g.feud || g.provoked) return;
   if (o.to) {
     const s = herrSite(o.to), p = herrStandAt(s);
-    if (Math.hypot(p.x - g.x, p.y - g.y) < 3.5) { o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at); g.forced = null; g.path = null; g.wait = 6; return; }
+    if (Math.hypot(p.x - g.x, p.y - g.y) < 3.5) { o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at, o); g.forced = null; g.path = null; g.wait = 6; return; }
     if (!g.path && !g.forced) { g.forced = p; g.wait = Math.min(g.wait || 0, 1); }
     return;
   }
@@ -346,6 +358,31 @@ function herrenTick(dt) {
 }
 G.herrenTick = herrenTick;
 
+// Zeit raffen (Schlafen, Warten, passHours): Die Herren reisen in der Rechnung weiter. Wer leibhaftig unterwegs ist
+// und gerade nicht kämpft, geht dafür zurück in die Rechnung; herrenTick lässt ihn danach am neuen Ort erscheinen.
+G.herrenRaffen = (sec) => {
+  if (!G.started || !G.world || herrGast() || G.s.testfeld || !(sec > 0)) return;
+  const L = herren();
+  const todo = [];
+  for (const l of L) {
+    const o = herrState(l);
+    const g = o.g ? herrGroupOf(o) : null;
+    if (g) {
+      if (g.engaged || g.feud || g.provoked) continue;
+      o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; o.lead = null;
+    } else if (o.g) o.g = null;
+    todo.push([l, o]);
+  }
+  // Die Uhr läuft in der Rechnung mit (passHours setzt sie danach selbst)
+  const chunk = Math.max(10, sec / 300), t0 = G.s.time;
+  for (let t = 0; t < sec; t += chunk) {
+    const dt = Math.min(chunk, sec - t);
+    G.s.time = t0 + t + dt;
+    for (const [l, o] of todo) herrStep(l, o, dt);
+  }
+  G.s.time = t0;
+};
+
 function herrFallen(l, o) {
   o.dead = G.s.day;
   const s = herrSite(l.seat);
@@ -359,6 +396,42 @@ function herrFallen(l, o) {
     log(`${nm[0].toUpperCase()}${nm.slice(1)} ist gefallen. In ${s.name} trauert man um den Herrn${FACTIONS[l.faction] ? ` (Ansehen bei ${FACTIONS[l.faction].short} −12)` : ''}. Ein Nachfolger wird sich finden.`, 'bad');
   }
 }
+
+// ---------------------------------------------------------------- Einladungen (feste.js, tournament.js)
+// Herren in der Nähe (wo sie gerade sind), die nächsten zuerst; nur weltliche, wenn weltlich gesetzt
+G.herrenNahe = (x, y, r, weltlich = false) => herren().map((l) => {
+  const o = herrState(l);
+  return { l, o, d: Math.hypot(o.x - x, o.y - y) };
+}).filter(({ l, o, d }) => !o.dead && d < r && (!weltlich || l.kind === 'graf' || l.kind === 'sheriff'))
+  .sort((a, b) => a.d - b.d).map(({ l, o, d }) => ({ id: l.id, name: herrDisplayName(l, o), kind: l.kind, faction: l.faction, d }));
+// Zum Fest laden: Der Herr bricht auf und bleibt bis zum Morgen nach dem Festtag
+G.herrenEinladen = (ids, siteId, day) => {
+  if (herrGast()) return;
+  herren();
+  const site = herrSite(siteId);
+  if (!site || !HERR_BY_ID) return;
+  for (const id of ids || []) {
+    const l = HERR_BY_ID.get(id);
+    if (!l) continue;
+    const o = herrState(l);
+    if (o.dead) continue;
+    o.gast = { site: siteId, day };
+    if (o.at === siteId && !o.to) { o.until = herrNow() + herrStayFor(l, siteId, o); continue; }
+    o.to = siteId;
+    const g = herrGroupOf(o);
+    if (g) { g.forced = herrStandAt(site); g.path = null; g.wait = 0.5; }
+  }
+};
+// Wer von ihnen gerade dort ist
+G.herrenAmOrt = (ids, siteId) => {
+  const site = herrSite(siteId);
+  if (!site || !HERR_BY_ID) return [];
+  return (ids || []).map((id) => HERR_BY_ID.get(id)).filter((l) => {
+    if (!l) return false;
+    const o = herrState(l);
+    return !o.dead && ((o.at === siteId && !o.to) || Math.hypot(o.x - site.x, o.y - site.y) < 25);
+  }).map((l) => ({ id: l.id, name: herrDisplayName(l), kind: l.kind, faction: l.faction }));
+};
 
 // ---------------------------------------------------------------- Begegnung
 const herrPrevClick = G.onTravelerClick;

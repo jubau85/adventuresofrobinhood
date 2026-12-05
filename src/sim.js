@@ -11,7 +11,8 @@ import { dailyCommanders, passCommanders } from './heerfuehrer.js';
 import { dailyBurials } from './life.js';
 import { replenishAnimals } from './animals.js';
 import { dailyDynamics } from './dynamics.js';
-import { dailyTourney } from './tournament.js';
+import { dailyTourney, dailyHostedTourney } from './tournament.js';
+import { dailyFest, festTick } from './feste.js';
 import { dailyJustice } from './justice.js';
 import { passWeather } from './weather.js';
 import { dailyMines } from './mines.js';
@@ -60,14 +61,23 @@ export function updateTime(dt) {
     newDay();
   }
   updateTrips();
+  festTick(dt);
 }
 
 export function passHours(h) {
   passWeather(Math.round(h));
   passCommanders((h / 24) * DAY_LEN);
+  let from = G.s.time;
   G.s.time += (h / 24) * DAY_LEN;
-  while (G.s.time >= DAY_LEN) { G.s.time -= DAY_LEN; newDay(); updateTrips(); }
+  // Die Herren (herren.js) reisen Tag für Tag mit, damit Gäste eines Festes vor dessen Abrechnung ankommen
+  while (G.s.time >= DAY_LEN) { simHerrenRaffen(from, DAY_LEN); G.s.time -= DAY_LEN; from = 0; newDay(); updateTrips(); }
+  simHerrenRaffen(from, G.s.time);
   updateTrips();
+}
+function simHerrenRaffen(a, b) {
+  if (!G.herrenRaffen || b <= a) return;
+  const keep = G.s.time;
+  G.s.time = a; G.herrenRaffen(b - a); G.s.time = keep;
 }
 
 // Mehrspieler-Gast: Die gemeinsame Welt rechnet der Gastgeber (mp.js); hier nur, was dem eigenen Helden gehört
@@ -83,6 +93,8 @@ function guestDay() {
   dailyNordsee();
   dailyHoldings(false);
   dailyQuests();
+  dailyHostedTourney();
+  dailyFest();
   if (G.dailyCaptives) G.dailyCaptives(false);
   if (G.dailyLandfrieden) G.dailyLandfrieden(false);
   if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();
@@ -127,7 +139,9 @@ function newDay() {
   // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
   dailySiege();
   dailyDynamics();
+  dailyHostedTourney();
   dailyTourney();
+  dailyFest();
   dailyJustice();
   dailyMines();
   dailyRepairs();
