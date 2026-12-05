@@ -24,7 +24,7 @@ const ROLES = {
   markt: ['haendler', 'haendler', 'haendler', 'magd', 'bauer', 'bauer', 'handwerker', 'buerger', 'buerger', 'kind', 'priester', 'wirt', 'fischer'],
   dorf: ['bauer', 'bauer', 'bauer', 'baeuerin', 'magd', 'handwerker', 'hirte', 'kind', 'kind', 'priester', 'wirt', 'jaeger', 'fischer'],
   halle: ['bauer', 'bauer', 'magd', 'baeuerin', 'handwerker', 'wache', 'kind', 'priester', 'wirt', 'jaeger', 'jaeger'],
-  abtei: ['moench', 'moench', 'moench', 'moench', 'moench', 'bauer', 'magd', 'fischer'],
+  abtei: ['moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'bauer', 'bauer', 'magd', 'fischer'],
   burg: ['wache', 'wache', 'wache', 'handwerker', 'magd', 'bauer', 'bauer', 'priester', 'wirt', 'jaeger'],
   lager: ['waldmann', 'waldmann', 'holzer'],
   mine: ['bergmann', 'bergmann', 'bergmann', 'bergmann', 'magd', 'wache', 'kind'],
@@ -153,6 +153,8 @@ export function siteSpots(s) {
       }
     }
   }
+  // Obstgarten der Abtei (world.js): unter den Apfelbäumen
+  sp.obst = (W.obstTrees || []).filter((o) => o.site === s.id).map((o) => ({ x: o.x + 0.3, y: o.y + 0.42 })).filter((p) => isWalkable(W, p.x, p.y));
   spotCache.set(s.id, sp);
   return sp;
 }
@@ -194,6 +196,8 @@ function rolesFor(site) {
       const pool = ['buerger', 'magd', 'handwerker', 'buerger', 'haendler', 'kind', 'buerger', 'wache', 'magd', 'bauer'];
       for (let k = 0; k < Math.min(60, Math.floor(nh / 5)); k++) roles = roles.concat(pool[k % pool.length]);
     }
+    // Große Abteien mit Kathedrale: ein ganzer Konvent
+    if (site.type === 'abtei' && G.world.buildings.some((b) => b.site === site.id && b.kind === 'landmark' && b.lm === 'kathedrale')) roles = roles.concat(['moench', 'moench', 'moench', 'moench']);
     // Bettler vor den Toren großer Orte, an Burgtoren und Kirchen
     const beggars = { stadt: 1 + Math.floor(((site.cityR || 8) - 6) / 4), markt: 1, burg: 1, abtei: 1 }[site.type] || 0;
     for (let k = 0; k < beggars; k++) roles = roles.concat('bettler');
@@ -390,6 +394,8 @@ function chooseTask(v) {
     goTo(v, wander(v, s, r * 0.7), 'reden', rand(8, 16), null, 0.8); return;
   }
   if (ph === 'morgen') {
+    // Die Mönche gehen früh zum Stundengebet in die Kirche
+    if (v.role === 'moench' && sp.church && Math.random() < 0.6) { goTo(v, sp.church, 'beten', rand(10, 20)); return; }
     if ((v.role === 'magd' || v.role === 'baeuerin') && sp.wells.length) { goTo(v, near(sp.wells, v), 'eimer', rand(5, 9), 'eimer'); return; }
     goTo(v, wander(v, s, r * 0.6), 'stehen', rand(3, 8)); return;
   }
@@ -441,7 +447,9 @@ function chooseTask(v) {
       if (sp.church && Math.random() < 0.3) { goTo(v, sp.church, 'beten', rand(8, 16)); return; }
       goTo(v, wander(v, s, r), Math.random() < 0.5 ? 'reden' : 'stehen', rand(6, 14)); return;
     case 'moench':
-      if (sp.gardens.length && Math.random() < 0.4) { goTo(v, pick(sp.gardens), 'jaeten', rand(12, 24)); return; }
+      // Im Obstgarten: im Sommer und Herbst Äpfel pflücken, sonst Bäume schneiden und Reisig sammeln
+      if (sp.obst && sp.obst.length && Math.random() < 0.22) { goTo(v, pick(sp.obst), 'sammeln', rand(10, 20), se === 1 || se === 2 ? 'korb' : 'reisig'); return; }
+      if (sp.gardens.length && Math.random() < 0.45) { goTo(v, pick(sp.gardens), 'jaeten', rand(12, 24)); return; }
       if (sp.church && Math.random() < 0.5) { goTo(v, sp.church, 'beten', rand(12, 26)); return; }
       if (sp.fields.length) { goTo(v, pick(sp.fields), 'hacke', rand(12, 24)); return; }
       goTo(v, wander(v, s, r * 0.7), 'stehen', rand(6, 12), null, 0.8); return;

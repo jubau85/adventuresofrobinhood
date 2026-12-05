@@ -4919,6 +4919,7 @@ function makeSpriteSet(s) {
 const LAUB_MIX = [0, 0, 0, 0, 1, 1, 1, 2, 2, 3];
 function treeIndex(o, n) {
   const h = hash2(Math.floor(o.x * 7), Math.floor(o.y * 7), 313);
+  if (o.obst && n === 4) return 3;   // Obstgarten der Abteien: Apfelbäume
   if (o.kind === 'laub' && n === 4) return LAUB_MIX[Math.floor(h * LAUB_MIX.length)];
   return n === 3 && o.kind !== 'laub' ? Math.floor(h * 3) : o.v % n;
 }
@@ -5144,7 +5145,7 @@ function ortsTritt(W, i, j) {
     ortsW = W; ortsLen = W.buildings.length; ortsChunks = new Map(); ortsBld = new Map();
     ortsNoise = ortsNoise || makeNoise(5153);
     for (const b of W.buildings) {
-      if (b.kind === 'ship') continue;
+      if (b.kind === 'ship' || b.prop === 'obstgarten') continue;   // im Obstgarten bleibt Gras
       const k = Math.floor(b.y / CHUNK) * W.CN + Math.floor(b.x / CHUNK);
       let a = ortsBld.get(k);
       if (!a) ortsBld.set(k, (a = []));

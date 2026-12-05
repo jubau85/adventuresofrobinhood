@@ -960,7 +960,7 @@ function* worldSteps(seed, opts) {
     tiles[i] = e > 0.665 ? T.HILLS : m > 0.62 ? T.FOREST : T.GRASS;
   }
 
-  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N) };
+  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], obstTrees: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N) };
   yield [0.3, 'Flüsse'];
   carveRivers(W, nR);
   W.landId = labelLand(W);
@@ -1026,7 +1026,7 @@ function* testWorldSteps(seed) {
     tiles[i] = edge < 12 + m * 12 || (y < N * 0.26 && m > 0.58) ? T.FOREST : T.GRASS;
   }
   yield [0.2, 'Gelände'];
-  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N), test: true };
+  const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], obstTrees: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N), test: true };
   W.riverLines = [];
   W.landId = labelLand(W);
   const put = (id, x, y) => { const d = SETTLEMENTS.find((q) => q.id === id); W.sites.push({ ...d, clear: siteRadius(d), tx: x, ty: y, x: x + 0.5, y: y + 0.5, land: W.landId[y * N + x] }); };
@@ -2818,18 +2818,42 @@ function genBuildings(W, s, rng) {
         const sp = freeArea(W, ref.x + dx, ref.y + dy, 1.45, 1.15, 0.3, 2.5);
         if (sp) add({ kind: 'house', x: sp.x, y: sp.y, wx: 1.45, wy: 1.15, h: 18, rh: 12, wall: 'stone', roof: 'tile', lit: true, stein: true });
       }
-      // Kräutergarten: Beete im Raster, in der Mitte der Brunnen
+      // Klostergarten (seit 0.8.42): ein großer Kräutergarten (Beete im Raster, in der Mitte der Brunnen), daneben die
+      // Gemüsebeete und der Obstgarten mit Apfelbäumen in Reihen. Die Mönche jäten, ernten und beten dazwischen (life.js).
+      const beet = (x, y) => {
+        const t = W.tiles[Math.floor(y) * W.N + Math.floor(x)];
+        if (t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE) W.buildings.push({ kind: 'prop', prop: 'beet', x, y, v: rng(), site: s.id });
+      };
+      const RASTER = [-1.35, -0.45, 0.45, 1.35];
       let gp = null;
-      for (const [dx, dy] of [[ref.wx / 2 + 1.7, -0.8], [-ref.wx / 2 - 1.5, -2.0], [-0.6, ref.wy / 2 + 2.7], [ref.wx / 2 + 1.5, -ref.wy / 2 - 1.9]]) {
-        if ((gp = freeArea(W, ref.x + dx, ref.y + dy, 2.3, 2.3, 0.2, 2))) break;
+      for (const [dx, dy] of [[ref.wx / 2 + 2.4, -0.6], [-ref.wx / 2 - 2.3, -1.6], [-0.6, ref.wy / 2 + 3.0], [ref.wx / 2 + 2.2, -ref.wy / 2 - 2.4]]) {
+        if ((gp = freeArea(W, ref.x + dx, ref.y + dy, 3.6, 3.6, 0.2, 3))) break;
       }
       if (gp) {
         add({ kind: 'well', x: gp.x, y: gp.y, wx: 0.6, wy: 0.6, noCost: true });
-        for (const [u, v] of [[-0.8, -0.8], [0, -0.8], [0.8, -0.8], [-0.8, 0], [0.8, 0], [-0.8, 0.8], [0, 0.8], [0.8, 0.8]]) {
-          const t = W.tiles[Math.floor(gp.y + v) * W.N + Math.floor(gp.x + u)];
-          if (t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE) W.buildings.push({ kind: 'prop', prop: 'beet', x: gp.x + u, y: gp.y + v, v: rng(), site: s.id });
-        }
+        for (const u of RASTER) for (const v of RASTER) if (Math.abs(u) > 1 || Math.abs(v) > 1) beet(gp.x + u, gp.y + v);
       } else { const wl = freeArea(W, s.x + 0.4, s.y + 1.1, 0.6, 0.6, 0.2, 2.5); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
+      // Gemüsebeete: zwei Reihen neben dem Kräutergarten
+      const g0 = gp || ref;
+      for (const [dx, dy] of [[0, 2.9], [0, -2.9], [4.0, 0], [-4.0, 0]]) {
+        const vg = freeArea(W, g0.x + dx, g0.y + dy, 3.6, 1.8, 0.2, 2.5);
+        if (vg) { for (const u of RASTER) for (const v of [-0.45, 0.45]) beet(vg.x + u, vg.y + v); break; }
+      }
+      // Obstgarten: Apfelbäume in drei Reihen (world.obstTrees, die Bäume zeichnet die Baumschicht)
+      for (const [dx, dy] of [[-6.5, 2.0], [6.5, 2.0], [0, 6.5], [-6.5, -3.0], [6.5, -3.0], [0, -7.0]]) {
+        const og = freeArea(W, ref.x + dx, ref.y + dy, 5.2, 3.9, 0.3, 4);
+        if (!og) continue;
+        let n = 0;
+        for (const u of [-1.95, -0.65, 0.65, 1.95]) for (const v of [-1.3, 0, 1.3]) {
+          const x = og.x + u + (rng() - 0.5) * 0.2, y = og.y + v + (rng() - 0.5) * 0.2, t = W.tiles[Math.floor(y) * W.N + Math.floor(x)];
+          if (t === T.WATER || t === T.ROAD || t === T.BRIDGE) continue;
+          W.obstTrees.push({ kind: 'laub', obst: true, x, y, v: 0, s: 0.62 + rng() * 0.16, site: s.id });
+          n++;
+        }
+        // Platz freihalten, damit kein Haus zwischen die Bäume gesetzt wird
+        if (n) W.buildings.push({ kind: 'prop', prop: 'obstgarten', x: og.x, y: og.y, wx: 5.2, wy: 3.9, site: s.id, noCost: true });
+        break;
+      }
       ring(6, 5.2, s.clear - 0.3, (x, y) => house(x, y));
       break;
     }
@@ -3036,6 +3060,13 @@ function prepareChunkObjs(W) {
   }
   for (const r of W.wallRuins) mark(r.x, r.y, 0.9);
   W.treeKeep = keep;
+  // Obstbäume der Klostergärten je Kartenstück
+  W.obstAt = new Map();
+  for (const o of W.obstTrees || []) {
+    const ci = Math.floor(o.y / CHUNK) * W.CN + Math.floor(o.x / CHUNK);
+    if (!W.obstAt.has(ci)) W.obstAt.set(ci, []);
+    W.obstAt.get(ci).push(o);
+  }
   W.ruinsAt = new Map();
   for (const r of W.wallRuins) {
     const ci = Math.floor(r.y / CHUNK) * W.CN + Math.floor(r.x / CHUNK);
@@ -3091,6 +3122,7 @@ function genChunkObjs(W, ci) {
       out.push({ ...extra, v: Math.floor(hash2(x, y, 520) * 2), s: 0.85 + hash2(x, y, 521) * 0.3 });
     }
   }
+  for (const o of (W.obstAt && W.obstAt.get(ci)) || []) out.push(o);
   for (const r of W.ruinsAt.get(ci) || []) out.push({ kind: 'mauer', x: r.x, y: r.y, dir: r.dir, h: r.h, tower: r.tower, v: 0, s: 1 });
   for (let y = cy0; y < cy0 + CHUNK; y++) for (let x = cx0; x < cx0 + CHUNK; x++) {
     if (W.tiles[y * N + x] !== T.FIELD) continue;
