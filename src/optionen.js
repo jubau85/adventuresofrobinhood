@@ -21,7 +21,7 @@ export const HAUSSTILE = [
   ['neu', 'Baukasten', 'Häuser nach Gegend aus dem Blender-Baukasten: England, Norddeutschland, Oberitalien (die übrigen folgen)'],
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu' };
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true };
 
 export function opts() {
   if (!G.opt) {

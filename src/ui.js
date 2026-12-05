@@ -75,6 +75,8 @@ import {
 } from './barons.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
+import { sym, symInstall, symFill } from './symbole.js';
+import { initTips, tipCheck, hideTip, begriff, tipAttr, tipText, LEX } from './erklaer.js';
 
 export function byId(id) { return document.getElementById(id); }
 
@@ -102,6 +104,8 @@ export function updateHUD() {
   mode.hidden = !label;
   set('hud-mode', label);
   set('order-label', { folgen: 'Folgen', halten: 'Halten', angriff: 'Angriff' }[s.order]);
+  const oi = byId('order-ico');
+  if (oi && oi.dataset.sym !== s.order) { oi.dataset.sym = s.order; symFill(oi.parentNode); }
   const hpEl = byId('hud-hp-wrap');
   if (hpEl) hpEl.classList.toggle('low', s.player.hp < s.player.st.maxHp * 0.35);
   const ride = document.querySelector('[data-tool="ride"]');
@@ -407,10 +411,13 @@ function panelToast() {
   if (!el || !m || m.t <= toastT || !G.ui || !G.ui.panel || m.chatter) return;
   toastT = m.t;
   if (m.kind === 'info' && G.ui.panel !== 'town' && G.ui.panel !== 'castle') return;
-  el.textContent = m.text; el.className = `panel-toast ${m.kind}`; el.hidden = false;
+  el.innerHTML = msgSym(m.kind) + esc(m.text); el.className = `panel-toast ${m.kind}`; el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.classList.add('aus'); toastTimer = setTimeout(() => { el.hidden = true; }, 400); }, 4200 + Math.min(4000, m.text.length * 25));
 }
+// Art der Meldung als Symbol: Erfolg, Gefahr, Gold, Nachricht, Gespräch
+const LOG_SYM = { good: 'haken', bad: 'warnung', gold: 'gold', info: 'info', chat: 'sprechen' };
+function msgSym(kind) { return sym(LOG_SYM[kind] || 'info', 'msym'); }
 export function renderLog() {
   panelToast();
   const el = byId('log');
@@ -418,7 +425,7 @@ export function renderLog() {
   const keep = (m) => mode === 'alle' || (mode === 'wichtig' && !m.chatter && m.kind !== 'info');
   const msgs = mode === 'aus' ? [] : G.messages.filter(keep).slice(G.bb ? -5 : -8);
   if (G.ui && G.ui.panel === 'chronik') refreshPanel();
-  el.innerHTML = msgs.map((m) => `<p class="msg ${m.kind}" data-t="${m.t}" title="Chronik öffnen (N)">${esc(m.text)}</p>`).join('')
+  el.innerHTML = msgs.map((m) => `<p class="msg ${m.kind}" data-t="${m.t}" title="Chronik öffnen (N)">${msgSym(m.kind)}${esc(m.text)}</p>`).join('')
     + `<button class="logmode" type="button" data-logmode="1" title="Meldungen: alle, nur wichtige oder aus (V). In der Chronik (N) steht immer alles.">Meldungen: ${LOG_MODE_NAME[mode]} <kbd>V</kbd></button>`;
 }
 
@@ -452,6 +459,61 @@ export function closeDialog(accept) {
 }
 
 // ---------------------------------------------------------------- Tafeln
+// Symbole der Tafeln und Reiter (symbole.js)
+const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auftrag', politics: 'politik', kerker: 'kerker', map: 'karte', menu: 'menue', optionen: 'zahnrad', help: 'hilfe', chronik: 'chronik', victory: 'krone', cheat: 'schluessel', siege: 'tor', camp: 'zelt', see: 'schiff' };
+const TAB_SYM = {
+  info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
+  lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
+  map: 'karte', barone: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
+  sonst: 'feder', fahrt: 'schiff', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+};
+// Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
+const HILFE = {
+  'town:info': 'Die Übersicht des Ortes: wem er gehört, was er erzeugt und braucht und wie seine Leute zu dir stehen. Die Farbe oben zeigt die Partei, daneben dein Ansehen bei ihr.',
+  'markt': 'Kaufen und verkaufen. „Vorrat“ ist, was der Ort hat, „Kauf“ und „Verkauf“ sind die Preise je Stück. Was der Ort selbst erzeugt („von hier“), ist billig, was er braucht („gefragt“), bringt mehr. Gekauftes kommt in deine Ladung; was in deinem Burglager liegt, verkaufst du direkt von dort.',
+  'waren': 'Waffen, Rüstungen, Schilde und Pferde. Gekauftes liegt in deiner Truhe, anlegen kannst du es in der Gefolge-Tafel (I). Bessere Stücke brauchen teils Waren wie Eisen oder Leder.',
+  'auftraege': 'Aufträge des Ortes. Bis zu sechs kannst du zugleich annehmen. Sie bringen Gold, Ruhm und Ansehen bei der Partei des Ortes. Fehlt dir die Zeit, schickst du einen Gefährten („Jemanden schicken“).',
+  'truppen': 'Hier wirbst du Männer für deine Banner: Handgeld sofort, danach jeden Tag Sold. Im Feld essen je acht Mann eine Ration am Tag aus deiner Ladung.',
+  'castle:ausbau': 'Deine Burg wächst Stufe um Stufe. Auf den Bauplätzen errichtest du Gebäude: Holzfäller und Steinbruch liefern Baustoff, Felder und Schafzucht Essen, Kaserne und Stall mehr Gefolge und Tragkraft. Jeder Bau braucht Gold, Holz oder Stein und einige Tage.',
+  'castle:halle': 'Im Rittersaal warten Männer, die dir als Gefährten dienen wollen. Gefährten wachsen mit Erfahrung, kosten aber jeden Tag Sold.',
+  'castle:gefolge': 'Wer mit dir ins Feld zieht und wer in der Garnison bleibt. Plätze im Feld bringt die Kaserne.',
+  'castle:lager': 'Das Burglager: Baustoffe, Essen und Waren deiner Burg. Hier lädst du zwischen deiner Ladung und dem Lager um. Jeder Kopf isst jeden Tag eine Ration daraus.',
+  'castle:bergfried': 'Die Räume des Bergfrieds bringen Vorteile, etwa die Schreibstube ein Zehntel mehr Einnahmen.',
+  'castle:familie': 'Heirat, Kinder und Bündnisse durch Ehe.',
+  'ruest': 'Waffen, Rüstungen und Pferde aus deiner eigenen Schmiede und deinem Stall.',
+  'party:gefolge': 'Links wählst du eine Person, rechts stehen ihre Werte und ihre Ausrüstung. Fahre über einen unterstrichenen Begriff für eine Erklärung. Aus der Truhe legst du Waffen, Rüstungen, Schilde und Pferde an; grüne Zahlen heißen besser.',
+  'party:banner': 'Deine Truppen in Bannern. Jedes Banner hat einen Führer, eine Formation und ein Verhalten in der Schlacht. Neue Männer wirbst du in Orten unter „Truppen werben“.',
+  'party:reisen': 'Schick Gefährten mit Briefen, Lieferungen oder als Händler los. Die Tafel nennt Dauer, Zehrgeld, Gefahr und Aussicht. Mit „Wiederholen“ wird daraus eine feste Route.',
+  'quests': 'Deine angenommenen Aufträge mit Ziel und Frist. Neue gibt es in Städten und Dörfern im Reiter „Aufträge“.',
+  'politics:list': 'Dein Ansehen bei jeder Partei. Ab +50 bist du verbündet, ab −30 wird sie feindlich. Aufträge heben das Ansehen beim Auftraggeber, Kämpfe gegen eine Partei senken es.',
+  'politics:uebersicht': 'Wer mit wem Krieg führt, wer in Fehde liegt, wer wen gefangen hält und wo Landfrieden gilt.',
+  'map:map': 'Klicke auf einen Ort, um dorthin zu reisen. Mausrad oder + und − zoomen, Ziehen verschiebt. Übers Meer geht es nur per Schiff von einem Hafen aus.',
+  'map:barone': 'Die Barone wirtschaften, bauen ihre Burgen aus und führen Fehden, auch gegen dich. Hier siehst du ihre Stärke und wie sie zu dir stehen.',
+  'map:krieg': 'Die Kriege der Könige: Jede Partei hat drei Heerführer, die Männer werben, einander zur Schlacht stellen und Burgen belagern.',
+  'map:grafschaften': 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein besonderer Vorzug.',
+  'map:mitspieler': 'Frieden, Fehde und Bündnis mit den anderen Herren der Partie.',
+  'chronik': 'Alle Meldungen zum Nachlesen, die neuesten oben. Mit den Reitern filterst du nach Kampf, Erfolgen und Übrigem. Mit V wählst du, welche Meldungen unten links erscheinen.',
+  'siege': 'Die Belagerungstafel: Vorräte, Mauern und Moral beider Seiten, dazu Belagerungswerke und Verhandlungen.',
+  'camp': 'Ein Lager abseits der Wege: Hier gibt es Waren und Männer, die keinem Herrn gehören.',
+  'see': 'In fernen Häfen handeln, dann weiterfahren oder heimkehren.',
+  'kerker': 'Du bist gefangen. Zahle Lösegeld, warte auf einen Austausch oder wage die Flucht.',
+};
+function hilfeKey() { const k = G.ui.panel, t = G.ui.tab; return HILFE[`${k}:${t}`] ? `${k}:${t}` : HILFE[t] ? t : HILFE[k] ? k : null; }
+function hilfeSeen(kind) {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem('ritter-tafelhilfe') || '[]'); } catch (e) { seen = []; }
+  if (!Array.isArray(seen)) seen = [];
+  if (seen.includes(kind)) return true;
+  seen.push(kind);
+  try { localStorage.setItem('ritter-tafelhilfe', JSON.stringify(seen)); } catch (e) { /* ohne Speicher */ }
+  return false;
+}
+function hilfeBox() {
+  const key = hilfeKey();
+  if (!G.ui.hilfe || !key) return '';
+  return `<aside class="tafelhilfe" role="note">${sym('info')}<div><b>Worum geht es hier?</b><p>${esc(HILFE[key])}</p><p class="muted">Alle Begriffe erklärt: Hilfe <kbd>H</kbd>, Reiter „Lexikon“. Über unterstrichene Begriffe und Werte fahren zeigt mehr.</p></div><button class="btn sm" data-act="hilfezu">Verstanden</button></aside>`;
+}
+
 const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', optionen: 'o', help: 'help', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
 
 export function openPanel(kind, arg = null, tab = null) {
@@ -462,6 +524,9 @@ export function openPanel(kind, arg = null, tab = null) {
   G.ui.panel = kind;
   G.ui.arg = arg;
   G.ui.tab = tab || DEFAULT_TAB[kind];
+  const hasHelp = !!HILFE[kind] || kind === 'town' || Object.keys(HILFE).some((h) => h.startsWith(`${kind}:`));
+  G.ui.hilfe = opts().erklaer !== false && hasHelp ? !hilfeSeen(kind) : false;
+  hideTip();
   if (kind === 'party' && !G.ui.sel) G.ui.sel = G.s.player.id;
   if (kind === 'town' && arg) refreshTownQuests(arg);
   byId('panel').hidden = false;
@@ -477,6 +542,7 @@ export function closePanel() {
   if (G.s && G.s.captive) { if (G.ui.panel !== 'kerker') openPanel('kerker'); return; }
   G.ui.panel = null;
   byId('panel').hidden = true;
+  hideTip();
 }
 
 export function panelOpen() { return !!G.ui.panel; }
@@ -509,27 +575,33 @@ function renderPanel() {
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
     map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
   })[k]();
-  byId('panel-title').textContent = out.title;
+  const ps = k === 'town' && G.ui.arg && G.ui.arg.type === 'burg' ? 'burg' : PANEL_SYM[k];
+  byId('panel-title').innerHTML = `${ps ? sym(ps, 'ptitle') : ''}${esc(out.title)}`;
   byId('panel-sub').innerHTML = out.sub || '';
-  byId('panel-tabs').innerHTML = (out.tabs || []).map(([id, label]) => `<button class="tab${id === G.ui.tab ? ' active' : ''}" data-act="tab" data-tab="${id}">${esc(label)}</button>`).join('');
+  byId('panel-tabs').innerHTML = (out.tabs || []).map(([id, label]) => `<button class="tab${id === G.ui.tab ? ' active' : ''}" data-act="tab" data-tab="${id}">${TAB_SYM[id] ? sym(TAB_SYM[id]) : ''}${esc(label)}</button>`).join('');
   byId('panel-tabs').hidden = !(out.tabs && out.tabs.length > 1);
-  byId('panel-body').innerHTML = out.body;
+  byId('panel-body').innerHTML = hilfeBox() + out.body;
+  const hb = byId('panel-hilfe');
+  if (hb) { hb.hidden = !hilfeKey(); hb.classList.toggle('on', !!G.ui.hilfe); hb.setAttribute('aria-pressed', String(!!G.ui.hilfe)); }
   if (out.after) out.after();
+  tipCheck();
 }
 
 // ---------------------------------------------------------------- Bausteine
-function goldChip(n) { return `<span class="chip gold">${fmt(n)} Gold</span>`; }
+function goldChip(n) { return `<span class="chip gold">${sym('gold')}${fmt(n)} Gold</span>`; }
+const COST_SYM = { gold: 'gold', holz: 'holz', stein: 'stein', eisen: 'eisen', getreide: 'getreide' };
 function costChips(cost) {
   return Object.entries(cost).map(([k, v]) => {
     const have = k === 'gold' ? G.s.gold : (G.s.castle.storage[k] || 0) + (G.s.cargo[k] || 0);
     const name = k === 'gold' ? 'Gold' : GOODS[k].name;
-    return `<span class="chip ${have >= v ? 'ok' : 'miss'}">${fmt(v)} ${name}</span>`;
+    return `<span class="chip ${have >= v ? 'ok' : 'miss'}"${have >= v ? '' : tipText(`Fehlt noch: ${fmt(v - have)} ${name}`, `Du hast ${fmt(have)} (Burglager und Ladung zusammen).`)}>${COST_SYM[k] ? sym(COST_SYM[k]) : ''}${fmt(v)} ${name}</span>`;
   }).join('');
 }
 function repPill(f) {
   const v = G.s.rep[f];
   const st = repStatus(v);
-  return `<span class="pill ${st.cls}">${st.label} · ${v > 0 ? '+' : ''}${v}</span>`;
+  const tk = { ally: 'verbuendet', friend: 'freundlich', neutral: 'neutral', wary: 'misstrauisch', hostile: 'feindlich' }[st.cls];
+  return `<span class="pill ${st.cls}"${tk ? tipAttr(tk) : ''}>${st.label} · ${v > 0 ? '+' : ''}${v}</span>`;
 }
 // „bei den Sachsen“, aber „bei der Kirche“, „bei der Gilde“
 function beiFaction(f) { const n = FACTIONS[f].short; return n === 'Kirche' || n === 'Gilde' ? `bei der ${n}` : `bei den ${n}`; }
@@ -556,7 +628,7 @@ function questCard(q, buttons) {
   return `<article class="quest">
     <header><b>${esc(q.title)}</b>${swatch(q.faction)}<span class="muted">${esc(s.name)}</span></header>
     <p>${esc(q.desc)}</p>
-    <div class="chips">${goldChip(r.gold)}<span class="chip">Ansehen +${r.rep}</span><span class="chip">Ruhm +${r.renown}</span>${q.deadline ? `<span class="chip">Frist Tag ${q.deadline}</span>` : `<span class="chip">${q.days} Tage Zeit</span>`}</div>
+    <div class="chips">${goldChip(r.gold)}<span class="chip"${tipAttr('ansehen')}>${sym('politik')}Ansehen +${r.rep}</span><span class="chip"${tipAttr('ruhm')}>${sym('ruhm')}Ruhm +${r.renown}</span>${q.deadline ? `<span class="chip">${sym('uhr')}Frist Tag ${q.deadline}</span>` : `<span class="chip">${sym('uhr')}${q.days} Tage Zeit</span>`}</div>
     ${buttons ? `<div class="row">${buttons}</div>` : ''}
   </article>`;
 }
@@ -1054,7 +1126,7 @@ function seePanel() {
       ? `<div class="actions"><h3>Weiterfahrt</h3>${onward}<h3>Heimfahrt</h3>${home}</div>`
       : `<p>${esc(o.desc)}</p><p class="meta">${space} · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
   <div class="table-wrap"><table class="market">
-    <thead><tr><th>Ware</th><th>Vorrat</th><th>Kauf</th><th></th><th>Verkauf</th><th></th><th>Dabei</th></tr></thead>
+    <thead><tr><th>Ware</th><th${tipAttr('vorrat')}>Vorrat</th><th${tipAttr('kauf')}>Kauf</th><th></th><th${tipAttr('verkauf')}>Verkauf</th><th></th><th${tipAttr('ladungSp')}>Dabei</th></tr></thead>
     <tbody>${rows}</tbody>
   </table></div>
   <p class="hint">Fernware verkauft sich im Königreich gut: Pelze in den Städten, Wachs bei den Abteien, Gerfalken auf den Burgen. Je mehr du an einem Ort verkaufst, desto weniger zahlt man dort.</p>`,
@@ -1091,7 +1163,7 @@ function marketTable(site) {
   const storeVal = GOOD_IDS.reduce((a, g) => a + Math.max(0, (G.s.castle.storage[g] || 0) - storeKeep(g)) * storedSellPrice(site, g), 0);
   return `<p class="meta">Ladung <b>${cargoUsed()}/${cargoCap()}</b>${ship ? ` · Laderaum der Kogge <b>${holdLoad()}/${KOGGE.hold}</b>` : ''} · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
   <div class="table-wrap"><table class="market">
-    <thead><tr><th>Ware</th><th>Vorrat</th><th>Kauf</th><th></th><th>Verkauf</th><th></th><th>Ladung</th><th>Lager</th><th></th></tr></thead>
+    <thead><tr><th>Ware</th><th${tipAttr('vorrat')}>Vorrat</th><th${tipAttr('kauf')}>Kauf</th><th></th><th${tipAttr('verkauf')}>Verkauf</th><th></th><th${tipAttr('ladungSp')}>Ladung</th><th${tipAttr('lagerSp')}>Lager</th><th></th></tr></thead>
     <tbody>${rows}</tbody>
   </table></div>
   <div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
@@ -1317,11 +1389,11 @@ function castleBuild() {
   const st = c.storage;
   return `${conText}
     <div class="summary">
-      <div><span class="label">Tagesbilanz</span><b class="${inc - cost >= 0 ? 'pos' : 'neg'}">${inc - cost >= 0 ? '+' : ''}${inc - cost} Gold</b><span class="muted">${bal.income.map(([n, v]) => `${n} +${v}`).join(', ')}${bal.costs.length ? '; ' + bal.costs.map(([n, v]) => `${n} −${v}`).join(', ') : ''}${bal.taxDay || G.s.taxOwed ? `. Abgaben an den Vogt: ${bal.taxDay} Gold am Tag werden angeschrieben, offen sind ${Math.round(G.s.taxOwed || 0)} Gold. Sein Steuereintreiber holt sie einmal im Vierteljahr.` : ''}</span></div>
+      <div><span class="label">${begriff('Tagesbilanz', 'tagesbilanz')}</span><b class="${inc - cost >= 0 ? 'pos' : 'neg'}">${inc - cost >= 0 ? '+' : ''}${inc - cost} Gold</b><span class="muted">${bal.income.map(([n, v]) => `${n} +${v}`).join(', ')}${bal.costs.length ? '; ' + bal.costs.map(([n, v]) => `${n} −${v}`).join(', ') : ''}${bal.taxDay || G.s.taxOwed ? `. Abgaben an den Vogt: ${bal.taxDay} Gold am Tag werden angeschrieben, offen sind ${Math.round(G.s.taxOwed || 0)} Gold. Sein Steuereintreiber holt sie einmal im Vierteljahr.` : ''}</span></div>
       ${seatSite() ? `<div><span class="label">Grafschaft</span><b>${esc(SHIRES[seatSite().id].name)}</b><span class="muted">${fmt(shireTax(seatSite().id))} Gold Abgaben am Tag. ${esc(SHIRES[seatSite().id].text)}</span></div>`
     : `<div><span class="label">Burgsiedlung</span><b>${villageHouses()} Häuser</b><span class="muted">${G.s.castle.level < 3 ? `Mit der nächsten Burgstufe ziehen weitere Familien nach ${esc(homeName())}.` : `${esc(homeName())} ist ein blühender Ort.`}</span></div>`}
-      <div><span class="label">Burglager</span><b>${st.holz || 0} Holz · ${st.stein || 0} Stein · ${st.eisen || 0} Eisen</b><span class="muted">${prodText(bal.prod)} Baustoffe in deiner Ladung zählen mit.</span></div>
-      <div><span class="label">Verpflegung</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.brot || 0} Brot, ${st.fleisch || 0} Fleisch, ${(st.hering || 0) + (st.stockfisch || 0)} Fisch im Lager, dazu ${st.getreide || 0} Getreide: Die Burgküche backt daraus bis zu ${bakeCap()} am Tag zu Brot (Zehntscheune und Mühle bei den Feldern mehr). ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
+      <div><span class="label">${begriff('Burglager', 'burglager')}</span><b>${st.holz || 0} Holz · ${st.stein || 0} Stein · ${st.eisen || 0} Eisen</b><span class="muted">${prodText(bal.prod)} Baustoffe in deiner Ladung zählen mit.</span></div>
+      <div><span class="label">${begriff('Verpflegung', 'ration')}</span><b class="${bal.food.short ? 'neg' : 'pos'}">${foodStock()} Rationen</b><span class="muted">${st.brot || 0} Brot, ${st.fleisch || 0} Fleisch, ${(st.hering || 0) + (st.stockfisch || 0)} Fisch im Lager, dazu ${st.getreide || 0} Getreide: Die Burgküche backt daraus bis zu ${bakeCap()} am Tag zu Brot (Zehntscheune und Mühle bei den Feldern mehr). ${foodNeed()} ${foodNeed() === 1 ? 'Mund' : 'Münder'} am Tisch: Täglich ${foodNeed()} ${foodNeed() === 1 ? 'Ration' : 'Rationen'}.${bal.food.short ? ` Es fehlen ${bal.food.short}, die für je ${FOOD_PRICE} Gold zugekauft werden.` : ''} Felder, Schafzucht und Jagd füllen die Vorräte.</span></div>
       <div class="row"><button class="btn" data-act="rest">Rasten</button></div>
     </div>
     <h3>Bergfried</h3>
@@ -1343,7 +1415,7 @@ function castleTypeSection() {
     return `<article class="bcard${here ? ' built' : ''}">
       <header><b>${esc(d.name)}</b><span class="lvl">${d.inner} im Hof · ${d.outer} davor</span></header>
       <p class="muted">${esc(d.desc)}</p>
-      <p><span class="label">Verteidigung</span> ${d.def ? `+${d.def} (ab der Holzburg)` : 'keine zusätzliche'}</p>
+      <p><span class="label">${begriff('Verteidigung', 'verteidigung')}</span> ${d.def ? `+${d.def} (ab der Holzburg)` : 'keine zusätzliche'}</p>
       ${here ? '<p class="muted">So ist deine Burg angelegt.</p>' : `${free ? '<p class="muted">Solange nur die Ruine steht, ist das bloß ein Plan und kostet nichts.</p>' : `<div class="chips">${costChips(cost)}<span class="chip">${typeChangeDays(t)} Tage</span></div>`}
       ${lost.length ? `<p class="warn">Kein Platz mehr für: ${esc(lost.map((x) => BUILDINGS[x.id].name).join(', '))}</p>` : ''}
       <button class="btn${can ? ' primary' : ''}" data-act="settype" data-type="${t}" ${can ? '' : 'disabled'}>${free ? 'So anlegen' : 'Umbauen'}</button>`}
@@ -1364,7 +1436,7 @@ function plotList(inner) {
 }
 
 function unitStatsLine(u) {
-  return `LP ${u.st.maxHp} · Angriff ${Math.round(u.st.atk)} · Schutz ${Math.round(u.st.def)}${u.st.ranged ? ` · Reichweite ${u.st.range}` : ''}`;
+  return `${begriff('LP', 'leben')} ${u.st.maxHp} · ${begriff('Angriff', 'angriff')} ${Math.round(u.st.atk)} · ${begriff('Schutz', 'schutz')} ${Math.round(u.st.def)}${u.st.ranged ? ` · ${begriff('Reichweite', 'reichweite')} ${u.st.range}` : ''}`;
 }
 
 // Anwärter als Karte (Rittersaal, Waldlager, Söldner im Ort); act: Aktion beim Anwerben
@@ -1388,7 +1460,7 @@ function campPanel() {
     <td class="num strong">${G.s.cargo[r.good] || 0}</td></tr>`).join('');
   const body = `<p class="lede">${esc(CAMP_TEXT[c.camp] || '')}</p>
     ${rows ? `<p class="meta">Ladung <b>${cargoUsed()}/${cargoCap()}</b> · Gold <b>${fmt(G.s.gold)}</b></p>
-    <div class="table-wrap"><table class="market"><thead><tr><th>Ware</th><th>Vorrat</th><th>Preis</th><th></th><th>Ladung</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="market"><thead><tr><th>Ware</th><th${tipAttr('vorrat')}>Vorrat</th><th${tipAttr('kauf')}>Preis</th><th></th><th${tipAttr('ladungSp')}>Ladung</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="hint">Was heute weg ist, kommt morgen nach.</p>` : ''}
     ${rec.length ? `<h3>Anwerben</h3><p class="meta">Im Feld ${partyMembers().length}/${partyCap()}</p><div class="rgrid">${rec.map((u, i) => recruitCard(u, i, 'camphire')).join('')}</div>` : ''}`;
   return { title: c.name, sub: 'Lager im Wald', tabs: [], body };
@@ -1430,7 +1502,7 @@ function castleStore() {
       <td class="btns"><button class="btn sm" data-act="store" data-good="${g}" data-n="all" ${cg ? '' : 'disabled'}>einlagern</button><button class="btn sm" data-act="load" data-good="${g}" data-n="10" ${st ? '' : 'disabled'}>10 aufladen</button></td></tr>`;
   }).join('');
   return `<p class="meta">Ladung ${cargoUsed()}/${cargoCap()}</p>
-    <div class="table-wrap"><table class="market"><thead><tr><th>Ware</th><th>Lager</th><th>Ladung</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="table-wrap"><table class="market"><thead><tr><th>Ware</th><th${tipAttr('lagerSp')}>Lager</th><th${tipAttr('ladungSp')}>Ladung</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="row"><button class="btn" data-act="storeall">Ganze Ladung einlagern</button></div>
     <p class="hint">Das Lager wird bei Überfällen geplündert, wenn die Verteidigung nicht reicht.</p>`;
 }
@@ -1447,9 +1519,10 @@ function rosterButton(u) {
   const hp = Math.round((u.hp / u.st.maxHp) * 100);
   const tr = u.status === 'reise' ? travelerTrip(u) : null;
   const where = tr ? ` · unterwegs ${esc(towardText(tripPos(tr).to))}` : u.status === 'kastellan' ? ` · Kastellan in ${esc((siteById(u.seat) || {}).name || '?')}` : u.status === 'verwundet' ? ` · verwundet (${u.woundedDays} T.)` : u.status === 'gefangen' && u.captive ? ` · gefangen in ${esc((siteById(u.captive.at) || {}).name || '?')}` : ` · ${hp} %`;
-  return `<button class="ros${sel ? ' sel' : ''}" data-act="sel" data-u="${u.id}"><b>${esc(u.name)}${u.kind === 'companion' ? wesenPunkt(unitWesen(u), `u:${u.id}`) : ''}</b><span>${CLASSES[u.cls].name} · St. ${u.level}${where}</span></button>`;
+  return `<button class="ros${sel ? ' sel' : ''}" data-act="sel" data-u="${u.id}"><b>${esc(u.name)}${u.kind === 'companion' ? wesenPunkt(unitWesen(u), `u:${u.id}`) : ''}</b><span>${CLASSES[u.cls].name} · Stufe ${u.level}${where}</span></button>`;
 }
 
+const SLOT_SYM = { waffe: 'schwert', ruestung: 'ruestung', schild: 'schild', pferd: 'pferd' };
 function partyView(atCastle) {
   const party = partyMembers();
   const gar = G.s.companions.filter((c) => c.status === 'garnison');
@@ -1460,7 +1533,7 @@ function partyView(atCastle) {
   const isPlayer = u.kind === 'player';
   const slots = SLOTS.map((s) => {
     const id = u.eq[s];
-    return `<div class="slot"><span class="label">${SLOT_NAME[s]}</span>${id ? `<div><b>${ITEMS[id].name}</b><span class="muted">${itemStats(id)}</span></div><button class="btn sm" data-act="unequip" data-slot="${s}">ablegen</button>` : '<div class="muted">leer</div>'}</div>`;
+    return `<div class="slot"><span class="label">${sym(SLOT_SYM[s] || 'schwert')}${SLOT_NAME[s]}</span>${id ? `<div><b>${ITEMS[id].name}</b><span class="muted">${itemStats(id)}</span></div><button class="btn sm" data-act="unequip" data-slot="${s}">ablegen</button>` : '<div class="muted">leer</div>'}</div>`;
   }).join('');
   const chest = G.s.inventory.map((id, i) => {
     const d = previewEquip(u, id);
@@ -1478,19 +1551,19 @@ function partyView(atCastle) {
     if (u.status === 'reise') moves = `<span class="muted">${esc(u.name)} ist auf Reisen (Reiter „Reisen &amp; Handel“).</span>`;
     else moves += ` <button class="btn danger" data-act="dismiss">Entlassen</button>`;
   }
-  const xp = `${u.xp}/${xpNeeded(u.level)} EP`;
+  const xp = `${u.xp}/${xpNeeded(u.level)} ${begriff('EP', 'ep')}`;
   return `<div class="party">
     <aside class="roster">
-      <h4>Im Feld (${party.length}/${partyCap()})</h4>
+      <h4${tipAttr('gefolge')}>Im Feld (${party.length}/${partyCap()})</h4>
       ${rosterButton(G.s.player)}${party.map(rosterButton).join('')}
-      ${gar.length ? `<h4>Garnison</h4>${gar.map(rosterButton).join('')}` : ''}
+      ${gar.length ? `<h4${tipAttr('garnison')}>Garnison</h4>${gar.map(rosterButton).join('')}` : ''}
       ${wnd.length ? `<h4>Verwundet</h4>${wnd.map(rosterButton).join('')}` : ''}
-      ${cas.length ? `<h4>Kastellane</h4>${cas.map(rosterButton).join('')}` : ''}
+      ${cas.length ? `<h4${tipAttr('kastellan')}>Kastellane</h4>${cas.map(rosterButton).join('')}` : ''}
       ${away.length ? `<h4>Unterwegs</h4>${away.map(rosterButton).join('')}` : ''}
       ${G.s.companions.some((c) => c.status === 'gefangen') ? `<h4>In Gefangenschaft</h4>${G.s.companions.filter((c) => c.status === 'gefangen').map(rosterButton).join('')}` : ''}
     </aside>
     <div class="detail">
-      <header><h3>${esc(u.name)}</h3><span class="muted">${CLASSES[u.cls].name} · Stufe ${u.level} · ${xp}${u.wage ? ` · Sold ${u.wage}/Tag` : ''}</span></header>
+      <header><h3>${esc(u.name)}</h3><span class="muted">${CLASSES[u.cls].name} · ${begriff('Stufe', 'stufe')} ${u.level} · ${xp}${u.wage ? ` · ${begriff('Sold', 'sold')} ${u.wage}/Tag` : ''}</span></header>
       <p class="stats">${unitStatsLine(u)} · Lebenskraft ${Math.ceil(u.hp)}</p>
       ${isPlayer ? '' : `<p class="muted"><b>Charakter:</b> ${esc(persText(persOf(u)))}. Als Bannerführer ${esc(persHint(persOf(u)))}.</p>
       <p class="muted wesen"><b>Wesen:</b> ${wesenPunkt(unitWesen(u), `u:${u.id}`)}${esc(wesenText(unitWesen(u), `u:${u.id}`, { sie: u.female }))}</p>`}
@@ -1520,7 +1593,7 @@ function dayClock(t) { const d = Math.floor(t); return `Tag ${d}, ${clockText((t
 function pct(x) { return `${Math.round(x * 100)} %`; }
 function whoOptions(sel, allowNone = false, exclude = []) {
   const list = travelCandidates().filter((u) => !exclude.includes(String(u.id)));
-  return `${allowNone ? '<option value="">niemand</option>' : ''}${list.map((u) => `<option value="${u.id}" ${String(sel) === String(u.id) ? 'selected' : ''}>${esc(u.name)} (${esc(CLASSES[u.cls].name)}, St. ${u.level}, ${u.status === 'party' ? 'im Gefolge' : 'Garnison'})</option>`).join('')}`;
+  return `${allowNone ? '<option value="">niemand</option>' : ''}${list.map((u) => `<option value="${u.id}" ${String(sel) === String(u.id) ? 'selected' : ''}>${esc(u.name)} (${esc(CLASSES[u.cls].name)}, Stufe ${u.level}, ${u.status === 'party' ? 'im Gefolge' : 'Garnison'})</option>`).join('')}`;
 }
 function planNote(pl, kind) {
   if (!pl.legs) return pl.why ? `<p class="muted">${esc(pl.why)}</p>` : '';
@@ -2160,6 +2233,11 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
       <div class="gfx" role="group" aria-label="Bildrate"><span class="label">Bildrate (F3)</span>${onoff('fps')}</div>
+      <h3>Hilfen</h3>
+      <div class="gfx" role="group" aria-label="Erklärungen in Tafeln"><span class="label">Erklärung beim ersten Öffnen einer Tafel</span>${onoff('erklaer')}</div>
+      <div class="gfx" role="group" aria-label="Ratgeber"><span class="label">Ratgeber „Erste Schritte“</span>${onoff('ratgeber')}</div>
+      <p class="hint">Die Erklärung einer Tafel holst du jederzeit mit dem Knopf <b>?</b> oben in der Tafel zurück. Fährst du über einen Wert oder einen unterstrichenen Begriff, erscheint eine kurze Erklärung; auf dem Tablet genügt Antippen.</p>
+      <div class="row"><button class="btn sm" data-act="hilfereset">Alle Erklärungen wieder zeigen</button></div>
       <h3>Schlachten</h3>
       <div class="gfx wrap" role="group" aria-label="Schlachtgröße"><span class="label">Schlachtgröße</span>${seg('optv', SCHLACHTGROESSEN, o.schlacht).replaceAll('data-act="optv"', 'data-act="optv" data-k="schlacht"')}</div>
       <p class="hint">${esc((SCHLACHTGROESSEN.find(([k]) => k === o.schlacht) || SCHLACHTGROESSEN[0])[2])}. So viele Figuren stehen leibhaftig im Feld, wenn Heere aufeinandertreffen. Die Bildrate (F3) zeigt, was dein Rechner schafft.</p>
@@ -2213,7 +2291,7 @@ function chronikPanel() {
       day = m.day;
       html += `<h3 class="chronik-tag">Tag ${m.day} · ${SEASONS[seasonIndex(m.day)]} ${yearOf(m.day)}</h3><ol class="chronik">`;
     }
-    html += `<li class="msg ${m.kind}"><time>${clockText(m.time)}</time>${esc(m.text)}</li>`;
+    html += `<li class="msg ${m.kind}"><time>${clockText(m.time)}</time><span>${msgSym(m.kind)}${esc(m.text)}</span></li>`;
   }
   if (day !== null) html += '</ol>';
   return {
@@ -2303,6 +2381,8 @@ function questById(id) { return G.s.quests.find((q) => q.id === Number(id)); }
 
 const ACTIONS = {
   close: () => closePanel(),
+  tafelhilfe: () => { G.ui.hilfe = !G.ui.hilfe; },
+  hilfezu: () => { G.ui.hilfe = false; },
   resume: () => closePanel(),
   mpleave: () => { if (G.mpLeaveNow) G.mpLeaveNow(); refreshPanel(); },
   pvpopen: () => openPanel('map', null, 'mitspieler'),
@@ -2529,6 +2609,7 @@ const ACTIONS = {
   menu: () => openPanel('menu'),
   res: (d) => { setOpt('aufloesung', d.v); renderPanel(); },
   opt: (d) => { setOpt(d.k, d.v === '1'); renderPanel(); },
+  hilfereset: () => { try { localStorage.removeItem('ritter-tafelhilfe'); } catch (e) { /* ohne Speicher */ } if (G.s) G.s.ratgeber = null; log('Die Erklärungen erscheinen wieder beim ersten Öffnen jeder Tafel.', 'good'); },
   optv: (d) => { setOpt(d.k, d.v); renderPanel(); },
   vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
@@ -2539,6 +2620,10 @@ const ACTIONS = {
 
 export function initUI() {
   G.onLog = renderLog;
+  // Symbole und Erklärblasen (symbole.js, erklaer.js)
+  symInstall();
+  symFill();
+  initTips();
   // Kunde: wichtige Nachricht (Geburt, Rückkehr von einer Reise); bleibt stehen, bis man klickt (höchstens 30 Sekunden)
   const kunde = byId('kunde');
   if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });

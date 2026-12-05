@@ -897,6 +897,7 @@ function tool(name) {
     case 'map': if (G.s.testfeld) log('Das Testfeld ist eine eigene kleine Karte, die große Karte gibt es hier nicht.', 'bad'); else togglePanel('map'); break;
     case 'chronik': togglePanel('chronik'); break;
     case 'menu': togglePanel('menu'); break;
+    case 'help': togglePanel('help'); break;
     case 'music': toggleMusic(); break;
     case 'ride': if (!panelOpen()) toggleRide(); break;
     case 'order': cycleOrder(); break;

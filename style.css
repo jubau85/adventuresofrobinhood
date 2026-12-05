@@ -61,12 +61,17 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .hud-time { font-family: var(--font-head); font-size: 16px; color: var(--parchment); }
 #hud-clock { color: var(--gold); }
 #hud-mode { color: var(--oak); background: var(--gold); padding: 0 8px; border-radius: 3px; font-family: var(--font-ui); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.ico { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; }
-.ico.coin { background: radial-gradient(circle at 35% 35%, #f6d77a, var(--gold) 55%, var(--gold-deep)); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
-.ico.star { background: var(--parchment); clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 36%); border-radius: 0; }
-.ico.heart { background: #c9483a; clip-path: polygon(50% 92%, 6% 46%, 6% 22%, 24% 6%, 50% 22%, 76% 6%, 94% 22%, 94% 46%); border-radius: 0; }
-.ico.shield { background: var(--sky); clip-path: polygon(8% 6%, 92% 6%, 92% 52%, 50% 96%, 8% 52%); border-radius: 0; }
-.ico.sack { background: #a7835a; border-radius: 40% 40% 48% 48%; }
+/* Symbole (symbole.js): Strichzeichnungen in der Schriftfarbe, 1em groß */
+.sym { display: inline-block; width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
+.ico { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
+.ico .sym { width: 100%; height: 100%; vertical-align: 0; }
+.ico.c-gold { color: var(--gold); }
+.ico.c-ruhm { color: #f3e3b6; }
+.ico.c-leben { color: #e46a55; }
+.ico.c-gefolge { color: #8db5e0; }
+.ico.c-ladung { color: #cfa577; }
+.stat, #hud-date, #hud-clock { cursor: help; border-radius: 3px; }
+.stat:focus-visible, #hud-date:focus-visible, #hud-clock:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- Minikarte, Meldungen, Hinweis */
 #minimap {
@@ -87,6 +92,10 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .msg.bad { border-left-color: #e0604a; }
 .msg.gold { border-left-color: var(--gold); color: #f8e7b5; }
 .msg.old { opacity: 0; }
+.msg .msym { margin-right: 6px; color: var(--parchment-3); }
+.msg.good .msym { color: #9fd67a; }
+.msg.bad .msym { color: #ff8a6a; }
+.msg.gold .msym { color: var(--gold); }
 #log .msg { pointer-events: auto; cursor: pointer; }
 #log .msg.old { pointer-events: none; }
 /* Umschalter der Meldungen: alle, nur wichtige, aus (V) */
@@ -222,8 +231,13 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.02em;
 }
 #toolbar button:hover { border-color: var(--gold-deep); color: #fff6dc; }
+#toolbar .ico { width: 17px; height: 17px; color: var(--gold); }
+#toolbar button.on .ico { color: var(--gold); }
+#toolbar button[data-tool="music"]:not(.on) .ico { opacity: 0.45; }
 /* Mittlere Breite: Tastenkürzel weglassen, damit die Leiste in eine Reihe passt */
-@media (max-width: 1180px) and (min-width: 721px) { #toolbar kbd { display: none; } #toolbar button { padding: 6px 10px; } }
+/* Schmalere Fenster: zuerst die Tastenkürzel weg (sie stehen in der Erklärblase), dann nur noch Symbole */
+@media (max-width: 1440px) and (min-width: 721px) { #toolbar kbd { display: none; } #toolbar button { padding: 6px 10px; } }
+@media (max-width: 1100px) and (min-width: 721px) { #toolbar button > span { display: none; } #toolbar button { padding: 7px 10px; } #toolbar .ico { width: 19px; height: 19px; } }
 #toolbar button.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); color: var(--gold); }
 #toolbar button:focus-visible, .btn:focus-visible, .tab:focus-visible, .ros:focus-visible, .close:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .narrow-only { display: none !important; }
@@ -243,6 +257,46 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 .panel-titles { min-width: 0; }
 #panel-title { margin: 0; font-family: var(--font-head); font-weight: 400; font-size: 28px; line-height: 1.1; color: var(--ink); text-wrap: balance; }
 #panel-sub { margin: 4px 0 0; color: var(--ink-soft); font-family: var(--font-ui); font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+/* „?“ neben dem Schließen: Worum geht es in dieser Tafel? */
+.panel-head .hilfe-btn { flex: none; width: 34px; height: 34px; margin-left: auto; margin-right: -4px; border-radius: 50%; border: 1px solid var(--parchment-3); background: var(--parchment-2); color: var(--ink); cursor: pointer; font: 700 17px var(--font-ui); }
+.panel-head .hilfe-btn:hover, .panel-head .hilfe-btn.on { background: var(--gold); border-color: var(--gold-deep); color: var(--ink); }
+.panel-head .hilfe-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#panel-title .ptitle { width: 0.82em; height: 0.82em; margin-right: 0.32em; vertical-align: -0.06em; color: var(--gold-deep); }
+.tab .sym { margin-right: 6px; color: var(--gold-deep); vertical-align: -0.16em; }
+.tab.active .sym { color: var(--wax); }
+.tafelhilfe { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--gold-deep); border-left-width: 4px; border-radius: 4px; background: rgba(210, 166, 69, 0.16); color: var(--ink); }
+.tafelhilfe > .sym { width: 22px; height: 22px; margin-top: 2px; color: var(--gold-deep); }
+.tafelhilfe div { flex: 1; min-width: 0; }
+.tafelhilfe b { font-family: var(--font-head); font-size: 16px; font-weight: 400; }
+.tafelhilfe p { margin: 3px 0 0; font-family: var(--font-body); font-size: 15px; line-height: 1.4; }
+.tafelhilfe p.muted { font-family: var(--font-ui); font-size: 13px; }
+.tafelhilfe .btn { flex: none; align-self: center; }
+@media (max-width: 560px) { .tafelhilfe { flex-wrap: wrap; } .tafelhilfe .btn { margin-left: 34px; } }
+/* Erklärte Begriffe im Text */
+.begriff { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; }
+.begriff:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; border-radius: 2px; }
+th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-color: rgba(90,67,48,0.45); text-underline-offset: 3px; }
+.slot .label .sym { width: 1.35em; height: 1.35em; margin-right: 5px; vertical-align: -0.35em; color: var(--gold-deep); }
+.chip .sym, .pill .sym { margin-right: 4px; vertical-align: -0.15em; }
+.chip.gold .sym { color: var(--gold-deep); }
+/* Die Erklärblase (erklaer.js) */
+#tip {
+  position: fixed; z-index: 60; left: 0; top: 0; max-width: min(340px, calc(100vw - 16px)); pointer-events: none;
+  padding: 8px 12px 9px; border-radius: 5px; border: 1px solid var(--gold-deep);
+  background: linear-gradient(var(--oak-2), var(--oak)); color: var(--bone); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  font: 14px/1.4 var(--font-ui); letter-spacing: 0.01em;
+}
+#tip header { display: flex; align-items: center; gap: 7px; font-family: var(--font-head); font-size: 16px; color: var(--parchment); }
+#tip header .sym { width: 17px; height: 17px; color: var(--gold); }
+#tip header b { font-weight: 400; }
+#tip header kbd { margin-left: auto; color: var(--gold); opacity: 1; }
+#tip p { margin: 4px 0 0; }
+#tip p:first-child { margin-top: 0; }
+#tip .tip-sum { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(216, 181, 74, 0.3); }
+#tip .tip-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+#tip .tip-list li { display: flex; justify-content: space-between; gap: 14px; }
+#tip .pos { color: #9fd67a; }
+#tip .neg { color: #ff9a80; }
 .close { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--parchment-3); background: var(--parchment-2); color: var(--ink); cursor: pointer; font-size: 16px; }
 .close:hover { background: var(--wax); color: var(--bone); border-color: var(--wax); }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 18px 0; border-bottom: 1px solid var(--parchment-3); }
@@ -258,6 +312,10 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   transition: opacity 0.35s;
 }
 .panel-toast.good { border-left-color: #7cc45a; }
+.panel-toast .msym { margin-right: 7px; }
+.panel-toast.good .msym { color: #9fd67a; }
+.panel-toast.bad .msym { color: #ff8a6a; }
+.panel-toast.gold .msym { color: var(--gold); }
 .panel-toast.gold { border-left-color: #d8b54a; }
 .panel-toast.bad { border-left-color: #d8503a; }
 .panel-toast.aus { opacity: 0; }
@@ -560,8 +618,10 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   .hud-time { font-size: 14px; gap: 2px 10px; }
   #minimap { width: 112px; height: 112px; top: 64px; }
   #toolbar { gap: 4px; }
-  #toolbar button { padding: 6px 8px; font-size: 13px; }
+  #toolbar button { padding: 7px 9px; font-size: 13px; }
   #toolbar kbd { display: none; }
+  #toolbar button > span { display: none; }
+  #toolbar .ico { width: 20px; height: 20px; }
   .narrow-only { display: inline-flex !important; }
   #panel { top: 56px; bottom: 0; transform: translateX(-50%); width: 100%; max-height: none; border-radius: 8px 8px 0 0; }
   .panel-head, .tabs, .panel-body { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }

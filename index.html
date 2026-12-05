@@ -13,15 +13,15 @@
 
   <header id="hud">
     <div class="hud-stats">
-      <span class="stat" title="Gold"><i class="ico coin" aria-hidden="true"></i><b id="hud-gold">0</b></span>
-      <span class="stat" title="Ruhm"><i class="ico star" aria-hidden="true"></i><b id="hud-renown">0</b></span>
-      <span class="stat" id="hud-hp-wrap" title="Lebenskraft"><i class="ico heart" aria-hidden="true"></i><b id="hud-hp">0</b></span>
-      <span class="stat" title="Gefolge im Feld"><i class="ico shield" aria-hidden="true"></i><b id="hud-party">0/0</b></span>
-      <span class="stat" title="Ladung"><i class="ico sack" aria-hidden="true"></i><b id="hud-cargo">0/0</b></span>
+      <span class="stat" data-tip="gold" tabindex="0"><i class="ico c-gold" data-sym="gold"></i><b id="hud-gold">0</b></span>
+      <span class="stat" data-tip="ruhm" tabindex="0"><i class="ico c-ruhm" data-sym="ruhm"></i><b id="hud-renown">0</b></span>
+      <span class="stat" id="hud-hp-wrap" data-tip="leben" tabindex="0"><i class="ico c-leben" data-sym="leben"></i><b id="hud-hp">0</b></span>
+      <span class="stat" data-tip="gefolge" tabindex="0"><i class="ico c-gefolge" data-sym="gefolge"></i><b id="hud-party">0/0</b></span>
+      <span class="stat" data-tip="ladung" tabindex="0"><i class="ico c-ladung" data-sym="ladung"></i><b id="hud-cargo">0/0</b></span>
     </div>
     <div class="hud-time">
-      <span id="hud-date">Tag 1</span>
-      <span id="hud-clock">08:00</span>
+      <span id="hud-date" data-tip="datum" tabindex="0">Tag 1</span>
+      <span id="hud-clock" data-tip="uhr" tabindex="0">08:00</span>
       <span id="hud-mode" hidden></span>
     </div>
   </header>
@@ -33,23 +33,25 @@
   <div id="battlebar" hidden aria-label="Schlachtleiste"></div>
 
   <nav id="toolbar" aria-label="Befehle">
-    <button data-tool="party" title="Gefolge & Ausrüstung (I)"><span>Gefolge</span><kbd>I</kbd></button>
-    <button data-tool="quests" title="Aufträge (J)"><span>Aufträge</span><kbd>J</kbd></button>
-    <button data-tool="politics" title="Politik (P)"><span>Politik</span><kbd>P</kbd></button>
-    <button data-tool="map" title="Karte (M)"><span>Karte</span><kbd>M</kbd></button>
-    <button data-tool="chronik" title="Chronik: alle Meldungen zum Nachlesen (N)"><span>Chronik</span><kbd>N</kbd></button>
-    <button data-tool="ride" title="Auf- und absitzen (R)"><span>Reiten</span><kbd>R</kbd></button>
-    <button data-tool="order" title="Befehl an das Gefolge (F)"><span id="order-label">Folgen</span><kbd>F</kbd></button>
-    <button data-tool="fast" title="Zeitraffer (T)"><span>Zeitraffer</span><kbd>T</kbd></button>
-    <button data-tool="zoomin" class="narrow-only" title="Näher (+)"><span>+</span></button>
-    <button data-tool="zoomout" class="narrow-only" title="Weiter (−)"><span>−</span></button>
-    <button data-tool="music" title="Musik an und aus (L), Geräusche mit K"><span id="music-label">Musik</span><kbd>L</kbd></button>
-    <button data-tool="menu" title="Menü (Esc)"><span>Menü</span><kbd>Esc</kbd></button>
+    <button data-tool="party" aria-label="Gefolge & Ausrüstung" data-tipt="Gefolge & Ausrüstung" data-tipx="Deine Gefährten ausrüsten, Banner und Truppen führen, Leute auf Reisen und Handelsfahrten schicken." data-tips="gefolge" data-tipk="I"><i class="ico" data-sym="gefolge"></i><span>Gefolge</span><kbd>I</kbd></button>
+    <button data-tool="quests" aria-label="Aufträge" data-tipt="Aufträge" data-tipx="Was du angenommen hast, mit Ziel und Frist. Neue Aufträge vergeben Städte und Dörfer." data-tips="auftrag" data-tipk="J"><i class="ico" data-sym="auftrag"></i><span>Aufträge</span><kbd>J</kbd></button>
+    <button data-tool="politics" aria-label="Politik" data-tipt="Politik" data-tipx="Dein Ansehen bei allen Parteien, Barone, Treueid, Fehden und Landfrieden." data-tips="politik" data-tipk="P"><i class="ico" data-sym="politik"></i><span>Politik</span><kbd>P</kbd></button>
+    <button data-tool="map" aria-label="Karte" data-tipt="Karte" data-tipx="Die ganze Welt: Orte, Grafschaften, Kriege und deine Reisenden. Ein Klick auf einen Ort schickt dich dorthin." data-tips="karte" data-tipk="M"><i class="ico" data-sym="karte"></i><span>Karte</span><kbd>M</kbd></button>
+    <button data-tool="chronik" aria-label="Chronik" data-tipt="Chronik" data-tipx="Alle Meldungen zum Nachlesen, nach Tagen geordnet." data-tips="chronik" data-tipk="N"><i class="ico" data-sym="chronik"></i><span>Chronik</span><kbd>N</kbd></button>
+    <button data-tool="ride" aria-label="Auf- und absitzen" data-tipt="Auf- und absitzen" data-tipx="Zu Pferd bist du schneller, im Kampf trifft ein Ansturm härter. Du brauchst ein Pferd in der Ausrüstung." data-tips="pferd" data-tipk="R"><i class="ico" data-sym="pferd"></i><span>Reiten</span><kbd>R</kbd></button>
+    <button data-tool="order" aria-label="Befehl an das Gefolge" data-tipt="Befehl an das Gefolge" data-tipx="Folgen, Stellung halten oder angreifen. Direkt mit 1, 2, 3." data-tips="folgen" data-tipk="F"><i class="ico" data-sym="folgen" id="order-ico"></i><span id="order-label">Folgen</span><kbd>F</kbd></button>
+    <button data-tool="fast" aria-label="Zeitraffer" data-tipt="Zeitraffer" data-tipx="Die Zeit vergeht viermal so schnell, für lange Wege. Nicht im Kampf." data-tips="zeitraffer" data-tipk="T"><i class="ico" data-sym="zeitraffer"></i><span>Zeitraffer</span><kbd>T</kbd></button>
+    <button data-tool="zoomin" class="narrow-only" aria-label="Näher heran" data-tipt="Näher heran" data-tipx="Auch mit dem Mausrad oder zwei Fingern." data-tips="plus" data-tipk="+"><i class="ico" data-sym="plus"></i></button>
+    <button data-tool="zoomout" class="narrow-only" aria-label="Weiter weg" data-tipt="Weiter weg" data-tipx="Auch mit dem Mausrad oder zwei Fingern." data-tips="minus" data-tipk="−"><i class="ico" data-sym="minus"></i></button>
+    <button data-tool="music" aria-label="Musik an und aus" data-tipt="Musik an und aus" data-tipx="Geräusche schaltest du mit K." data-tips="musik" data-tipk="L"><i class="ico" data-sym="musik"></i><span id="music-label">Musik</span><kbd>L</kbd></button>
+    <button data-tool="help" aria-label="Hilfe und Lexikon" data-tipt="Hilfe und Lexikon" data-tipx="Erste Schritte, Steuerung, Tipps und alle Begriffe erklärt." data-tips="hilfe" data-tipk="H"><i class="ico" data-sym="hilfe"></i><span>Hilfe</span><kbd>H</kbd></button>
+    <button data-tool="menu" aria-label="Menü" data-tipt="Menü" data-tipx="Speichern, Laden, Optionen und Hilfe." data-tips="menue" data-tipk="Esc"><i class="ico" data-sym="menue"></i><span>Menü</span><kbd>Esc</kbd></button>
   </nav>
 
   <section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title">
     <header class="panel-head">
       <div class="panel-titles"><h2 id="panel-title"></h2><p id="panel-sub"></p></div>
+      <button class="hilfe-btn" id="panel-hilfe" data-act="tafelhilfe" aria-label="Worum geht es hier?" data-tipt="Worum geht es hier?" data-tipx="Eine kurze Erklärung dieser Tafel ein- und ausblenden.">?</button>
       <button class="close" data-act="close" aria-label="Schließen">✕</button>
     </header>
     <nav class="tabs" id="panel-tabs"></nav>
