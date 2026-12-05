@@ -21,6 +21,7 @@ import { updateTrips } from './travels.js';
 import { dailyWar } from './war.js';
 import { dailyHerrpolitik } from './herrpolitik.js';
 import { dailyLehen } from './lehen.js';
+import { dailyHeerfolge } from './heerfolge.js';
 import { dailyFamily } from './familie.js';
 import { dailyNordsee } from './nordsee.js';
 import { dailyKeep } from './bergfried.js';
@@ -96,6 +97,7 @@ function guestDay() {
   dailyQuests();
   dailyHostedTourney();
   dailyFest();
+  dailyHeerfolge();
   if (G.dailyCaptives) G.dailyCaptives(false);
   if (G.dailyLandfrieden) G.dailyLandfrieden(false);
   if (G.s.day % 7 === 0 && G.weeklyHostageGrudge) G.weeklyHostageGrudge();
@@ -138,6 +140,8 @@ function newDay() {
   replenishAnimals();
   // Feldschlachten und Belagerungen entstehen durch die Heerführer
   dailyCommanders();
+  // Heerbann der Herrscher, Ladung des Helden, Lehnsleute deiner Vasallen (heerfolge.js)
+  dailyHeerfolge();
   // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
   dailySiege();
   dailyDynamics();

@@ -79,6 +79,7 @@ import {
 import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte, ortHalter, isHerrHalter, halterName, vasallenVon, kroneKasse, kroneEinkommen, kronSold, LH_SOLD } from './lehen.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrHeldRel } from './fehden.js';
+import { ladung, ladungCmd, ladungNah, antretenBlock, ladungAntreten, schildgeld, schildgeldBlock, ladungZahlen, hfSchuld, hfMeineLeute, aufgebotVon, hfHerrscher, vasallenRufBlock, vasallenRufen, lehnsleuteBeiDir, HF_TAGE } from './heerfolge.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
 import { sym, symInstall, symFill } from './symbole.js';
@@ -2021,11 +2022,32 @@ function herrenView() {
   const a = allegiance();
   const eid = a && ALLEGIANCE[a] ? `<p>Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen. ${vasallenVon(a).length} Herren halten ihr Land von ${esc(ALLEGIANCE[a].name)}.</p>` : '<p>Noch hast du niemandem den Treueid geschworen: Du bist frei und keinem König Heerfolge schuldig.</p>';
   return `<div class="notice"><p><b>Schwierigkeit: ${esc(d.name)}.</b> ${esc(d.text)}</p>${eid}</div>
+    ${hvHeerfolge(vas)}
     ${block('Deine Vasallen', vas, 'Noch hält niemand sein Land von dir. Nimmst du einem Herrn eine Burg, beugt er das Knie und wird dein Vasall: Er zahlt Tribut und schickt Männer.')}
     ${block('Deine Verbündeten', bund, 'Du hast mit keinem Herrn ein Bündnis. Ab einem freundlichen Verhältnis schlägt mancher ein (Audienz an seinem Sitz).')}
     ${block('In Fehde mit dir', fehde, 'Kein Herr liegt mit dir in Fehde.')}
     ${block('Herren in deiner Nähe', nah, 'In deiner Nähe sitzt kein Herr.')}
     <p class="hint">Besuche einen Herrn an seinem Sitz (E an seiner Burg, Halle oder Stadt): Dort kannst du ihm Geschenke machen, ein Fest geben, ihn zum Zweikampf fordern, ein Bündnis schließen, um ein Kind seines Hauses werben, ihm die Fehde ansagen oder Sühne zahlen. Wie er antwortet, hängt von seinem Wesen ab. Seine Hausmacht wächst mit seinem Land: Wer mehr Burgbezirke hält, kann mehr Männer besolden.</p>`;
+}
+// Heerfolge (heerfolge.js): Ladung deines Herrschers, sein Heerbann, deine Vasallen rufen
+function hvHeerfolge(vas) {
+  const a = allegiance(), L = ladung(), c = ladungCmd(), out = [];
+  const btn = (act, label, why, cls = '') => `<button class="btn ${cls}" data-act="${act}" ${why ? `disabled title="${esc(why)}"` : ''}>${label}</button>`;
+  if (L && L.st === 'offen') {
+    out.push(`<div class="notice warn"><p><b${tipAttr('heerfolge')}>Ladung zum Heerbann.</b> Stoße bis Tag ${L.until} mit mindestens ${L.men} Mann zu ${c ? esc(cmdName(c, 'dat')) : 'dem Heerführer deines Herrn'}${c ? ` (${esc(dirText(G.s.player, c))})` : ''}. Du hast ${hfMeineLeute()} Mann im Feld. Oder zahle ${fmt(schildgeld())} Gold Schildgeld. Bleibst du aus, verlierst du Ansehen; beim dritten Mal entzieht dir dein Herr seine Huld.</p>
+      <div class="row">${c ? `<button class="btn" data-act="cmdgo" data-x="${Math.round(c.x)}" data-y="${Math.round(c.y)}">Hinreisen</button>` : ''}${btn('ladungan', 'Antreten', antretenBlock())}${btn('ladunggeld', `Schildgeld (${fmt(schildgeld())})`, schildgeldBlock())}</div></div>`);
+  } else if (L && L.st === 'dabei') {
+    out.push(`<div class="notice good"><p><b>Heerfolge.</b> Du stehst mit deinen Männern ${c ? `bei ${esc(cmdName(c, 'dat'))}` : 'bei deinem Herrn'} im Feld, bis Tag ${L.dienstBis}.</p></div>`);
+  } else if (a) {
+    const h = Object.keys(HOSTS).find((x) => hfHerrscher(x) === a && aufgebotVon(x));
+    const rec = h && aufgebotVon(h);
+    out.push(`<p class="muted"${tipAttr('heerfolge')}>Ruft dein Herr den Heerbann, schuldest du ihm ${hfSchuld()} Mann für einige Tage im Feld oder Schildgeld.${rec ? ` Gerade stehen ${rec.men} Mann seiner Vasallen im Feld, bis Tag ${rec.until}.` : ''}</p>`);
+  }
+  if (vas.length) {
+    const frei = vas.filter((l) => !vasallenRufBlock(l)).length, da = lehnsleuteBeiDir();
+    out.push(`<div class="action"><div><b>Deine Vasallen aufbieten</b><p>Jeder Vasall schickt dir die Hälfte seiner Hausmacht (bis ${12} Mann) für ${HF_TAGE} Tage in deine Banner, ohne Sold. Wer dir grollt, findet Ausreden. ${frei} von ${vas.length} können kommen.${da ? ` Jetzt stehen ${da} Lehnsleute bei dir.` : ''}</p></div>${btn('vasruf', 'Aufbieten', frei ? null : 'Gerade kann keiner deiner Vasallen Leute schicken.')}</div>`);
+  }
+  return out.length ? `<h3>Heerfolge</h3>${out.join('')}` : '';
 }
 // Audienz an seinem Sitz
 function hvAudienz(site, l) {
@@ -2075,7 +2097,7 @@ function cmdRows(hosts) {
       const cw = cmdWesen(c.id), ck = `h:${c.id}`;
       return `<div class="cmdrow${off ? ' off' : ''}" title="${esc(l.text)} ${esc(wesenText(cw, ck))}">
         <div class="cmdmain"><b>${esc(cmdName(c))}${wesenPunkt(cw, ck)}</b> <span class="muted">${esc(TRAITS[l.trait].name)}${wesenBekannt(ck) ? ` · ${esc(wesenName(cw))}` : ''}</span>
-          <p>${esc(statusText(c))}${off ? '' : ` · ${dirText(G.s.player, c)}`}${c.wins || c.losses ? ` · ${c.wins || 0} Siege, ${c.losses || 0} Niederlagen` : ''}</p></div>
+          <p>${esc(statusText(c))}${off ? '' : ` · ${dirText(G.s.player, c)}`}${c.lehn ? ` · davon ${c.lehn} Lehnsleute` : ''}${c.wins || c.losses ? ` · ${c.wins || 0} Siege, ${c.losses || 0} Niederlagen` : ''}</p></div>
         <div class="cmdmen" aria-label="${c.men} von ${MEN_MAX} Mann"><span class="cmdbar"><i style="width:${fill}%;background:${FACTIONS[H.faction].color}"></i></span><span>${c.men}</span></div>
         <button class="btn sm" data-act="cmdgo" data-x="${Math.round(c.x)}" data-y="${Math.round(c.y)}" ${off ? 'disabled' : ''}>Hinreisen</button>
         ${wesenBekannt(ck) ? '' : `<button class="btn sm" data-act="cmdspy" data-c="${c.id}" ${kundschafterBlock(ck) ? `disabled title="${esc(kundschafterBlock(ck))}"` : `title="Ein Kundschafter hört sich in seinem Lager um (${KUNDSCHAFTER_PREIS} Gold)"`}>Aushorchen</button>`}
@@ -2537,6 +2559,9 @@ const ACTIONS = {
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },
+  ladungan: () => { ladungAntreten(); refreshPanel(); },
+  ladunggeld: () => { ladungZahlen(); refreshPanel(); },
+  vasruf: () => { vasallenRufen(); refreshPanel(); },
   herrfest: (d) => { herrFestGeben(d.b); refreshPanel(); },
   herrduell: (d) => confirmDialog(`${capFirst(herrName(d.b))} zum Zweikampf fordern? Stumpfe Waffen, aber harte Schläge.`, 'Fordern', () => { const won = herrDuell(d.b); if (won !== null) log(won ? `Du bezwingst ${herrName(d.b)} im Zweikampf!` : `${capFirst(herrName(d.b))} wirft dich in den Staub.`, won ? 'gold' : 'bad'); refreshPanel(); }),
   herrangebot: (d) => { herrAngebotAnnehmen(d.b); refreshPanel(); },

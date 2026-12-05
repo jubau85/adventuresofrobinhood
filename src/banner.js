@@ -107,6 +107,8 @@ export function troopWages() { return troopList().reduce((a, u) => a + (u.probe 
 export function troopSaveData(unitData) {
   return troopList().filter((u) => !u.probe && (!u.dead || u.wounded)).map((u) => ({
     ...unitData(u), tt: u.tt, banner: u.banner, wounded: u.wounded || 0, vname: !!u.vname, issued: u.issued || null, bnBattles: u.bnBattles || 0, kills: u.kills || 0, deeds: u.deeds || 0,
+    // Lehnsleute eines Vasallen (heerfolge.js): wem sie gehören und bis wann sie bleiben
+    ...(u.lehn ? { lehn: u.lehn, lehnBis: u.lehnBis } : {}),
   }));
 }
 export function bannerSaveData() {
@@ -121,6 +123,7 @@ export function restoreTroops(list) {
     if (d.pers) u.pers = d.pers;
     if (d.wesen) u.wesen = d.wesen;
     if (d.wounded) { u.wounded = d.wounded; u.dead = true; }
+    if (typeof d.lehn === 'string') { u.lehn = d.lehn; u.lehnBis = +d.lehnBis || 0; }
     return u;
   });
 }
@@ -169,7 +172,7 @@ export function persHint(p) {
 
 // ---------------------------------------------------------------- Werben
 // Deine eigene Burg: das Aufgebot aus deinen Dörfern, ab der zweiten Ausbaustufe Sergeanten, ab der dritten Ritter
-function siteTroopKinds(site) {
+export function siteTroopKinds(site) {
   if (site.type === 'spieler' || site === homeSiteOf()) {
     const lv = G.s.castle ? G.s.castle.level : 0;
     return ['aufgebot', 'dorfbogner', ...(lv >= 2 ? ['speerknecht', 'sergeant'] : []), ...(lv >= 3 ? ['ritter'] : [])];
