@@ -53,7 +53,7 @@ export const SCHRANKEN = [
   // England – Schottland: Tweed, Cheviots, Liddel, Solway
   [[-1.9, 55.8], [-2.0, 55.77], [-2.12, 55.72], [-2.25, 55.65], [-2.32, 55.6], [-2.45, 55.4], [-2.6, 55.28], [-2.8, 55.13], [-2.95, 55.05], [-3.05, 54.98], [-3.2, 54.93], [-3.4, 54.9], [-3.6, 54.86], [-3.9, 54.8]],
   // Frankreich – Reich: Schelde, Cambrésis, Argonne, Langres, Saône, Rhône (die „vier Flüsse“)
-  [[3.4, 51.5], [3.8, 51.42], [4.18, 51.4], [4.3, 51.3], [4.25, 51.2], [4.0, 51.1], [3.72, 51.05], [3.6, 50.85], [3.39, 50.6], [3.4, 50.4], [3.24, 50.18], [3.6, 49.95], [4.15, 49.88], [4.6, 49.78], [4.9, 49.55], [4.95, 49.2], [4.9, 48.85], [4.98, 48.55], [5.2, 48.2], [5.45, 47.98], [5.75, 47.75], [5.59, 47.45], [5.39, 47.19], [5.05, 46.95], [4.85, 46.78], [4.91, 46.56], [4.83, 46.31], [4.78, 46.0], [4.76, 45.75], [4.81, 45.52], [4.8, 45.2], [4.89, 44.93], [4.75, 44.55], [4.7, 44.13], [4.81, 43.95], [4.63, 43.68], [4.7, 43.5], [4.85, 43.33], [4.85, 43.2]],
+  [[3.4, 51.5], [3.8, 51.42], [4.18, 51.4], [4.3, 51.3], [4.25, 51.2], [4.0, 51.1], [3.72, 51.05], [3.6, 50.85], [3.39, 50.6], [3.4, 50.4], [3.15, 50.2], [3.6, 49.95], [4.15, 49.88], [4.6, 49.78], [4.9, 49.55], [4.95, 49.2], [4.9, 48.85], [4.98, 48.55], [5.2, 48.2], [5.45, 47.98], [5.75, 47.75], [5.59, 47.45], [5.39, 47.19], [5.05, 46.95], [4.85, 46.78], [4.91, 46.56], [4.83, 46.31], [4.78, 46.0], [4.76, 45.75], [4.81, 45.52], [4.8, 45.2], [4.89, 44.93], [4.75, 44.55], [4.7, 44.13], [4.81, 43.95], [4.63, 43.68], [4.7, 43.5], [4.85, 43.33], [4.85, 43.2]],
   // Pyrenäen (Roussillon und Cerdanya gehören zu Aragón)
   [[-1.85, 43.45], [-1.6, 43.25], [-1.2, 43.05], [-0.75, 42.95], [-0.3, 42.82], [0.3, 42.72], [0.8, 42.75], [1.4, 42.62], [1.75, 42.58], [2.05, 42.68], [2.2, 42.82], [2.5, 42.9], [2.8, 42.92], [3.1, 42.93], [3.3, 42.93]],
   // Kirchenstaat – Sizilien: von Terracina zum Tronto
@@ -122,7 +122,7 @@ t('durham', 'Pfalz Durham', 'anjou', 'geistlich', 'Bischof Hugo von Le Puiset',
   'Zwischen Tyne und Tees ist der Bischof Landesherr: eigene Gerichte, eigene Münze, eigenes Aufgebot gegen die Schotten. Dazu gehören Norham und Islandshire am Tweed.',
   [-1.7, 54.7, 0.9], [-1.4, 54.65, 0.7], [-2.08, 55.68, 0.12]);
 t('hexham', 'Hexhamshire', 'anjou', 'geistlich', 'Erzbischof Gottfried von York',
-  'Eine Freiheit des Erzbischofs von York, in der der Sheriff nichts zu sagen hat. Erzbischof Gottfried ist König Richards Halbbruder.', [-2.1, 54.95, 0.13]);
+  'Eine Freiheit des Erzbischofs von York, in der der Sheriff nichts zu sagen hat. Erzbischof Gottfried ist König Richards Halbbruder.', [-2.1, 54.97, 0.2]);
 t('ely', 'Insel Ely', 'anjou', 'geistlich', 'Bischof Wilhelm Longchamp',
   'Die Insel in den Fens ist eine Freiheit des Bischofs. Longchamp war Richards Kanzler und päpstlicher Legat, bis ihn die Barone 1191 aus England jagten.', [0.26, 52.4, 0.2]);
 t('bury', 'Freiheit des heiligen Edmund', 'anjou', 'geistlich', 'Abt Samson von Bury',
@@ -178,7 +178,7 @@ t('ulster', 'Ulster', 'anjou', 'weltlich', 'Johann de Courcy', 'De Courcy hat Ul
 t('connacht', 'Connacht', 'irland', 'krone', 'König Cathal Crobderg Ua Conchobair', '', [-8.7, 53.6, 1.1], [-9.3, 53.9, 0.7]);
 t('thomond', 'Thomond', 'irland', 'krone', 'Domnall Mór Ua Briain († 1194)', 'Der König von Thomond stirbt 1194; seine Söhne streiten um Limerick.', [-8.9, 52.8, 0.8]);
 t('desmond', 'Desmond', 'irland', 'krone', 'Domnall Mór Mac Cárthaig', '', [-9.4, 51.95, 0.9]);
-t('breifne', 'Bréifne', 'irland', 'krone', 'die Ó Ruairc', '', [-7.7, 54.05, 0.55]);
+t('breifne', 'Bréifne', 'irland', 'krone', 'die Ó Ruairc', '', [-7.7, 54.05, 0.55], [-8.3, 54.23, 0.35]);
 t('tireoghain', 'Tír Eoghain', 'irland', 'krone', 'die Mac Lochlainn und Ó Néill', '', [-7.0, 54.65, 0.8]);
 t('tirconaill', 'Tír Conaill', 'irland', 'krone', 'die Ó Maoldoraidh', '', [-7.95, 54.9, 0.7]);
 t('airgialla', 'Airgíalla', 'irland', 'krone', 'die Ó Cearbhaill und Mac Mathghamhna', '', [-6.85, 54.15, 0.5]);
@@ -262,11 +262,11 @@ t('namur', 'Namur', 'reich', 'weltlich', 'umstritten: Heinrich der Blinde und Ba
 t('luettich', 'Hochstift Lüttich', 'reich', 'geistlich', 'umstritten: Simon von Limburg und Albert von Cuyck',
   'Nach dem Mord an Bischof Albert von Löwen in Reims 1192 streiten zwei Bischöfe um das reiche Land an der Maas.', [5.57, 50.63, 0.55], [5.3, 50.25, 0.35], [5.6, 51.15, 0.3]);
 t('limburg', 'Limburg', 'reich', 'weltlich', 'Herzog Heinrich III.', '', [5.94, 50.62, 0.25]);
-t('cambrai', 'Hochstift Cambrai', 'reich', 'geistlich', 'Bischof von Cambrai', '', [3.35, 50.15, 0.25]);
+t('cambrai', 'Hochstift Cambrai', 'reich', 'geistlich', 'Bischof von Cambrai', '', [3.24, 50.175, 0.3], [3.35, 50.15, 0.25]);
 t('luxemburg', 'Luxemburg', 'reich', 'weltlich', 'Graf Heinrich der Blinde', '', [6.13, 49.61, 0.45]);
 t('bar', 'Grafschaft Bar', 'reich', 'weltlich', 'Graf Theobald I.', 'Graf Heinrich I. ist 1190 vor Akkon gefallen.', [5.16, 48.77, 0.4]);
 t('lothringen', 'Herzogtum Lothringen', 'reich', 'weltlich', 'Herzog Simon II.', '', [6.18, 48.69, 0.6], [6.4, 48.2, 0.5]);
-t('metz', 'Hochstift Metz', 'reich', 'geistlich', 'Bischof Bertram', '', [6.6, 49.0, 0.3]);
+t('metz', 'Hochstift Metz', 'reich', 'geistlich', 'Bischof Bertram', '', [6.6, 49.0, 0.3], [6.53, 48.78, 0.2]);
 t('toul', 'Hochstift Toul', 'reich', 'geistlich', 'Bischof von Toul', '', [5.89, 48.68, 0.2]);
 t('verdun', 'Hochstift Verdun', 'reich', 'geistlich', 'Bischof von Verdun', '', [5.38, 49.16, 0.22]);
 // ---------------------------------------------------------------- Das Reich: Rhein, Westfalen, Sachsen
@@ -312,7 +312,7 @@ t('mainz', 'Erzstift Mainz', 'reich', 'geistlich', 'Erzbischof Konrad von Wittel
 t('wetterau', 'Wetterau', 'reich', 'krone', 'der Kaiser (Reichsgut)', 'Frankfurt, Gelnhausen, Friedberg: Pfalzen und Reichsstädte des Kaisers.', [8.68, 50.25, 0.35]);
 t('pfalz', 'Pfalzgrafschaft bei Rhein', 'reich', 'weltlich', 'Pfalzgraf Konrad von Staufen',
   'Konrad ist der Halbbruder Kaiser Friedrichs. Seine Tochter Agnes hat 1194 heimlich den Welfen Heinrich geheiratet.', [8.69, 49.41, 0.45], [7.6, 49.6, 0.35]);
-t('speyer', 'Hochstift Speyer', 'reich', 'geistlich', 'Bischof von Speyer', '', [8.43, 49.25, 0.15]);
+t('speyer', 'Hochstift Speyer', 'reich', 'geistlich', 'Bischof von Speyer', '', [8.43, 49.25, 0.15], [8.6, 49.12, 0.15]);
 t('worms', 'Hochstift Worms', 'reich', 'geistlich', 'Bischof von Worms', '', [8.36, 49.63, 0.13]);
 t('elsass', 'Elsass', 'reich', 'krone', 'die Staufer (Reichs- und Hausgut)', 'Hagenau ist die Lieblingspfalz der Staufer; auf dem Trifels lag Richard 1193 gefangen.', [7.79, 48.82, 0.4], [7.35, 48.0, 0.35]);
 t('strassburg', 'Hochstift Straßburg', 'reich', 'geistlich', 'Bischof Konrad von Hüneburg', '', [7.55, 48.6, 0.25]);
@@ -405,7 +405,7 @@ t('sizilien', 'Insel Sizilien', 'sizilien', 'krone', 'König Wilhelm III. (ein K
   'Tankred stirbt im Februar 1194. Im Herbst erobert der Kaiser das Königreich und wird an Weihnachten in Palermo gekrönt. Das Königreich ist ein Lehen des Papstes, doch Heinrich huldigt ihm nicht.',
   [13.36, 38.12, 1], [14.1, 37.55, 0.9], [15.2, 37.3, 0.8], [15.55, 38.19, 0.6], [12.6, 37.8, 0.6]);
 t('monreale', 'Erzbistum Monreale', 'sizilien', 'geistlich', 'Erzbischof von Monreale',
-  'König Wilhelm II. hat dem Dom ein riesiges Land im Westen der Insel geschenkt, mit Tausenden muslimischen Bauern.', [13.15, 37.9, 0.28]);
+  'König Wilhelm II. hat dem Dom ein riesiges Land im Westen der Insel geschenkt, mit Tausenden muslimischen Bauern.', [13.29, 38.085, 0.45], [13.15, 37.9, 0.4]);
 t('kalabrien', 'Kalabrien', 'sizilien', 'krone', 'die Krone Siziliens', '', [16.4, 39.0, 0.7], [16.1, 39.7, 0.55]);
 t('apulien', 'Apulien', 'sizilien', 'krone', 'die Krone Siziliens', 'Bari, Trani, Brindisi: Häfen der Kreuzfahrer und Pilger.', [16.6, 41.1, 0.8], [17.9, 40.6, 0.6], [15.6, 41.5, 0.55]);
 t('kampanien', 'Kampanien', 'sizilien', 'krone', 'die Krone Siziliens', '', [14.25, 40.95, 0.6]);
@@ -495,7 +495,7 @@ t('navarra', 'Königreich Navarra', 'navarra', 'krone', 'Sancho VI. der Weise (�
   'Sancho der Starke ist über zwei Meter groß; seine Schwester Berengaria ist Königin von England.', [-1.64, 42.82, 0.7], [-1.6, 42.06, 0.55], [-2.67, 42.85, 0.55], [-2.0, 43.2, 0.45]);
 t('aragon', 'Krone Aragón', 'aragon', 'krone', 'König Alfons II., Graf von Barcelona', 'König von Aragón, Graf von Barcelona und Herr der Provence, ein Dichter unter Troubadouren.',
   [-0.88, 41.65, 0.7], [-0.41, 42.14, 0.55], [-1.1, 40.35, 0.55], [0.62, 41.62, 0.55], [2.17, 41.39, 0.6], [2.82, 41.98, 0.45], [2.9, 42.65, 0.35], [0.52, 40.81, 0.35]);
-t('urgell', 'Grafschaft Urgell', 'aragon', 'weltlich', 'Graf Ermengol VIII.', '', [1.2, 42.1, 0.3]);
+t('urgell', 'Grafschaft Urgell', 'aragon', 'weltlich', 'Graf Ermengol VIII.', '', [0.81, 41.79, 0.3], [1.2, 42.1, 0.3]);
 t('tarragona', 'Tarragona', 'aragon', 'geistlich', 'Erzbischof von Tarragona', 'Die Stadt gehört dem Erzbischof.', [1.25, 41.12, 0.16]);
 t('templer_ar', 'Templer: Monzón und Miravet', 'aragon', 'orden', 'die Tempelritter', 'Die Templer halten in Aragón große Burgen; der König vertraut ihnen die Grenze an.', [0.19, 41.91, 0.16], [0.6, 41.04, 0.16]);
 t('provence', 'Grafschaft Provence', 'aragon', 'weltlich', 'Haus Barcelona', 'Ein Reichslehen, das die Grafen von Barcelona halten. Marseille regiert sich als Kommune selbst.', [5.45, 43.53, 0.6], [6.3, 43.6, 0.5]);

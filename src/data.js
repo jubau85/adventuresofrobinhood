@@ -1,4 +1,5 @@
 // Zentrale Spieldaten. Alles, was Balancing ist, steht hier.
+import { ORTE_1194 } from './orte1194.js';
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
@@ -21,7 +22,7 @@ export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 11;   // 11: Karte mit 12256 Feldern (ein Feld gut 200 m); 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
+export const SAVE_VERSION = 12;   // 12: Orte der Herrschaften 1194; 11: Karte mit 12256 Feldern (ein Feld gut 200 m); 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.
@@ -2327,6 +2328,49 @@ export const SETTLEMENTS = [
   { id: 'sierra_morena', name: 'Lager in der Sierra Morena', type: 'lager', faction: 'waldleute', clear: 3, realm: 'an', lon: -5.00, lat: 38.30, produces: ['fleisch', 'felle', 'holz'], demands: ['getreide', 'salz', 'wein'],
     desc: 'Ein Lager in den Bergen zwischen Kastilien und Andalusien, wo Räuber beiden Seiten auflauern.' },
 ];
+
+// Orte aus der Herrschaftskarte 1194 (orte1194.js) anhängen. Was der Eintrag nicht sagt, kommt aus der Umgebung:
+// die Gegend vom nächsten Ort, die Partei nach Art (Abtei → Kirche, Markt → Gilde, Burg und Halle → die Partei, der die
+// meisten Burgen der Gegend gehören, Dorf → die der Dörfer), die Waren vom nächsten Ort derselben Gegend und Art.
+{
+  const base = SETTLEMENTS.filter((s) => s.lon != null && !['spieler', 'mine', 'einsiedelei', 'lager'].includes(s.type));
+  const near = (lon, lat, ok) => {
+    const k = Math.cos(lat * Math.PI / 180);
+    let best = null, bd = Infinity;
+    for (const s of base) if (ok(s)) { const dx = (s.lon - lon) * k, dy = s.lat - lat, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
+    return best;
+  };
+  const most = (types, skip) => {
+    const n = {};
+    for (const s of base) if (types.includes(s.type) && !skip.includes(s.faction)) { const r = (n[s.realm] = n[s.realm] || {}); r[s.faction] = (r[s.faction] || 0) + 1; }
+    const out = {};
+    for (const [realm, c] of Object.entries(n)) out[realm] = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0];
+    return out;
+  };
+  const lords = most(['burg', 'halle'], ['gilde', 'kirche', 'waldleute']);
+  const folk = most(['dorf', 'markt', 'burg', 'halle'], ['gilde', 'kirche', 'waldleute', 'normannen']);
+  const CLEAR = { burg: 7, markt: 7, dorf: 6, abtei: 7, halle: 6 };
+  const have = new Set(SETTLEMENTS.map((s) => s.id));
+  for (const [id, name, type, lon, lat, desc, o = {}] of ORTE_1194) {
+    if (have.has(id)) continue;
+    const realm = o.r || near(lon, lat, () => true).realm;
+    const faction = o.f || (type === 'abtei' ? 'kirche' : type === 'markt' ? 'gilde' : type === 'dorf' ? folk[realm] || lords[realm] : lords[realm]) || 'gilde';
+    const like = near(lon, lat, (s) => s.realm === realm && s.type === type) || near(lon, lat, (s) => s.realm === realm) || near(lon, lat, () => true);
+    const produces = o.p || [...like.produces];
+    const demands = (o.dm || like.demands).filter((g) => !produces.includes(g));
+    const s = { id, name, type, faction, clear: CLEAR[type] || 6, realm, lon, lat, produces, demands, desc, neu1194: true };
+    if (o.port) s.port = true;
+    if (o.kat) {
+      // Bischofskirchen etwas kleiner als die berühmten Kathedralen, Türme nach der Kennung abwechselnd
+      const h = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
+      s.landmarks = [{ kind: 'kathedrale', name: o.kat, len: type === 'markt' ? 3.6 : 3.4, westTowers: 1 + (h % 2), central: h % 3 ? 'turm' : undefined }];
+    }
+    if (o.bischof) s.bischof = o.bischof;
+    if (o.erz) s.erz = true;
+    SETTLEMENTS.push(s);
+    have.add(id);
+  }
+}
 
 // Fähren zwischen den Häfen: Kosten in Gold je Person, Dauer in Stunden
 export const FERRIES = [
