@@ -15,6 +15,7 @@
 //   wirbt niemand mehr, und die Leute laufen fort. Ein Heerzug kostet Verpflegung je Mann und Tag, unterwegs gehen
 //   Leute verloren (im Winter mehr), und wer einen Schatz hat, kann für einen Zug Söldner dazunehmen. So führt ein Graf
 //   kein riesiges Heer, kann aber mit Geld, Land und Bündnissen wachsen.
+// - Politik der Herren (Stufe D, haeuser.js): Fehden mit Heerzügen, Afterlehen, Heirat, Erbe, Bündnisse, Aufstand.
 // Stand: G.s.lehen = { orte: { Ort: Halter }, h: { Herr: { gold, men, gen, partei } }, krone: { Heer: { gold, inc, sold, pleite } } }.
 // Im Mehrspieler rechnet der Gastgeber; G.s.lehen gehört zur gemeinsamen Welt (mp.js SHARED_KEYS).
 
@@ -196,12 +197,20 @@ export function herrKasse(l) {
 }
 // ---------------------------------------------------------------- Kronkasse, Lehnszins, Heerzüge (Stufe B)
 export const LH_ZINS = 0.12;         // Anteil am Einkommen, den ein Vasall seinem Herrscher zahlt
+export const LH_AFTERZINS = 0.15;    // so viel zahlt ein Herr, der einem anderen Herrn untertan ist (haeuser.js), diesem
 export const LH_KRONSOLD = 0.25;      // Gold je Mann und Tag für die Leute der Heerführer (Krone)
 export const LH_HANDGELD = 1;        // Gold je neu geworbenem Mann der Heerführer
 export const LH_FELD = 0.35;         // Verpflegung je Mann und Tag auf einem Heerzug (zum Sold dazu)
 export const LH_SOELDNER = 3;        // Handgeld je Söldner für einen Heerzug, dazu doppelter Sold
 const KRONE_GRUND = 26;              // Zölle, Münze, Gerichtsgefälle: jede Krone hat wenigstens das
 const lhSiteOf = (id) => (G.world ? G.world.sites.find((s) => s.id === id) : null);
+// Lehnsherr eines Herrn, der einem anderen Herrn untertan ist (Afterlehen, haeuser.js); sonst null
+export function herrOben(l) {
+  const id = l && G.s && (lehen().oben || {})[l.id], o = id && herrById(id);
+  return o && !herrState(o).dead ? o : null;
+}
+// Zahlt er seinem Herrscher gerade keinen Zins? Im Aufstand, nach einem Vergleich, oder er zahlt seinem Lehnsherrn
+function lhZinsfrei(l) { const k = lehen().h[l.id]; return !!k && (!!k.aufstand || (k.zinsfrei || 0) > G.s.day); }
 // Heer (heerfuehrer.js HOSTS), dem ein Herr folgt: das seiner Partei in seinem Land
 export function herrHost(l) {
   if (!l) return null;
@@ -227,7 +236,7 @@ function lhKronStand() {
     const e = m.get(herrHost(l));
     if (!e) continue;
     e.vas++;
-    e.zins += halterEinkommen(l.id) * LH_ZINS;
+    if (!lhZinsfrei(l) && !herrOben(l)) e.zins += halterEinkommen(l.id) * LH_ZINS;
   }
   lhKronCache = { key, m };
   return m;
@@ -281,7 +290,10 @@ export function dailyLehen() {
     const o = herrState(l), k = herrKasse(l);
     if (o.dead) continue;
     if ((k.gen || 0) !== (o.gen || 0)) { k.gen = o.gen || 0; k.men = Math.round(k.men * 0.6); }
-    const inc = herrEinkommen(l), zins = herrHost(l) ? Math.round(inc * LH_ZINS) : 0, want = hausmachtZiel(l, inc - zins);
+    // Zins: dem Herrscher, oder als Afterlehen dem Lehnsherrn (haeuser.js); im Aufstand niemandem
+    const inc = herrEinkommen(l), oben = herrOben(l), frei = lhZinsfrei(l);
+    const zins = frei ? 0 : oben ? Math.round(inc * LH_AFTERZINS) : herrHost(l) ? Math.round(inc * LH_ZINS) : 0, want = hausmachtZiel(l, inc - zins);
+    if (oben && zins) herrKasse(oben).gold += zins;
     k.gold += inc - zins - k.men * LH_SOLD;
     if (k.gold < 0) { k.men = Math.max(0, k.men - Math.ceil(-k.gold / LH_SOLD)); k.gold = 0; }
     // Klüger geführte Häuser halten ihre Stärke genauer am Ziel

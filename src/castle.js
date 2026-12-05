@@ -631,6 +631,9 @@ export function dailyBalance() {
   if (mills) income.push([mills > 1 ? `Mahlgeld der ${mills} Windmühlen` : 'Mahlgeld der Windmühle', 10 * mills]);
   // Eigene Grafschaften: Abgaben ihrer Orte, abzüglich dessen, was die Kastellane für ihre Burgen behalten
   for (const id of ownedShires()) income.push([`Abgaben ${SHIRES[id].name}`, holdingIncome(id)]);
+  // Orte, die du als Lehen hältst (Erbe, Belehnung; haeuser.js)
+  const lehenG = G.lehenEinkommen ? G.lehenEinkommen() : 0;
+  if (lehenG) income.push(['Abgaben deiner Lehen', lehenG]);
   // Schreibstube im Bergfried: ein Zehntel mehr auf alle Einnahmen
   const scribe = G.keepIncome ? G.keepIncome() : 0;
   if (scribe) { const sum = income.reduce((a, [, v]) => a + v, 0); if (sum > 0) income.push(['Buchführung der Schreibstube', Math.round(sum * scribe)]); }

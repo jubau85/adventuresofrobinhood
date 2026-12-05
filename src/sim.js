@@ -22,6 +22,7 @@ import { dailyWar } from './war.js';
 import { dailyHerrpolitik } from './herrpolitik.js';
 import { dailyLehen } from './lehen.js';
 import { dailyHeerfolge } from './heerfolge.js';
+import { dailyHaeuser } from './haeuser.js';
 import { dailyFamily } from './familie.js';
 import { dailyNordsee } from './nordsee.js';
 import { dailyKeep } from './bergfried.js';
@@ -142,6 +143,8 @@ function newDay() {
   dailyCommanders();
   // Heerbann der Herrscher, Ladung des Helden, Lehnsleute deiner Vasallen (heerfolge.js)
   dailyHeerfolge();
+  // Politik der Herren untereinander: Heerzüge in Fehden, Heirat, Erbe, Bündnisse, Aufstand (haeuser.js)
+  dailyHaeuser();
   // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
   dailySiege();
   dailyDynamics();

@@ -315,6 +315,17 @@ export function conquer(sg) {
   if (vorHerr) herrErobert(vorHerr, s);
 }
 
+// Eine Burg ohne Belagerung bekommen: Erbe durch Heirat oder Belehnung durch deinen Herrscher (haeuser.js)
+export function erbeHolding(s, text) {
+  if (!s || isHeld(s) || s.type !== 'burg' || !SHIRES[s.id]) return false;
+  const vorHerr = burgHerr(s);
+  holdings()[s.id] = { since: G.s.day, from: s.faction, fromHerr: vorHerr || null, castellan: null, order: 'ausgewogen', garrison: 8, dmg: 0, works: 0, progress: 0, level: s.castleLevel || 2, lastAttack: G.s.day };
+  claimShire(s.id, 'spieler', true);
+  applyHoldings();
+  if (text) log(text, 'gold');
+  return true;
+}
+
 // Die Burg ist verloren: Die Grafschaft geht an die früheren Herren, der Kastellan schlägt sich verwundet heim
 // to: wer die Burg bekommt (sonst die früheren Herren); eine andere Partei als die frühere wird neuer Herr des Ortes
 // herr: der Herr (lehen.js), der sie nimmt; ohne Angabe holt sie sich ihr früherer Herr zurück, wenn er noch lebt

@@ -276,6 +276,8 @@ export function herrErobert(id, s) {
   const l = herrById(id);
   if (!l || hpGast()) return;
   const p = herrPol(id), k = herrKasse(l);
+  // Ein Rebell gegen deinen Herrscher: Der König dankt es dir (haeuser.js)
+  if (G.aufstandBezwungen) G.aufstandBezwungen(id);
   const ransom = Math.max(0, Math.min(Math.floor(k.gold), 150 + herrStufe(l) * 150));
   k.gold -= ransom; G.s.gold += ransom;
   k.men = Math.max(2, Math.floor(k.men * 0.4));

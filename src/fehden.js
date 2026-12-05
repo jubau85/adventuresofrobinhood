@@ -147,6 +147,12 @@ export function fehdeHeldEnde(id, text) {
   if (f) fhFehdeEnde(f, text);
   else if (text) log(text, 'good');
 }
+// Für die Häuser (haeuser.js): Verhältnis, Ehre, Fehden zwischen Herren, wer davon hört
+export function herrenRelAendern(a, b, d) { fhAddRel(a, b, d); }
+export function herrEhreAendern(id, d) { fhEhre(id, d); }
+export function herrenFehdeAnsagen(a, b, grund) { fhFehdeBeginn(a, b, grund); }
+export function herrenFehdeEnde(a, b, text) { const f = fehdeZwischen(a, b); if (f) fhFehdeEnde(f, text); }
+export function hoertDavon(...ids) { return fhHoert(...ids); }
 // Ein Herr ist tot: seine Fehden enden
 function fhTod(id) { for (const f of fhFehden().slice()) if (f.a === id || f.b === id) fhFehdeEnde(f, null); }
 

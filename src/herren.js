@@ -235,11 +235,16 @@ function herrGastZiel(o) {
 // Fern von den Helden: geradeaus weiter
 function herrStep(l, o, dt) {
   if (o.dead) {
-    if (G.s.day >= o.dead + 30) {
+    // Haus erloschen (haeuser.js): Land und Sitz sind an andere gefallen, niemand folgt nach
+    if (o.aus) return;
+    if (G.s.day >= Math.max(o.dead + 30, o.vakant || 0)) {
       const s = herrSite(l.seat), p = herrStandAt(s);
       o.dead = 0; o.gen = (o.gen || 0) + 1; o.x = p.x; o.y = p.y; o.at = l.seat; o.to = null; o.until = herrNow() + DAY_LEN;
       // Der Nachfolger trägt einen Namen aus der Gegend
       o.nach = hnErfinde(s, `${l.id}#${o.gen}`, !!l.female, !herrBischof(l) && l.kind !== 'abt' && l.kind !== 'sheriff');
+      o.vakant = 0;
+      // Wer erbt oder belehnt wird, bekommt sein Land (haeuser.js)
+      if (G.herrNachfolge) G.herrNachfolge(l, o);
       if (humanDist(s.x, s.y) < 400) log(`In ${s.name} hat ${herrDisplayName(l, o)} das Erbe angetreten.`);
     }
     return;

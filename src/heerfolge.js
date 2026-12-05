@@ -75,14 +75,15 @@ function hfFolgt(l, k) {
 }
 function hfRufen(h, an) {
   const A = hfStand(), c = an.cmd, D = difficulty();
-  const rec = { day: G.s.day, until: G.s.day + HF_TAGE, cmd: c.id, why: an.why, lords: {}, men: 0, nein: 0, verl: false };
+  const rec = { day: G.s.day, until: G.s.day + HF_TAGE, cmd: c.id, why: an.why, rebel: an.rebel || null, lords: {}, men: 0, nein: 0, verl: false };
   for (const l of herren()) {
     if (l.kind === 'sheriff' || herrHost(l) !== h || herrState(l).dead) continue;
     // Wer selbst in Fehde mit dir liegt, gefangen ist, dir als Vasall dient oder schon im Dienst steht, bleibt daheim
     if (herrInFehde(l.id) || herrGefangen(l.id) || hfPolVon(l.id).vasall || hfPolVon(l.id).march) continue;
     const k = herrKasse(l);
     if (k.dienst && k.dienst.until >= G.s.day) continue;
-    if (k.men < 4) continue;
+    // Wer sich gegen den Herrscher erhoben hat oder mit eigenem Heer gegen einen Nachbarn zieht (haeuser.js), kommt nicht
+    if (k.aufstand || k.zug || k.men < 4) continue;
     if (!hfFolgt(l, k)) { k.trotz = (k.trotz || 0) + 1; k.trotzTag = G.s.day; rec.nein++; continue; }
     const geist = l.kind === 'bischof' || l.kind === 'abt';
     const n = Math.max(2, Math.round(k.men * (0.4 + 0.2 * wesenAnteil(herrWesen(l), 'rot')) * (geist ? 0.5 : 1)));
@@ -116,7 +117,8 @@ function hfGehtDichAn(h) {
 function hfMelden(h, rec, an) {
   if (!hfGehtDichAn(h)) return;
   const n = Object.keys(rec.lords).length, c = commanders().find((o) => o.id === rec.cmd);
-  const grund = an.why === 'not' ? ', weil der Feind sein Land belagert' : ' für seinen Feldzug';
+  const rl = an.rebel && herrById(an.rebel);
+  const grund = an.why === 'not' ? ', weil der Feind sein Land belagert' : an.why === 'aufstand' && rl ? `, weil sich ${herrDisplayName(rl)} gegen ihn erhoben hat` : ' für seinen Feldzug';
   warLog(`${hfNom(h)} ruft den Heerbann${grund}: ${n} ${n === 1 ? 'Vasall schickt' : 'Vasallen schicken'} ${rec.men} Mann zu ${c ? cmdName(c, 'dat') : 'seinen Heerführern'}, für ${HF_TAGE} Tage.${rec.nein ? ` ${rec.nein} ${rec.nein === 1 ? 'bleibt' : 'bleiben'} daheim.` : ''}`, 'info');
 }
 // Die Lehnsleute gehen heim: Wer noch lebt, kehrt zu seinem Herrn zurück
@@ -147,7 +149,8 @@ export function dailyHeerfolge() {
       if (rec && rec.until < G.s.day && !rec.done) {
         // Läuft der Krieg noch und ist die Kasse voll, kauft der Herrscher sie noch eine Weile
         const K = kroneKasse(h), cost = Math.round(rec.men * LH_SOLD * HF_VERL);
-        if (!rec.verl && hfAnlass(h, list) && K.gold > cost * 2) { K.gold -= cost; rec.until += HF_VERL; rec.verl = true; for (const id of Object.keys(rec.lords)) { const k = herrKasse(herrById(id)); if (k.dienst) k.dienst.until = rec.until; } if (hfGehtDichAn(h)) warLog(`${hfNom(h)} zahlt den Lehnsleuten Sold, damit sie noch ${HF_VERL} Tage im Feld bleiben (${cost} Gold).`, 'info', false); continue; }
+        const weiter = hfAnlass(h, list) || (rec.why === 'aufstand' && rec.rebel && herrById(rec.rebel) && herrKasse(herrById(rec.rebel)).aufstand);
+        if (!rec.verl && weiter && K.gold > cost * 2) { K.gold -= cost; rec.until += HF_VERL; rec.verl = true; for (const id of Object.keys(rec.lords)) { const k = herrKasse(herrById(id)); if (k.dienst) k.dienst.until = rec.until; } if (hfGehtDichAn(h)) warLog(`${hfNom(h)} zahlt den Lehnsleuten Sold, damit sie noch ${HF_VERL} Tage im Feld bleiben (${cost} Gold).`, 'info', false); continue; }
         hfHeim(h, rec);
         rec.done = true;
         continue;
@@ -160,6 +163,16 @@ export function dailyHeerfolge() {
   }
   hfLadungTag();
   hfVasallenTag();
+}
+
+// Ein Herr erhebt sich (haeuser.js): Der Herrscher ruft den Heerbann gegen ihn, wenn er nicht schon einen hat
+export function heerbannAufstand(h, rebelId) {
+  if (hfGast() || aufgebotVon(h)) return false;
+  const l = herrById(rebelId), s = l && G.world.sites.find((x) => x.id === l.seat);
+  const own = commanders().filter((c) => c.host === h && hfAktiv(c));
+  if (!s || !own.length) return false;
+  const cmd = own.slice().sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+  return hfRufen(h, { cmd, why: 'aufstand', rebel: rebelId });
 }
 
 // ---------------------------------------------------------------- Ladung des Helden
@@ -261,6 +274,7 @@ function hfLadungTag() {
     addRenown(6);
     for (const [f, v] of Object.entries(ALLEGIANCE[k].rep)) if (v > 0) changeRep(f, 4);
     G.s.lehnsVersaeumt = Math.max(0, (G.s.lehnsVersaeumt || 0) - 1);
+    G.s.lehnsDienste = (G.s.lehnsDienste || 0) + 1;   // treue Dienste: der Herrscher belehnt dich eher (haeuser.js)
     log(`Deine Heerfolge ist geleistet. Dein Herr dankt dir${sold ? ` und zahlt dir ${sold} Gold Sold` : ''}. Ruhm +6.`, 'gold');
     return;
   }

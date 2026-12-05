@@ -79,6 +79,7 @@ import {
 import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte, ortHalter, isHerrHalter, halterName, vasallenVon, kroneKasse, kroneEinkommen, kronSold, LH_SOLD } from './lehen.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrHeldRel } from './fehden.js';
+import { hausText, lageImLand } from './haeuser.js';
 import { ladung, ladungCmd, ladungNah, antretenBlock, ladungAntreten, schildgeld, schildgeldBlock, ladungZahlen, hfSchuld, hfMeineLeute, aufgebotVon, hfHerrscher, vasallenRufBlock, vasallenRufen, lehnsleuteBeiDir, HF_TAGE } from './heerfolge.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
@@ -2002,11 +2003,13 @@ function hvZeile(l) {
   const wap = G.herrWappen ? G.herrWappen(l, o) : null;
   const zug = p.march ? ` · zieht gegen ${esc((hvSite(p.march.target) || {}).name || 'dich')}` : '';
   const gef = herrGefangen(id) ? ' · in deiner Gefangenschaft' : '';
+  const haus = hausText(l);
   return `<div class="baron">
       <span class="arms-mini">${wap ? armsSVG(wap, 28, nm) : ''}</span>
       <div class="baron-main">
         <div class="baron-head"><b>${esc(nm)}${wesenPunkt(herrWesen(l), `l:${id}`)}</b><span class="muted">${esc(hvAmt(l))}${s ? ` · Sitz ${esc(s.name)}` : ''}</span><span class="baronrel ${cls}">${esc(herrStatus(id))}</span></div>
         <div class="baron-facts">${herrGeistlich(l) ? 'Kirchenfürst' : esc(HV_STUFE[herrStufe(l)])} · ${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag · ${bez.length ? `${bez.length} Burgbezirk${bez.length === 1 ? '' : 'e'}` : 'kein Burgbezirk'} · ${esc(herrLehnsText(l))}${zug}${gef}</div>
+        ${haus ? `<div class="baron-facts">${esc(haus)}</div>` : ''}
       </div>
       <button class="btn sm" data-act="herrgo" data-b="${esc(id)}">Hinreisen</button>
     </div>`;
@@ -2027,7 +2030,13 @@ function herrenView() {
     ${block('Deine Verbündeten', bund, 'Du hast mit keinem Herrn ein Bündnis. Ab einem freundlichen Verhältnis schlägt mancher ein (Audienz an seinem Sitz).')}
     ${block('In Fehde mit dir', fehde, 'Kein Herr liegt mit dir in Fehde.')}
     ${block('Herren in deiner Nähe', nah, 'In deiner Nähe sitzt kein Herr.')}
+    ${hvLage()}
     <p class="hint">Besuche einen Herrn an seinem Sitz (E an seiner Burg, Halle oder Stadt): Dort kannst du ihm Geschenke machen, ein Fest geben, ihn zum Zweikampf fordern, ein Bündnis schließen, um ein Kind seines Hauses werben, ihm die Fehde ansagen oder Sühne zahlen. Wie er antwortet, hängt von seinem Wesen ab. Seine Hausmacht wächst mit seinem Land: Wer mehr Burgbezirke hält, kann mehr Männer besolden.</p>`;
+}
+// Was zwischen den Herren geschieht (haeuser.js): Heerzüge, Heiraten, Erbfälle, Bündnisse, Aufstände
+function hvLage() {
+  const home = castleSite(), list = lageImLand(home ? home.realm : null, 10);
+  return `<h3${tipAttr('haeuser')}>Lage im Land</h3>${list.length ? `<ul class="warnews">${list.map((e) => `<li><span class="muted">Tag ${e.day}:</span> ${esc(e.t)}</li>`).join('')}</ul>` : '<p class="muted">Von den Herren hört man gerade nichts Neues: keine Heerzüge, keine Hochzeiten, keine Erbfälle.</p>'}`;
 }
 // Heerfolge (heerfolge.js): Ladung deines Herrschers, sein Heerbann, deine Vasallen rufen
 function hvHeerfolge(vas) {
@@ -2069,6 +2078,7 @@ function hvAudienz(site, l) {
         <dt>Verhältnis zu dir</dt><dd>${esc(herrStatus(id))} (${rel > 0 ? '+' : ''}${rel})</dd>
         <dt>Lehen</dt><dd>${esc(capFirst(herrLehnsText(l)))}${part && FACTIONS[part] ? ` · ${swatch(part)}${esc(FACTIONS[part].short)}` : ''}</dd>
         <dt>Land</dt><dd>${bez.length ? esc(bez.join(', ')) : 'kein Burgbezirk'}${burgen.length ? ` · ${burgen.length} Burg${burgen.length === 1 ? '' : 'en'}` : ''} · ${halterOrte(id).length} Orte</dd>
+        ${hausText(l) ? `<dt${tipAttr('haeuser')}>Haus</dt><dd>${esc(capFirst(hausText(l)))}</dd>` : ''}
         <dt${tipAttr('hausmacht')}>Hausmacht</dt><dd>${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag${vas ? ' (ein Viertel davon als Tribut an dich)' : ''}, davon Sold ${fmt(Math.round(k.men * LH_SOLD))}${wesenBekannt(`l:${id}`) ? ` · Schatz etwa ${fmt(Math.round(k.gold / 10) * 10)} Gold` : ''}</dd>
         <dt>Wesen</dt><dd>${wesenPunkt(w, wk)}${esc(wesenText(w, wk, { sie: !!l.female }))}</dd>
       </dl>
