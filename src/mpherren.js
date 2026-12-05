@@ -18,6 +18,9 @@
 //   Bann (herrpolitik.js herrPolBericht). Der Gastgeber legt ihn in G.s.lehen.mensch; damit greifen die Gefolge der Herren
 //   jeden Menschen an, der mit ihnen in Fehde liegt oder vogelfrei ist (mpwelt.js worldFoe, fehden.js herrFeindMensch),
 //   und die Häuser schonen die Vasallen aller Menschen (haeuser.js).
+// - Erbe, Lehen und Dank (herrGnade): Stirbt ein Herr ohne Erben, erbt ein Gast über seine Ehe oder ein verlobtes Kind,
+//   oder sein Herrscher belehnt ihn für treue Heerfolge; bezwingt er einen Rebellen, dankt ihm sein Herrscher. Der
+//   Gastgeber vergibt die Orte (Halter 'p:<Sitz>') und schickt ihm Gold, Burgen und Vasallen (haeuser.js hsGnadeEmpfangen).
 // - Was jedem Menschen allein gehört, steht nicht in diesem Stand: Gäste speichern es in ihrem eigenen Stand (mpsave.js).
 import { G, log } from './state.js';
 import { mpOn, mpOnTick, mpBroadcast, mpSendTo, mpPeerOfSeat, mpAddCommand, mpCommand, mpSeatOf } from './mp.js';
@@ -119,6 +122,22 @@ mpOn('herrGefallen', (mp, from, d) => {
   if (!l) return;
   const o = Object.assign({}, herrState(l), { acht: d.acht && typeof d.acht === 'object' ? d.acht : null, bann: d.bann && typeof d.bann === 'object' ? d.bann : null });
   herrFallenHeld(l, o, true);
+});
+
+// ---------------------------------------------------------------- Erbe, Lehen und Dank für einen Gast (haeuser.js)
+// Ist der Mensch dieses Sitzes gerade da (nur dann kann er erben oder belehnt werden)?
+G.mpSeatDa = (seat) => !!(G.mp && (seat === G.mp.seat || mpPeerOfSeat(seat)));
+G.mpHerrGnade = (seat, d) => {
+  const mp = G.mp;
+  if (!mp || mp.role !== 'host') return;
+  const pid = mpPeerOfSeat(seat);
+  if (pid) mpSendTo(pid, 'herrGnade', d);
+};
+mpOn('herrGnade', (mp, from, d) => {
+  if (mp.role !== 'guest' || from !== mp.hostId || !d || typeof d.art !== 'string' || !G.hsGnadeEmpfangen) return;
+  const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.length < 60).slice(0, 40) : []);
+  G.hsGnadeEmpfangen({ art: d.art, id: typeof d.id === 'string' ? d.id : '', burgen: ids(d.burgen), vas: ids(d.vas), n: d.n | 0,
+    gold: Math.max(0, Math.min(100000, d.gold | 0)), ehe: !!d.ehe, kh: typeof d.kh === 'string' ? d.kh : null });
 });
 
 if (typeof window !== 'undefined') window.__mpHerren = { mhOut, mpHerrenBald, HERREN_WELT_KEYS };

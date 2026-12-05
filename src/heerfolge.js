@@ -7,7 +7,8 @@
 //   tritt mit genug Männern bei dem Heerführer an, zahlt Schildgeld, oder er bleibt aus. Dreimal ausgeblieben, und der
 //   Herrscher entzieht ihm seine Huld. Im Mehrspieler folgt jeder dem Herrscher, dem er selbst geschworen hat.
 // - Der Held als Lehnsherr: Seine Vasallen (herrpolitik.js) schicken ihm auf seinen Ruf für 40 Tage Männer ins Banner,
-//   ohne Sold. Danach kehren sie zu ihrem Herrn zurück.
+//   ohne Sold. Danach kehren sie zu ihrem Herrn zurück. Im Mehrspieler ruft jeder Mensch seine eigenen Vasallen; die
+//   Hausmacht der Herren rechnet der Gastgeber (fehden.js herrWelt).
 // Stand: G.s.lehen.aufgebot = { Heer: { day, until, cmd, why, lords: { Herr: Mann }, men, nein, verl } } (gemeinsame
 // Welt), G.s.ladung = { h, cmd, men, until, st, dienstBis } (je Spieler), G.s.lehnsVersaeumt (Zahl).
 
@@ -20,7 +21,7 @@ import { HOSTS, commanders, cmdName, MEN_MAX } from './heerfuehrer.js';
 import { ALLEGIANCE, THEATERS, allegiance, warLog, oathNom } from './war.js';
 import { wesenAnteil } from './wesen.js';
 import { herrInFehde, herrGefangen, herrVasallVonDir, herrPol, meineVasallen } from './herrpolitik.js';
-import { herrHeldRel, changeHerrRel } from './fehden.js';
+import { herrHeldRel, changeHerrRel, herrWelt } from './fehden.js';
 import { changeRep, addRenown } from './politics.js';
 import { castleSite } from './castle.js';
 import { supplyState } from './reliquien.js';
@@ -297,7 +298,6 @@ function hfLadungTag() {
 // ---------------------------------------------------------------- Deine Vasallen rufen
 const HF_VAS_PAUSE = 60, HF_VAS_MAX = 12;
 export function vasallenRufBlock(l) {
-  if (hfGast()) return 'Im Mehrspieler rufen nur Gastgeber ihre Vasallen.';
   const p = herrPol(l.id), k = herrKasse(l);
   if (p.ruf && G.s.day - p.ruf < HF_VAS_PAUSE) return `Seine Leute waren erst bei dir (wieder ab Tag ${p.ruf + HF_VAS_PAUSE}).`;
   if (k.men < 4) return 'Er hat kaum noch Leute.';
@@ -331,7 +331,9 @@ export function vasallenRufen() {
       troopList().push(u);
       got++;
     }
-    k.men -= got; total += got;
+    // Die Männer fehlen ihm daheim (beim Gast über den Gastgeber, fehden.js herrWelt)
+    if (got) herrWelt({ k: 'kasse', id: l.id, men: -got });
+    total += got;
   }
   if (total) rebuildUnits();
   log(total ? `Deine Vasallen folgen deinem Ruf: ${total} Mann stehen ${HF_TAGE} Tage ohne Sold in deinen Bannern.${nein.length ? ` Ausreden schicken ${nein.join(', ')}.` : ''}` : nein.length ? `Niemand folgt deinem Ruf. Ausreden schicken ${nein.join(', ')}.` : 'Gerade kann keiner deiner Vasallen Leute schicken.', total ? 'gold' : 'bad');
@@ -342,7 +344,7 @@ function hfVasallenTag() {
   if (!gone.length) return;
   const by = {};
   for (const u of gone) { by[u.lehn] = (by[u.lehn] || 0) + 1; troopGone(u); }
-  for (const [id, n] of Object.entries(by)) { const l = herrById(id); if (l) herrKasse(l).men += n; }
+  for (const [id, n] of Object.entries(by)) if (herrById(id)) herrWelt({ k: 'kasse', id, men: n });
   rebuildUnits();
   log(`Die ${HF_TAGE} Tage sind um: ${gone.length} Lehnsleute deiner Vasallen ziehen heim.`, 'info');
 }

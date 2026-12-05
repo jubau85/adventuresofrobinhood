@@ -7,6 +7,8 @@
 // - Unterwegs kann sie überfallen werden: Die Leibwache wehrt das meist ab, mit vier Mann fast immer. Misslingt es, ist das
 //   Geschenk verloren, und sie kehrt um. Ihr selbst geschieht nichts.
 // - Zurück auf der Burg: eine Kunde oben im Bild. Solange sie fort ist, werden keine Kinder geboren.
+// - Im Mehrspieler rechnet der Gastgeber die Gruppen auf den Straßen; die Gesandtschaft eines Gastes reist darum nicht
+//   sichtbar, sondern nach Tagen (etwa 30 km am Tag), mit denselben Gefahren und demselben Empfang.
 import { G, log, homeName } from './state.js';
 import { FACTIONS, GROUP_TYPES, NPC_TYPES } from './data.js';
 import { spawnGroup, removeGroup } from './units.js';
@@ -23,6 +25,9 @@ import { TAX_CAPITALS } from './verkehr.js';
 
 export const GESANDT_GESCHENK = 100, GESANDT_WACHE = { 2: 20, 4: 45 };
 const AM_HOF_TAGE = 2;
+const gsGast = () => !!(G.mp && G.mp.role === 'guest');
+// Reisetage für die Gesandtschaft eines Gastes: etwa 150 Felder (30 km) am Tag
+const gsReiseTage = (a, b) => (a && b ? Math.max(1, Math.min(12, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 150))) : 3);
 
 // Die Kutsche und die Leibwache (Wagen wie beim Steuereintreiber, render.js WAGONS.kutsche)
 NPC_TYPES.gemahlin = { cls: 'zivil', name: 'Gemahlin', eq: { pferd: 'zelter' }, lv: [1, 1], look: 'vogt', wagon: 'kutsche' };
@@ -64,7 +69,6 @@ export function gesandtBlock() {
   const f = family();
   if (!f.spouse) return 'Du bist nicht verheiratet.';
   if (reise()) return `${f.spouse.name} ist schon unterwegs.`;
-  if (G.mp && G.mp.role === 'guest') return 'Im Mehrspieler reisen nur die Gesandtschaften des Gastgebers über die Straßen.';
   if (!castleSite()) return 'Ohne Burg kein Hof, von dem eine Gesandtschaft aufbrechen kann.';
   return null;
 }
@@ -78,6 +82,13 @@ export function sendGesandtschaft(zielKey, wache = 2, geschenk = false) {
   if (z.why) { log(z.why, 'bad'); return false; }
   const cost = (GESANDT_WACHE[wache] || 20) + (geschenk ? GESANDT_GESCHENK : 0);
   if (G.s.gold < cost) { log(`Für Leibwache${geschenk ? ' und Geschenk' : ''} fehlen dir ${cost - G.s.gold} Gold.`, 'bad'); return false; }
+  if (gsGast()) {
+    const s = siteById(z.site), f = family(), tage = gsReiseTage(castleSite(), s);
+    G.s.gold -= cost;
+    f.reise = { gid: null, abstrakt: true, kind: z.kind, id: z.id, site: z.site, wache, geschenk, phase: 'hin', since: G.s.day, ankunft: G.s.day + tage };
+    log(`${f.spouse.name} bricht in der Kutsche auf, mit ${wache} Mann Leibwache${geschenk ? ` und einem Geschenk (${GESANDT_GESCHENK} Gold)` : ''}: zum ${z.name}. Die Reise dauert etwa ${tage} ${tage === 1 ? 'Tag' : 'Tage'}.`, 'gold');
+    return true;
+  }
   const home = castleSite(), R = ringR() || 4, f0 = family();
   const g = spawnGroup('gesandtschaft', { pos: { x: home.x + 0.5, y: home.y + R + 2 }, scale: 1 });
   if (!g) { log('Die Kutsche findet keinen Weg aus der Burg.', 'bad'); return false; }
@@ -139,7 +150,7 @@ function atCourt(r) {
 
 function homecoming(r, g) {
   const f = family(), sp = f.spouse;
-  removeGroup(g);
+  if (g) removeGroup(g);
   f.reise = null;
   const titel = r.failed ? `${sp.name} ist zurück` : `${sp.name} ist heimgekehrt`;
   const text = r.failed ? `${r.failed} Sie ist wohlbehalten auf ${homeName()} angekommen.` : `${r.result || 'Die Reise ist gut verlaufen'}. Die Kutsche ist wieder auf ${homeName()}.`;
@@ -151,6 +162,7 @@ function homecoming(r, g) {
 export function dailyGesandte() {
   const r = reise();
   if (!r) return;
+  if (r.abstrakt) { gsReiseTag(r); return; }
   const g = groupOf(r), home = castleSite(), f = family();
   if (!g || !g.members.some((m) => !m.dead && m.npcType === 'gemahlin')) {
     // Die Kutsche ist nicht mehr da (Kampf, Spielstand ohne Gruppen): sie kommt allein heim
@@ -167,14 +179,33 @@ export function dailyGesandte() {
   // Wegelagerer unterwegs: die Leibwache wehrt sie meist ab
   if ((r.phase === 'hin' || r.phase === 'heim') && Math.random() < 0.08) {
     const guards = g.members.filter((m) => !m.dead && m.npcType === 'leibwache').length;
-    const holds = Math.random() < (guards >= 4 ? 0.93 : guards >= 2 ? 0.72 : 0.4);
-    if (holds) { addRenown(1); log(`Wegelagerer überfallen die Kutsche von ${f.spouse.name}. Die Leibwache schlägt sie in die Flucht. Ruhm +1.`, 'good'); return; }
-    const lost = r.geschenk && r.phase === 'hin';
-    r.geschenk = false;
-    r.failed = `Wegelagerer haben die Kutsche überfallen${lost ? ' und das Geschenk geraubt' : ''}; die Leibwache konnte sie nicht aufhalten.`;
-    if (r.phase === 'hin') { r.phase = 'heim'; g.wait = 0; g.path = null; g.forced = home ? { x: home.x + 0.5, y: home.y + (ringR() || 4) + 2 } : g.forced; }
-    log(`Überfall! ${r.failed} ${f.spouse.name} kehrt um.`, 'bad');
+    gsUeberfall(r, guards, () => { g.wait = 0; g.path = null; g.forced = home ? { x: home.x + 0.5, y: home.y + (ringR() || 4) + 2 } : g.forced; });
   }
+}
+// Ein Überfall: hält die Leibwache nicht stand, ist das Geschenk fort, und sie kehrt um (umkehren)
+function gsUeberfall(r, guards, umkehren) {
+  const f = family();
+  const holds = Math.random() < (guards >= 4 ? 0.93 : guards >= 2 ? 0.72 : 0.4);
+  if (holds) { addRenown(1); log(`Wegelagerer überfallen die Kutsche von ${f.spouse.name}. Die Leibwache schlägt sie in die Flucht. Ruhm +1.`, 'good'); return; }
+  const lost = r.geschenk && r.phase === 'hin';
+  r.geschenk = false;
+  r.failed = `Wegelagerer haben die Kutsche überfallen${lost ? ' und das Geschenk geraubt' : ''}; die Leibwache konnte sie nicht aufhalten.`;
+  if (r.phase === 'hin') { r.phase = 'heim'; umkehren(); }
+  log(`Überfall! ${r.failed} ${f.spouse.name} kehrt um.`, 'bad');
+}
+// Die Gesandtschaft eines Gastes (ohne Kutsche auf der Straße): Ankunft, Aufenthalt, Heimkehr nach Tagen
+function gsReiseTag(r) {
+  const f = family();
+  if (!f.spouse) { f.reise = null; return; }
+  if (r.phase === 'hin' && G.s.day >= r.ankunft) { r.phase = 'hof'; r.until = G.s.day + AM_HOF_TAGE; atCourt(r); return; }
+  if (r.phase === 'hof') {
+    if (G.s.day < r.until) return;
+    r.phase = 'heim'; r.ankunft = G.s.day + gsReiseTage(castleSite(), siteById(r.site));
+    log(`${f.spouse.name} verabschiedet sich vom Hof und tritt die Heimreise an.`);
+    return;
+  }
+  if (r.phase === 'heim' && G.s.day >= r.ankunft) { homecoming(r, null); return; }
+  if (Math.random() < 0.08) gsUeberfall(r, r.wache, () => { r.ankunft = G.s.day + Math.max(1, G.s.day - r.since); });
 }
 
 // Wo ist sie gerade (für die Burgtafel)

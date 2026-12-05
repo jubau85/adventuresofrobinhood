@@ -327,7 +327,10 @@ function storeOath(seat, e) {
 function storeHerrPol(seat, h) {
   if (!seat || !SHIRES[seat] || !G.s) return;
   const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.length < 60).slice(0, 80) : []);
-  const clean = h && typeof h === 'object' ? { vas: ids(h.vas), bund: ids(h.bund), fehde: ids(h.fehde), acht: typeof h.acht === 'string' && h.acht.length < 40 ? h.acht : null, bann: !!h.bann } : null;
+  const kurz = (x) => (typeof x === 'string' && x.length < 60 ? x : null), zahl = (x, d) => (Number.isFinite(+x) ? Math.round(+x) : d);
+  const dn = Array.isArray(h && h.dienst) ? h.dienst : [];
+  const clean = h && typeof h === 'object' ? { vas: ids(h.vas), bund: ids(h.bund), fehde: ids(h.fehde), acht: typeof h.acht === 'string' && h.acht.length < 40 ? h.acht : null, bann: !!h.bann,
+    ehe: kurz(h.ehe), verlobt: ids(h.verlobt), eid: kurz(h.eid), dienst: [Math.max(0, zahl(dn[0], 0)), Math.max(0, zahl(dn[1], 0)), zahl(dn[2], -999)] } : null;
   const L = G.s.lehen || (G.s.lehen = {}), M = L.mensch || (L.mensch = {});
   if (JSON.stringify(M[seat] || null) === JSON.stringify(clean)) return;
   if (clean) M[seat] = clean; else delete M[seat];

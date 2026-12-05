@@ -1897,9 +1897,65 @@ Der Gastgeber rechnet alles; neuer Stand in `G.s.lehen` (gemeinsame Welt): `oben
   Aufstand, Heerzug), darunter der Abschnitt „Lage im Land“ mit den Nachrichten, die dich erreichen (aus deinem Reich
   oder von Herren, die du kennst). Die Audienz zeigt das Haus ebenfalls; das Lexikon erklärt es unter „Häuser der Herren“.
 - **Mehrspieler:** Alles rechnet der Gastgeber. Im gemeinsamen Stand heißt jeder Mensch `p:<Sitz>`, auch der
-  Gastgeber (`shireHalterWechsel` übersetzt `spieler`). Erben und belehnt werden kann dort vorerst nur der Gastgeber,
-  denn die Familien und Eide der Gäste liegen bei ihnen.
+  Gastgeber (`shireHalterWechsel` übersetzt `spieler`). Seit 0.8.44 erben und werden belehnt auch die Gäste, siehe
+  „Politik der Herren im Mehrspieler“.
 - **Speichern:** Die Figur eines leibhaftigen Herrn steht nicht mehr im Herrenstand (`HERR_LEAD` in herren.js); vorher
   scheiterte jedes Speichern still an einem Zirkelbezug, solange ein Herr in der Nähe war (seit 0.8.42).
 - **Messung** (60 Tage, Einzelspiel, mittel): 4 Fehden mit Heerzug, 1 Ort genommen, 11 Hochzeiten, 3 Todesfälle,
   2 Häuser ohne Erben, 3 Aufstände (2 niedergeworfen), 3 Lehen neu vergeben; rund 2 bis 3 ms je Tag.
+
+## Politik der Herren im Mehrspieler (0.8.44)
+
+Bis 0.8.43 rechneten Herren, Fehden, Diplomatie, Lehen und Häuser nur beim Gastgeber; Gäste sahen die Herren kaum und
+konnten nicht mit ihnen verhandeln. Jetzt gilt die Politik für alle Menschen gleich.
+
+**Wer was rechnet.**
+- *Gastgeber (Welt der Herren):* `G.s.herren` (Ort, Leben, Nachfolger, Ehre, Acht, Bann, Gefangenschaft, Gast,
+  `vakant`, `aus`), `hRel` (Herr zu Herr), `hFehden` (nur noch Fehden unter Herren) und die Lehen (`G.s.lehen` mit
+  Kassen, Häusern, Afterlehen, Aufständen, Aufgebot).
+- *Jeder Mensch für sich (eigener Stand, beim Gast in seinem Spielstand, `mpsave.js`):* `hHeld` (sein Verhältnis zu
+  den Herren), `hPol` (Bund, Vasall, Geschenke, Angebote, Heerzüge der Herren gegen ihn), `heldFehden` (neu: seine
+  Fehden mit Herren, vorher in `hFehden` mit `b: 'held'`; alte Stände werden umgezogen), `acht`, `bann`, `herrenMet`.
+
+**Abgleich (`mpherren.js`).**
+- `herren`: alle 4 Sekunden, wenn sich etwas geändert hat (sonst alle 20), vom Gastgeber an die Gäste; ohne die Gruppe
+  eines Herrn (die lebt beim Gastgeber, die Gäste sehen sie als Spiegel mit `herrId` und können ihn ansprechen). Gleich
+  beim Beitritt und nach einem Wechsel des Gastgebers.
+- `herrKunde`: Nachrichten aus der Welt der Herren (Fehden, Acht, Bann, Tod, Erbe, Hochzeiten, Lage im Land). Jeder
+  hört, was ihn angeht (Herren, die er kennt, oder deren Sitz nahe ist).
+- `herrKundeDir`: Nachricht an einen Menschen (sein Gefangener entkommt, bietet Lösegeld, sein Vasall wird
+  überfallen), wenn nötig mit einer Änderung seines Verhältnisses zum Herrn.
+- Befehl `herrWelt`: Was ein Gast an der Welt ändert, prüft und wendet der Gastgeber an: Gold und Männer in der Kasse
+  eines Herrn (Geschenke, Sühne, Lösegeld, Tribut, Plünderung, Heerfolge), Ehre, Acht, Bann, ein bezwungener Rebell.
+  Kasse und Ehre ändert der Gast gleich auch bei sich.
+- Befehl `herrFang`: Ein Gast nimmt einen Herrn gefangen (die Haft steht beim Herrn, `captive`, nicht mehr in `hPol`).
+- Bericht im Gruß (`da`, alle 2 Sekunden, `herrPolBericht`): Vasallen, Verbündete, Fehden, Acht, Bann, Ehe und verlobte
+  Kinder, Treueid und Dienste (`lehnsDienste`, `lehnsVersaeumt`, `lehnsGnade`). Der Gastgeber legt ihn in
+  `G.s.lehen.mensch[Sitz]` (mit der Welt an alle).
+- `herrGefallen`: Erschlägt ein Gast einen Herrn (der letzte Schlag, `unitDown` merkt sich den Täter), rechnet der
+  Gastgeber nur die Welt (Fehden der Herren, Nachfolger); der Gast trägt Kopfgeld, Ruhm, Ansehen oder den Bann der
+  Kirche, mit Acht und Bann des Herrn, wie sie im Augenblick seines Todes waren.
+- `herrGnade`: Erbe, Belehnung und Dank des Herrschers für einen Gast (siehe unten).
+
+**Was die Gäste jetzt können.** Geschenke, Feste, Fehde ansagen, Sühne zahlen, Angebote annehmen, Bündnisse, Lehnseid
+nehmen (Burg eines Herrn erobern), Tribut ihrer Vasallen, Vasallen rufen (die Männer fehlen dem Herrn beim Gastgeber),
+Gesandtschaften (ohne Kutsche auf der Straße: die Reise läuft nach Tagen, etwa 150 Felder am Tag, mit denselben
+Überfällen und demselben Empfang), Gefangene nehmen, freilassen und auslösen.
+
+**Herren gegen alle Menschen.** Die Gefolge greifen jeden Menschen an, der mit ihrem Herrn in Fehde liegt, in der Acht
+seines Reichs oder im Bann steht (`mpwelt.js worldFoe` mit `herrFeindMensch`, nach dem Bericht). Heerzüge eines Herrn
+gegen die Burg eines Gastes laufen über `heimBelagerung` (Belagerung mit dem Heer des Herrn, Plünderung und Abwehr
+gehen an die Kasse des Herrn und an das Verhältnis des Gastes). Belagert ein Gast die Burg eines Herrn, ziehen seine
+Verbündeten mit; fällt sie, wird der Herr sein Vasall (`herrErobert`). Die Häuser (`haeuser.js`) schonen die Vasallen
+aller Menschen (`herrMenschVasall`): Sie werden nicht angegriffen, nicht Aftervasallen anderer, erheben sich nicht.
+
+**Erbe und Lehen für alle.** Stirbt ein Herr ohne Erben, erbt zuerst ein Mensch, dessen Ehegatte aus dem Haus stammt
+oder dessen Kind damit verlobt ist (du zuerst, dann die Gäste, die gerade da sind). Beim Heimfall belehnt der
+Herrscher den treuesten Menschen, der ihm geschworen hat (die meisten Dienste). Der Gastgeber vergibt die Orte (Halter
+`p:<Sitz>`), der Erbe nimmt die Burgen mit Burgbezirk selbst in Besitz (`erbeHolding`, die Grafschaft meldet er wie
+nach einer Eroberung) und bekommt Gold, Ruhm und die Aftervasallen. Bezwingt ein Gast einen Rebellen, beendet der
+Gastgeber den Aufstand und schickt ihm den Dank seines Herrschers.
+
+**Probe** (`mp_herren.cjs`, zwei Spieler): Stand und Orte der Herren beim Gast, Fehde unter Herren mit Nachricht, Tod,
+Gefangener des Gastes, Kasse über `herrWelt`, Begegnung mit dem Spiegel, Geschenk, Fehde, Angriff des Gefolges auf den
+Gast, Frieden, Vasall, Herrentod durch den Gast, Erbe, Belehnung, Dank, Vasallen rufen, Gesandtschaft, alte Stände.

@@ -119,7 +119,11 @@ export function herrPolBericht() {
     if (p.vasall) vas.push(id); else if (p.bund) bund.push(id);
   }
   const fehde = (G.s.heldFehden || []).map((f) => f.a).filter((id) => herrDa(id));
-  return { vas, bund, fehde, acht: G.s.acht && G.s.acht.bis >= G.s.day ? G.s.acht.reich : null, bann: !!(G.s.bann && G.s.bann.bis >= G.s.day) };
+  // Für Erbe und Belehnung (haeuser.js): Ehe, verlobte Kinder, Treueid und Dienste
+  const fam = G.s.family || {}, ehe = fam.spouse && herrById(fam.spouse.from) ? fam.spouse.from : null;
+  const verlobt = (fam.children || []).filter((c) => c.state === 'verlobt' && c.at && herrById(c.at)).map((c) => c.at);
+  return { vas, bund, fehde, acht: G.s.acht && G.s.acht.bis >= G.s.day ? G.s.acht.reich : null, bann: !!(G.s.bann && G.s.bann.bis >= G.s.day),
+    ehe, verlobt, eid: G.s.oath || null, dienst: [G.s.lehnsDienste || 0, G.s.lehnsVersaeumt || 0, G.s.lehnsGnade ?? -999] };
 }
 G.herrPolBericht = herrPolBericht;
 

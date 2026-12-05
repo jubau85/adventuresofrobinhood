@@ -213,6 +213,8 @@ export function herrWeltAnwenden(op, ohne = null) {
     return true;
   }
   if (op.k === 'ehre') { fhEhre(l.id, num(op.d, 10)); return true; }
+  // Ein Gast hat die Burg eines Rebellen genommen (haeuser.js): Aufstand beenden, Dank seines Herrschers
+  if (op.k === 'aufstand') { if (G.aufstandBezwungen && ohne && ohne !== 'ich') G.aufstandBezwungen(l.id, `p:${ohne}`); return true; }
   const warum = typeof op.warum === 'string' ? op.warum.slice(0, 160) : '';
   if (op.k === 'acht') { if (!fhAktiv(herrState(l).acht)) fhAcht(l.id, op.reich, warum, ohne); return true; }
   if (op.k === 'bann') { if (!fhAktiv(herrState(l).bann)) fhBann(l.id, warum, ohne); return true; }

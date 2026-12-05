@@ -94,6 +94,12 @@ function hsAnMensch(key, text, ids, kind = 'info', sonst = null) {
 }
 // Ist er Vasall eines Menschen (dein oder eines Mitspielers, herrpolitik.js)?
 const hsVasMensch = (id) => herrMenschVasall(id);
+// Die Mitspieler, die gerade da sind, mit ihrem Stand gegenüber den Herren (mp.js, herrPolBericht)
+const hsMenschen = () => Object.entries((G.s.lehen && G.s.lehen.mensch) || {})
+  .filter(([seat, m]) => m && G.mp && seat !== G.mp.seat && (!G.mpSeatDa || G.mpSeatDa(seat)));
+const hsIstIch = (key) => !key || key === hsIch() || key === 'spieler';
+// Was einem Menschen zufällt (Erbe, Lehen, Dank): dir gleich, einem Mitspieler über den Gastgeber (mpherren.js)
+function hsGnadeAn(key, d) { if (hsIstIch(key)) hsGnadeEmpfangen(d); else if (G.mpHerrGnade) G.mpHerrGnade(key.slice(2), d); }
 // Die jüngsten Ereignisse für die Tafel: was du gehört hast oder was in deinem Land geschah
 export function lageImLand(realm = null, n = 10) {
   return hsStand().lage.filter((e) => (e.ids && e.ids.length ? hoertDavon(...e.ids) : e.h) || (realm && e.r === realm)).slice(-n).reverse();
@@ -298,9 +304,9 @@ function hsErbfall(l, o) {
   for (const key of Object.keys(B)) if (key.split('|').includes(l.id)) delete B[key];
   if (!hsWeltlich(l) || Math.random() < HS_ERBE_KIND) return;
   const orte = halterOrte(l.id), k = herrKasse(l), seat = hsSite(l.seat);
-  // 1. Du: über deine Ehe oder ein verlobtes Kind
-  const f = family(), ehe = f.spouse && f.spouse.from === l.id;
-  if (!hsGast() && (ehe || f.children.some((c) => c.at === l.id && c.state === 'verlobt'))) { hsHeldErbt(l, o, orte, k, ehe); e.art = 'held'; return; }
+  // 1. Ein Mensch (du oder ein Mitspieler): über seine Ehe oder ein verlobtes Kind
+  const me = hsMenschErbe(l.id);
+  if (me) { hsHeldErbt(l, o, orte, k, me.ehe, me.key); e.art = 'held'; e.an = me.key; return; }
   // 2. ein verschwägertes Haus, sonst sein Lehnsherr; ein jüngerer Spross hält den Sitz später als dessen Vasall
   const schwager = herrEhen(l.id).map((x) => herrById(x)).filter((x) => hsWeltlich(x)).sort((a, b) => herrStufe(b) - herrStufe(a))[0];
   const erbe = schwager || herrOben(l);
@@ -322,51 +328,90 @@ function hsErbfall(l, o) {
   hsLage(`${hsCap(herrDisplayName(l, o))} ist ohne Erben gestorben. Das Lehen fällt heim an ${kh ? oathNom(kh) : 'die Krone'}, ${kh ? 'der' : 'die'} es neu vergeben wird.`, [l.id]);
   hsBelehnung(l, o, e, kh);
 }
-// Dein Schwiegervater stirbt ohne Sohn: Sein Land fällt dir zu
-function hsHeldErbt(l, o, orte, k, ehe) {
-  let burgen = 0;
+// Wer ihn beerbt: ein Mensch, dessen Ehe oder verlobtes Kind sein Haus mit ihm verbindet (du zuerst)
+function hsMenschErbe(id) {
+  const f = family();
+  if (f.spouse && f.spouse.from === id) return { key: hsIch(), ehe: true };
+  if (f.children.some((c) => c.at === id && c.state === 'verlobt')) return { key: hsIch(), ehe: false };
+  const M = hsMenschen();
+  for (const [seat, m] of M) if (m.ehe === id) return { key: `p:${seat}`, ehe: true };
+  for (const [seat, m] of M) if (Array.isArray(m.verlobt) && m.verlobt.includes(id)) return { key: `p:${seat}`, ehe: false };
+  return null;
+}
+// Ein Schwiegervater stirbt ohne Sohn: Sein Land fällt dem Menschen zu (key), die Burgen mit Burgbezirk nimmt der selbst
+// in Besitz (hsGnadeEmpfangen), die übrigen Orte hält er fortan als Lehen
+function hsHeldErbt(l, o, orte, k, ehe, key = hsIch()) {
+  const burgen = [];
   for (const s of orte) {
     if (ortHalter(s) !== l.id) continue;
-    if (s.type === 'burg' && SHIRES[s.id]) { if (erbeHolding(s, null)) burgen++; }
-    else setOrtHalter(s, hsIch());
+    if (s.type === 'burg' && SHIRES[s.id]) burgen.push(s.id);
+    else setOrtHalter(s, key);
   }
   const gold = Math.max(0, Math.floor(k.gold * 0.6));
-  k.gold -= gold; G.s.gold += gold;
+  k.gold -= gold;
   o.aus = true;
-  hsHeldBekommtVasallen(l);
-  addRenown(15);
-  const kh = lehnsherr(l), fremd = kh && allegiance() !== kh;
-  if (fremd) for (const [fid, v] of Object.entries(ALLEGIANCE[kh].rep || {})) if (v > 0) changeRep(fid, -10);
-  log(`Erbe! ${hsCap(herrDisplayName(l, o))} ist ohne Erben gestorben. Über ${ehe ? 'deine Ehe' : 'die Verlobung deines Kindes'} fällt dir ${hsEr(l.id, 'sein', 'ihr')} Land zu: ${orte.length} Orte${burgen ? `, darunter ${burgen} ${burgen === 1 ? 'Burg' : 'Burgen'} mit Burgbezirk` : ''}, und ${gold} Gold aus dem Schatz. Ruhm +15.${fremd ? ` ${hsCap(oathNom(kh))} sieht das Erbe ungern, denn du hast ${oathNom(kh).startsWith('die ') ? 'ihr' : 'ihm'} keinen Treueid geschworen.` : ''}`, 'gold');
+  hsGnadeAn(key, { art: 'erbe', id: l.id, burgen, n: orte.length, gold, ehe: !!ehe, vas: hsVasallenFrei(l), kh: lehnsherr(l) || null });
 }
 // Heimgefallenes Lehen: Dein Herrscher belehnt dich, wenn du ihm treu gedient hast (der Sitz und die übrigen Orte,
 // die noch bei der Krone liegen; eine Burg mit Burgbezirk wird deine Burg)
+// Im Mehrspieler kommt jeder Mensch in Frage, der diesem Herrscher geschworen hat; der treueste zuerst.
 function hsBelehnung(l, o, e, kh) {
-  if (!kh || hsGast() || allegiance() !== kh) return false;
-  const seat = hsSite(l.seat), dienste = G.s.lehnsDienste || 0;
-  if (!seat || dienste < 1 || (G.s.lehnsVersaeumt || 0) >= 2 || G.s.day - (G.s.lehnsGnade ?? -999) < 150) return false;
-  if (Math.random() > Math.min(0.6, 0.2 + 0.1 * dienste)) return false;
+  if (!kh) return false;
+  const seat = hsSite(l.seat);
+  if (!seat) return false;
+  const ich = { key: hsIch(), eid: allegiance(), d: [G.s.lehnsDienste || 0, G.s.lehnsVersaeumt || 0, G.s.lehnsGnade ?? -999] };
+  const wer = [ich, ...hsMenschen().map(([st, m]) => ({ key: `p:${st}`, eid: m.eid, d: Array.isArray(m.dienst) ? m.dienst : [0, 0, -999] }))]
+    .filter((c) => c.eid === kh && c.d[0] >= 1 && c.d[1] < 2 && G.s.day - c.d[2] >= 150).sort((a, b) => b.d[0] - a.d[0]);
+  const c = wer[0];
+  if (!c || Math.random() > Math.min(0.6, 0.2 + 0.1 * c.d[0])) return false;
   const orte = (e.orte || []).map((id) => hsSite(id)).filter((s) => s && ortHalter(s) === e.partei);
   if (!orte.length) return false;
-  let bez = null;
+  const burgen = [];
   for (const s of orte) {
-    if (ortHalter(s) !== e.partei) continue;
-    if (s.type === 'burg' && SHIRES[s.id] && erbeHolding(s, null)) bez = s;
-    else setOrtHalter(s, hsIch());
+    if (s.type === 'burg' && SHIRES[s.id]) burgen.push(s.id);
+    else setOrtHalter(s, c.key);
   }
-  hsHeldBekommtVasallen(l);
-  G.s.lehnsGnade = G.s.day;
   o.aus = true;
-  e.art = 'gnade';
-  addRenown(10);
-  log(`${hsCap(oathNom(kh))} belehnt dich für deine treue Heerfolge mit dem Lehen von ${herrDisplayName(l, o)}, ${hsEr(l.id, 'der', 'die')} ohne Erben starb: ${seat.name}${orte.length > 1 ? ` und ${orte.length - 1} weitere ${orte.length === 2 ? 'Ort' : 'Orte'}` : ''}${bez ? `, dazu der Burgbezirk ${shireName(bez.id)}` : ''}. Ihre Abgaben gehen nun an dich. Ruhm +10.`, 'gold');
+  e.art = 'gnade'; e.an = c.key;
+  hsGnadeAn(c.key, { art: 'gnade', id: l.id, burgen, n: orte.length, kh, vas: hsVasallenFrei(l) });
   return true;
 }
-// Die Vasallen eines Herrn, dessen Land dir zufällt, werden deine
-function hsHeldBekommtVasallen(l) {
-  const O = hsStand().oben;
-  for (const u of herrUnter(l.id)) { delete O[u]; herrPol(u).vasall = true; }
+// Die Vasallen eines Herrn, dessen Land einem Menschen zufällt, werden dessen Vasallen (er nimmt sie in hsGnadeEmpfangen)
+function hsVasallenFrei(l) {
+  const O = hsStand().oben, U = [...herrUnter(l.id)];
+  for (const u of U) delete O[u];
+  return U;
 }
+// Was dir zufällt: Erbe über deine Ehe, Belehnung durch deinen Herrscher, sein Dank für einen bezwungenen Rebellen.
+// Beim Gast kommt es vom Gastgeber (mpherren.js herrGnade); die Burgen nimmst du selbst in Besitz.
+export function hsGnadeEmpfangen(d) {
+  if (!G.s || !G.world || !d) return;
+  const l = herrById(d.id), o = l ? herrState(l) : null, kh = d.kh && ALLEGIANCE[d.kh] ? d.kh : null;
+  let burgen = 0, bez = null;
+  for (const sid of d.burgen || []) { const s = hsSite(sid); if (s && erbeHolding(s, null)) { burgen++; bez = s; } }
+  for (const u of d.vas || []) if (herrById(u)) herrPol(u).vasall = true;
+  if (d.art === 'erbe' && l) {
+    const gold = Math.max(0, d.gold | 0), fremd = kh && allegiance() !== kh;
+    G.s.gold += gold;
+    addRenown(15);
+    if (fremd) for (const [fid, v] of Object.entries(ALLEGIANCE[kh].rep || {})) if (v > 0) changeRep(fid, -10);
+    log(`Erbe! ${hsCap(herrDisplayName(l, o))} ist ohne Erben gestorben. Über ${d.ehe ? 'deine Ehe' : 'die Verlobung deines Kindes'} fällt dir ${hsEr(l.id, 'sein', 'ihr')} Land zu: ${d.n | 0} Orte${burgen ? `, darunter ${burgen} ${burgen === 1 ? 'Burg' : 'Burgen'} mit Burgbezirk` : ''}, und ${gold} Gold aus dem Schatz. Ruhm +15.${fremd ? ` ${hsCap(oathNom(kh))} sieht das Erbe ungern, denn du hast ${oathNom(kh).startsWith('die ') ? 'ihr' : 'ihm'} keinen Treueid geschworen.` : ''}`, 'gold');
+  } else if (d.art === 'gnade' && l && kh) {
+    const seat = hsSite(l.seat), n = d.n | 0;
+    G.s.lehnsGnade = G.s.day;
+    addRenown(10);
+    log(`${hsCap(oathNom(kh))} belehnt dich für deine treue Heerfolge mit dem Lehen von ${herrDisplayName(l, o)}, ${hsEr(l.id, 'der', 'die')} ohne Erben starb: ${seat ? seat.name : 'sein Sitz'}${n > 1 ? ` und ${n - 1} weitere ${n === 2 ? 'Ort' : 'Orte'}` : ''}${bez ? `, dazu der Burgbezirk ${shireName(bez.id)}` : ''}. Ihre Abgaben gehen nun an dich. Ruhm +10.`, 'gold');
+  } else if (d.art === 'dank' && kh) {
+    const dank = Math.max(0, d.gold | 0);
+    G.s.gold += dank;
+    for (const [f, v] of Object.entries(ALLEGIANCE[kh].rep || {})) if (v > 0) changeRep(f, 8);
+    G.s.lehnsDienste = (G.s.lehnsDienste || 0) + 1;
+    addRenown(8);
+    log(`${hsCap(oathNom(kh))} dankt dir, dass du den Rebellen ${l ? hsName(l.id) : 'den Rebellen'} bezwungen hast${dank ? `, und schickt dir ${dank} Gold` : ''}. Ruhm +8.`, 'gold');
+  }
+  if (G.onHerrPol) G.onHerrPol();
+}
+G.hsGnadeEmpfangen = hsGnadeEmpfangen;
 // Abgaben der Orte, die du als Lehen hältst, ohne dass ihre Burg mit Burgbezirk dir gehört (castle.js dailyBalance);
 // die Orte deiner Burgbezirke zahlen schon über deren Abgaben
 G.lehenEinkommen = () => {
@@ -571,22 +616,24 @@ function hsAufstandLauf(l, k) {
     hsLage(`${kn} einigt sich mit ${hsName(l.id)}: vier Jahre ohne Zins, dafür beugt ${hsEr(l.id, 'er', 'sie')} wieder das Knie.`, [l.id]);
   }
 }
-// Du hast die Burg eines Rebellen genommen (herrpolitik.js herrErobert): Dein Herrscher dankt es dir
-G.aufstandBezwungen = (id) => {
+// Du hast die Burg eines Rebellen genommen (herrpolitik.js herrErobert): Dein Herrscher dankt es dir. Ein Gast meldet es
+// dem Gastgeber (fehden.js herrWelt), der den Aufstand beendet und ihm den Dank schickt (key 'p:<Sitz>').
+G.aufstandBezwungen = (id, key = null) => {
+  if (hsGast()) { if (G.herrWeltOp) G.herrWeltOp({ k: 'aufstand', id }); return; }
   const l = herrById(id), k = l && lehen().h[id];
-  if (!k || !k.aufstand || hsGast()) return;
+  if (!k || !k.aufstand) return;
+  key = key || hsIch();
   const A = k.aufstand.an ? herrKasse(herrById(k.aufstand.an)).aufstand : k.aufstand;
   const lead = k.aufstand.an ? herrById(k.aufstand.an) : l;
   const kAlt = A && herrscherVon(A.alt, hsSite(lead.seat));
   if (A) hsAufstandEnde(lead, herrKasse(lead));
   k.aufstand = null;
-  if (!kAlt || allegiance() !== kAlt) return;
+  const M = !hsIstIch(key) && G.s.lehen && G.s.lehen.mensch && G.s.lehen.mensch[key.slice(2)];
+  const eid = hsIstIch(key) ? allegiance() : M ? M.eid : null;
+  if (!kAlt || eid !== kAlt) return;
   const K = kroneKasse(A.host), dank = Math.max(0, Math.min(300, Math.floor(K.gold * 0.3)));
-  K.gold -= dank; G.s.gold += dank;
-  for (const [f, v] of Object.entries(ALLEGIANCE[kAlt].rep || {})) if (v > 0) changeRep(f, 8);
-  G.s.lehnsDienste = (G.s.lehnsDienste || 0) + 1;
-  addRenown(8);
-  log(`${hsCap(oathNom(kAlt))} dankt dir, dass du den Rebellen ${hsName(id)} bezwungen hast${dank ? `, und schickt dir ${dank} Gold` : ''}. Ruhm +8.`, 'gold');
+  K.gold -= dank;
+  hsGnadeAn(key, { art: 'dank', id, kh: kAlt, gold: dank });
 };
 
 // ---------------------------------------------------------------- Tageslauf (sim.js)
