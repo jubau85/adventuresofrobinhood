@@ -1175,6 +1175,44 @@ Nach dem ersten Spieltest der Schlachten auf einem Laptop.
   Neuen; Gold, Ruhm, Waren, Merkmale, Platz und Gefolge sind wieder da; Wiederkehr in die laufende Partie;
   Gastgeberwechsel mit Übergabe der Stände.
 
+## Bedienung: Symbole, Erklärungen, Ratgeber (0.8.40)
+
+Ziel: Wer das Spiel zum ersten Mal öffnet, soll ohne Handbuch verstehen, was die Zahlen bedeuten und was als Nächstes
+zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
+
+- **Symbole (`symbole.js`):** rund 75 eigene Strichzeichnungen (24er-Raster, `currentColor`), einmal als SVG-Sprite in
+  die Seite gelegt. `sym(name, cls)` liefert ein `<svg><use>`; im HTML stehen Platzhalter `<i data-sym="…">`, die
+  `symFill()` füllt. Sie sitzen in Kopfleiste, Befehlsleiste, Tafeltiteln, Reitern, Ausrüstungsplätzen, Kostenchips,
+  Auftragschips, Meldungen und Chronik (Art der Meldung: gut, schlecht, Kampf, Handel …).
+- **Erklärblasen (`erklaer.js`):** eine einzige Blase `#tip`, per Ereignisdelegation für das ganze Dokument. Quellen:
+  `data-tip` (Schlüssel ins Lexikon `LEX`), `data-tipt`/`data-tipx`/`data-tips`/`data-tipk` (Titel, Text, Symbol,
+  Taste) und vorhandene `title`-Attribute, die beim ersten Überfahren übernommen werden (der native Tooltip entfällt,
+  `aria-label` bleibt). Anzeige nach 320 ms, beim Wechsel zwischen Zielen nach 60 ms; bei Tastaturfokus nur mit
+  `:focus-visible`; auf Touch-Geräten heftet ein Tippen auf einen Begriff oder Kopfleistenwert die Blase an. Escape,
+  Scrollen, Größenänderung und Schließen einer Tafel blenden sie aus; nach jedem Neuzeichnen prüft `tipCheck()`, ob
+  das Ziel noch steht. Einige Einträge rechnen live: Gold zeigt die Tagesbilanz (`dailyBalance`), Gefolge die
+  Obergrenze `partyCap`, Ladung `cargoCap` mit ihren Teilen, Verpflegung den Bedarf je 8 Mann.
+- **Begriffe im Text:** `begriff(text, key)` setzt ein gepunktet unterstrichenes, fokussierbares Wort (LP, Angriff,
+  Schutz, Reichweite, Stufe, EP, Sold, Burglager, Tagesbilanz, Verteidigung …). Tabellenköpfe im Markt, Ansehensstufen
+  (Verbündet ab 50, Freundlich ab 20, Neutral, Misstrauisch, Feindlich ab −30) und Kostenchips haben eigene Blasen;
+  fehlende Kosten sagen, wie viel noch fehlt.
+- **Hilfe je Tafel:** `HILFE` hält für jede Tafel bzw. jeden Reiter (`kind:tab`, dann `tab`, dann `kind`) ein bis drei
+  Sätze. Beim ersten Öffnen einer Tafelart steht der Kasten oben (gemerkt in `localStorage` 'ritter-tafelhilfe'), der
+  Knopf **?** im Tafelkopf schaltet ihn um.
+- **Ratgeber (`ratgeber.js`):** sieben Schritte, oben links über der Karte. Abgehakt wird beim Öffnen der Burg-,
+  Gefolge- und Ortstafel, bei jeder Handelsaktion (`TRADE_ACTS`) und über Prüfungen am Spielstand (Bau läuft, Auftrag
+  angenommen, 10 Ruhm). Stand in `G.s.ratgeber = { d, zu, aus }`, also im Spielstand. Alte Spielstände nach Tag 5
+  bekommen ihn ausgeblendet; bis 720 px Breite beginnt er eingeklappt. Nicht sichtbar in Schlacht, Testfeld,
+  Gefangenschaft und auf See.
+- **Hilfe-Tafel:** Reiter „Erste Schritte“ (Ziel, Kopfleiste Wert für Wert, Befehlsleiste, Tafeln, die sieben
+  Schritte), „Tasten“ (nach Bewegen, Kampf, Tafeln, Anzeige), „Tipps“ und „Lexikon“ (alle `LEX`-Einträge mit
+  Suchfeld).
+- **Befehlsleiste:** Symbol, Name und Taste; ab 1440 px Breite ohne Taste, ab 1100 px nur Symbole (Name und Taste dann
+  in der Blase). Der Befehl an das Gefolge zeigt sein aktuelles Zeichen.
+- **Optionen → Hilfen:** der Erklärkasten beim ersten Öffnen einer Tafel und der Ratgeber sind einzeln abschaltbar
+  (die Blasen bleiben, sie erscheinen nur auf Wunsch); „Alle Erklärungen wieder zeigen“ vergisst die gesehenen Tafeln
+  und setzt den Ratgeber zurück.
+
 ## Aufträge, Wege, Klosteranlagen, Wirtshaus und Schmiede (0.8.39)
 
 - **Auftragsmischung je Ort (`politics.js` QUEST_MIX):** Burg, Abtei, Markt, Stadt, Dorf, Halle und Grube ziehen den Auftragstyp
