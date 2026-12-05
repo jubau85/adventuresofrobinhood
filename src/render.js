@@ -6901,7 +6901,7 @@ function modelFor(u, m) {
   else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams')) key = 'held_ritter';
   else if (u.cls === 'bandit' || u.cls === 'waldlaeufer' || u.look === 'bandit' || u.look === 'wald') key = r === 'kettenhemd' || r === 'schuppenpanzer' ? SOLDAT[r] : 'jaeger';
   else if (u.look === 'bauer') key = 'bauer';
-  else if (u.look === 'pilger') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
+  else if (u.look === 'pilger' || u.look === 'bischof' || u.look === 'kleriker') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
   else if (u.cls === 'zivil' || u.look === 'haendler' || u.look === 'vogt') key = 'buerger';
   else if (SOLDAT[r]) key = SOLDAT[r];
   else key = u.cls === 'soldat' || u.look === 'soldat' || u.look === 'wache' || u.look === 'franken' || u.look === 'sachsen' ? 'soldat' : 'bauer';
@@ -8814,6 +8814,8 @@ export function drawMap(c, w, h, opts = {}) {
   // Namen der Reiche oder Gebiete nach den Orten: Sie weichen deren Namen aus
   if (big && tint !== 'besitz') drawHerrschaftNamen(c, v, lod === 1 ? 'reiche' : 'grafschaften', placed);
   if (lod >= 2) drawCommanders(c, v, w, h, big, lod);
+  // Grafen, Sheriffs und Bischöfe (herren.js) in der nahen Stufe
+  if (big && lod >= 3 && G.drawHerrenMap) G.drawHerrenMap(c, v, w, h, miniPos);
   c.textAlign = 'center';
   for (const { mk, q, r, cap } of marks) {
     const k = big ? 0.35 : ((G.time || 0) * 0.8) % 1;

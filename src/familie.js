@@ -55,7 +55,7 @@ const HOUSES = {
   portugal: { house: 'aus dem Haus Sousa', f: ['Mafalda', 'Teresa', 'Urraca'], m: ['Gonçalo', 'Mendo', 'Afonso'] },
 };
 // Kindernamen je Gegend (nach den Häusern ringsum): so heißen die Kinder wie die Leute im Land
-const KIND_NAMEN = {
+export const KIND_NAMEN = {
   england: { f: ['Alys', 'Maud', 'Edith', 'Joan', 'Eleanor', 'Margery', 'Isolde', 'Agnes', 'Cecily', 'Avice'], m: ['William', 'Hugh', 'Robert', 'Richard', 'Geoffrey', 'Walter', 'Henry', 'Roger', 'Ralph', 'Simon'] },
   franken: { f: ['Alix', 'Blanche', 'Isabeau', 'Ermengarde', 'Agnès', 'Marguerite', 'Péronelle', 'Héloïse'], m: ['Philippe', 'Thibaut', 'Raoul', 'Gautier', 'Guillaume', 'Hugues', 'Renaud', 'Amaury'] },
   schotten: { f: ['Ada', 'Marjorie', 'Christina', 'Isobel', 'Ete', 'Forbflaith'], m: ['Duncan', 'Malcolm', 'Patrick', 'Gillebrigte', 'Uhtred', 'Alexander'] },

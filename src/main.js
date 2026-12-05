@@ -57,6 +57,7 @@ import { darkness, seasonIndex, hourOf } from './sim.js';
 import { isoX, isoY } from './iso.js';
 // Gesandtschaften (über G.gesandt und G.dailyGesandte): zuletzt geladen, damit die Reihenfolge der übrigen Module bleibt
 import './gesandte.js';
+import './herren.js';
 import { heimParteien, birth } from './familie.js';
 import { bodenZone, bodenAnteile } from './boden.js';
 

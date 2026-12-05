@@ -472,6 +472,11 @@ export const NPC_TYPES = {
   postreiter: { cls: 'soldat', name: 'Postreiter', eq: { waffe: 'kurzschwert', ruestung: 'gambeson', pferd: 'zelter' }, lv: [1, 2], look: 'post' },
   // Händler der Händlerzüge (Gilde, Barone) fahren mit dem Handelskarren (render.js, WAGONS.handel)
   haendler: { cls: 'zivil', name: 'Händler', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'haendler', wagon: 'handel' },
+  // Grafen, Sheriffs und Bischöfe mit ihrem Gefolge (herren.js)
+  graf: { cls: 'ritter', name: 'Graf', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'zelter' }, lv: [3, 5], look: 'franken' },
+  herr_ritter: { cls: 'ritter', name: 'Ritter des Gefolges', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'wappenschild', pferd: 'klepper' }, lv: [2, 4], look: 'soldat', sidearm: 'langschwert' },
+  bischof: { cls: 'zivil', name: 'Bischof', eq: {}, lv: [2, 2], look: 'bischof' },
+  kleriker: { cls: 'zivil', name: 'Domherr', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'kleriker' },
   // Verkehr auf den Wegen (verkehr.js): Bauern mit dem Karren auf dem Weg zum Markt, Pilger zu Abteien und Kathedralen
   bauer_karren: { cls: 'zivil', name: 'Bauer mit Karren', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'bauer', wagon: 'karren' },
   bauer_weg: { cls: 'zivil', name: 'Bauer', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'bauer' },
@@ -590,6 +595,16 @@ export const GROUP_TYPES = {
     name: 'Händlerzug', nom: 'Der Händlerzug', acc: 'den Händlerzug', pl: false, faction: 'gilde', members: [['haendler', 1, 1], ['wache', 1, 2]],
     gold: [50, 110], goods: true, renown: 0, count: 18, spawn: 'route', speed: 1.12,
     kill: { gilde: -20, waldleute: 5 },
+  },
+  // Herren der Karte 1194 mit Gefolge (herren.js, count 0: erscheinen nur in der Nähe der Helden). Was ein Überfall
+  // kostet, rechnet herren.js selbst (je nach Partei des Herrn).
+  herr: {
+    name: 'Graf mit Gefolge', nom: 'Der Herr und sein Gefolge', acc: 'den Herrn und sein Gefolge', pl: false, faction: null, members: [['graf', 1, 1], ['herr_ritter', 1, 2], ['soldat', 2, 3]],
+    gold: [60, 150], itemChance: 0.5, renown: 6, count: 0, spawn: 'herr', speed: 0.95, talk: true,
+  },
+  bischof: {
+    name: 'Bischof mit Gefolge', nom: 'Der Bischof und sein Gefolge', acc: 'den Bischof und sein Gefolge', pl: false, faction: 'kirche', members: [['bischof', 1, 1], ['kleriker', 1, 2], ['wache', 2, 2]],
+    gold: [40, 120], renown: 1, count: 0, spawn: 'herr', speed: 0.8, talk: true,
   },
   // Verkehr in der Nähe der Helden (verkehr.js, count 0: nicht über maintainGroups)
   bauern: {
@@ -2488,6 +2503,8 @@ export const LOOKS = {
   sachsen: { tunic: '#5b8a3c', trim: '#d8c070' },
   bauer: { tunic: '#9a8461', trim: '#6e5c40' },
   moench: { tunic: '#6a5240', trim: '#3a2c22', hood: '#5c4636' },
+  bischof: { tunic: '#ece4cf', trim: '#c9a23a', hood: '#ece4cf' },
+  kleriker: { tunic: '#2e2a2c', trim: '#8a7a5a', hood: '#2e2a2c' },
   pilger: { tunic: '#7d6d58', trim: '#3a2c22', hood: '#5e5040' },
 };
 // Livree der Bewaffneten je Partei: kräftig, damit man die Seiten im Gewühl unterscheidet (Waffenrock und Ring am Boden)

@@ -1504,6 +1504,8 @@ export function updateGroups(dt) {
   G.pathBudget = G.bb ? (G.pathTick === 0 ? 1 : 0) : 2;
   // Verkehr auf den Wegen in der Nähe der Helden (verkehr.js)
   if (G.trafficTick) G.trafficTick(dt);
+  // Grafen und Bischöfe auf ihren Reisen (herren.js)
+  if (G.herrenTick) G.herrenTick(dt);
   G.feudT = (G.feudT || 0) - dt;
   if (G.feudT <= 0) { G.feudT = 0.5; checkFeuds(); }
   const others = !!(G.remoteUnits && G.remoteUnits.length);

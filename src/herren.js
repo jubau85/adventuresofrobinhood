@@ -1,0 +1,446 @@
+// Grafen, Herzöge, Sheriffs und Bischöfe um 1194 als Figuren in der Welt.
+// Jede weltliche Herrschaft der Karte 1194 (herrschaften.js) hat ihren Herrn, jede englische Krongrafschaft ihren
+// Sheriff, jede Bischofsstadt ihren Bischof. Sie sitzen auf ihrer Burg oder an ihrer Kathedrale und reiten von dort zu
+// den Orten ihres Gebiets, bleiben eine Weile und kehren heim.
+// - Fern von allen Helden wird nur gerechnet: Lage, Ziel, wie lange sie bleiben (G.s.herren).
+// - Kommt ein Held näher, steht der Herr leibhaftig im Land: als Gruppe mit Gefolge (Ritter und Knechte beim Grafen,
+//   Domherren und Wachen beim Bischof). Man kann ihn grüßen, um den Segen bitten oder überfallen.
+// - Auf der großen Karte stehen sie in der nahen Stufe als kleine Zeichen: Krone für weltliche Herren, Mitra für Bischöfe.
+// - Fällt ein Herr, trauert sein Land (Ansehen), nach einem Monat folgt ein Nachfolger.
+// Im Mehrspieler rechnet der Gastgeber, wie bei den übrigen Gruppen.
+import { G, log } from './state.js';
+import { DAY_LEN, FACTIONS, LIVERY } from './data.js';
+import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
+import { isWalkable, nearestWalkable } from './world.js';
+import { HR_GEBIETE } from './herrschaften_daten.js';
+import { herrschaftAt, gebietFarbe } from './herrschaften.js';
+import { HOSTS } from './heerfuehrer.js';
+import { changeRep, addRenown } from './politics.js';
+import { castleSite } from './castle.js';
+import { isHeld } from './holdings.js';
+import { confirmDialog } from './ui.js';
+import { HN_FIX, HN_GLEICH, hnRegional, hnSprache, hnErfinde } from './herren_namen.js';
+
+const herrGast = () => !!(G.mp && G.mp.role === 'guest');
+const herrRnd = (a, b) => a + Math.random() * (b - a);
+
+// Namen der Bischöfe um 1194 an den Orten, die schon vor der Karte 1194 im Spiel standen (die neuen tragen ihn selbst)
+const HERR_BISCHOEFE = {
+  york: 'Gottfried Plantagenet', canterbury: 'Hubert Walter', london: 'Richard FitzNeal', winchester: 'Godfrey de Lucy',
+  durham: 'Hugo von Le Puiset', ely: 'Wilhelm Longchamp', lincoln: 'Hugo von Avalon', sarum: 'Herbert Poore',
+  worcester: 'Heinrich von Sully', hereford: 'Wilhelm de Vere', exeter: 'Heinrich Marshal', norwich: 'Johann von Oxford',
+  stdavids: 'Peter de Leia', glasgow: 'Jocelin', standrews: 'Roger von Beaumont', dunkeld: 'Johann der Schotte',
+  aberdeen: 'Matthäus Kinninmund', dublin: 'Johann Cumin', armagh: 'Tommaltach Ua Conchobair', cashel: 'Muirges Ua hÉnna',
+  paris: 'Moritz von Sully', reims: 'Wilhelm mit den weißen Händen', rouen: 'Walter von Coutances', sens: 'Michael von Corbeil',
+  bourges: 'Heinrich von Sully', bordeaux: 'Helias von Malemort', lyon: 'Rainald von Forez', koeln: 'Adolf von Altena',
+  mainz: 'Konrad von Wittelsbach', trier: 'Johann', magdeburg: 'Ludolf von Kroppenstedt', bremen: 'Hartwig',
+  salzburg: 'Adalbert', lund: 'Absalon', roskilde: 'Peder Sunesen', gnesen: 'Peter', krakau: 'Fulko', prag: 'Heinrich Břetislav',
+  toledo: 'Martín López de Pisuerga', santiago: 'Pedro Suárez de Deza', mailand: 'Milo von Cardano', gran: 'Hiob',
+};
+// Erzbischöfe (zusätzlich zu den Orten mit erz: true)
+const HERR_ERZ = new Set(['york', 'canterbury', 'dublin', 'armagh', 'cashel', 'rouen', 'reims', 'sens', 'tours', 'bourges', 'bordeaux',
+  'lyon', 'vienne', 'besancon', 'narbonne', 'arles', 'koeln', 'mainz', 'trier', 'magdeburg', 'bremen', 'hamburg', 'salzburg',
+  'lund', 'gnesen', 'toledo', 'santiago', 'braga', 'tarragona', 'mailand', 'ravenna', 'palermo', 'gran', 'kalocsa', 'uppsala',
+  'aquileja']);
+// Kathedralen, die keine Bischofskirchen sind (Abteien mit großer Kirche)
+const HERR_KEIN_BISTUM = /^(Abtei|Priorei|Stift)/;
+
+const HERR_SKIP = new Set(['mine', 'einsiedelei', 'lager', 'spieler']);
+const HERR_ORDER = { burg: 0, halle: 1, stadt: 2, markt: 3, dorf: 4, abtei: 5 };
+const HERR_MAT_R = 90;        // so nah muss ein Held sein, damit der Herr leibhaftig erscheint
+const HERR_GONE_R = 125;      // so weit weg verschwindet er wieder in die Rechnung
+const HERR_MAT_MAX = 6;       // höchstens so viele zugleich
+const HERR_SPEED = 0.45;      // Felder je Sekunde, wenn nur gerechnet wird (etwa wie die Gruppe zu Pferd)
+let HERR_LIST = null, HERR_BY_ID = null, HERR_LIST_W = null, herrTickT = 0, herrCleaned = false;
+
+const herrGeistlich = (l) => l.kind === 'bischof';
+// Titel, die im Namen der Karte vorn stehen (sonst heißt der Mann nur mit Namen, etwa „William Marshal“)
+const HERR_TITEL_RE = /^(Graf|Gräfin|Herzog|Herzogin|Markgraf|Pfalzgraf|Landgraf|Vizegraf|Fürst|Fürstin|Herr|Ban|König|Prinz|Jarl|Dauphin|Richter|Erzbischof|Bischof|Abt|Äbtissin|Fürstabt|Fürstäbtissin|Prior|Meister)$/;
+const HN_TITEL_ZEIGEN = { test: (n) => HERR_TITEL_RE.test(String(n).split(' ')[0]) };
+// Keine Bischofssitze, obwohl dort eine große Kirche steht; Abteien mit Abt statt Bischof
+const HERR_KEIN_SITZ = new Set(['aachen']);
+const HERR_ABTEI = new Set(['battle', 'vezelay']);
+
+// Kurzer Name aus dem Herrn der Karte: „Graf Robert von Beaumont“, „Herzog Simon II.“, „Ó Ruairc“
+function herrName(g) {
+  let n = (g.herr || '').split(/[,(;]/)[0].trim();
+  if (/^ein Sheriff/.test(n)) return { name: `Sheriff von ${g.name}`, title: 'Sheriff', kind: 'sheriff' };
+  if (/^die /.test(n)) n = n.slice(4);
+  if (!n || /^[a-zäöüß]/.test(n)) return null;
+  const first = n.split(' ')[0];
+  const title = HN_TITEL_ZEIGEN.test(first) ? first : 'Herr';
+  return { name: n, title, kind: 'graf' };
+}
+
+// Partei eines weltlichen Herrn: die seiner Burg; sitzt er in einer Stadt (Gilde) oder Abtei, die der nächsten Burg der Gegend
+const HERR_NOT_LORD = new Set(['gilde', 'kirche', 'waldleute']);
+function herrLordFaction(seat, W) {
+  if (!HERR_NOT_LORD.has(seat.faction)) return seat.faction;
+  let best = null, bd = Infinity;
+  for (const s of W.sites) {
+    if ((s.type !== 'burg' && s.type !== 'halle') || HERR_NOT_LORD.has(s.faction) || s.realm !== seat.realm) continue;
+    const d = Math.hypot(s.x - seat.x, s.y - seat.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best ? best.faction : seat.faction;
+}
+
+function herrSeatScore(s, geistlich) {
+  const kat = (s.landmarks || []).some((l) => l.kind === 'kathedrale');
+  if (geistlich) return (kat ? 0 : 3) + (s.type === 'abtei' ? 0 : s.type === 'markt' || s.type === 'stadt' ? 1 : 2);
+  return HERR_ORDER[s.type] ?? 9;
+}
+
+// Alle Herren und Bischöfe der Welt (einmal je Welt)
+function herrBuildList() {
+  const W = G.world;
+  const home = castleSite();
+  const usable = (s) => !HERR_SKIP.has(s.type) && !s.baron && s !== home && !isHeld(s);
+  const leaders = Object.values(HOSTS).flatMap((h) => h.leaders.map((l) => l.name));
+  const taken = (n) => leaders.some((ln) => { const p = ln.split(' '); return n.includes(p[0]) && n.includes(p[p.length - 1]); });
+  const byGebiet = new Map();
+  for (const s of W.sites) {
+    if (HERR_SKIP.has(s.type)) continue;
+    const g = herrschaftAt(s.x, s.y);
+    if (!g) continue;
+    s.hrGebiet = g.id;
+    if (!byGebiet.has(g.id)) byGebiet.set(g.id, []);
+    byGebiet.get(g.id).push(s);
+  }
+  const out = [];
+  const siteOf = new Map(W.sites.map((s) => [s.id, s]));
+  // Bischöfe an ihren Kathedralen (Battle und Vézelay sind Abteien: dort der Abt)
+  for (const s of W.sites) {
+    if (!usable(s) || HERR_KEIN_SITZ.has(s.id)) continue;
+    const kat = (s.landmarks || []).find((l) => l.kind === 'kathedrale');
+    if (!s.bischof && !s.erz && !(kat && !HERR_KEIN_BISTUM.test(kat.name))) continue;
+    const abtei = HERR_ABTEI.has(s.id);
+    const erz = !abtei && (!!s.erz || HERR_ERZ.has(s.id));
+    const id = `b:${s.id}`, fix = HN_FIX[id];
+    let title = abtei ? 'Abt' : erz ? 'Erzbischof' : 'Bischof', name;
+    if (fix) { title = fix.t || title; name = fix.n; }
+    else {
+      const nm = s.bischof || HERR_BISCHOEFE[s.id];
+      name = nm ? hnRegional(`${title} ${nm}`, hnSprache(s)).name : hnErfinde(s, id);
+    }
+    out.push({ id, kind: abtei ? 'abt' : 'bischof', title, name: `${title} ${name}`, seat: s.id, gebiet: s.hrGebiet || null,
+      faction: 'kirche', color: '#e8dcb0', range: 420 });
+  }
+  const bishopSeats = new Set(out.map((l) => l.seat));
+  const byId = new Map(out.map((l) => [l.id, l]));
+  const byName = new Map(out.map((l) => [l.name, l]));
+  // Ein Herr mit einem weiteren Sitz: reist auch dorthin
+  const addSeat = (l, seat) => { if (seat && seat.id !== l.seat && !(l.extra || []).includes(seat.id) && seat.land === siteOf.get(l.seat).land) (l.extra = l.extra || []).push(seat.id); };
+  // Weltliche Herren und Sheriffs der Gebiete; Gebiete, die einer schon hält, kommen zuletzt
+  const gebiete = HR_GEBIETE.filter((g) => !HN_GLEICH[g.id]).concat(HR_GEBIETE.filter((g) => HN_GLEICH[g.id]));
+  for (const g of gebiete) {
+    const geistlich = g.art === 'geistlich';
+    if (!(g.art === 'weltlich' || geistlich || (g.art === 'krone' && /^ein Sheriff/.test(g.herr || '')))) continue;
+    const h = herrName(g);
+    if (!h || taken(h.name)) continue;
+    const cand = (byGebiet.get(g.id) || []).filter(usable).sort((a, b) => herrSeatScore(a, geistlich) - herrSeatScore(b, geistlich));
+    if (!cand.length) continue;
+    const seat = cand[0];
+    const same = HN_GLEICH[g.id] && byId.get(HN_GLEICH[g.id]);
+    if (same) { addSeat(same, seat); continue; }
+    // Ein Bischof, der schon an seiner Kathedrale steht, ist zugleich Herr seines Hochstifts
+    if (geistlich && bishopSeats.has(seat.id)) continue;
+    const id = `g:${g.id}`, fix = HN_FIX[id];
+    let title = h.title, name, female = /in$/.test(h.title), erfunden = false;
+    if (fix) { title = fix.t || title; name = fix.n; female = !!fix.f; }
+    else if (h.kind === 'sheriff' || /^\S+ von /.test(h.name)) { name = hnErfinde(seat, id, female); erfunden = true; }
+    else if (/^(Grafen|Herzöge|Söhne|Haus|Herren|Fürsten) /.test(h.name)) {
+      title = h.name.startsWith('Herzöge') ? 'Herzog' : h.name.startsWith('Herren') || h.name.startsWith('Söhne') || h.name.startsWith('Haus') ? 'Herr' : 'Graf';
+      name = hnErfinde(seat, id, false, true); erfunden = true;
+    } else {
+      const r = hnRegional(h.name, hnSprache(seat));
+      name = r.name; if (r.title) title = r.title;
+    }
+    const full = HN_TITEL_ZEIGEN.test(h.name) || fix || erfunden || title !== h.title ? `${title} ${name}` : name;
+    // Derselbe Mann in zwei Gebieten (etwa ein Sheriff für zwei Grafschaften); erfundene Namen können sich nur gleichen
+    const twin = !erfunden && byName.get(full);
+    if (twin) { addSeat(twin, seat); continue; }
+    const kind = geistlich ? (title === 'Abt' || title === 'Äbtissin' || title === 'Prior' || title === 'Fürstabt' || title === 'Fürstäbtissin' ? 'abt' : 'bischof') : h.kind;
+    const c = gebietFarbe(g);
+    const l = { id, kind, title, name: full, female, seat: seat.id, gebiet: g.id, gebietName: g.name,
+      faction: geistlich ? 'kirche' : herrLordFaction(seat, W), color: kind === 'graf' || kind === 'sheriff' ? `rgb(${c[0]},${c[1]},${c[2]})` : '#e8dcb0', range: 600 };
+    out.push(l); byId.set(id, l); byName.set(full, l);
+  }
+  // Ziele: die nächsten Orte auf derselben Landmasse, beim weltlichen Herrn im eigenen Gebiet; reicht das nicht, die
+  // nächsten ringsum (ein Feld sind 200 m, die Orte liegen oft 20 bis 60 km auseinander)
+  for (const l of out) {
+    const seat = siteOf.get(l.seat);
+    const cand = W.sites.filter((s) => s !== seat && !HERR_SKIP.has(s.type) && s.land === seat.land)
+      .map((s) => [Math.hypot(s.x - seat.x, s.y - seat.y), s]).filter(([d]) => d < l.range).sort((a, b) => a[0] - b[0]);
+    const eigen = herrGeistlich(l) || l.kind === 'abt' ? cand : cand.filter(([, s]) => s.hrGebiet === l.gebiet);
+    const pick = eigen.length >= 3 ? eigen : cand.slice(0, 4);
+    l.stops = (l.extra || []).concat(pick.slice(0, 10).map(([, s]) => s.id).filter((id) => !(l.extra || []).includes(id)));
+  }
+  HERR_LIST = out;
+  HERR_BY_ID = new Map(out.map((l) => [l.id, l]));
+}
+// Je Welt einmal (eine neue Partie und jedes Laden bauen die Welt neu)
+export function herren() {
+  if (G.world && HERR_LIST_W !== G.world) { HERR_LIST_W = G.world; herrCleaned = false; herrBuildList(); }
+  return HERR_LIST || [];
+}
+
+function herrNow() { return (G.s.day || 1) * DAY_LEN + (G.s.time || 0); }
+function herrSite(id) { return G.world.sites.find((s) => s.id === id); }
+
+// Vor dem Tor statt mitten in der Burg; an Märkten und Abteien auf dem Platz
+function herrStandAt(s) {
+  const W = G.world, off = s.type === 'burg' || s.type === 'halle' ? 7 : s.type === 'stadt' ? (s.cityR || 10) * 0.6 : 2;
+  const p = nearestWalkable(W, Math.floor(s.x), Math.floor(s.y + off), 10);
+  return p ? { x: p.x + 0.5, y: p.y + 0.5 } : { x: s.x, y: s.y };
+}
+
+function herrState(l) {
+  const st = (G.s.herren = G.s.herren || {});
+  let o = st[l.id];
+  if (!o) {
+    const s = herrSite(l.seat), p = herrStandAt(s);
+    o = st[l.id] = { x: p.x, y: p.y, at: l.seat, to: null, until: herrNow() + herrRnd(0, 2) * DAY_LEN, gen: 0 };
+  }
+  return o;
+}
+
+// Nächstes Ziel: meist heim, sonst einer der Orte des Gebiets
+function herrNextStop(l, o) {
+  if (o.at !== l.seat || !l.stops.length) return l.seat;
+  return l.stops[Math.floor(Math.random() * l.stops.length)];
+}
+
+function herrStayFor(l, siteId) {
+  const atHome = siteId === l.seat;
+  return (atHome ? herrRnd(1, herrGeistlich(l) ? 4 : 3) : herrRnd(0.3, 0.9)) * DAY_LEN;
+}
+
+// Fern von den Helden: geradeaus weiter
+function herrStep(l, o, dt) {
+  if (o.dead) {
+    if (G.s.day >= o.dead + 30) {
+      const s = herrSite(l.seat), p = herrStandAt(s);
+      o.dead = 0; o.gen = (o.gen || 0) + 1; o.x = p.x; o.y = p.y; o.at = l.seat; o.to = null; o.until = herrNow() + DAY_LEN;
+      // Der Nachfolger trägt einen Namen aus der Gegend
+      o.nach = hnErfinde(s, `${l.id}#${o.gen}`, !!l.female, !herrGeistlich(l) && l.kind !== 'abt' && l.kind !== 'sheriff');
+      if (humanDist(s.x, s.y) < 400) log(`In ${s.name} hat ${herrDisplayName(l, o)} das Erbe angetreten.`);
+    }
+    return;
+  }
+  if (o.to) {
+    const s = herrSite(o.to), p = s ? herrStandAt(s) : null;
+    if (!p) { o.to = null; return; }
+    const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy), step = HERR_SPEED * dt;
+    if (d <= step) { o.x = p.x; o.y = p.y; o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at); }
+    else { o.x += (dx / d) * step; o.y += (dy / d) * step; }
+  } else if (herrNow() >= o.until) {
+    o.to = herrNextStop(l, o);
+  }
+}
+
+export function herrDisplayName(l, o = herrState(l)) {
+  if (!o.gen) return l.name;
+  if (o.nach) return `${l.title} ${o.nach}`;
+  const s = herrSite(l.seat);
+  return l.kind === 'sheriff' ? `der neue Sheriff von ${l.gebietName}` : `der neue ${l.title} von ${l.gebietName || (s && s.name)}`;
+}
+
+// ---------------------------------------------------------------- leibhaftig in der Welt
+function herrMaterialize(l, o) {
+  const W = G.world, seat = herrSite(l.seat);
+  const p = nearestWalkable(W, Math.floor(o.x), Math.floor(o.y), 12);
+  if (!p || W.landId[p.y * W.N + p.x] !== seat.land) return null;
+  const type = herrGeistlich(l) || l.kind === 'abt' ? 'bischof' : 'herr';
+  const g = spawnGroup(type, { pos: { x: p.x + 0.5, y: p.y + 0.5 } });
+  if (!g) return null;
+  g.herrId = l.id;
+  g.faction = l.faction;
+  const lead = g.members[0];
+  lead.name = herrDisplayName(l, o);
+  lead.herrLead = true;
+  // Waffenrock in der Farbe des Gebiets, das Gefolge in der Livree der Partei
+  if (type === 'herr') { lead.tunic = l.color; lead.livery = l.color; }
+  const liv = LIVERY[l.faction];
+  if (liv) for (const m of g.members) if (m !== lead && (m.cls === 'soldat' || m.cls === 'ritter')) { m.tunic = liv; m.livery = liv; }
+  g.wait = 0.5;
+  o.g = g.id;
+  if (!o.to && herrNow() < o.until) g.wait = 4;
+  return g;
+}
+
+function herrGroupOf(o) { return o.g ? G.groups.find((g) => g.id === o.g) : null; }
+
+function herrLiveTick(l, o, g, dt) {
+  o.x = g.x; o.y = g.y;
+  if (g.engaged || g.feud || g.provoked) return;
+  if (o.to) {
+    const s = herrSite(o.to), p = herrStandAt(s);
+    if (Math.hypot(p.x - g.x, p.y - g.y) < 3.5) { o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at); g.forced = null; g.path = null; g.wait = 6; return; }
+    if (!g.path && !g.forced) { g.forced = p; g.wait = Math.min(g.wait || 0, 1); }
+    return;
+  }
+  // Am Ort: ein paar Schritte auf und ab, bis die Zeit um ist
+  if (herrNow() >= o.until) { o.to = herrNextStop(l, o); const p = herrStandAt(herrSite(o.to)); g.forced = p; g.path = null; g.wait = 0.5; return; }
+  if (!g.path && (g.wait || 0) <= 0.2) {
+    const s = herrSite(o.at), p = herrStandAt(s);
+    for (let k = 0; k < 8; k++) {
+      const x = p.x + herrRnd(-4, 4), y = p.y + herrRnd(-3, 3);
+      if (isWalkable(G.world, x, y)) { g.forced = { x, y }; break; }
+    }
+    g.wait = herrRnd(8, 20);
+  }
+}
+
+function herrenTick(dt) {
+  if (!G.started || !G.world || herrGast() || G.s.testfeld) return;
+  herrTickT -= dt;
+  if (herrTickT > 0) return;
+  const step = 1 - herrTickT; herrTickT = 1;
+  const L = herren();
+  if (!herrCleaned) {
+    // Aus dem Spielstand: Gruppen ohne Herrn (die Verbindung geht beim Speichern verloren) räumen; sie erscheinen neu
+    herrCleaned = true;
+    for (const g of [...G.groups]) if ((g.type === 'herr' || g.type === 'bischof') && !g.herrId) removeGroup(g);
+    for (const o of Object.values(G.s.herren || {})) o.g = null;
+  }
+  const live = [];
+  for (const l of L) {
+    const o = herrState(l);
+    let g = o.g ? herrGroupOf(o) : null;
+    if (o.g && !g) {
+      // Die Gruppe ist fort: gefallen oder von anderer Hand entfernt
+      o.g = null;
+      if (o.lead && o.lead.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o);
+      o.lead = null; o.despawned = false;
+    }
+    if (g && o.lead && o.lead.hp <= 0 && !o.dead) {
+      // Der Herr ist gefallen, sein Gefolge zerstreut sich (verkehr.js räumt es weg, wenn niemand mehr hinsieht)
+      herrFallen(l, o);
+      g.herrId = null; g.local = true; o.g = null; o.lead = null;
+      continue;
+    }
+    if (g) {
+      if (humanDist(g.x, g.y) > HERR_GONE_R && !g.engaged && !g.feud) { o.x = g.x; o.y = g.y; o.despawned = true; removeGroup(g); o.g = null; o.lead = null; continue; }
+      herrLiveTick(l, o, g, step);
+      live.push(l);
+      continue;
+    }
+    herrStep(l, o, step);
+  }
+  // Neue in der Nähe erscheinen lassen (die nächsten zuerst)
+  if (live.length < HERR_MAT_MAX && !G.bb) {
+    const near = [];
+    for (const l of L) {
+      const o = herrState(l);
+      if (o.g || o.dead) continue;
+      const d = humanDist(o.x, o.y);
+      if (d < HERR_MAT_R) near.push([d, l, o]);
+    }
+    near.sort((a, b) => a[0] - b[0]);
+    for (const [, l, o] of near.slice(0, HERR_MAT_MAX - live.length)) {
+      const g = herrMaterialize(l, o);
+      if (g) o.lead = g.members[0];
+    }
+  }
+}
+G.herrenTick = herrenTick;
+
+function herrFallen(l, o) {
+  o.dead = G.s.day;
+  const s = herrSite(l.seat);
+  const nm = herrDisplayName(l, o);
+  if (herrGeistlich(l) || l.kind === 'abt') {
+    changeRep('kirche', -20);
+    log(`${nm[0].toUpperCase()}${nm.slice(1)} ist erschlagen. Die Glocken von ${s.name} läuten, und die Kirche verflucht den Täter (Ansehen bei der Kirche −20).`, 'bad');
+  } else {
+    if (FACTIONS[l.faction]) changeRep(l.faction, -12);
+    addRenown(4);
+    log(`${nm[0].toUpperCase()}${nm.slice(1)} ist gefallen. In ${s.name} trauert man um den Herrn${FACTIONS[l.faction] ? ` (Ansehen bei ${FACTIONS[l.faction].short} −12)` : ''}. Ein Nachfolger wird sich finden.`, 'bad');
+  }
+}
+
+// ---------------------------------------------------------------- Begegnung
+const herrPrevClick = G.onTravelerClick;
+G.onTravelerClick = (g, u) => {
+  if (!g.herrId || g.engaged) return herrPrevClick ? herrPrevClick(g, u) : false;
+  const l = HERR_BY_ID && HERR_BY_ID.get(g.herrId);
+  if (!l) return herrPrevClick ? herrPrevClick(g, u) : false;
+  const o = herrState(l), seat = herrSite(l.seat), to = o.to && herrSite(o.to), at = !o.to && herrSite(o.at);
+  const nm = herrDisplayName(l, o), Nm = nm[0].toUpperCase() + nm.slice(1);
+  const wo = to ? `auf dem Weg nach ${to.name}` : at && at !== seat ? `zu Gast in ${at.name}` : `daheim in ${seat.name}`;
+  const rob = { label: 'Überfallen', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } };
+  const met = (G.s.herrenMet = G.s.herrenMet || {});
+  if (herrGeistlich(l) || l.kind === 'abt') {
+    const amt = l.kind === 'abt' ? `Herr von ${l.gebietName}` : l.title === 'Erzbischof' ? `Erzbischof in ${seat.name}` : `Bischof von ${seat.name}`;
+    confirmDialog(`${Nm}, ${amt}, ${wo}. Domherren tragen das Kreuz voran, zwei Wachen gehen nebenher. Wer ihn überfällt, hat die ganze Kirche gegen sich.`,
+      'Um den Segen bitten (10 Gold)', () => {
+        if (G.s.gold < 10) { log('Du hast keine zehn Münzen für die Kollekte.', 'bad'); return; }
+        G.s.gold -= 10;
+        if (!met[l.id]) { met[l.id] = G.s.day; changeRep('kirche', 2); log(`${Nm} segnet dich und dein Gefolge (Ansehen bei der Kirche +2).`, 'good'); }
+        else log(`${Nm} segnet dich noch einmal.`);
+      }, null, rob);
+    return true;
+  }
+  const herr = l.kind === 'sheriff' ? `der Mann des Königs in ${l.gebietName}` : `Herr von ${l.gebietName}`;
+  confirmDialog(`${Nm}, ${herr}, ${wo}, mit Rittern und Knechten. Sein Sitz ist ${seat.name}.${FACTIONS[l.faction] ? ` Er steht zu ${FACTIONS[l.faction].short === FACTIONS[l.faction].name ? FACTIONS[l.faction].name : `den ${FACTIONS[l.faction].short}`}.` : ''}`,
+    'Grüßen', () => {
+      if (!met[l.id]) {
+        met[l.id] = G.s.day;
+        if (FACTIONS[l.faction]) changeRep(l.faction, 1);
+        log(`${Nm} erwidert deinen Gruß und merkt sich deinen Namen${FACTIONS[l.faction] ? ` (Ansehen bei ${FACTIONS[l.faction].short} +1)` : ''}.`, 'good');
+      } else log(`${Nm} nickt dir zu und reitet weiter.`);
+    }, null, rob);
+  return true;
+};
+
+// ---------------------------------------------------------------- große Karte
+function herrCrown(c, x, y, s, col) {
+  c.beginPath();
+  c.moveTo(x - 6 * s, y + 3 * s); c.lineTo(x - 6 * s, y - 2 * s); c.lineTo(x - 3 * s, y + 0.5 * s); c.lineTo(x, y - 4 * s);
+  c.lineTo(x + 3 * s, y + 0.5 * s); c.lineTo(x + 6 * s, y - 2 * s); c.lineTo(x + 6 * s, y + 3 * s); c.closePath();
+  c.fillStyle = col; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#1d140c'; c.stroke();
+}
+function herrMitre(c, x, y, s) {
+  c.beginPath();
+  c.moveTo(x - 4.5 * s, y + 4 * s); c.lineTo(x - 4.5 * s, y - 1 * s); c.quadraticCurveTo(x - 3 * s, y - 5 * s, x, y - 7 * s);
+  c.quadraticCurveTo(x + 3 * s, y - 5 * s, x + 4.5 * s, y - 1 * s); c.lineTo(x + 4.5 * s, y + 4 * s); c.closePath();
+  c.fillStyle = '#f3ead2'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#1d140c'; c.stroke();
+  c.strokeStyle = '#b8902a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x, y - 6 * s); c.lineTo(x, y + 4 * s); c.moveTo(x - 4.5 * s, y + 1 * s); c.lineTo(x + 4.5 * s, y + 1 * s); c.stroke();
+}
+// Zeichen der Herren auf der großen Karte (render.js drawMap, nahe Stufe); Name ab starker Vergrößerung
+G.drawHerrenMap = (c, v, w, h, miniPos) => {
+  if (!G.world || herrGast()) return;
+  const big = v.s > 1.1;
+  c.save();
+  c.textAlign = 'left';
+  c.font = 'italic 600 11px "Alegreya Sans", sans-serif';
+  // Stehen zwei an einem Ort (Bischof und Sheriff in derselben Stadt), rücken Zeichen und Namen auseinander
+  const icons = [], labels = [];
+  for (const l of herren()) {
+    const o = herrState(l);
+    if (o.dead) continue;
+    const q = miniPos(o.x, o.y, v);
+    if (q.x < -20 || q.y < -20 || q.x > w + 20 || q.y > h + 20) continue;
+    const s = big ? 1.1 : 0.8;
+    let x = q.x;
+    while (icons.some((p) => Math.abs(p.x - x) < 11 * s && Math.abs(p.y - q.y) < 9 * s)) x += 12 * s;
+    icons.push({ x, y: q.y });
+    if (herrGeistlich(l) || l.kind === 'abt') herrMitre(c, x, q.y, s);
+    else herrCrown(c, x, q.y, s, l.kind === 'sheriff' ? '#c9c2b0' : l.color);
+    if (!big) continue;
+    const label = herrDisplayName(l, o), lw = c.measureText(label).width;
+    let ly = q.y + 3, ok = false;
+    for (let k = 0; k < 4 && !ok; k++, ly += 13) ok = !labels.some((r) => x + 9 < r.x1 && x + 9 + lw > r.x0 && ly - 10 < r.y1 && ly + 2 > r.y0);
+    if (!ok) continue;
+    ly -= 13;
+    labels.push({ x0: x + 9, x1: x + 9 + lw, y0: ly - 10, y1: ly + 2 });
+    c.lineWidth = 3; c.strokeStyle = 'rgba(20,12,6,0.85)'; c.strokeText(label, x + 9, ly);
+    c.fillStyle = '#f3ead2'; c.fillText(label, x + 9, ly);
+  }
+  c.restore();
+  c.textAlign = 'center';
+};
+
+// Für Tests
+if (typeof window !== 'undefined') window.__herren = { herren, herrState, HERR_BY_ID: () => HERR_BY_ID };
