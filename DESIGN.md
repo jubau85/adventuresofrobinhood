@@ -1859,18 +1859,21 @@ Der Gastgeber rechnet alles; neuer Stand in `G.s.lehen` (gemeinsame Welt): `oben
   (mehr bei Rot, ein Drittel unter Landfrieden) mit ihrer Hausmacht gegen einen Ort des Gegners; Pause 10 Tage nach
   jedem Zug, mindestens 6 Mann. Kluge Herren wählen ein Ziel, das sie nehmen können. Mit ziehen: Aftervasallen
   (40 % ihrer Leute), Verbündete (30 %) und Verschwägerte (25 %). Verteidigung = (Besatzung × Mauer + Helfer + 3) ×
-  Zufall; Mauern: Burg 2,2, Stadt 1,8, Halle 1,4, Abtei 1,1, Markt 1, Dorf 0,8.
+  Zufall; Mauern: Burg 2,2, Stadt 1,8, Halle 1,4, Abtei 1,1, Markt 1, Dorf 0,8. Seit 0.8.45 wählt der Rat der Herren
+  Zeitpunkt und Ziel (die Zufallszüge entfallen); am Sitz gelten Mauer × (1,4 + 0,15 je Mauerstufe) und statt 3 dann
+  4 + 2 × Stufe Burgmannen und Bürger.
   - Sieg: Der Ort geht an den Sieger (bei einer Burg ihr Bezirk); fällt der Sitz, wird der Verlierer gegen Lösegeld
     sein Aftervasall (deine eigenen Vasallen nicht).
   - Niederlage: 25 bis 45 % Verluste, 8 % Gefahr, gefangen und ausgelöst zu werden.
-- **Ehrgeiz:** Herren mit mindestens 6 Mann suchen täglich mit kleiner Chance (Gier der Farbe × Klugheit) einen
-  schwächeren Nachbarn (bis 720 Felder, Verhältnis unter 15) und sagen ihm die Fehde an.
+- **Ehrgeiz** (bis 0.8.44; seit 0.8.45 im Rat der Herren, siehe dort): Herren mit mindestens 6 Mann suchen täglich
+  mit kleiner Chance (Gier der Farbe × Klugheit) einen schwächeren Nachbarn (bis 720 Felder, Verhältnis unter 15) und
+  sagen ihm die Fehde an.
 - **Heirat:** Wöchentlich verheiraten sich Häuser (höchstens zwei Bande je Haus), Verhältnis +30. Verschwägerte stehen
   einander in Fehden bei und erben, wenn ein Haus ausstirbt.
-- **Bündnis:** Wer in Fehde liegt, sucht wöchentlich einen Freund (Verhältnis ab 10), der dem Feind nicht wohlgesonnen
-  ist; das Bündnis gilt 180 Tage.
+- **Bündnis** (bis 0.8.44; seit 0.8.45 im Rat der Herren): Wer in Fehde liegt, sucht wöchentlich einen Freund
+  (Verhältnis ab 10), der dem Feind nicht wohlgesonnen ist; das Bündnis gilt 180 Tage.
 - **Afterlehen:** Schwache Herren stellen sich unter den Schutz eines doppelt so starken Nachbarn ihrer Partei
-  (Verhältnis ab 5). Sie lösen sich mit 1,5 % am Tag, wenn das Verhältnis unter −20 fällt oder sie stärker geworden
+  (Verhältnis ab 5; seit 0.8.45 im Rat der Herren). Sie lösen sich mit 1,5 % am Tag, wenn das Verhältnis unter −20 fällt oder sie stärker geworden
   sind (Rote eher), und sagen dann in der Hälfte der Fälle die Fehde an.
 - **Erbe** (`hsErbfall`, beim Tod eines Herrn; Grafen sterben auch ohne Kampf, etwa 1 zu 1200 am Tag):
   1. Mit 72 % erbt ein Kind, das Haus geht weiter.
@@ -1959,3 +1962,86 @@ Gastgeber den Aufstand und schickt ihm den Dank seines Herrschers.
 **Probe** (`mp_herren.cjs`, zwei Spieler): Stand und Orte der Herren beim Gast, Fehde unter Herren mit Nachricht, Tod,
 Gefangener des Gastes, Kasse über `herrWelt`, Begegnung mit dem Spiegel, Geschenk, Fehde, Angriff des Gefolges auf den
 Gast, Frieden, Vasall, Herrentod durch den Gast, Erbe, Belehnung, Dank, Vasallen rufen, Gesandtschaft, alte Stände.
+
+## Rat der Herren (0.8.45)
+
+Bis 0.8.44 handelten die Grafen nach Zufall: Fehden begannen selten, Heerzüge zogen fast nie (Söldner zählten nicht,
+die Mauern waren zu stark), Gold wurde gehortet, Bündnisse unter Nachbarn derselben Partei scheiterten an einer zu
+hohen Schwelle, und Frieden kam als Würfelwurf. Jetzt hält jeder Graf alle vier Tage Rat (`herrsinn.js`, verteilt nach
+seiner Kennung, also etwa 22 Grafen am Tag) und wählt nach seiner Lage und seiner Farbe (`wesen.js`).
+
+**Lagebild** (`snBild`, je Tag gemerkt): Macht (Hausmacht und Vasallen, `hsMacht`), Beistand (30 % der Leute daheim
+bei Verwandten, Verbündeten und Lehnsherr), Bedrohung (Macht der Nachbarn in Fehde voll, mit Verhältnis unter −30 zu
+45 %, unter −10 zu 15 %, nach Entfernung abgeschwächt) und der gefährlichste Feind; Schatz.
+
+**Krieg.**
+- *Ziel wählen* (`snZugWahl`): Für jeden Ort des Gegners mit Mauern in Reichweite die Aussicht P aus dem
+  Kräfteverhältnis (eigene Leute daheim × 0,75, Helfer, Söldner aus dem Schatz nach Farbe: Rot 60 %, Gelb 45 %, Blau
+  42 %, Grün 30 %; Marschtage kosten 2,5 % je Tag, im Winter 5 %) gegen die Verteidigung ohne Zufall. Nutzen = P × Wert
+  (Abgaben des Ortes und seines Burgbezirks für 60 Tage, beim Sitz dazu 70 % von Lösegeld und Zins) − Kosten
+  (Verpflegung, Söldner, erwartete Verluste zu 12 Gold je Mann). Den Sitz greift er erst ab P 0,5 an.
+- *Ziehen* (`snFeldzug`): In der Fehde zieht er gegen das beste Ziel, wenn P über seiner Schwelle liegt (aus
+  wesen.js „angriff“: Rot auch unterlegen, Grün nur mit klarer Übermacht) und der Nutzen positiv ist. Kluge Herren
+  (Schwierigkeit) rechnen genau; die anderen ziehen auch mit 60 % der Schwelle zu einem zufälligen Ziel. Vorsichtige
+  (Blau, Grün) ziehen im Winter nur mit P über 0,9. Sonst rüstet er (`plan: ruesten`).
+- *Neue Fehden* (`snEhrgeiz`): 4 % je Rat × Kriegslust, nicht wenn er schon bedroht ist. Gesucht wird ein Nachbar ohne
+  Bindung, den er mit Aussicht angreifen kann; Rache der Freunde des Opfers, gutes Verhältnis, derselbe König und ein
+  Landfrieden sprechen dagegen, die Gegenpartei dafür. Kluge Herren rüsten erst 6 bis 11 Tage (`plan: fehde`) und
+  sagen an, wenn es dann noch lohnt. Die Nachbarn des Opfers sehen den Friedensbrecher ungern (−6).
+- *Beistand* (`snBeistand`): Zieht einer los, sagt ihm oft ein Freund des Opfers die Fehde an (30 % × Treue, beim
+  Lehnsherrn mehr).
+- *Bilanz* (`f.gew` in `hFehden`): genommene Orte (Sitz 2), abgeschlagene Züge 0,5.
+
+**Frieden** (`snFrieden`): Wille nach Farbe (Grün, Gelb), Dauer, Bilanz, weiteren Fehden, leerem Schatz und Groll.
+Stimmt der andere zu, zahlt der Unterlegene Sühne (bis 40 % seines Schatzes) oder tritt bei klarer Niederlage einen Ort
+ab (nicht seinen Sitz; wenn der Sieger rot oder blau ist). Gelbe besiegeln den Frieden oft mit einer Heirat.
+Lehnt der andere ab, „sucht er Frieden“ (`plan: frieden`). Liegen zwei Vasallen desselben Herrschers länger als
+25 Tage in Fehde und hat die Krone Geld, gebietet der König Frieden (2,5 % am Tag, `snKoenigsfrieden`). Der
+Vermittlerfrieden aus fehden.js greift unter Grafen nur noch selten (nach 20 Tagen 2 % am Tag statt 7 %).
+
+**Bündnis und Schutz.** Wer bedroht ist oder in Fehde liegt, sucht einen Verbündeten, der ihn lieber mag als seinen
+Feind (oder den Feind selbst fürchtet); der tritt der Fehde oft bei. Ist die Bedrohung größer als die eigene Stärke,
+stellt sich ein Graf (Stufe 1 bis 2) unter den Schutz eines mindestens doppelt so starken Nachbarn seiner Partei;
+der Feind lässt dann oft ab, oder der neue Lehnsherr steigt ein.
+
+**Gold statt Horten.**
+- *Rüsten* (`k.ruest` 0,8 bis 2, lehen.js): Bedrohung, Fehde, eine geplante Fehde und ein Aufstand erhöhen die
+  Hausmacht, wenn der Mehrsold für 40 Tage da ist; Blau spart im Frieden.
+- *Mauern* (`k.mauer` 0 bis 3): 150 × (Stufe + 1) Gold, je Stufe +15 % am Sitz.
+- *Feste* (alle 30 Tage, Gelb gern, drei wichtige Nachbarn) und *Geschenke* an einen grollenden, bedrohlichen Nachbarn.
+- *Pfand* (`G.s.lehen.pfand`): Wer kein Gold hat und es braucht, verpfändet einen Ort an einen reichen Nachbarn
+  (45 Tage Abgaben); nach 24 Tagen löst er ihn mit 10 % Aufschlag aus.
+- *Stiftung*: Über 900 + 500 × Stufe Gold stiftet er eine Kapelle, ein Spital oder Land an ein Kloster (Ehre +2).
+
+**Anzeige.** Beim Haus steht, was ein Graf vorhat („rüstet gegen …“, „sucht Verbündete gegen …“, „sucht Frieden
+mit …“) und wie stark seine Mauern sind. Kleine Nachrichten (rüsten, Mauern, Feste, Stiftungen, Geschenke) stehen in
+der Lage im Land nur bei Herren, die du kennst oder die nahe sitzen (`k: 1`).
+
+**Dich einbeziehen** (`dailyHerrsinnHeld`, jeder Mensch für sich): Alle drei Tage bittet vielleicht ein Graf in
+deiner Nähe (bis 1080 Felder um deine Burg) um Beistand, der in einer Fehde unterliegt oder schwächer ist und dir
+nicht grollt (Verbündete, Verwandte und Vasallen eher; nicht die Gegenpartei deines Herrn; sein Feind darf nicht dein
+Freund sein). Er bietet Gold (bis 40 % seines Schatzes). Im Reiter Herren und Lehen: „Beistand zusagen“ (du sagst
+seinem Feind die Fehde an, bekommst das Gold, Verhältnis +15) oder „Ablehnen“ (Rot und Gelb nehmen es übel). Wer
+nicht antwortet, verliert 3 Punkte. Höchstens zwei Bitten zugleich, je Graf alle 24 Tage. Stand in `G.s.hPol[Herr]`:
+`bitte { gegen, gold, until }`, `bitteTag`, `bitteNein`; das Gold geht über `herrWelt`.
+
+**Mehrspieler.** Den Rat hält der Gastgeber; Rüstung, Mauern, Pläne und Pfänder stehen in `G.s.lehen` und gehen mit
+der Welt an alle, die Bilanz der Fehden mit `hFehden`. Die Bitten rechnet jeder Mensch selbst.
+
+**Messung** (`herren_lauf.cjs`, 240 Tage = 10 Jahre, Einzelspiel):
+
+| | vorher (0.8.44, mittel) | leicht | mittel | schwer* |
+|---|---|---|---|---|
+| Neue Fehden | 25 | 68 | 63 | 98 |
+| Heerzüge | 6 | 91 | 66 | 103 |
+| Orte genommen | 0 | 36 | 24 | 45 |
+| Sitze gefallen | 0 | 19 | 8 | 17 |
+| Frieden (Rat) + Königsfrieden | – | 23 + 0 | 26 + 4 | 32 |
+| Bündnisse geschlossen | 5 | 18 | 25 | 34 |
+| Schutz gesucht | 1 | 8 | 11 | 8 |
+| Gold Median / Höchstwert am Ende | 1257 / 8232 | 451 / 2107 | 533 / 2480 | 563 / 1986 |
+| Stiftungen | – | 26 | 51 | 68 |
+
+\* schwer noch vor der letzten Abstimmung (Sitz erst ab P 0,5). Rechenzeit: rund 2 ms je Tag für Häuser und Rat.
+**Probe** `herrsinn_probe.cjs`: Rat und Pläne, Verteidigung am Sitz, Frieden mit Abtretung, Königsfrieden, Beistand,
+Pfand und Auslösen, Stiftung, Bitte an dich mit Anzeige und Zusage, ein Jahr im Zeitraffer ohne Fehler.
