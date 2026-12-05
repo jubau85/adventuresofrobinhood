@@ -1750,3 +1750,32 @@ zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
   ebenso mit dem Umhang des Reitens. Beim Fallen und Sterben kein Umhang.
 - **Abteien:** Kräutergarten mit 12 Beeten um den Brunnen, Gemüsebeete, Obstgarten; 10 Mönche (Kathedralkloster 14),
   die pflücken, jäten und morgens und abends in der Kirche beten.
+
+## Waffen in der Faust (0.8.43)
+
+Bis 0.8.42 hing die Waffe am Handgelenkpunkt der Bögen (RightHand) und bekam ihren Winkel aus einer Tabelle je Bewegung
+(weaponAngle, REIT_HIEB, FUSS_HACKEN). Sie lag darum oft neben der Hand, zeigte quer zum Arm oder stand senkrecht, wenn
+der Arm schon unten war. Jetzt wird die Hand selbst gemessen:
+
+- **Messen:** `tools/sprites.py --griffe <json>` rendert nichts, sondern schreibt je Bild für beide Hände Handgelenk,
+  Handfläche (0,08 m entlang Y des Handknochens) und die drei Achsen des Knochens ins Bild projiziert, dazu die Tiefe von
+  Handfläche und Klingenmitte gegenüber der Körpermitte (Mitte zwischen Hüfte und Hals). Am Meshy-Skelett ohne Finger
+  läuft Y entlang der Hand, Z kommt aus dem Daumen (die Richtung der Klinge), X ist die Normale der Handfläche.
+  `tools/griffe_messen.py <ordner>` misst so die sechs Grundkörper (Held, Ritterin, Soldat, Jäger, Bauer, Handwerker) mit
+  denselben Bildzahlen und Schnittbereichen wie beim Rendern, dazu Reiten und Kampf zu Pferd. Rüstungen und Trachten
+  übertragen die Bewegungen richtungstreu (`--koerper`), ihre Hände liegen gleich.
+- **Packen:** `tools/griffe_packen.py <ordner>` schreibt `src/griffe_daten.js` (GRIFFE, rund 63 KB): je Körper, Bewegung,
+  Richtung und Bild Versatz Handgelenk → Faust, Klingenrichtung im Bild (Länge 100 = quer zum Blick, kürzer =
+  zur Kamera hin oder weg) und die beiden Tiefen. Wo die Meshy-Bewegung mit leerer Hand aufgenommen ist, kippt KIPP die
+  Klinge je Bild um die Querachse der Hand zum Unterarm hin (0° = Daumen, 90° = Verlängerung der Hand, 135° = nach vorn
+  unten): Hacken nach dem Schlag, Stoß vom Pferd. Die Projektion ist linear, darum reicht die Mischung der beiden
+  gemessenen Achsen im Bild.
+- **Zeichnen:** `gripOf` in render.js sucht den Körper über den Schlüssel (`held_*` → held, sonst Teil vor dem ersten `_`)
+  und skaliert auf FIG3D_H. Die Waffe wird an der Faust in Klingenrichtung gedreht, auf die gemessene Länge gestaucht und
+  bei Bedarf gespiegelt (Schneide unten); liegt die Summe der beiden Tiefen hinter der Körpermitte, kommt sie vor dem Körper
+  dran, sonst danach. Darüber eine kleine Faust in der Farbe der Hand aus dem Bogen (Mittel der helleren Hälfte eines
+  3 × 3-Flecks, je Bogen zwischengespeichert), nur in der Nähe (Stufe 0 und 1). Werkzeuge der Dorfleute ebenso.
+  In der kleinen Stufe 2 (drawFigureSmall) dieselben Griffe ohne Faust. Bögen, Armbrüste, Schleudern und die Kriegslanze
+  behalten ihre eigene Haltung; Figuren ohne Messung den alten Weg.
+- **Prüfen:** Probebilder je Bewegung, Richtung und Bild mit eingeblendeten Achsen, bis jede Waffe in jeder Phase
+  dem Unterarm folgt.

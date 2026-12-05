@@ -16,6 +16,7 @@ import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_M
 import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
+import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
 import { showLifeBars, showHitNumbers, houseStyle } from './optionen.js';
@@ -6557,9 +6558,10 @@ function smallGearPrep(o, name, color, dir, arms = null) {
   o.sp = sp; o.g = g; return true;
 }
 const SG_W = { sp: null, g: null }, SG_S = { sp: null, g: null };
-function drawSmallGear(c, o, K, px, py, sgn, ang, sc) {
+// lx, fl: Verkürzung entlang der Klinge und Spiegelung quer dazu (Waffe in der Faust, gripPose)
+function drawSmallGear(c, o, K, px, py, sgn, ang, sc, lx = 1, fl = 1) {
   const ca = Math.cos(ang) * K, sa = Math.sin(ang) * K, s = (UPM / o.g[3]) * sc;
-  c.setTransform(sgn * ca, sa, -sgn * sa, ca, worldSS * px + worldE, worldSS * py + worldF);
+  c.setTransform(sgn * ca * lx, sa * lx, -sgn * sa * fl, ca * fl, worldSS * px + worldE, worldSS * py + worldF);
   c.drawImage(lodAt(o.sp.mips[0], K * s), -o.g[0] * s, -o.g[1] * s, o.sp.w * s, o.sp.h * s);
 }
 function drawFigureSmall(c, u, L, key, x, y, ring) {
@@ -6570,13 +6572,17 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
   const { anim, frame } = modelAnim(u, key, false);
   const dir = dirIndex(u.dirX ?? 0, u.dirY ?? 1), color = u.tunic || L.tunic || '#8a6e4b', hurt = hurtLevel(u);
   // Waffe und Schild vorbereiten (Stufe 2); fehlt ein Bild noch, malt der volle Weg (auch die gezeichneten Ersatzformen)
-  let wpn = false, shd = false, ang = 0, wsc = 1;
+  let wpn = false, shd = false, ang = 0, wsc = 1, gp = null, gpose = null;
   if (lv === 2) {
     if (u.eq && u.eq.waffe) {
       const wg = WEAPON_GEG[u.eq.waffe];
       if (!wg || !it || !smallGearPrep(SG_W, wg[0], null, dir)) return false;
-      const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
-      gearFrame = frame; ang = weaponAngle(it, sw, anim); gearFrame = null;
+      gp = !GRIP_FREE.has(it.kind) ? gripOf(key, M, anim, dir, frame) : null;
+      if (gp) { gpose = gripPose(gp); ang = gpose.ang; }
+      else {
+        const sw = u.swing > 0 ? u.swing / (u.swingT || 0.3) : 0;
+        gearFrame = frame; ang = weaponAngle(it, sw, anim); gearFrame = null;
+      }
       wsc = wg[1]; wpn = true;
     }
     if (u.eq && u.eq.schild) {
@@ -6604,7 +6610,8 @@ function drawFigureSmall(c, u, L, key, x, y, ring) {
   const gear = (behind) => {
     let moved = false;
     if (shd && lh && shB === behind) { drawSmallGear(c, SG_S, K, x + S * (lh.x + 1.5 * sgn), y + S * lh.y, sgn, 0, 0.85); moved = true; }
-    if (wpn && rh && wpB === behind) { drawSmallGear(c, SG_W, K, x + S * rh.x, y + S * rh.y, sgn, ang, wsc); moved = true; }
+    if (wpn && rh && gp && gripBehind(gp) === behind) { drawSmallGear(c, SG_W, K, x + S * (rh.x + gp.dx), y + S * (rh.y + gp.dy), 1, ang, wsc, gpose.l, gpose.fl); moved = true; }
+    else if (wpn && rh && !gp && wpB === behind) { drawSmallGear(c, SG_W, K, x + S * rh.x, y + S * rh.y, sgn, ang, wsc); moved = true; }
     if (moved) c.setTransform(worldSS, 0, 0, worldSS, worldE, worldF);
   };
   gear(true); body(); gear(false);
@@ -7338,13 +7345,35 @@ function drawModel3d(c, u, L, m, key) {
     const lance = u.lance || (u.eq && ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].lance);
     if (tiny && !lance) return;
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
-    if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
+    // Waffe in der Faust, wo die Hand gemessen ist; sonst am Handgelenk in festen Winkeln
+    const it = !u.lance && u.eq && ITEMS[u.eq.waffe];
+    const gp = rh && it && !it.lance && !GRIP_FREE.has(it.kind) ? gripOf(key, M, anim, dir, frame) : null;
+    if (gp) {
+      if (gripBehind(gp) === behind) {
+        const wg = WEAPON_GEG[u.eq.waffe], x = ox + rh.x + gp.dx, y = oy + rh.y + gp.dy;
+        drawGripped(c, x, y, gp, fistColor(x, y), () => (wg && drawGeg(c, wg[0], 0, wg[1], null, dir)) || drawWeaponPlain(c, it));
+      }
+    } else if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
       gearAnim = anim; gearDir = dir; gearFrame = frame;
       c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
       gearAnim = null; gearDir = null; gearFrame = null;
     }
-    if (back === behind && u.kind === 'peasant') drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir);
+    if (u.kind === 'peasant') {
+      // Werkzeug der Dorfleute ebenso in der Faust
+      const tool = rh ? handTool(u) : null, tp = tool ? gripOf(key, M, anim, dir, frame) : null;
+      if (tp && gripBehind(tp) === behind) {
+        const x = ox + rh.x + tp.dx, y = oy + rh.y + tp.dy;
+        drawGripped(c, x, y, tp, fistColor(x, y), () => drawGeg(c, TOOL_GEG[tool] || tool, 0, 1, null, dir));
+      }
+      if (back === behind) drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir, !!tp);
+    }
+  };
+  // Farbe der Hand an der Handfläche x, y (Figureneinheiten) aus dem Bild der Figur; nur nah genug, dass man die Faust sieht
+  const fistColor = (x, y) => {
+    const cv = near || cell;
+    if (lv > 1 || !cv) return null;
+    return handColor(cv, ((x - ox) / k + M.fusspunkt[0]) * cv.width / CW, ((y - oy) / k + M.fusspunkt[1]) * cv.height / CH);
   };
   // Umhang der Spielerhelden: gemalt (hinten, Figur, vorn), wo es die Bilder gibt, sonst gezeichnet
   // Hiebe, Abwehr und Treffer tragen den Umhang des Stehens (CAPE_KAMPF); beim Fallen und Sterben keinen.
@@ -7382,6 +7411,7 @@ export function figureSnapshot(o) {
   const u = o.unit, m = !!o.mounted;
   const key = modelFor(u, m);
   if (!key || (m && !horseReady(u.eq.pferd === 'schlachtross' ? 'ross' : 'pferd'))) return null;
+  modelHas(key, o.anim);   // Kampfbilder werden erst bei Bedarf geladen: hier anfordern
   u._pose = { anim: o.anim, frame: o.frame }; u._dir = o.dir; u._snap = true; u._noCape = !o.cape;
   u.facing = 1; u.moving = false; u.mounted = m;
   const cv = makeCanvas(o.w, o.h), c = cv.getContext('2d');
@@ -7390,16 +7420,113 @@ export function figureSnapshot(o) {
   const ok = drawModel3d(c, u, unitLook(u), m, key);
   return ok === null ? null : { cv, key, hips };
 }
-// Werkzeug in der rechten Hand, Bogen, Eimer, Korb oder Stab bei den Dorfleuten
-function drawHandGear(c, u, rh, lh, sgn, anim, dir = null) {
+// ---------------------------------------------------------------- Waffe in der Faust (tools/griffe_messen.py)
+// Je Körper, Bewegung, Richtung und Bild gemessen: wo die Handfläche gegenüber dem Handgelenk (Punkt RightHand) liegt und
+// wohin die Klinge zeigt (die Achse aus dem Daumen heraus, im Bild verkürzt, wenn sie zur Kamera hin oder von ihr weg
+// zeigt), dazu ob Hand und Klinge vor oder hinter dem Körper sind. Rüstungen und Trachten tragen die Bewegungen ihres
+// Grundkörpers. Die Waffe sitzt so in der Hand und folgt dem Arm in jedem Bild; eine Faust darüber schließt die Hand.
+// Bogen, Armbrust und Schleuder hält die Figur anders: dort bleibt es bei den festen Winkeln (weaponAngle).
+const GRIP_FREE = new Set(['bogen', 'armbrust', 'schleuder']);
+function griffKoerper(key) {
+  return key.startsWith('held_') ? GRIFFE.held : GRIFFE[key.split('_')[0]] || null;
+}
+// { dx, dy: Handfläche gegenüber RightHand (Figureneinheiten), vx, vy: Klinge (Länge 1 = quer zum Blick),
+//   zp, zm: Tiefe von Handfläche und Klingenmitte gegenüber der Körpermitte in Metern (+ = dahinter) } oder null
+function gripOf(key, M, anim, dir, frame) {
+  const g = griffKoerper(key), A = M.bewegungen[anim];
+  if (!g || !A) return null;
+  const a = g.b[anim] || g.b[anim.replace(/_nah$/, '')];
+  if (!a || a.length !== (M.richtungen || 8) * A.bilder * 6) return null;
+  const i = (dir * A.bilder + frame) * 6, kk = FIG3D_H / g.s;
+  return { dx: a[i] * 0.5 * kk, dy: a[i + 1] * 0.5 * kk, vx: a[i + 2] / 100, vy: a[i + 3] / 100, zp: a[i + 4] / 100, zm: a[i + 5] / 100 };
+}
+const gripBehind = (gp) => gp.zp + gp.zm > 0;
+// Lage der Klinge: Winkel, Verkürzung (nie ganz auf null, sonst verschwindet die Waffe) und Spiegelung quer zur Klinge,
+// damit Schneide und Blatt im Bild unten liegen
+function gripPose(gp) {
+  const ang = Math.atan2(gp.vy, gp.vx);
+  return { ang, l: Math.max(0.3, Math.min(1, Math.hypot(gp.vx, gp.vy))), fl: Math.cos(ang) < 0 ? -1 : 1 };
+}
+// Farbe der Hand im Bild der Figur (Haut, Handschuh, Kettenfäustling): Mittel der helleren Hälfte der deckenden Punkte
+// um die Handfläche, je Zelle einmal gemessen; null, wenn dort nichts von der Figur liegt
+const handCols = new WeakMap();
+function handColor(cell, x, y) {
+  let col = handCols.get(cell);
+  if (col !== undefined) return col;
+  col = null;
+  try {
+    const x0 = Math.max(0, Math.round(x) - 1), y0 = Math.max(0, Math.round(y) - 1);
+    const w = Math.min(3, cell.width - x0), h = Math.min(3, cell.height - y0);
+    if (w > 0 && h > 0) {
+      const d = cell.getContext('2d').getImageData(x0, y0, w, h).data, px = [];
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) px.push([d[i], d[i + 1], d[i + 2], d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11]);
+      if (px.length >= 3) {
+        px.sort((p, q) => q[3] - p[3]);
+        const top = px.slice(0, Math.ceil(px.length / 2)), m = [0, 1, 2].map((j) => Math.round(top.reduce((t, p) => t + p[j], 0) / top.length));
+        col = `rgb(${m[0]},${m[1]},${m[2]})`;
+      }
+    }
+  } catch (e) { col = null; }
+  handCols.set(cell, col);
+  return col;
+}
+// Faust um den Griff, in der Lage der Klinge (x entlang der Klinge): vier Finger breit, vorn die Knöchel
+function drawFist(c, col) {
+  const rx = 0.05 * UPM, ry = 0.043 * UPM;
+  c.fillStyle = col; c.strokeStyle = 'rgba(28,18,10,0.7)'; c.lineWidth = 0.2;
+  c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.strokeStyle = 'rgba(28,18,10,0.35)'; c.lineWidth = 0.12;
+  c.beginPath();
+  for (const t of [-0.33, 0.33]) { c.moveTo(t * rx, -ry * 0.85); c.lineTo(t * rx, ry * 0.2); }
+  c.stroke();
+}
+// Ding (Waffe, Werkzeug) an der Handfläche x, y in der gemessenen Lage malen, die Faust darüber (col, wenn bekannt).
+// draw(): malt das Ding mit dem Griff am Ursprung, lang entlang +x; false, wenn es kein Bild gibt
+function drawGripped(c, x, y, gp, col, draw) {
+  const { ang, l, fl } = gripPose(gp);
+  c.translate(x, y); c.rotate(ang); c.scale(l, fl);
+  const ok = draw();
+  c.scale(1 / l, fl);
+  if (ok && col) drawFist(c, col);
+  c.rotate(-ang); c.translate(-x, -y);
+  return ok;
+}
+// Gezeichneter Ersatz, solange das Bild der Waffe fehlt: Klinge oder Stiel entlang +x
+function drawWeaponPlain(c, it) {
+  if (it.kind === 'axt' || it.kind === 'hammer' || it.kind === 'keule') {
+    c.strokeStyle = '#6b4a2a'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-2, 0); c.lineTo(11, 0); c.stroke();
+    c.fillStyle = it.kind === 'keule' ? '#6b4a2a' : '#a2a8ae';
+    if (it.kind === 'axt') { c.beginPath(); c.moveTo(9, -1); c.lineTo(13, 5); c.lineTo(13, -3); c.closePath(); c.fill(); }
+    else c.fillRect(9, -3, 4, 6);
+  } else if (it.kind === 'speer' || it.kind === 'wurfspeer') {
+    c.strokeStyle = '#7a5a3a'; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(-10, 0); c.lineTo(16, 0); c.stroke();
+    c.fillStyle = '#d0d5da'; c.beginPath(); c.moveTo(16, -2); c.lineTo(21, 0); c.lineTo(16, 2); c.fill();
+  } else {
+    c.strokeStyle = '#e2e6e9'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(2, 0); c.lineTo(it.atk >= 7 ? 15 : 11, 0); c.stroke();
+    c.strokeStyle = '#8a6a2a'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(2, -3); c.lineTo(2, 3); c.moveTo(-1.5, 0); c.lineTo(2, 0); c.stroke();
+  }
+  return true;
+}
+// Werkzeug der Dorfleute zur Arbeit (Meshy-Handdinge): Spaten am Grab, Spitzhacke im Stollen, Sense bei der Ernte, Säge am Bau
+function handTool(u) {
   let tool = TOOL3D[u.act];
-  c.strokeStyle = OUTLINE; c.lineWidth = 0.9;
-  if (WORK_SOUND[tool]) emitWork(u.x, u.y, workKind(u, tool), ACT_SPEED[u.act] || 1, u.id % 7);
-  // Passendes Werkzeug zur Arbeit (Meshy-Handdinge): Spaten am Grab, Spitzhacke im Stollen, Sense bei der Ernte, Säge am Bau
   if (tool === 'hacke' && u.grave) tool = 'schaufel';
   else if (tool === 'hacke' && u.home && u.home.type === 'mine') tool = 'spitzhacke';
   else if (tool === 'sichel' && !u.female && u.id % 2) tool = 'sense';
   else if (tool === 'hammer' && u.task && u.task.repair && u.id % 3 === 0) tool = 'saege';
+  return tool;
+}
+// Werkzeug in der rechten Hand, Bogen, Eimer, Korb oder Stab bei den Dorfleuten (toolDone: das Werkzeug ist schon in der
+// Faust gemalt)
+function drawHandGear(c, u, rh, lh, sgn, anim, dir = null, toolDone = false) {
+  const t0 = TOOL3D[u.act];
+  c.strokeStyle = OUTLINE; c.lineWidth = 0.9;
+  if (WORK_SOUND[t0]) emitWork(u.x, u.y, workKind(u, t0), ACT_SPEED[u.act] || 1, u.id % 7);
+  let tool = toolDone ? null : handTool(u);
   if (tool && rh) {
     c.save(); c.translate(rh.x, rh.y); c.scale(sgn, 1);
     // Stiel von der Hand nach oben vorn; bei Schlagbewegungen folgt er der Hand

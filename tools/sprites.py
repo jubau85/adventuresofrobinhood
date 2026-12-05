@@ -39,6 +39,10 @@
 #                        je 0 … 1 im gemeinsamen Kasten aller Netze, der in lage.json steht), ohne Kantenglättung; alles
 #                        andere ausgestanzt. Damit legt das Spiel ein Muster (das Wappen des Reiters) faltengetreu auf.
 #   --nur-lage 1         nur die Lagebilder rendern (die Bögen und sprites.json bleiben, wie sie sind)
+#   --griffe <json>      nichts rendern, nur die Hände messen: je Bewegung, Richtung und Bild Handgelenk, Handfläche
+#                        (Handgelenk + --handflaeche entlang des Handknochens) und die drei Achsen des Handknochens
+#                        (je 0,3 m ab der Handfläche), als Bildpunkte relativ zum Fußpunkt, dazu die Tiefe von Handfläche
+#                        und der Punkte 0,4 m entlang Z und Y gegenüber der Körpermitte (Meter); in diese Datei (ergänzt sie)
 #
 # Ausgabe je Bewegung: <name>.png (Zeilen = Richtungen, Spalten = Bilder) und sprites.json mit Zellgröße,
 # Fußpunkt, Bildzahl und Richtungen. Richtung 0 schaut nach links unten (zum Betrachter), jede weitere
@@ -446,7 +450,8 @@ def outline(px):
 
 # Lagebild eines Stoffes (--lage): sein Material zeigt die Generated-Koordinaten als Licht, alles andere wird ausgestanzt
 LAGE = opt.get('lage')
-NUR_LAGE = opt.get('nur-lage') == '1'
+GRIFFE = opt.get('griffe')
+NUR_LAGE = opt.get('nur-lage') == '1' or bool(GRIFFE)
 if LAGE:
     LAGE_MATS = set(x for x in LAGE.split(',') if x)
     # Ruhe-Lage jedes Eckpunkts im Raum der Wurzel (alle Netze im selben Kasten), als Farbattribut „lage“
@@ -517,6 +522,7 @@ mpath = os.path.join(out, 'sprites.json')
 old = json.load(open(mpath)) if os.path.exists(mpath) else {}
 meta = {'zelle': CELL, 'fusspunkt': ANCHOR, 'figur_px': FIG_PX, 'richtungen': DIRS, 'hand': hand, 'bewegungen': old.get('bewegungen', {}), 'punkte': old.get('punkte', {})}
 tmp = os.path.join(out, '_tmp.png')
+griffe = {}
 for act in acts:
     parts = act.name.split('|') if act else ['statisch']
     name = parts[1] if len(parts) >= 3 else parts[-1]
@@ -556,6 +562,24 @@ for act in acts:
                     px_, py_, _ = world_to_camera_view(sc, cam, pw)
                     key = name if ',' not in opt['punkt'] else f'{name}|{pn}'
                     meta.setdefault('punkte', {}).setdefault(key, []).append([round(px_ * CELL, 1), round((1 - py_) * CELL, 1)])
+            if GRIFFE:
+                bpy.context.view_layer.update()
+                def proj(w):
+                    x_, y_, _ = world_to_camera_view(sc, cam, w)
+                    return [round(x_ * CELL - ANCHOR[0], 2), round((1 - y_) * CELL - ANCHOR[1], 2)]
+                for hn in ('RightHand', 'LeftHand'):
+                    if hn not in arm.pose.bones: continue
+                    mw = arm.matrix_world @ arm.pose.bones[hn].matrix
+                    head = mw.translation; ax = [mw.to_3x3().col[i].normalized() for i in range(3)]
+                    palm = head + ax[1] * float(opt.get('handflaeche', 0.08))
+                    row = proj(head) + proj(palm) + sum((proj(palm + a_ * 0.3) for a_ in ax), [])
+                    # Tiefe (Meter, + = weiter von der Kamera) der Handfläche und der Punkte 0,4 m entlang Z und entlang Y
+                    # gegenüber der Körpermitte zwischen Hüfte und Hals
+                    pbs_ = arm.pose.bones
+                    mid = arm.matrix_world @ ((pbs_[hips].head + pbs_['neck'].head) / 2 if hips and 'neck' in pbs_ else pbs_[hips].head)
+                    dz = lambda w: round(world_to_camera_view(sc, cam, w)[2] - world_to_camera_view(sc, cam, mid)[2], 3)
+                    row += [dz(palm), dz(palm + ax[2] * 0.4), dz(palm + ax[1] * 0.4)]
+                    griffe.setdefault(f'{name}|{hn}', []).append(row)
             if far_leg: hide_far_leg()
             rows = len(dirs)
             if not NUR_LAGE:
@@ -588,5 +612,9 @@ for act in acts:
     meta['bewegungen'][name] = {'bilder': n, 'schleife': walk or 'idle' in name.lower(), 'dauer': round((f1 - f0) / sc.render.fps, 3)}
     print('fertig', name, n, 'Bilder,', len(dirs), 'Richtungen', flush=True)
 if os.path.exists(tmp): os.remove(tmp)
+if GRIFFE:
+    alt = json.load(open(GRIFFE)) if os.path.exists(GRIFFE) else {}
+    alt.update({k_: sum(v_, []) for k_, v_ in griffe.items()}); alt['_meter_px'] = round(0.3 * CELL / cam.data.ortho_scale, 2)
+    json.dump(alt, open(GRIFFE, 'w'))
 if not NUR_LAGE: json.dump(meta, open(mpath, 'w'), indent=1, ensure_ascii=False)
 print('Fußpunkt', ANCHOR, 'Hand', hand, 'Höhe', round(HEIGHT, 2))
