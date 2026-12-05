@@ -14,7 +14,7 @@
 
 import { G, log } from './state.js';
 import { battleScale } from './optionen.js';
-import { FACTIONS, GROUP_TYPES, FERRIES, DAY_LEN, dirText, MAP_S } from './data.js';
+import { FACTIONS, GROUP_TYPES, FERRIES, DAY_LEN, dirText, MAP_S, DAYS_PER_SEASON } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { SHIRES, shireOwner, shireName } from './shires.js';
 import { siteById } from './economy.js';
@@ -812,6 +812,7 @@ function fieldBattle(a, b) {
   cmdNews(win, `Feldschlacht bei ${at}: ${cmdName(win)} schlägt ${cmdName(lose, 'acc')}. ${win.men} Mann behaupten das Feld, ${ll} Mann von ${cmdName(lose, 'dat')} sind gefallen oder versprengt.`, 'info', win);
   battleMorale(win, lose);
   won(win);
+  cmdBeute(win.host, ll * 1.5 + 20);
   beaten(lose, win, lose.men);
 }
 // Ausweichen vor der Feldschlacht: nur wer klar unterlegen ist, und nur einmal, bis der Friede abläuft
@@ -1087,6 +1088,8 @@ function resolveSiege(c) {
     if (terms) cmdNews(c, `Die Besatzung von ${s.name} übergibt ${cmdName(c, 'dat')} gegen freien Abzug.`, 'info', s);
     if (kind === 'seat') takeSeat(s, H.faction, terms ? `${s.name} hat sich ${cmdName(c, 'dat')} ergeben` : `${cmdName(c)} hat ${s.name} gestürmt`);
     else sack(s, c, false);
+    // Beute und Brandschatzung füllen die Kronkasse (lehen.js)
+    cmdBeute(c.host, (kind === 'seat' ? 120 : 50) * (terms ? 0.6 : 1));
     c.st = 'werben'; c.tgt = null; c.stay = G.s.day + 1;
     c.at = s.faction === H.faction ? s.id : null;
     if (!c.at) { const o = nearestOwn(c); if (!o || !setRoute(c, o.id)) c.at = null; }
@@ -1132,12 +1135,24 @@ export function dailyCommanders() {
       if (!freeCommander(c, true)) c.until = G.s.day + 1;
       continue;
     }
-    // Männer anwerben: am Ort voll, unterwegs ein paar Freiwillige
-    const here = c.at && siteById(c.at);
+    // Männer anwerben: am Ort voll, unterwegs ein paar Freiwillige. Handgeld und Sold zahlt die Krone (lehen.js):
+    // Ist ihre Kasse leer, wirbt niemand
+    const here = c.at && siteById(c.at), K = cmdKrone(c.host), pleite = !!(K && K.pleite);
     if (here && c.st === 'werben') {
       const k = recruitRate(H, here);
-      if (k) { const r = CMD_RECRUIT[here.type]; c.men = Math.min(MEN_MAX, c.men + Math.round(randInt(r[0], r[1]) * k * (H.rec || 1))); }
-    } else if (c.st !== 'belagerung') c.men = Math.min(MEN_MAX, c.men + randInt(0, 2));
+      if (k && !pleite) {
+        const r = CMD_RECRUIT[here.type];
+        let add = Math.min(MEN_MAX - c.men, Math.round(randInt(r[0], r[1]) * k * (H.rec || 1)));
+        if (K) { add = Math.max(0, Math.min(add, Math.floor(K.gold / CMD_HANDGELD))); K.gold -= add * CMD_HANDGELD; }
+        c.men += add;
+      }
+    } else if (c.st !== 'belagerung' && !pleite) c.men = Math.min(MEN_MAX, c.men + randInt(0, 2));
+    // Eine volle Kronkasse kauft Söldner, wo immer der Heerführer steht (bis zu seiner Wunschstärke)
+    if (K && !pleite && c.st !== 'gefangen' && c.men < (c.want || 120) && K.gold > Math.max(800, (K.inc || 50) * 25)) {
+      const n = Math.min((c.want || 120) - c.men, MEN_MAX - c.men, randInt(6, 14));
+      c.men += n; K.gold -= n * CMD_SOELDNER;
+    }
+    cmdVersorgung(c, H, here);
     const g = MAT.get(c.id);
     if (g) c.per = c.men / Math.max(1, g.members.length);
     if (c.st === 'belagerung') { if (!(G.siege && G.siege.cmd === c.id) && G.s.day >= c.until) resolveSiege(c); continue; }
@@ -1152,6 +1167,22 @@ export function dailyCommanders() {
     if (c.st === 'rueckzug') { if (!c.route || !c.route.length) c.st = 'werben'; continue; }
     plan(c);
   }
+}
+// Kasse der Krone (lehen.js kroneKasse; nur gelesen und beim Werben belastet)
+const CMD_HANDGELD = 1, CMD_SOELDNER = 6;
+function cmdBeute(h, g) { const K = cmdKrone(h); if (K) K.gold += Math.round(g * rand(0.7, 1.3)); }
+function cmdKrone(h) { return (G.s.lehen && G.s.lehen.krone && G.s.lehen.krone[h]) || null; }
+// Versorgung im Feld: Auf einem Zug, vor einer Burg oder auf der Jagd gehen jeden Tag ein paar Leute an Hunger,
+// Krankheit und Fahnenflucht verloren, in fremdem Land und im Winter mehr. Räuberische Heerführer leben vom Land.
+function cmdVersorgung(c, H, here) {
+  if (c.st !== 'zug' && c.st !== 'belagerung' && c.st !== 'jagd') { c.feldTage = 0; return; }
+  c.feldTage = (c.feldTage || 0) + 1;
+  const ort = siteById(c.tgt) || here, fremd = !!ort && !H.home.includes(ort.realm);
+  const winter = Math.floor((G.s.day - 1) / DAYS_PER_SEASON) % 4 === 3;
+  let q = (fremd ? 0.012 : 0.004) + (c.st === 'belagerung' ? 0.006 : 0) + (winter ? 0.01 : 0) + Math.max(0, c.feldTage - 20) * 0.0005;
+  if (LEADER[c.id] && LEADER[c.id].trait === 'raeuber') q *= 0.5;
+  const loss = Math.floor(c.men * q + Math.random());
+  if (loss > 0) c.men = Math.max(1, c.men - loss);
 }
 function hereNodeAt(h, x, y) {
   let best = null, bd = Infinity;

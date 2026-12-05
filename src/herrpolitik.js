@@ -17,7 +17,7 @@ import { rand, pick } from './rng.js';
 import { addRenown } from './politics.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrHeldRel, changeHerrRel, fehdeZwischen, fehdeHeldBeginn, fehdeHeldEnde } from './fehden.js';
-import { herrKasse, herrEinkommen, herrWesen, herrPartei, herrFarbe, halterOrte, ortHalter, isHerrHalter, difficulty, lehnsherr, herrscherName } from './lehen.js';
+import { herrKasse, herrEinkommen, herrWesen, herrPartei, herrFarbe, halterOrte, ortHalter, isHerrHalter, difficulty, lehnsherr, herrscherName, heerzugPlan, marschVerlust } from './lehen.js';
 import { wesenWert, wesenAnteil, wesenHaupt } from './wesen.js';
 import { castleSite, castleDefense, burnOuterPlots } from './castle.js';
 import { isHeld, holdingOf, holdingDefense, loseHolding } from './holdings.js';
@@ -332,10 +332,13 @@ function hpZugPlanen(l, p, k) {
   if (!ziele.length) return;
   const s = hpSite(l.seat), t = pick(ziele);
   const days = Math.max(1, Math.min(5, Math.round(Math.hypot(t.x - s.x, t.y - s.y) / (45 * MAP_K))));
-  const men = Math.floor(k.men * 0.75);
-  p.march = { target: t.id, men, arrive: G.s.day + days };
+  // Versorgung und Sold (lehen.js): Verpflegung muss bezahlt sein, ein Schatz kauft Söldner dazu
+  const plan = heerzugPlan(l, Math.floor(k.men * 0.75), days);
   p.lastRaid = G.s.day;
-  log(`Kundschafter melden: ${herrName(l.id)} zieht mit ${men} Mann gegen ${t === castleSite() ? homeName() : t.name}. Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, 'bad');
+  if (plan.men + plan.merc < 10) return;
+  k.gold = Math.max(0, k.gold - plan.cost);
+  p.march = { target: t.id, men: plan.men, merc: plan.merc, days, arrive: G.s.day + days };
+  log(`Kundschafter melden: ${herrName(l.id)} zieht mit ${plan.men + plan.merc} Mann${plan.merc ? `, darunter ${plan.merc} Söldner,` : ''} gegen ${t === castleSite() ? homeName() : t.name}. Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, 'bad');
 }
 function hpZugAnkunft(l, p, k) {
   const m = p.march;
@@ -343,11 +346,15 @@ function hpZugAnkunft(l, p, k) {
   const t = hpSite(m.target);
   if (!t || !herrInFehde(l.id)) return;
   const id = l.id, home = t === castleSite();
-  const A = (m.men + herrStufe(l) * 4) * rand(0.8, 1.2) * difficulty().raid;
+  // Unterwegs bleiben Leute zurück (Hunger, Krankheit, im Winter mehr); Söldner gehen nach dem Zug wieder
+  const days = m.days || 1, wegH = marschVerlust(m.men, days), merc = Math.max(0, (m.merc || 0) - marschVerlust(m.merc || 0, days));
+  k.men = Math.max(0, k.men - wegH);
+  const men = Math.max(1, m.men - wegH + merc), anteilH = (m.men - wegH) / men;
+  const A = (men + herrStufe(l) * 4) * rand(0.8, 1.2) * difficulty().raid;
   // Bist du nah, wird es eine echte Belagerung
   if (hpNahe(t, 100) && !G.siege && !G.battle) {
     hpHeerTyp(id);
-    if (startSiege(t, 'heer_herr', Math.min(1.2, 0.5 + m.men / 60))) {
+    if (startSiege(t, 'heer_herr', Math.min(1.2, 0.5 + men / 60))) {
       if (G.siege && G.siege.army) G.siege.army.herrHeer = id;
       if (home) G.s.lastHomeSiege = G.s.day;
       return;
@@ -356,8 +363,8 @@ function hpZugAnkunft(l, p, k) {
   const hilfe = [...meineVasallen(), ...meineVerbuendeten()].filter((o) => o.id !== id).reduce((a, o) => a + herrKasse(o).men * 0.25, 0);
   const D = (home ? castleDefense() : isHeld(t) ? holdingDefense(holdingOf(t)) : 40) + hilfe;
   if (D * rand(0.85, 1.15) >= A) {
-    const lost = Math.round(m.men * rand(0.25, 0.45));
-    k.men = Math.max(0, k.men - lost);
+    const lost = Math.round(men * rand(0.25, 0.45));
+    k.men = Math.max(0, k.men - Math.round(lost * anteilH));
     p.lastLoss = G.s.day;
     addRenown(3);
     // Manchmal gerät er selbst in Gefangenschaft (gefangen.js)
@@ -365,7 +372,7 @@ function hpZugAnkunft(l, p, k) {
     else log(`${herrNameGross(id)} ist vor ${home ? homeName() : t.name} gescheitert (Verteidigung ${Math.round(D)} gegen ${Math.round(A)}). ${hpEr(id, 'Er', 'Sie')} verliert ${lost} Mann.`, 'good');
     return;
   }
-  k.men = Math.max(0, k.men - Math.round(m.men * rand(0.1, 0.2)));
+  k.men = Math.max(0, k.men - Math.round(men * anteilH * rand(0.1, 0.2)));
   if (home) {
     const raub = Math.floor(G.s.gold * 0.15);
     G.s.gold -= raub; k.gold += raub;

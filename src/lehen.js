@@ -10,11 +10,16 @@
 //   in ihren Schatz. Wer nicht zahlen kann, dem laufen Leute fort. Das Krongut füllt die Kasse des Herrschers.
 // - Schwierigkeit (vier Grade, zusätzlich zur Farbe jedes Herrn): wie reich und wie klug die Herren sind, wie früh sie
 //   dir grollen, wie stark ihre Leute zuschlagen und wie treu die Vasallen ihrem Herrscher folgen.
-// Stand: G.s.lehen = { orte: { Ort: Halter }, h: { Herr: { gold, men, gen, partei } }, krone: { Partei: { gold } } }.
+// - Versorgung und Sold (Stufe B): Die Vasallen zahlen ihrem Herrscher einen Lehnszins. Aus Krongut, Zins und Zöllen
+//   füllt sich die Kronkasse; daraus bekommen die drei Heerführer des Herrschers Sold und Handgeld. Ist die Kasse leer,
+//   wirbt niemand mehr, und die Leute laufen fort. Ein Heerzug kostet Verpflegung je Mann und Tag, unterwegs gehen
+//   Leute verloren (im Winter mehr), und wer einen Schatz hat, kann für einen Zug Söldner dazunehmen. So führt ein Graf
+//   kein riesiges Heer, kann aber mit Geld, Land und Bündnissen wachsen.
+// Stand: G.s.lehen = { orte: { Ort: Halter }, h: { Herr: { gold, men, gen, partei } }, krone: { Heer: { gold, inc, sold, pleite } } }.
 // Im Mehrspieler rechnet der Gastgeber; G.s.lehen gehört zur gemeinsamen Welt (mp.js SHARED_KEYS).
 
 import { G } from './state.js';
-import { FACTIONS } from './data.js';
+import { FACTIONS, DAYS_PER_SEASON } from './data.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { siteGebiet } from './herrschaften.js';
 import { ALLEGIANCE, OATH_BY_REALM, THEATERS, theaterOf } from './war.js';
@@ -189,10 +194,82 @@ export function herrKasse(l) {
   }
   return k;
 }
-// Kasse eines Herrschers (sein Krongut: die Orte, die seine Partei selbst hält)
-export function kroneKasse(f) {
+// ---------------------------------------------------------------- Kronkasse, Lehnszins, Heerzüge (Stufe B)
+export const LH_ZINS = 0.12;         // Anteil am Einkommen, den ein Vasall seinem Herrscher zahlt
+export const LH_KRONSOLD = 0.25;      // Gold je Mann und Tag für die Leute der Heerführer (Krone)
+export const LH_HANDGELD = 1;        // Gold je neu geworbenem Mann der Heerführer
+export const LH_FELD = 0.35;         // Verpflegung je Mann und Tag auf einem Heerzug (zum Sold dazu)
+export const LH_SOELDNER = 3;        // Handgeld je Söldner für einen Heerzug, dazu doppelter Sold
+const KRONE_GRUND = 26;              // Zölle, Münze, Gerichtsgefälle: jede Krone hat wenigstens das
+const lhSiteOf = (id) => (G.world ? G.world.sites.find((s) => s.id === id) : null);
+// Heer (heerfuehrer.js HOSTS), dem ein Herr folgt: das seiner Partei in seinem Land
+export function herrHost(l) {
+  if (!l) return null;
+  const f = herrPartei(l), s = lhSiteOf(l.seat);
+  const h = Object.keys(HOSTS).find((k) => HOSTS[k].faction === f && s && HOSTS[k].home.includes(s.realm));
+  if (h) return h;
+  const a = ALLEGIANCE[lehnsherr(l)];
+  return a && HOSTS[a.host] ? a.host : null;
+}
+// Täglich neu gerechnet: Krongut, Zins der Vasallen und Grundertrag je Heer
+let lhKronCache = null;
+function lhKronStand() {
+  const key = `${G.s.day}|${G.s.difficulty || ''}|${lhVer}|${herren().length}`;
+  if (lhKronCache && lhKronCache.key === key) return lhKronCache.m;
+  const m = new Map();
+  for (const [h, H] of Object.entries(HOSTS)) {
+    let gut = 0;
+    for (const s of halterOrte(H.faction)) if (H.home.includes(s.realm)) gut += ortAbgabe(s);
+    m.set(h, { gut, zins: 0, vas: 0 });
+  }
+  for (const l of herren()) {
+    if (herrState(l).dead) continue;
+    const e = m.get(herrHost(l));
+    if (!e) continue;
+    e.vas++;
+    e.zins += halterEinkommen(l.id) * LH_ZINS;
+  }
+  lhKronCache = { key, m };
+  return m;
+}
+// Einnahmen einer Krone am Tag: { gut, zins, grund, sum, vas }
+export function kroneEinkommen(h) {
+  const e = lhKronStand().get(h) || { gut: 0, zins: 0, vas: 0 }, D = difficulty();
+  const gut = Math.round(e.gut * D.inc), zins = Math.round(e.zins * D.inc), grund = Math.round(KRONE_GRUND * D.inc);
+  return { gut, zins, grund, sum: gut + zins + grund, vas: e.vas };
+}
+// Kasse eines Herrschers (Schlüssel: sein Heer in heerfuehrer.js HOSTS)
+export function kroneKasse(h) {
   const K = lehen().krone;
-  return K[f] || (K[f] = { gold: Math.round(halterEinkommen(f) * difficulty().inc * 20) });
+  return K[h] || (K[h] = { gold: Math.round(kroneEinkommen(h).sum * 15), pleite: false });
+}
+// Was die Leute der Heerführer eines Heeres am Tag kosten
+export function kronSold(h, list = G.s.heer ? Object.values(G.s.heer) : []) {
+  return Math.round(list.filter((c) => c.host === h && c.st !== 'gefangen').reduce((a, c) => a + (c.men || 0), 0) * LH_KRONSOLD);
+}
+// Winter: Wer im Feld steht, verliert mehr Leute an Kälte und Krankheit
+export function lhWinter() { return Math.floor((G.s.day - 1) / DAYS_PER_SEASON) % 4 === 3; }
+// Ein Heerzug eines Herrn: wie viele Männer er sich leisten kann, wie viele Söldner er dazunimmt und was es kostet.
+// men: Männer aus der Hausmacht, die er mitnehmen will; days: Marschtage hin
+export function heerzugPlan(l, men, days) {
+  const k = herrKasse(l), D = difficulty();
+  const feld = (n) => n * days * 2 * LH_FELD;           // hin und zurück
+  // Verpflegung muss bezahlt sein: sonst zieht er mit weniger
+  let m = Math.max(0, Math.min(men, Math.floor(k.gold / Math.max(0.01, days * 2 * LH_FELD))));
+  let gold = k.gold - feld(m), merc = 0;
+  // Söldner: Wer einen Schatz hat und klug wirtschaftet, nimmt für den Zug Leute dazu (Rot gern, Blau nur mit Polster)
+  const w = herrWesen(l), lust = 0.35 + 0.4 * wesenAnteil(w, 'rot') + 0.2 * wesenAnteil(w, 'blau') - 0.2 * wesenAnteil(w, 'gruen');
+  if (gold > 40 && Math.random() < lust * (0.5 + 0.5 * D.smart)) {
+    const je = LH_SOELDNER + days * 2 * (LH_SOLD * 2 + LH_FELD);
+    merc = Math.max(0, Math.min(Math.round(m * 0.6) + 4, Math.floor((gold * (0.35 + 0.25 * wesenAnteil(w, 'rot'))) / je)));
+    gold -= merc * je;
+  }
+  return { men: m, merc, cost: Math.round(k.gold - gold) };
+}
+// Verluste auf dem Marsch: je Tag ein paar Prozent, im Winter mehr
+export function marschVerlust(n, days) {
+  const q = lhWinter() ? 0.05 : 0.025;
+  return Math.round(n * (1 - Math.pow(1 - q, days)));
 }
 
 // Täglich (sim.js): Abgaben ein, Sold aus, werben oder entlassen; ein neuer Herr erbt den Schatz, aber nicht alle Leute
@@ -204,17 +281,30 @@ export function dailyLehen() {
     const o = herrState(l), k = herrKasse(l);
     if (o.dead) continue;
     if ((k.gen || 0) !== (o.gen || 0)) { k.gen = o.gen || 0; k.men = Math.round(k.men * 0.6); }
-    const inc = herrEinkommen(l), want = hausmachtZiel(l, inc);
-    k.gold += inc - k.men * LH_SOLD;
+    const inc = herrEinkommen(l), zins = herrHost(l) ? Math.round(inc * LH_ZINS) : 0, want = hausmachtZiel(l, inc - zins);
+    k.gold += inc - zins - k.men * LH_SOLD;
     if (k.gold < 0) { k.men = Math.max(0, k.men - Math.ceil(-k.gold / LH_SOLD)); k.gold = 0; }
     // Klüger geführte Häuser halten ihre Stärke genauer am Ziel
     if (k.men < want && k.gold > LH_SOLD * 10 && Math.random() < 0.4 + 0.5 * D.smart) k.men += Math.min(want - k.men, Math.max(1, Math.round(want * 0.08)));
     else if (k.men > want * 1.2) k.men -= Math.max(1, Math.round((k.men - want) * 0.1));
   }
-  // Krongut: Die Kasse der Herrscher füllt sich (Stufe B zahlt daraus die Heerführer)
-  for (const f of alleHalter()) {
-    if (!FACTIONS[f]) continue;
-    const K = kroneKasse(f), inc = halterEinkommen(f) * D.inc;
-    K.gold = Math.min(K.gold + inc, inc * 120);
+  // Kronkasse: Krongut, Zins und Zölle herein, Sold der Heerführer hinaus. Reicht es nicht, laufen Leute fort
+  const list = G.s.heer ? Object.values(G.s.heer) : [];
+  for (const h of Object.keys(HOSTS)) {
+    const K = kroneKasse(h), inc = kroneEinkommen(h).sum, sold = kronSold(h, list);
+    K.inc = inc; K.sold = sold;
+    K.gold = Math.min(K.gold + inc - sold, inc * 150);
+    K.pleite = K.gold < 0;
+    if (!K.pleite) continue;
+    const fehlt = -K.gold;
+    K.gold = 0;
+    // Ein Teil der Unbezahlten geht: zuerst bei den großen Haufen
+    let weg = Math.ceil((fehlt / LH_KRONSOLD) * 0.12);
+    for (const c of list.filter((c) => c.host === h && c.st !== 'gefangen' && c.men > 20).sort((a, b) => b.men - a.men)) {
+      if (weg <= 0) break;
+      const n = Math.min(weg, Math.ceil(c.men * 0.06), c.men - 20);
+      c.men -= n; weg -= n;
+      c.unbezahlt = (c.unbezahlt || 0) + n;
+    }
   }
 }

@@ -76,7 +76,7 @@ import {
   duellChance, herrDuell, bundNoetig, bundBlock, herrBundAnbieten, herrBundKuendigen, fehdeBlock, herrFehdeAnsagen, herrSuehnePreis, friedenBlock,
   herrFriedenKaufen, angebotBlock, herrAngebotAnnehmen, burgHerr,
 } from './herrpolitik.js';
-import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte, ortHalter, isHerrHalter, halterName, vasallenVon } from './lehen.js';
+import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte, ortHalter, isHerrHalter, halterName, vasallenVon, kroneKasse, kroneEinkommen, kronSold, LH_SOLD } from './lehen.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrHeldRel } from './fehden.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
@@ -2047,7 +2047,7 @@ function hvAudienz(site, l) {
         <dt>Verhältnis zu dir</dt><dd>${esc(herrStatus(id))} (${rel > 0 ? '+' : ''}${rel})</dd>
         <dt>Lehen</dt><dd>${esc(capFirst(herrLehnsText(l)))}${part && FACTIONS[part] ? ` · ${swatch(part)}${esc(FACTIONS[part].short)}` : ''}</dd>
         <dt>Land</dt><dd>${bez.length ? esc(bez.join(', ')) : 'kein Burgbezirk'}${burgen.length ? ` · ${burgen.length} Burg${burgen.length === 1 ? '' : 'en'}` : ''} · ${halterOrte(id).length} Orte</dd>
-        <dt>Hausmacht</dt><dd>${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag${vas ? ' (ein Viertel davon als Tribut an dich)' : ''}</dd>
+        <dt${tipAttr('hausmacht')}>Hausmacht</dt><dd>${k.men} Mann · etwa ${fmt(herrEinkommen(l))} Gold am Tag${vas ? ' (ein Viertel davon als Tribut an dich)' : ''}, davon Sold ${fmt(Math.round(k.men * LH_SOLD))}${wesenBekannt(`l:${id}`) ? ` · Schatz etwa ${fmt(Math.round(k.gold / 10) * 10)} Gold` : ''}</dd>
         <dt>Wesen</dt><dd>${wesenPunkt(w, wk)}${esc(wesenText(w, wk, { sie: !!l.female }))}</dd>
       </dl>
     </div>
@@ -2081,10 +2081,17 @@ function cmdRows(hosts) {
         ${wesenBekannt(ck) ? '' : `<button class="btn sm" data-act="cmdspy" data-c="${c.id}" ${kundschafterBlock(ck) ? `disabled title="${esc(kundschafterBlock(ck))}"` : `title="Ein Kundschafter hört sich in seinem Lager um (${KUNDSCHAFTER_PREIS} Gold)"`}>Aushorchen</button>`}
       </div>`;
     }).join('');
-    return `<div class="cmdhost"><div class="warside"><span class="swatch" style="--c:${FACTIONS[H.faction].color}"></span><b>${esc(H.title)}</b></div>${rows}</div>`;
+    return `<div class="cmdhost"><div class="warside"><span class="swatch" style="--c:${FACTIONS[H.faction].color}"></span><b>${esc(H.title)}</b>${kroneZeile(h)}</div>${rows}</div>`;
   }).join('');
 }
 
+// Kronkasse (lehen.js): Einnahmen aus Krongut, Lehnszins und Zöllen gegen den Sold der Heerführer
+function kroneZeile(h) {
+  if (G.mp && G.mp.role === 'guest') return '';
+  const K = kroneKasse(h), e = kroneEinkommen(h), sold = kronSold(h);
+  const tip = `Krongut ${e.gut}, Lehnszins von ${e.vas} Vasallen ${e.zins}, Zölle und Münze ${e.grund} Gold am Tag. Sold der Heerführer ${sold} Gold am Tag.`;
+  return ` <span class="muted" title="${esc(tip)}"${tipAttr('kronkasse')}>· Kronkasse ${fmt(Math.round(K.gold))} Gold, ${e.sum >= sold ? '+' : ''}${fmt(e.sum - sold)} am Tag</span>${K.pleite ? ' <span class="neg">· leer: Es wird nicht geworben, Leute laufen fort</span>' : ''}`;
+}
 function warView() {
   const w = war(), a = allegiance();
   const theaters = THEATER_IDS.map((th) => {
