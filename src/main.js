@@ -530,9 +530,27 @@ G.saveGame = (auto) => {
   if (mpGuest()) { const sent = auto ? mpSendStand() : mpAskSave(); if (!auto) log(sent ? 'Der Gastgeber sichert die Partie; dein Stand ist bei ihm.' : 'Gerade ist kein Gastgeber zu erreichen.', sent ? 'good' : 'bad'); return; }
   if (G.mp) { const ok = mpSaveNow(true); if (!auto) log(ok ? 'Partie gespeichert, mit den Ständen aller Mitspieler.' : 'Speichern ist hier nicht möglich.', ok ? 'good' : 'bad'); return; }
   const ok = saveGame();
-  if (!auto) log(ok ? 'Spielstand gespeichert.' : 'Speichern ist in diesem Browser nicht möglich.', ok ? 'good' : 'bad');
+  if (!auto) log(ok ? 'Spielstand gespeichert.' : 'Speichern ist hier nicht möglich (zu wenig Platz?).', ok ? 'good' : 'bad');
 };
 G.loadGame = loadGame;
+// Aus dem laufenden Spiel zum letzten Spielstand oder ins Startmenü: Die Seite startet neu. Auf der großen Karte lägen
+// sonst die alte und die neue Welt (je gut 2 GB Feldkarten) zugleich im Speicher, und das Laden liefe ohne Ladeleiste in
+// einem Zug. Nach dem Neustart setzt das Spiel wie „Fortsetzen“ mit Ladeleiste fort ('laden') oder zeigt das Startmenü
+// ohne Vorspann ('titel').
+const RESTART_KEY = 'ritter-neustart';
+function restartTo(what) {
+  try { sessionStorage.setItem(RESTART_KEY, what); } catch (e) { return false; }
+  // Nicht mehr beim Verbergen der Seite speichern (visibilitychange): Das überschriebe den Stand, der geladen werden soll
+  G.started = false;
+  location.reload();
+  return true;
+}
+G.loadFromMenu = () => {
+  const data = readSave();
+  if (!data || data.v !== SAVE_VERSION || !data.s) { log('Kein Spielstand gefunden.', 'bad'); return; }
+  if (!restartTo('laden')) loadGame();
+};
+G.toTitle = () => { if (!G.world || !restartTo('titel')) showTitle(); };
 G.saveInfo = () => saveSummary();
 G.showTitle = showTitle;
 G.onSeason = onSeasonChanged;
@@ -1332,7 +1350,13 @@ function boot(hotData) {
   }
   const vt = byId('version-tag');
   if (vt) vt.textContent = versionText();
-  if (!resumed) { showTitle(); if (introWanted()) startIntro(); }
+  let restart = null;
+  try { restart = sessionStorage.getItem(RESTART_KEY); sessionStorage.removeItem(RESTART_KEY); } catch (e) { /* ohne Sitzungsspeicher */ }
+  if (!resumed) {
+    showTitle();
+    if (restart === 'laden' && saveSummary()) byId('btn-continue').click();
+    else if (!restart && introWanted()) startIntro();
+  }
   try {
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) {
       window.claude.hot.snapshot(() => (G.started ? { save: serialize() } : {}));

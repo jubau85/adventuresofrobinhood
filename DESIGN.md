@@ -1686,3 +1686,25 @@ zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
   (Küsten, Gebirge, Flüsse, Städte, Straßen …); generateWorld holt die fertige Welt dann nur ab. Gäste und das Laden aus
   dem Menü erzeugen weiter in einem Zug. Spielstart im Browser rund 28 s (JS-Speicher rund 1 GB), ein
   Simulationsschritt rund 9,5 ms.
+- **Vierfacher Maßstab, nur noch Desktop (0.8.41):** MAP 12256, ein Feld gut 200 m (MAP_S = 4, MAP_K 8, MAP_AREA 48,
+  GEO_SCALE 12,8, SAVE_VERSION 11). Orte stehen weiter an ihren Längen und Breiten, die Wege dazwischen sind doppelt so
+  lang wie in 0.8.40. Die Karte hat 150 Mio. Felder; jede Feldkarte (tiles, elev, sea, landId, block …) ist 143 MB groß,
+  zusammen gut 2,1 GB Typed Arrays. Deshalb gibt es das Spiel nur noch als Desktop-Anwendung: desktop/main.js setzt
+  `--max-old-space-size=4096`, ein Browser-Tab hätte je nach Rechner weniger. Messung (Chromium ohne Grafikkarte,
+  4 Kerne): Start 84 s, Speicher-Spitze 3,3 GB (0.8.40: 31 s, 2,25 GB), Simulationsschritt 11–13 ms.
+  Angepasst: Eckhöhen (vh) als Float16Array (Electron 45), halber Speicher (287 statt 574 MB). Übersichtskarte und
+  Seewege der Koggen auf einem Raster von ceil(N / 3100) Feldern (4 × 4), Rasterschlüssel der Nachbarsuche (units.js,
+  render.js) mit 32768 statt 8192 Zeilen, Suchradien und Länge der Küstenfahrten in nordsee.js mit MAP_S.
+  Gruppen auf Wegen über ROAD_FAR (40 · MAP_S Felder) ziehen über das Straßennetz (findPath mit roads → longPath): Die
+  freie Feldsuche zu einem Ort bis 600 Felder weit kostete im Schnitt 28 000 Schritte, jede siebte scheiterte an der
+  Obergrenze von 90 000 (20 s Spiel: 14 Mio. Suchschritte, Simulationsschritt 24 ms). Über die Straßen sind es noch
+  0,4 Mio. ohne Fehlschlag; longPath sucht die Straßenfolge jetzt mit einem Heap statt linear.
+  Zeit der Erzeugungsschritte (84 s gesamt): Gebirge und Wälder 11 s, Straßen 16 s, Lager und Wegrand 9 s, Höhen 11 s,
+  der Rest verteilt sich (Küsten vor dem ersten Abschnitt, Bäume und Mauern danach, Grafschaften beim Start).
+  Auf der Karte ziehen doppelt so viele Gruppen umher wie in 0.8.40 (gut 3000, Anzahl mit MAP_K); der Spielstand ist
+  rund 6 MB groß und passt nicht mehr in den Browser-Speicher (localStorage, etwa 5 MB), die Desktop-Anwendung schreibt
+  ihn als Datei (Speichern 34 ms). Laden und „Neues Spiel“ aus dem laufenden Spiel starten die Seite neu (main.js
+  restartTo, Merker in sessionStorage): Sonst lägen zwei Welten zugleich im Speicher, und das Laden liefe ohne
+  Ladeleiste in einem Zug. Nach dem Neustart setzt das Spiel wie „Fortsetzen“ mit Ladeleiste fort oder zeigt das
+  Startmenü ohne Vorspann; vor dem Neustart ist G.started aus, damit das Speichern beim Verbergen der Seite den
+  geladenen Stand nicht überschreibt. In der Desktop-Anwendung (Electron unter Xvfb): Start 70 s, Laden 76 s.

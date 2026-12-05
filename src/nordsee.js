@@ -10,7 +10,7 @@
 // und von dort fährt sie auch an der Küste entlang zu den anderen Nordseehäfen.
 // Zustand: G.s.abroad = { at, ship } (in der Fremde), G.s.kogge = { at, hold }, G.s.overseas[id] = { stock, day }.
 import { G, log } from './state.js';
-import { GOODS, OVERSEAS, NORTH_PORTS, KOGGE, T, geoToTile } from './data.js';
+import { GOODS, OVERSEAS, NORTH_PORTS, KOGGE, T, MAP_S, geoToTile } from './data.js';
 import { siteById, cargoFree, addCargo, isNorthPort } from './economy.js';
 import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
@@ -254,15 +254,15 @@ export function abroadCheck() {
 const LANES = {};          // Hafen → { bergen: [[x, y], ...], ... } oder null
 const COGS = [];
 let laneDist = null, laneQ = null, laneView = null;
-// Auf großen Karten sucht die Breitensuche auf einem Raster von 2 × 2 Feldern (Wasser, wenn die Feldmitte Wasser ist):
+// Auf großen Karten sucht die Breitensuche auf einem gröberen Raster (bei 12256 Feldern 4 × 4; Wasser, wenn die Mitte Wasser ist):
 // Die Puffer bleiben so groß wie vorher, die Seewege werden auf Feldkoordinaten zurückgerechnet
 function laneWorld() {
-  const W0 = G.world, C = W0.N > 4000 ? 2 : 1;
+  const W0 = G.world, C = Math.max(1, Math.ceil(W0.N / 3100));
   if (C === 1) return { W: W0, C };
   if (laneView && laneView.src === W0) return { W: laneView, C };
   const n = Math.ceil(W0.N / C), tiles = new Uint8Array(n * n), sea = new Uint8Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const i = Math.min(W0.N - 1, y * C + 1) * W0.N + Math.min(W0.N - 1, x * C + 1);
+    const i = Math.min(W0.N - 1, y * C + (C >> 1)) * W0.N + Math.min(W0.N - 1, x * C + (C >> 1));
     tiles[y * n + x] = W0.tiles[i]; sea[y * n + x] = W0.sea[i];
   }
   laneView = { src: W0, N: n, tiles, sea };
@@ -283,7 +283,7 @@ function seaLanes(site) {
   if (!W.sea[start]) {
     let best = -1, bd = Infinity;
     const dx0 = Math.floor(site.dock.x / C), dy0 = Math.floor(site.dock.y / C);
-    for (let y = dy0 - R(30); y <= dy0 + R(30); y++) for (let x = dx0 - R(30); x <= dx0 + R(30); x++) {
+    for (let y = dy0 - R(15 * MAP_S); y <= dy0 + R(15 * MAP_S); y++) for (let x = dx0 - R(15 * MAP_S); x <= dx0 + R(15 * MAP_S); x++) {
       if (x < 0 || y < 0 || x >= N || y >= N || !W.sea[y * N + x] || W.tiles[y * N + x] !== T.WATER) continue;
       const d = Math.hypot(x - dx0, y - dy0);
       if (d < bd) { bd = d; best = y * N + x; }
@@ -296,7 +296,7 @@ function seaLanes(site) {
     const tg = geoToTile(OVERSEAS[id].lon, OVERSEAS[id].lat), tx = Math.floor(tg.x / C), ty = Math.floor(tg.y / C);
     if (tx < 2 || ty < 2 || tx >= N - 2 || ty >= N - 2) continue;
     let best = -1, bd = Infinity;
-    for (let y = ty - R(40); y <= ty + R(40); y++) for (let x = tx - R(40); x <= tx + R(40); x++) {
+    for (let y = ty - R(20 * MAP_S); y <= ty + R(20 * MAP_S); y++) for (let x = tx - R(20 * MAP_S); x <= tx + R(20 * MAP_S); x++) {
       if (x < 0 || y < 0 || x >= N || y >= N || !W.sea[y * N + x] || W.tiles[y * N + x] !== T.WATER) continue;
       const d = Math.hypot(x - tx, y - ty);
       if (d < bd) { bd = d; best = y * N + x; }
@@ -409,7 +409,7 @@ function lanePos(pts, s) {
 let cogTimer = 0;
 // Alle Häfen mit Liegeplatz: Vor jedem segeln Schiffe hinaus und herein, sobald der Held in der Nähe ist
 let portList = null;
-const LOCAL_LANE = 110;
+const LOCAL_LANE = 55 * MAP_S;   // gut 22 km aufs Meer hinaus
 export function updateSeaCogs(dt) {
   const W = G.world, p = G.s && G.s.player;
   if (!W || !p) return;

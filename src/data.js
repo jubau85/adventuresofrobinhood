@@ -2,16 +2,18 @@
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
-// Maßstab: Felder je 800 m. Seit 0.8.15 ist die Karte doppelt so groß bei gleichen Orten: ein Feld ist gut 400 m,
-// die Wege zwischen den Orten sind doppelt so lang, Orte, Häuser, Figuren und Flüsse so groß wie vorher.
-export const MAP_S = 2;
-export const MAP = 6128;         // Kartengröße in Kacheln (eine Kachel gut 400 m); Ostrand 24,3° Ost (Livland, Makedonien), Südrand 36,9° Nord (Andalusien, Sizilien)
+// Maßstab: Felder je 800 m. Seit 0.8.15 war die Karte doppelt so groß bei gleichen Orten (ein Feld gut 400 m), seit 0.8.41
+// noch einmal: ein Feld ist gut 200 m, die Wege zwischen den Orten sind viermal so lang wie vor 0.8.15, Orte, Häuser,
+// Figuren und Flüsse so groß wie vorher. Das Spiel läuft nur noch als Desktop-Anwendung (Electron), nicht mehr im Browser.
+export const MAP_S = 4;
+export const MAP = 12256;        // Kartengröße in Kacheln (eine Kachel gut 200 m); Ostrand 24,3° Ost (Livland, Makedonien), Südrand 36,9° Nord (Andalusien, Sizilien)
 // Maßstab gegenüber der Karte mit 512 Kacheln: Reichweiten zwischen Orten wachsen mit MAP_K, Anzahlen mit der Fläche.
 // Seit Schottland und Irland dazugekommen sind, ist die Karte größer, der Maßstab der Kacheln aber derselbe: MAP_K bleibt 2,
 // die Landfläche ist um rund die Hälfte gewachsen, mit ganz Frankreich noch einmal auf das Doppelte (MAP_AREA begrenzt
 // die Wegsuche über weite Strecken).
-// Mit der doppelten Karte (MAP_S) verdoppeln sich die Reichweiten (MAP_K 4); Höfe, Lager und Hügel gibt es doppelt so viele
-// wie vorher (MAP_AREA 24), auf der vierfachen Fläche also weniger dicht: Zwischen den Orten ist mehr Raum.
+// Mit der doppelten Karte (MAP_S 2) verdoppelten sich die Reichweiten (MAP_K 4), Höfe, Lager und Hügel gab es doppelt so
+// viele (MAP_AREA 24). Seit 0.8.41 (MAP_S 4) sind es MAP_K 8 und MAP_AREA 48: Auf der 16-fachen Fläche der ersten Karte
+// liegen die Höfe weniger dicht, zwischen den Orten ist mehr Raum.
 export const MAP_K = 2 * MAP_S, MAP_AREA = 12 * MAP_S;
 export const CHUNK = 8;          // Kacheln pro Render-Chunk
 export const HMAX = 52;          // größte Geländehöhe in Pixeln
@@ -19,7 +21,7 @@ export const DAY_LEN = 240;      // Sekunden Echtzeit pro Spieltag
 export const DAYS_PER_SEASON = 6;
 export const SEASONS = ['Frühling', 'Sommer', 'Herbst', 'Winter'];
 export const SAVE_KEY = 'a-knights-tale-v4';
-export const SAVE_VERSION = 10;   // 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
+export const SAVE_VERSION = 11;   // 11: Karte mit 12256 Feldern (ein Feld gut 200 m); 5: Karte mit 1024 Kacheln, 6: mit Schottland und Irland (1536 Kacheln), 7: mit ganz Frankreich (2448), 8: mit dem Reich und Dänemark, 9: doppelter Maßstab (6128)
 
 // Die Karte bildet England, Wales, Schottland, Irland und ganz Frankreich bis zu den Pyrenäen und Korsika ab, dazu die
 // Ränder der Nachbarn (Spanien, Italien, das Reich, Dänemark, Südschweden). Kachel x zeigt nach Osten, y nach Süden.

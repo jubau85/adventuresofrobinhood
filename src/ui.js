@@ -2205,7 +2205,7 @@ function menuPanel() {
       <button class="btn" data-act="cheats">Testmodus (Cheats)</button>
       <button class="btn danger" data-act="newgame">Neues Spiel</button>
     </div>
-    <p class="hint">Das Spiel speichert jeden Morgen von selbst, aber nur in diesem Browser.</p>
+    <p class="hint">Das Spiel speichert jeden Morgen von selbst, als Datei auf diesem PC.</p>
     <p class="hint">A Knight's Tale · ${esc(versionText())}</p>`,
   };
 }
@@ -2638,7 +2638,7 @@ const ACTIONS = {
   load: (d) => loadCargo(d.good, Number(d.n)),
   storeall: () => { for (const g of GOOD_IDS) storeCargo(g, 9999); },
   save: () => { if (G.saveGame) G.saveGame(false); },
-  loadgame: () => { if (G.loadGame) confirmDialog('Den letzten Spielstand laden? Nicht gespeicherter Fortschritt geht verloren.', 'Laden', () => { G.loadGame(); closePanel(); }); },
+  loadgame: () => { if (G.loadGame) confirmDialog('Den letzten Spielstand laden? Nicht gespeicherter Fortschritt geht verloren.', 'Laden', () => { closePanel(); if (G.loadFromMenu) G.loadFromMenu(); else G.loadGame(); }); },
   help: () => openPanel('help'),
   cheats: () => openPanel('cheat'),
   cheat: (d) => { toggleCheat(d.c); updateHUD(); },
@@ -2657,7 +2657,7 @@ const ACTIONS = {
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
   bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },
   bbo: (d) => { setBattleBarPlace(d.v); renderPanel(); },
-  newgame: () => confirmDialog('Ein neues Spiel beginnen? Der aktuelle Fortschritt geht verloren, wenn du nicht gespeichert hast.', 'Neues Spiel', () => { closePanel(); if (G.showTitle) G.showTitle(); }),
+  newgame: () => confirmDialog('Ein neues Spiel beginnen? Der aktuelle Fortschritt geht verloren, wenn du nicht gespeichert hast.', 'Neues Spiel', () => { closePanel(); if (G.toTitle) G.toTitle(); else if (G.showTitle) G.showTitle(); }),
 };
 
 export function initUI() {

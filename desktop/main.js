@@ -14,6 +14,9 @@ const TITLE = `A Knight's Tale ${app.getVersion()}`;
 
 // Der Vorspann spielt seine Musik gleich beim Start, ohne vorher auf einen Klick zu warten
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Die Karte mit 150 Mio. Feldern braucht mehr als die Vorgabe: JavaScript-Speicher bis 4 GB (die Feldkarten liegen
+// als Typed Arrays außerhalb dieser Grenze)
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },

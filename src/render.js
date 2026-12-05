@@ -3438,7 +3438,7 @@ function sortObjects(objs) {
     const o = objs[i];
     if (!o.box) continue;
     o.pre = null; o.mark = 0; o.ord = i;
-    const k = Math.floor((o.box[0] + o.box[1]) / 2 / SORT_CELL) * 8192 + Math.floor((o.box[2] + o.box[3]) / 2 / SORT_CELL);
+    const k = Math.floor((o.box[0] + o.box[1]) / 2 / SORT_CELL) * 32768 + Math.floor((o.box[2] + o.box[3]) / 2 / SORT_CELL);
     let l = grid.get(k);
     if (!l) grid.set(k, l = []);
     l.push(o);
@@ -3452,7 +3452,7 @@ function sortObjects(objs) {
     const cx = Math.floor((a.box[0] + a.box[1]) / 2 / SORT_CELL), cy = Math.floor((a.box[2] + a.box[3]) / 2 / SORT_CELL);
     const reach = 1 + Math.floor(Math.max(a.box[1] - a.box[0], a.box[3] - a.box[2]) / SORT_CELL);
     for (let gx = cx - reach; gx <= cx + reach; gx++) for (let gy = cy - reach; gy <= cy + reach; gy++) {
-      const l = grid.get(gx * 8192 + gy);
+      const l = grid.get(gx * 32768 + gy);
       if (!l) continue;
       for (const b of l) {
         if (b === a || (b.big && b.ord < a.ord)) continue;
@@ -8627,9 +8627,10 @@ const MINI_ZONE = {
   steppe: [['#8aa24a', '#3f6a2c', '#8c9259'], ['#c0ac66', '#4a6430', '#a89a62'], ['#a08a5a', '#6a5a2c', '#918259'], null, ['#97895e', '#5c5a36', '#8a8660']],
   moor: [['#77804a', '#3f6a2c', '#7c6a4c'], ['#7e7d48', '#3d6429', '#7e6a4e'], ['#86663e', '#6a5a2c', '#7a5a44'], null, ['#7a6c4a', '#5c5a36', '#776650']],
 };
-// Auf der großen Karte ein Bildpunkt je 2 × 2 Felder (sonst wäre das Bild 6128 Punkte breit, gut 150 MB)
+// Auf der großen Karte ein Bildpunkt je S × S Felder, das Bild bleibt höchstens gut 3000 Punkte breit
+// (bei 12256 Feldern ein Punkt je 4 × 4, sonst wäre es 12256 Punkte breit, 600 MB)
 function buildMinimap() {
-  const W = G.world, N = W.N, M = W.M, S = N > 4000 ? 2 : 1, n = Math.ceil(N / S);
+  const W = G.world, N = W.N, M = W.M, S = Math.max(1, Math.ceil(N / 3100)), n = Math.ceil(N / S);
   const cv = makeCanvas(n, n);
   const g = cv.getContext('2d');
   const img = g.createImageData(n, n);

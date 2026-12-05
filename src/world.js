@@ -779,8 +779,12 @@ export function nearestWalkable(W, tx, ty, maxR = 8, fx = tx + 0.5, fy = ty + 0.
   return null;
 }
 
+// Weiter als ROAD_FAR Felder ziehen Gruppen über das Straßennetz (findPath mit roads): Die Feldsuche bleibt auf die
+// Stücke zum nächsten Ort am Netz und vom Ort nahe dem Ziel beschränkt. Auf der Karte mit 12256 Feldern kostete eine freie
+// Suche zu einem Ort bis 600 Felder weit im Schnitt 28 000 Schritte, jede siebte scheiterte an der Obergrenze.
+export const ROAD_FAR = 40 * MAP_S;
 // Pfad zwischen zwei Weltpunkten (Fließkomma). Gibt Wegpunkte zurück oder null.
-export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
+export function findPath(W, fx, fy, tx, ty, maxIter = 60000, roads = false) {
   const N = W.N;
   const cl = (v) => Math.max(0, Math.min(N - 1, Math.floor(v)));
   let sx = cl(fx), sy = cl(fy), gx = cl(tx), gy = cl(ty);
@@ -796,8 +800,12 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000) {
   }
   if (sx === gx && sy === gy) return [{ x: tx, y: ty }];
   if (W.landId[sy * N + sx] !== W.landId[gy * N + gx]) return null;
-  // Weiter als ein Suchausschnitt: über das Straßennetz
-  if (!inAstarWindow(N, sx, sy, gx, gy)) return longPath(W, sx, sy, gx, gy, tx, ty);
+  // Weiter als ein Suchausschnitt (oder für Gruppen weiter als ROAD_FAR): über das Straßennetz
+  const inWin = inAstarWindow(N, sx, sy, gx, gy);
+  if (!inWin || (roads && Math.hypot(gx - sx, gy - sy) > ROAD_FAR)) {
+    const lp = longPath(W, sx, sy, gx, gy, tx, ty);
+    if (lp || !inWin) return lp;
+  }
   const tiles = W.tiles, extra = W.extraCost, block = W.block;
   const far = Math.hypot(gx - sx, gy - sy);
   const hMul = far > 140 ? 0.95 : far > 70 ? 0.8 : 0.6;
@@ -845,16 +853,18 @@ function longPath(W, sx, sy, gx, gy, tx, ty) {
   for (const s of near(gx, gy)) { const rp = roadPoint(s); tail = findPath(W, rp.x + 0.5, rp.y + 0.5, tx, ty, 120000); if (tail) { B = s; break; } }
   if (!B) return null;
   // Kürzeste Folge von Straßen zwischen A und B (Dijkstra über die Orte)
-  const dist = new Map([[A.id, 0]]), via = new Map(), done = new Set();
+  const dist = new Map([[A.id, 0]]), via = new Map(), done = new Set(), heap = new MinHeap();
+  heap.push(0, A.id);
   while (true) {
-    let u = null, du = Infinity;
-    for (const [id, d] of dist) if (!done.has(id) && d < du) { u = id; du = d; }
-    if (u === null) return null;
+    if (!heap.size) return null;
+    const u = heap.pop();
+    if (done.has(u)) continue;
     if (u === B.id) break;
     done.add(u);
+    const du = dist.get(u);
     for (const e of adj.get(u) || []) {
       const nd = du + e.w;
-      if (nd < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, nd); via.set(e.to, { from: u, k: e.k }); }
+      if (nd < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, nd); via.set(e.to, { from: u, k: e.k }); heap.push(nd, e.to); }
     }
   }
   const legs = [];
@@ -1454,7 +1464,8 @@ function labelLand(W) {
 // Höhen an den Kachelecken: Wasser liegt auf 0, Land steigt mit der Erhebung an
 function computeHeights(W) {
   const N = W.N, M = N + 1;
-  const vh = new Float32Array(M * M), vwater = new Uint8Array(M * M);
+  // Höhen in 16 Bit (Electron 45 kennt Float16Array): genau genug für höchstens HMAX Bildpunkte, halber Speicher
+  const vh = new (typeof Float16Array === 'function' ? Float16Array : Float32Array)(M * M), vwater = new Uint8Array(M * M);
   const nD = makeNoise(W.seed * 11 + 3);
   for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) {
     let s = 0, n = 0, water = false;

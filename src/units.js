@@ -371,7 +371,7 @@ function buildCombatGrid() {
   const all = new Map(), s0 = new Map(), s1 = new Map(), rest = new Map(), bb = !!G.bb;
   const put = (m, k, o) => { const l = m.get(k); if (l) l.push(o); else m.set(k, [o]); };
   for (const o of list) {
-    const k = Math.floor(o.x / CGRID) * 8192 + Math.floor(o.y / CGRID);
+    const k = Math.floor(o.x / CGRID) * 32768 + Math.floor(o.y / CGRID);
     put(all, k, o);
     if (bb) put(o.bnr && !o.traitor ? (o.bnr.side === 0 ? s0 : s1) : rest, k, o);
   }
@@ -379,7 +379,7 @@ function buildCombatGrid() {
 }
 function scanGrid(m, u, from, x0, x1, y0, y1, bd2, best, cheap) {
   for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-    const l = m.get(cx * 8192 + cy);
+    const l = m.get(cx * 32768 + cy);
     if (!l) continue;
     for (let i = 0; i < l.length; i++) {
       const o = l[i];
@@ -1179,7 +1179,7 @@ function separate(dt = 0.016) {
   const list = G.units.filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
   // Raster aus Feldern: Jeder prüft nur die Nachbarn in seinem und den angrenzenden Feldern
   const cells = new Map();
-  list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 8192 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });
+  list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 32768 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });
   const W = G.world;
   const moveBy = (u, dx, dy) => { if (u.kind !== 'player' && !u.tourney && isWalkable(W, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return true; } return false; };
   // Kameraden direkt hinter u (gegen die Druckrichtung), die mitschieben
@@ -1187,7 +1187,7 @@ function separate(dt = 0.016) {
     const bx = u.x - nx * 0.75, by = u.y - ny * 0.75, cx = Math.floor(bx), cy = Math.floor(by);
     let kg = 0, n = 0;
     for (let ox = -1; ox <= 1 && n < 3; ox++) for (let oy = -1; oy <= 1 && n < 3; oy++) {
-      const l = cells.get((cx + ox) * 8192 + cy + oy);
+      const l = cells.get((cx + ox) * 32768 + cy + oy);
       if (l) for (const o of l) { if (n >= 3) break; if (o !== u && !o.dead && o.team === u.team && Math.hypot(o.x - bx, o.y - by) < 0.65 && !isEnemy(o, u)) { kg += massOf(o) * braceOf(o, nx, ny); n++; } }
     }
     return kg / 3;
@@ -1195,7 +1195,7 @@ function separate(dt = 0.016) {
   const pressOf = (u, nx, ny) => (massOf(u) + support(u, nx, ny)) * braceOf(u, nx, ny);
   for (let i = 0; i < list.length; i++) {
     const a = list[i], cx = Math.floor(a.x), cy = Math.floor(a.y), near = [];
-    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const l = cells.get((cx + ox) * 8192 + cy + oy); if (l) for (const o of l) if (o._si > i) near.push(o); }
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) { const l = cells.get((cx + ox) * 32768 + cy + oy); if (l) for (const o of l) if (o._si > i) near.push(o); }
     for (const b of near) {
       const dx = b.x - a.x, dy = b.y - a.y;
       if (Math.abs(dx) > SHOVE_RANGE || Math.abs(dy) > SHOVE_RANGE) continue;
@@ -1480,7 +1480,7 @@ function chooseDest(g) {
     return;
   }
   g.rough = false;
-  g.path = findPath(W, g.x, g.y, dest.x, dest.y, g.cmd ? 150000 : 90000);
+  g.path = findPath(W, g.x, g.y, dest.x, dest.y, g.cmd ? 150000 : 90000, true);
   g.pathI = 0;
   if (!g.path) { g.wait = rand(3, 6); if (g.cmd) cmdNoPath(g); }
   else if (g.cmd) { const c = cmdOfGroup(g); if (c) c.noPath = 0; cmdPathCheck(g, dest); }
@@ -1573,7 +1573,7 @@ export function updateGroups(dt) {
       if (G.pathBudget <= 0) continue;
       G.pathBudget--;
       g.rough = false;
-      g.path = findPath(G.world, g.x, g.y, g.dest.x, g.dest.y, 90000); g.pathI = 0;
+      g.path = findPath(G.world, g.x, g.y, g.dest.x, g.dest.y, 90000, true); g.pathI = 0;
       if (!g.path) { g.wait = rand(2, 4); continue; }
     }
     const target = g.path[g.pathI];
