@@ -166,7 +166,7 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   Verteidigung). In Irland halten Prinz Johns Barone Dublin, Meath, Ulster und Leinster.
 - Schottische Grafschaften sind von den englischen durch die Grenze getrennt (Solway bis Tweed).
 
-### Phase 6b: Computer-Barone (umgesetzt, barons.js)
+### Phase 6b: Computer-Barone (bis 0.8.42; seit 0.8.43 entfallen, siehe „Lehnswesen“)
 - Sechs Barone mit eigener Burg: Gwilym ap Rhys (Wales, Kriegsherr, für Richard), Malcolm von Glenarden (Schottland,
   Kaufmann, für sich), Raoul de Montcabré (Normandie, Wendehals, für Philipp), Hugh de Ravensmere (Hampshire,
   Baumeister, für Johann), Geoffrey von Kirkwold (bei Leicester, frommer Ritter, für Richard), Fergal Ó Duibhne
@@ -1780,7 +1780,7 @@ der Arm schon unten war. Jetzt wird die Hand selbst gemessen:
 - **Prüfen:** Probebilder je Bewegung, Richtung und Bild mit eingeblendeten Achsen, bis jede Waffe in jeder Phase
   dem Unterarm folgt.
 
-## Lehnswesen, Heerfolge, Versorgung und Sold (0.8.43, in Arbeit)
+## Lehnswesen, Heerfolge, Versorgung und Sold (0.8.43)
 
 Ziel: Die Herren der Karte 1194 sind die Mächte im Land. Sie halten Land, leben von seinen Abgaben, halten davon eine
 kleine Hausmacht, folgen ihrem König in den Krieg und mehren ihre Macht durch Fehde, Heirat und Bündnis. Kein Graf
@@ -1807,8 +1807,8 @@ Die sechs Barone entfallen: Jeder Herr ist jetzt einer. Spielstände älterer Fa
   und Land, Abgaben, Hausmacht, Schatz, Schwierigkeitsgrade.
 - **Einkommen** eines Herrn je Tag: Abgaben seiner Orte (Burg 10, Stadt 15, Markt 8, Abtei und Halle 6, Dorf 3) mal
   Schwierigkeit. **Hausmacht**: Ritter und Knechte, Sold im Mittel 0,8 Gold je Mann und Tag; er wirbt, solange Einkommen
-  und Schatz reichen, und kann er nicht zahlen, laufen Leute fort. Ein Graf mit Burg, Markt und drei Dörfern hält so
-  gut 20 bis 30 Mann, ein großer Fürst einige hundert.
+  und Schatz reichen, und kann er nicht zahlen, laufen Leute fort. Ein Graf hält so eine Handvoll bis ein Dutzend
+  Mann, die größten Herren um 40; große Heere führen nur die Heerführer der Herrscher.
 - **Schwierigkeit** (leicht, mittel, schwer, meisterlich) zusätzlich zu den vier Farben (wesen.js): Die Farbe sagt,
   *was* ein Herr will (Rot greift an, Gelb sucht Feste und Bündnisse, Grün hält Treue und baut, Blau rechnet und wartet),
   der Grad, *wie gut* er es kann: Einkommen, wie oft er das Klügste wählt, wie früh er dir grollt und Fehde ansagt,
@@ -1821,24 +1821,80 @@ Die sechs Barone entfallen: Jeder Herr ist jetzt einer. Spielstände älterer Fa
 
 ### Stufe B – Versorgung und Sold
 
-Jedes Heer (deine Banner, die Heerführer, die Leute der Herren, die Aufgebote) zahlt täglich Sold aus der Kasse seines
-Herrn und isst aus seinem Tross. Nachschub kauft es in eigenen und befreundeten Orten, in Feindesland plündert es (das
-verheert das Land und kostet Ansehen). Hunger senkt die Moral, bringt Seuchen und Fahnenflucht; im Winter ist alles
-knapper. Die Heerführer werben nur so viele Männer, wie das Krongut ihrer Partei bezahlen kann.
+- **Lehnszins:** Jeder Vasall zahlt seinem Herrscher 12 % seines Einkommens (`LH_ZINS`), ein Herr, der einem anderen
+  Herrn untertan ist (Afterlehen, Stufe D), diesem 15 % (`LH_AFTERZINS`) und dem Herrscher nichts. Wer sich erhoben hat
+  oder Zinsfreiheit erstritten hat (`k.zinsfrei`), zahlt nicht.
+- **Kronkasse** (`G.s.lehen.krone[Heer]`): Krongut, Zins und ein Grundbetrag aus Zöllen, Münze und Gericht (26 am Tag).
+  Daraus bekommen die drei Heerführer Sold (0,25 Gold je Mann und Tag) und Handgeld (1 Gold je neuem Mann). Ist die
+  Kasse leer (`pleite`), wirbt niemand mehr, und die Leute laufen fort.
+- **Heerzug:** Verpflegung 0,35 Gold je Mann und Tag zum Sold, unterwegs Verluste (im Winter mehr). Wer einen Schatz
+  hat, nimmt für einen Zug Söldner dazu (3 Gold Handgeld je Mann, doppelter Sold).
+- **Hausmacht** gemessen: im Mittel etwa 6 Mann je Herr, die größten um 40. Ein Graf führt also nie ein großes Heer; er
+  wächst über Land, Heirat, Bündnisse und Afterlehen (Stufe D).
 
-### Stufe C – Heerfolge
+### Stufe C – Heerfolge (heerfolge.js)
 
-Führt ein Herrscher Krieg, ruft er seine Vasallen in Reichweite auf. Jeder schuldet Männer nach seinem Land (Ritter je
-Burg und Halle, Knechte je Dorf und Markt, mehr je Stadt), 40 Tage ohne Sold. Er kommt, schickt Schildgeld, kommt zu spät
-oder verweigert sich, je nach Treue, Farbe, eigener Fehde und Weg. Die Aufgebote ziehen als eigene Gruppen mit Fahne zum
-Heerführer und stärken ihn; nach 40 Tagen zahlt der Herrscher oder sie ziehen heim. Wer sich verweigert, fällt in
-Ungnade, wer es wiederholt, verliert sein Lehen oder verfällt der Acht. Hast du einem Herrscher geschworen, ruft er
-auch dich: Folge leisten (mit deinen Bannern zum Sammelplatz), Schildgeld zahlen oder ablehnen.
+- **Heerbann:** Zieht ein Heerführer gegen eine Burg oder belagert der Feind das Land, ruft der Herrscher seine
+  Vasallen in Reichweite. Wer folgt, schickt einen Teil seiner Hausmacht 40 Tage (`HF_TAGE`) ohne Sold zu einem
+  Heerführer; eine volle Kronkasse kauft noch 20 Tage dazu. Frühestens 30 Tage nach dem letzten Heerbann ein neuer.
+  Wer im Aufstand steht, selbst auf einem Heerzug ist oder weniger als 4 Mann hat, wird nicht gerufen.
+- **Wer nicht folgt**, dem wird es angemerkt (`k.trotz`); das nährt den Aufstand (Stufe D).
+- **Heerbann gegen Rebellen** (`heerbannAufstand`): Erhebt sich ein Herr, ruft der Herrscher seine übrigen Vasallen
+  zum nächsten Heerführer; der Heerbann läuft weiter, solange der Aufstand dauert.
+- **Der Held** ist frei, bis er einen Treueid schwört. Danach lädt ihn sein Herrscher (`G.s.ladung`): mit genug Männern
+  beim Heerführer antreten (6 Tage im Feld), Schildgeld zahlen (8 Gold je geschuldetem Mann) oder ausbleiben. Dreimal
+  ausgeblieben, und der Herrscher entzieht ihm seine Huld (Eid erlischt). Jeder geleistete Dienst zählt
+  (`G.s.lehnsDienste`) und macht eine Belehnung wahrscheinlicher (Stufe D).
+- **Der Held als Lehnsherr:** Seine Vasallen schicken auf seinen Ruf 40 Tage Männer in sein Banner, ohne Sold, danach
+  kehren sie heim. Im Mehrspieler folgt jeder dem Herrscher, dem er selbst geschworen hat.
 
-### Stufe D – Politik der Herren
+### Stufe D – Politik der Herren (haeuser.js)
 
-Fehden werden mit der Hausmacht geführt: Die Leute ziehen gegen die Burgen des Gegners, und wer eine nimmt, hält ihren
-Bezirk (der Herrscher bestätigt oder ahndet es). Häuser heiraten untereinander, Erbtöchter bringen ihr Land mit, stirbt
-ein Haus aus, fällt sein Lehen an den Herrscher, der es einem treuen Vasallen gibt. Verwandte und Verbündete helfen in
-Fehden, gegen zu Starke bilden sich Bündnisse. Starke Vasallen schwacher Herrscher begehren auf oder wechseln die
-Partei. Herren, die du besiegst oder die dir schwören, werden deine Vasallen, und du kannst sie aufbieten.
+Der Gastgeber rechnet alles; neuer Stand in `G.s.lehen` (gemeinsame Welt): `oben` (Afterlehen: Vasall → Herr), `ehe`
+(`'a|b'` → Tag und Geschlechterfolge beider Häuser), `bund` (`'a|b'` → bis Tag), `erbe` (wer was geerbt hat) und
+`lage` (die letzten 60 Nachrichten). Je Herr dazu `aufstand`, `zug` und `zinsfrei` in seiner Kasse, im Herrenstand
+`vakant` (Sitz bleibt bis zu diesem Tag leer) und `aus` (Haus erloschen).
+
+- **Fehde mit Heerzügen:** Liegen zwei Herren in Fehde (fehden.js), zieht jede Seite mit einer Chance von 6 % am Tag
+  (mehr bei Rot, ein Drittel unter Landfrieden) mit ihrer Hausmacht gegen einen Ort des Gegners; Pause 10 Tage nach
+  jedem Zug, mindestens 6 Mann. Kluge Herren wählen ein Ziel, das sie nehmen können. Mit ziehen: Aftervasallen
+  (40 % ihrer Leute), Verbündete (30 %) und Verschwägerte (25 %). Verteidigung = (Besatzung × Mauer + Helfer + 3) ×
+  Zufall; Mauern: Burg 2,2, Stadt 1,8, Halle 1,4, Abtei 1,1, Markt 1, Dorf 0,8.
+  - Sieg: Der Ort geht an den Sieger (bei einer Burg ihr Bezirk); fällt der Sitz, wird der Verlierer gegen Lösegeld
+    sein Aftervasall (deine eigenen Vasallen nicht).
+  - Niederlage: 25 bis 45 % Verluste, 8 % Gefahr, gefangen und ausgelöst zu werden.
+- **Ehrgeiz:** Herren mit mindestens 6 Mann suchen täglich mit kleiner Chance (Gier der Farbe × Klugheit) einen
+  schwächeren Nachbarn (bis 720 Felder, Verhältnis unter 15) und sagen ihm die Fehde an.
+- **Heirat:** Wöchentlich verheiraten sich Häuser (höchstens zwei Bande je Haus), Verhältnis +30. Verschwägerte stehen
+  einander in Fehden bei und erben, wenn ein Haus ausstirbt.
+- **Bündnis:** Wer in Fehde liegt, sucht wöchentlich einen Freund (Verhältnis ab 10), der dem Feind nicht wohlgesonnen
+  ist; das Bündnis gilt 180 Tage.
+- **Afterlehen:** Schwache Herren stellen sich unter den Schutz eines doppelt so starken Nachbarn ihrer Partei
+  (Verhältnis ab 5). Sie lösen sich mit 1,5 % am Tag, wenn das Verhältnis unter −20 fällt oder sie stärker geworden
+  sind (Rote eher), und sagen dann in der Hälfte der Fälle die Fehde an.
+- **Erbe** (`hsErbfall`, beim Tod eines Herrn; Grafen sterben auch ohne Kampf, etwa 1 zu 1200 am Tag):
+  1. Mit 72 % erbt ein Kind, das Haus geht weiter.
+  2. Sonst erbst du, wenn dein Ehegatte aus diesem Haus stammt oder ein Kind von dir mit ihm verlobt ist: Sitz und Orte,
+     60 % des Schatzes, seine Aftervasallen; ohne Eid auf seinen Herrscher kostet das Ansehen.
+  3. Sonst erbt ein verschwägertes Haus oder sein Lehnsherr; der Sitz bleibt 45 Tage leer, dann kehrt ein jüngerer Sohn
+     als Vasall des Erben zurück.
+  4. Sonst fällt das Lehen an die Krone (Heimfall), der Schatz in die Kronkasse; nach 40 bis 70 Tagen vergibt der
+     Herrscher es neu.
+- **Belehnung des Helden** (`hsBelehnung`): Beim Heimfall gibt der Herrscher das Lehen dir, wenn du ihm geschworen,
+  ihm mindestens einmal gedient, nicht zweimal versäumt und seit 150 Tagen kein Lehen bekommen hast; Chance 20 % + 10 %
+  je Dienst, höchstens 60 %. Ruhm +10. Orte, die du außerhalb deiner Burgbezirke hältst, bringen ihre Abgaben in deine
+  Tagesbilanz („Abgaben deiner Lehen“).
+- **Aufstand:** Täglich kleine Chance je Herr, größer mit Trotz (versäumter Heerbann), leerer Kronkasse und roter Farbe,
+  halb so groß unter Landfrieden; kluge Herren warten, bis die Krone schwach ist. Freunde des Rebellen schließen sich an,
+  und gibt es einen Gegenkönig im Land, rufen sie ihn an. Der Herrscher ruft den Heerbann (Stufe C). Nach 12 Tagen
+  entscheidet es sich mit 7 % am Tag nach Macht (Heerführer und Aufgebot gegen Rebellen):
+  - Die Krone siegt: Buße, ein Ort verloren, 40 % seiner Leute dahin.
+  - Die Rebellen siegen mit einem Gegenkönig: Sie wechseln mit ihrem Land die Partei.
+  - Sonst ein Vergleich: vier Jahre (96 Tage) ohne Zins.
+  - Nimmst du die Burg eines Rebellen und hast dem Herrscher geschworen, dankt er dir mit Gold, Ansehen, Ruhm +8 und
+    einem Dienst.
+- **Anzeige:** In der Herren-Tafel steht unter jedem Herrn sein Haus (Ehen, Bündnisse, Lehnsherr, Aftervasallen,
+  Aufstand, Heerzug), darunter der Abschnitt „Lage im Land“ mit den Nachrichten, die dich erreichen (aus deinem Reich
+  oder von Herren, die du kennst). Die Audienz zeigt das Haus ebenfalls; das Lexikon erklärt es unter „Häuser der Herren“.
+- **Messung** (60 Tage, Einzelspiel, mittel): 4 Fehden mit Heerzug, 1 Ort genommen, 11 Hochzeiten, 3 Todesfälle,
+  2 Häuser ohne Erben, 3 Aufstände (2 niedergeworfen), 3 Lehen neu vergeben; rund 2 bis 3 ms je Tag.
