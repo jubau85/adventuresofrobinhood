@@ -1,0 +1,552 @@
+<title>Europa im Jahr 1194</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,600;0,700;1,400&family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+/* VOICE everyday learning: a plate from a historical atlas, read closely
+   IDEA the coloured political map of a school atlas, with the church painted in as a power of its own
+   PICTURE the map of Europe in 1194 itself, full width, zoomable, every lordship clickable
+   COLOUR paper and sea of the plate; liturgical purple for the church, red for the orders; ink brown
+   TYPE Alegreya SC for map lettering and titles, Alegreya for text, Alegreya Sans for controls
+   LAYOUT laptop: title row with view switch, map left and info card + legend right; phone: title, map, card, legend */
+:root{color-scheme:light dark;--bg:light-dark(#f6f1e4,#15120e);--card:light-dark(#fffdf7,#1f1a14);--ink:light-dark(#241b12,#efe6d3);--muted:light-dark(#6a5c49,#b4a68f);--line:light-dark(#dccfb4,#3b3226);--accent:light-dark(#5b2f8f,#c3a3ec);--red:light-dark(#a3271f,#ef8a7f);--chip:light-dark(#efe7d4,#2a231b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Alegreya,Georgia,serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font:700 clamp(34px,4.6vw,52px)/1.05 'Alegreya SC',Alegreya,serif;letter-spacing:-.01em;margin:0}
+h2{font:700 clamp(26px,3vw,34px)/1.1 'Alegreya SC',Alegreya,serif;margin:0 0 .5em}
+h3{font:700 20px/1.2 Alegreya,serif;margin:0 0 .3em}
+p{margin:0 0 .8em}
+.lead{font-size:clamp(17px,1.6vw,20px);color:var(--muted);max-width:62ch;margin:.5em 0 0}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between;padding-bottom:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-family:'Alegreya Sans',sans-serif}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:3px}
+.seg button{font:500 15px 'Alegreya Sans',sans-serif;color:var(--ink);background:none;border:0;border-radius:999px;padding:9px 16px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible,.zm button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=search]{font:16px 'Alegreya Sans',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-height:44px;width:min(260px,100%)}
+.atlas{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.map{position:relative;height:min(78svh,880px);min-height:420px;overflow:hidden;background:#b2c6c5;border:1px solid #8d8069;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.map.drag{cursor:grabbing}
+.layer{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.layer canvas{position:absolute;left:0;top:0;display:block}
+#hi{pointer-events:none}
+#lab{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font:600 13px/1 Alegreya,serif;color:#2a1f14;text-shadow:0 0 3px #f1e8d2,0 0 2px #f1e8d2,0 0 1px #f1e8d2}
+.bl{font-family:'Alegreya SC',serif;font-weight:700;letter-spacing:.14em;color:rgba(43,31,19,.62);text-shadow:0 0 4px rgba(241,232,210,.9)}
+.sym{position:absolute;width:11px;height:13px;transform:translate(-50%,-50%)}
+.zm{position:absolute;right:10px;top:10px;display:grid;gap:6px}
+.zm button{width:40px;height:40px;border-radius:6px;border:1px solid #8d8069;background:#f5eedd;color:#2a1f14;font:700 20px/1 'Alegreya Sans',sans-serif;cursor:pointer}
+.zm button.w{font-size:12px}
+.scale{position:absolute;left:12px;bottom:12px;font:500 12px 'Alegreya Sans',sans-serif;color:#2a1f14;pointer-events:none}
+.scale i{display:block;height:6px;border:1.5px solid #2a1f14;border-top:0;margin-top:2px}
+.msg[hidden]{display:none}
+.msg{position:absolute;inset:0;display:grid;place-items:center;font:500 17px 'Alegreya Sans',sans-serif;color:#2a1f14;text-align:center;padding:20px}
+.side{display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px 20px}
+.card h3{font:700 24px/1.15 'Alegreya SC',serif;margin:.35em 0 .25em}
+.herr{font-weight:600;margin-bottom:.5em}
+.card .of{font:14px 'Alegreya Sans',sans-serif;color:var(--muted);margin:0}
+.chip{display:inline-flex;align-items:center;gap:7px;font:500 13px 'Alegreya Sans',sans-serif;background:var(--chip);border-radius:999px;padding:4px 11px 4px 8px}
+.dot{width:12px;height:12px;border-radius:3px;flex:none;border:1px solid rgba(0,0,0,.25)}
+.hint{font:14px 'Alegreya Sans',sans-serif;color:var(--muted);margin:10px 0 0}
+.legend{list-style:none;margin:0;padding:0;display:grid;gap:7px;font:14px/1.3 'Alegreya Sans',sans-serif}
+.legend li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:9px;align-items:start}
+.legend .dot{margin-top:2px}
+.legend small{display:block;color:var(--muted);font-size:13px}
+.legend b{font-weight:500}
+.legend .n{color:var(--muted);font-variant-numeric:tabular-nums}
+.leg2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.leg2 li{grid-template-columns:14px minmax(0,1fr)}
+.note{font:14px 'Alegreya Sans',sans-serif;color:var(--muted);margin-top:10px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 36px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.three .card{display:grid;grid-template-rows:auto auto 1fr;gap:6px}
+.ico{width:46px;height:46px}
+.k{color:var(--accent)}
+.alt{background:light-dark(#efe7d5,#1b1712)}
+.time{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.time li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.time li>b{font:700 20px 'Alegreya SC',serif;color:var(--accent);white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px 48px;align-items:start}
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tools div{border-left:3px solid var(--accent);padding:2px 0 2px 12px}
+.tools b{display:block}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font:15px/1.4 'Alegreya Sans',sans-serif}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px;vertical-align:bottom}
+td{border-bottom:1px solid var(--line);padding:9px 10px;vertical-align:top}
+tr.grp td{font:700 17px 'Alegreya SC',serif;border-bottom:1px solid var(--ink);padding-top:18px;color:var(--accent)}
+.st{white-space:nowrap;font-weight:700}
+.ja{color:light-dark(#2f6b33,#8fd394)}.teil{color:light-dark(#8a5a00,#e8b860)}.nein{color:var(--red)}
+.order{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:6px 0 18px}
+.order div{padding:14px 16px;color:#fff}
+.order b{display:block;font:700 22px 'Alegreya SC',serif}
+.order span{font:14px 'Alegreya Sans',sans-serif;opacity:.92}
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.phase{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px 20px}
+.phase.rec{border:2px solid var(--accent)}
+.phase .tag{font:700 13px 'Alegreya Sans',sans-serif;color:var(--accent)}
+.phase ul{margin:.4em 0 0;padding-left:1.1em}
+.phase li{margin-bottom:.35em}
+@media(max-width:1060px){.atlas{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:900px){.cols,.three,.phases{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.side{grid-template-columns:minmax(0,1fr)}.map{height:64svh;min-height:360px}.order{grid-template-columns:minmax(0,1fr)}.tools{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:13px}.stack tr.grp td{display:block}.stack tr.grp td::before{content:none}}
+</style>
+
+<header class="band" style="padding-bottom:0">
+  <div class="wrap top">
+    <div>
+      <h1>Europa im Jahr 1194</h1>
+      <p class="lead">Wem das Land gehörte, als Richard Löwenherz aus der Gefangenschaft heimkehrte, und wo Bischöfe, Äbte und Ritterorden statt Grafen regierten. Fahre über ein Gebiet oder tippe es an.</p>
+    </div>
+    <div class="ctl">
+      <div class="seg" role="group" aria-label="Ansicht">
+        <button id="v-reiche" aria-pressed="true">Reiche</button>
+        <button id="v-art" aria-pressed="false">Art der Herrschaft</button>
+        <button id="v-kirche" aria-pressed="false">Kirche</button>
+      </div>
+      <input id="such" type="search" list="namen" placeholder="Gebiet suchen" aria-label="Gebiet suchen">
+      <datalist id="namen"></datalist>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="band" style="padding-top:12px">
+  <div class="wrap atlas">
+    <div class="map" id="map">
+      <div class="layer" id="layer"><canvas id="base"></canvas><canvas id="hi"></canvas></div>
+      <div id="lab"></div>
+      <div class="zm"><button id="zin" aria-label="Hineinzoomen">+</button><button id="zout" aria-label="Herauszoomen">−</button><button id="zall" class="w" aria-label="Ganze Karte">Alles</button></div>
+      <div class="scale" id="scale"></div>
+      <div class="msg" id="msg">Die Karte wird gezeichnet …</div>
+    </div>
+    <aside class="side">
+      <div class="card" id="info" aria-live="polite"></div>
+      <div class="card"><h3 id="legt">Reiche und Kronen</h3><ul class="legend" id="leg"></ul><p class="note" id="legn"></p></div>
+    </aside>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap cols">
+    <div><h3>Grenzen sind gezeichnet, nicht vermessen</h3><p>Jedes Gebiet wächst von seinen Hauptorten aus, bis es auf den Nachbarn trifft. Wo es feste Grenzen gab, sind sie gesetzt: Schelde, Maas, Saône und Rhône zwischen Frankreich und dem Reich, die Pyrenäen, Tweed und Solway, die Eider. Die Küsten sind die der Spielkarte.</p></div>
+    <div><h3>Herrschaft ist nicht Besitz</h3><p>Die Karte zeigt, wer Gericht hielt, Abgaben nahm und das Aufgebot führte. Grundbesitz der Kirche lag dazu überall verstreut, auch mitten in weltlichen Ländern: In England gehörte ihr laut Domesday Book von 1086 etwa ein Viertel des Bodens.</p></div>
+    <div><h3>Warum gerade 1194</h3><p>Im März kehrt Richard heim, im Juli schlägt er Philipp bei Fréteval. Heinrich VI. erobert Sizilien. Es sterben Kasimir von Krakau, Sancho VI. von Navarra, Raimund V. von Toulouse und Leopold V. von Österreich, der noch im Kirchenbann steht.</p></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Die Kirche herrschte auf drei Arten</h2>
+    <p class="lead" style="margin-bottom:22px">Im Spiel ist sie heute eine Partei, die Abteien besitzt und heilt. Um 1194 war sie zugleich Landesherrin, größte Grundherrin und oberstes Gericht über Gewissen, Eide und Ehen.</p>
+    <div class="three">
+      <div class="card">
+        <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 40 L14 22 Q14 9 24 4 Q34 9 34 22 L34 40 Z" fill="#7d58a8"/><path d="M24 4 L24 40" stroke="#f5eedd" stroke-width="2.5"/><path d="M14 27 H34" stroke="#f5eedd" stroke-width="2.5"/><path d="M17 40 L15 47 M31 40 L33 47" stroke="#7d58a8" stroke-width="3"/></svg>
+        <h3>Als Landesherrin</h3>
+        <p>Im Reich sind drei der sieben späteren Königswähler Erzbischöfe. Köln ist Herzog in Westfalen, Würzburg nennt sich Herzog in Franken, und seit 1193 regiert der Bischof von Prag Böhmen als Herzog. In England hält der Bischof von Durham eine Pfalz mit eigener Münze und eigenem Heer.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 46 V14" stroke="#b08a3e" stroke-width="2.5"/><g fill="#c9a24a"><ellipse cx="24" cy="9" rx="3.2" ry="5.5"/><ellipse cx="19.5" cy="16" rx="3" ry="5.2" transform="rotate(-25 19.5 16)"/><ellipse cx="28.5" cy="16" rx="3" ry="5.2" transform="rotate(25 28.5 16)"/><ellipse cx="19.5" cy="25" rx="3" ry="5.2" transform="rotate(-25 19.5 25)"/><ellipse cx="28.5" cy="25" rx="3" ry="5.2" transform="rotate(25 28.5 25)"/></g></svg>
+        <h3>Als Grundherrin</h3>
+        <p>Klöster und Domkapitel besitzen Dörfer, Mühlen, Wälder und die Menschen, die darauf arbeiten. Dazu kommt der Zehnt von jeder Ernte. Die Zisterzienser Englands geben 1193 die Wolle eines ganzen Jahres für Richards Lösegeld.</p>
+      </div>
+      <div class="card">
+        <svg class="ico" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#5b2f8f" stroke-width="3.2" fill="none" stroke-linecap="round"><path d="M10 38 L36 12"/><path d="M38 38 L12 12"/><circle cx="8" cy="40" r="4"/><circle cx="40" cy="40" r="4"/></g><g fill="#5b2f8f"><path d="M33 12 h6 v4 h-3 v3 h-3 z"/><path d="M15 12 h-6 v4 h3 v3 h3 z"/></g></svg>
+        <h3>Als Gericht über die Seelen</h3>
+        <p>Der Papst kann Könige bannen, ganze Länder unter das Interdikt stellen, Eide lösen und Ehen für nichtig erklären. Sizilien und Portugal sind seine Lehen. Ein Gebannter darf nicht zur Messe, und seine Vasallen schulden ihm keinen Gehorsam mehr.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>Die Waffen des Papstes, im Einsatz um 1194</h2>
+      <ol class="time">
+        <li><b>1192</b><span>Mit der Bulle <i>Cum universi</i> stellt Coelestin III. die schottische Kirche direkt unter Rom. Der Erzbischof von York verliert seinen Anspruch auf Schottland.</span></li>
+        <li><b>1193</b><span>Philipp II. verstößt Ingeborg von Dänemark am Tag nach der Hochzeit. Der Papst erklärt die Scheidung 1195 für ungültig; sein Nachfolger legt 1200 das Interdikt über Frankreich.</span></li>
+        <li><b>1193</b><span>Kaiser Heinrich VI. macht den Bischof von Prag zum Herzog von Böhmen.</span></li>
+        <li><b>1194</b><span>Leopold V. steht im Bann, weil er einen Kreuzfahrer gefangen nahm. Gelöst wird er erst auf dem Sterbebett.</span></li>
+        <li><b>1194</b><span>Sverre lässt sich in Bergen krönen, obwohl ihn sein Erzbischof gebannt hat. Der Papst bestätigt den Bann.</span></li>
+        <li><b>1194</b><span>Hubert Walter ist Erzbischof von Canterbury und zugleich Justiziar: der mächtigste Mann Englands, solange der König in Frankreich kämpft.</span></li>
+        <li><b>1194</b><span>Heinrich VI. erobert Sizilien, ein Lehen des Papstes, und huldigt ihm nicht.</span></li>
+      </ol>
+    </div>
+    <div>
+      <h3 style="margin-top:.3em">Womit Rom Politik macht</h3>
+      <div class="tools">
+        <div><b>Bann</b>Ausschluss aus der Kirche. Vasallen sind vom Treueid frei.</div>
+        <div><b>Interdikt</b>Keine Messe, keine Taufe, kein Begräbnis im ganzen Land, bis der Herr nachgibt.</div>
+        <div><b>Lehnshoheit</b>Sizilien und Portugal zahlen Zins an Rom.</div>
+        <div><b>Ehe und Erbe</b>Nur die Kirche entscheidet, ob eine Ehe gilt, und damit, wer erbt.</div>
+        <div><b>Legaten</b>Gesandte mit der Vollmacht des Papstes, über den Bischöfen eines Landes.</div>
+        <div><b>Bischofswahl</b>Seit dem Wormser Konkordat 1122 wählen die Domkapitel, der König ist nur dabei.</div>
+        <div><b>Kreuzzug</b>Wer das Kreuz nimmt, dessen Land steht unter Schutz der Kirche. Darum der Bann gegen Leopold.</div>
+        <div><b>Gottesfriede</b>Keine Fehde von Donnerstagabend bis Montagmorgen und an hohen Festen.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Die Stände: so sollte es sein, so war es</h2>
+    <p class="lead">Um 1025 teilt Bischof Adalbero von Laon die Christenheit in drei Stände. Die Wirklichkeit um 1194 ist feiner gestuft, und viele passen in keinen.</p>
+    <div class="order">
+      <div style="background:#5b2f8f"><b>Die beten</b><span>oratores: Klerus und Mönche</span></div>
+      <div style="background:#8e3a2a"><b>Die kämpfen</b><span>bellatores: Adel und Ritter</span></div>
+      <div style="background:#5f7337"><b>Die arbeiten</b><span>laboratores: alle anderen</span></div>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Stand</th><th>Wer</th><th>Rechte und Lasten</th><th>Im Spiel heute</th></tr></thead>
+        <tbody id="staende"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Kirche und Politik: was das Spiel schon kann</h2>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Historisch</th><th>Im Spiel heute</th><th>Lücke</th></tr></thead>
+        <tbody id="vergleich"></tbody>
+      </table>
+    </div>
+    <p class="note">Sachsen gegen Normannen: Um 1179 schreibt der Schatzmeister Richard FitzNeal im Dialogus de Scaccario, bei den Freien könne man kaum noch sagen, wer Engländer und wer Normanne sei. Die Grenze verlief 1194 eher zwischen frei und unfrei, Französisch und Englisch sprechend, als zwischen zwei Völkern.</p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Vorschlag fürs Spiel in drei Schritten</h2>
+    <div class="phases">
+      <div class="phase rec">
+        <span class="tag">Schritt A · Empfehlung zuerst</span>
+        <h3>Die Kirche als Macht auf der Karte</h3>
+        <ul>
+          <li>Neue Partei Heiliger Stuhl mit dem Papst in Rom, Legaten und Kardinälen.</li>
+          <li>Bischöfe und Äbte als Landesherren: Grafschaften um Durham, Köln, Mainz, Trier, Salzburg, Lüttich, Utrecht, Magdeburg, Bremen, Würzburg, Prag, Reims, Lund, Santiago und Toledo; Burg Tirol an Brixen und Trient.</li>
+          <li>Ritterorden halten Grenzburgen: Templer, Johanniter, Calatrava, Santiago.</li>
+          <li>Geistliche Herren werben ein Aufgebot über ihre Vögte und Ministerialen, erben aber nicht: Stirbt ein Bischof, wählt das Domkapitel, und Barone wie Spieler können die Wahl beeinflussen.</li>
+          <li>Wer Kirchenland angreift, riskiert den Bann.</li>
+        </ul>
+      </div>
+      <div class="phase rec">
+        <span class="tag">Schritt B · Kern gleich dazu</span>
+        <h3>Die Waffen der Kirche</h3>
+        <ul>
+          <li>Bann gegen Spieler und Barone: Vasallen dürfen abfallen, Abteien handeln nicht mehr, Moral der Banner sinkt.</li>
+          <li>Interdikt über eine Grafschaft: Unruhe, schwache Märkte, Druck auf den Herrn.</li>
+          <li>Lösung durch Buße, Pilgerfahrt, Stiftung oder Kreuzzugsgelübde.</li>
+          <li>Zehnt von jeder Ernte an die Kirche; wer ihn verweigert, verliert Ansehen.</li>
+          <li>Der vorhandene Gottesfriede bekommt Folgen bis zum Bann.</li>
+        </ul>
+      </div>
+      <div class="phase">
+        <span class="tag">Schritt C · später</span>
+        <h3>Das Ständesystem</h3>
+        <ul>
+          <li>Jede Figur hat einen Stand; Bauern sind frei oder hörig.</li>
+          <li>Hörige leisten Frondienst und Abgaben: Fron beschleunigt Bauten, kostet aber Zufriedenheit.</li>
+          <li>Flucht in die Stadt: nach Jahr und Tag frei.</li>
+          <li>Ritterschlag für Bürgerliche und Ministeriale als seltene Belohnung.</li>
+          <li>Heirat nach Stand, Gerichte nach Stand, Kleriker vor dem Kirchengericht.</li>
+          <li>Außenseiter: Juden unter Königsschutz, Aussätzige, Ketzer, Fahrende.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="note">A und B verändern sichtbar Karte und Politik und bauen auf Vorhandenem auf (Partei Kirche, Gottesfriede, Stiften und Sühne). C greift in fast alle Systeme ein: Dorfleben, Wirtschaft, Werbung, Heirat und Gericht.</p>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const KURZ = { anjou: 'Haus Anjou', frankreich: 'Frankreich', reich: 'Heiliges Römisches Reich', kirchenstaat: 'Kirchenstaat', sizilien: 'Sizilien', venedig: 'Venedig', ragusa: 'Ragusa', schottland: 'Schottland', inseln: 'Man und die Inseln', wales: 'Wales', irland: 'Irland', daenemark: 'Dänemark', schweden: 'Schweden', norwegen: 'Norwegen', polen: 'Polen', balten: 'Balten', ungarn: 'Ungarn', bosnien: 'Bosnien', serbien: 'Serbien', byzanz: 'Byzanz', bulgarien: 'Bulgarien', rus: 'Rus', kumanen: 'Kumanen', kastilien: 'Kastilien', leon: 'León', portugal: 'Portugal', navarra: 'Navarra', aragon: 'Aragón', almohaden: 'Almohaden', mallorca: 'Balearen', sardinien: 'Sardinien' };
+const STAENDE = [
+  ['Die beten'],
+  ['Hoher Klerus', 'Papst, Kardinäle, Erzbischöfe, Bischöfe, Äbte, Äbtissinnen; fast alle aus dem Adel', 'Landesherren und Grundherren, eigene Gerichte, frei von weltlichen Steuern, keine erblichen Ämter', 'teil', 'Abteien und Kathedralen der Partei Kirche; keine Bischöfe als Herren'],
+  ['Niederer Klerus', 'Pfarrer, Kapläne, Mönche, Nonnen, Laienbrüder; oft Bauernsöhne', 'Vor dem Kirchengericht statt vor dem Grafen, leben von Pfründe und Zehnt', 'teil', 'Priester und Mönche im Dorfleben, Feldkaplan im Banner'],
+  ['Die kämpfen'],
+  ['Hochadel', 'König, Herzöge, Grafen, Barone', 'Lehen vom König, eigene Gerichte, Burgen, Aufgebot ihrer Vasallen', 'ja', 'Barone, Heerführer, Grafschaften'],
+  ['Ritter', 'Belehnte Krieger; der Stand wird gerade erblich', 'Kriegsdienst zu Pferd, dafür ein Lehen; Ritterschlag als Aufnahme', 'teil', 'Ritter als Truppe und Gegner, kein Ritterschlag'],
+  ['Ministeriale', 'Unfreie Dienstleute, die als Ritter kämpfen und Burgen verwalten', 'Rechtlich Eigentum ihres Herrn, praktisch oft mächtiger als freie Ritter', 'nein', 'nur in Texten'],
+  ['Die arbeiten'],
+  ['Bürger', 'Kaufleute und Handwerker der Städte mit Stadtrecht', 'Eigene Gerichte und Räte; wer als Höriger Jahr und Tag in einer freien Stadt lebt, wird frei', 'teil', 'Partei Gilde, Märkte, Händler; kein Bürgerrecht'],
+  ['Freie Bauern', 'Freisassen, Sokemen im Osten Englands, Friesen, Dithmarscher, Siedler im Osten', 'Zahlen Zins, dürfen fortziehen und vor das Gericht des Königs', 'nein', 'Bauern ohne Unterschied'],
+  ['Hörige', 'Die meisten Bauern: villeins, Leibeigene, Grundholde', 'Frondienst an Tagen der Woche, Abgaben bei Heirat und Tod, Zwang zur Mühle des Herrn, kein Wegzug', 'nein', 'fehlt'],
+  ['Außerhalb der Ordnung'],
+  ['Juden', 'Kaufleute und Geldverleiher in den Städten', 'Unter Schutz und Willkür des Königs; nach den Morden von York 1190 führt England 1194 eine eigene Kasse für sie ein', 'teil', 'nur in Ortsbeschreibungen'],
+  ['Geächtete', 'Wer sich dem Gericht entzieht', 'Rechtlos, „Wolfskopf“: jeder darf sie töten', 'ja', 'Waldleute, Wegelagerer'],
+  ['Fahrende und Bettler', 'Spielleute, Gaukler, Bettler, Pilger', 'Ohne Ehre und oft ohne Schutz, aber geduldet', 'ja', 'Gaukler, Bettler, Pilger'],
+  ['Aussätzige', 'Kranke in Leprosenhäusern vor den Städten', 'Seit 1179 eigene Kirchen und Friedhöfe; sie leben vom Almosen', 'nein', 'fehlt'],
+  ['Ketzer', 'Katharer im Süden Frankreichs, Waldenser', 'Seit 1184 von Kirche und Kaiser gemeinsam verfolgt', 'nein', 'fehlt'],
+];
+const VERGLEICH = [
+  ['Die Kirche als Partei', 'Kirche & Orden mit 165 Orten; gutes Ansehen bringt Heilung und Ruhm', 'Hat keine Gegner und keine Politik'],
+  ['Geistliche Landesherren', 'Nur zwei Grafschaften: Patrimonium Petri und Templerland', 'Köln, Mainz und Bremen gehören der Gilde, Prag dem Kaiser, Burg Tirol dem Kaiser'],
+  ['Der Papst', 'Rom ist ein Ort der Kirche', 'Kein Papst, keine Legaten, keine Lehnshoheit über Sizilien und Portugal'],
+  ['Bann und Interdikt', 'Gebannte nur in Texten (Sverre, Leopold)', 'Keine Folgen für Spieler und Barone'],
+  ['Gottesfriede', 'Kämpfe an heiligen Tagen kosten Ansehen bei der Kirche', 'Keine schweren Folgen'],
+  ['Zehnt', 'Zehntscheune als Gebäude', 'Keine Abgabe an die Kirche'],
+  ['Buße und Stiftung', 'Stiften und Sühne, Reliquien, Feldkaplan', 'Nicht an Bann oder Interdikt gekoppelt'],
+  ['Ritterorden', 'Tomar als Templerburg', 'Calatrava gehört Kastilien, keine Johanniter'],
+];
+const SYM_KREUZ = '<svg class="sym" viewBox="0 0 11 13"><path d="M5.5 1v11M2 4.5h7" stroke="#3a1f5c" stroke-width="2.2" stroke-linecap="round"/><path d="M5.5 1v11M2 4.5h7" stroke="#e9dcf7" stroke-width=".7" stroke-linecap="round"/></svg>';
+const SYM_PAPST = '<svg class="sym" viewBox="0 0 11 13"><path d="M5.5 .5v12M1.5 3.5h8M2.5 6.5h6" stroke="#2a1450" stroke-width="2" stroke-linecap="round"/></svg>';
+const SYM_ORDEN = '<svg class="sym" viewBox="0 0 11 13"><path d="M5.5 6.5L3 1h5zM5.5 6.5L3 12h5zM5.5 6.5L0 4v5zM5.5 6.5L11 4v5z" fill="#a3271f" stroke="#5c120c" stroke-width=".5"/></svg>';
+
+$('#staende').innerHTML = STAENDE.map((r) => r.length === 1 ? `<tr class="grp"><td colspan="4">${esc(r[0])}</td></tr>` :
+  `<tr><td data-l="Stand" class="st">${esc(r[0])}</td><td data-l="Wer">${esc(r[1])}</td><td data-l="Rechte">${esc(r[2])}</td><td data-l="Im Spiel"><span class="${r[3]}">${r[3] === 'ja' ? 'Ja' : r[3] === 'teil' ? 'Teilweise' : 'Nein'}</span>: ${esc(r[4])}</td></tr>`).join('');
+$('#vergleich').innerHTML = VERGLEICH.map((r) => `<tr><td data-l="Historisch" class="st">${esc(r[0])}</td><td data-l="Im Spiel">${esc(r[1])}</td><td data-l="Lücke">${esc(r[2])}</td></tr>`).join('');
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const PAPER = [240, 231, 208], SEA = [184, 204, 203], SEALINE = [158, 184, 186], COAST = [62, 74, 74], REALM = [70, 50, 34];
+
+let D, T, ids, W, H, N, tb, edge, wd, noise, view = 'reiche', shown = -1, sel = -1, s = 1, tx = 0, ty = 0;
+const map = $('#map'), layer = $('#layer'), base = $('#base'), hi = $('#hi'), lab = $('#lab');
+
+async function load() {
+  try {
+    const r = await fetch('daten.json');
+    if (!r.ok) throw new Error('Daten fehlen (' + r.status + ')');
+    D = await r.json();
+    W = D.W; H = D.H; N = W * H; T = D.gebiete;
+    const bin = Uint8Array.from(atob(D.ids), (c) => c.charCodeAt(0));
+    const st = new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    ids = new Uint16Array(await new Response(st).arrayBuffer());
+    prep(); render(); fit();
+    $('#msg').hidden = true;
+    $('#namen').innerHTML = T.map((g) => `<option value="${esc(g.name)}"></option>`).join('');
+    const start = T.findIndex((g) => g.id === 'durham');
+    sel = start; show(start);
+  } catch (e) { $('#msg').textContent = 'Die Karte konnte nicht geladen werden: ' + e.message; }
+}
+
+function prep() {
+  const bk = Object.keys(D.bloecke);
+  tb = new Uint8Array(T.length + 1);
+  T.forEach((g, i) => { tb[i + 1] = bk.indexOf(g.block) + 1; });
+  // Abstand im Wasser zur Küste
+  wd = new Uint8Array(N); const q = new Int32Array(N); let qh = 0, qt = 0;
+  for (let i = 0; i < N; i++) if (ids[i]) { wd[i] = 0; } else wd[i] = 255;
+  for (let i = 0; i < N; i++) if (!ids[i]) {
+    const x = i % W;
+    if ((x > 0 && ids[i - 1]) || (x < W - 1 && ids[i + 1]) || (i >= W && ids[i - W]) || (i < N - W && ids[i + W])) { wd[i] = 1; q[qt++] = i; }
+  }
+  while (qh < qt) {
+    const i = q[qh++], d = wd[i] + 1; if (d > 60) continue; const x = i % W;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, j = i + dy * W + dx; if (X < 0 || X >= W || j < 0 || j >= N) continue;
+      if (wd[j] > d) { wd[j] = d; q[qt++] = j; }
+    }
+  }
+  // Ränder: 1 Gebiet, 2 Reich, 3 Küste
+  edge = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, id = ids[i]; if (!id) continue; let e = 0;
+    const nb = [x > 0 ? i - 1 : i, x < W - 1 ? i + 1 : i, y > 0 ? i - W : i, y < H - 1 ? i + W : i];
+    for (const j of nb) { const n = ids[j]; if (!n) { e = 3; break; } if (tb[n] !== tb[id]) e = 2; else if (n !== id && e < 1) e = 1; }
+    edge[i] = e;
+  }
+  for (let i = 0; i < N; i++) if (edge[i] === 2) for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < N && ids[j] && edge[j] < 2) edge[j] = 4;
+  for (let i = 0; i < N; i++) if (edge[i] === 4) edge[i] = 2;
+  // Papierstruktur
+  noise = new Int8Array(N); let seed = 7;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const oct = (cell, amp) => {
+    const gw = Math.ceil(W / cell) + 2, g = new Float32Array(gw * gw); for (let k = 0; k < g.length; k++) g[k] = rnd() - 0.5;
+    for (let y = 0; y < H; y++) { const fy = y / cell, gy = fy | 0, ty2 = fy - gy;
+      for (let x = 0; x < W; x++) { const fx = x / cell, gx = fx | 0, tx2 = fx - gx, a = g[gy * gw + gx], b = g[gy * gw + gx + 1], c = g[(gy + 1) * gw + gx], d = g[(gy + 1) * gw + gx + 1];
+        noise[y * W + x] += Math.round(((a * (1 - tx2) + b * tx2) * (1 - ty2) + (c * (1 - tx2) + d * tx2) * ty2) * amp); } }
+  };
+  oct(90, 22); oct(18, 9);
+  for (let i = 0; i < N; i++) noise[i] += Math.round((rnd() - 0.5) * 6);
+}
+
+function palette() {
+  const p = new Uint8Array((T.length + 1) * 3);
+  T.forEach((g, i) => {
+    let c;
+    if (view === 'reiche') c = mix(hex(D.bloecke[g.block][1]), PAPER, 0.12);
+    else if (view === 'art') c = mix(hex(D.arten[g.art][2]), PAPER, 0.1);
+    else c = ['geistlich', 'papst', 'orden'].includes(g.art) ? hex(D.arten[g.art][2]) : mix(PAPER, hex(D.bloecke[g.block][1]), 0.16);
+    p.set(c, (i + 1) * 3);
+  });
+  return p;
+}
+
+function render() {
+  base.width = W; base.height = H; base.style.width = W + 'px'; base.style.height = H + 'px';
+  layer.style.width = W + 'px'; layer.style.height = H + 'px';
+  const ctx = base.getContext('2d'), img = ctx.createImageData(W, H), d = img.data, pal = palette();
+  for (let i = 0; i < N; i++) {
+    const id = ids[i], o = i * 4, n = noise[i]; let r, g, b;
+    if (!id) {
+      const w = wd[i]; let c = (w === 5 || w === 12) ? SEALINE : SEA; const k = w < 4 ? 4 : w > 40 ? -6 : w > 20 ? -3 : 0;
+      r = c[0] + k + (n >> 2); g = c[1] + k + (n >> 2); b = c[2] + k + (n >> 2);
+    } else {
+      const e = edge[i], p = id * 3; r = pal[p]; g = pal[p + 1]; b = pal[p + 2];
+      if (e === 3) { r = COAST[0]; g = COAST[1]; b = COAST[2]; }
+      else if (e === 2) { r = r * 0.3 + REALM[0] * 0.7; g = g * 0.3 + REALM[1] * 0.7; b = b * 0.3 + REALM[2] * 0.7; }
+      else if (e === 1) { r *= 0.72; g *= 0.72; b *= 0.72; }
+      r += n; g += n; b += n * 0.8;
+    }
+    d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Gebirge als kleine Hügel
+  ctx.strokeStyle = 'rgba(80,58,30,.42)'; ctx.lineWidth = 1.1; let seed = 11;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  ctx.beginPath();
+  for (const u of D.uplands) {
+    const pts = u.pts.length > 1 ? u.pts : [u.pts[0], u.pts[0]];
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const [ax, ay] = pts[k], [bx, by] = pts[k + 1], len = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.round(len / 7));
+      for (let t = 0; t <= steps; t++) {
+        for (let m = 0; m < 1 + u.a * 2.5; m++) {
+          const x = ax + (bx - ax) * t / steps + (rnd() - 0.5) * u.r * 1.6, y = ay + (by - ay) * t / steps + (rnd() - 0.5) * u.r * 1.6;
+          const X = x | 0, Y = y | 0; if (X < 2 || Y < 4 || X >= W - 2 || Y >= H || !ids[Y * W + X] || edge[Y * W + X]) continue;
+          const h = 2.4 + u.a * 3; ctx.moveTo(x - h, y); ctx.quadraticCurveTo(x, y - h * 1.5, x + h, y);
+        }
+      }
+    }
+  }
+  ctx.stroke();
+  // Flüsse
+  ctx.strokeStyle = '#5c8794'; ctx.lineJoin = ctx.lineCap = 'round';
+  for (const rv of D.rivers) {
+    ctx.lineWidth = Math.max(0.9, (rv.w[0] + rv.w[1]) * D.geo.S * 0.9);
+    ctx.beginPath(); rv.pts.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  }
+  drawHi();
+}
+
+function legend() {
+  const leg = $('#leg'), count = {};
+  if (view === 'reiche') {
+    $('#legt').textContent = 'Reiche und Kronen';
+    const area = {}; T.forEach((g) => { area[g.block] = (area[g.block] || 0) + g.area; });
+    const ks = Object.keys(D.bloecke).filter((k) => area[k]).sort((a, b) => area[b] - area[a]);
+    leg.className = 'legend leg2';
+    leg.innerHTML = ks.map((k) => `<li><span class="dot" style="background:${D.bloecke[k][1]}"></span><span>${esc(KURZ[k])}</span></li>`).join('');
+    $('#legn').textContent = 'Nach Fläche auf dieser Karte geordnet. Das Haus Anjou hält seine Länder in Frankreich als Lehen des französischen Königs.';
+  } else {
+    T.forEach((g) => { count[g.art] = (count[g.art] || 0) + 1; });
+    const ks = view === 'art' ? Object.keys(D.arten) : ['geistlich', 'papst', 'orden'];
+    $('#legt').textContent = view === 'art' ? 'Wer regiert?' : 'Land der Kirche';
+    leg.className = 'legend';
+    leg.innerHTML = ks.map((k) => `<li><span class="dot" style="background:${D.arten[k][2]}"></span><span><b>${esc(D.arten[k][0])}</b><small>${esc(D.arten[k][1])}</small></span><span class="n">${count[k] || 0}</span></li>`).join('')
+      + (view === 'kirche' ? `<li><span class="dot" style="background:#e9dfc8"></span><span><b>Weltliche Herren</b><small>Blass in der Farbe ihres Reiches</small></span><span class="n"></span></li>` : '');
+    $('#legn').textContent = `Zahlen: Herrschaften auf dieser Karte (${T.length} insgesamt). Kreuze markieren geistliche Herren, rote Kreuze die Orden.`;
+  }
+}
+
+function card(i) {
+  const el = $('#info');
+  if (i < 0) { el.innerHTML = '<p class="of">Fahre über ein Gebiet oder tippe es an.</p>'; return; }
+  const g = T[i], a = D.arten[g.art];
+  el.innerHTML = `<span class="chip"><span class="dot" style="background:${a[2]}"></span>${esc(a[0])}</span>
+    <h3>${esc(g.name)}</h3><p class="herr">${esc(g.herr)}</p>${g.text ? `<p>${esc(g.text)}</p>` : ''}
+    <p class="of">${esc(D.bloecke[g.block][0])}</p>${i === sel ? '' : '<p class="hint">Antippen hält die Auswahl fest.</p>'}`;
+}
+
+function drawHi() {
+  if (shown < 0) { hi.width = hi.height = 1; hi.style.display = 'none'; return; }
+  const g = T[shown], [x0, y0, x1, y1] = g.bbox, w = x1 - x0 + 3, h = y1 - y0 + 3, id = shown + 1;
+  hi.width = w; hi.height = h; hi.style.display = 'block';
+  hi.style.left = (x0 - 1) + 'px'; hi.style.top = (y0 - 1) + 'px'; hi.style.width = w + 'px'; hi.style.height = h + 'px';
+  const c = hi.getContext('2d'), im = c.createImageData(w, h), d = im.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const X = x0 - 1 + x, Y = y0 - 1 + y; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const i = Y * W + X; if (ids[i] !== id) continue;
+    const o = (y * w + x) * 4, rim = ids[i - 1] !== id || ids[i + 1] !== id || ids[i - W] !== id || ids[i + W] !== id || ids[i - 2] !== id || ids[i + 2] !== id || ids[i - 2 * W] !== id || ids[i + 2 * W] !== id;
+    if (rim) { d[o] = 30; d[o + 1] = 16; d[o + 2] = 6; d[o + 3] = 235; } else { d[o] = 255; d[o + 1] = 250; d[o + 2] = 235; d[o + 3] = 70; }
+  }
+  c.putImageData(im, 0, 0);
+}
+
+function show(i) { if (i === shown) { card(i); return; } shown = i; drawHi(); card(i); }
+
+function place() {
+  layer.style.transform = `translate(${tx}px,${ty}px) scale(${s})`;
+  const vw = map.clientWidth, vh = map.clientHeight, boxes = [], out = [];
+  const fits = (x, y, w, h) => { if (x - w / 2 < 2 || x + w / 2 > vw - 2 || y - h / 2 < 2 || y + h / 2 > vh - 2) return false;
+    if (x + w / 2 > vw - 60 && y - h / 2 < 160) return false;
+    for (const b of boxes) if (Math.abs(b[0] - x) * 2 < b[2] + w && Math.abs(b[1] - y) * 2 < b[3] + h) return false; boxes.push([x, y, w, h]); return true; };
+  const church = (g) => ['geistlich', 'papst', 'orden'].includes(g.art);
+  const showSym = view === 'kirche' || s >= 0.55;
+  if (showSym) T.forEach((g) => { if (!church(g)) return; const x = g.lab[0] * s + tx, y = g.lab[1] * s + ty;
+    if (x < 0 || y < 0 || x > vw || y > vh) return; out.push(`<span style="position:absolute;left:${x}px;top:${y}px">${g.art === 'papst' ? SYM_PAPST : g.art === 'orden' ? SYM_ORDEN : SYM_KREUZ}</span>`); });
+  if (s < 0.9) for (const b of [...D.blockLabels].sort((a, c) => c.area - a.area)) {
+    const r = b.r * s; if (r < 13) continue; const fs = Math.min(24, Math.max(11, r * 0.42)), t = KURZ[b.block].toUpperCase();
+    const x = b.x * s + tx, y = b.y * s + ty, w = t.length * fs * 0.78, h = fs * 1.2;
+    if (fits(x, y, w, h)) out.push(`<span class="lb bl" style="left:${x}px;top:${y}px;font-size:${fs}px">${esc(t)}</span>`);
+  }
+  const order = T.map((g, i) => i).sort((a, b) => T[b].lab[2] - T[a].lab[2]);
+  for (const i of order) {
+    const g = T[i], r = g.lab[2] * s; if ((s < 0.9 || r < 14) && i !== sel) continue;
+    const fs = Math.min(16, Math.max(12, r * 0.3)), x = g.lab[0] * s + tx, y = g.lab[1] * s + ty + (showSym && church(g) ? 13 : 0);
+    if (fits(x, y, g.name.length * fs * 0.5, fs * 1.15)) out.push(`<span class="lb" style="left:${x}px;top:${y}px;font-size:${fs}px">${esc(g.name)}</span>`);
+  }
+  lab.innerHTML = out.join('');
+  const km = [50, 100, 200, 500].find((k) => k / 1.026 * s >= 70) || 500;
+  $('#scale').innerHTML = `${km} km<i style="width:${km / 1.026 * s}px"></i>`;
+}
+let raf = 0; const req = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; place(); }); };
+function smin() { return Math.min(map.clientWidth / W, map.clientHeight / H) * 0.95; }
+function fit() { s = smin(); tx = (map.clientWidth - W * s) / 2; ty = (map.clientHeight - H * s) / 2; req(); }
+function zoomAt(f, cx, cy) { const ns = Math.min(3, Math.max(smin(), s * f)); tx = cx - (cx - tx) * ns / s; ty = cy - (cy - ty) * ns / s; s = ns; req(); }
+function hit(cx, cy) { const x = Math.floor((cx - tx) / s), y = Math.floor((cy - ty) / s); if (x < 0 || y < 0 || x >= W || y >= H) return -1; return ids[y * W + x] - 1; }
+function focus(i) { const [x0, y0, x1, y1] = T[i].bbox, vw = map.clientWidth, vh = map.clientHeight;
+  s = Math.min(3, Math.max(smin(), Math.min(vw / (x1 - x0 + 120), vh / (y1 - y0 + 120))));
+  tx = vw / 2 - (x0 + x1) / 2 * s; ty = vh / 2 - (y0 + y1) / 2 * s; sel = i; shown = -1; show(i); req(); }
+
+const P = new Map(); let moved = 0, pinch = 0;
+map.addEventListener('pointerdown', (e) => { map.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; if (P.size === 2) pinch = 1; map.classList.add('drag'); });
+map.addEventListener('pointermove', (e) => {
+  const rc = map.getBoundingClientRect();
+  if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse' && ids) { const i = hit(e.clientX - rc.left, e.clientY - rc.top); show(i >= 0 ? i : sel); } return; }
+  const [px, py] = P.get(e.pointerId);
+  if (P.size === 1) { tx += e.clientX - px; ty += e.clientY - py; moved += Math.abs(e.clientX - px) + Math.abs(e.clientY - py); req(); }
+  else if (P.size === 2) { const [o] = [...P.entries()].filter(([k]) => k !== e.pointerId); const [ox, oy] = o[1];
+    const d0 = Math.hypot(px - ox, py - oy), d1 = Math.hypot(e.clientX - ox, e.clientY - oy);
+    if (d0 > 0) zoomAt(d1 / d0, (e.clientX + ox) / 2 - rc.left, (e.clientY + oy) / 2 - rc.top); moved += 10; }
+  P.set(e.pointerId, [e.clientX, e.clientY]);
+});
+const up = (e) => {
+  if (!P.has(e.pointerId)) return; P.delete(e.pointerId); if (!P.size) map.classList.remove('drag');
+  if (!P.size && !pinch && moved < 6 && ids && e.target.closest('.zm') === null) { const rc = map.getBoundingClientRect(); const i = hit(e.clientX - rc.left, e.clientY - rc.top); sel = i; shown = -2; show(i); req(); }
+  if (!P.size) pinch = 0;
+};
+map.addEventListener('pointerup', up); map.addEventListener('pointercancel', up);
+map.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !P.size && ids) show(sel); });
+map.addEventListener('wheel', (e) => { e.preventDefault(); const rc = map.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - rc.left, e.clientY - rc.top); }, { passive: false });
+for (const [id, f] of [['#zin', 1.5], ['#zout', 1 / 1.5]]) $(id).addEventListener('click', (e) => { e.stopPropagation(); zoomAt(f, map.clientWidth / 2, map.clientHeight / 2); });
+$('#zall').addEventListener('click', (e) => { e.stopPropagation(); fit(); });
+for (const b of map.querySelectorAll('.zm button')) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+for (const v of ['reiche', 'art', 'kirche']) $('#v-' + v).addEventListener('click', () => {
+  view = v; for (const k of ['reiche', 'art', 'kirche']) $('#v-' + k).setAttribute('aria-pressed', k === v);
+  legend(); if (ids) { render(); req(); }
+});
+$('#such').addEventListener('change', (e) => { const q = e.target.value.trim().toLowerCase(); if (!q || !T) return;
+  const i = T.findIndex((g) => g.name.toLowerCase() === q) >= 0 ? T.findIndex((g) => g.name.toLowerCase() === q) : T.findIndex((g) => g.name.toLowerCase().includes(q));
+  if (i >= 0) focus(i); });
+const ro = new ResizeObserver(() => { if (ids) { const k = smin(); if (s < k) fit(); else req(); } }); ro.observe(map);
+card(-1);
+load().then(() => { if (T) legend(); });
+}
+</script>
