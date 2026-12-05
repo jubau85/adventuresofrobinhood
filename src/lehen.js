@@ -16,7 +16,8 @@
 //   Leute verloren (im Winter mehr), und wer einen Schatz hat, kann für einen Zug Söldner dazunehmen. So führt ein Graf
 //   kein riesiges Heer, kann aber mit Geld, Land und Bündnissen wachsen.
 // - Politik der Herren (Stufe D, haeuser.js): Fehden mit Heerzügen, Afterlehen, Heirat, Erbe, Bündnisse, Aufstand.
-// Stand: G.s.lehen = { orte: { Ort: Halter }, h: { Herr: { gold, men, gen, partei } }, krone: { Heer: { gold, inc, sold, pleite } } }.
+// Stand: G.s.lehen = { orte: { Ort: Halter }, h: { Herr: { gold, men, gen, partei, ruest, mauer, plan } }, krone: { Heer: { gold, inc, sold, pleite } } }.
+// ruest, mauer und plan setzt der Rat der Herren (herrsinn.js).
 // Im Mehrspieler rechnet der Gastgeber; G.s.lehen gehört zur gemeinsamen Welt (mp.js SHARED_KEYS).
 
 import { G } from './state.js';
@@ -260,8 +261,9 @@ export function kronSold(h, list = G.s.heer ? Object.values(G.s.heer) : []) {
 // Winter: Wer im Feld steht, verliert mehr Leute an Kälte und Krankheit
 export function lhWinter() { return Math.floor((G.s.day - 1) / DAYS_PER_SEASON) % 4 === 3; }
 // Ein Heerzug eines Herrn: wie viele Männer er sich leisten kann, wie viele Söldner er dazunimmt und was es kostet.
-// men: Männer aus der Hausmacht, die er mitnehmen will; days: Marschtage hin
-export function heerzugPlan(l, men, days) {
+// men: Männer aus der Hausmacht, die er mitnehmen will; days: Marschtage hin; anteil: so viel seines Schatzes gibt er für
+// Söldner aus (herrsinn.js, nach Lage und Farbe abgewogen; ohne: Zufall nach Farbe wie bisher)
+export function heerzugPlan(l, men, days, anteil = null) {
   const k = herrKasse(l), D = difficulty();
   const feld = (n) => n * days * 2 * LH_FELD;           // hin und zurück
   // Verpflegung muss bezahlt sein: sonst zieht er mit weniger
@@ -269,8 +271,11 @@ export function heerzugPlan(l, men, days) {
   let gold = k.gold - feld(m), merc = 0;
   // Söldner: Wer einen Schatz hat und klug wirtschaftet, nimmt für den Zug Leute dazu (Rot gern, Blau nur mit Polster)
   const w = herrWesen(l), lust = 0.35 + 0.4 * wesenAnteil(w, 'rot') + 0.2 * wesenAnteil(w, 'blau') - 0.2 * wesenAnteil(w, 'gruen');
-  if (gold > 40 && Math.random() < lust * (0.5 + 0.5 * D.smart)) {
-    const je = LH_SOELDNER + days * 2 * (LH_SOLD * 2 + LH_FELD);
+  const je = LH_SOELDNER + days * 2 * (LH_SOLD * 2 + LH_FELD);
+  if (anteil !== null) {
+    merc = Math.max(0, Math.min(Math.round(m * 1.5) + 6, Math.floor((Math.max(0, gold) * anteil) / je)));
+    gold -= merc * je;
+  } else if (gold > 40 && Math.random() < lust * (0.5 + 0.5 * D.smart)) {
     merc = Math.max(0, Math.min(Math.round(m * 0.6) + 4, Math.floor((gold * (0.35 + 0.25 * wesenAnteil(w, 'rot'))) / je)));
     gold -= merc * je;
   }
@@ -293,13 +298,14 @@ export function dailyLehen() {
     if ((k.gen || 0) !== (o.gen || 0)) { k.gen = o.gen || 0; k.men = Math.round(k.men * 0.6); }
     // Zins: dem Herrscher, oder als Afterlehen dem Lehnsherrn (haeuser.js); im Aufstand niemandem
     const inc = herrEinkommen(l), oben = herrOben(l), frei = lhZinsfrei(l);
-    const zins = frei ? 0 : oben ? Math.round(inc * LH_AFTERZINS) : herrHost(l) ? Math.round(inc * LH_ZINS) : 0, want = hausmachtZiel(l, inc - zins);
+    // Wer rüstet (herrsinn.js k.ruest), hält mehr Männer, als seine Abgaben tragen, und zahlt sie aus dem Schatz
+    const zins = frei ? 0 : oben ? Math.round(inc * LH_AFTERZINS) : herrHost(l) ? Math.round(inc * LH_ZINS) : 0, want = Math.round(hausmachtZiel(l, inc - zins) * (k.ruest || 1));
     if (oben && zins) herrKasse(oben).gold += zins;
     k.gold += inc - zins - k.men * LH_SOLD;
     if (k.gold < 0) { k.men = Math.max(0, k.men - Math.ceil(-k.gold / LH_SOLD)); k.gold = 0; }
     // Klüger geführte Häuser halten ihre Stärke genauer am Ziel
     if (k.men < want && k.gold > LH_SOLD * 10 && Math.random() < 0.4 + 0.5 * D.smart) k.men += Math.min(want - k.men, Math.max(1, Math.round(want * 0.08)));
-    else if (k.men > want * 1.2) k.men -= Math.max(1, Math.round((k.men - want) * 0.1));
+    else if (k.men > want * 1.2) k.men -= Math.max(1, Math.round((k.men - want) * (k.ruest ? 0.2 : 0.1)));
   }
   // Kronkasse: Krongut, Zins und Zölle herein, Sold der Heerführer hinaus. Reicht es nicht, laufen Leute fort
   const list = G.s.heer ? Object.values(G.s.heer) : [];

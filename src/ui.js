@@ -80,6 +80,7 @@ import { difficulty, herrKasse, herrEinkommen, herrWesen, herrPartei, halterOrte
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrHeldRel } from './fehden.js';
 import { hausText, lageImLand } from './haeuser.js';
+import { herrBitte, bitteBlock, herrBitteAnnehmen, herrBitteAblehnen } from './herrsinn.js';
 import { ladung, ladungCmd, ladungNah, antretenBlock, ladungAntreten, schildgeld, schildgeldBlock, ladungZahlen, hfSchuld, hfMeineLeute, aufgebotVon, hfHerrscher, vasallenRufBlock, vasallenRufen, lehnsleuteBeiDir, HF_TAGE } from './heerfolge.js';
 import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruck, wesenBegegnung, sendKundschafter, kundschafterBlock, KUNDSCHAFTER_PREIS } from './wesen.js';
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
@@ -2026,12 +2027,25 @@ function herrenView() {
   const eid = a && ALLEGIANCE[a] ? `<p>Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen. ${vasallenVon(a).length} Herren halten ihr Land von ${esc(ALLEGIANCE[a].name)}.</p>` : '<p>Noch hast du niemandem den Treueid geschworen: Du bist frei und keinem König Heerfolge schuldig.</p>';
   return `<div class="notice"><p><b>Schwierigkeit: ${esc(d.name)}.</b> ${esc(d.text)}</p>${eid}</div>
     ${hvHeerfolge(vas)}
+    ${hvBitten()}
     ${block('Deine Vasallen', vas, 'Noch hält niemand sein Land von dir. Nimmst du einem Herrn eine Burg, beugt er das Knie und wird dein Vasall: Er zahlt Tribut und schickt Männer.')}
     ${block('Deine Verbündeten', bund, 'Du hast mit keinem Herrn ein Bündnis. Ab einem freundlichen Verhältnis schlägt mancher ein (Audienz an seinem Sitz).')}
     ${block('In Fehde mit dir', fehde, 'Kein Herr liegt mit dir in Fehde.')}
     ${block('Herren in deiner Nähe', nah, 'In deiner Nähe sitzt kein Herr.')}
     ${hvLage()}
     <p class="hint">Besuche einen Herrn an seinem Sitz (E an seiner Burg, Halle oder Stadt): Dort kannst du ihm Geschenke machen, ein Fest geben, ihn zum Zweikampf fordern, ein Bündnis schließen, um ein Kind seines Hauses werben, ihm die Fehde ansagen oder Sühne zahlen. Wie er antwortet, hängt von seinem Wesen ab. Seine Hausmacht wächst mit seinem Land: Wer mehr Burgbezirke hält, kann mehr Männer besolden.</p>`;
+}
+// Bitten der Herren um Beistand (herrsinn.js)
+function hvBitten() {
+  const out = [];
+  for (const id of Object.keys(G.s.hPol || {})) {
+    const b = herrBitte(id), l = herrById(id);
+    if (!b || !l) continue;
+    const why = bitteBlock(id), nm = capFirst(herrDisplayName(l)), feind = herrById(b.gegen);
+    out.push(`<div class="action"><div><b>${esc(nm)} bittet um Beistand</b><p>Gegen ${esc(feind ? herrDisplayName(feind) : 'seinen Feind')}. Sagst du ${l.female ? 'ihrem' : 'seinem'} Feind die Fehde an, ${b.gold >= 10 ? `zahlt ${l.female ? 'sie' : 'er'} dir ${fmt(b.gold)} Gold` : `steht ${l.female ? 'sie' : 'er'} in deiner Schuld`}. Die Bitte gilt bis Tag ${b.until}.</p></div>
+      <div class="row"><button class="btn" data-act="bitteja" data-b="${esc(id)}" ${why ? `disabled title="${esc(why)}"` : ''}>Beistand zusagen</button><button class="btn" data-act="bittenein" data-b="${esc(id)}">Ablehnen</button></div></div>`);
+  }
+  return out.length ? `<h3${tipAttr('haeuser')}>Bitten der Herren</h3>${out.join('')}` : '';
 }
 // Was zwischen den Herren geschieht (haeuser.js): Heerzüge, Heiraten, Erbfälle, Bündnisse, Aufstände
 function hvLage() {
@@ -2575,6 +2589,8 @@ const ACTIONS = {
   herrfest: (d) => { herrFestGeben(d.b); refreshPanel(); },
   herrduell: (d) => confirmDialog(`${capFirst(herrName(d.b))} zum Zweikampf fordern? Stumpfe Waffen, aber harte Schläge.`, 'Fordern', () => { const won = herrDuell(d.b); if (won !== null) log(won ? `Du bezwingst ${herrName(d.b)} im Zweikampf!` : `${capFirst(herrName(d.b))} wirft dich in den Staub.`, won ? 'gold' : 'bad'); refreshPanel(); }),
   herrangebot: (d) => { herrAngebotAnnehmen(d.b); refreshPanel(); },
+  bitteja: (d) => { herrBitteAnnehmen(d.b); refreshPanel(); },
+  bittenein: (d) => { herrBitteAblehnen(d.b); refreshPanel(); },
   herrspy: (d) => { const l = herrById(d.b); if (l) sendKundschafter(`l:${d.b}`, capFirst(herrDisplayName(l)), herrWesen(l)); refreshPanel(); },
   herrbund: (d) => { herrBundAnbieten(d.b); refreshPanel(); },
   herrkuend: (d) => confirmDialog(`Das Bündnis mit ${herrName(d.b)} kündigen? Das Verhältnis kühlt ab.`, 'Kündigen', () => { herrBundKuendigen(d.b); refreshPanel(); }),

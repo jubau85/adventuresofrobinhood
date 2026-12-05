@@ -425,7 +425,10 @@ function fhWeltTag() {
         continue;
       }
     }
-    if (dauer > 8 && Math.random() < 0.07) fhFehdeEnde(f, `${fhCap(fhName(f.a))} und ${fhName(f.b)} legen ihre Fehde bei; Vermittler haben eine Sühne ausgehandelt.`);
+    // Zwischen zwei Grafen schließt der Rat der Herren (herrsinn.js) den Frieden mit Sühne oder Abtretung; Vermittler
+    // greifen dort nur noch selten ein. Bei Kirchenmännern und Sheriffs bleibt es beim schnellen Vergleich
+    const beideGrafen = la.kind === 'graf' && lb.kind === 'graf' && G.herrSinnTag;
+    if (beideGrafen ? dauer > 20 && Math.random() < 0.02 : dauer > 8 && Math.random() < 0.07) fhFehdeEnde(f, `${fhCap(fhName(f.a))} und ${fhName(f.b)} legen ihre Fehde bei; Vermittler haben eine Sühne ausgehandelt.`);
   }
   // Freiwild: Nachbarn jagen ihn, oder er tut Buße
   for (const l of L) {

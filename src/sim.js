@@ -23,6 +23,7 @@ import { dailyHerrpolitik } from './herrpolitik.js';
 import { dailyLehen } from './lehen.js';
 import { dailyHeerfolge } from './heerfolge.js';
 import { dailyHaeuser } from './haeuser.js';
+import { dailyHerrsinnHeld } from './herrsinn.js';   // lädt auch den Rat der Herren (G.herrSinnTag, 0.8.45)
 import { dailyFamily } from './familie.js';
 import { dailyNordsee } from './nordsee.js';
 import { dailyKeep } from './bergfried.js';
@@ -149,6 +150,8 @@ function newDay() {
   dailyHeerfolge();
   // Politik der Herren untereinander: Heerzüge in Fehden, Heirat, Erbe, Bündnisse, Aufstand (haeuser.js)
   dailyHaeuser();
+  // Grafen in Not bitten dich um Beistand (herrsinn.js; jeder Mensch für sich)
+  dailyHerrsinnHeld();
   // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
   dailySiege();
   dailyDynamics();
