@@ -1746,6 +1746,7 @@ zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
 - **Held im Kampf (render.js):** LEAN3D neigt die Figur bei Schlag, Hacken, Wuchthieb, Stich und Schildstoß um den
   Fußpunkt (beim Ausholen leicht zurück); zur Kamera hin oder weg wird sie leicht gestaucht. CAPE_KAMPF: Im Kampf trägt
   der Held den gemalten Umhang des Stehens, an der Hüfte verankert (Hüftpunkt der Bewegung minus Hüftpunkt im Stehen);
-  von vorn und von der Seite nur die hintere Ebene, von hinten beide. Beim Fallen und Sterben kein Umhang.
+  von vorn und von der Seite nur die hintere Ebene, von hinten beide. Beim Hieb und Stich vom Pferd (CAPE_REITKAMPF)
+  ebenso mit dem Umhang des Reitens. Beim Fallen und Sterben kein Umhang.
 - **Abteien:** Kräutergarten mit 12 Beeten um den Brunnen, Gemüsebeete, Obstgarten; 10 Mönche (Kathedralkloster 14),
   die pflücken, jäten und morgens und abends in der Kirche beten.

@@ -7238,9 +7238,11 @@ const wantsCape = (u) => u.kind === 'player' || u.kind === 'remote' || u.kind ==
 // (zu Pferd nach dem Pferd), vorn: nach ihr. Für Schlag und Treffer gibt es keine eigenen, dort der des Stehens.
 const UMHANG = {"held_gehen_hinten":[8,83,83,45.0,109.0,"1111111111111111111111111111111100000000000000000000000011111111"],"held_gehen_vorn":[8,71,85,37.0,110.0,"1111111111111111111111111111111111111111111111111111111111111111"],"held_laufen_hinten":[8,82,82,45.0,108.0,"1111111111111111111111111111111100000000000000000000000011111111"],"held_laufen_vorn":[8,68,82,36.0,112.0,"1111111111111111111111111111111111111111111111111111111111111111"],"held_reiten_hinten":[1,64,67,32.0,108.0,"11110001"],"held_reiten_vorn":[1,70,68,36.0,108.0,"11111111"],"held_stehen_hinten":[4,74,81,41.0,103.0,"11011111101110110010011001001101"],"held_stehen_vorn":[4,64,84,34.0,108.0,"11111111111111111111111111111111"],"heldin_gehen_hinten":[8,87,98,44.0,102.0,"1111111111111111111111111111111100000000000000000000000011111111"],"heldin_gehen_vorn":[8,72,105,35.0,102.0,"1111111111111111111111111111111111111111111111111111111111111111"],"heldin_laufen_hinten":[8,86,96,44.0,103.0,"1111111111111111111111111111111100000000000000000000000011111111"],"heldin_laufen_vorn":[8,73,100,36.0,103.0,"1111111111111111111111111111111111111111111111111111111111111111"],"heldin_reiten_hinten":[1,65,64,32.0,101.0,"11110001"],"heldin_reiten_vorn":[1,71,71,36.0,104.0,"11111111"],"heldin_stehen_hinten":[4,75,94,40.0,97.0,"11011111101110110010011001001101"],"heldin_stehen_vorn":[4,63,105,33.0,100.0,"11111111111111111111111111111111"]};
 const CAPE_ANIM = { stehen: 'stehen', gehen: 'gehen', laufen: 'laufen', reiten: 'reiten', reiten_nah: 'reiten' };
-// Im Kampf bleibt der Umhang (seit 0.8.42): der ruhige Umhang des Stehens, von vorn und von der Seite nur die hintere
+// Im Kampf bleibt der Umhang (seit 0.8.42): der ruhige Umhang des Stehens (zu Pferd des Reitens), von vorn und von der Seite nur die hintere
 // Ebene (sonst läge der Saum über dem schlagenden Arm), von hinten auch die vordere, die den Rücken deckt
 const CAPE_KAMPF = new Set(['kampfhaltung', 'schlag', 'stich', 'hacken', 'wuchthieb', 'schildstoss', 'abwehr', 'getroffen', 'bogen', 'nachladen']);
+// Hieb und Stich vom Pferd: der Umhang des Reitens, ebenso an der Hüfte
+const CAPE_REITKAMPF = new Set(['reiten_schlag', 'reiten_schlag_nah', 'reiten_stich', 'reiten_stich_nah']);
 // Vorlehnen beim Schlag (seit 0.8.42): die Meshy-Bewegungen schlagen aufrecht; die ganze Figur neigt sich um den Fußpunkt
 // in die Schlagrichtung, beim Ausholen ein wenig zurück. Stärke je Bewegung in Bogenmaß.
 const LEAN3D = { schlag: 0.15, hacken: 0.17, wuchthieb: 0.2, stich: 0.19, schildstoss: 0.17, kampfhaltung: 0.05 };
@@ -7272,13 +7274,13 @@ function capeCell(body, anim, layer, dir, frame, color) {
 }
 // Beide Ebenen eines Bildes bereit? Dann den gemalten Umhang, sonst den gezeichneten
 function paintedCape(u, anim, dir, frame, color) {
-  const kampf = CAPE_KAMPF.has(anim), a = kampf ? 'stehen' : CAPE_ANIM[anim];
+  const reit = CAPE_REITKAMPF.has(anim), kampf = reit || CAPE_KAMPF.has(anim), a = reit ? 'reiten' : kampf ? 'stehen' : CAPE_ANIM[anim];
   if (!a) return null;
   if (kampf) frame = 0;
   const body = u.female ? 'heldin' : 'held';
   const back = capeCell(body, a, 'hinten', dir, frame, color), front = capeCell(body, a, 'vorn', dir, frame, color);
   if (!back || !front) return null;
-  return { back, front: kampf && !(dir >= 4 && dir <= 6) ? null : front, kampf };
+  return { back, front: kampf && !(dir >= 4 && dir <= 6) ? null : front, kampf: kampf ? a : null };
 }
 const CAPE_K = FIG3D_H / 120;
 function drawCapeCell(c, part, ox, oy) {
@@ -7358,7 +7360,7 @@ function drawModel3d(c, u, L, m, key) {
   // Im Kampf hängt der Umhang des Stehens an der Hüfte: er folgt dem Ausfallschritt und dem Ducken
   let cx = ox, cy = oy;
   if (painted && painted.kampf) {
-    const h1 = pt('Hips'), h0 = modelPoint(key, 'stehen', dir, 0, 'Hips');
+    const h1 = pt('Hips'), h0 = modelPoint(key, painted.kampf, dir, 0, 'Hips');
     if (h1 && h0) { cx += h1.x - h0.x; cy += h1.y - h0.y; }
   }
   gear(true);
