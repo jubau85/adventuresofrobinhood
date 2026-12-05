@@ -9,14 +9,18 @@
 //   Vasall, zahlt Tribut und schickt Männer, wenn du eine Burg belagerst. Verbündete tun das auch.
 // - Wesen (wesen.js): Gelb freut sich über Geschenke und Feste, Rot achtet nur den, der ihn bezwingt, Grün sucht
 //   Schutz und bietet früh Frieden an, Blau rechnet (Sühne, Bündnisse, Seitenwechsel).
-// Stand: G.s.hPol { Herr: { gen, gift, fest, duel, honour, bund, vasall, tribut, offer, march, lastRaid, lastLoss,
-// captive } }. Im Mehrspieler rechnet der Gastgeber; die Gäste sehen die Herren, verhandeln aber nicht mit ihnen.
+// Stand: G.s.hPol { Herr: { gen, gift, fest, duel, honour, bund, vasall, tribut, offer, march, lastRaid, lastLoss } }
+// (dein eigener Stand); gefangen ist ein Herr in der Welt (herren.js o.captive).
+// Mehrspieler (seit 0.8.44): Jeder Mensch verhandelt selbst und rechnet seinen eigenen Stand, auch die Heerzüge, die ein
+// Herr in der Fehde gegen seine Burgen führt. Was dabei die Welt ändert (Gold und Männer in der Kasse des Herrn), geht
+// über herrWelt (fehden.js) an den Gastgeber. Wer wessen Vasall oder Verbündeter ist und wer mit wem in Fehde liegt,
+// meldet jeder dem Gastgeber (herrPolBericht, mpherren.js); so rechnen die Häuser und die Gefolge der Herren damit.
 import { G, log, homeName } from './state.js';
 import { FACTIONS, GROUP_TYPES, MAP_K } from './data.js';
 import { rand, pick } from './rng.js';
 import { addRenown } from './politics.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
-import { herrHeldRel, changeHerrRel, fehdeZwischen, fehdeHeldBeginn, fehdeHeldEnde } from './fehden.js';
+import { herrHeldRel, changeHerrRel, fehdeZwischen, fehdeHeldBeginn, fehdeHeldEnde, herrWelt } from './fehden.js';
 import { herrKasse, herrEinkommen, herrWesen, herrPartei, herrFarbe, halterOrte, ortHalter, isHerrHalter, difficulty, lehnsherr, herrscherName, heerzugPlan, marschVerlust } from './lehen.js';
 import { wesenWert, wesenAnteil, wesenHaupt } from './wesen.js';
 import { castleSite, castleDefense, burnOuterPlots } from './castle.js';
@@ -25,6 +29,10 @@ import { startSiege } from './siege.js';
 import { SHIRES, shireName } from './shires.js';
 
 const hpGast = () => !!(G.mp && G.mp.role === 'guest');
+// Du als Halter: 'spieler', im Mehrspieler 'p:<Sitz>'
+const hpIch = () => (G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler');
+// Gold und Männer in der Kasse eines Herrn ändern (beim Gast über den Gastgeber)
+const hpKasse = (id, gold, men = 0) => herrWelt({ k: 'kasse', id, gold: Math.round(gold), men: Math.round(men) });
 const hpCap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const hpSite = (id) => G.world.sites.find((s) => s.id === id) || null;
 
@@ -86,13 +94,41 @@ G.herrRelGeaendert = (id) => {
 // Wer verbündet, verschwägert oder dein Vasall ist, sagt dir keine Fehde an (fehden.js)
 G.herrFriedlich = (id) => herrBund(id) || herrVasallVonDir(id) || !!(G.familyKin && G.familyKin(id));
 
+// Wessen Vasall unter den Menschen ist er? Du ('spieler' oder 'p:<Sitz>') oder ein Mitspieler nach seiner Meldung
+// (G.s.lehen.mensch, mpherren.js); sonst null
+export function herrMenschVasall(id) {
+  if (G.s.hPol && G.s.hPol[id] && G.s.hPol[id].vasall && herrPol(id).vasall) return hpIch();
+  const M = (G.s.lehen && G.s.lehen.mensch) || {};
+  for (const [seat, m] of Object.entries(M)) if (m && Array.isArray(m.vas) && m.vas.includes(id) && !(G.mp && seat === G.mp.seat)) return `p:${seat}`;
+  return null;
+}
+// Liegt ein Mensch mit ihm in Fehde (du oder ein Mitspieler)?
+export function herrMenschFehde(id) {
+  if (herrInFehde(id)) return hpIch();
+  const M = (G.s.lehen && G.s.lehen.mensch) || {};
+  for (const [seat, m] of Object.entries(M)) if (m && Array.isArray(m.fehde) && m.fehde.includes(id) && !(G.mp && seat === G.mp.seat)) return `p:${seat}`;
+  return null;
+}
+// Dein Stand für den Gastgeber (mpherren.js): Vasallen, Verbündete, Fehden, Acht und Bann
+export function herrPolBericht() {
+  const P = G.s.hPol || {}, vas = [], bund = [];
+  for (const [id, p] of Object.entries(P)) {
+    if (!p || !herrDa(id)) continue;
+    const l = herrById(id);
+    if ((p.gen || 0) !== (herrState(l).gen || 0)) continue;
+    if (p.vasall) vas.push(id); else if (p.bund) bund.push(id);
+  }
+  const fehde = (G.s.heldFehden || []).map((f) => f.a).filter((id) => herrDa(id));
+  return { vas, bund, fehde, acht: G.s.acht && G.s.acht.bis >= G.s.day ? G.s.acht.reich : null, bann: !!(G.s.bann && G.s.bann.bis >= G.s.day) };
+}
+G.herrPolBericht = herrPolBericht;
+
 // Die Herren mit Sitz an diesem Ort (Audienz in seiner Burg, Halle oder Stadt)
 export function herrenAmSitz(site) { return site ? herren().filter((l) => l.seat === site.id && herrDa(l.id)) : []; }
 
 // ---------------------------------------------------------------- Was du ihm tun kannst
 export const HERR_GABE = 120, HERR_FEST = 200;
 function hpGrund(id) {
-  if (hpGast()) return 'Die Herren verhandeln mit dem Gastgeber der Partie.';
   if (!herrDa(id)) return hpEr(id, 'Er lebt nicht mehr.', 'Sie lebt nicht mehr.');
   if (herrGefangen(id)) return hpEr(id, 'Er ist in Gefangenschaft.', 'Sie ist in Gefangenschaft.');
   return null;
@@ -105,8 +141,8 @@ export function gabeBlock(id) {
 }
 export function herrGeschenk(id) {
   if (gabeBlock(id)) return false;
-  const p = herrPol(id), k = herrKasse(herrById(id));
-  G.s.gold -= HERR_GABE; k.gold += HERR_GABE; p.gift = G.s.day;
+  const p = herrPol(id);
+  G.s.gold -= HERR_GABE; hpKasse(id, HERR_GABE); p.gift = G.s.day;
   // Wie viel ein Geschenk gilt, hängt vom Wesen ab (Gelb freut sich, Rot zuckt die Achseln); Großer Saal (bergfried.js)
   const w = hpWert(id, 'geschenk'), fehde = herrInFehde(id);
   if (fehde) p.honour = (p.honour || 0) + hpAnteil(id, 'gelb');
@@ -224,7 +260,6 @@ G.herrSuehnePreis = herrSuehnePreis;
 function hpRotWeigert(id) { return hpAnteil(id, 'rot') >= 0.5 && !(G.s.day - (herrPol(id).lastLoss ?? -99) <= 10); }
 G.herrWillGenugtuung = (id) => hpRotWeigert(id);
 export function friedenBlock(id) {
-  if (hpGast()) return 'Die Herren verhandeln mit dem Gastgeber der Partie.';
   if (!herrInFehde(id)) return 'Ihr liegt nicht in Fehde.';
   if (hpRotWeigert(id)) return hpEr(id, 'Er will kein Gold, sondern Genugtuung: Schlag seine Leute oder bezwinge ihn im Zweikampf.', 'Sie will kein Gold, sondern Genugtuung: Schlag ihre Leute oder bezwinge ihren Kämpen im Zweikampf.');
   if (G.s.gold < herrSuehnePreis(id)) return `${hpEr(id, 'Er', 'Sie')} verlangt ${herrSuehnePreis(id)} Gold Sühne.`;
@@ -233,8 +268,8 @@ export function friedenBlock(id) {
 function hpFriedenStand(id) { const p = herrPol(id); p.march = null; p.offer = null; p.honour = 0; }
 export function herrFriedenKaufen(id) {
   if (friedenBlock(id)) return false;
-  const cost = herrSuehnePreis(id), l = herrById(id);
-  G.s.gold -= cost; herrKasse(l).gold += cost;
+  const cost = herrSuehnePreis(id);
+  G.s.gold -= cost; hpKasse(id, cost);
   hpFriedenStand(id);
   fehdeHeldEnde(id, `Du zahlst ${herrName(id)} ${cost} Gold Sühne. Die Fehde ist beigelegt.`);
   if (G.familyFree) G.familyFree(id, 'Frieden mit seinem Haus');
@@ -249,8 +284,8 @@ export function angebotBlock(id) {
 }
 export function herrAngebotAnnehmen(id) {
   if (angebotBlock(id)) return false;
-  const p = herrPol(id), o = p.offer, k = herrKasse(herrById(id));
-  G.s.gold += o.gold; k.gold -= o.gold;
+  const p = herrPol(id), o = p.offer;
+  G.s.gold += o.gold; hpKasse(id, -o.gold);
   hpFriedenStand(id);
   fehdeHeldEnde(id, `Du nimmst das Angebot von ${herrName(id)} an. Die Fehde ist beigelegt${o.gold > 0 ? `, er zahlt dir ${o.gold} Gold` : o.gold < 0 ? `; du zahlst ${-o.gold} Gold` : ''}.`);
   if (G.familyFree) G.familyFree(id, 'Frieden mit seinem Haus');
@@ -282,13 +317,13 @@ export function herrBelagerungBeginnt(s) {
 // Du hast seine Burg genommen: Burg und Bezirk sind dein (holdings.js conquer), er zahlt Lösegeld und beugt das Knie
 export function herrErobert(id, s) {
   const l = herrById(id);
-  if (!l || hpGast()) return;
+  if (!l) return;
   const p = herrPol(id), k = herrKasse(l);
-  // Ein Rebell gegen deinen Herrscher: Der König dankt es dir (haeuser.js)
+  // Ein Rebell gegen deinen Herrscher: Der König dankt es dir (haeuser.js; beim Gast über den Gastgeber)
   if (G.aufstandBezwungen) G.aufstandBezwungen(id);
   const ransom = Math.max(0, Math.min(Math.floor(k.gold), 150 + herrStufe(l) * 150));
-  k.gold -= ransom; G.s.gold += ransom;
-  k.men = Math.max(2, Math.floor(k.men * 0.4));
+  G.s.gold += ransom;
+  hpKasse(id, -ransom, Math.max(2, Math.floor(k.men * 0.4)) - k.men);
   hpFriedenStand(id);
   if (herrInFehde(id)) fehdeHeldEnde(id, null);
   if (G.familyFree) G.familyFree(id, 'seine Burg ist gefallen');
@@ -305,7 +340,6 @@ export function herrErobert(id, s) {
 // Verbündete Herren und Vasallen schicken Männer zu deiner Belagerung (holdings.js levyUnits)
 export function herrHelfer(target) {
   const out = [];
-  if (hpGast()) return out;
   for (const l of herren()) {
     const id = l.id;
     if (!herrDa(id) || herrGeistlich(l) || herrGefangen(id) || !(herrBund(id) || herrVasallVonDir(id)) || herrInFehde(id)) continue;
@@ -346,7 +380,7 @@ function hpZugPlanen(l, p, k) {
   const plan = heerzugPlan(l, Math.floor(k.men * 0.75), days);
   p.lastRaid = G.s.day;
   if (plan.men + plan.merc < 10) return;
-  k.gold = Math.max(0, k.gold - plan.cost);
+  hpKasse(l.id, -Math.min(k.gold, plan.cost));
   p.march = { target: t.id, men: plan.men, merc: plan.merc, days, arrive: G.s.day + days };
   log(`Kundschafter melden: ${herrName(l.id)} zieht mit ${plan.men + plan.merc} Mann${plan.merc ? `, darunter ${plan.merc} Söldner,` : ''} gegen ${t === castleSite() ? homeName() : t.name}. Ankunft in etwa ${days} ${days === 1 ? 'Tag' : 'Tagen'}.`, 'bad');
 }
@@ -358,11 +392,19 @@ function hpZugAnkunft(l, p, k) {
   const id = l.id, home = t === castleSite();
   // Unterwegs bleiben Leute zurück (Hunger, Krankheit, im Winter mehr); Söldner gehen nach dem Zug wieder
   const days = m.days || 1, wegH = marschVerlust(m.men, days), merc = Math.max(0, (m.merc || 0) - marschVerlust(m.merc || 0, days));
-  k.men = Math.max(0, k.men - wegH);
+  hpKasse(id, 0, -Math.min(k.men, wegH));
   const men = Math.max(1, m.men - wegH + merc), anteilH = (m.men - wegH) / men;
   const A = (men + herrStufe(l) * 4) * rand(0.8, 1.2) * difficulty().raid;
-  // Bist du nah, wird es eine echte Belagerung
-  if (hpNahe(t, 100) && !G.siege && !G.battle) {
+  // Bist du nah, wird es eine echte Belagerung; beim Gast stellt der Gastgeber sie vor der Heimburg auf (mpwelt.js), und
+  // geht das nicht (eine andere Belagerung läuft schon), entscheidet es sich in der Rechnung
+  if (hpGast() && home && hpNahe(t, 100) && G.mpHerrHeimBelagerung) {
+    G.mpHerrHeimBelagerung(t, id, Math.min(0.8, 0.3 + men / 80), (ok) => {
+      if (ok) G.s.lastHomeSiege = G.s.day;
+      else hpZugKampf(l, p, t, home, men, anteilH, A);
+    });
+    return;
+  }
+  if (!hpGast() && hpNahe(t, 100) && !G.siege && !G.battle) {
     hpHeerTyp(id);
     if (startSiege(t, 'heer_herr', Math.min(1.2, 0.5 + men / 60))) {
       if (G.siege && G.siege.army) G.siege.army.herrHeer = id;
@@ -370,11 +412,16 @@ function hpZugAnkunft(l, p, k) {
       return;
     }
   }
+  hpZugKampf(l, p, t, home, men, anteilH, A);
+}
+// Der Heerzug in der Rechnung: Verteidigung (Burg, Helfer) gegen Angriff
+function hpZugKampf(l, p, t, home, men, anteilH, A) {
+  const id = l.id;
   const hilfe = [...meineVasallen(), ...meineVerbuendeten()].filter((o) => o.id !== id).reduce((a, o) => a + herrKasse(o).men * 0.25, 0);
   const D = (home ? castleDefense() : isHeld(t) ? holdingDefense(holdingOf(t)) : 40) + hilfe;
   if (D * rand(0.85, 1.15) >= A) {
     const lost = Math.round(men * rand(0.25, 0.45));
-    k.men = Math.max(0, k.men - Math.round(lost * anteilH));
+    hpKasse(id, 0, -Math.round(lost * anteilH));
     p.lastLoss = G.s.day;
     addRenown(3);
     // Manchmal gerät er selbst in Gefangenschaft (gefangen.js)
@@ -382,10 +429,10 @@ function hpZugAnkunft(l, p, k) {
     else log(`${herrNameGross(id)} ist vor ${home ? homeName() : t.name} gescheitert (Verteidigung ${Math.round(D)} gegen ${Math.round(A)}). ${hpEr(id, 'Er', 'Sie')} verliert ${lost} Mann.`, 'good');
     return;
   }
-  k.men = Math.max(0, k.men - Math.round(men * anteilH * rand(0.1, 0.2)));
+  const raub = home ? Math.floor(G.s.gold * 0.15) : 0;
+  hpKasse(id, raub, -Math.round(men * anteilH * rand(0.1, 0.2)));
   if (home) {
-    const raub = Math.floor(G.s.gold * 0.15);
-    G.s.gold -= raub; k.gold += raub;
+    G.s.gold -= raub;
     for (const g of Object.keys(G.s.castle.storage)) G.s.castle.storage[g] = Math.floor(G.s.castle.storage[g] * 0.75);
     burnOuterPlots(0.25, herrName(id));
     log(`${herrNameGross(id)} hat ${homeName()} überfallen (Verteidigung ${Math.round(D)} gegen ${Math.round(A)})! ${hpEr(id, 'Er', 'Sie')} raubt ${raub} Gold und Vorräte und legt Feuer vor der Mauer.`, 'bad');
@@ -413,7 +460,7 @@ function hpAngebot(l, p, k) {
 
 // ---------------------------------------------------------------- Tageslauf (sim.js)
 export function dailyHerrpolitik() {
-  if (!G.s || !G.world || hpGast() || G.s.testfeld || !G.s.hPol) return;
+  if (!G.s || !G.world || G.s.testfeld || !G.s.hPol) return;
   for (const id of Object.keys(G.s.hPol)) {
     const l = herrById(id);
     if (!l) { delete G.s.hPol[id]; continue; }
@@ -421,7 +468,7 @@ export function dailyHerrpolitik() {
     if (o.dead || herrGefangen(id)) continue;
     const k = herrKasse(l);
     // Vasallen zahlen Tribut: ein Viertel ihres Einkommens
-    if (p.vasall) { const t = Math.max(2, Math.round(herrEinkommen(l) * 0.25)); const n = Math.min(t, Math.max(0, Math.floor(k.gold))); k.gold -= n; G.s.gold += n; p.tribut = (p.tribut || 0) + n; }
+    if (p.vasall) { const t = Math.max(2, Math.round(herrEinkommen(l) * 0.25)); const n = Math.min(t, Math.max(0, Math.floor(k.gold))); if (n) hpKasse(id, -n); G.s.gold += n; p.tribut = (p.tribut || 0) + n; }
     if (!herrInFehde(id)) { p.march = null; p.offer = null; continue; }
     if (p.march && G.s.day >= p.march.arrive) hpZugAnkunft(l, p, k);
     hpAngebot(l, p, k);
@@ -443,6 +490,19 @@ export function dailyHerrpolitik() {
 }
 // Fehde mit dir beginnt (fehden.js): Stand anlegen, damit der Tageslauf ihn sieht
 G.herrFehdeMitHeld = (id) => { const p = herrPol(id); p.since = G.s.day; p.bund = false; };
+// Für die Mehrspieler-Belagerungen (mpwelt.js): Wer hält die Burg, du hast sie genommen, du ziehst ohne Fehde davor
+G.burgHerr = burgHerr;
+G.herrErobert = herrErobert;
+G.herrBelagerungBeginnt = herrBelagerungBeginnt;
+G.herrHelferFuer = herrHelfer;
+// Beim Gast: Der Gastgeber meldet, dass das Heer eines Herrn vor deiner Heimburg gescheitert ist
+G.herrHeimAbgewehrt = (id, s) => {
+  if (!herrById(id)) return;
+  const p = herrPol(id);
+  p.lastLoss = G.s.day;
+  addRenown(3);
+  log(`${herrNameGross(id)} ist vor ${s ? s.name : homeName()} gescheitert und zieht mit ${hpEr(id, 'seinen', 'ihren')} Leuten ab (Ruhm +3).`, 'good');
+};
 
 // Lehnsherr und Status in einem Satz (Audienz, Tafel)
 export function herrLehnsText(l) {

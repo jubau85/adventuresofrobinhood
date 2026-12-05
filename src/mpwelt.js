@@ -208,6 +208,8 @@ function worldFoe(g, r) {
   if (gt.own || g.homeGuard) return pvpWith(r.seat) === 'fehde';
   if (g.ownerSeat) return pvpState(g.ownerSeat, r.seat) === 'fehde';
   if (gt.hostile) return !(g.type === 'banditen' && r.waldAlly);
+  // Herren in Fehde mit ihm, oder er ist in Acht oder Bann (fehden.js)
+  if (G.herrFeindMensch && G.herrFeindMensch(g, r.seat)) return true;
   return !!(g.faction && Array.isArray(r.feinde) && r.feinde.includes(g.faction));
 }
 G.worldFoe = worldFoe;
@@ -319,11 +321,18 @@ mpOn('belagerungEnde', (mp, from, d) => {
 });
 
 // Ein Gast führt eine Belagerung an: Der Gastgeber stellt sein Aufgebot in seiner Farbe auf
+// Verbündete Herren und Vasallen des Gastes (herrpolitik.js herrHelfer) schicken Männer in ihren Farben mit; hält ein Herr
+// die Burg und liegt nicht mit dem Gast in Fehde, wird daraus jetzt eine
 G.mpOwnSiege = (s, n, cost) => {
   if (!isGuest()) return false;
-  mpCommand('belagern', { site: s.id, n, color: G.s.color }, (r) => {
-    if (r && r.ok) { G.s.gold -= cost; log(`Dein Aufgebot (${n} Söldner mit Trebuchet) zieht vor ${s.name} und schlägt ein Feldlager auf. Im Lager gibst du das Zeichen zum Sturm.`, 'gold'); }
-    else log((r && r.msg) || `Vor ${s.name} findet sich kein Platz für ein Feldlager.`, 'bad');
+  const hilfe = (G.herrHelferFuer ? G.herrHelferFuer(s) : []).map((h) => ({ n: h.n, color: h.color }));
+  mpCommand('belagern', { site: s.id, n, color: G.s.color, hilfe }, (r) => {
+    if (r && r.ok) {
+      G.s.gold -= cost;
+      if (G.herrBelagerungBeginnt) G.herrBelagerungBeginnt(s);
+      const hn = hilfe.reduce((a, h) => a + h.n, 0);
+      log(`Dein Aufgebot (${n} Söldner mit Trebuchet${hn ? `, dazu ${hn} Mann deiner Vasallen und Verbündeten` : ''}) zieht vor ${s.name} und schlägt ein Feldlager auf. Im Lager gibst du das Zeichen zum Sturm.`, 'gold');
+    } else log((r && r.msg) || `Vor ${s.name} findet sich kein Platz für ein Feldlager.`, 'bad');
   });
   return true;
 };
@@ -336,9 +345,11 @@ mpAddCommand('belagern', (mp, from, a) => {
   const victim = o === 'spieler' ? mp.seat : isHumanOwner(o) ? o.slice(2) : null;
   if (victim && pvpState(seat, victim) !== 'fehde') return { ok: false, msg: `Mit ${humanName(victim)} herrscht keine Fehde.` };
   const n = Math.max(6, Math.min(30, a.n | 0)), col = typeof a.color === 'string' ? a.color : '#888';
+  const hilfe = Array.isArray(a.hilfe) ? a.hilfe.slice(0, 4).map((h) => ({ n: Math.max(0, Math.min(9, h && h.n | 0)), color: h && typeof h.color === 'string' ? h.color.slice(0, 16) : '#888' })) : [];
   const make = (pos) => {
     const out = [], bonus = Math.floor((G.s.day - 1) / 8) + 1, mix = ['soldat', 'soeldner', 'armbrust', 'soldat', 'soeldner'];
     for (let k = 0; k < n; k++) { const m = makeNpc(mix[k % mix.length], pos.x + rand(-1, 1), pos.y + rand(-1, 1), bonus); m.tunic = col; m.livery = col; out.push(m); }
+    for (const h of hilfe) for (let j = 0; j < h.n; j++) { const m = makeNpc(j % 3 === 2 ? 'armbrust' : 'soldat', pos.x + rand(-1, 1), pos.y + rand(-1, 1), bonus); m.tunic = h.color; m.livery = h.color; m.ally = 'herr'; out.push(m); }
     return out;
   };
   if (!startSiege(s, 'heer_spieler', null, { makeUnits: make })) return { ok: false };
@@ -375,8 +386,10 @@ G.pvpSiegeEnd = (sg, how) => {
   if (!lead) {
     // Ein Heer der Welt vor der Heimburg eines Gastes: Fällt sie, plündert es; die Burg bleibt seine
     if (s.mpHome !== 'peer') return false;
-    const vp = victim && mpPeerOfSeat(victim);
-    if (vp && how === 'gefallen') mpSendTo(vp, 'gepluendert', { site: s.id, by: null, army: sg.army ? sg.army.type : null });
+    const vp = victim && mpPeerOfSeat(victim), herr = sg.army && sg.army.herrHeer ? sg.army.herrHeer : null;
+    if (vp && how === 'gefallen') mpSendTo(vp, 'gepluendert', { site: s.id, by: null, army: sg.army ? sg.army.type : null, herr, herrName: herr && GROUP_TYPES.heer_herr ? GROUP_TYPES.heer_herr.nom : null });
+    // Das Heer eines Herrn: Hält die Burg, verliert er Männer, und der Gast hat ihn geschlagen (herrpolitik.js)
+    if (vp && herr && how !== 'gefallen') mpSendTo(vp, 'herrAbgewehrt', { herr, site: s.id });
     return true;
   }
   const leadPid = lead === G.mp.seat ? null : mpPeerOfSeat(lead);
@@ -394,10 +407,12 @@ G.pvpSiegeEnd = (sg, how) => {
     return true;
   }
   if (leadPid) {
+    // Hielt ein Herr die Burg, rechnet der Gast Lösegeld und Knie (herrpolitik.js herrErobert)
+    const herr = !victim && G.burgHerr ? G.burgHerr(s) : null;
     if (victim === G.mp.seat) dropHolding(s, `${humanName(lead)} hat ${s.name} erobert. Die Burg ist nicht mehr in deiner Hand.`);
     claimShire(s.id, `p:${lead}`, true);
     mpWorldSoon();
-    mpSendTo(leadPid, 'feldzug', { site: s.id, how, erobert: 1, from: victim });
+    mpSendTo(leadPid, 'feldzug', { site: s.id, how, erobert: 1, from: victim, herr });
     return true;
   }
   return false;   // der Gastgeber selbst: wie bisher (conquer)
@@ -413,12 +428,14 @@ mpOn('feldzug', (mp, from, d) => {
   if (d.how !== 'gefallen') { log(d.how === 'abgewehrt' ? `Dein Sturm auf ${s.name} ist gescheitert. Die Überlebenden deines Aufgebots zerstreuen sich.` : `Dein Aufgebot zieht von ${s.name} ab, ohne die Burg genommen zu haben.`, 'bad'); return; }
   if (d.pluender) { plunderGain(s); return; }
   if (d.erobert) {
-    holdings()[s.id] = { since: G.s.day, from: s.faction, castellan: null, order: 'ausgewogen', garrison: 10, dmg: 0.5, works: 0, progress: 0, level: s.castleLevel || 2, lastAttack: G.s.day };
+    const herr = typeof d.herr === 'string' && d.herr ? d.herr : null;
+    holdings()[s.id] = { since: G.s.day, from: s.faction, fromHerr: herr, castellan: null, order: 'ausgewogen', garrison: 10, dmg: 0.5, works: 0, progress: 0, level: s.castleLevel || 2, lastAttack: G.s.day };
     claimShire(s.id, 'spieler', true);
     applyHoldings();
     const gold = Math.round(rand(180, 320) / 10) * 10;
     G.s.gold += gold;
     log(`${s.name} ist dein${d.from ? `, ${humanName(d.from)} hat die Burg verloren` : ''}! Dein Banner weht über dem Bergfried. Im Burgschatz: ${gold} Gold. Setz einen Kastellan ein (E an der Burg).`, 'gold');
+    if (herr && G.herrErobert) G.herrErobert(herr, s);
   }
 });
 // Deine Heimburg ist gestürmt: Gold und Vorräte sind zum Teil fort, die Burg bleibt deine
@@ -431,7 +448,10 @@ function plundered(s, by) {
 mpOn('gepluendert', (mp, from, d) => {
   const s = d && siteById(d.site);
   if (from !== mp.hostId || !s) return;
-  plundered(s, d.by ? humanName(d.by) : (GROUP_TYPES[d.army] && GROUP_TYPES[d.army].nom) || 'Ein feindliches Heer');
+  const g0 = G.s.gold;
+  plundered(s, d.by ? humanName(d.by) : typeof d.herrName === 'string' ? d.herrName.slice(0, 80) : (GROUP_TYPES[d.army] && GROUP_TYPES[d.army].nom) || 'Ein feindliches Heer');
+  // Das Heer eines Herrn: die Beute in seine Kasse (fehden.js herrWelt)
+  if (typeof d.herr === 'string' && G.herrWeltOp) G.herrWeltOp({ k: 'kasse', id: d.herr, gold: Math.max(0, g0 - G.s.gold) });
 });
 
 // Gastgeber-Wechsel: Der neue Gastgeber rechnet die Gruppen, die er bisher nur gespiegelt hat, selbst weiter
@@ -448,6 +468,16 @@ G.onBecomeHost = () => {
 export function humanOwnerColor(s) { const o = s && SHIRES[s.id] ? shireOwner(s.id) : null; return isHumanOwner(o) ? ownerColor(o) : null; }
 export function humanOwnerSeat(s) { const o = s && SHIRES[s.id] ? shireOwner(s.id) : null; return isHumanOwner(o) ? o.slice(2) : null; }
 
+// Das Heer eines Herrn in der Fehde gegen die Heimburg eines Gastes (herrpolitik.js hpZugAnkunft); done(ok)
+G.mpHerrHeimBelagerung = (home, herr, scale, done) => {
+  if (!isGuest()) return false;
+  mpCommand('heimBelagerung', { army: 'heer_herr', scale, herr }, (r) => {
+    if (r && r.ok) log(`${r.name || 'Das Heer eines Herrn'} zieht vor ${home.name} und schlägt ein Feldlager auf. Die Belagerung beginnt! Schließ das Tor und sammle deine Leute.`, 'bad');
+    if (done) done(!!(r && r.ok));
+  });
+  return true;
+};
+mpOn('herrAbgewehrt', (mp, from, d) => { if (from === mp.hostId && d && typeof d.herr === 'string' && G.herrHeimAbgewehrt) G.herrHeimAbgewehrt(d.herr, siteById(d.site)); });
 // Ein Heer zieht gegen die Heimburg eines Gastes: Der Gastgeber rechnet die Belagerung, alle sehen sie
 G.mpHomeSiege = (home, t, scale) => {
   if (!isGuest()) return false;
@@ -457,9 +487,14 @@ G.mpHomeSiege = (home, t, scale) => {
 mpAddCommand('heimBelagerung', (mp, from, a) => {
   const seat = mpSeatOf(from), s = seat && siteById(seat);
   if (!s || s.mpHome !== 'peer' || G.siege || G.battle || !a || !GROUP_TYPES[a.army] || !GROUP_TYPES[a.army].army) return { ok: false };
+  // Das Heer eines Herrn (herrpolitik.js): Name, Farbe und Herr vor dem Aufstellen
+  const herr = a.army === 'heer_herr' && typeof a.herr === 'string' && G.herrHeerTyp ? a.herr : null;
+  if (a.army === 'heer_herr' && !herr) return { ok: false };
+  if (herr) G.herrHeerTyp(herr);
   if (!startSiege(s, a.army, Math.max(0.2, Math.min(0.8, +a.scale || 0.4)))) return { ok: false };
   G.siege.sides = { [seat]: 'def' };   // der Herr verteidigt seine Burg
-  return { ok: true };
+  if (herr && G.siege.army) G.siege.army.herrHeer = herr;
+  return { ok: true, name: herr ? GROUP_TYPES.heer_herr.nom : null };
 });
 // Für Tests
 if (typeof window !== 'undefined') window.__ritterWelt = { siegeOut, worldFoe, humanDist };

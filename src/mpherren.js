@@ -11,10 +11,17 @@
 //   entkommt oder bietet Lösegeld), auf Wunsch mit einer Änderung seines Verhältnisses zu einem Herrn.
 // - Änderungen eines Gastes an der Welt (Befehl herrWelt, fehden.js herrWelt): Gold und Männer in der Kasse eines Herrn,
 //   seine Ehre, Acht und Bann. Der Gastgeber prüft und wendet an; der nächste Stand bringt es allen.
+// - Ein Mitspieler erschlägt einen Herrn (herrGefallen): Der Gastgeber rechnet die Welt (Fehden der Herren, Nachfolger),
+//   der Täter seine Folgen (Kopfgeld, Ruhm, Ansehen, Bann der Kirche), mit Acht und Bann des Herrn, wie sie im Augenblick
+//   seines Todes waren.
+// - Stand jedes Menschen gegenüber den Herren (mp.js, mit dem Gruß alle 2 Sekunden): Vasallen, Verbündete, Fehden, Acht,
+//   Bann (herrpolitik.js herrPolBericht). Der Gastgeber legt ihn in G.s.lehen.mensch; damit greifen die Gefolge der Herren
+//   jeden Menschen an, der mit ihnen in Fehde liegt oder vogelfrei ist (mpwelt.js worldFoe, fehden.js herrFeindMensch),
+//   und die Häuser schonen die Vasallen aller Menschen (haeuser.js).
 // - Was jedem Menschen allein gehört, steht nicht in diesem Stand: Gäste speichern es in ihrem eigenen Stand (mpsave.js).
 import { G, log } from './state.js';
 import { mpOn, mpOnTick, mpBroadcast, mpSendTo, mpPeerOfSeat, mpAddCommand, mpCommand, mpSeatOf } from './mp.js';
-import { herrById } from './herren.js';
+import { herrById, herrState, herrFallenHeld } from './herren.js';
 import { hoertDavon, herrWeltAnwenden, changeHerrRel } from './fehden.js';
 
 // Schlüssel im Spielstand, die zur Welt der Herren gehören (der Gast speichert sie nicht in seinem eigenen Stand)
@@ -95,6 +102,23 @@ mpAddCommand('herrWelt', (mp, from, a) => {
   const seat = mpSeatOf(from);
   if (!seat || !a || typeof a.k !== 'string' || typeof a.id !== 'string') return { ok: false };
   return { ok: herrWeltAnwenden(a, seat) };
+});
+
+// ---------------------------------------------------------------- Ein Mitspieler erschlägt einen Herrn
+// Sitz zu einer Figur eines Mitspielers (sein Held beim Gastgeber, oder ein Hieb, den er gemeldet hat)
+G.mpSeatOfUnit = (u) => (u ? u.seat || (u.peer ? mpSeatOf(u.peer) : null) : null);
+G.mpHerrGefallen = (id, seat, frei) => {
+  const mp = G.mp;
+  if (!mp || mp.role !== 'host') return;
+  const pid = mpPeerOfSeat(seat);
+  if (pid) mpSendTo(pid, 'herrGefallen', { id, acht: (frei && frei.acht) || null, bann: (frei && frei.bann) || null });
+};
+mpOn('herrGefallen', (mp, from, d) => {
+  if (mp.role !== 'guest' || from !== mp.hostId || !d || typeof d.id !== 'string' || !G.s) return;
+  const l = herrById(d.id);
+  if (!l) return;
+  const o = Object.assign({}, herrState(l), { acht: d.acht && typeof d.acht === 'object' ? d.acht : null, bann: d.bann && typeof d.bann === 'object' ? d.bann : null });
+  herrFallenHeld(l, o, true);
 });
 
 if (typeof window !== 'undefined') window.__mpHerren = { mhOut, mpHerrenBald, HERREN_WELT_KEYS };

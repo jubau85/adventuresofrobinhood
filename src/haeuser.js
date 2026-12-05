@@ -28,7 +28,7 @@ import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrRel, fehdeZwischen, herrenRelAendern, herrEhreAendern, herrenFehdeAnsagen, herrenFehdeEnde, hoertDavon } from './fehden.js';
 import { lehen, herrKasse, herrWesen, herrPartei, halterPartei, halterOrte, setOrtHalter, ortHalter, difficulty, heerzugPlan, marschVerlust, herrHost, kroneKasse, lehnsherr, herrscherVon, herrOben, ORT_ABGABE, ortAbgabe } from './lehen.js';
 import { wesenAnteil } from './wesen.js';
-import { herrStufe, herrVasallVonDir, herrGefangen, herrPol } from './herrpolitik.js';
+import { herrStufe, herrMenschVasall, herrGefangen, herrPol } from './herrpolitik.js';
 import { SHIRES, claimShire, shireName, shireOwner, shireSites } from './shires.js';
 import { erbeHolding } from './holdings.js';
 import { family } from './familie.js';
@@ -84,6 +84,16 @@ function hsLage(text, ids, kind = 'info', still = false) {
   if (h && !still) log(text, kind);
   if (!still && G.mpHerrKunde) G.mpHerrKunde(text, ids, kind === 'bad' ? 'info' : kind);
 }
+// Was nur den Menschen angeht, dessen Vasall betroffen ist (key 'p:<Sitz>' oder 'spieler'): Er hört es so, alle anderen
+// hören die allgemeine Nachricht (sonst), wenn eine gegeben ist
+function hsAnMensch(key, text, ids, kind = 'info', sonst = null) {
+  const ich = !G.mp || key === `p:${G.mp.seat}` || key === 'spieler';
+  if (ich) { hsLage(text, ids, kind, true); log(text, kind); }
+  else if (G.mpKundeAn) G.mpKundeAn(key, text, kind);
+  if (sonst) { hsLage(sonst, ids, 'info', true); if (G.mpHerrKunde) G.mpHerrKunde(sonst, ids, 'info', ich ? null : key.slice(2)); if (!ich && hoertDavon(...ids)) log(sonst, 'info'); }
+}
+// Ist er Vasall eines Menschen (dein oder eines Mitspielers, herrpolitik.js)?
+const hsVasMensch = (id) => herrMenschVasall(id);
 // Die jüngsten Ereignisse für die Tafel: was du gehört hast oder was in deinem Land geschah
 export function lageImLand(realm = null, n = 10) {
   return hsStand().lage.filter((e) => (e.ids && e.ids.length ? hoertDavon(...e.ids) : e.h) || (realm && e.r === realm)).slice(-n).reverse();
@@ -261,9 +271,11 @@ function hsUnterwerfung(l, lg, t) {
   kg.gold -= ransom; k.gold += ransom;
   herrenFehdeEnde(l.id, lg.id, null);
   herrenRelAendern(l.id, lg.id, 15);
-  // Dein Vasall bleibt deiner; er zahlt nur
-  if (herrVasallVonDir(lg.id)) {
-    hsLage(`${hsNameGross(l.id)} hat ${t.name} gestürmt, den Sitz deines ${hsEr(lg.id, 'Vasallen', 'Vasallin')} ${hsName(lg.id)}, und ${ransom} Gold Lösegeld erpresst.`, [l.id, lg.id], 'bad');
+  // Der Vasall eines Menschen bleibt seiner; er zahlt nur
+  const vk = hsVasMensch(lg.id);
+  if (vk) {
+    hsAnMensch(vk, `${hsNameGross(l.id)} hat ${t.name} gestürmt, den Sitz deines ${hsEr(lg.id, 'Vasallen', 'Vasallin')} ${hsName(lg.id)}, und ${ransom} Gold Lösegeld erpresst.`, [l.id, lg.id], 'bad',
+      `${hsNameGross(l.id)} hat ${t.name} gestürmt, den Sitz von ${hsName(lg.id)}, und ${ransom} Gold Lösegeld erpresst.`);
     return;
   }
   // Ein Lehnsherr, den sein Vasall bezwingt, verliert ihn; Ringe in der Lehnskette werden aufgelöst
@@ -414,12 +426,12 @@ function hsEhrgeiz(D) {
   const L = herren().filter((l) => hsWeltlich(l) && !herrState(l).dead);
   for (let i = 0; i < 1 && L.length; i++) {
     const a = pick(L), sa = hsSite(a.seat), w = herrWesen(a), ka = herrKasse(a);
-    if (!sa || ka.aufstand || ka.zug || herrGefangen(a.id) || herrVasallVonDir(a.id) || ka.men < 6) continue;
+    if (!sa || ka.aufstand || ka.zug || herrGefangen(a.id) || hsVasMensch(a.id) || ka.men < 6) continue;
     const gier = 0.6 * wesenAnteil(w, 'rot') + 0.4 * wesenAnteil(w, 'blau') - 0.3 * wesenAnteil(w, 'gruen');
     if (Math.random() > gier * 0.8 * (0.4 + D.smart)) continue;
     if (G.lfAt && G.lfAt(sa) && Math.random() > 0.2 * wesenAnteil(w, 'rot')) continue;
     const freunde = new Set(hsFreunde(a.id)), macht = hsMacht(a), pa = herrPartei(a), riv = (FACTIONS[pa] || {}).rivals || [];
-    const opfer = L.filter((b) => b !== a && !freunde.has(b.id) && !fehdeZwischen(a.id, b.id) && !herrVasallVonDir(b.id) && herrRel(a.id, b.id) < 15
+    const opfer = L.filter((b) => b !== a && !freunde.has(b.id) && !fehdeZwischen(a.id, b.id) && !hsVasMensch(b.id) && herrRel(a.id, b.id) < 15
       && hsMacht(b) * 1.4 < macht && halterOrte(b.id).length && hsDist(sa, hsSite(b.seat)) < HS_NAH * 0.8);
     if (!opfer.length) continue;
     const reiz = (b) => -herrRel(a.id, b.id) + (riv.includes(herrPartei(b)) ? 30 : 0) + halterOrte(b.id).reduce((s, o) => s + (ORT_ABGABE[o.type] || 0), 0);
@@ -460,7 +472,7 @@ function hsAfterlehen() {
   const L = herren().filter((l) => hsWeltlich(l) && !herrState(l).dead);
   for (let i = 0; i < 2 && L.length; i++) {
     const a = pick(L), sa = hsSite(a.seat), w = herrWesen(a);
-    if (!sa || O[a.id] || herrVasallVonDir(a.id) || herrStufe(a) > 1 || herrKasse(a).aufstand || herrUnter(a.id).length) continue;
+    if (!sa || O[a.id] || hsVasMensch(a.id) || herrStufe(a) > 1 || herrKasse(a).aufstand || herrUnter(a.id).length) continue;
     if (Math.random() > 0.3 + 0.5 * wesenAnteil(w, 'gruen') + 0.2 * wesenAnteil(w, 'gelb') - 0.4 * wesenAnteil(w, 'rot')) continue;
     const ka = herrKasse(a);
     const b = L.filter((b) => b !== a && herrStufe(b) >= 2 && herrKasse(b).men >= ka.men * 2 && herrPartei(b) === herrPartei(a) && !O[b.id]
@@ -474,7 +486,7 @@ function hsAfterlehen() {
   for (const [x, y] of Object.entries(O)) {
     const lx = herrById(x), ly = herrById(y);
     // Dein Vasall oder ein erloschenes Haus: Die Bindung ist hin; ein toter Lehnsherr wartet auf seinen Erben
-    if (!lx || !ly || herrState(ly).aus || herrState(lx).aus || herrVasallVonDir(x)) { delete O[x]; continue; }
+    if (!lx || !ly || herrState(ly).aus || herrState(lx).aus || hsVasMensch(x)) { delete O[x]; continue; }
     if (herrState(ly).dead || herrState(lx).dead) continue;
     const kx = herrKasse(lx), ky = herrKasse(ly), r = herrRel(x, y);
     const trotz = r < -20 || (kx.men > ky.men * 1.3 && wesenAnteil(herrWesen(lx), 'rot') > 0.3);
@@ -495,7 +507,7 @@ function hsKronMacht(h) {
 }
 function hsMacht(l) { return hsDaheim(l) + herrUnter(l.id).reduce((a, u) => a + hsDaheim(herrById(u)) * 0.4, 0); }
 function hsAufstandPruefen(l, k, D) {
-  if (k.aufstand || herrOben(l) || herrVasallVonDir(l.id) || herrGefangen(l.id)) return;
+  if (k.aufstand || herrOben(l) || hsVasMensch(l.id) || herrGefangen(l.id)) return;
   const h = herrHost(l), seat = hsSite(l.seat);
   if (!h || !seat) return;
   const K = kroneKasse(h), w = herrWesen(l);
@@ -509,7 +521,7 @@ function hsAufstandPruefen(l, k, D) {
   k.aufstand = { seit: G.s.day, host: h, alt, neu, mit: [] };
   for (const fid of hsFreunde(l.id)) {
     const f = herrById(fid), kf = f && herrKasse(f);
-    if (!f || !hsWeltlich(f) || kf.aufstand || herrHost(f) !== h || herrVasallVonDir(fid)) continue;
+    if (!f || !hsWeltlich(f) || kf.aufstand || herrHost(f) !== h || hsVasMensch(fid)) continue;
     if (((kf.trotz || 0) >= 1 || herrUnter(l.id).includes(fid)) && Math.random() < 0.5) {
       kf.aufstand = { seit: G.s.day, host: h, alt: herrPartei(f), neu, mit: [], an: l.id };
       k.aufstand.mit.push(fid);

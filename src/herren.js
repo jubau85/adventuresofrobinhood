@@ -345,13 +345,13 @@ function herrenTick(dt) {
       // Die Gruppe ist fort: gefallen oder von anderer Hand entfernt
       o.g = null;
       const ld = HERR_LEAD.get(l.id);
-      if (ld && ld.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o, o.kampf !== 'npc');
+      if (ld && ld.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o, o.kampf !== 'npc', ld.killer);
       HERR_LEAD.delete(l.id); o.despawned = false;
     }
     const lead = g && HERR_LEAD.get(l.id);
     if (lead && lead.hp <= 0 && !o.dead) {
       // Der Herr ist gefallen, sein Gefolge zerstreut sich (verkehr.js räumt es weg, wenn niemand mehr hinsieht)
-      herrFallen(l, o, !!(g.engaged || g.provoked) || !g.feud);
+      herrFallen(l, o, !!(g.engaged || g.provoked) || !g.feud, lead.killer);
       g.herrId = null; g.local = true; o.g = null; HERR_LEAD.delete(l.id);
       continue;
     }
@@ -406,9 +406,21 @@ G.herrenRaffen = (sec) => {
   G.s.time = t0;
 };
 
-// byHeld: durch dich (oder einen Mitspieler); sonst im Kampf gegen das Gefolge eines anderen Herrn
-function herrFallen(l, o, byHeld = true) {
+// byHeld: durch dich (oder einen Mitspieler); sonst im Kampf gegen das Gefolge eines anderen Herrn. killer: wer den
+// letzten Schlag geführt hat; war es ein Mitspieler, trägt er die Folgen (mpherren.js), hier nur die Welt
+function herrFallen(l, o, byHeld = true, killer = null) {
+  const frei = { acht: o.acht || null, bann: o.bann || null };
   o.dead = G.s.day; o.kampf = null;
+  const seat = byHeld && killer && killer.team === 'remote' && G.mpSeatOfUnit ? G.mpSeatOfUnit(killer) : null;
+  if (seat && G.mpHerrGefallen) {
+    if (G.herrFallFehde) G.herrFallFehde(l, o, false, seat);
+    G.mpHerrGefallen(l.id, seat, frei);
+    return;
+  }
+  herrFallenHeld(l, o, byHeld);
+}
+// Die Folgen für dich (beim Gast vom Gastgeber gerufen, mpherren.js)
+export function herrFallenHeld(l, o, byHeld = true) {
   const s = herrSite(l.seat);
   const nm = herrDisplayName(l, o);
   // Fehde, Acht und Bann (fehden.js): Freiwild und Fehdegegner kosten kein Ansehen

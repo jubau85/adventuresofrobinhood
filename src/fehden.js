@@ -200,6 +200,7 @@ export function herrWelt(op, selbst = false) {
   }
   herrWeltAnwenden(op, selbst ? (G.mp && G.mp.seat ? G.mp.seat : 'ich') : null);
 }
+G.herrWeltOp = herrWelt;
 // Anwenden (Einzelspiel, Gastgeber; ohne: der Platz, der die Nachricht schon hat)
 export function herrWeltAnwenden(op, ohne = null) {
   const l = herrById(op.id);
@@ -253,23 +254,37 @@ G.herrenFehde = (a, b) => !!fehdeZwischen(a, b);
 G.herrFreiErlaubt = (id) => herrFreiwild(id) || !!fehdeZwischen(id, 'held');
 // Greift diese Gruppe dich an? In der Fehde der Gegner; bist du in der Acht, die Herren jenes Reichs und die Leute des
 // Königs (nicht seine Heere); im Bann jeder weltliche Herr. Bischöfe und Äbte greifen nicht an: Bei ihnen tust du Buße.
-G.herrFeindHeld = (g) => {
-  if (!G.s) return false;
-  const acht = fhAktiv(G.s.acht) ? G.s.acht.reich : null, bann = fhAktiv(G.s.bann);
+function fhFeind(g, acht, bann, inFehde) {
   if (g.herrId) {
-    if (fehdeZwischen(g.herrId, 'held')) return true;
+    if (inFehde(g.herrId)) return true;
     if (!acht && !bann) return false;
     const l = herrById(g.herrId);
     if (!fhWeltlich(l) || herrFreiwild(g.herrId)) return false;
     return bann || fhReichVon(l) === acht;
   }
-  if (acht && g.faction && !g.questId && !g.escort && !g.army && !g.cmd && !g.siege && !g.defender && !g.bb) return g.faction === kingOf(acht).faction;
+  if (acht && KINGDOMS[acht] && g.faction && !g.questId && !g.escort && !g.army && !g.cmd && !g.siege && !g.defender && !g.bb) return g.faction === kingOf(acht).faction;
   return false;
+}
+G.herrFeindHeld = (g) => {
+  if (!G.s) return false;
+  return fhFeind(g, fhAktiv(G.s.acht) ? G.s.acht.reich : null, fhAktiv(G.s.bann), (id) => !!fehdeZwischen(id, 'held'));
 };
-// Ein Herr ist gefallen. byHeld: durch dich. Gibt true zurück, wenn es hier abgerechnet ist.
-G.herrFallFehde = (l, o, byHeld) => {
+// Dasselbe für einen Mitspieler (beim Gastgeber, mpwelt.js): nach seinem Bericht in den Lehen (mp.js, herrPolBericht)
+G.herrFeindMensch = (g, seat) => {
+  const m = G.s && G.s.lehen && G.s.lehen.mensch && G.s.lehen.mensch[seat];
+  if (!m) return false;
+  return fhFeind(g, m.acht || null, !!m.bann, (id) => Array.isArray(m.fehde) && m.fehde.includes(id));
+};
+// Ein Herr ist gefallen. byHeld: durch dich. Gibt true zurück, wenn es hier abgerechnet ist. nurWelt: beim Gastgeber,
+// wenn ein Mitspieler ihn erschlagen hat (sein Sitz; der rechnet seine Folgen selbst und hört es von sich, mpherren.js)
+G.herrFallFehde = (l, o, byHeld, nurWelt = null) => {
   const id = l.id, nm = herrDisplayName(l, o), Nm = fhCap(nm);
   const frei = fhAktiv(o.acht) || fhAktiv(o.bann), fehde = fehdeZwischen(id, 'held');
+  if (nurWelt) {
+    for (const f of fhFehden().slice()) if (f.a === id || f.b === id) fhFehdeEnde(f, null);
+    fhKunde(`${Nm} ist gefallen. Ein Nachfolger wird sich finden.`, [id], 'info', typeof nurWelt === 'string' ? nurWelt : null);
+    return true;
+  }
   fhTod(id);
   if (!byHeld) {
     fhKunde(`${Nm} ist im Kampf gefallen. Ein Nachfolger wird sich finden.`, [id]);

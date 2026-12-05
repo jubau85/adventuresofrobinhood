@@ -740,6 +740,8 @@ function corpseOf(t, killer) {
 function unitDown(t, killer) {
   t.dead = true;
   t.hp = 0;
+  // Wer einen Herrn erschlägt (herren.js): Im Mehrspieler trägt der die Folgen, nicht der Gastgeber
+  if (t.herrLead) t.killer = killer || null;
   // Gefangenschaft (gefangen.js): Truppen nehmen dich oder einen Gefährten manchmal gefangen; holt ein Mensch einen
   // Heerführer vom Pferd, ist der sein Gefangener
   if (t.kind === 'player') { if (G.onHeroDown && G.onHeroDown(killer)) return; playerDefeated(); return; }

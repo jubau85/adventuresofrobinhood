@@ -125,7 +125,7 @@ export function mpUpdate(dt) {
   stallCredit(mp, now);
   for (const k of Object.keys(mp.t)) mp.t[k] += dt;
   if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; mp.tr.broadcast('held', heroState()); }
-  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport() }); }
+  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport(), hp: G.herrPolBericht ? G.herrPolBericht() : null }); if (mp.role === 'host' && G.herrPolBericht) storeHerrPol(mp.seat, G.herrPolBericht()); }
   if (mp.role === 'host') {
     if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); }
     if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
@@ -180,7 +180,7 @@ function onMessage(mp, env) {
   const p = peer(mp, from);
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
-    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); } } break;
+    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); storeHerrPol(p.seat, d.hp); } } break;
     case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
     case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
     case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
@@ -321,6 +321,20 @@ function storeOath(seat, e) {
   G.shireTint = null;
   mpWorldSoon();
 }
+// Stand eines Menschen gegenüber den Herren (herrpolitik.js herrPolBericht): Vasallen, Verbündete, Fehden, Acht, Bann.
+// Der Gastgeber legt ihn in die Lehen (G.s.lehen.mensch, mit der Welt an alle); so rechnen Häuser und Gefolge der Herren
+// mit jedem Menschen, nicht nur mit dem Gastgeber.
+function storeHerrPol(seat, h) {
+  if (!seat || !SHIRES[seat] || !G.s) return;
+  const ids = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.length < 60).slice(0, 80) : []);
+  const clean = h && typeof h === 'object' ? { vas: ids(h.vas), bund: ids(h.bund), fehde: ids(h.fehde), acht: typeof h.acht === 'string' && h.acht.length < 40 ? h.acht : null, bann: !!h.bann } : null;
+  const L = G.s.lehen || (G.s.lehen = {}), M = L.mensch || (L.mensch = {});
+  if (JSON.stringify(M[seat] || null) === JSON.stringify(clean)) return;
+  if (clean) M[seat] = clean; else delete M[seat];
+  mpWorldSoon();
+}
+// Gleich nach einer Änderung melden (Lehnseid, Fehde, Frieden), nicht erst mit dem nächsten Gruß
+G.onHerrPol = () => { const mp = G.mp; if (!mp || !G.herrPolBericht) return; if (mp.role === 'host') storeHerrPol(mp.seat, G.herrPolBericht()); else mp.t.hello = HELLO_EVERY; };
 // Gleich nach dem Schwur melden (nicht erst mit dem nächsten Gruß)
 G.onOath = () => { const mp = G.mp; if (!mp) return; if (mp.role === 'host') storeOath(mp.seat, oathReport()); else mp.t.hello = HELLO_EVERY; };
 
