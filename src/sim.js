@@ -142,6 +142,8 @@ function newDay() {
   dailyHostedTourney();
   dailyTourney();
   dailyFest();
+  // Groll, Fehden, Acht und Bann der Herren (fehden.js, von main.js zuletzt geladen)
+  if (G.dailyFehden) G.dailyFehden();
   dailyJustice();
   dailyMines();
   dailyRepairs();

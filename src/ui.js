@@ -444,12 +444,25 @@ export function showPrompt(text) {
 let dialogYes = null, dialogNo = null;
 // alt: eine dritte Wahl { label, fn } (etwa: Gaukler aufspielen lassen oder auf die Burg einladen)
 let dialogAlt = null;
-export function confirmDialog(text, yesLabel, onYes, onNo = null, alt = null) {
+export function confirmDialog(text, yesLabel, onYes, onNo = null, alt = null, arms = null) {
   byId('dialog-text').textContent = text;
+  // Ein Wappen neben dem Text (Begegnung mit einem Herrn)
+  const ic = byId('dialog-arms');
+  if (ic) { ic.hidden = !arms; ic.innerHTML = arms ? armsSVG(arms, 56, (G.wappenText && G.wappenText(arms)) || 'Wappen') : ''; }
   byId('dialog-yes').textContent = yesLabel;
-  dialogYes = onYes; dialogNo = onNo; dialogAlt = alt;
+  // alt: ein Knopf { label, fn } oder eine Liste davon (weitere Knöpfe vor „Abbrechen“)
+  const alts = Array.isArray(alt) ? alt.filter(Boolean) : alt ? [alt] : [];
+  dialogYes = onYes; dialogNo = onNo; dialogAlt = alts[0] || null;
   const ab = byId('dialog-alt');
-  if (ab) { ab.hidden = !alt; if (alt) ab.textContent = alt.label; }
+  if (ab) { ab.hidden = !alts.length; if (alts.length) ab.textContent = alts[0].label; }
+  for (const b of document.querySelectorAll('#dialog .dialog-extra')) b.remove();
+  const no = byId('dialog-no');
+  for (const a of alts.slice(1)) {
+    const b = document.createElement('button');
+    b.className = 'btn dialog-extra'; b.textContent = a.label;
+    b.addEventListener('click', () => { dialogAlt = null; dialogYes = null; dialogNo = null; byId('dialog').hidden = true; if (a.fn) a.fn(); });
+    no.parentNode.insertBefore(b, no);
+  }
   byId('dialog').hidden = false;
   byId('dialog-yes').focus();
 }
@@ -1769,7 +1782,7 @@ function politicsPanel() {
     const pos = ((v + 100) / 200) * 100;
     const ally = isAlly(f);
     return `<article class="faction${ally ? ' is-ally' : ''}" style="--c:${F.color}">
-      <header><b>${esc(F.name)}</b>${repPill(f)}</header>
+      <header>${G.wappenMini && G.parteiWappen ? G.wappenMini(G.parteiWappen(f), 22) : ''}<b>${esc(F.name)}</b>${repPill(f)}</header>
       <div class="repbar" role="img" aria-label="Ansehen ${v} von −100 bis +100"><span class="mark hostile" style="left:${((HOSTILE_AT + 100) / 200) * 100}%"></span><span class="mark ally" style="left:${((ALLY_AT + 100) / 200) * 100}%"></span><span class="val" style="left:${pos}%"></span></div>
       <p>${esc(F.desc)}</p>
       <p class="${ally ? 'pos' : 'muted'}"><span class="label">Als Verbündete</span> ${esc(F.ally)}</p>
@@ -1806,6 +1819,14 @@ function overviewView() {
   for (const id of BARON_IDS) { const b = baron(id); if (b && b.feud) feuds.push(li(`Du liegst in Fehde mit <b>${esc(BARONS[id].name)}</b>.`)); }
   for (const pl of pvpPlayers()) if (pl.st === 'fehde') feuds.push(li(`Du liegst in Fehde mit <b>${esc(pl.name)}</b>.`));
   for (const f of FACTION_IDS) if (isHostileFaction(f)) feuds.push(li(`${sw(f)}Die ${esc(FACTIONS[f].name)} sind dir feind.`));
+  // Fehden der Herren, Acht und Bann (fehden.js)
+  const fl = G.fehdenListe ? G.fehdenListe() : { fehden: [], meine: [], frei: [], acht: null, bann: null };
+  let stand = '';
+  if (fl.acht) stand += `<div class="action"><div><b>Du stehst in der Acht ${esc(fl.acht.in)}</b> (bis Tag ${fl.acht.bis})<p>Du bist dort vogelfrei: Die Herren des Reichs und die Leute von ${esc(fl.acht.king)} greifen dich an, wo sie dich treffen. Sühne zahlst du bei einem Sheriff oder Grafen des Reichs (${fmt(fl.acht.vorOrt)} Gold) oder durch Boten an den König.</p></div><button class="btn primary" data-act="fhacht"${G.s.gold < fl.acht.preis ? ' disabled' : ''}>Boten schicken (${fmt(fl.acht.preis)} Gold)</button></div>`;
+  if (fl.bann) stand += `<div class="action"><div><b>Du stehst im Kirchenbann</b> (bis Tag ${fl.bann.bis})<p>Jeder weltliche Herr darf dich angreifen. Bischöfe und Äbte nehmen deine Buße an (${fmt(fl.bann.preis)} Gold): Sprich einen an, wenn du ihm begegnest.</p></div></div>`;
+  for (const m of fl.meine) stand += `<div class="action"><div><b>Fehde mit ${esc(m.name)}</b> (seit Tag ${m.seit}${m.vonHeld ? ', von dir angesagt' : ''})<p>Seine Leute greifen dich an, wo sie dich treffen, und du darfst ihn und sein Gefolge ohne Folgen angreifen.</p></div><button class="btn" data-act="fhsuehne" data-id="${esc(m.id)}"${G.s.gold < m.preis ? ' disabled' : ''}>Sühne anbieten (${fmt(m.preis)} Gold)</button></div>`;
+  const herrenRows = fl.fehden.map((f) => li(`<b>${esc(capFirst(f.a))}</b> liegt in Fehde mit <b>${esc(f.b)}</b> (seit Tag ${f.seit}).`)).join('')
+    + fl.frei.map((f) => li(`<b>${esc(capFirst(f.name))}</b> ist vogelfrei: ${esc(f.stand)}. Wer ihn angreift, tut kein Unrecht, und auf seinen Kopf steht ein Preis.`)).join('');
   // Bündnisse und Eide
   const allies = [];
   if (a) allies.push(li(`Du hast <b>${esc(ALLEGIANCE[a].name)}</b> den Treueid geschworen.`));
@@ -1846,7 +1867,9 @@ function overviewView() {
     <h3>Gefangene und Geiseln</h3>${caps.length ? `<div class="captives">${caps.map(capRow).join('')}</div>` : '<p class="muted">Niemand ist gerade in Gefangenschaft.</p>'}
     ${block('Kriege', warRows + sieges, 'Kein Krieg.')}
     ${block('Landfrieden', lfRows, 'Nirgends gilt gerade Landfrieden. Die Könige rufen ihn von Zeit zu Zeit aus; wer ihn bricht, verliert ihr Wohlwollen, und wer es dreimal tut, bekommt Krieg.')}
-    ${block('Deine Fehden und Feinde', feuds.join(''), 'Du liegst mit niemandem in Fehde.')}
+    ${stand ? `<h3>Acht, Bann und Fehden mit Herren</h3><div class="captives">${stand}</div>` : ''}
+    ${block('Deine Fehden und Feinde', feuds.join(''), stand ? 'Sonst liegst du mit niemandem in Fehde.' : 'Du liegst mit niemandem in Fehde.')}
+    ${block('Fehden der Herren und Vogelfreie', herrenRows, 'In deiner Gegend liegt kein Herr in Fehde, und niemand ist vogelfrei. Wer beim Turnier verliert, grollt dem Sieger; wächst der Groll, sagen Nachbarn einander die Fehde an.')}
     ${block('Deine Bündnisse und Eide', allies.join(''), 'Noch hast du keine Verbündeten und keinen Treueid.')}
     ${others.length ? block('Wer zu wem hält', others.join(''), '') : ''}`;
 }
@@ -2692,6 +2715,8 @@ const ACTIONS = {
   kswap: () => { exchangeFor('held', 'held'); },
   kwait: (d) => { const n = Math.max(1, Math.min(7, Number(d.d) || 1)); for (let i = 0; i < n && G.s.captive; i++) passHours(24); if (G.s.captive) refreshPanel(); },
   cpay: (d) => { ransomOwn(d.k, capRef(d)); refreshPanel(); },
+  fhacht: () => { if (G.achtSuehne) G.achtSuehne(); },
+  fhsuehne: (d) => { if (G.fehdeSuehne) G.fehdeSuehne(d.id); },
   cswap: (d) => { exchangeFor(d.k, capRef(d)); refreshPanel(); },
   cbuy: (d) => { buyOther(d.k, capRef(d)); refreshPanel(); },
   cbreak: (d) => confirmDialog('Den Kerker stürmen? Die Wache stellt sich dir, und wer dort herrscht, wird dir das übelnehmen. Gilt Landfrieden, brichst du ihn.', 'Stürmen', () => { if (breakOut(d.k, capRef(d))) closePanel(); }),

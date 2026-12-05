@@ -95,6 +95,8 @@ G.onBreach = (where, kind) => {
     const r = G.s.rep[king.faction] || 0;
     if (r > -70) changeRep(king.faction, -70 - r);
     warLog(`Du hast den Landfrieden ${K.in} immer wieder gebrochen. ${capLf(king.name)} erklärt dir den Krieg! Seine Leute (${FACTIONS[king.faction].name}) sind jetzt deine Feinde.`, 'bad');
+    // Dazu die Acht: vogelfrei im ganzen Reich (fehden.js)
+    if (G.heldAcht) G.heldAcht(k);
   } else {
     log(`Du brichst den Landfrieden ${K.in}! ${capLf(king.name)} wird das nicht dulden (Ansehen ${FACTIONS[king.faction].name} −${8 * pts}, Bruch ${B[k]} von ${WAR_AT}).`, 'bad');
   }

@@ -1,8 +1,14 @@
 // Wappen: Schild in der Wappenfarbe, darauf ein Tier oder Zeichen in Gold oder Silber.
 // Die Wappenbilder sind gemalt (assets/wappen, geschnitten mit tools/wappenbilder.py). Jedes gibt es außerdem als
 // SVG-Pfad in einem Feld von 100 × 100, der einspringt, solange ein Bild noch lädt.
+// Zeitgenössische Wappen (seit 0.8.42, wappen1194.js) können mehr: ein Heroldsbild (teil: Balken, Pfahl, Schrägbalken,
+// Sparren, Kreuz, Schildhaupt, Bord, geteilt, gespalten, geviert, Schach, Feh, Pfähle, Balken, Rauten) in einer
+// zweiten Tinktur (teilFarbe), Wappenbilder in einer Farbe statt Metall (ink: Rot, Blau, Schwarz, Purpur; dann als Pfad
+// gezeichnet) und mehrere Bilder (n: 2 übereinander, 3 als 2 und 1, 6 als 3, 2 und 1). Alte Wappen bleiben gültig.
 
 export const METALS = { gold: { name: 'Gold', color: '#e3b843' }, silber: { name: 'Silber', color: '#ecebe4' } };
+// Tinkturen der Heraldik
+export const TINKTUREN = { gold: '#e3b843', silber: '#ecebe4', rot: '#b8321f', blau: '#2c5d9c', gruen: '#3f7d37', schwarz: '#2a2420', purpur: '#6e3a78' };
 const INK = '#20160e';
 
 // Hilfen für erzeugte Formen
@@ -111,13 +117,49 @@ export const CHARGES = {
     { d: circle(50, 50, 13), f: 'f' },
     { d: circle(50, 50, 7), f: 'm' },
   ] },
+  // Nur in zeitgenössischen Wappen (wappen1194.js), nicht im Wappen-Editor
+  leopard: { name: 'Leopard', kind: 'tier', extra: true, parts: [
+    // schreitender Löwe, das Gesicht dem Betrachter zugewandt
+    { d: 'M78 52 C88 46 90 34 86 26 C92 28 96 34 94 42 C92 50 86 56 80 58 Z', f: 'm' },
+    { d: 'M24 60 L20 80 L14 84 L24 85 L28 78 L32 62 Z M38 62 L38 82 L32 86 L42 86 L44 78 L46 62 Z', f: 'm' },
+    { d: 'M62 60 L64 80 L58 85 L68 85 L70 78 L70 60 Z M74 58 L80 76 L76 84 L86 83 L86 74 L80 56 Z', f: 'm' },
+    { d: 'M22 44 C30 36 52 36 70 38 C80 40 84 48 80 58 C74 66 54 66 38 66 C26 66 18 58 22 44 Z', f: 'm' },
+    { d: 'M6 30 L10 22 L16 26 L22 18 L28 24 L34 20 L34 30 L38 36 L32 42 L30 50 L22 48 L16 52 L12 44 L4 42 L8 36 Z', f: 'm' },
+    { d: circle(16, 33, 1.6), f: 'd' }, { d: circle(26, 33, 1.6), f: 'd' },
+    { d: 'M18 41 Q21 44 24 41 Z', f: 'd' },
+  ] },
+  fuenfblatt: { name: 'Fünfblatt', kind: 'zeichen', extra: true, parts: [
+    ...[0, 1, 2, 3, 4].map((k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / 5; return { d: circle(50 + Math.cos(a) * 24, 50 + Math.sin(a) * 24, 17), f: 'm' }; }),
+    { d: circle(50, 50, 9), f: 'f' },
+    { d: circle(50, 50, 5), f: 'm' },
+  ] },
+  garbe: { name: 'Garbe', kind: 'zeichen', extra: true, parts: [
+    { d: 'M50 54 L30 92 L38 94 L50 64 L62 94 L70 92 Z M46 56 L44 94 L50 95 L56 94 L54 56 Z', f: 'm' },
+    { d: 'M50 52 C36 46 22 30 20 10 C30 18 40 24 46 36 C44 22 46 12 50 4 C54 12 56 22 54 36 C60 24 70 18 80 10 C78 30 64 46 50 52 Z', f: 'm' },
+    { d: 'M34 52 H66 V60 H34 Z', f: 'd' },
+  ] },
+  kugel: { name: 'Kugel', kind: 'zeichen', extra: true, parts: [{ d: circle(50, 50, 36), f: 'm' }] },
+  wolfskopf: { name: 'Wolfskopf', kind: 'tier', extra: true, parts: [
+    { d: 'M56 22 L64 6 L70 20 C80 24 86 34 86 46 C86 60 78 72 66 80 L62 92 L46 86 L40 74 C34 70 28 66 20 64 L6 60 L10 52 L20 48 C24 40 30 34 38 30 L44 14 Z', f: 'm' },
+    { d: circle(52, 40, 2.2), f: 'd' },
+    { d: 'M10 56 L20 58 L14 60 Z', f: 'd' },
+  ] },
 };
-export const CHARGE_IDS = Object.keys(CHARGES);
+// Im Wappen-Editor wählbar (die zeitgenössischen Zusatzbilder nicht)
+export const CHARGE_IDS = Object.keys(CHARGES).filter((id) => !CHARGES[id].extra);
 
 // Schild (Dreieckschild) in einem Feld von 100 × 116
 export const SHIELD_PATH = 'M6 6 H94 V48 C94 82 74 102 50 112 C26 102 6 82 6 48 Z';
 
-const fillOf = (f, arms) => (f === 'm' ? (METALS[arms.metal] || METALS.gold).color : f === 'f' ? arms.field : INK);
+// Farbe eines Wappenbilds: Metall, oder die Farbe ink (Tinktur oder #rrggbb) eines zeitgenössischen Wappens
+export function inkOf(arms) {
+  if (arms && arms.ink) return TINKTUREN[arms.ink] || (/^#[0-9a-f]{6}$/i.test(arms.ink) ? arms.ink : null) || (METALS[arms.metal] || METALS.gold).color;
+  return (METALS[arms && arms.metal] || METALS.gold).color;
+}
+const fillOf = (f, arms) => (f === 'm' ? inkOf(arms) : f === 'f' ? arms.field : INK);
+// Ein Wappenbild in einer Farbe ohne gemaltes Bild (Rot, Schwarz …) wird als Pfad gezeichnet
+const inkPainted = (arms) => !arms.ink || arms.ink === 'gold' || arms.ink === 'silber';
+const artMetal = (arms) => (arms.ink === 'gold' || arms.ink === 'silber' ? arms.ink : arms.metal);
 
 // Gemalte Wappenbilder (tools/wappenbilder.py), je in Gold und Silber; der Rabe ist in beiden schwarz. Solange ein
 // Bild nicht geladen ist (oder ohne Bilder), zeichnen die Pfade oben dasselbe Wappenbild.
@@ -149,27 +191,35 @@ function chargeArt(id, metal) {
 export function preloadChargeArt() { for (const id of Object.keys(CHARGE_ART)) { chargeArt(id, 'gold'); chargeArt(id, 'silber'); } }
 // Breite und Höhe des Bildes als Anteil der Feldgröße (für die Helmzier, die auf dem Helm stehen soll)
 export function chargeFit(arms) {
-  const im = arms && chargeArt(arms.charge, arms.metal);
+  const im = arms && inkPainted(arms) && chargeArt(arms.charge, artMetal(arms));
   if (!im) return { w: 1, h: 1, art: false };
   const r = im.naturalWidth / im.naturalHeight;
   return { w: ART_FILL * Math.min(1, r), h: ART_FILL * Math.min(1, 1 / r), art: true };
 }
 // SVG-Inhalt eines Wappenbilds im Feld 100 × 100
 function chargeInner(id, arms, sw) {
-  const src = artSrc(id, arms.metal);
+  const src = inkPainted(arms) && artSrc(id, artMetal(arms));
   if (src) { const m = (100 - ART_FILL * 100) / 2; return `<image href="${src}" x="${m}" y="${m}" width="${ART_FILL * 100}" height="${ART_FILL * 100}" preserveAspectRatio="xMidYMid meet"/>`; }
   const ch = CHARGES[id];
   return ch ? ch.parts.map((p) => `<path d="${p.d}" fill="${fillOf(p.f, arms)}" stroke="${INK}" stroke-width="${sw}" stroke-linejoin="round"/>`).join('') : '';
 }
 
 // Wappen als SVG (Startmenü, Panels). size: Breite in Pixeln
+let svgClipN = 0;
 export function armsSVG(arms, size = 64, title = '') {
-  const parts = chargeInner(arms.charge, arms, 2.2);
+  const field = fieldHex(arms);
+  // Heroldsbild, auf den Schild beschnitten
+  const teil = arms.teil && TEIL[arms.teil];
+  const cid = `wc${++svgClipN}`;
+  const teilSvg = teil ? `<clipPath id="${cid}"><path d="${SHIELD_PATH}"/></clipPath><g clip-path="url(#${cid})">${teil.svg ? teil.svg(teilHex(arms)) : `<path d="${teil.d}" fill="${teilHex(arms)}" stroke="${INK}" stroke-width="1.6"/>`}</g>` : '';
+  const a2 = { ...arms, field };
+  const parts = arms.charge ? chargeSpots(arms).map(([x, y, k]) => `<g transform="translate(${(x - 50 * k).toFixed(1)} ${(y - 50 * k).toFixed(1)}) scale(${k.toFixed(3)})">${chargeInner(arms.charge, a2, 2.2 / Math.max(0.45, k / 0.76))}</g>`).join('') : '';
   return `<svg viewBox="0 0 100 116" width="${size}" height="${Math.round(size * 1.16)}" role="img" aria-label="${title || 'Wappen'}">
     <defs><linearGradient id="wg${size}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.22"/></linearGradient></defs>
-    <path d="${SHIELD_PATH}" fill="${arms.field}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
-    <g transform="translate(12 10) scale(0.76)">${parts}</g>
-    <path d="${SHIELD_PATH}" fill="url(#wg${size})"/>
+    <path d="${SHIELD_PATH}" fill="${field}"/>
+    ${teilSvg}
+    ${parts}
+    <path d="${SHIELD_PATH}" fill="url(#wg${size})" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
   </svg>`;
 }
 // Nur das Bild ohne Schild (Auswahlknöpfe)
@@ -183,7 +233,7 @@ function path2d(d) { let p = pathCache.get(d); if (!p) { p = new Path2D(d); path
 export function drawCharge(c, arms, cx, cy, s) {
   const ch = arms && CHARGES[arms.charge];
   if (!ch) return;
-  const im = chargeArt(arms.charge, arms.metal);
+  const im = inkPainted(arms) && chargeArt(arms.charge, artMetal(arms));
   if (im) {
     const f = chargeFit(arms), w = s * f.w, h = s * f.h;
     c.drawImage(im, cx - w / 2, cy - h / 2, w, h);
@@ -193,21 +243,100 @@ export function drawCharge(c, arms, cx, cy, s) {
   c.save();
   c.translate(cx - s / 2, cy - s / 2); c.scale(s / 100, s / 100);
   c.lineJoin = 'round'; c.lineWidth = Math.max(2.5, 100 / s * 0.6); c.strokeStyle = INK;
-  for (const p of ch.parts) { const q = path2d(p.d); c.fillStyle = fillOf(p.f, arms); c.fill(q); c.stroke(q); }
+  const a2 = arms.field && arms.field[0] !== '#' ? { ...arms, field: fieldHex(arms) } : arms;
+  for (const p of ch.parts) { const q = path2d(p.d); c.fillStyle = fillOf(p.f, a2); c.fill(q); c.stroke(q); }
   c.restore();
 }
 // Ganzer Schild auf der Zeichenfläche: obere Mitte (x, y), Breite w
 export function drawArms(c, arms, x, y, w) {
   if (typeof Path2D === 'undefined') return;
-  const k = w / 100;
+  const k = w / 100, field = fieldHex(arms);
   c.save(); c.translate(x - w / 2, y); c.scale(k, k);
   const sh = path2d(SHIELD_PATH);
-  c.fillStyle = arms.field; c.fill(sh);
+  c.fillStyle = field; c.fill(sh);
+  if (arms.teil && TEIL[arms.teil]) { c.save(); c.clip(sh); drawTeil(c, arms); c.restore(); }
   c.restore();
-  drawCharge(c, arms, x, y + 0.48 * w, w * 0.76);
+  drawChargesOn(c, { ...arms, field }, x - w / 2, y, w);
   c.save(); c.translate(x - w / 2, y); c.scale(k, k);
   c.lineWidth = 4; c.strokeStyle = INK; c.stroke(sh);
   c.restore();
+}
+// Alle Wappenbilder eines Wappens in einem Schild der Breite w mit linker oberer Ecke (x0, y0)
+export function drawChargesOn(c, arms, x0, y0, w) {
+  if (!arms.charge) return;
+  const k = w / 100;
+  for (const [x, y, s] of chargeSpots(arms)) drawCharge(c, arms, x0 + x * k, y0 + y * k, w * s);
+}
+
+// ---------------------------------------------------------------- Heroldsbilder und Anordnung
+const tint = (t) => TINKTUREN[t] || (/^#[0-9a-f]{6}$/i.test(t || '') ? t : null);
+const fieldHex = (arms) => tint(arms.field) || '#888888';
+const teilHex = (arms) => tint(arms.teilFarbe) || tint(arms.teilInk) || INK;
+const rectD = (x, y, w, h) => `M${pt(x, y)} H${(x + w).toFixed(1)} V${(y + h).toFixed(1)} H${x.toFixed(1)} Z`;
+// Band entlang der Schräge von oben links nach unten rechts, um off quer versetzt, halbe Breite hw
+function bandD(off, hw) {
+  const nx = 0.7071, ny = -0.7071, a = [-20, -20], b = [120, 120];
+  const P = [[a[0] + nx * (off - hw), a[1] + ny * (off - hw)], [b[0] + nx * (off - hw), b[1] + ny * (off - hw)], [b[0] + nx * (off + hw), b[1] + ny * (off + hw)], [a[0] + nx * (off + hw), a[1] + ny * (off + hw)]];
+  return P.map(([px, py], i) => `${i ? 'L' : 'M'}${pt(px, py)}`).join(' ') + ' Z';
+}
+function chevD(apex, th) { return `M-4 ${(apex + 54).toFixed(1)} L50 ${apex.toFixed(1)} L104 ${(apex + 54).toFixed(1)} L104 ${(apex + 54 + th).toFixed(1)} L50 ${(apex + th).toFixed(1)} L-4 ${(apex + 54 + th).toFixed(1)} Z`; }
+function gridD(cols, rows, cell) {
+  let d = '';
+  const w = 100 / cols, h = 116 / rows;
+  for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const x = cell(q, r, w, h); if (x) d += x; }
+  return d;
+}
+const TEIL = {
+  balken: { d: rectD(-2, 40, 104, 24), name: 'Balken' },
+  pfahl: { d: rectD(37, -2, 26, 120), name: 'Pfahl' },
+  schraeg: { d: bandD(0, 11), name: 'Schrägbalken' },
+  schraeg_bord: { d: bandD(0, 9) + bandD(17, 2.6) + bandD(-17, 2.6), name: 'Schrägbalken mit Begleitleisten' },
+  schraeg3: { d: bandD(-22, 4.5) + bandD(0, 4.5) + bandD(22, 4.5), name: 'drei Schrägleisten' },
+  sparren: { d: chevD(36, 18), name: 'Sparren' },
+  sparren3: { d: chevD(14, 10) + chevD(38, 10) + chevD(62, 10), name: 'drei Sparren' },
+  kreuz: { d: rectD(40, -2, 20, 120) + rectD(-2, 38, 104, 20), name: 'Kreuz' },
+  schildhaupt: { d: rectD(-2, -2, 104, 32), name: 'Schildhaupt' },
+  geteilt: { d: rectD(-2, 56, 104, 64), name: 'geteilt' },
+  gespalten: { d: rectD(50, -2, 52, 120), name: 'gespalten' },
+  quadriert: { d: rectD(50, -2, 52, 58) + rectD(-2, 56, 52, 64), name: 'geviert' },
+  pfaehle: { d: [0, 1, 2, 3].map((q) => rectD(12.5 + q * 25, -2, 12.5, 120)).join(''), name: 'Pfähle' },
+  balken_n: { d: [0, 1, 2, 3].map((q) => rectD(-2, 14.5 + q * 29, 104, 14.5)).join(''), name: 'Balken' },
+  geschacht: { d: gridD(6, 7, (q, r, w, h) => ((q + r) % 2 ? rectD(q * w, r * h, w, h) : '')), name: 'geschacht' },
+  rauten: { d: gridD(5, 5, (q, r, w, h) => { const cx = q * w + w / 2, cy = r * h + h / 2; return `M${pt(cx, cy - h / 2)} L${pt(cx + w / 2, cy)} L${pt(cx, cy + h / 2)} L${pt(cx - w / 2, cy)} Z`; }), name: 'Rauten' },
+  feh: { d: gridD(6, 8, (q, r, w, h) => { const x = q * w + (r % 2 ? -w / 2 : 0), y = r * h; return `M${pt(x, y + h)} L${pt(x + w * 0.22, y + h * 0.62)} L${pt(x + w * 0.22, y + h * 0.22)} L${pt(x + w * 0.5, y)} L${pt(x + w * 0.78, y + h * 0.22)} L${pt(x + w * 0.78, y + h * 0.62)} L${pt(x + w, y + h)} Z${r % 2 && q === 5 ? `M${pt(x + w, y + h)} L${pt(x + w * 1.22, y + h * 0.62)} L${pt(x + w * 1.22, y + h * 0.22)} L${pt(x + w * 1.5, y)} L${pt(x + w * 1.78, y + h * 0.22)} L${pt(x + w * 1.78, y + h * 0.62)} L${pt(x + w * 2, y + h)} Z` : ''}`; }), name: 'Feh' },
+  // Bord: ein breiter Rand innen am Schild
+  bord: { svg: (col) => `<path d="${SHIELD_PATH}" fill="none" stroke="${col}" stroke-width="26" stroke-linejoin="round"/>`, name: 'Bord' },
+};
+export const TEIL_IDS = Object.keys(TEIL);
+function drawTeil(c, arms) {
+  const t = TEIL[arms.teil], col = teilHex(arms);
+  if (t.svg) { c.lineWidth = 26; c.lineJoin = 'round'; c.strokeStyle = col; c.stroke(path2d(SHIELD_PATH)); return; }
+  const q = path2d(t.d);
+  c.fillStyle = col; c.fill(q);
+  c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke(q);
+}
+// Heroldsbild in ein Rechteck (Schabracke, Schauseite eines Schildes), ohne Beschnitt auf die Schildform
+export function drawTeilRect(c, arms, x, y, w, h) {
+  if (!arms || !arms.teil || !TEIL[arms.teil]) return;
+  c.save();
+  if (arms.teil === 'bord') { const b = Math.min(w, h) * 0.12; c.lineWidth = b; c.strokeStyle = teilHex(arms); c.strokeRect(x + b / 2, y + b / 2, w - b, h - b); c.restore(); return; }
+  c.translate(x, y); c.scale(w / 100, h / 116); drawTeil(c, arms);
+  c.restore();
+}
+// Schlüssel für Bildspeicher: alles, was das Aussehen bestimmt
+export function armsKey(arms) { return arms ? arms.key || `${arms.field}|${arms.metal}|${arms.charge}|${arms.ink || ''}|${arms.teil || ''}|${arms.teilInk || ''}|${arms.n || 1}` : ''; }
+// Wo die Wappenbilder stehen: [Mitte x, Mitte y, Größe als Anteil der Schildbreite] im Feld 100 × 116
+export function chargeSpots(arms) {
+  const n = Math.max(1, Math.min(6, arms.n || 1)), t = arms.teil;
+  // Ein Heroldsbild, das die Mitte belegt: die Bilder rücken in die Winkel
+  if (n >= 6 && (t === 'balken' || t === 'sparren')) return [[20, 20, 0.2], [50, 20, 0.2], [80, 20, 0.2], [28, 80, 0.2], [50, 92, 0.2], [72, 80, 0.2]];
+  if (n >= 6 && (t === 'schraeg' || t === 'schraeg_bord')) return [[62, 14, 0.18], [80, 26, 0.18], [86, 46, 0.18], [14, 56, 0.18], [22, 76, 0.18], [40, 90, 0.18]];
+  if (t === 'quadriert' && n === 1) return [[26, 28, 0.3]];
+  if (t === 'schildhaupt') return n === 1 ? [[50, 70, 0.5]] : [[32, 60, 0.3], [68, 60, 0.3], [50, 90, 0.26]].slice(0, n);
+  if (n === 1) return [[50, 48, t === 'bord' ? 0.6 : 0.76]];
+  if (n === 2) return [[50, 34, 0.5], [50, 76, 0.46]];
+  if (n <= 3) return [[29, 36, 0.4], [71, 36, 0.4], [50, 80, 0.38]].slice(0, n);
+  return [[22, 24, 0.24], [50, 24, 0.24], [78, 24, 0.24], [34, 54, 0.24], [66, 54, 0.24], [50, 84, 0.24]].slice(0, n);
 }
 
 

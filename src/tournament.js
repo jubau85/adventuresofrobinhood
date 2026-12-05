@@ -97,7 +97,22 @@ function tjSend(t, d) { if (G.mp && !t.mirror) mpBroadcast('turnier', { s: t.sig
 function tjToHost(type, d) { const mp = G.mp; if (mp && mp.hostId) mpSendTo(mp.hostId, type, d); }
 function heraldText(tr, s) {
   const n = tr.day - G.s.day, when = n <= 0 ? 'Heute' : n === 1 ? 'Morgen' : `In ${n} Tagen (Tag ${tr.day})`;
-  return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten${tr.host ? `, ausgerichtet von ${tr.host.name}` : ''}! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold. Die Schranken sind auf der Karte markiert.`;
+  const lords = tr.knights.filter((k) => k.herr).map((k) => k.name);
+  const wer = lords.length ? ` Es reiten ${lords.length > 1 ? `${lords.slice(0, -1).join(', ')} und ${lords[lords.length - 1]}` : lords[0]}.` : '';
+  return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten${tr.host ? `, ausgerichtet von ${tr.host.name}` : ''}! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold.${wer} Die Schranken sind auf der Karte markiert.`;
+}
+// Die Liste: die Herren der Gegend (fehden.js lädt sie ein, sie reiten mit ihrem Gefolge hin), dazu Ritter aus den
+// Orten ringsum und fahrende Ritter
+function tjListe(site, day, herren, r = 380) {
+  const lords = G.herrenTurnierRitter ? G.herrenTurnierRitter(site, day, herren, r) : [];
+  const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
+  const out = lords.map((k, i) => ({ ...k, col: /^#[0-9a-f]{6}$/i.test(k.col || '') ? k.col : cols[i % cols.length] }));
+  for (const name of knightsFor(site, 8)) {
+    if (out.length >= 8) break;
+    if (out.some((k) => k.name === name)) continue;
+    out.push({ name, col: cols[out.length % cols.length], skill: Math.round(rand(0.3, 0.85) * 100) / 100 });
+  }
+  return out;
 }
 // Beim Gast: Ein neues Turnier kommt mit der Welt des Gastgebers, die Herolde rufen es auch hier aus
 // (etwas später: die Uhr des Gastgebers geht der Welt zwar voraus, doch der Tag soll sicher schon nachgeholt sein)
@@ -209,12 +224,9 @@ function announce() {
     if (!lists) continue;
     const day = G.s.day + randInt(3, 5);
     const big = s.type === 'stadt' ? 1.5 : s.type === 'burg' ? 1.2 : 1;
-    const names = knightsFor(s, 8);
-    const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
     G.s.tourney = {
       site: s.id, day, lx: lists.lx, ly: lists.ly, prize: Math.round(randInt(140, 220) * big / 10) * 10, fee: Math.round(randInt(20, 35) * big),
-      knights: names.map((name, i) => ({ name, col: cols[i % cols.length], skill: Math.round(rand(0.3, 0.85) * 100) / 100 })),
-      joined: false, done: false,
+      knights: tjListe(s, day, s.type === 'stadt' ? 4 : 3), joined: false, done: false,
     };
     G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
     log(heraldText(G.s.tourney, s), 'gold');
@@ -234,12 +246,9 @@ export function cheatTourney() {
     const lists = findLists(s);
     if (!lists) continue;
     if (G.tour) endTour();
-    const names = knightsFor(s, 8);
-    const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
     G.s.tourney = {
       site: s.id, day: G.s.day, lx: lists.lx, ly: lists.ly, prize: 200, fee: 25,
-      knights: names.map((name, i) => ({ name, col: cols[i % cols.length], skill: Math.round(rand(0.3, 0.85) * 100) / 100 })),
-      joined: false, done: false,
+      knights: tjListe(s, G.s.day, 3), joined: false, done: false,
     };
     p.x = lists.lx + 1; p.y = lists.ly + 3.2; p.path = null;
     for (const c of partyMembers()) { c.x = p.x + 0.6; c.y = p.y + 0.4; }
@@ -263,11 +272,24 @@ export function dailyTourney() {
   if (!G.s.tourney && G.s.day >= 3 && G.s.day - (G.s.lastTourney || 0) >= 5 && Math.random() < 0.3) announce();
 }
 
-// Ohne dich: Ein Sieger wird ausgelost, nach Können gewichtet
+// Ohne dich: Die Gänge werden ausgewürfelt, nach Können gewichtet; die Herren gewinnen und verlieren Ehre (fehden.js)
 function finishUnseen(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site);
   if (tourneyJoined(tr)) { log(`Du bist nicht zum Turnier in ${s.name} erschienen. Das Startgeld ist verfallen.`, 'bad'); }
-  const w = tr.knights.slice().sort((a, b) => (b.skill + Math.random() * 0.5) - (a.skill + Math.random() * 0.5))[0];
+  let runde = tr.knights.filter((k) => !tjHuman(k)).sort(() => Math.random() - 0.5);
+  while (runde.length > 1) {
+    const next = [];
+    for (let i = 0; i + 1 < runde.length; i += 2) {
+      const a = runde[i], b = runde[i + 1], aw = a.skill + Math.random() * 0.5 > b.skill + Math.random() * 0.5;
+      const win = aw ? a : b, lose = aw ? b : a;
+      if (G.herrenTurnierGang) G.herrenTurnierGang(win, lose, Math.random() < 0.3);
+      next.push(win);
+    }
+    if (runde.length % 2) next.push(runde[runde.length - 1]);
+    runde = next;
+  }
+  const w = runde[0] || tr.knights[0];
+  if (G.herrenTurnierSieger) G.herrenTurnierSieger(w);
   const p = G.s.player;
   if (Math.hypot(s.x - p.x, s.y - p.y) < 120 * MAP_K) log(`${w.name} hat das Turnier von ${s.name} gewonnen, heißt es.`);
   tr.done = true;
@@ -326,11 +348,8 @@ export function hostTourneyBlock(size) {
   return '';
 }
 // Die Ritter: Herren der Gegend (herren.js), dazu Ritter aus den Orten ringsum
-function tjHostKnights(site, cfg) {
-  const lords = G.herrenNahe ? G.herrenNahe(site.x, site.y, 500, true).slice(0, cfg.herren) : [];
-  const names = lords.map((l) => l.name).concat(knightsFor(site, 8)).filter((n, i, a) => a.indexOf(n) === i).slice(0, 8);
-  const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
-  return names.map((name, i) => ({ name, col: cols[i % cols.length], skill: Math.round(rand(i < lords.length ? 0.55 : 0.3, i < lords.length ? 0.9 : 0.85) * 100) / 100 }));
+function tjHostKnights(site, cfg, day) {
+  return tjListe(site, day, cfg.herren, 500);
 }
 // Beim Gastgeber (oder im Einzelspiel): das Turnier anlegen
 export function tourneyHost(seat, a) {
@@ -345,7 +364,7 @@ export function tourneyHost(seat, a) {
   const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'Ein Herr';
   G.s.tourney = {
     site: site.id, day: G.s.day + cfg.days, lx: lists.lx, ly: lists.ly, prize: cfg.prize, fee: cfg.fee,
-    knights: tjHostKnights(site, cfg), joined: false, done: false, host: { seat: seat || 'solo', name, size: a.size },
+    knights: tjHostKnights(site, cfg, G.s.day + cfg.days), joined: false, done: false, host: { seat: seat || 'solo', name, size: a.size },
   };
   G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
   if (G.mp) mpWorldSoon();
@@ -434,7 +453,8 @@ function setupTour(tr) {
       u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
       // Ein Wappen für jeden Ritter (aus seinem Namen), das seine Schabracke trägt
       const ids = Object.keys(CHARGES), hsh = [...k.name].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
-      if (/^#[0-9a-f]{6}$/i.test(k.col || '')) u.arms = { field: k.col, metal: hsh % 2 ? 'gold' : 'silber', charge: ids[hsh % ids.length] };
+      if (k.arms && k.arms.field) u.arms = k.arms;
+      else if (/^#[0-9a-f]{6}$/i.test(k.col || '')) u.arms = { field: k.col, metal: hsh % 2 ? 'gold' : 'silber', charge: ids[hsh % ids.length] };
       u.mounted = true; u.noSep = true; u.tourney = true;
     }
     const tent = tentSpot(t, i);
@@ -867,6 +887,8 @@ function endMatch(t, m) {
 function applyEnd(t, m, win, lose, lot) {
   lose.out = true;
   m.lot = lot;
+  // Ehre und Groll der Herren (fehden.js); gerechnet beim Gastgeber
+  if (!t.mirror && G.herrenTurnierGang) G.herrenTurnierGang(win, lose, !!m.unhorsed && m.unhorsed === lose);
   const score = `${Math.max(m.ptsA, m.ptsB)}:${Math.min(m.ptsA, m.ptsB)}${m.lot ? ', das Los entscheidet' : ''}`;
   if (win.me) log(`Du besiegst ${akk(lose.name)}${m.unhorsed ? ' und hebst ihn aus dem Sattel' : ` nach Punkten (${score})`}!`, 'good');
   else if (lose.me) {
@@ -899,6 +921,7 @@ function applyCrown(t, k) {
   t.stage = 'ende'; t.t = 0;
   const s = t.site;
   if (!k) { if (!t.mirror) t.tr.done = true; return; }
+  if (!t.mirror && G.herrenTurnierSieger) G.herrenTurnierSieger(k);
   if (k.me) {
     const prize = t.tr.prize;
     G.s.gold += prize;

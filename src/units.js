@@ -335,6 +335,8 @@ export function setPlayerPath(x, y) {
 export function groupHostile(g) {
   const gt = GROUP_TYPES[g.type];
   if (g.provoked) return true;
+  // Fehde mit einem Herrn, Acht oder Bann (fehden.js)
+  if (G.herrFeindHeld && G.herrFeindHeld(g)) return true;
   if (gt.hostile) return !(g.type === 'banditen' && isAlly('waldleute'));
   return g.faction ? isHostileFaction(g.faction) : false;
 }
@@ -860,6 +862,8 @@ export function provokeGroup(g) {
   g.provoked = true;
   engageGroup(g, 'ich');
   if (g.mirror && G.onMirrorProvoke) G.onMirrorProvoke(g);
+  // Ein Vogelfreier oder dein Fehdegegner (fehden.js): Das ist dein Recht, es kostet weder Ansehen noch Frieden
+  if (g.herrId && G.herrFreiErlaubt && G.herrFreiErlaubt(g.herrId)) { log(`Du greifst ${gt.acc} an. Das Recht ist auf deiner Seite.`, 'bad'); return; }
   if (g.faction) changeRep(g.faction, -5);
   log(`Du greifst ${gt.acc} an!`, 'bad');
   // Gottesfriede: Donnerstag bis Sonntag ruht die Fehde (Räuber und Waldleute ausgenommen)
@@ -1706,6 +1710,8 @@ export function groupsFeud(a, b) {
   // Zwei Heerführer: nur Parteien, die gegeneinander Krieg führen (Richards Sachsen und sein normannisches Aufgebot nicht)
   const ca = cmdOfGroup(a), cb = cmdOfGroup(b);
   if (ca && cb) return cmdHostile(ca, cb);
+  // Zwei Herren in Fehde (fehden.js); wer vogelfrei ist, wird von jedem Herrn angegriffen
+  if (a.herrId && b.herrId && G.herrenFehde && G.herrenFehde(a.herrId, b.herrId)) return true;
   const fa = a.faction, fb = b.faction;
   if (!fa || !fb || fa === fb) return false;
   return FACTIONS[fa].rivals.includes(fb) || FACTIONS[fb].rivals.includes(fa);

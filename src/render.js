@@ -29,7 +29,7 @@ import { snowLevel, lookSeason, treeSeason, weatherKind, precip } from './weathe
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
 import { baron, baronColor, baronPlots, baronLayout, BARONS } from './barons.js';
-import { drawCharge, drawKnightPlate, chargeFit } from './heraldry.js';
+import { drawCharge, drawKnightPlate, chargeFit, drawTeilRect, armsKey, chargeSpots } from './heraldry.js';
 import { drawShires } from './shires.js';
 import { drawHerrschaften, drawHerrschaftNamen } from './herrschaften.js';
 import { siteColor } from './holdings.js';
@@ -7065,7 +7065,7 @@ const ROSS_LAGE = [[-0.402, -1.236, 0], [0.402, 1.098, 1.999]];
 const ROSS_TUCH = { bilder: [[0.5, 1.15, 0.42], [-0.48, 1.15, 0.34]], saum: [0.6, 0.67] };
 const tuchCache = new Map();
 function wappenTuch(arms) {
-  const key = `${arms.field}|${arms.metal}|${arms.charge}`;
+  const key = armsKey(arms);
   let t = tuchCache.get(key);
   if (t) return t;
   const [lo, hi] = ROSS_LAGE, K = 160;
@@ -7073,6 +7073,8 @@ function wappenTuch(arms) {
   const cv = makeCanvas(W, H), g = cv.getContext('2d');
   const X = (y) => (y - lo[1]) * K, Y = (z) => (hi[2] - z) * K;
   g.fillStyle = /^#[0-9a-f]{6}$/i.test(arms.field || '') ? arms.field : '#7a2a22'; g.fillRect(0, 0, W, H);
+  // Heroldsbild der zeitgenössischen Wappen (Balken, Schach …) über das ganze Tuch
+  drawTeilRect(g, arms, 0, 0, W, H);
   g.fillStyle = arms.metal === 'silber' ? '#e2e0d8' : '#d6b040';
   g.fillRect(0, Y(ROSS_TUCH.saum[1]), W, Y(ROSS_TUCH.saum[0]) - Y(ROSS_TUCH.saum[1]));
   for (const [y, z, sz] of ROSS_TUCH.bilder) drawCharge(g, arms, X(y), Y(z), sz * K);
@@ -7117,7 +7119,7 @@ function riderArms(u) {
 function horseCell(kind, anim, dir, frame, color, arms = null, lv = 0) {
   const lage = kind === 'ross' && arms && arms.charge ? ART[`pferd3d_ross_${anim}_lage`] : null;
   if (kind === 'ross' && arms && arms.charge && !lage) wantArt(`pferd3d_ross_${anim}_lage`);
-  const base0 = `${kind}|${anim}|${dir}|${frame}|${color}${lage ? `|${arms.field}|${arms.metal}|${arms.charge}` : ''}`, key = `${base0}|${lv}`;
+  const base0 = `${kind}|${anim}|${dir}|${frame}|${color}${lage ? `|${armsKey(arms)}` : ''}`, key = `${base0}|${lv}`;
   let cv = pcGet(horseCache, key);
   if (cv) return cv;
   // Verkleinert: aus dem vollen Bild (das gemerkt bleibt), so wird die Schabracke nicht für jede Stufe neu gemalt
@@ -7464,7 +7466,7 @@ function armsSprite(id, arms, color) {
   if (!arms || !arms.field) return figSprite(id, color);
   const im = ART[id];
   if (!im) return null;
-  const key = `${id}|wappen|${arms.field}|${arms.metal}|${arms.charge}`;
+  const key = `${id}|wappen|${armsKey(arms)}`;
   let s = spriteCache.get(key);
   if (s) return s;
   const W = im.width, H = im.height, cv = makeCanvas(W, H), g = cv.getContext('2d');
@@ -7487,8 +7489,11 @@ function armsSprite(id, arms, color) {
       const bw = x1 - x0 + 1, bh = y1 - y0 + 1, face = Math.max(bw, bh * 0.78);
       const ac = makeCanvas(bw, bh), ag = ac.getContext('2d');
       ag.fillStyle = arms.field; ag.fillRect(0, 0, bw, bh);
+      drawTeilRect(ag, arms, 0, 0, bw, bh);
       ag.save(); ag.scale(bw / face, 1);
-      drawCharge(ag, arms, face / 2, bh * 0.42, Math.min(face * 0.78, bh * 0.62));
+      // Mehrere Wappenbilder (zeitgenössische Wappen): verteilt wie auf dem Schild, sonst eines oben mittig
+      if ((arms.n || 1) > 1 || arms.teil) for (const [x, y, k] of chargeSpots(arms)) drawCharge(ag, arms, (x / 100) * face, (y / 116) * bh, k * Math.min(face, bh * 0.86));
+      else drawCharge(ag, arms, face / 2, bh * 0.42, Math.min(face * 0.78, bh * 0.62));
       ag.restore();
       const t = ag.getImageData(0, 0, bw, bh).data;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {

@@ -556,6 +556,10 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 #dialog[hidden] { display: none; }
 .dialog-card { width: min(440px, 100%); padding: 18px 20px; border-radius: 5px; background: var(--parchment); color: var(--ink); border: 2px solid var(--oak-edge); box-shadow: 0 16px 40px var(--shadow); font-family: var(--font-body); font-size: 17px; }
 .dialog-card .row { justify-content: flex-end; }
+.dialog-head { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 12px; }
+.dialog-head p { margin: 0; flex: 1; }
+#dialog-arms { flex: none; margin-top: 2px; }
+#dialog-arms[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- Titel */
 #title {

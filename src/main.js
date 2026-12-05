@@ -57,6 +57,10 @@ import { darkness, seasonIndex, hourOf } from './sim.js';
 import { isoX, isoY } from './iso.js';
 // Gesandtschaften (über G.gesandt und G.dailyGesandte): zuletzt geladen, damit die Reihenfolge der übrigen Module bleibt
 import './gesandte.js';
+// Fehden, Acht und Bann der Herren: zuletzt, es greift auf Herren, Landfrieden und Politik zu
+import './fehden.js';
+// Zeitgenössische Wappen der Herren und Könige (über G.herrWappen, G.parteiWappen)
+import './wappen.js';
 import './herren.js';
 import { heimParteien, birth } from './familie.js';
 import { bodenZone, bodenAnteile } from './boden.js';

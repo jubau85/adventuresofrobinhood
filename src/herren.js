@@ -186,6 +186,8 @@ export function herren() {
   return HERR_LIST || [];
 }
 
+export function herrById(id) { herren(); return (HERR_BY_ID && HERR_BY_ID.get(id)) || null; }
+
 function herrNow() { return (G.s.day || 1) * DAY_LEN + (G.s.time || 0); }
 function herrSite(id) { return G.world.sites.find((s) => s.id === id); }
 
@@ -196,7 +198,7 @@ function herrStandAt(s) {
   return p ? { x: p.x + 0.5, y: p.y + 0.5 } : { x: s.x, y: s.y };
 }
 
-function herrState(l) {
+export function herrState(l) {
   const st = (G.s.herren = G.s.herren || {});
   let o = st[l.id];
   if (!o) {
@@ -273,6 +275,8 @@ function herrMaterialize(l, o) {
   lead.herrLead = true;
   // Waffenrock in der Farbe des Gebiets, das Gefolge in der Livree der Partei
   if (type === 'herr') { lead.tunic = l.color; lead.livery = l.color; }
+  // Sein Wappen (wappen.js) auf Schild und Schabracke
+  if (type === 'herr' && G.herrWappen) lead.arms = G.herrWappen(l, o);
   const liv = LIVERY[l.faction];
   if (liv) for (const m of g.members) if (m !== lead && (m.cls === 'soldat' || m.cls === 'ritter')) { m.tunic = liv; m.livery = liv; }
   g.wait = 0.5;
@@ -285,7 +289,10 @@ function herrGroupOf(o) { return o.g ? G.groups.find((g) => g.id === o.g) : null
 
 function herrLiveTick(l, o, g, dt) {
   o.x = g.x; o.y = g.y;
+  // Mit wem er zuletzt kämpft: mit dir (oder einem Mitspieler) oder mit dem Gefolge eines anderen (fehden.js)
+  if (g.engaged || g.provoked) o.kampf = 'held'; else if (g.feud) o.kampf = 'npc';
   if (g.engaged || g.feud || g.provoked) return;
+  o.kampf = null;
   if (o.to) {
     const s = herrSite(o.to), p = herrStandAt(s);
     if (Math.hypot(p.x - g.x, p.y - g.y) < 3.5) { o.at = o.to; o.to = null; o.until = herrNow() + herrStayFor(l, o.at, o); g.forced = null; g.path = null; g.wait = 6; return; }
@@ -323,12 +330,12 @@ function herrenTick(dt) {
     if (o.g && !g) {
       // Die Gruppe ist fort: gefallen oder von anderer Hand entfernt
       o.g = null;
-      if (o.lead && o.lead.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o);
+      if (o.lead && o.lead.hp <= 0 && !o.despawned && !o.dead) herrFallen(l, o, o.kampf !== 'npc');
       o.lead = null; o.despawned = false;
     }
     if (g && o.lead && o.lead.hp <= 0 && !o.dead) {
       // Der Herr ist gefallen, sein Gefolge zerstreut sich (verkehr.js räumt es weg, wenn niemand mehr hinsieht)
-      herrFallen(l, o);
+      herrFallen(l, o, !!(g.engaged || g.provoked) || !g.feud);
       g.herrId = null; g.local = true; o.g = null; o.lead = null;
       continue;
     }
@@ -383,13 +390,17 @@ G.herrenRaffen = (sec) => {
   G.s.time = t0;
 };
 
-function herrFallen(l, o) {
-  o.dead = G.s.day;
+// byHeld: durch dich (oder einen Mitspieler); sonst im Kampf gegen das Gefolge eines anderen Herrn
+function herrFallen(l, o, byHeld = true) {
+  o.dead = G.s.day; o.kampf = null;
   const s = herrSite(l.seat);
   const nm = herrDisplayName(l, o);
+  // Fehde, Acht und Bann (fehden.js): Freiwild und Fehdegegner kosten kein Ansehen
+  if (G.herrFallFehde && G.herrFallFehde(l, o, byHeld)) return;
   if (herrGeistlich(l) || l.kind === 'abt') {
     changeRep('kirche', -20);
     log(`${nm[0].toUpperCase()}${nm.slice(1)} ist erschlagen. Die Glocken von ${s.name} läuten, und die Kirche verflucht den Täter (Ansehen bei der Kirche −20).`, 'bad');
+    if (G.heldBann) G.heldBann(`Du hast ${l.kind === 'abt' ? 'einen Abt' : 'einen Bischof'} erschlagen`);
   } else {
     if (FACTIONS[l.faction]) changeRep(l.faction, -12);
     addRenown(4);
@@ -442,28 +453,34 @@ G.onTravelerClick = (g, u) => {
   const o = herrState(l), seat = herrSite(l.seat), to = o.to && herrSite(o.to), at = !o.to && herrSite(o.at);
   const nm = herrDisplayName(l, o), Nm = nm[0].toUpperCase() + nm.slice(1);
   const wo = to ? `auf dem Weg nach ${to.name}` : at && at !== seat ? `zu Gast in ${at.name}` : `daheim in ${seat.name}`;
-  const rob = { label: 'Überfallen', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } };
+  // Fehden, Acht und Bann (fehden.js): ein Satz mehr und weitere Knöpfe (Buße, Sühne, Fehde ansagen)
+  const fx = G.herrenFehdeDialog ? G.herrenFehdeDialog(l, o, g, u) : { text: '', buttons: [] };
+  const frei = G.herrFreiErlaubt && G.herrFreiErlaubt(l.id);
+  const rob = { label: frei ? 'Angreifen (Freiwild)' : 'Überfallen', fn: () => { provokeGroup(g); const p = G.s.player; p.attackTarget = u; p.path = null; } };
+  const alts = [...fx.buttons, rob];
   const met = (G.s.herrenMet = G.s.herrenMet || {});
   if (herrGeistlich(l) || l.kind === 'abt') {
     const amt = l.kind === 'abt' ? `Herr von ${l.gebietName}` : l.title === 'Erzbischof' ? `Erzbischof in ${seat.name}` : `Bischof von ${seat.name}`;
-    confirmDialog(`${Nm}, ${amt}, ${wo}. Domherren tragen das Kreuz voran, zwei Wachen gehen nebenher. Wer ihn überfällt, hat die ganze Kirche gegen sich.`,
+    confirmDialog(`${Nm}, ${amt}, ${wo}. Domherren tragen das Kreuz voran, zwei Wachen gehen nebenher.${frei ? '' : ' Wer ihn überfällt, hat die ganze Kirche gegen sich.'}${fx.text}`,
       'Um den Segen bitten (10 Gold)', () => {
         if (G.s.gold < 10) { log('Du hast keine zehn Münzen für die Kollekte.', 'bad'); return; }
         G.s.gold -= 10;
         if (!met[l.id]) { met[l.id] = G.s.day; changeRep('kirche', 2); log(`${Nm} segnet dich und dein Gefolge (Ansehen bei der Kirche +2).`, 'good'); }
         else log(`${Nm} segnet dich noch einmal.`);
-      }, null, rob);
+      }, null, alts);
     return true;
   }
+  const wap = G.herrWappen ? G.herrWappen(l, o) : null;
+  if (wap && G.wappenText) fx.text += ` Sein Wappen: ${G.wappenText(wap)}`;
   const herr = l.kind === 'sheriff' ? `der Mann des Königs in ${l.gebietName}` : `Herr von ${l.gebietName}`;
-  confirmDialog(`${Nm}, ${herr}, ${wo}, mit Rittern und Knechten. Sein Sitz ist ${seat.name}.${FACTIONS[l.faction] ? ` Er steht zu ${FACTIONS[l.faction].short === FACTIONS[l.faction].name ? FACTIONS[l.faction].name : `den ${FACTIONS[l.faction].short}`}.` : ''}`,
+  confirmDialog(`${Nm}, ${herr}, ${wo}, mit Rittern und Knechten. Sein Sitz ist ${seat.name}.${FACTIONS[l.faction] ? ` Er steht zu ${FACTIONS[l.faction].short === FACTIONS[l.faction].name ? FACTIONS[l.faction].name : `den ${FACTIONS[l.faction].short}`}.` : ''}${fx.text}`,
     'Grüßen', () => {
       if (!met[l.id]) {
         met[l.id] = G.s.day;
         if (FACTIONS[l.faction]) changeRep(l.faction, 1);
         log(`${Nm} erwidert deinen Gruß und merkt sich deinen Namen${FACTIONS[l.faction] ? ` (Ansehen bei ${FACTIONS[l.faction].short} +1)` : ''}.`, 'good');
       } else log(`${Nm} nickt dir zu und reitet weiter.`);
-    }, null, rob);
+    }, null, alts, wap);
   return true;
 };
 
@@ -499,7 +516,12 @@ G.drawHerrenMap = (c, v, w, h, miniPos) => {
     let x = q.x;
     while (icons.some((p) => Math.abs(p.x - x) < 11 * s && Math.abs(p.y - q.y) < 9 * s)) x += 12 * s;
     icons.push({ x, y: q.y });
-    if (herrGeistlich(l) || l.kind === 'abt') herrMitre(c, x, q.y, s);
+    // Vogelfreie (fehden.js) tragen einen roten Ring
+    if (G.herrFreiwildMap && G.herrFreiwildMap(l.id)) { c.beginPath(); c.arc(x, q.y, 8.5 * s, 0, Math.PI * 2); c.lineWidth = 2.2; c.strokeStyle = '#c0281e'; c.stroke(); }
+    // Nah heran: der Wappenschild statt der Krone
+    const wap = big && !herrGeistlich(l) && l.kind !== 'abt' && G.herrWappen ? G.herrWappen(l, o) : null;
+    if (wap && G.drawArmsMap) G.drawArmsMap(c, wap, x, q.y - 7 * s, 11 * s);
+    else if (herrGeistlich(l) || l.kind === 'abt') herrMitre(c, x, q.y, s);
     else herrCrown(c, x, q.y, s, l.kind === 'sheriff' ? '#c9c2b0' : l.color);
     if (!big) continue;
     const label = herrDisplayName(l, o), lw = c.measureText(label).width;
