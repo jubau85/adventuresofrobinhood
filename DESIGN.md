@@ -2235,6 +2235,32 @@ zwei Drittel und schreibt Zelle, Fußpunkt und Maßstab nach GREIF_BOGEN in src/
   Habicht trifft. Hoch fliegende Vögel werden nach Rauch und Bäumen gezeichnet, mit einem Schatten am Boden, der mit
   der Höhe kleiner und blasser wird.
 
+## Baustellen der Heimatburg aus Blender
+
+Die gemalten Baustellen, Absteckungen und Baustoffe aus Paket 6 und die gezeichneten Gerüststriche sind ersetzt durch
+Szenen aus tools/baustelle_baukasten.py (auf dem Burgbaukasten tools/eigen_baukasten.py aufgebaut, gleiche Kamera,
+gleiches Licht, Winterbilder dazu). tools/baustelle_packen.py packt sie in eigene Bögen (baustelle_1 … _3,
+baustelle_hof_1 … _3, turmbau, lose), ohne die Gebäudebögen anzufassen, und schreibt Fußpunkte und Stellen
+(EIGEN_P5, P5 `eigen_<name>`, EIGEN_PLATZ).
+
+- **Neubau in drei Stufen** nach dem Baufortschritt: 1 Absteckung mit Pflöcken und Schnur, halb gesetzter
+  Steinsockel, Quader, Trage, Sand-, Kalk- und Mörtelhaufen; 2 Sockel und Fachwerkständer mit Leiter, Sägebock mit
+  Spänen, Bauholz (vor der Mauer ein Hebebaum); 3 Fachwerk mit Dachstuhl, Gerüst vor der Langseite, Strohschauben.
+  Vor der Mauer größer als im Hof. Je Stufe zwei Arbeiter an den Stellen der Szene (`werk`), mit Hacke, Hammer, Axt
+  und Säge. Das Bauschild steht an der Stelle `schild`.
+- **Ausbau eines stehenden Gebäudes:** Gerüst aus einzelnen Feldern (1,65 m Feldweite, Gerüstlage alle 1,5 m,
+  Streben, Leitern) vor den beiden sichtbaren Wänden des Hauptrechtecks, niedrig (3,5 m) oder hoch (5,8 m, Halle,
+  Kaserne, Kapelle, Hospiz, Stall); dazu Quader, Bauholz und zwei Arbeiter. Die Gerüstfelder gehen einzeln in die
+  Tiefensortierung, damit Arbeiter davor und dahinter stehen können.
+- **Burgausbau:** Steintürme wachsen als turmbau_1 … _3 (Mauerstümpfe mit Rüstlöchern im umlaufenden Gerüst, zuletzt
+  mit Galgen und Seilrolle); der Bergfried bekommt ein doppeltes hohes Gerüst. Vor dem Tor liegen Bauholz, Quader und
+  Bruchstein, Sand und Kalk, daneben ein Hebebaum.
+- **Äußerer Ring und Reparaturstellen:** Mauerstücke bekommen einen Gerüstlauf längs der Mauer, Türme und Tore ringsum.
+  Alle Stellen, die bisher `drawScaffold` nutzten (Reparaturen in der Welt, Palisade), zeichnen das Gerüst aus den
+  Feldern; nur solange die Bilder fehlen, die alten Striche.
+- **Bauschild:** Pfosten mit dunklem Brett (eigen_schild), das Zeichen des Gebäudes hell darauf.
+- Mitspieler-Burgen zeigen dieselben drei Stufen und Gerüste.
+
 ## Gewerbe um 1190: Abgleich mit der Geschichte
 
 Grundlage für Mühlen, Weinbau, Brauen, Handwerk in den Städten und die Warenwirtschaft (Aufgaben Gewerbe 1–4 und

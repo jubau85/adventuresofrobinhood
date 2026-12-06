@@ -1,8 +1,8 @@
 # Bauplätze der eigenen Burg aus tools/eigen_baukasten.py packen: je Platz ein Bildbogen mit allen Zuständen (heil,
 # ausgebessert, abgebrannt, Winter, beim Acker Frühling und Herbst, beim Wachturm das Vordergrundbild), zugeschnitten
 # auf den Inhalt; die langen Schatten laufen weich aus. Schreibt ins Spiel:
-#   src/assets.js   EIGEN_ZELLEN (Bogen und Zelle je Bild; Absteckung, Baustelle und loses Baumaterial bleiben aus
-#                   Paket 6) und die Liste der Bögen (eigenbogen_*)
+#   src/assets.js   EIGEN_ZELLEN (Bogen und Zelle je Bild; Baustellen, Turmbau und loses Baumaterial bleiben, sie kommen
+#                   aus tools/baustelle_packen.py) und die Liste der Bögen (eigenbogen_*)
 #   src/render.js   EIGEN_P5 (Fußpunkt je Bild in Weltpixeln) und EIGEN_FEUER (Rauch über der Brandstätte)
 #   src/castle.js   EIGEN_PLATZ (Grundflächen, Pferche und Koppeln, Stellen für die Leute je Platz)
 #   python3 -I tools/eigen_packen.py <render-ordner> [<weiterer-ordner> …]
@@ -52,7 +52,8 @@ def main(*quellen):
         meta['plaetze'].update(m['plaetze'])
     out = os.path.join(ROOT, 'assets', 'eigen')
     alt = json.load(open(os.path.join(out, 'eigen.json')))
-    behalten = {k: v for k, v in alt.items() if k.startswith(('absteckung', 'baustelle', 'bauholz', 'steinquader', 'materialhaufen', 'bauplatz_schild'))}
+    # Baustellen, Turmbau und lose Baustoffe kommen aus tools/baustelle_baukasten.py (tools/baustelle_packen.py) und bleiben
+    behalten = {k: v for k, v in alt.items() if k.startswith(('baustelle', 'turmbau', 'bauholz', 'steinquader', 'materialhaufen', 'geruest', 'hebezeug', 'schild'))}
     alte_boegen = set(v['zelle'][0] for v in behalten.values())
     for f in glob.glob(os.path.join(out, '*.webp')):
         if os.path.basename(f)[:-5] not in alte_boegen: os.remove(f)
@@ -72,6 +73,8 @@ def main(*quellen):
             boegen.setdefault(b['platz'], []).append((teil, im))
         if b.get('feuer'): feuer[key] = b['feuer']
     zellen = {k: v['zelle'] for k, v in behalten.items()}
+    for k, v in behalten.items():
+        if k.startswith(('baustelle', 'turmbau')) and 'p5' in v: p5[k] = v['p5']
     for platz, items in boegen.items():
         (W, Hh), pos = shelf(items)
         sheet = Image.new('RGBA', (W, Hh), (0, 0, 0, 0))
@@ -93,7 +96,10 @@ def main(*quellen):
     ersetze(r, r'^const EIGEN_P5 = .*;$', 'const EIGEN_P5 = ' + json.dumps(p5, separators=(',', ':')) + ';')
     ersetze(r, r'^const EIGEN_FEUER = .*;$', 'const EIGEN_FEUER = ' + json.dumps(feuer, separators=(',', ':')) + ';')
     c = os.path.join(ROOT, 'src', 'castle.js')
-    ersetze(c, r'^const EIGEN_PLATZ = .*;$', 'const EIGEN_PLATZ = ' + json.dumps(meta['plaetze'], separators=(',', ':')) + ';')
+    alt_pl = json.loads(re.search(r'^const EIGEN_PLATZ = (.*);$', open(c, encoding='utf-8').read(), flags=re.M).group(1))
+    plaetze = {k: v for k, v in alt_pl.items() if k.startswith(('baustelle', 'schild'))}
+    plaetze.update(meta['plaetze'])
+    ersetze(c, r'^const EIGEN_PLATZ = .*;$', 'const EIGEN_PLATZ = ' + json.dumps(plaetze, separators=(',', ':')) + ';')
     groesse = sum(os.path.getsize(os.path.join(out, n + '.webp')) for n in boegen)
     print(len(p5), 'Bilder in', len(boegen), 'Bögen,', round(groesse / 1e6, 1), 'MB')
 
