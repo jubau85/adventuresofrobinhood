@@ -90,8 +90,9 @@ const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
 // Pakete: Bilder einer Figur (Name bis zum ersten „_“, bei Rüstungsvarianten mit der Rüstung) liegen zusammen in einer
 // Datei. So holt das Spiel eine Figur mit einem Abruf und die Seite kommt mit wenigen Dateien aus
 const RUESTUNG = new Set(['edel', 'gambeson', 'kette', 'leder', 'ritter', 'schuppe']);
-// Kathedralen und Pfarrkirchen (0.8.34) sind große Bilder; ein Paket je Baustil, damit eine Stadt nur ihren Stil holt
-const JE_STIL = new Set(['dom', 'pfarr']);
+// Kathedralen und Pfarrkirchen (0.8.34) sind große Bilder; ein Paket je Baustil, damit eine Stadt nur ihren Stil holt.
+// Dorfkirchen und Kapellen (0.8.47) ebenso je Gegend
+const JE_STIL = new Set(['dom', 'pfarr', 'dorfkirche', 'kapelle']);
 function packKey(p) {
   const parts = p.split('/');
   const t = parts[parts.length - 1].replace(/\.webp$/, '').split('_');

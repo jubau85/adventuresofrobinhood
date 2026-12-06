@@ -2261,6 +2261,37 @@ baustelle_hof_1 … _3, turmbau, lose), ohne die Gebäudebögen anzufassen, und 
 - **Bauschild:** Pfosten mit dunklem Brett (eigen_schild), das Zeichen des Gebäudes hell darauf.
 - Mitspieler-Burgen zeigen dieselben drei Stufen und Gerüste.
 
+## Dorfkirchen und Kapellen nach Gegend
+
+Kleine Orte bekamen bisher keine Kirche. Jetzt stehen in Dörfern, Märkten, Burgdörfern und Hallen eine Dorfkirche und
+in etwa der Hälfte der Weiler eine Kapelle, jeweils in der Bauweise der Gegend um 1190. Die Szenen baut
+tools/kirchen_baukasten.py (`dorfkirche_<art>`, `kapelle_<art>`, Sommer und Winter, mit Patina und Efeu aus
+tools/leben.py), tools/haus_packen.py packt sie in eigene Bögen (baukasten_dorfkirche, baukasten_kapelle).
+
+| Art | Gegenden | Dorfkirche | Kapelle |
+|---|---|---|---|
+| angel | England | Holz: Wände aus senkrecht gespaltenen Stämmen (Greensted), Strohdach, Chor, kleiner Dachreiter | dasselbe kleiner |
+| kelt | Irland, Schottland, Wales | Stein mit Antae und Eckquadern, Strohdach, Glockengiebel, Ringkreuz | Oratorium mit Steinplattendach |
+| reich | Rheinland, Alpen | Stein, Chorturmkirche (Turm über dem Chor) | Fachwerk mit Schindeldach und Dachreiter |
+| nord | Norddeutschland | Holz: Bohlenkirche auf Feldsteinsockel, Reetdach, freistehender Glockenstapel | Glockengalgen daneben |
+| skand | Skandinavien | Stabkirche: geteerte Stäbe, Svalgang, Apsis, Drachenköpfe | einfache Stabkapelle |
+| osten | Polen und der Osten | Blockbau mit Schindeln, Soboty (umlaufendes Vordach), Dachreiter | Blockkapelle |
+| ungarn | Ungarn | Rotunde aus Stein mit Apsis und Kegeldach | kleinere Rotunde |
+| frz | Frankreich | Saal mit Chor und Apsis, Strebepfeiler, Dachreiter mit Schieferspitze | Saal mit Apsis und Glockengiebel |
+| sued | Aquitanien, Okzitanien, Italien, Iberien, Korsika, Sizilien | Saal mit Apsis, flaches Rundziegeldach, Glockengiebel mit zwei Bögen | dasselbe mit einem Bogen |
+
+Holz nur dort, wo um 1190 Dorfkirchen noch aus Holz standen (England neben den ersten Steinbauten, Norddeutschland,
+Skandinavien, Polen; im Reich Weilerkapellen in Fachwerk). Wo Dorfkirchen schon aus Stein gebaut wurden (Rheinland,
+Frankreich, der Süden, die irischen Steinkirchen, die ungarischen Rotunden), bleibt es bei Stein. Al-Andalus zeigt eine
+kleine Moschee, Flandern behält seine gemalte Kirche.
+
+**Im Spiel:** `placeVillageChurch` (world.js) setzt die Kirche nach allen Häusern und Sonderorten und vor den
+Friedhöfen, mit eigenem Zufall je Ort. Die Nummern der Häuser bleiben so gleich, alte Spielstände (Bau, Schaden)
+passen weiter. Die Kirche sucht einen freien Platz auf einem Ring um die Ortsmitte, nicht auf Acker, Sand oder
+Wasser und nicht in der Palisade einer Halle. Sie ist eine echte Kirche: Leute beten dort, die Glocke läutet, der
+Friedhof legt sich daneben (nicht bei Weilern). `churchSprite` (render.js) wählt das Bild über `kitRegion` und
+`DORFKIRCHE_ART`.
+
 ## Gewerbe um 1190: Abgleich mit der Geschichte
 
 Grundlage für Mühlen, Weinbau, Brauen, Handwerk in den Städten und die Warenwirtschaft (Aufgaben Gewerbe 1–4 und

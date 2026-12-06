@@ -1000,6 +1000,7 @@ function* worldSteps(seed, opts) {
   for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' || s.type === 'abtei' || s.klein ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
   for (const f of W.farms) genFarm(W, f, rng);
   placePois(W, rng);
+  for (const s of W.sites) placeVillageChurch(W, s, mulberry32((seed ^ strHash(s.id) ^ 0x6b1c) >>> 0));
   { const kirchen = churchesBySite(W); for (const s of W.sites) placeCemetery(W, s, kirchen); }
   yield [0.76, 'Höfe und Lager'];
   pruneLockedHouses(W);
@@ -1062,6 +1063,7 @@ function* testWorldSteps(seed) {
   yield [0.5, 'Burgen'];
   for (const s of W.sites) genBuildings(W, s, rng);
   W.pois = []; W.wallRuins = [];
+  for (const s of W.sites) placeVillageChurch(W, s, mulberry32((seed ^ strHash(s.id) ^ 0x6b1c) >>> 0));
   { const kirchen = churchesBySite(W); for (const s of W.sites) placeCemetery(W, s, kirchen); }
   pruneLockedHouses(W);
   W.buildings.forEach((b, i) => { b.idx = i; });
@@ -2023,6 +2025,48 @@ function footprintFree(W, x, y, wx, wy, margin = 0.4) {
 
 const TAVERN_SIGNS = ['krug', 'krone', 'hirsch', 'eber', 'schwan'];
 const TAVERN_NAMES = ['Zum Goldenen Krug', 'Zur Krone', 'Zum Weißen Hirsch', 'Zum Blauen Eber', 'Zum Schwan', 'Zum Roten Löwen', 'Zur Glocke', 'Zum Pilger'];
+
+// Dorfkirchen (seit 0.8.47): Dörfer, Marktflecken, Burgdörfer und die Halle bekommen ihre Kirche nach Landesart (render.js
+// churchSprite: dorfkirche_<art>), gut die Hälfte der Weiler in den Lücken eine Kapelle (kapelle_<art>). Gesetzt nach allen
+// Häusern und mit eigenem Zufall je Ort: Die übrige Welt und die Nummern der Häuser (Spielstände) bleiben, wie sie waren.
+// Abstand zu den Häusern, damit keine Tür zugestellt wird; nicht auf Acker, Ufersand oder Wasser, bei der Halle außerhalb
+// der Palisade. In Ungarn eine Rundkirche (fast quadratische Grundfläche).
+const DORFKIRCHE_ORTE = new Set(['dorf', 'markt', 'burg', 'halle']);
+function placeVillageChurch(W, s, rng) {
+  if (!DORFKIRCHE_ORTE.has(s.type) || s.plotSeat) return;
+  if (s.type === 'dorf' && s.klein && rng() > 0.55) return;
+  if (W.buildings.some((b) => b.site === s.id && (b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale')))) return;
+  const kap = !!s.klein, rund = s.realm === 'hu', N = W.N;
+  const groessen = kap ? (rund ? [[1.6, 1.35]] : [[1.8, 1.15], [1.5, 1.0]]) : rund ? [[2.3, 1.8], [2.0, 1.6]] : [[3.0, 1.4], [2.5, 1.15]];
+  const r0 = s.type === 'burg' ? 7.2 : s.type === 'halle' ? 6.6 : s.type === 'markt' ? 4.2 : 3.4;
+  const dir = rng() * Math.PI * 2, quer = rng() < 0.5;
+  const boden = (x, y, wx, wy) => {
+    for (let ty = Math.floor(y - wy / 2 - 0.3); ty <= Math.floor(y + wy / 2 + 0.3); ty++) for (let tx = Math.floor(x - wx / 2 - 0.3); tx <= Math.floor(x + wx / 2 + 0.3); tx++) {
+      const t = W.tiles[ty * N + tx];
+      if (t === T.FIELD || t === T.SAND || t === T.WATER) return false;
+    }
+    if (s.palisade) {
+      const nx = Math.max(x - wx / 2, Math.min(s.x, x + wx / 2)), ny = Math.max(y - wy / 2, Math.min(s.y, y + wy / 2));
+      if (Math.hypot(nx - s.x, ny - s.y) < s.palisade + 1.2) return false;
+    }
+    return true;
+  };
+  for (const [l, k] of groessen) for (const along of quer ? [false, true] : [true, false]) {
+    const wx = along ? l : k, wy = along ? k : l;
+    for (let r = r0; r <= r0 + 5; r += 0.5) {
+      const n = Math.max(8, Math.round(r * 6));
+      for (let i = 0; i < n; i++) {
+        const a = dir + (i / n) * Math.PI * 2, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+        if (!footprintFree(W, x, y, wx, wy, 0.9) || !boden(x, y, wx, wy)) continue;
+        const b = { kind: 'church', x, y, wx, wy, h: kap ? 18 : 24, big: false, dorf: true, site: s.id };
+        if (kap) b.kapelle = true;
+        W.buildings.push(b);
+        markCost(W, b);
+        return;
+      }
+    }
+  }
+}
 
 // Friedhof neben der Kirche (oder am Ortsrand), umzäunt, mit Steinkreuz
 // Die kleinen Dörfer in den Lücken gehören zur Pfarre eines Nachbarortes und haben keinen eigenen Friedhof.

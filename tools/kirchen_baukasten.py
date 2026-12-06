@@ -31,6 +31,8 @@
 #   dom_<stil>_bau  dieselbe Kathedrale im Bau (Notre-Dame, Lincoln, Straßburg, Roskilde …): Westbau nur bis zur
 #                   Traufe, mit Baugerüst und Tretradkran
 #   pfarr_<stil>    die Pfarrkirche eines Stadtviertels: kleine Saalkirche mit Westturm nach Landesart
+#   dorfkirche_<art>, kapelle_<art>  Kirche eines Dorfes und Kapelle eines Weilers nach Landesart (seit 0.8.47, siehe
+#                   „Dorfkirchen und Kapellen“ weiter unten)
 #   kloster_<stil>  die Klausur einer Abtei (seit 0.8.39): Kreuzgang mit Garten und Brunnen, Ostflügel (Kapitelsaal,
 #                   Dormitorium), Refektorium mit Dachreiter, Westflügel (Cellarium); steht im Spiel neben der Abteikirche
 #
@@ -62,10 +64,11 @@ def _leben(name, obs, winter):
     Patina, Kathedralen in der Stadt mit weniger Efeu als die Pfarrkirchen."""
     import leben as LB
     if name in ('moschee', 'masjid'): stil = 'moschee'
+    elif name.startswith(('dorfkirche_', 'kapelle_')): stil = DORF_GEGEND[name.split('_')[1]]
     elif name.startswith(('dom_', 'pfarr_', 'kloster_')): stil = name.split('_')[1]
     else: stil = name
     bau = name.endswith('_bau')
-    efeu = 0.0 if bau or stil == 'moschee' else 0.6 if name.startswith('dom_') else 1.0
+    efeu = 0.0 if bau or stil == 'moschee' else 0.6 if name.startswith('dom_') else 0.5 if name.startswith(('dorfkirche_', 'kapelle_')) else 1.0
     LB.beleben(obs, stil, sum(map(ord, name)), winter, vogel='taube', efeu_dichte=efeu,
                unkraut_dichte=0.5 if bau else 0.8, staerke=0.55 if bau else 1.0, moos=0.45)
 
@@ -83,6 +86,27 @@ def mat(kind):
         m, nt, bsdf, uv = H.node_mat(kind)
         bsdf.inputs['Base Color'].default_value = (0.75, 0.55, 0.18, 1); bsdf.inputs['Metallic'].default_value = 0.8
         bsdf.inputs['Roughness'].default_value = 0.35
+    elif kind in ('stab', 'stab_teer'):
+        # Stabwand (Dorfkirchen): stehende, gespaltene Stämme oder Bohlen (je 0,25 m), die Rundung als Schatten zu den
+        # Fugen hin, Maserung senkrecht; geteert (Stabkirchen im Norden) fast schwarzbraun
+        m, nt, bsdf, uv = H.node_mat(kind)
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(uv.outputs['UV'], sep.inputs[0])
+        mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.inputs[1].default_value = 3.1416 / 0.25; nt.links.new(sep.outputs['X'], mu.inputs[0])
+        si = nt.nodes.new('ShaderNodeMath'); si.operation = 'SINE'; nt.links.new(mu.outputs[0], si.inputs[0])
+        ab = nt.nodes.new('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; nt.links.new(si.outputs[0], ab.inputs[0])
+        n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 6
+        nt.links.new(H.scaled_uv(nt, uv, 30, 1.5), n.inputs['Vector'])
+        ton = [(0.3, (0.36, 0.27, 0.18)), (0.7, (0.52, 0.40, 0.27))] if kind == 'stab' else [(0.3, (0.03, 0.02, 0.013)), (0.7, (0.07, 0.045, 0.028))]
+        holz = H.ramp(nt, n.outputs['Fac'], ton)
+        sh = H.ramp(nt, ab.outputs[0], [(0.0, (0.28, 0.28, 0.28)), (0.3, (0.85, 0.85, 0.85)), (1.0, (1, 1, 1))])
+        mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs['Factor'].default_value = 1.0
+        nt.links.new(holz, mul.inputs[6]); nt.links.new(sh, mul.inputs[7])
+        nt.links.new(H.grime(nt, uv, mul.outputs[2]), bsdf.inputs['Base Color']); H.bump(nt, bsdf, ab.outputs[0], 1.0, 0.05)
+        bsdf.inputs['Roughness'].default_value = 0.8 if kind == 'stab' else 0.55
+    elif kind == 'bronze':
+        m, nt, bsdf, uv = H.node_mat(kind)
+        bsdf.inputs['Base Color'].default_value = (*H.L((0.46, 0.34, 0.18)), 1); bsdf.inputs['Metallic'].default_value = 0.7
+        bsdf.inputs['Roughness'].default_value = 0.45
     else:
         return _mat_alt(kind)
     H.MATS[kind] = m
@@ -685,6 +709,438 @@ def kloster(c):
     return top, X0, X1, Y1
 
 
+# ---------------------------------------------------------------- Dorfkirchen und Kapellen (seit 0.8.47)
+# Die Kirche eines Dorfes, Marktfleckens oder Burgdorfes (dorfkirche_<art>) und die Kapelle eines Weilers (kapelle_<art>),
+# nach Landesart um 1190. Holz, wo Dorfkirchen damals noch aus Holz standen (England, Norden, Skandinavien, Polen), Stein,
+# wo das Dorf um 1190 längst eine Steinkirche hatte (Rheinland, Frankreich, Süden); die Weilerkapellen im Reich aus Fachwerk.
+#   angel   England: Stabwandkirche wie in Greensted (gespaltene Eichenstämme auf der Schwelle), Strohdach, Glockenreiter
+#   kelt    Irland, Schottland, Wales: Bruchstein, Anten an der Westwand, Tür mit Sturz, steiles Strohdach, Glockengiebel
+#           und Ringkreuz; die Kapelle als Oratorium mit Steindach
+#   reich   Rheinland, Alpen: Chorturmkirche (der Turm über dem Chor im Osten), verputzt, Schindeln; die Kapelle in Fachwerk
+#   nord    Norddeutschland: Bohlenkirche auf Feldsteinen, Reetdach, frei stehender hölzerner Glockenstapel
+#   skand   Skandinavien: Stabkirche, geteert, mit Laubengang (Svalgang), Dachreiter und Drachenköpfen
+#   osten   Polen und der Osten: Blockbau mit vorstehenden Balkenköpfen, Schindeldach mit Schutzdach rundum (soboty) und
+#           Dachreiter (sygnaturka)
+#   ungarn  Ungarn: Rundkirche (Rotunde) mit Apsis und Kegeldach
+#   frz     Nordfrankreich: Saal mit Chor und Apsis aus Kalkstein, Strebepfeiler, hölzerner Glockenturm mit Spitzhelm
+#   sued    Süden (Okzitanien, Aquitanien, Italien, Iberien, Korsika, Sizilien): Kalkstein, flaches Ziegeldach, Apsis,
+#           Glockengiebel (campanile a vela, espadaña) über der Westwand
+# Lage wie bei den Kirchen: Schiff längs x, Westgiebel bei +x, Chor im Osten bei −x.
+
+DORF_GEGEND = {'angel': 'england', 'kelt': 'irland', 'reich': 'rheinland', 'nord': 'nord', 'skand': 'skandinavien',
+               'osten': 'osten', 'ungarn': 'ungarn', 'frz': 'frankreich', 'sued': 'italien'}
+
+
+def schiff(W, R, x0, x1, b, h, wand, dach, pitch, ueber=0.45, giebel=(True, True)):
+    """Saal (Schiff oder Chor) längs x von x0 bis x1, halbe Breite b, Traufe h, mit Satteldach; gibt die Firsthöhe."""
+    box(W, (x0 + x1) / 2, 0, 0, x1 - x0, 2 * b, h, wand)
+    return satteldach(R, W, x0, x1, b, h, pitch, dach, wand, ueber=ueber, giebel=giebel)
+
+
+def kreuz(D, x, y, z, h=1.0, m='balken', w=0.09, ring=False):
+    """Kreuz auf einem Giebel (Fuß bei z), der Querbalken längs y; ring: Ringkreuz (Irland)."""
+    box(D, x, y, z, w, w, h, m)
+    zq = z + h * 0.58
+    box(D, x, y, zq, w, h * 0.62, w, m)
+    if ring:
+        r, zc = h * 0.19, zq + w / 2
+        for i in range(12):
+            a0, a1 = 2 * math.pi * i / 12, 2 * math.pi * (i + 1) / 12
+            B.balken(D, (x, y + r * math.cos(a0), zc + r * math.sin(a0)), (x, y + r * math.cos(a1), zc + r * math.sin(a1)), w * 0.55, m)
+
+
+def glocke(D, x, y, z, r=0.2):
+    """Glocke, die mit der Krone bei z hängt."""
+    B.zylinder(D, x, y, r, z - 1.2 * r, z - 0.1 * r, 'bronze', n=12, r1=0.55 * r)
+    B.kegeldach(D, x, y, 0.56 * r, z - 0.1 * r, 0.2 * r, 'bronze', n=12)
+
+
+def dachreiter(D, R2, x, a, zr, pitch, h, wand, dach, spitz, form='pyramide', y=0.0):
+    """Dachreiter auf dem First bei x (halbe Seite a): Kasten mit Schallöffnungen, Pyramide oder achteckiger Helm."""
+    z0 = zr - a * math.tan(math.radians(pitch)) - 0.08
+    box(D, x, y, z0, 2 * a, 2 * a, zr + h - z0, wand)
+    for p, d, n in (((x - a, y - a), (1, 0), (0, -1)), ((x + a, y - a), (0, 1), (1, 0))):
+        B.bogen(D, p, d, n, a, a * 0.9, zr + h * 0.25, h * 0.6, 'dunkel', 0.03)
+    zt = zr + h
+    if form == 'pyramide': B.dach_pyramide(R2, x, y, zt, a, a, spitz, dach, ueber=0.14)
+    else: B.kegeldach(R2, x, y, a * 1.3, zt, spitz, dach, n=8)
+    return zt + spitz
+
+
+def glockenstuhl(D, R2, x, zr, b=0.38, h=1.05, m='balken', dach='schindel'):
+    """Offener Glockenstuhl auf dem Giebel bei x: zwei Pfosten, Riegel, ein Dächlein quer, darunter die Glocke."""
+    for sy in (-1, 1): B.balken(D, (x, sy * b, zr - 0.45), (x, sy * b, zr + h), 0.11, m)
+    B.balken(D, (x, -b - 0.08, zr + h - 0.08), (x, b + 0.08, zr + h - 0.08), 0.1, m)
+    satteldach(R2, D, -b - 0.12, b + 0.12, 0.26, zr + h, 48, dach, m, ueber=0.08, achse='y', mitte=x, giebel=(False, False))
+    glocke(D, x, 0, zr + h - 0.14, 0.19)
+    return zr + h + 0.3
+
+
+def glockengiebel(W, D, x, zr, hn, bn, pitch, wand, n=2, dicke=0.5):
+    """Glockengiebel aus Stein über der Westwand (campanile a vela, espadaña): die Wand steigt über den Giebel, n offene
+    Rundbögen mit Glocken, oben ein Giebelchen mit Kreuz. x ist die Außenseite der Westwand. Gibt die Höhe der Spitze."""
+    t = math.tan(math.radians(pitch)); bw = 0.62; pf = 0.28; rr = bw / 2
+    breite = n * bw + (n + 1) * pf; hb = breite / 2
+    zb = zr + 0.05                                         # Fuß der Öffnungen
+    zs = zb + 1.0                                          # Kämpfer
+    zo = zs + rr + 0.12                                    # Oberkante der Bögen
+    zf = hn + (bn - hb) * t - 0.1                          # Unterkante der Scheibe (unter dem Dach)
+    xc, xh = x - dicke / 2, x - dicke
+    box(W, xc, 0, zf, dicke, breite, zb - zf, wand)
+    for i in range(n + 1):
+        box(W, xc, -hb + pf / 2 + i * (bw + pf), zb, dicke, pf, zo - zb, wand)
+    for i in range(n):
+        yy = -hb + pf + rr + i * (bw + pf)
+        # Zwickel über dem Bogen: senkrechte Streifen vom Halbkreis bis zur Oberkante, vorn und hinten, dazu die Laibung
+        for k in range(10):
+            a0, a1 = math.pi * k / 10, math.pi * (k + 1) / 10
+            q0 = (yy + rr * math.cos(a0), zs + rr * math.sin(a0)); q1 = (yy + rr * math.cos(a1), zs + rr * math.sin(a1))
+            for xx in (x, xh):
+                W.quad([(xx, q0[0], q0[1]), (xx, q1[0], q1[1]), (xx, q1[0], zo), (xx, q0[0], zo)],
+                       [(q0[0], q0[1]), (q1[0], q1[1]), (q1[0], zo), (q0[0], zo)], wand)
+            W.quad([(x, q0[0], q0[1]), (xh, q0[0], q0[1]), (xh, q1[0], q1[1]), (x, q1[0], q1[1])],
+                   [(0, 0), (dicke, 0), (dicke, rr * math.pi / 10), (0, rr * math.pi / 10)], wand)
+        glocke(D, xc, yy, zs + rr * 0.55, 0.2)
+        B.balken(D, (xc, yy - rr, zs + rr * 0.6), (xc, yy + rr, zs + rr * 0.6), 0.06, 'balken')
+    box(W, xc, 0, zo, dicke + 0.06, breite + 0.06, 0.18, wand)
+    zg = zo + 0.18; hg = hb * 0.5
+    for xx in (x + 0.03, xh - 0.03):
+        tri(W, (xx, -hb, zg), (xx, hb, zg), (xx, 0, zg + hg), wand)
+    for sy in (-1, 1):
+        W.quad([(x + 0.03, sy * hb, zg), (xh - 0.03, sy * hb, zg), (xh - 0.03, 0, zg + hg), (x + 0.03, 0, zg + hg)],
+               [(0, 0), (dicke, 0), (dicke, hb), (0, hb)], wand)
+    kreuz(D, xc, 0, zg + hg - 0.05, 0.75, 'eisen', 0.06)
+    return zg + hg + 0.75
+
+
+def apsis(W, R, x, r, h, wand, dach, kh, ueber=0.3, n=14):
+    """Halbrunde Apsis östlich von x (Mitte auf der Ostwand bei x), mit Halbkegeldach."""
+    for k in range(n):
+        a0, a1 = math.pi / 2 + math.pi * k / n, math.pi / 2 + math.pi * (k + 1) / n
+        W.quad([(x + r * math.cos(a0), r * math.sin(a0), 0), (x + r * math.cos(a1), r * math.sin(a1), 0),
+                (x + r * math.cos(a1), r * math.sin(a1), h), (x + r * math.cos(a0), r * math.sin(a0), h)],
+               [(a0 * r, 0), (a1 * r, 0), (a1 * r, h), (a0 * r, h)], wand)
+    ru, zu = r + ueber, h - ueber * kh / r
+    if dach not in R.mats: R.mats.append(dach)
+    sl = math.hypot(ru, kh)
+    for k in range(n):
+        a0, a1 = math.pi / 2 + math.pi * k / n, math.pi / 2 + math.pi * (k + 1) / n
+        f = R.bm.faces.new([R.bm.verts.new((x + ru * math.cos(a0), ru * math.sin(a0), zu)), R.bm.verts.new((x + ru * math.cos(a1), ru * math.sin(a1), zu)),
+                            R.bm.verts.new((x, 0, h + kh))])
+        f.material_index = R.mats.index(dach)
+        for l, t in zip(f.loops, [(a0 * ru, 0), (a1 * ru, 0), ((a0 + a1) / 2 * ru, sl)]): l[R.uv].uv = t
+    return x - r
+
+
+def fachwerk_wand(D, p, d, n, L, h, m='balken', zr=None):
+    """Fachwerk vor einer Wand (p Anfang, d Richtung, n außen, Länge L, Höhe h): Schwelle, Riegel, Rähm, Ständer, Streben
+    an den Enden; zr: Giebelspitze (Giebelwand mit Mittelständer und Kehlbalken)."""
+    e = 0.05
+    P = lambda u, z: (p[0] + d[0] * u + n[0] * e, p[1] + d[1] * u + n[1] * e, z)
+    k = max(2, round(L / 1.25))
+    for i in range(k + 1): B.balken(D, P(L * i / k, 0.08), P(L * i / k, h), 0.15, m)
+    for z in (0.1, h * 0.52, h - 0.08): B.balken(D, P(0, z), P(L, z), 0.14, m)
+    B.balken(D, P(0.12, 0.18), P(L / k - 0.06, h * 0.5), 0.12, m)
+    B.balken(D, P(L - 0.12, 0.18), P(L - L / k + 0.06, h * 0.5), 0.12, m)
+    if zr is not None:
+        B.balken(D, P(L / 2, h), P(L / 2, zr - 0.15), 0.14, m)
+        zk = h + (zr - h) * 0.45; uk = L / 2 * (1 - 0.45)
+        B.balken(D, P(uk, zk), P(L - uk, zk), 0.12, m)
+
+
+def blockecken(D, ecken, h, aus=0.3):
+    """Vorstehende Balkenköpfe des Blockbaus an den Ecken (x, y, sx, sy: Ecke und Richtung nach außen), je Lage 0,26 m."""
+    z, i = 0.13, 0
+    while z < h - 0.05:
+        for (cx, cy, sx, sy) in ecken:
+            if i % 2 == 0: B.balken(D, (cx + sx * aus, cy, z), (cx - sx * 0.04, cy, z), 0.22, 'holz')
+            else: B.balken(D, (cx, cy + sy * aus, z), (cx, cy - sy * 0.04, z), 0.22, 'holz')
+        z += 0.26; i += 1
+
+
+def dorfkirche(c):
+    """Dorfkirche oder Weilerkapelle (c['klein']) nach c['art']. Gibt (Höhe, xmin, xmax, halbe Breite) der Grundfläche."""
+    art, k = c['art'], c.get('klein', False)
+    B.STY = dict(B.STILE['england'], zinne='eckig', bogen='rund')
+    W, R, R2, D, S = Mesh('wand'), Mesh('dach'), Mesh('dach2'), Mesh('teile'), Mesh('sockel')
+    dicke = 0.12
+    top = 0.0
+    if art == 'angel':
+        # Greensted: gespaltene Eichenstämme stehen auf einer Schwelle, Rähm oben, Strohdach; Chor ebenso, aber niedriger
+        B.WAND = 'stab'; B.ECK = 'balken'
+        Ln, bn, hn = (5.4, 2.0, 2.3) if k else (8.0, 2.6, 2.6)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'stab', 'stroh', 55, ueber=0.5); dicke = 0.35
+        xmin = 0.0
+        teile = [(0, Ln, bn, hn)]
+        if not k:
+            Lc, bc, hc = 3.4, 1.9, 2.3
+            schiff(W, R, -Lc, 0, bc, hc, 'stab', 'stroh', 55, ueber=0.45, giebel=(True, False))
+            teile.append((-Lc, 0, bc, hc)); xmin = -Lc
+        for (x0, x1, b, h) in teile:
+            # Schwelle ringsum, das Rähm nur am Giebel (an den Traufen steckt es im Stroh)
+            box(S, (x0 + x1) / 2, 0, -0.1, x1 - x0 + 0.3, 2 * b + 0.3, 0.28, 'bruchstein')
+            box(D, (x0 + x1) / 2, -b - 0.03, 0.16, x1 - x0 + 0.08, 0.16, 0.22, 'balken')
+            box(D, x1 + 0.03, 0, 0.16, 0.16, 2 * b + 0.08, 0.22, 'balken')
+            box(D, x1 + 0.03, 0, h - 0.2, 0.16, 2 * b + 0.08, 0.2, 'balken')
+        # Die Traufe des Strohdachs reicht tief: Tür im Westgiebel, darüber ein kleines Fenster im Giebeldreieck
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 0.9, 0.38, 1.45 if k else 1.7, 'tuer', 0.06, rand='balken')
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 0.26, hn + 0.25, 0.55, 'dunkel', 0.06)
+        if k: top = dachreiter(D, R2, Ln - 0.7, 0.4, zr, 55, 0.95, 'stab', 'schindel', 1.1)
+        else: top = dachreiter(D, R2, Ln - 0.95, 0.52, zr, 55, 1.25, 'stab', 'schindel', 1.5)
+        kreuz(D, 0.05, 0, zr - 0.15, 1.0, 'balken')
+        ymax, xmax = bn, Ln
+    elif art == 'kelt':
+        B.WAND = 'bruchstein'; B.ECK = 'quader'
+        Ln, bn, hn = (4.6, 1.9, 2.7) if k else (7.0, 2.6, 3.2)
+        if k:
+            zr = schiff(W, R, 0, Ln, bn, hn, 'bruchstein', 'steinplatten', 62, ueber=0.2); dicke = 0.25
+            xmin = 0.0
+        else:
+            zr = schiff(W, R, 0, Ln, bn, hn, 'bruchstein', 'stroh', 58, ueber=0.45); dicke = 0.35
+            Lc, bc, hc = 3.2, 1.8, 2.8
+            schiff(W, R, -Lc, 0, bc, hc, 'bruchstein', 'stroh', 58, ueber=0.4, giebel=(True, False))
+            xmin = -Lc
+        # Anten: die Längswände laufen an der Westwand ein Stück weiter
+        for sy in (-1, 1): box(W, Ln + 0.17, sy * (bn - 0.22), 0, 0.34, 0.44, hn, 'bruchstein')
+        ecken(D, Ln / 2, 0, Ln / 2, bn, 0.0, hn - 0.2, 'quader')
+        # Westtür mit schrägen Gewänden und Sturz
+        D.quad([(Ln + 0.04, -0.48, 0), (Ln + 0.04, 0.48, 0), (Ln + 0.04, 0.38, 1.85), (Ln + 0.04, -0.38, 1.85)],
+               [(0, 0), (0.96, 0), (0.86, 1.85), (0.1, 1.85)], 'tuer')
+        box(D, Ln + 0.06, 0, 1.85, 0.14, 1.35, 0.32, 'quader')
+        B.bogen(D, (Ln, -0.6), (0, 1), (1, 0), 0.6, 0.22, 2.6, 0.6, 'dunkel', 0.04, rand='quader')
+        fenster_x(D, 1.2, Ln - 1.2, -bn, 1.6, 0.6, 0.24, 1 if k else 2, None)
+        if k:
+            kreuz(D, Ln + 0.05, 0, zr - 0.05, 0.85, 'kalkstein', 0.13, ring=True)
+            kreuz(D, -0.05, 0, zr - 0.05, 0.7, 'kalkstein', 0.12)
+            top = zr + 0.85
+        else:
+            # Glockengiebel aus Stein auf dem Westgiebel, Ringkreuz auf dem Ostgiebel des Schiffs
+            top = glockengiebel(W, D, Ln, zr - 0.15, hn, bn, 58, 'bruchstein', n=1, dicke=0.45)
+            kreuz(D, -0.05, 0, zr - 0.1, 0.95, 'kalkstein', 0.13, ring=True)
+        ymax, xmax = bn, Ln + 0.34
+    elif art == 'reich':
+        if k:
+            # Fachwerkkapelle: Lehm, weiß gekalkt, Eichenfachwerk, Schindeldach, Dachreiter mit Spitzhelm
+            B.WAND = 'putz'
+            Ln, bn, hn = 5.2, 2.0, 2.8
+            zr = schiff(W, R, 0, Ln, bn, hn, 'putz', 'schindel', 50, ueber=0.4)
+            box(S, Ln / 2, 0, -0.1, Ln + 0.14, 2 * bn + 0.14, 0.4, 'bruchstein')
+            fachwerk_wand(D, (0, -bn), (1, 0), (0, -1), Ln, hn)
+            fachwerk_wand(D, (Ln, -bn), (0, 1), (1, 0), 2 * bn, hn, zr=zr)
+            B.bogen(D, (0, -bn), (1, 0), (0, -1), Ln - 1.25, 0.9, 0.3, 1.9, 'tuer', 0.06)
+            B.bogen(D, (0, -bn), (1, 0), (0, -1), 1.6, 0.35, 1.3, 0.75, 'dunkel', 0.06)
+            top = dachreiter(D, R2, Ln - 0.8, 0.4, zr, 50, 1.0, 'holz', 'schindel', 2.0, form='achteck')
+            kreuz(D, Ln - 0.8, 0, top - 0.05, 0.6, 'eisen', 0.05)
+            top += 0.6
+            xmin, xmax, ymax = 0.0, Ln, bn
+        else:
+            # Chorturmkirche: der Turm steht über dem Chor im Osten
+            B.WAND = 'putz'; B.ECK = 'quader'
+            Ln, bn, hn = 7.6, 2.8, 4.4
+            zr = schiff(W, R, 0, Ln, bn, hn, 'putz', 'schindel', 50, ueber=0.4)
+            box(S, Ln / 2, 0, -0.1, Ln + 0.14, 2 * bn + 0.14, 0.45, 'bruchstein')
+            a, ht = 1.95, 10.0
+            box(W, -a, 0, 0, 2 * a, 2 * a, ht, 'putz')
+            ecken(D, -a, 0, a, a, 0.0, ht - 0.3, 'quader')
+            ecken(D, Ln / 2, 0, Ln / 2, bn, 0.0, hn - 0.3, 'quader')
+            for uu in (-0.42, 0.42):
+                B.bogen(D, (-2 * a, -a), (1, 0), (0, -1), a + uu * a, 0.42, ht - 2.2, 1.4, 'dunkel', 0.04, rand='quader')
+                B.bogen(D, (0, -a), (0, 1), (1, 0), a + uu * a, 0.42, ht - 2.2, 1.4, 'dunkel', 0.04, rand='quader')
+            B.bogen(D, (-2 * a, -a), (1, 0), (0, -1), a, 0.4, 2.0, 1.2, 'dunkel', 0.04, rand='quader')
+            B.dach_pyramide(R2, -a, 0, ht, a, a, 3.6, 'schindel', ueber=0.25)
+            kreuz(D, -a, 0, ht + 3.5, 0.9, 'eisen', 0.06)
+            B.bogen(D, (0, -bn), (1, 0), (0, -1), Ln - 1.5, 1.1, 0, 2.5, 'tuer', 0.04, rand='quader')
+            fenster_x(D, 0.6, Ln - 2.6, -bn, 2.4, 1.1, 0.42, 2, 'quader')
+            B.bogen(D, (Ln, -0.5), (0, 1), (1, 0), 0.5, 0.36, 3.0, 0.9, 'dunkel', 0.04, rand='quader')
+            top = ht + 4.4
+            xmin, xmax, ymax = -2 * a, Ln, bn
+    elif art == 'nord':
+        # Bohlenkirche auf Feldsteinen, Reetdach; Glocke im frei stehenden Glockenstapel (Kapelle: Glockengalgen)
+        B.WAND = 'stab'
+        Ln, bn, hn = (5.0, 2.0, 2.5) if k else (8.4, 2.7, 2.9)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'stab', 'reet', 52, ueber=0.5); dicke = 0.4
+        teile = [(0, Ln, bn, hn)]; xmin = 0.0
+        if not k:
+            Lc, bc, hc = 3.6, 2.0, 2.6
+            schiff(W, R, -Lc, 0, bc, hc, 'stab', 'reet', 52, ueber=0.45, giebel=(True, False))
+            teile.append((-Lc, 0, bc, hc)); xmin = -Lc
+        for (x0, x1, b, h) in teile:
+            box(S, (x0 + x1) / 2, 0, -0.1, x1 - x0 + 0.3, 2 * b + 0.3, 0.42, 'granit')
+            for (px, py) in ((x0, -b), (x1, -b), (x1, b)): box(D, px, py, 0.3, 0.26, 0.26, h - 0.3, 'balken')
+            box(D, x1 + 0.03, 0, h - 0.2, 0.16, 2 * b + 0.1, 0.2, 'balken')
+        # Die Traufe des Reetdachs reicht tief: Tür im Westgiebel, darüber ein kleines Fenster im Giebeldreieck
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 0.95, 0.34, 1.6 if k else 1.85, 'tuer', 0.06, rand='balken')
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 0.28, hn + 0.25, 0.6, 'dunkel', 0.06)
+        kreuz(D, Ln + 0.12, 0, zr - 0.25, 1.0, 'balken')
+        top = zr + 0.8
+        if k:
+            # Glockengalgen neben der Westwand: zwei Pfosten, Querholz, Dächlein, Glocke
+            gx, gy = Ln + 1.5, bn - 0.2
+            for sy in (-1, 1):
+                B.balken(D, (gx, gy + sy * 0.55, 0), (gx, gy + sy * 0.55, 3.1), 0.16, 'balken')
+                B.balken(D, (gx - 0.55, gy + sy * 0.55, 0), (gx, gy + sy * 0.55, 1.3), 0.1, 'balken')
+                B.balken(D, (gx + 0.55, gy + sy * 0.55, 0), (gx, gy + sy * 0.55, 1.3), 0.1, 'balken')
+            B.balken(D, (gx, gy - 0.72, 2.85), (gx, gy + 0.72, 2.85), 0.14, 'balken')
+            satteldach(R2, D, gy - 0.6, gy + 0.6, 0.42, 3.15, 40, 'schindel', 'holz', ueber=0.08, achse='y', mitte=gx, giebel=(True, True))
+            glocke(D, gx, gy, 2.78, 0.28)
+            top = max(top, 3.9)
+        else:
+            # Glockenstapel hinter dem Schiff: schräge Eckständer, verbretterte Glockenstube, Pyramidendach
+            gx, gy, a0, a1, zs = Ln - 1.8, bn + 2.4, 1.25, 0.75, 4.0
+            bein = lambda sx, sy, z: (gx + sx * (a0 + (a1 - a0) * z / (zs + 0.3)), gy + sy * (a0 + (a1 - a0) * z / (zs + 0.3)), z)
+            for sx in (-1, 1):
+                for sy in (-1, 1): B.balken(D, bein(sx, sy, 0), bein(sx, sy, zs + 0.3), 0.2, 'balken')
+            # Andreaskreuze vorn und rechts, Riegel auf halber Höhe
+            for (p0, p1) in (((-1, -1), (1, -1)), ((1, -1), (1, 1))):
+                B.balken(D, bein(*p0, 0.4), bein(*p1, zs * 0.62), 0.11, 'balken')
+                B.balken(D, bein(*p1, 0.4), bein(*p0, zs * 0.62), 0.11, 'balken')
+                B.balken(D, bein(*p0, zs * 0.66), bein(*p1, zs * 0.66), 0.12, 'balken')
+            box(D, gx, gy, zs, 2 * a1 + 0.1, 2 * a1 + 0.1, 1.7, 'stab')
+            for p, d, n in (((gx - a1 - 0.05, gy - a1 - 0.05), (1, 0), (0, -1)), ((gx + a1 + 0.05, gy - a1 - 0.05), (0, 1), (1, 0))):
+                B.bogen(D, p, d, n, a1 + 0.05, 0.5, zs + 0.45, 0.95, 'dunkel', 0.03)
+            B.dach_pyramide(R2, gx, gy, zs + 1.7, a1 + 0.05, a1 + 0.05, 2.0, 'schindel', ueber=0.25)
+            kreuz(D, gx, gy, zs + 3.65, 0.7, 'eisen', 0.05)
+            top = max(top, zs + 4.4)
+        ymax, xmax = bn, Ln
+    elif art == 'skand':
+        # Stabkirche: geteerte Stabwände, steile Schindeldächer, Laubengang, Dachreiter, Drachenköpfe an den Giebeln
+        B.WAND = 'stab_teer'
+        Ln, bn, hn = (5.0, 2.0, 3.2) if k else (6.4, 2.4, 3.8)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'stab_teer', 'schindel', 60, ueber=0.35)
+        box(S, Ln / 2, 0, -0.1, Ln + 0.2, 2 * bn + 0.2, 0.35, 'granit')
+        xmin = 0.0; xe = 0.0
+        if not k:
+            Lc, bc, hc = 3.0, 1.7, 3.2
+            zc = schiff(W, R, -Lc, 0, bc, hc, 'stab_teer', 'schindel', 60, ueber=0.3, giebel=(True, False))
+            xe = -Lc; xmin = apsis(W, R, -Lc, 1.2, 2.8, 'stab_teer', 'schindel', 1.6)
+            box(S, -Lc / 2, 0, -0.1, Lc + 0.2, 2 * bc + 0.2, 0.35, 'granit')
+        # Eckpfosten (Stäbe) mit Kapitell
+        for (px, py) in ((0, -bn), (Ln, -bn), (Ln, bn)): B.zylinder(D, px, py, 0.17, 0.2, hn, 'stab_teer', n=10)
+        # Drachenköpfe an den Firstenden des Schiffs
+        for xg, sg in ((Ln + 0.25, 1), (-0.25, -1)):
+            B.balken(D, (xg, 0, zr - 0.1), (xg + sg * 0.5, 0, zr + 0.42), 0.1, 'stab_teer')
+            B.balken(D, (xg + sg * 0.5, 0, zr + 0.42), (xg + sg * 0.85, 0, zr + 0.36), 0.08, 'stab_teer')
+        if not k:
+            # Laubengang (Svalgang) vorn und im Westen: Brüstung, Säulchen, Pultdach
+            yo, xo, zb = -bn - 1.0, Ln + 1.0, 1.9
+            for x in [xe - 0.2 + i * 1.0 for i in range(int((xo - xe + 0.2) / 1.0) + 1)]:
+                B.balken(D, (x, yo, 0.2), (x, yo, zb), 0.1, 'stab_teer')
+            for y in [yo + i * 1.0 for i in range(1, int((bn - yo) / 1.0) + 1)]:
+                B.balken(D, (xo, y, 0.2), (xo, y, zb), 0.1, 'stab_teer')
+            box(D, (xe - 0.2 + xo) / 2, yo, 0.2, xo - xe + 0.2, 0.08, 0.75, 'stab_teer')
+            for (y0, y1) in ((yo, -0.55), (0.55, bn + 0.1)): box(D, xo, (y0 + y1) / 2, 0.2, 0.08, y1 - y0, 0.75, 'stab_teer')
+            pultdach(R2, xe - 0.4, xo + 0.15, -bn, yo - 0.15, 2.55, zb, 'schindel')
+            R2.quad([(xo + 0.15, yo - 0.15, zb), (xo + 0.15, bn + 0.3, zb), (Ln, bn + 0.3, 2.55), (Ln, -bn, 2.55)],
+                    [(0, 0), (bn + 0.45 - yo, 0), (bn + 0.45 - yo, 1.2), (0, 1.2)], 'schindel')
+            box(S, (xe - 0.2 + xo) / 2, (yo - 0.1 - bn) / 2, -0.1, xo - xe + 0.4, -bn - yo + 0.3, 0.25, 'granit')
+        B.bogen(D, (Ln, -0.55), (0, 1), (1, 0), 0.55, 0.95, 0.25, 2.2, 'tuer', 0.04, rand='holz')
+        B.bogen(D, (0, -bn), (1, 0), (0, -1), Ln * 0.45, 0.22, hn - 1.0, 0.5, 'dunkel', 0.03)
+        # Dachreiter mitten auf dem Schiff
+        top = dachreiter(D, R2, Ln * 0.5, 0.45 if k else 0.55, zr, 60, 1.1 if k else 1.4, 'stab_teer', 'schindel', 2.2 if k else 2.8)
+        kreuz(D, Ln * 0.5, 0, top - 0.08, 0.55, 'eisen', 0.05)
+        top += 0.55
+        ymax, xmax = bn, Ln
+    elif art == 'osten':
+        # Blockbau mit Balkenköpfen, hohes Schindeldach, Schutzdach (soboty) rundum, Dachreiter (sygnaturka)
+        B.WAND = 'block'
+        Ln, bn, hn = (5.0, 2.0, 2.6) if k else (7.6, 2.8, 2.9)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'block', 'schindel', 58, ueber=0.45)
+        teile = [(0, Ln, bn, hn)]; xmin = 0.0
+        if not k:
+            Lc, bc, hc = 3.4, 2.0, 2.7
+            schiff(W, R, -Lc, 0, bc, hc, 'block', 'schindel', 58, ueber=0.4, giebel=(True, False))
+            teile.append((-Lc, 0, bc, hc)); xmin = -Lc
+        for (x0, x1, b, h) in teile:
+            box(S, (x0 + x1) / 2, 0, -0.1, x1 - x0 + 0.2, 2 * b + 0.2, 0.3, 'bruchstein')
+            blockecken(D, [(x0, -b, -1, -1), (x1, -b, 1, -1), (x1, b, 1, 1)], h)
+        if not k:
+            # Soboty: niedriges Schutzdach vorn und im Westen auf Kopfbändern
+            zw, zs, aus = 1.85, 1.3, 1.0
+            pultdach(R2, -0.3, Ln + aus, -bn, -bn - aus, zw, zs, 'schindel')
+            R2.quad([(Ln + aus, -bn - aus, zs), (Ln + aus, bn + 0.3, zs), (Ln, bn + 0.3, zw), (Ln, -bn, zw)],
+                    [(0, 0), (2 * bn + 1.3, 0), (2 * bn + 1.3, 1.1), (0, 1.1)], 'schindel')
+            for x in (0.8, Ln / 2, Ln - 0.8): B.balken(D, (x, -bn, 0.7), (x, -bn - aus + 0.12, zs + 0.03), 0.1, 'balken')
+            for y in (-bn + 0.8, 0.0, bn - 0.8): B.balken(D, (Ln, y, 0.7), (Ln + aus - 0.12, y, zs + 0.03), 0.1, 'balken')
+        D.quad([(Ln - 1.85, -bn - 0.04, 0.3), (Ln - 0.85, -bn - 0.04, 0.3), (Ln - 0.85, -bn - 0.04, 1.72), (Ln - 1.85, -bn - 0.04, 1.72)],
+               [(0, 0), (1, 0), (1, 1.42), (0, 1.42)], 'tuer')
+        box(D, Ln - 1.35, -bn - 0.06, 1.72, 1.3, 0.12, 0.13, 'balken')
+        fenster_x(D, 0.6, Ln - 2.4, -bn, 1.5, 0.5, 0.26, 1 if k else 2, None)
+        top = dachreiter(D, R2, Ln - 1.0, 0.38 if k else 0.45, zr, 58, 0.9, 'holz', 'schindel', 1.5, form='achteck')
+        kreuz(D, Ln - 1.0, 0, top - 0.05, 0.55, 'eisen', 0.05)
+        kreuz(D, 0.05, 0, zr - 0.15, 0.8, 'balken')
+        top += 0.55
+        ymax, xmax = bn, Ln
+    elif art == 'ungarn':
+        # Rotunde mit Apsis, Kalkstein, Kegeldach aus Schindeln, Gesims unter der Traufe
+        B.WAND = 'kalkstein'
+        r, h, ra, ha = (2.3, 4.0, 1.2, 2.7) if k else (3.0, 5.2, 1.7, 3.6)
+        B.zylinder(W, 0, 0, r, 0, h, 'kalkstein', n=32)
+        B.zylinder(D, 0, 0, r + 0.07, h - 0.3, h, 'quader', n=32)
+        B.zylinder(S, 0, 0, r + 0.1, -0.1, 0.4, 'quader', n=32)
+        xa = -math.sqrt((r - 0.06) ** 2 - ra ** 2)
+        xmin = apsis(W, R, xa, ra, ha, 'kalkstein', 'schindel', ha * 0.3 + 0.1 if k else 1.2)
+        kh = r * 1.0
+        B.kegeldach(R, 0, 0, r + 0.35, h - 0.35, kh + 0.35, 'schindel', n=32)
+        # Fenster und Tür auf der sichtbaren Rundung (Normalen nach vorn und rechts)
+        def auf(a, u, b, z0, hh, m, rnd=None):
+            p = (r * math.cos(a), r * math.sin(a)); n = (math.cos(a), math.sin(a)); d = (-math.sin(a), math.cos(a))
+            B.bogen(D, p, d, n, u, b, z0, hh, m, 0.07, rand=rnd)
+        auf(math.radians(-55), 0, 1.0 if not k else 0.85, 0, 2.3 if not k else 2.0, 'tuer', 'quader')
+        for a in ((-100, -15, 25) if not k else (-110, 10)):
+            auf(math.radians(a), 0, 0.3, h * 0.55, 1.0 if not k else 0.8, 'dunkel', 'quader')
+        kreuz(D, 0, 0, h - 0.35 + kh + 0.2, 0.9, 'eisen', 0.06)
+        top = h + kh + 0.9
+        ymax, xmax = r, r
+    elif art == 'frz':
+        # Kalksteinsaal mit Chor und Apsis, Strebepfeiler an den Westecken, Flachziegeldach, hölzerner Glockenturm mit Spitzhelm aus Schiefer (Kapelle: Glockengiebel aus Stein)
+        B.WAND = 'kalkstein'; B.ECK = 'quader'
+        Ln, bn, hn = (5.2, 2.1, 3.6) if k else (7.6, 2.7, 4.6)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'kalkstein', 'flachziegel', 50, ueber=0.35)
+        box(S, Ln / 2, 0, -0.1, Ln + 0.14, 2 * bn + 0.14, 0.4, 'quader')
+        ecken(D, Ln / 2, 0, Ln / 2, bn, 0.0, hn - 0.2, 'quader')
+        if k:
+            xmin = apsis(W, R, 0, 1.6, 3.0, 'kalkstein', 'flachziegel', 1.3)
+        else:
+            Lc, bc, hc = 2.4, 2.1, 4.0
+            schiff(W, R, -Lc, 0, bc, hc, 'kalkstein', 'flachziegel', 50, ueber=0.3, giebel=(False, False))
+            xmin = apsis(W, R, -Lc, 2.0, 3.8, 'kalkstein', 'flachziegel', 1.6)
+            for sy in (-1, 1): box(W, Ln - 0.3, sy * (bn + 0.25), 0, 0.6, 0.5, 3.0, 'quader')
+            for xx in (2.6, 5.0): box(W, xx, -bn - 0.2, 0, 0.5, 0.4, 2.6, 'quader')
+        fries(D, 0.2, Ln - 0.2, -bn, hn - 0.62, 'quader')
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 1.2 if not k else 1.0, 0, 2.6 if not k else 2.3, 'tuer', 0.04, rand='quader')
+        rundfenster(D, (Ln, -bn), (0, 1), (1, 0), bn, hn + 0.6 if not k else hn + 0.3, 0.32, 'dunkel', 'quader')
+        fenster_x(D, 0.6, Ln - 1.4, -bn, 2.2 if not k else 1.8, 1.0, 0.36, 2 if not k else 1, 'quader')
+        if k:
+            top = glockengiebel(W, D, Ln, zr - 0.2, hn, bn, 50, 'kalkstein', n=1, dicke=0.45)
+        else:
+            top = dachreiter(D, R2, Ln - 1.0, 0.62, zr, 50, 1.7, 'holz', 'schiefer', 3.4, form='achteck')
+            kreuz(D, Ln - 1.0, 0, top - 0.05, 0.7, 'eisen', 0.05); top += 0.7
+        ymax, xmax = bn, Ln
+    elif art == 'sued':
+        # Kalkstein, flaches Hohlziegeldach, halbrunde Apsis, Glockengiebel über der Westwand
+        B.WAND = 'kalkstein'; B.ECK = 'quader'
+        Ln, bn, hn = (5.2, 2.1, 3.8) if k else (7.8, 2.9, 4.8)
+        zr = schiff(W, R, 0, Ln, bn, hn, 'kalkstein', 'rundziegel', 22, ueber=0.3)
+        box(S, Ln / 2, 0, -0.1, Ln + 0.14, 2 * bn + 0.14, 0.35, 'quader')
+        ecken(D, Ln / 2, 0, Ln / 2, bn, 0.0, hn - 0.2, 'quader')
+        xmin = apsis(W, R, 0, 1.5 if k else 2.1, 3.0 if k else 3.9, 'kalkstein', 'rundziegel', 0.8 if k else 1.0)
+        fries(D, 0.2, Ln - 0.2, -bn, hn - 0.62, 'quader')
+        B.bogen(D, (Ln, -bn), (0, 1), (1, 0), bn, 1.1 if not k else 0.95, 0, 2.5 if not k else 2.2, 'tuer', 0.04, rand='quader')
+        rundfenster(D, (Ln, -bn), (0, 1), (1, 0), bn, hn - 0.2 if not k else hn - 0.6, 0.3, 'dunkel', 'quader')
+        fenster_x(D, 0.8, Ln - 1.6, -bn, 2.4 if not k else 2.0, 1.0, 0.3, 2 if not k else 1, 'quader')
+        top = glockengiebel(W, D, Ln, zr - 0.1, hn, bn, 22, 'kalkstein', n=1 if k else 2, dicke=0.55)
+        ymax, xmax = bn, Ln
+    else:
+        raise ValueError(art)
+    W.done(); R.done(solid=dicke); R2.done(solid=0.08); D.done()
+    if S.bm.faces: S.done()
+    else: S.bm.free()
+    return max(top, 1.0), xmin, xmax, ymax
+
+
+DORF_ARTEN = ('angel', 'kelt', 'reich', 'nord', 'skand', 'osten', 'ungarn', 'frz', 'sued')
+
+
 BAUTEN = {**{k: (basilika, v) for k, v in KIRCHEN.items()},
           'sizilianisch': (sizilianisch, {}), 'moschee': (moschee, {}), 'masjid': (moschee, {'klein': True})}
 for _k, _v in DOM.items():
@@ -699,6 +1155,12 @@ for _k, _v in PFARR.items():
     _c = {**KIRCHEN[_k], 'west': 'einer', **_v, 'pfarr': True, 'kuppeln': 0, 'querhaus': False, 'vierung': None, 'strebe': False, 'rose': False}
     if _v.get('west') != 'giebel': _c['campanile'] = False
     BAUTEN[f'pfarr_{_k}'] = (basilika, _c)
+for _k in DORF_ARTEN:
+    BAUTEN[f'dorfkirche_{_k}'] = (dorfkirche, {'art': _k})
+    BAUTEN[f'kapelle_{_k}'] = (dorfkirche, {'art': _k, 'klein': True})
+
+
+EIGENER_NAME = ('dom_', 'pfarr_', 'kloster_', 'dorfkirche_', 'kapelle_')
 
 
 def main():
@@ -711,7 +1173,7 @@ def main():
         fn, c = BAUTEN[name]
         for winter in ([False, True] if WINTER else [False]):
             # --weiter 1: schon gerenderte Bilder überspringen (nach einem Abbruch)
-            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_', 'kloster_')) else '') + name + ('_winter' if winter else '')
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(EIGENER_NAME) else '') + name + ('_winter' if winter else '')
             if opt.get('weiter') and key in meta and os.path.exists(os.path.join(OUT, key + '.png')): continue
             bpy.ops.wm.read_factory_settings(use_empty=True); H.MATS.clear()
             H.TINT[0] = H.TINT[1] = H.TINT[2] = 1.0
@@ -725,7 +1187,8 @@ def main():
             if LEBEN: _leben(name, obs, winter)
             if winter: B.schnee(obs)
             klein = name == 'masjid' or name.startswith('pfarr_')
-            cell = 900 if klein else 1000 if name.startswith('kloster_') else 1700 if name.startswith('dom_') else 1400
+            cell = (900 if klein or name.startswith('dorfkirche_') else 640 if name.startswith('kapelle_') else 1000 if name.startswith('kloster_')
+                    else 1700 if name.startswith('dom_') else 1400)
             sc, cam = B.szene(cell, top * 0.42)
             sc.cycles.samples = SAMPLES
             bpy.context.view_layer.update()
@@ -733,7 +1196,7 @@ def main():
                 fx, fy, _ = world_to_camera_view(sc, cam, Vector(v))
                 return [round(fx * cell, 1), round((1 - fy) * cell, 1)]
             L, Dd = xmax - xmin, 2 * ymax
-            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(('dom_', 'pfarr_', 'kloster_')) else '') + name + ('_winter' if winter else '')
+            key = ('kirche_' if name not in ('moschee', 'masjid') and not name.startswith(EIGENER_NAME) else '') + name + ('_winter' if winter else '')
             sc.render.filepath = os.path.join(OUT, key + '.png')
             if opt.get('probe'): print('gebaut', key, round(top, 1), round(L, 1), round(Dd, 1), flush=True); continue
             bpy.ops.render.render(write_still=True)

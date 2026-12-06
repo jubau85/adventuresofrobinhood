@@ -306,7 +306,8 @@ def efeu(obs, name, seed, dichte=1.0, hmax=None, seiten=('v', 'r'), winter=False
                     hit = _strahl(dg, o, d, 30)
                     if not hit: break
                     loc, nor, mn = hit
-                    if nor.dot(n_soll) < 0.6 or mn.startswith(HALT) or mn.startswith(('efeu', 'gras')): break
+                    # nur an Wänden: auf steilen Dächern (Stroh, Steinplatten) hält kein Efeu
+                    if nor.dot(n_soll) < 0.6 or abs(nor.z) > 0.4 or mn.startswith(HALT) or mn.startswith(('efeu', 'gras')): break
                     _blaetter(N, loc, nor, rng, 3 if schritt < 2 else rng.randint(3, 6))
                     if rng.random() < 0.12:
                         # Seitentrieb
@@ -315,7 +316,7 @@ def efeu(obs, name, seed, dichte=1.0, hmax=None, seiten=('v', 'r'), winter=False
                             uu2 += sv * 0.16 / max(1.0, laenge); z2 += rng.uniform(-0.04, 0.1)
                             o2 = (x0 + uu2 * (x1 - x0), y0 - 4.0, z2) if seite == 'v' else (x1 + 4.0, y0 + uu2 * (y1 - y0), z2)
                             h2 = _strahl(dg, o2, d, 30)
-                            if not h2 or h2[1].dot(n_soll) < 0.6 or h2[2].startswith(HALT): break
+                            if not h2 or h2[1].dot(n_soll) < 0.6 or abs(h2[1].z) > 0.4 or h2[2].startswith(HALT): break
                             _blaetter(N, h2[0], h2[1], rng, rng.randint(2, 4))
                     z += rng.uniform(0.11, 0.19); uu += (drift * 0.05 + rng.gauss(0, 0.04)) / max(1.0, laenge); schritt += 1
     N.fertig()
