@@ -3482,9 +3482,20 @@ function buildStaticParts() {
   const W = G.world;
   const parts = [];
   // Am gemalten Wirtshaus stehen Bänke und Fässer schon im Bild: die gezeichneten Dinge davor weglassen
-  const tavs = ART.bau_taverne ? W.buildings.filter((b) => b.tavern) : [];
+  // Wirtshäuser in einem groben Raster (4 × 4 Felder): Mit den kleinen Dörfern gibt es über 3000 Wirtshäuser und
+  // fast 50000 Kleinteile, der Vergleich jedes Teils mit jedem Wirtshaus kostete bei jedem Neuaufbau über eine Sekunde
+  const tavs = new Map(), tk = (gx, gy) => gx * 65536 + gy;
+  if (ART.bau_taverne) for (const b of W.buildings) if (b.tavern) { const k = tk(Math.floor(b.x / 4), Math.floor(b.y / 4)); const l = tavs.get(k); if (l) l.push(b); else tavs.set(k, [b]); }
+  const nearTavern = (b) => {
+    const gx = Math.floor(b.x / 4), gy = Math.floor(b.y / 4);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const l = tavs.get(tk(gx + ox, gy + oy));
+      if (l && l.some((t) => Math.abs(t.x - b.x) < 1.6 && Math.abs(t.y - b.y) < 1.5)) return true;
+    }
+    return false;
+  };
   for (const b of W.buildings) {
-    if (b.kind === 'prop' && tavs.some((t) => Math.abs(t.x - b.x) < 1.6 && Math.abs(t.y - b.y) < 1.5)) continue;
+    if (b.kind === 'prop' && tavs.size && nearTavern(b)) continue;
     const f = {
       house: drawHouseFast, church: drawChurchFast, longhall: drawLonghall, tent: drawTent, stall: drawStall,
       well: drawWell, fire: drawFire, fence: drawFence, prop: drawProp, ship: drawShip,

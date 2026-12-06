@@ -17,7 +17,7 @@ import { isHostileFaction, isAlly } from './politics.js';
 import { SHIRES, claimShire } from './shires.js';
 import { heldSites, holdingOf, dropHolding } from './holdings.js';
 import { applyDamage } from './siege.js';
-import { applyCons } from './dynamics.js';
+import { applyConsLive } from './dynamics.js';
 import { castleOut, applyPeerCastles, START_CASTLES } from './castle.js';
 import { ALLEGIANCE, war, oathReport } from './war.js';
 
@@ -358,18 +358,25 @@ G.onHerrPol = () => { const mp = G.mp; if (!mp || !G.herrPolBericht) return; if 
 // Gleich nach dem Schwur melden (nicht erst mit dem nächsten Gruß)
 G.onOath = () => { const mp = G.mp; if (!mp) return; if (mp.role === 'host') storeOath(mp.seat, oathReport()); else mp.t.hello = HELLO_EVERY; };
 
+// Was sonst noch in die Gebäudeliste eingeht: Gräber, Stufe und Herr der Burgen (Farbe), Lehen, Mauern
+const STATIC_KEYS = ['graves', 'siteLevel', 'siteFaction', 'lehen', 'walls'];
+const staticLook = (s) => STATIC_KEYS.map((k) => JSON.stringify(s[k] === undefined ? null : s[k])).join('|');
 function applyWorld(w) {
   const s = G.s, mp = G.mp, before = { damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };
-  const day = s.day, time = s.time, castles = JSON.stringify(s.mpCastles || null);
+  const day = s.day, time = s.time, castles = JSON.stringify(s.mpCastles || null), look = staticLook(s);
   if (w.shires && mp) w.shires = shiresIn(w.shires, mp.seat);
   Object.assign(s, w);
   s.day = day; s.time = time;   // die Uhr kommt über 'uhr'
-  if (JSON.stringify(s.damage || null) !== before.damage) applyDamage();
-  if (JSON.stringify(s.cons || null) !== before.cons) applyCons();
-  if (JSON.stringify(s.mpCastles || null) !== castles) applyPeerCastles();
+  // Die Gebäudeliste (render.js) nur neu aufbauen, wenn sich an den Häusern, Burgen oder Gräbern etwas geändert hat:
+  // Mit den kleinen Dörfern sind es rund 100000 Gebäude, das Neuaufbauen bei jeder Weltnachricht ließ den Gast ruckeln
+  let dirty = false;
+  if (JSON.stringify(s.damage || null) !== before.damage) { applyDamage(); dirty = true; }
+  if (JSON.stringify(s.cons || null) !== before.cons) { applyConsLive(); dirty = true; }
+  if (JSON.stringify(s.mpCastles || null) !== castles) { applyPeerCastles(); dirty = true; }
+  if (staticLook(s) !== look) dirty = true;
   if (G.syncIce) G.syncIce();
   G.shireTint = null;
-  G.staticDirty = true;
+  if (dirty) G.staticDirty = true;
   syncHoldings();
 }
 // Eine eigene Burg, deren Grafschaft der Gastgeber einem anderen zuschreibt, ist verloren (nicht am Tag der Eroberung:

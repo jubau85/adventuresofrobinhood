@@ -78,6 +78,23 @@ export function applyCons() {
   G.fires = [];
   G.raid = null;
 }
+// Mehrspieler-Gast (mp.js applyWorld): Der Gastgeber hat am Bauzustand etwas geändert. Nur die Häuser, deren
+// Zustand sich wirklich ändert, neu als Hindernis eintragen; das ganze Neuaufbauen kostet auf der großen Karte
+// (12256 × 12256 Felder) mehrere Sekunden und lief bei jeder Weltnachricht mit einer Änderung.
+export function applyConsLive() {
+  const W = G.world;
+  if (!G.s.cons || !W.bcount || !W.blockStatic || !W.block) { applyCons(); return; }
+  for (const b of W.buildings) {
+    if (b.kind !== 'house') continue;
+    const v = G.s.cons[b.idx], nv = v !== undefined ? v : b.plot ? -2 : undefined;
+    if (nv === b.cons) continue;
+    const was = buildingUp(b);
+    b.cons = nv;
+    if (buildingUp(b) !== was) updateBuildingBlock(W, b);
+  }
+  G.fires = [];
+  G.raid = null;
+}
 
 function hurt(b, amount, fire = false) {
   b.dmg = Math.min(1, (b.dmg || 0) + amount);

@@ -2121,3 +2121,15 @@ dort in einen Ausschnitt gerendert, der aus den Knochen berechnet ist, und sofor
 - Figuren, die zwei Sekunden nicht mehr nah gezeichnet wurden, geben ihr Skelett wieder frei.
 
 Probe mit Software-WebGL (ohne Grafikkarte, also viel langsamer als im Spiel): 7 Figuren in 3D, rund 55 ms je Bild.
+
+**Flüssiger nach dem Beitritt** (zugleich gefunden): Ein Gast lief nach dem Beitritt mit unter 2 Bildern je Sekunde.
+Jede Weltmeldung (alle 3 s) baute die ganzen Sperrfelder der Karte neu (bei 12256² Feldern je Feld 150 MB) und die
+festen Teile des Bildes, und das Zeichnen der festen Teile verglich jedes der fast 50000 Kleinteile mit jedem der über
+3000 Wirtshäuser (über eine Sekunde je Neuaufbau). Jetzt:
+- Wirtshäuser in einem groben Raster (4 × 4 Felder), der Vergleich kostet nur noch die Nachbarschaft.
+- Baustände aus der Welt setzt `applyConsLive` (dynamics.js) Haus für Haus und frischt nur die Sperrfelder der Häuser
+  auf, die stehen oder fallen.
+- Die festen Bildteile werden nur neu gebaut, wenn sich Schäden, Baustände, Burgen der Mitspieler, Gräber, Ausbau der
+  Stätten, Besitz der Lehen oder Mauern geändert haben.
+Der Gast läuft danach mit 19–22 Bildern je Sekunde (zwei Fenster auf einem Rechner). Auch im Einzelspiel kostet ein
+Neuaufbau (Jahreszeit, Begräbnis, nachgeladene Bilder) statt rund 1,5 s nur noch 0,3 s.
