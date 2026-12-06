@@ -2373,6 +2373,8 @@ function optionenPanel() {
       <p class="hint">${esc((AUFLOESUNGEN.find(([k]) => k === String(o.aufloesung)) || AUFLOESUNGEN[0])[2])}. Gezeichnet wird jetzt mit ${px} Bildpunkten. Mehr Bildpunkte sind schärfer, kosten aber Rechenzeit; auf einem großen oder breiten Bildschirm lohnt WQHD, UltraWide oder 4K, auf einem schwachen Laptop eine kleinere Breite.</p>
       <div class="gfx" role="group" aria-label="Häuser"><span class="label">Häuser</span>${seg('optv', HAUSSTILE, o.haeuser).replaceAll('data-act="optv"', 'data-act="optv" data-k="haeuser"')}</div>
       <p class="hint">${esc((HAUSSTILE.find(([k]) => k === o.haeuser) || HAUSSTILE[0])[2])}. Zum Vergleichen: Testfeld „Bauweisen“ im Startmenü.</p>
+      <div class="gfx" role="group" aria-label="3D-Figuren in der Nähe"><span class="label">3D-Figuren beim Heranzoomen</span>${onoff('nah3d')}</div>
+      <p class="hint">Zoomst du nah heran (ab Zoom 3), sind die Figuren zu Fuß echte 3D-Modelle: stufenlos gedreht und bewegt statt acht Richtungen und acht Bilder. Kostet etwas Grafikleistung; aus, wenn es ruckelt.</p>
       <div class="gfx" role="group" aria-label="Vollbild"><span class="label">Vollbild</span>
         <button class="btn sm${fs ? ' primary' : ''}" data-act="vollbild" aria-pressed="${fs}">${fs ? 'an' : 'aus'}</button></div>
       <h3>Ton</h3>

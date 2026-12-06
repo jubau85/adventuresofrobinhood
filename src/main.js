@@ -34,6 +34,7 @@ import { updateCheats, cheatDo } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { updateTime, passHours } from './sim.js';
+import { nah3dStats } from './nah3d.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
@@ -1184,7 +1185,7 @@ function perfTick(dt) {
   const P = G.perf, f = Math.round(P.fps);
   fpsEl.hidden = false;
   fpsEl.className = f >= 50 ? 'gut' : f >= 30 ? 'mittel' : 'schlecht';
-  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
+  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}${nah3dStats.figuren ? ` · 3D ${nah3dStats.figuren} (${nah3dStats.ms.toFixed(1)} ms)` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
 }
 
 let last = performance.now(), hudT = 0, miniT = 0;

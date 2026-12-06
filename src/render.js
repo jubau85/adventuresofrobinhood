@@ -16,6 +16,7 @@ import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_M
 import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
+import { nah3dAn, nah3dFigur, nah3dNeuesBild } from './nah3d.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
@@ -6922,8 +6923,9 @@ const HOLD3D = { sitzen: 1, knien: 1 };
 const STRIDE3D = { gehen: 0.8, laufen: 1.15, eimer: 0.7, schleichen: 0.55, huepfen: 0.9 };
 function modelAnim(u, key, m) {
   const M = model3d(key).M.bewegungen, has = (a) => modelHas(key, a);
-  const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))) }; };
-  const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder }; };
+  // q: stufenloser Anteil der Bewegung (0…1) für die 3D-Nahansicht (nah3d.js), frame: Bild des Bogens
+  const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))), q: Math.max(0, Math.min(1, p)) }; };
+  const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t) }; };
   const it = ITEMS[u.eq && u.eq.waffe];
   if (m) {
     // Vom Pferd: Hieb (Schwert, Axt, Kolben) oder Stich (Speer, Lanze), wo das Modell die Bewegung hat (tools/sprites.py,
@@ -7256,15 +7258,23 @@ function drawCapeCell(c, part, ox, oy) {
 function drawModel3d(c, u, L, m, key) {
   const { M } = model3d(key);
   // _pose und _dir: feste Bewegung, Bild und Richtung (Vorlagen, figureSnapshot)
-  const { anim, frame } = u._pose || modelAnim(u, key, m);
+  const { anim, frame, q } = u._pose || modelAnim(u, key, m);
   const dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const color = u.tunic || L.tunic || (u.kind === 'player' || u.kind === 'preview' ? playerColor() : '#8a6e4b');
   const hurt = u._snap ? 0 : hurtLevel(u), hv = (u.id || 0) % 3;
   const ss = screenScale(c), k = heroK(M), lv = cellLevel(ss * k);
-  const cell = modelCell(key, anim, dir, frame, color, hurt, hv, lv);
-  if (!cell) return null;
+  // 3D-Nahansicht (nah3d.js): nah herangezoomt die Figur zu Fuß live in 3D statt des Bogens; Hände und Hüfte aus dem
+  // Skelett, Waffen, Schild und Umhang malt der Rest dieser Funktion wie sonst
+  let n3f = null;
+  if (!m && !u._snap && nah3dAn(G.cam.zoom)) {
+    const A = M.bewegungen[anim], qq = q ?? (A && A.bilder > 1 ? frame / (A.bilder - 1) : 0);
+    const ri = u._dir != null ? [Math.sin(u._dir * Math.PI / 4), Math.cos(u._dir * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
+    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv);
+  }
+  const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
+  if (!cell && !n3f) return null;
   const f = u.facing || 1, CW = M.breite || M.zelle, CH = M.hoehe || M.zelle;
-  const pt = (which) => modelPoint(key, anim, dir, frame, which);
+  const pt = n3f ? (which) => n3f.pt(which) : (which) => modelPoint(key, anim, dir, frame, which);
   // Ohne save/restore (bei 1000 Figuren spürbar): gespiegelt und am Ende zurück; nur Vorlagen verschieben mehr
   const snap = !!u._snap;
   if (snap) c.save();
@@ -7352,7 +7362,8 @@ function drawModel3d(c, u, L, m, key) {
   }
   gear(true);
   if (painted) drawCapeCell(c, painted.back, cx, cy);
-  c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
+  if (n3f) n3f.malen(c);
+  else c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
   if (painted) drawCapeCell(c, painted.front, cx, cy);
   gear(false);
   if (lean || squash !== 1) { c.scale(1, 1 / squash); c.rotate(-lean); }
@@ -8418,6 +8429,7 @@ export function render() {
   workSounds = [];
   if (!G.world || !G.s) return;
   ensureSprites();
+  nah3dNeuesBild();
   if (cacheSeason !== lookKey()) {
     chunkCache.clear(); cacheSeason = lookKey();
     // Schnee kommt oder geht (auch mitten in der Jahreszeit): Burgen, Häuser und Palisaden mit oder ohne Schnee neu bauen,

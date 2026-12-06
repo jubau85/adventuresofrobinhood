@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8')).version;
 console.log(`Version ${VERSION}`);
-const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng', 'iso', 'state', 'trachten', 'boden', 'optionen', 'world', 'units', 'tactics', 'wesen', 'reliquien', 'banner', 'shires', 'herrschaften_daten', 'herrschaften', 'plots', 'animals', 'life', 'siege', 'belagerung', 'wirtschaft', 'dynamics', 'tournament', 'justice', 'mines', 'cheats', 'economy', 'politics', 'castle', 'holdings', 'travels', 'war', 'heerfuehrer', 'familie', 'bergfried', 'net', 'mp', 'pvp', 'mpwelt', 'mpdorf', 'mpturnier', 'reisende', 'verkehr', 'gesandte', 'herren_namen', 'herren', 'feste', 'nordsee', 'fluss', 'camps', 'gefangen', 'landfrieden', 'fehden', 'lehen', 'herrpolitik', 'heerfolge', 'haeuser', 'herrsinn', 'mpherren', 'sim', 'weather', 'pferde', 'figuren', 'griffe_daten', 'heraldry', 'wappen1194_daten', 'wappen', 'render', 'titleart', 'audio', 'symbole', 'erklaer', 'ratgeber', 'ui', 'pixelfont', 'intro', 'shiremap', 'lobby', 'save', 'mpsave', 'main'];
+const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng', 'iso', 'state', 'trachten', 'boden', 'optionen', 'nah3d_daten', 'nah3d', 'world', 'units', 'tactics', 'wesen', 'reliquien', 'banner', 'shires', 'herrschaften_daten', 'herrschaften', 'plots', 'animals', 'life', 'siege', 'belagerung', 'wirtschaft', 'dynamics', 'tournament', 'justice', 'mines', 'cheats', 'economy', 'politics', 'castle', 'holdings', 'travels', 'war', 'heerfuehrer', 'familie', 'bergfried', 'net', 'mp', 'pvp', 'mpwelt', 'mpdorf', 'mpturnier', 'reisende', 'verkehr', 'gesandte', 'herren_namen', 'herren', 'feste', 'nordsee', 'fluss', 'camps', 'gefangen', 'landfrieden', 'fehden', 'lehen', 'herrpolitik', 'heerfolge', 'haeuser', 'herrsinn', 'mpherren', 'sim', 'weather', 'pferde', 'figuren', 'griffe_daten', 'heraldry', 'wappen1194_daten', 'wappen', 'render', 'titleart', 'audio', 'symbole', 'erklaer', 'ratgeber', 'ui', 'pixelfont', 'intro', 'shiremap', 'lobby', 'save', 'mpsave', 'main'];
 
 // Alle Namen, die ein Modul auf oberster Ebene deklariert (auch „let a = 1, b = 2;“)
 function topLevelNames(src) {
@@ -177,6 +177,10 @@ if (di > 0 && process.argv[di + 1]) {
   writeFileSync(join(dir, 'index.html'), dhtml);
   const files = new Set(fr.kept);
   for (const f of readdirSync(join(ROOT, 'assets', 'schriften'))) files.add(`assets/schriften/${f}`);
+  // 3D-Nahansicht (src/nah3d.js): three.js und die Figurenmodelle werden zur Laufzeit geholt, nicht im Code genannt
+  for (const d of ['assets/vendor/three', 'assets/modelle']) {
+    if (existsSync(join(ROOT, d))) for (const f of readdirSync(join(ROOT, d))) files.add(`${d}/${f}`);
+  }
   let bytes = 0;
   for (const f of files) {
     mkdirSync(join(dir, dirname(f)), { recursive: true });
