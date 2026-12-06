@@ -2168,3 +2168,24 @@ Reh, Huhn und Ente, die die gemalten ersetzen.
   Spielrechnung, weiche Drehung in die Laufrichtung, Überblenden zwischen den Bewegungen. Der Maßstab kommt aus dem
   Bogen (TIER_K mal Bildpunkte je Meter im gepackten Bogen), so ist das 3D-Tier genau so groß wie der Bogen daneben.
   Erlegte Tiere und die Pferde bleiben Bögen; die Grenze je Bild gilt für Figuren und Tiere gemeinsam.
+
+## Herden, Rudel und Hirten
+
+Tiere leben so, wie man sie draußen sieht: Schafe ziehen als Herde mit Schäfer und Hütehund, Gänse mit der Gänsemagd,
+Schweine mit dem Schweinehirten, im Süden die Ziegen mit dem Ziegenhirten; Rotwild zieht in Rudeln, Wildschweine in
+Rotten, Wölfe im Rudel, Bär, Luchs und Fuchs streifen allein.
+
+- Alle Tiere einer Herde teilen sich ihren Mittelpunkt (`a.home`, `neueHerde` in animals.js). Er zieht langsam weiter
+  (`herdenZiehen`, Weite und Tempo je Art in `ZUG`), ruht dann eine Weile; die Tiere grasen um ihn herum und holen im
+  schnelleren Schritt auf, wenn sie zurückbleiben. Gerechnet werden nur Herden, bei denen ein Held ist.
+- Hoftiere wandern nur um ihre Weide (Grundpunkt) und bleiben draußen vor den Häusern; bei Nacht kommen sie heim und
+  stehen eng. Im Winter bleiben sie näher am Ort, im Herbst treibt man die Schweine in den Wald zur Eichelmast.
+- Scheut ein Tier oder wird es getroffen, flieht die ganze Herde in dieselbe Richtung (`herdeFlieht`); Wild sucht sich
+  danach ein Stück weiter einen neuen Einstand. Auch Schafe und Kühe laufen jetzt vor einem Schützen davon.
+- Fest bleiben Tiere im Pferch der eigenen Schafzucht, Hühner, Hunde, Katzen, Esel und Enten. Der Hütehund gehört zur
+  Schafherde und umkreist sie.
+- Hirten (life.js, `HUETER`): Hirte (Schafe und Kühe), Gänsemagd, Schweinehirt, Ziegenhirt, alle mit Stab. Von sechs bis
+  zwanzig Uhr stehen sie bei ihrer Herde (`herdeFuer` sucht eine, bei der noch keiner steht), meist auf der Seite, die
+  vom Ort fortzeigt, und gehen mit, wenn sie weiterzieht. Dörfer haben Hirte, Gänsemagd und Schweinehirt, im Süden und
+  im Gebirge dazu den Ziegenhirten; Hallen und Abteien einen Hirten, jeder zweite Hof ebenso.
+- Mehrspieler: Der Gastgeber rechnet Herden und Hirten, die Gäste sehen sie über den Dorfabgleich (mpdorf.js).

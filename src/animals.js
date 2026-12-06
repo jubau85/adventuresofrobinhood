@@ -3,6 +3,9 @@
 // Dazu Hof und Wald (Bögen aus tools/tiere.py): Hofhunde, Katzen, Ziegen, Schweine, Gänse und Esel bei den Orten, im
 // Wald Wölfe, Bären, Luchse, Füchse, Wildschweine und Hasen. Sie entstehen nur um die Helden herum (wildUmHelden,
 // hofLeben) und verschwinden wieder, wenn alle weit fort sind; die Karte ist für einen festen Bestand zu groß.
+// Herden ziehen gemeinsam (neueHerde, herdenZiehen): Schafe, Kühe, Ziegen, Schweine und Gänse grasen um einen
+// Mittelpunkt, der langsam über die Weide zieht und abends heimkommt; Hirten gehen mit (life.js). Rotwild zieht in
+// Rudeln, Wildschweine in Rotten, Wölfe im Rudel; Bär, Luchs und Fuchs streifen allein.
 // Wölfe im Rudel fallen bei Nacht und im Winter einsame Wanderer an, ein Bär brummt erst und greift an, wenn man ihm zu
 // nahe bleibt, ein angeschossener Keiler oder Bär wehrt sich. Gegen sie hilft auch die Klinge (units.js).
 
@@ -43,7 +46,7 @@ function fluchtLaut(a) {
   sfxAt(id, a.x, a.y, 0.8, 26);
 }
 // Hoftiere, die vor einem Schützen davonlaufen
-const FLUECHTIG = { ente: 1, huhn: 1, hund: 1, katze: 1, gans: 1, ziege: 1, schwein: 1, esel: 1 };
+const FLUECHTIG = { ente: 1, huhn: 1, hund: 1, katze: 1, gans: 1, ziege: 1, schwein: 1, esel: 1, schaf: 1, kuh: 1 };
 // Artikel für die Meldungen (Akkusativ)
 const AKK = { der: 'den', die: 'die', das: 'das' };
 
@@ -102,15 +105,117 @@ function spotNear(cx, cy, rMin, rMax, kind) {
   return null;
 }
 
-function addHerd(kind, home, n, r, site = null, farFromPlayer = 0) {
+// ---------------------------------------------------------------- Herden
+// Alle Tiere einer Herde teilen sich ihren Mittelpunkt (a.home). Er zieht langsam über die Weide oder durch den Wald,
+// die Tiere grasen um ihn herum und holen auf, wenn sie zurückbleiben; scheut eines, flieht die ganze Herde. Hoftiere
+// ziehen nur um ihre Weide (Grundpunkt bx, by) und stehen bei Nacht dort eng beisammen; Tiere im Pferch, Hühner,
+// Hunde, Katzen, Esel und Enten bleiben, wo sie sind (fest).
+// Zug je Art: [wie weit der Mittelpunkt vom Grundpunkt wandert (Felder), seine Geschwindigkeit im Verhältnis zum Tier]
+const ZUG = { schaf: [7, 0.45], kuh: [6, 0.4], ziege: [8, 0.5], gans: [3.5, 0.45], schwein: [5, 0.45], klepper: [4, 0.35], packpferd: [3, 0.35],
+  hirsch: [14, 0.5], reh: [10, 0.5], wildschwein: [12, 0.55], wolf: [26, 0.75], baer: [16, 0.55], luchs: [14, 0.6], fuchs: [12, 0.6], hase: [5, 0.6] };
+function neueHerde(kind, home, r, fest) {
+  return { herde: true, k: kind, x: home.x, y: home.y, bx: home.x, by: home.y, r, fest: !!(fest || !ZUG[kind]), t: rand(5, 30), ziel: null, eng: 1, zieht: false, flucht: 0 };
+}
+// Die Herde eines Ortes: Sie bleibt draußen vor den Häusern, wenn ihre Weide draußen liegt
+function herdeOrt(list, s) {
+  const hm = list.length ? list[0].home : null;
+  if (!hm || hm.ox != null) return;
+  const cl = s.clear || 4;
+  hm.ox = s.x; hm.oy = s.y; hm.ocl = cl; hm.draussen = Math.hypot(hm.bx - s.x, hm.by - s.y) >= cl - 1;
+}
+// Ein Stück Weg ohne Wasser, Straße oder Haus dazwischen
+function wegFrei(kind, x0, y0, x1, y1) {
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0));
+  for (let i = 1; i < n; i++) if (!animalOk(kind, x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n)) return false;
+  return true;
+}
+// Wohin der Mittelpunkt als Nächstes zieht: irgendwo im Umkreis des Grundpunkts, im Winter näher am Ort; Schweine
+// treibt man im Herbst weiter hinaus in den Wald zur Eichelmast
+function herdenZiel(hm, farm, se) {
+  const z = ZUG[hm.k], mast = hm.k === 'schwein' && se === 2;
+  const R = z[0] * (farm && se === 3 ? 0.6 : mast ? 2 : 1);
+  for (let k = 0; k < 8; k++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * R;
+    const x = hm.bx + Math.cos(a) * r, y = hm.by + Math.sin(a) * r;
+    if (!animalOk(hm.k, x, y)) continue;
+    if (hm.draussen && Math.hypot(x - hm.ox, y - hm.oy) < hm.ocl - 1) continue;
+    if (mast && k < 6 && tileAt(G.world, x, y) !== T.FOREST) continue;
+    if (!wegFrei(hm.k, hm.x, hm.y, x, y)) continue;
+    return { x, y };
+  }
+  return null;
+}
+// Die Mittelpunkte der Herden, bei denen ein Held in der Nähe ist, ziehen weiter: ein Stück, dann eine lange Weile
+// grasen. Bei Nacht kommt das Vieh heim auf seine Weide; Wölfe streifen nachts schneller.
+let herdenAktiv = new Set();
+function herdenZiehen(dt) {
+  const h = hourOf(), nacht = h >= 20 || h < 5.5, se = seasonIndex(), dunkel = darkness() > 0.45;
+  for (const hm of herdenAktiv) {
+    const farm = !!ANIMAL_INFO[hm.k].farm;
+    if (farm && nacht) { hm.ziel = { x: hm.bx, y: hm.by }; hm.eng = 0.6; } else hm.eng = 1;
+    if (!hm.ziel) {
+      hm.zieht = false;
+      if ((hm.t -= dt) > 0) continue;
+      hm.ziel = herdenZiel(hm, farm, se);
+      if (!hm.ziel) { hm.t = rand(3, 8); continue; }
+    }
+    const dx = hm.ziel.x - hm.x, dy = hm.ziel.y - hm.y, d = Math.hypot(dx, dy);
+    const v = ANIMAL_SPEED[hm.k] * ZUG[hm.k][1] * (hm.k === 'wolf' && dunkel ? 1.5 : 1) * dt;
+    if (d <= v) { hm.x = hm.ziel.x; hm.y = hm.ziel.y; hm.ziel = null; hm.zieht = false; hm.t = rand(10, 30); continue; }
+    hm.x += (dx / d) * v; hm.y += (dy / d) * v; hm.zieht = true;
+  }
+  herdenAktiv = new Set();
+}
+// Scheut ein Tier, flieht die ganze Herde mit ihm in dieselbe Richtung (ux, uy); ihr Mittelpunkt springt mit, und
+// Wild sucht sich ein Stück weiter einen neuen Einstand
+function herdeFlieht(a, ux, uy, weit, dauer) {
+  const hm = a.home;
+  if (hm.fest) { a.goal = { x: a.x + ux * weit, y: a.y + uy * weit }; a.flee = dauer; a.wait = 0; return; }
+  if (G.time > hm.flucht) {
+    hm.flucht = G.time + dauer;
+    for (const f of [1, 0.6, 0.3]) {
+      const x = hm.x + ux * weit * f, y = hm.y + uy * weit * f;
+      if (!animalOk(hm.k, x, y)) continue;
+      hm.x = x; hm.y = y;
+      if (!ANIMAL_INFO[hm.k].farm) { hm.bx += ux * weit * f * 0.6; hm.by += uy * weit * f * 0.6; }
+      break;
+    }
+    hm.ziel = null; hm.zieht = false; hm.t = rand(10, 25);
+  }
+  for (const b of G.animals) {
+    if (b.home !== hm || b.dead || b.angriff || b.flee > 0) continue;
+    b.goal = { x: b.x + ux * weit + rand(-0.6, 0.6), y: b.y + uy * weit + rand(-0.6, 0.6) };
+    b.flee = dauer * rand(0.85, 1.15); b.wait = 0;
+  }
+}
+// Für die Hirten (life.js): eine Herde des Ortes, die ein Hirte dieser Arten hütet (Schafe und Kühe, Gänse, Schweine,
+// Ziegen), am liebsten eine, bei der noch keiner steht
+export function herdeFuer(s, arten, v) {
+  const da = new Map();
+  for (const a of G.animals) if (a.site === s.id && !a.dead && !a.mirror && arten.includes(a.kind)) da.set(a.home, (da.get(a.home) || 0) + 1);
+  let best = null, bw = -1e9;
+  for (const [hm, n] of da) {
+    const h = hm.hueter, belegt = h && h !== v && !h.dead && !h.hidden;
+    const w = n - (belegt ? 100 : 0) - (hm.fest ? 5 : 0);
+    if (w > bw) { bw = w; best = hm; }
+  }
+  if (best) best.hueter = v;
+  return best;
+}
+// Im Süden und im Gebirge gibt es viel mehr Ziegen (hofHerden), dort hat jedes Dorf einen Ziegenhirten (life.js)
+export const ziegenLand = (realm) => !!SUED[realm];
+
+// fest: im Pferch; home: ein Punkt oder eine schon bestehende Herde, der die neuen Tiere sich anschließen
+function addHerd(kind, home, n, r, site = null, farFromPlayer = 0, fest = false) {
   const p0 = G.s && G.s.player, out = [];
+  const hm = home.herde ? home : neueHerde(kind, home, r, fest);
   for (let k = 0; k < n; k++) {
-    const p = spotNear(home.x, home.y, 0, r, kind);
+    const p = spotNear(hm.x, hm.y, 0, r, kind);
     if (!p) continue;
     if (farFromPlayer && p0 && Math.hypot(p.x - p0.x, p.y - p0.y) < farFromPlayer) continue;
     // tier: kennzeichnet ein Tier für units.js (Hieb und Pfeil auf ein Tier statt auf eine Figur)
     const a = {
-      id: ++animalSeq, kind, x: p.x, y: p.y, home: { x: home.x, y: home.y }, r, site, hp: ANIMAL_INFO[kind].hp,
+      id: ++animalSeq, kind, x: p.x, y: p.y, home: hm, r, site, hp: ANIMAL_INFO[kind].hp,
       goal: null, wait: rand(0, 6), facing: Math.random() < 0.5 ? 1 : -1, anim: rand(0, 10),
       moving: false, v: Math.random(), flee: 0, flash: 0, dead: false, tier: true,
     };
@@ -134,8 +239,8 @@ export function castlePasture(s) { return castlePastures(s)[0] || null; }
 function farmHerds(s) {
   const pens = s === castleSite() ? castlePastures(s) : [];
   return {
-    schaf: pens.length ? { n: pens.reduce((a, q) => a + q.n, 0), pens, r: pens[0].r } : { n: { dorf: 5, halle: 4, abtei: 6, spieler: 3, markt: 3, burg: 2, hof: 3 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 4, r: 2.5 },
-    kuh: { n: { dorf: 2, halle: 3, spieler: 2, hof: 1 }[s.type] || 0, rMin: s.clear - 2, rMax: s.clear + 3, r: 2.2 },
+    schaf: pens.length ? { n: pens.reduce((a, q) => a + q.n, 0), pens, r: pens[0].r } : { n: { dorf: 5, halle: 4, abtei: 6, spieler: 3, markt: 3, burg: 2, hof: 3 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 4, r: 1.9 },
+    kuh: { n: { dorf: 2, halle: 3, spieler: 2, hof: 1 }[s.type] || 0, rMin: s.clear - 2, rMax: s.clear + 3, r: 1.9 },
     huhn: { n: { dorf: 4, halle: 3, spieler: 3, stadt: 3, abtei: 2, hof: 3 }[s.type] || 0, home: { x: s.x + 0.5, y: s.y + 0.8 }, r: 2.8 },
     klepper: { n: { markt: 2, halle: 2, dorf: 1, hof: 1 }[s.type] || 0, rMin: s.clear - 1, rMax: s.clear + 3, r: 2.2 },
     packpferd: { n: { markt: 2, stadt: 1 }[s.type] || 0, rMin: s.clear, rMax: s.clear + 4, r: 2 },
@@ -164,9 +269,9 @@ const kleinLeer = (s) => !!s.klein && !(G.kleinVoll && G.kleinVoll.has(s.id));
 function siteHerds(s) {
   for (const [kind, h] of Object.entries(farmHerds(s))) {
     if (!h.n) continue;
-    if (h.pens) { for (const q of h.pens) addHerd(kind, { x: q.x, y: q.y }, q.n, q.r, s.id); continue; }
+    if (h.pens) { for (const q of h.pens) addHerd(kind, { x: q.x, y: q.y }, q.n, q.r, s.id, 0, true); continue; }
     const home = h.home || spotNear(s.x, s.y, h.rMin, h.rMax, kind);
-    if (home) addHerd(kind, home, h.n, h.r, s.id);
+    if (home) herdeOrt(addHerd(kind, home, h.n, h.r, s.id), s);
   }
 }
 export function dorfHerden(s) { if (!tierGast()) siteHerds(s); }
@@ -188,7 +293,7 @@ export function refreshCastleHerd() {
   const s = castleSite();
   if (!s || tierGast()) return;
   G.animals = G.animals.filter((a) => !(a.kind === 'schaf' && a.site === s.id));
-  for (const q of castlePastures(s)) addHerd('schaf', { x: q.x, y: q.y }, q.n, q.r, s.id);
+  for (const q of castlePastures(s)) addHerd('schaf', { x: q.x, y: q.y }, q.n, q.r, s.id, 0, true);
 }
 
 export function replenishAnimals() {
@@ -209,11 +314,12 @@ export function replenishAnimals() {
       // In den Pferch, in dem gerade am wenigsten stehen
       if (h.pens) {
         const q = h.pens.reduce((b, x) => { const m = G.animals.filter((a) => a.kind === kind && a.site === s.id && Math.hypot(a.home.x - x.x, a.home.y - x.y) < 0.1).length; return !b || m < b.m ? { q: x, m } : b; }, null).q;
-        addHerd(kind, { x: q.x, y: q.y }, 1, q.r, s.id, 12);
+        addHerd(kind, { x: q.x, y: q.y }, 1, q.r, s.id, 12, true);
         continue;
       }
-      const home = h.home || (have.n ? have.home : spotNear(s.x, s.y, h.rMin, h.rMax, kind));
-      if (home) addHerd(kind, home, 1, h.r, s.id, 12);
+      // Nachwuchs schließt sich der Herde an, die schon da ist
+      const home = (have.n ? have.home : null) || h.home || spotNear(s.x, s.y, h.rMin, h.rMax, kind);
+      if (home) herdeOrt(addHerd(kind, home, 1, h.r, s.id, 12), s);
     }
   }
 }
@@ -251,9 +357,9 @@ function woundAnimal(a, dmg, shooter, ziel = null) {
   }
   if (WILD[a.kind] || FLUECHTIG[a.kind]) {
     const d = Math.hypot(a.x - shooter.x, a.y - shooter.y) || 0.01;
-    a.goal = { x: a.x + ((a.x - shooter.x) / d) * 8, y: a.y + ((a.y - shooter.y) / d) * 8 };
     if (a.flee <= 0) fluchtLaut(a);
-    a.flee = 3; a.wait = 0; a.angriff = null;
+    a.angriff = null; a.flee = 0;
+    herdeFlieht(a, (a.x - shooter.x) / d, (a.y - shooter.y) / d, 8, 3);
   }
   return false;
 }
@@ -377,6 +483,8 @@ function tierBlick(a, dx, dy) {
 // Pause nach einem Gang: Die Katze döst lange, der Hütehund ist ständig unterwegs
 function tierPause(a) {
   if (a.hirte) return rand(0.3, 1.5);
+  // Zieht die Herde gerade weiter, grasen die Tiere nur kurz
+  if (a.home.zieht) return rand(1, 4);
   if (a.kind === 'katze') return rand(6, 20);
   if (a.kind === 'hund' || a.kind === 'hase') return rand(1.5, 6);
   return rand(2, 9);
@@ -407,7 +515,7 @@ function tierAngriff(a, dt) {
   const rudelWeg = a.rudel && a.rudel0 >= 3 && rudelZahl(a) * 2 <= a.rudel0;
   if (d > 18 || G.time > q.bis || q.n <= 0 || a.hp < info.hp * 0.35 || rudelWeg) {
     a.angriff = null;
-    if (d < 18) { const dd = d || 0.01; a.goal = { x: a.x + ((a.x - t.x) / dd) * 10, y: a.y + ((a.y - t.y) / dd) * 10 }; a.flee = 4; a.wait = 0; a.ruheBis = G.time + 60; fluchtLaut(a); }
+    if (d < 18) { const dd = d || 0.01; a.ruheBis = G.time + 60; fluchtLaut(a); herdeFlieht(a, (a.x - t.x) / dd, (a.y - t.y) / dd, 10, 4); }
     return false;
   }
   const reach = a.kind === 'baer' ? 1.0 : 0.85;
@@ -490,6 +598,9 @@ export function updateAnimals(dt) {
     let p = null, pd = 55;
     for (const h of heroes) { const m = Math.abs(a.x - h.x) + Math.abs(a.y - h.y); if (m <= pd) { pd = m; p = h; } }
     if (!p) continue;
+    // Von außen eingesetzte Tiere (Proben, ältere Stände) bekommen ihre eigene Herde
+    const hm = a.home.herde ? a.home : (a.home = neueHerde(a.kind, a.home, a.r, false));
+    if (!hm.fest) herdenAktiv.add(hm);
     const d = Math.hypot(a.x - p.x, a.y - p.y) || 0.01;
     if (WILD[a.kind]) {
       if (a.kind === 'wolf' || a.kind === 'baer') raeuber.push(a);
@@ -497,9 +608,8 @@ export function updateAnimals(dt) {
       if (a.kind === 'wolf' && a.flee <= 0 && d < 10 && wolfsHunger(a, p, dt)) { angreifen(a, p); rudelMit(a, p); ang.push(a); continue; }
       const sd = (SCHEU[a.kind] || 0) * (p.mounted ? 1.5 : 1);
       if (d < sd && a.flee <= 0) {
-        a.goal = { x: a.x + ((a.x - p.x) / d) * 7, y: a.y + ((a.y - p.y) / d) * 7 };
-        a.flee = 2.5; a.wait = 0;
         fluchtLaut(a);
+        herdeFlieht(a, (a.x - p.x) / d, (a.y - p.y) / d, 7, 2.5);
       }
     } else if (a.kind === 'hund') hundWacht(a, p, d);
     else if (a.kind === 'gans' && d < 2.5 && (!a.zischT || G.time - a.zischT > 4)) {
@@ -512,20 +622,29 @@ export function updateAnimals(dt) {
       fluchtLaut(a);
     }
     if (a.flee > 0) a.flee -= dt;
+    // Zurückgeblieben: Wer zu weit vom Mittelpunkt seiner Herde steht, holt im schnelleren Schritt auf
+    a.eile = 1;
+    if (!hm.fest && a.flee <= 0 && Math.abs(a.x - hm.x) + Math.abs(a.y - hm.y) > a.r * 1.8 + 1) {
+      a.eile = 1.7;
+      if (a.wait > 0.4) a.wait = 0.4;
+      if (a.goal && Math.abs(a.goal.x - hm.x) + Math.abs(a.goal.y - hm.y) > a.r * 1.4) a.goal = null;
+    }
     if (a.wait > 0) { a.wait -= dt; continue; }
     if (!a.goal) {
-      a.goal = { x: a.home.x + rand(-a.r, a.r), y: a.home.y + rand(-a.r, a.r) };
-      if (!animalOk(a.kind, a.goal.x, a.goal.y)) { a.goal = null; a.wait = 1; continue; }
+      const rr = a.r * hm.eng * (a.eile > 1 ? 0.6 : 1);
+      a.goal = { x: hm.x + rand(-rr, rr), y: hm.y + rand(-rr, rr) };
+      if (!animalOk(a.kind, a.goal.x, a.goal.y)) { a.goal = null; a.wait = a.eile > 1 ? 0.2 : 1; continue; }
     }
     const dx = a.goal.x - a.x, dy = a.goal.y - a.y, dd = Math.hypot(dx, dy);
-    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? 4.5 : 1) * dt;
+    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? 4.5 : a.eile) * dt;
     if (dd < 0.08 + v) { a.goal = null; a.wait = tierPause(a); continue; }
     const nx = a.x + (dx / dd) * v, ny = a.y + (dy / dd) * v;
     if (animalOk(a.kind, nx, ny)) {
-      a.x = nx; a.y = ny; a.moving = true; a.anim += dt;
+      a.x = nx; a.y = ny; a.moving = true; a.anim += dt * (a.flee > 0 ? 1 : a.eile);
       tierBlick(a, dx, dy);
     } else { a.goal = null; a.wait = 1; }
   }
+  herdenZiehen(dt);
   // Für units.js (Abwehr) und die Hofhunde
   G.tierAngreifer = ang; G.tierRaeuber = raeuber;
 }
@@ -640,7 +759,7 @@ function hofTiere(s) {
     }
     if (n > 0) {
       const home = kind === 'katze' || kind === 'gans' ? spotNear(s.x, s.y, 0.6, Math.max(2, cl * 0.7), kind) : spotNear(s.x, s.y, cl - 1, cl + 3, kind);
-      if (home) neu.push(...addHerd(kind, home, n, HOF_R[kind], s.id));
+      if (home) { const h = addHerd(kind, home, n, HOF_R[kind], s.id); herdeOrt(h, s); neu.push(...h); }
     }
     for (const a of neu) a.lokal = 'hof';
   }

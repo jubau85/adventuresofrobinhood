@@ -6863,7 +6863,7 @@ function heroVariant(u) { return HERO_VARIANT[u.eq.ruestung] || 'edel'; }
 const RITTERIN = { gambeson: 'ritterin_gambeson', lederwams: 'ritterin_leder', kettenhemd: 'ritterin_kette', schuppenpanzer: 'ritterin_schuppe', kettenruestung: 'ritterin_ritter' };
 const SOLDAT = { gambeson: 'soldat', lederwams: 'soldat_leder', kettenhemd: 'soldat_kette', schuppenpanzer: 'soldat_schuppe' };
 const ROLLE3D = {
-  bauer: 'bauer', fischer: 'bauer', hirte: 'bauer', knecht: 'bauer', baeuerin: 'frau', magd: 'frau', kind: 'kind',
+  bauer: 'bauer', fischer: 'bauer', hirte: 'bauer', sauhirt: 'bauer', ziegenhirt: 'bauer', knecht: 'bauer', baeuerin: 'frau', magd: 'frau', gaensemagd: 'frau', kind: 'kind',
   buerger: 'buerger', haendler: 'buerger', reisender: 'buerger', vogt: 'buerger', wirt: 'handwerker', handwerker: 'handwerker',
   bergmann: 'handwerker', schmied: 'handwerker', moench: 'geistlicher', priester: 'geistlicher', einsiedler: 'geistlicher',
   wache: 'soldat', bettler: 'bettler', jaeger: 'jaeger',
@@ -7820,7 +7820,7 @@ function drawVillagerGear(c, u, yb) {
     c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(3, yb - 12); c.lineTo(15, yb - 24); c.stroke();
     c.strokeStyle = 'rgba(230,230,220,0.8)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(15, yb - 24); c.lineTo(17, yb + 3 + bob); c.stroke();
   }
-  if (u.act === 'hueten' || u.role === 'hirte') {
+  if ((u.act === 'hueten' || u.role === 'hirte') && !u.staff) {
     c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(4.5, yb - 1); c.lineTo(4.5, yb - 24); c.arc(6.3, yb - 24, 1.8, Math.PI, Math.PI * 2.2); c.stroke();
   }

@@ -12,7 +12,7 @@ import { rand, pick } from './rng.js';
 import { makeUnit, placeNear, chaseTo, rebuildUnits, faceDir } from './units.js';
 import { hourOf, seasonIndex } from './sim.js';
 import { standing, underConstruction, isBlighted, isAbandoned, burningIn, douse, siteHouses, workOn } from './dynamics.js';
-import { takeAnimal, dorfHerden, dorfHerdenWeg } from './animals.js';
+import { takeAnimal, dorfHerden, dorfHerdenWeg, herdeFuer, ziegenLand } from './animals.js';
 import { siteById } from './economy.js';
 import { watchSpot } from './tournament.js';
 import { hangWatch } from './justice.js';
@@ -22,9 +22,9 @@ import { precip } from './weather.js';
 const ROLES = {
   stadt: ['haendler', 'haendler', 'haendler', 'haendler', 'magd', 'magd', 'handwerker', 'handwerker', 'buerger', 'buerger', 'buerger', 'buerger', 'kind', 'kind', 'moench', 'wache', 'priester', 'wirt', 'fischer'],
   markt: ['haendler', 'haendler', 'haendler', 'magd', 'bauer', 'bauer', 'handwerker', 'buerger', 'buerger', 'kind', 'priester', 'wirt', 'fischer'],
-  dorf: ['bauer', 'bauer', 'bauer', 'baeuerin', 'magd', 'handwerker', 'hirte', 'kind', 'kind', 'priester', 'wirt', 'jaeger', 'fischer'],
-  halle: ['bauer', 'bauer', 'magd', 'baeuerin', 'handwerker', 'wache', 'kind', 'priester', 'wirt', 'jaeger', 'jaeger'],
-  abtei: ['moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'bauer', 'bauer', 'magd', 'fischer'],
+  dorf: ['bauer', 'bauer', 'baeuerin', 'magd', 'handwerker', 'hirte', 'gaensemagd', 'sauhirt', 'kind', 'kind', 'priester', 'wirt', 'jaeger', 'fischer'],
+  halle: ['bauer', 'bauer', 'magd', 'baeuerin', 'handwerker', 'wache', 'kind', 'priester', 'wirt', 'jaeger', 'hirte'],
+  abtei: ['moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'moench', 'hirte', 'bauer', 'bauer', 'magd', 'fischer'],
   burg: ['wache', 'wache', 'wache', 'handwerker', 'magd', 'bauer', 'bauer', 'priester', 'wirt', 'jaeger'],
   lager: ['waldmann', 'waldmann', 'holzer'],
   mine: ['bergmann', 'bergmann', 'bergmann', 'bergmann', 'magd', 'wache', 'kind'],
@@ -36,8 +36,10 @@ const NAMES = {
   haendler: 'Händler', magd: 'Magd', handwerker: 'Handwerker', buerger: 'Bürger', kind: 'Kind', moench: 'Mönch', wache: 'Wache',
   bauer: 'Bauer', baeuerin: 'Bäuerin', hirte: 'Hirte', waldmann: 'Waldmann', holzer: 'Holzfäller', priester: 'Priester', wirt: 'Wirt',
   jaeger: 'Jäger', fischer: 'Fischer', bettler: 'Bettler', bergmann: 'Bergmann', einsiedler: 'Einsiedler',
-  reisender: 'Reisender', pilger: 'Pilger',
+  reisender: 'Reisender', pilger: 'Pilger', gaensemagd: 'Gänsemagd', sauhirt: 'Schweinehirt', ziegenhirt: 'Ziegenhirt',
 };
+// Wer welche Herde hütet (animals.js herdeFuer)
+const HUETER = { hirte: ['schaf', 'kuh'], gaensemagd: ['gans'], sauhirt: ['schwein'], ziegenhirt: ['ziege'] };
 
 const MERCHANT_COLS = ['#3d6fa3', '#a33b32', '#5e2f6e', '#3f6b2f', '#a8791f'];
 
@@ -48,7 +50,10 @@ function dress(role, site) {
     case 'haendler': o.tunic = pick(MERCHANT_COLS); o.cap = '#5a3a2a'; break;
     case 'buerger': o.tunic = pick(['#6f5a8a', '#5a6f8a', '#8a5a4a', '#7a7a5a', '#4a6a5a']); o.female = Math.random() < 0.45; if (o.female) o.scarf = '#e8e0cc'; break;
     case 'handwerker': o.apron = '#4a3526'; break;
-    case 'bauer': case 'hirte': o.hat = Math.random() < 0.7 ? '#c9b06a' : null; break;
+    case 'bauer': o.hat = Math.random() < 0.7 ? '#c9b06a' : null; break;
+    // Hirten mit Stab, die Gänsemagd mit Kopftuch und Gerte
+    case 'hirte': case 'sauhirt': case 'ziegenhirt': o.hat = Math.random() < 0.7 ? '#c9b06a' : null; o.staff = true; break;
+    case 'gaensemagd': o.female = true; o.scarf = pick(['#e8e0cc', '#c9b98e', '#d8d0bc']); o.tunic = pick(['#8a6e4b', '#7d6a55', '#94704a', '#6f7a55']); o.staff = true; break;
     case 'moench': o.look = 'moench'; o.tunic = null; break;
     case 'priester': o.look = 'moench'; o.tunic = '#2e2a2c'; break;
     case 'wirt': o.apron = '#e8e0cc'; o.tunic = '#7a4a3a'; break;
@@ -69,7 +74,7 @@ function dress(role, site) {
   if (o.tracht && TRACHT_ROLLEN[role] && TRACHT_FARBEN[o.tracht]) o.tunic = pick(TRACHT_FARBEN[o.tracht]);
   return o;
 }
-const TRACHT_ROLLEN = { bauer: 1, hirte: 1, knecht: 1, baeuerin: 1, magd: 1, buerger: 1, kind: 1 };
+const TRACHT_ROLLEN = { bauer: 1, hirte: 1, knecht: 1, baeuerin: 1, magd: 1, buerger: 1, kind: 1, gaensemagd: 1, sauhirt: 1, ziegenhirt: 1 };
 
 // ---------------------------------------------------------------- Arbeitsplätze eines Ortes
 const spotCache = new Map();
@@ -185,10 +190,13 @@ function rolesFor(site) {
   {
     let roles = ROLES[site.type] || [];
     // Dörfer in den Lücken: ein paar Bauernfamilien, Hirte und Wirt, kein Pfarrer (sie gehören zur Pfarre nebenan)
-    if (site.klein) roles = ['bauer', 'bauer', 'baeuerin', 'magd', 'hirte', 'kind', 'wirt', 'handwerker'];
+    if (site.klein) roles = ['bauer', 'sauhirt', 'baeuerin', 'magd', 'hirte', 'gaensemagd', 'kind', 'wirt', 'handwerker'];
+    // Im Süden und im Gebirge treibt ein Ziegenhirt die vielen Ziegen; auf jedem zweiten Hof hütet einer das Vieh
+    if ((site.type === 'dorf' || site.klein) && ziegenLand(site.realm)) roles = roles.concat('ziegenhirt');
     if (site.type === 'spieler') roles = ['bauer', 'bauer', 'magd', 'handwerker', 'kind', 'bauer', 'magd', 'wache', 'baeuerin', 'kind'].slice(0, 1 + lvl * 3);
     if (site.type === 'hof' && Math.random() < 0.4) roles = ['bauer'];
     if (site.type === 'hof' && Math.random() < 0.25) roles = roles.concat('jaeger');
+    if (site.type === 'hof' && Math.random() < 0.5) roles = roles.concat('hirte');
     if (site.type === 'lagerfeuer') roles = site.roles.slice(0, 1 + Math.floor(Math.random() * site.roles.length));
     // Große Orte: je fünf Häuser ein weiterer Bewohner (London und Paris haben ein eigenes Gewimmel)
     if (site.type === 'stadt' || site.type === 'markt' || site.type === 'burg') {
@@ -389,6 +397,24 @@ function chooseTask(v) {
     goTo(v, v.begSpot, 'betteln', rand(40, 90), null, 0.6);
     return;
   }
+  // Hirten bleiben den Tag über bei ihrer Herde: meist auf der Seite, die vom Ort fort zeigt, damit sie nicht
+  // davonzieht, sonst irgendwo an ihrem Rand; zieht die Herde weiter, gehen sie mit, abends geht es heim
+  const hut = HUETER[v.role];
+  if (hut && h >= 6 && h < 20) {
+    const hm = herdeFuer(s, hut, v);
+    if (hm) {
+      let ux = hm.x - s.x, uy = hm.y - s.y;
+      const dl = Math.hypot(ux, uy) || 1; ux /= dl; uy /= dl;
+      let ex, ey;
+      if (Math.random() < 0.6) { const w = rand(-0.9, 0.9); ex = ux * Math.cos(w) - uy * Math.sin(w); ey = ux * Math.sin(w) + uy * Math.cos(w); }
+      else { const w = Math.random() * Math.PI * 2; ex = Math.cos(w); ey = Math.sin(w); }
+      const ab = (hm.r || 2) + rand(0.6, 1.4);
+      let spot = { x: hm.x + ex * ab, y: hm.y + ey * ab };
+      if (!isWalkable(G.world, spot.x, spot.y, true)) spot = { x: hm.x + rand(-0.5, 0.5), y: hm.y + rand(-0.5, 0.5) };
+      goTo(v, spot, 'hueten', hm.zieht ? rand(4, 7) : rand(6, 11), null, hm.zieht ? 1 : 0.8);
+      return;
+    }
+  }
   // Hinrichtung am Galgen: viele schauen zu
   const hw = v.role !== 'wache' && v.role !== 'wirt' && v.role !== 'bettler' && Math.random() < 0.65 ? hangWatch(s) : null;
   if (hw) { goTo(v, hw, Math.random() < 0.3 ? 'beten' : 'stehen', rand(30, 60)); return; }
@@ -504,11 +530,9 @@ function chooseTask(v) {
     case 'wache':
       if (sp.gate) { goTo(v, pick(sp.gate), 'wache', rand(12, 24)); return; }
       goTo(v, wander(v, s, r), 'wache', rand(10, 20)); return;
-    case 'hirte': {
-      const sheep = G.animals.filter((a) => a.site === s.id && a.kind === 'schaf');
-      if (sheep.length) { const a = pick(sheep); goTo(v, { x: a.home.x + rand(-1.5, 1.5), y: a.home.y + rand(-1.5, 1.5) }, 'hueten', rand(15, 30)); return; }
+    // Hirten ohne Herde (sie ist noch nicht da oder geschlachtet): am Rand des Ortes
+    case 'hirte': case 'gaensemagd': case 'sauhirt': case 'ziegenhirt':
       goTo(v, wander(v, s, r), 'hueten', rand(10, 20)); return;
-    }
     case 'waldmann':
       if (sp.fire && Math.random() < 0.6) { goTo(v, { x: sp.fire.x + rand(-1, 1), y: sp.fire.y + rand(0.5, 1.2) }, 'sitzen', rand(15, 30)); return; }
       goTo(v, wander(v, s, 4), 'stehen', rand(8, 16)); return;
@@ -642,6 +666,9 @@ const SAYINGS = {
   kind: ['Fang mich doch!', 'Du bist dran!', 'Ich bin ein Ritter!'],
   wache: ['Halt! Ach, Ihr seid es.', 'Alles ruhig.', 'Wer da?'],
   hirte: ['Brav, brav.', 'Ein Lamm fehlt mir.', 'Der Wolf war wieder da.'],
+  gaensemagd: ['Husch, husch, ihr Gänse!', 'Die alte Graugans beißt, gebt acht.', 'Zu Martini holt der Herr seine Gänse.'],
+  sauhirt: ['Im Herbst geht es mit den Säuen in die Eicheln.', 'Die Bache ist heute wieder störrisch.', 'Ein Schwein frisst alles, nur keine Arbeit.'],
+  ziegenhirt: ['Die Ziegen klettern, wohin kein Schaf kommt.', 'Der Bock hat mich heute schon zweimal gestoßen.', 'Frischer Ziegenkäse, Herr?'],
   waldmann: ['Pst. Nicht so laut.', 'Die Förster des Herrn sind unterwegs.', 'Wildbret schmeckt am besten, wenn es dem Herrn gehört.'],
   holzer: ['Holz! Achtung!', 'Gutes Eichenholz.'],
   bergmann: ['Glück auf!', 'Die Ader wird dünner.', 'Da unten hört man das Wasser rauschen.', 'Der Vogt will schon wieder seinen Zehnten.'],
