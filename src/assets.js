@@ -787,6 +787,8 @@ const ART_FILES = {
   tier_wildschwein: 'assets/tiere/wildschwein.webp',
   tier_hase: 'assets/tiere/hase.webp',
   tier_auerochse: 'assets/tiere/auerochse.webp',
+  greif_habicht: 'assets/tiere/habicht.webp',
+  greif_eule: 'assets/tiere/eule.webp',
   tier_wisent: 'assets/tiere/wisent.webp',
   tier_elch: 'assets/tiere/elch.webp',
   tier_steinbock: 'assets/tiere/steinbock.webp',

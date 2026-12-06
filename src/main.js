@@ -8,6 +8,7 @@ import { loadArt, artProgress } from './assets.js';
 import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork } from './audio.js';
 import { generateWorld, prepareWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
 import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd, animalAkk, animalHostile, animalWehrhaft } from './animals.js';
+import { updateGreifvoegel, greifvoegel, greifHolen } from './greifvoegel.js';
 import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
   setPlayerPath, provokeGroup, inCombat, placeNear, groupHostile, partyMembers, startBattle, battleStatus, spawnGroup, isEnemy, engageGroup,
@@ -1116,6 +1117,7 @@ function step(dt) {
   updateCommanders(dt);
   updateProjectiles(dt);
   updateAnimals(dt);
+  updateGreifvoegel(dt);
   dorfBeleben(dt);
   updateDynamics(dt);
   updateTourney(dt);
@@ -1360,6 +1362,8 @@ else boot((hot && hot.data) || {});
 
 // Für die Entwicklung in der Konsole erreichbar
 window.__ritter = G;
+// Für Proben: Greifvögel ansehen und holen (greifvoegel.js)
+window.__greif = { liste: greifvoegel, holen: greifHolen };
 window.__ritterCastle = castleSite;
 window.__ritterSaveFns = { serialize, deserialize };
 window.__ritterPath = (x, y) => setPlayerPath(x, y);

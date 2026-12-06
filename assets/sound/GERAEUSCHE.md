@@ -18,7 +18,7 @@ Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stel
 
 **Ersatz:** Bis eine Aufnahme da ist, spielt bei manchen Kennungen ein im Spiel erzeugter Klang (Spalte „Ersatz“); bei allen anderen bleibt es still. Klangbetten haben keinen Ersatz.
 
-**Stand:** 597 Kennungen, davon 289 schon an Stellen im Spiel gebunden. Die übrigen warten auf Dinge, die es im Spiel noch nicht gibt (Bienenkörbe, Mühlen, Pranger, Nachtwächter, Jagdgesellschaft, Innenräume …); sie kommen mit den nächsten Schritten dazu.
+**Stand:** 599 Kennungen, davon 292 schon an Stellen im Spiel gebunden. Die übrigen warten auf Dinge, die es im Spiel noch nicht gibt (Bienenkörbe, Mühlen, Pranger, Nachtwächter, Jagdgesellschaft, Innenräume …); sie kommen mit den nächsten Schritten dazu.
 
 Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS.
 
@@ -55,7 +55,7 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | HOF-024 | Küken piepsen | einmalig |  | animals |
 | HOF-025 | Hahn kräht | einmalig, fern: HOF-026 | kikeriki | animals |
 | HOF-026 | Hahn kräht in der Ferne | einmalig | kikeriki | animals (fern), klangbett |
-| HOF-027 | Hühner aufgescheucht | einmalig | gackern | animals |
+| HOF-027 | Hühner aufgescheucht | einmalig | gackern | animals, greifvoegel |
 | HOF-028 | Gänse schnattern | einmalig | schnattern | animals |
 | HOF-029 | Gans zischt | einmalig | fauchen | animals |
 | HOF-030 | Enten am Teich | einmalig |  | animals |
@@ -112,7 +112,7 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | PFD-028 | Karren auf Kopfsteinpflaster | Schleife am Ort |  | klangbett |
 | PFD-029 | Karren steckt im Schlamm | einmalig |  | – |
 
-## Wildtiere & Vögel (44 von 48 angebunden)
+## Wildtiere & Vögel (46 von 50 angebunden)
 
 | Kennung | Geräusch | Art | Ersatz | Im Spiel |
 | --- | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | WLD-014 | Rotte bricht durchs Gebüsch | einmalig |  | animals |
 | WLD-015 | Kleintier raschelt im Laub | einmalig |  | klangbett |
 | WLD-037 | Hase flüchtet | einmalig |  | animals |
-| WLD-038 | Hase schreit (Klagelaut) | einmalig | quieken | animals |
+| WLD-038 | Hase schreit (Klagelaut) | einmalig | quieken | animals, greifvoegel |
 | WLD-039 | Wildkaninchen knabbern | einmalig |  | – |
 | WLD-040 | Kaninchen flüchtet in den Bau | einmalig |  | – |
 | WLD-041 | Auerochse (Ur) brüllt (neu) | einmalig | muh | animals |
@@ -143,9 +143,11 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | WLD-046 | Wildpferd wiehert (neu) | einmalig |  | animals |
 | WLD-047 | Wildpferde galoppieren davon (neu) | einmalig |  | animals |
 | WLD-048 | Rentiere grunzen, Hufe klicken (neu) | einmalig | grunzen | animals |
+| WLD-049 | Habicht ruft im Flug (neu) | einmalig |  | greifvoegel |
+| WLD-050 | Habicht rupft seine Beute (neu) | einmalig |  | greifvoegel |
 | WLD-016 | Rabe krächzt | einmalig |  | klangbett |
 | WLD-017 | Krähenschwarm | einmalig |  | klangbett |
-| WLD-018 | Waldkauz ruft | einmalig |  | klangbett |
+| WLD-018 | Waldkauz ruft | einmalig |  | greifvoegel, klangbett |
 | WLD-019 | Uhu ruft | einmalig |  | klangbett |
 | WLD-020 | Specht klopft | einmalig |  | klangbett |
 | WLD-021 | Kuckuck ruft | einmalig |  | klangbett |
@@ -667,7 +669,7 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | TUR-015 | Knappen im Zelt | Klangbett |  | – |
 | TUR-016 | Bogenwettbewerb | Klangbett |  | – |
 
-## Jagd (0 von 8 angebunden)
+## Jagd (1 von 8 angebunden)
 
 | Kennung | Geräusch | Art | Ersatz | Im Spiel |
 | --- | --- | --- | --- | --- |
@@ -677,7 +679,7 @@ Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS
 | JAG-004 | Jagdgesellschaft im Wald | Klangbett |  | – |
 | JAG-005 | Falke schreit | einmalig |  | – |
 | JAG-006 | Falknerei | einmalig |  | – |
-| JAG-007 | Falke stößt herab | einmalig |  | – |
+| JAG-007 | Falke stößt herab | einmalig |  | greifvoegel |
 | JAG-008 | Keiler wird gestellt | einmalig | grunzen | – |
 
 ## Schiffe & Küste (6 von 29 angebunden)

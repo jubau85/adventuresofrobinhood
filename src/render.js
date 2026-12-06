@@ -12,6 +12,7 @@ import { tollStations } from './wirtschaft.js';
 import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
+import { greifvoegel, GREIF_BOGEN, greifPose, greifZeile, greifSetzeAst } from './greifvoegel.js';
 import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_MS, sheetOf, loadedSheets, releaseSheet } from './assets.js';
 import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
@@ -8087,6 +8088,58 @@ function drawAnimal(c, a, x, y) {
 }
 
 // Erlegtes Tier, liegt eine Weile im Gras
+// ---------------------------------------------------------------- Greifvögel (greifvoegel.js)
+// Bogen aus tools/greifvoegel.py: 8 Zeilen (Flugrichtung), 8 Spalten (Haltung); der Fußpunkt ist der Boden unter dem
+// Vogel, hoch hebt ihn in Weltbildpunkten (Flughöhe, Ast). Am Boden steht er auf den Fängen, der Schwanz hängt nicht
+// in die Erde (unter).
+// Greifvögel lesbar größer als in Wirklichkeit (sonst nur Flecken neben dem Helden)
+const GREIF_ZOOM = 1.65;
+function drawGreif(c, b, x, y, hoch) {
+  const D = GREIF_BOGEN[b.art], id = `greif_${b.art}`;
+  const spr = D && D.zelle[0] && ART[id] ? figSprite(id, '#808080') : null;
+  if (!spr) return;
+  const [cw, ch, ax, ay] = D.zelle, K = D.k, col = greifPose(b, G.time), row = greifZeile(b);
+  const amBoden = b.h < 1 && col >= 6;
+  c.save();
+  c.translate(x, y - hoch);
+  c.scale(FIG * GREIF_ZOOM, FIG * GREIF_ZOOM);
+  if (amBoden) c.translate(0, -D.unter * 0.8);
+  const t = c.getTransform(), on = Math.hypot(t.a, t.b) * K;
+  const lv = Math.max(0, Math.min(spr.mips.length - 1, Math.floor(Math.log2(1 / Math.max(on, 1e-3)))));
+  const im = spr.mips[lv], f = im.width / spr.w;
+  c.drawImage(im, col * cw * f, row * ch * f, cw * f, ch * f, -ax * K, -ay * K, cw * K, ch * K);
+  c.restore();
+}
+// Schatten des fliegenden Vogels auf dem Boden: kleiner und blasser, je höher er fliegt
+function drawGreifSchatten(c, b, x, y) {
+  const k = Math.max(0.25, 1 - b.h / 160), r = (b.art === 'eule' ? 6 : 6.5) * FIG * GREIF_ZOOM * k;
+  c.fillStyle = `rgba(20,30,10,${(0.2 * k).toFixed(3)})`;
+  c.beginPath(); c.ellipse(x, y, r, r * 0.4, 0, 0, Math.PI * 2); c.fill();
+}
+// Rupfung: Federn (Huhn) oder Haarbüschel (Hase) im Kreis um die Stelle, verblassen langsam
+function drawRupfung(c, f, x, y) {
+  const a = Math.max(0, Math.min(1, (f.dur - f.t) / 60)), rnd = mulberry32(f.seed || 1);
+  const farben = f.huhn ? ['#f4efe4', '#c99a62', '#efe6d4', '#8a5a34'] : ['#a89478', '#c8b8a0', '#8c7a62', '#e4dccc'];
+  c.save();
+  c.globalAlpha = 0.9 * a;
+  c.lineWidth = 0.9; c.lineCap = 'round';
+  const n = 9 + Math.floor(Math.min(1, f.t / 6) * 9);
+  for (let i = 0; i < n; i++) {
+    const w = rnd() * Math.PI * 2, r = 1 + rnd() * 7, px = x + Math.cos(w) * r, py = y + Math.sin(w) * r * 0.45, l = 1.2 + rnd() * 1.6, d = rnd() * Math.PI;
+    c.strokeStyle = farben[Math.floor(rnd() * farben.length)];
+    c.beginPath(); c.moveTo(px - Math.cos(d) * l, py - Math.sin(d) * l * 0.5); c.lineTo(px + Math.cos(d) * l, py + Math.sin(d) * l * 0.5); c.stroke();
+  }
+  c.restore();
+}
+// Sitzhöhe im Baum (für den Kauz): gut halbe Höhe des Baumbilds
+greifSetzeAst((o) => {
+  const S = sprites;
+  const set = S ? (o.kind in S ? S[o.kind] : S.laub) : null;
+  if (!set || !set.length) return 40;
+  const sp = set[treeIndex(o, set.length)];
+  return sp.ay * o.s * 0.58;
+});
+
 function drawCarcass(c, f, x, y) {
   // Gemalt: das erlegte Tier aus der letzten Spalte des Bogens
   if (TIER[f.animal] && ART[`tier_${f.animal}`]) {
@@ -8626,12 +8679,22 @@ export function render() {
   }
   for (const f of G.fx) if (f.kind === 'kadaver' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCarcass(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
   for (const f of G.fx) if (f.kind === 'corpse' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCorpse(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
+  for (const f of G.fx) if (f.kind === 'rupfung' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.4, z: 0, f: (c) => drawRupfung(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
+  const greifHoch = [];
+  for (const b of greifvoegel()) {
+    if (!inView(b.x, b.y)) continue;
+    // Im Baum sitzend gleich nach dem Baum gezeichnet, am Boden und knapp darüber wie ein Tier; hoch Fliegende zuletzt
+    if (b.zustand === 'sitzt' && b.baum) objs.push({ d: b.baum.x + b.baum.y + 0.02, z: 0, f: (c) => drawGreif(c, b, isoX(b.x, b.y) - 3, isoY(b.x, b.y) - zAt(b.x, b.y), b.h) });
+    else if (b.h < 14) objs.push({ d: b.x + b.y + 0.05, z: 0, f: (c) => { const gx = isoX(b.x, b.y), gy = isoY(b.x, b.y) - zAt(b.x, b.y); if (b.h > 0.5) drawGreifSchatten(c, b, gx, gy); drawGreif(c, b, gx, gy, b.h); } });
+    else greifHoch.push(b);
+  }
   renderStats.figs = nFig; renderStats.objs = objs.length;
   for (const o of sortObjects(objs)) { baseZ = o.z || 0; o.f(wc); }
   baseZ = 0;
 
   for (const part of staticParts) if (part.b && part.b.smoke && inView(part.x, part.y)) smokeEmit(part.b.smoke[0], part.b.smoke[1], 0.04);
   drawSmoke(wc, dt);
+  for (const b of greifHoch) { const gx = isoX(b.x, b.y), gy = isoY(b.x, b.y) - zAt(b.x, b.y); drawGreifSchatten(wc, b, gx, gy); drawGreif(wc, b, gx, gy, b.h); }
 
   // Geschosse
   for (const pr of G.projectiles) {

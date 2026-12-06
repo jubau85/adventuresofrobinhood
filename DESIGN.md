@@ -2207,11 +2207,33 @@ Sieben Arten, die es um 1190 noch gab oder die nur in bestimmten Gegenden leben,
 
 - Ur, Wisent und Elch sind wehrhaft wie Wolf, Bär und Keiler: Man kann sie auch mit der Klinge angehen, und sie
   zählen nach dem Forstrecht als Hochwild. Ein erlegter Ur oder Wisent bringt Ruhm.
+- Ur (80 Lebenspunkte) und Wisent (75) sind zäher als der Bär (45): Sie geben einen Angriff erst auf, wenn sie schwer
+  verwundet sind (ein Fünftel bzw. ein Viertel der Kraft), und ihr Ansturm trifft gleich beim Aufprall.
 - Laute: eigene Kennungen WLD-041 bis WLD-048 in der Geräuschliste (Ur brüllt, Wisent schnaubt, Elchruf, Pfiff der
   Gämse, Steinschlag, Wiehern und Galopp der Wildpferde, Rentiere). Bis Aufnahmen da sind, spielen bei Ur, Wisent,
   Elch und Rentier erzeugte Ersatzlaute; die übrigen bleiben still.
 - Maßstab wie bei allen gebauten Tieren 15,5 Spieleinheiten je Meter: Der Ur steht deutlich höher als die Hauskuh,
   das Wildpferd ist ein kleines, stämmiges Pferd mit Stehmähne und Aalstrich.
+
+## Greifvögel: Habicht und Waldkauz
+
+Zwei Greifvögel aus Blender (tools/greifvoegel.py, eigener Vogelbaukasten mit Flügeln aus Schwungfedern). Sie fliegen,
+deshalb gibt es sie nur als Bildbögen, nicht als 3D-Modell in der Nahansicht: acht Blickrichtungen (dieselbe Kamera wie
+bei den Tieren) und acht Haltungen je Richtung: Gleiten, drei Flügelschläge, Stoß mit vorgestreckten Fängen, Flug mit
+Beute, Sitzen und Sitzen mit gedrehtem Kopf. tools/greifvoegel_packen.py verkleinert die Bögen wie bei den Tieren auf
+zwei Drittel und schreibt Zelle, Fußpunkt und Maßstab nach GREIF_BOGEN in src/greifvoegel.js.
+
+- **Habicht (bei Tag):** kreist über Wiesen am Waldrand, ruft dabei (WLD-049) und stößt auf einen Hasen oder ein Huhn
+  in seinem Kreis (Stoßlaut JAG-007). Er verfehlt oft (Hase fast jedes zweite Mal). Wenn er trifft, ist das Tier weg,
+  der Habicht rupft es am Boden (WLD-050), und Federn oder Fell bleiben vier Minuten liegen. Kommt der Held auf drei
+  Felder heran oder eine andere Figur auf zwei, fliegt er mit der Beute in den Fängen ab. Nimmt er ein Huhn aus einem
+  Dorf in der Nähe, kommt eine Meldung.
+- **Waldkauz (bei Nacht):** sitzt auf einem Baum in der Nähe, ruft (WLD-018) und dreht den Kopf. Von Zeit zu Zeit
+  gleitet er lautlos auf eine Maus im Gras, bleibt kurz am Boden und setzt sich dann auf einen anderen Baum. Kommt der
+  Held zu nah, wechselt er den Baum. Bei Tagesanbruch streicht er ab.
+- Höchstens ein Habicht und ein Kauz zugleich in der Nähe des Helden; im Mehrspieler rechnet nur der Gastgeber, ob der
+  Habicht trifft. Hoch fliegende Vögel werden nach Rauch und Bäumen gezeichnet, mit einem Schatten am Boden, der mit
+  der Höhe kleiner und blasser wird.
 
 ## Gewerbe um 1190: Abgleich mit der Geschichte
 

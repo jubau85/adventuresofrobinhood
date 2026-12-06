@@ -43,6 +43,8 @@ const ANGRIFF_TEXT = { baer: 'Der Bär greift an!', wildschwein: 'Ein Keiler geh
   wisent: 'Ein Wisent geht auf dich los!', elch: 'Ein Elch schlägt mit den Vorderläufen nach dir!' };
 // Große Tiere reichen weiter
 const GROSS = { baer: 1, auerochse: 1, wisent: 1, elch: 1 };
+// Ur und Wisent geben erst schwer verwundet auf (Anteil der Lebenskraft), und ihr Ansturm trifft gleich beim Aufprall
+const STUR = { auerochse: 0.2, wisent: 0.25 };
 // Getroffen: Aufjaulen, Quieken, Brüllen, Fauchen
 // Laut bei einem Treffer (Kennungen der Geräuschliste, geraeusche.js; ohne Aufnahme der erzeugte Ersatz)
 const AUA = { hund: 'HOF-038', wolf: 'HOF-038', fuchs: 'HOF-038', schwein: 'HOF-019', wildschwein: 'HOF-019', baer: 'WLD-005', katze: 'HOF-042',
@@ -94,9 +96,9 @@ export const ANIMAL_INFO = {
   hase: { name: 'Hase', akk: 'Hasen', art: 'der', hp: 3, fleisch: [1, 1] },
   // Seltenes und regionales Wild: Ur und Wisent in den Wäldern im Osten, der Elch im Norden und Osten, Wildpferde
   // (Tarpane) auf den Grasländern Polens und Ungarns, Steinbock und Gämse im Gebirge, das Rentier im Fjell
-  auerochse: { name: 'Auerochse', akk: 'Auerochsen', art: 'der', hp: 45, fleisch: [12, 18], felle: [2, 3], biss: 7 },
-  wisent: { name: 'Wisent', art: 'der', hp: 50, fleisch: [12, 18], felle: [2, 3], biss: 7 },
-  elch: { name: 'Elch', art: 'der', hp: 35, fleisch: [10, 15], felle: [1, 2], biss: 6 },
+  auerochse: { name: 'Auerochse', akk: 'Auerochsen', art: 'der', hp: 80, fleisch: [12, 18], felle: [2, 3], biss: 9 },
+  wisent: { name: 'Wisent', art: 'der', hp: 75, fleisch: [12, 18], felle: [2, 3], biss: 8 },
+  elch: { name: 'Elch', art: 'der', hp: 50, fleisch: [10, 15], felle: [1, 2], biss: 6 },
   steinbock: { name: 'Steinbock', art: 'der', hp: 14, fleisch: [4, 6], felle: [1, 1] },
   gaemse: { name: 'Gämse', art: 'die', hp: 8, fleisch: [3, 4], felle: [1, 1] },
   wildpferd: { name: 'Wildpferd', art: 'das', hp: 22, fleisch: [8, 12], felle: [1, 2] },
@@ -375,7 +377,7 @@ export function hitAnimal(a, dmg, shooter) {
 function woundAnimal(a, dmg, shooter, ziel = null) {
   a.hp -= dmg;
   if (a.hp <= 0) return true;
-  if (WEHRHAFT[a.kind] && ziel && !ziel.dead && a.hp > ANIMAL_INFO[a.kind].hp * 0.35 && (a.kind !== 'wolf' || rudelZahl(a) >= 3 || Math.random() < 0.3)
+  if (WEHRHAFT[a.kind] && ziel && !ziel.dead && a.hp > ANIMAL_INFO[a.kind].hp * (STUR[a.kind] || 0.35) && (a.kind !== 'wolf' || rudelZahl(a) >= 3 || Math.random() < 0.3)
     && (a.angriff || Math.random() < (WEHR_P[a.kind] || 1))) {
     if (!a.angriff || a.angriff.t !== ziel) angreifen(a, ziel, BISSE[a.kind] || 99);
     if (a.kind === 'wolf') rudelMit(a, ziel);
@@ -535,10 +537,15 @@ function rudelMit(a, t) {
 // viele Bisse, dann trollt sich das Tier
 function angreifen(a, t, n = 99, still = false) {
   if (!t || t.dead || a.dead) return;
-  a.angriff = { t, bis: G.time + 30, biss: G.time + rand(0.3, 0.8), n };
+  a.angriff = { t, bis: G.time + 30, biss: G.time + (STUR[a.kind] ? rand(0.1, 0.25) : rand(0.3, 0.8)), n };
   a.flee = 0; a.wait = 0; a.goal = null; a.droh = 0;
-  if (!still) sfxAt(ANGRIFF_LAUT[a.kind] || 'WLD-004', a.x, a.y, 0.95, 32);
-  if (!still && t === G.s.player) log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : ANGRIFF_TEXT[a.kind] || 'Ein Tier geht auf dich los!', 'bad');
+  // Wechselt das Tier nur das Ziel (Held, Gefährte, Held), kommen Laut und Meldung nicht jedes Mal wieder
+  if (still) return;
+  if (!(G.time - a.angriffLaut < 10)) { a.angriffLaut = G.time; sfxAt(ANGRIFF_LAUT[a.kind] || 'WLD-004', a.x, a.y, 0.95, 32); }
+  if (t === G.s.player && !(G.time - a.angriffMeld < 10)) {
+    a.angriffMeld = G.time;
+    log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : ANGRIFF_TEXT[a.kind] || 'Ein Tier geht auf dich los!', 'bad');
+  }
 }
 // Im Angriff: heran, beißen, und abziehen, wenn das Ziel fort ist, das Tier schwer verwundet ist, das Rudel zur Hälfte
 // gefallen ist oder die Bisse aufgebraucht sind. Wahr, solange der Angriff läuft.
@@ -546,7 +553,7 @@ function tierAngriff(a, dt) {
   const q = a.angriff, t = q.t, info = ANIMAL_INFO[a.kind];
   const d = t && !t.dead && !t.hidden ? Math.hypot(t.x - a.x, t.y - a.y) : 99;
   const rudelWeg = a.rudel && a.rudel0 >= 3 && rudelZahl(a) * 2 <= a.rudel0;
-  if (d > 18 || G.time > q.bis || q.n <= 0 || a.hp < info.hp * 0.35 || rudelWeg) {
+  if (d > 18 || G.time > q.bis || q.n <= 0 || a.hp < info.hp * (STUR[a.kind] || 0.35) || rudelWeg) {
     a.angriff = null;
     if (d < 18) { const dd = d || 0.01; a.ruheBis = G.time + 60; fluchtLaut(a); herdeFlieht(a, (a.x - t.x) / dd, (a.y - t.y) / dd, 10, 4); }
     return false;
@@ -715,7 +722,7 @@ function wildArt(W, x, y, t) {
     : t === T.HILLS ? { reh: 1, hirsch: 1, hase: 1.5, fuchs: 1, wolf: 1.1, baer: 0.45, luchs: 0.35 }
       : { hase: 3, fuchs: 1, reh: 0.6, hirsch: 0.3 };
   if (t === T.FOREST) {
-    if (OSTWALD[realm]) { w.auerochse = 0.35; w.wisent = 0.5; }
+    if (OSTWALD[realm]) { w.auerochse = 0.45; w.wisent = 0.7; }
     if (realm === 'de') w.wisent = 0.08;
     if (ELCHLAND[realm]) w.elch = ELCHLAND[realm];
     if (GEBIRGE[realm]) w.gaemse = 0.2 * GEBIRGE[realm];
