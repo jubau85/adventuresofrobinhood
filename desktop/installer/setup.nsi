@@ -1,7 +1,9 @@
-; Windows-Installer für A Knight's Tale (NSIS, auch unter Linux übersetzbar: makensis, siehe build-setup.mjs).
-; Installiert für den angemeldeten Benutzer (ohne Administratorrechte) nach %LOCALAPPDATA%\Programs\A Knight's Tale,
+; Windows-Installer für Occidens – Europe 1194 (NSIS, auch unter Linux übersetzbar: makensis, siehe build-setup.mjs).
+; Installiert für den angemeldeten Benutzer (ohne Administratorrechte) nach %LOCALAPPDATA%\Programs\Occidens Europe 1194,
 ; legt Verknüpfungen im Startmenü und auf dem Desktop an und trägt sich unter „Apps“ zum Deinstallieren ein.
-; Spielstände (%APPDATA%\A Knight's Tale\saves) bleiben beim Deinstallieren erhalten.
+; Spielstände (%APPDATA%\Occidens Europe 1194\saves) bleiben beim Deinstallieren erhalten.
+; Früher hieß das Spiel „A Knight's Tale“: Eine solche Installation (Programmordner, Verknüpfungen, Eintrag unter „Apps“)
+; räumt das Setup ab; die alten Spielstände übernimmt das Spiel beim ersten Start (desktop/main.js).
 Unicode true
 !include "MUI2.nsh"
 
@@ -12,11 +14,13 @@ Unicode true
   !define SRC "..\release\win-unpacked"
 !endif
 !ifndef OUT
-  !define OUT "..\release\A Knight's Tale Setup ${VERSION}.exe"
+  !define OUT "..\release\Occidens Europe 1194 Setup ${VERSION}.exe"
 !endif
-!define NAME "A Knight's Tale"
-!define EXE "A Knight's Tale.exe"
-!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AKnightsTale"
+!define NAME "Occidens Europe 1194"
+!define EXE "Occidens Europe 1194.exe"
+!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OccidensEurope1194"
+!define ALTNAME "A Knight's Tale"
+!define ALTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AKnightsTale"
 
 Name "${NAME}"
 OutFile "${OUT}"
@@ -51,6 +55,7 @@ Section "Spiel" SecMain
   SetShellVarContext current
   ; Ein laufendes Spiel würde das Überschreiben verhindern
   nsExec::Exec 'taskkill /IM "${EXE}" /F'
+  nsExec::Exec 'taskkill /IM "${ALTNAME}.exe" /F'
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   File "..\build\icon.ico"
@@ -67,6 +72,17 @@ Section "Spiel" SecMain
   WriteRegStr HKCU "${UNKEY}" "Publisher" "${NAME}"
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
+  ; Alte Installation unter dem früheren Namen abräumen (nur deren Programmordner, nie die Spielstände)
+  Delete "$DESKTOP\${ALTNAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${ALTNAME}"
+  ReadRegStr $0 HKCU "${ALTKEY}" "InstallLocation"
+  StrCmp $0 "" altfertig
+  StrCmp $0 "$INSTDIR" altkey
+  IfFileExists "$0\${ALTNAME}.exe" 0 altkey
+  RMDir /r "$0"
+altkey:
+  DeleteRegKey HKCU "${ALTKEY}"
+altfertig:
 SectionEnd
 
 Section "Uninstall"

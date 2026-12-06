@@ -1166,7 +1166,7 @@ function ivShow(I, F, lo, loc, cover, overlay = null) {
 function ivStartFinale(I) {
   I.phase = 'finale'; I.pt = 0;
   I.hint.textContent = '';
-  if (I.sr) I.sr.textContent = "A Knight's Tale";
+  if (I.sr) I.sr.textContent = 'Occidens – Europe 1194';
   const lw = IV_LW, lh = Math.max(120, Math.min(720, Math.round(IV_LW * I.h / Math.max(1, I.w))));
   I.fin = { F: ivFrame(lw, lh), lo: document.createElement('canvas') };
   I.fin.lo.width = lw; I.fin.lo.height = lh; I.fin.loc = I.fin.lo.getContext('2d');
@@ -1229,7 +1229,7 @@ function ivFinaleLogo(I) {
     }
   } else {
     c.font = `400 ${h * 0.12}px "UnifrakturMaguntia", serif`;
-    c.fillText("A Knight's Tale", w * 0.08, h * 0.22);
+    c.fillText('Occidens', w * 0.08, h * 0.22);
   }
   const d = c.getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h);
   let y0 = h, y1 = 0;

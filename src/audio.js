@@ -8,7 +8,7 @@
 import { G } from './state.js';
 import { isoX, screenToWorld } from './iso.js';
 import { GERAEUSCHE } from './geraeusche.js';
-import { GERAEUSCH_DATEIEN } from './geraeusch_dateien.js';
+import { GERAEUSCH_DATEIEN, GERAEUSCH_GROESSE } from './geraeusch_dateien.js';
 
 let ac = null, master = null, dry = null, wet = null;
 let enabled = true, sfxOn = true, started = false;   // enabled = Musik, sfxOn = Geräusche und Hintergrund
@@ -351,18 +351,54 @@ function updateFiles() {
 }
 
 // ---------------------------------------------------------------- Geräuschliste
-// Kennungen wie 'HOF-001' (geraeusche.js): die gelieferte Aufnahme, sonst der erzeugte Ersatz. Kurze Aufnahmen laden
-// gleich nach dem Start im Hintergrund, Schleifen und Klangbetten erst, wenn sie zum ersten Mal gebraucht werden.
-const idBuf = {}, idLoad = {}, versucht = {};
-function ladeId(id) {
+// Kennungen wie 'HOF-001' (geraeusche.js): die gelieferte Aufnahme, sonst der erzeugte Ersatz. Kurze Einzelgeräusche
+// laden gleich nach dem Start im Hintergrund, alles andere (lange Geräusche, Schleifen, Klangbetten), wenn es zum ersten
+// Mal gebraucht wird; ein Einzelgeräusch erklingt dann, sobald es entpackt ist. Entpackt belegt eine Sekunde Mono rund
+// 190 KB: Über ID_SPEICHER hinaus fliegen die am längsten unbenutzten Aufnahmen wieder hinaus (nicht, was gerade als
+// Klangbett oder Schleife läuft) und werden bei Bedarf neu geladen.
+const ID_SPEICHER = 160 * 1024 * 1024, VORAB_BYTES = 32 * 1024;
+const idBuf = {}, idLoad = {}, versucht = {}, idBytes = {}, idZuletzt = {}, idWartet = {};
+let idSumme = 0, idRaeumtSpaeter = false;
+function ladeId(id, dann) {
   const list = GERAEUSCH_DATEIEN[id];
-  if (!list || idLoad[id] || !ac) return;
+  if (!list || !ac) return;
+  if (dann && idLoad[id] === 1) (idWartet[id] = idWartet[id] || []).push(dann);
+  if (idLoad[id]) return;
   idLoad[id] = 1;
+  if (dann) idWartet[id] = [dann];
   Promise.all(list.map((url) => urlBytes(url).then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).catch(() => null)))
-    .then((bufs) => { const ok = bufs.filter(Boolean); if (ok.length) idBuf[id] = ok; idLoad[id] = ok.length ? 2 : -1; });
+    .then((bufs) => {
+      const ok = bufs.filter(Boolean), warten = idWartet[id] || [];
+      delete idWartet[id];
+      idLoad[id] = ok.length ? 2 : -1;
+      if (!ok.length) return;
+      idBuf[id] = ok;
+      idBytes[id] = ok.reduce((a, b) => a + b.length * b.numberOfChannels * 4, 0);
+      idSumme += idBytes[id];
+      idZuletzt[id] = ac.currentTime;
+      for (const f of warten) f();
+      raeumeAuf();
+    });
+}
+function benutzt(id) { if (ac) idZuletzt[id] = ac.currentTime; }
+function raeumeAuf() {
+  if (idSumme <= ID_SPEICHER) return;
+  const laeuft = new Set(beds.keys());
+  for (const L of loops.values()) laeuft.add(L.id);
+  const now = ac.currentTime;
+  // Ein laufendes Einzelgeräusch hält seine Daten selbst fest: Schutz nur für das gerade erst Geladene
+  const alt = Object.keys(idBuf).filter((id) => !laeuft.has(id) && now - (idZuletzt[id] || 0) > 2)
+    .sort((a, b) => (idZuletzt[a] || 0) - (idZuletzt[b] || 0));
+  for (const id of alt) {
+    if (idSumme <= ID_SPEICHER * 0.85) break;
+    idSumme -= idBytes[id] || 0;
+    delete idBuf[id]; delete idBytes[id]; idLoad[id] = 0;
+  }
+  // Noch zu viel (viel Neues auf einmal): gleich noch einmal nachsehen
+  if (idSumme > ID_SPEICHER && !idRaeumtSpaeter) { idRaeumtSpaeter = true; setTimeout(() => { idRaeumtSpaeter = false; raeumeAuf(); }, 2500); }
 }
 function ladeKurze() {
-  const ids = Object.keys(GERAEUSCH_DATEIEN).filter((id) => !GERAEUSCHE[id] || GERAEUSCHE[id].a === 'e');
+  const ids = Object.keys(GERAEUSCH_DATEIEN).filter((id) => (!GERAEUSCHE[id] || GERAEUSCHE[id].a === 'e') && (GERAEUSCH_GROESSE[id] || 0) <= VORAB_BYTES);
   let i = 0;
   const next = () => { for (let k = 0; k < 4 && i < ids.length; k++) ladeId(ids[i++]); if (i < ids.length) setTimeout(next, 150); };
   next();
@@ -392,6 +428,7 @@ function updateBeds() {
     for (const [id, v] of wantBeds) {
       versucht[id] = (versucht[id] || 0) + 1;
       if (!bedBufs(id)) { if (GERAEUSCH_DATEIEN[id] && !idLoad[id]) ladeId(id); continue; }
+      benutzt(id);
       want.set(id, Math.max(want.get(id) || 0, v));
     }
   }
@@ -419,6 +456,7 @@ export function loopAt(key, id, x, y, vol = 1, range = 22) {
   let L = loops.get(key);
   if (L && L.id !== id) { if (L.src) stopTrack(L, 0.4); loops.delete(key); L = null; }
   const bufs = idBuf[id];
+  if (bufs) benutzt(id);
   if (!bufs) {
     if (GERAEUSCH_DATEIEN[id] && !idLoad[id]) ladeId(id);
     const e = GERAEUSCHE[id];
@@ -822,7 +860,13 @@ function playSfx(kind, vol, pan, far) {
   if (e && e.f && far > 0.55 && (GERAEUSCH_DATEIEN[e.f] || !GERAEUSCH_DATEIEN[kind])) { kind = e.f; e = GERAEUSCHE[kind]; }
   if (e) versucht[kind] = (versucht[kind] || 0) + 1;
   const bufs = idBuf[kind];
-  if (!bufs && GERAEUSCH_DATEIEN[kind] && !idLoad[kind]) ladeId(kind);
+  if (bufs) benutzt(kind);
+  else if (GERAEUSCH_DATEIEN[kind] && idLoad[kind] !== -1) {
+    // Aufnahme noch nicht im Speicher: laden und dann spielen, wenn es nicht zu spät ist (sonst klänge es versetzt)
+    const t0 = ac.currentTime;
+    ladeId(kind, () => { if (ac.currentTime - t0 < 0.8) playSfx(kind, vol, pan, far); });
+    return;
+  }
   const synth = bufs ? null : e ? e.s : kind;
   if (!bufs && !(synth && SFX[synth])) return;
   const now = ac.currentTime;
@@ -869,7 +913,7 @@ export function audioFailed(id) { return !!loadFailed[id]; }
 
 // Für Tests: was geladen ist und was gerade läuft
 export function audioDebug() {
-  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, beds: [...beds.keys()], wantBeds: wantBeds.map((b) => b[0]), loops: [...loops.keys()], ids: Object.keys(idBuf), resting: !!ac && !track && ac.currentTime < restUntil, want, lastSfx: { ...lastKind }, versucht: { ...versucht } };
+  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, beds: [...beds.keys()], wantBeds: wantBeds.map((b) => b[0]), loops: [...loops.keys()], ids: Object.keys(idBuf), idMB: Math.round(idSumme / 1048576), resting: !!ac && !track && ac.currentTime < restUntil, want, lastSfx: { ...lastKind }, versucht: { ...versucht } };
 }
 
 function fileMusicActive() { return !!(want.music && buffers[want.music]) && (!!track || ac.currentTime < restUntil); }

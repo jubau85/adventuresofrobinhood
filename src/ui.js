@@ -2355,7 +2355,7 @@ function menuPanel() {
       <button class="btn danger" data-act="newgame">Neues Spiel</button>
     </div>
     <p class="hint">Das Spiel speichert jeden Morgen von selbst, als Datei auf diesem PC.</p>
-    <p class="hint">A Knight's Tale · ${esc(versionText())}</p>`,
+    <p class="hint">Occidens – Europe 1194 · ${esc(versionText())}</p>`,
   };
 }
 

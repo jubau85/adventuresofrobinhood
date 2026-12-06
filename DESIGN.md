@@ -1,4 +1,6 @@
-# Design: A Knight's Tale
+# Design: Occidens – Europe 1194
+
+(Arbeitstitel bis 0.8.46: „A Knight's Tale“.)
 
 ## Idee
 
@@ -2483,3 +2485,34 @@ Was bleibt:
 - Die kleinen Kronen (Welfen, Norweger, Venedig, zeitweise Großpolen) halten nur so viele Leute, wie ihr
   Einkommen trägt. Ihr Schatz steht deshalb nahe 0, aber ohne Fahnenflucht.
 - Die offene Steuer des untätigen Helden wächst, weil niemand zahlt; das ist im Lauf gewollt.
+
+## Gelieferte Geräusche und neuer Name (0.8.47)
+
+**Geräusche.** Die Pakete Prio A, B und C Teil 1 (409 Dateien) sind eingebaut. 406 liegen unter `assets/sound/id/`; drei waren stumm und fehlen. 214 davon klingen sofort, weil es ihre Stelle im Spiel schon gibt; die übrigen warten auf ihre Dinge. Vor dem Einbau:
+- Lautheit angeglichen (EBU R128: −18 LUFS, Klangbetten −22 LUFS).
+- Kanäle festgelegt: Mono für alles mit Ort, Stereo für Klangbetten.
+- Schleifen und Klangbetten nahtlos gemacht.
+
+Werkzeuge: `tools/geraeusche_pruefen.py` und `tools/geraeusche_normalisieren.py`. Einzelheiten und Auffälligkeiten stehen in `assets/sound/GERAEUSCHE.md`.
+
+**Laden.** Vorher lud das Spiel alle Einzelgeräusche beim Start. Bei 263 Aufnahmen wären das entpackt rund 285 MB, ohne die Klangbetten. Deshalb jetzt:
+- Beim Start werden nur kleine Dateien vorab geladen (bis 32 KB, `GERAEUSCH_GROESSE` aus dem Bau).
+- Der Rest lädt beim ersten Gebrauch. Ein Einzelgeräusch erklingt nach dem Entpacken, wenn das höchstens 0,8 s dauert.
+- Entpackte Aufnahmen belegen höchstens rund 160 MB. Darüber fliegen die am längsten unbenutzten wieder hinaus, nie ein laufendes Klangbett oder eine laufende Schleife.
+
+Messung (Probe mit allen 406 Aufnahmen kurz hintereinander):
+- 73 MB nach dem Start;
+- höchstens 234 MB im Ansturm;
+- danach wieder 131 MB.
+
+Die Einzelseite `dist/…html` bettet die Aufnahmen nicht ein; das Setup legt sie als Dateien daneben.
+
+**Name.** Das Spiel heißt jetzt „Occidens – Europe 1194“:
+- Fenster, Startbild und Vorspann: „Occidens – Europe 1194“.
+- Programm, Setup und Ordner: „Occidens Europe 1194“, ohne Gedankenstrich, damit Dateinamen überall gehen.
+
+Was sich nicht ändert:
+- Interne Schlüssel bleiben: Spielstand-Schlüssel, App-Kennung, LAN-Kennung, Paketname. Alte Spielstände bleiben damit gültig.
+- Das Desktop-Spiel übernimmt beim ersten Start Spielstände und Einstellungen aus dem alten Benutzerordner `A Knight's Tale`.
+- Das Setup räumt eine alte Installation unter dem früheren Namen ab: Programmordner, Verknüpfungen und Eintrag unter „Apps“. Die Spielstände liegen nicht im Programmordner und bleiben.
+

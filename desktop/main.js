@@ -10,7 +10,7 @@ const lan = require('./lan.js');
 
 // Im fertigen Paket liegt das Spiel neben der App unter resources/game (electron-builder extraResources)
 const GAME = app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, 'game');
-const TITLE = `A Knight's Tale ${app.getVersion()}`;
+const TITLE = `Occidens – Europe 1194 ${app.getVersion()}`;
 
 // Der Vorspann spielt seine Musik gleich beim Start, ohne vorher auf einen Klick zu warten
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -21,6 +21,17 @@ app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
+
+// Früher hieß das Spiel „A Knight's Tale“ (Benutzerordner nach dem Programmnamen): Spielstände und Einstellungen
+// beim ersten Start einmal aus dem alten Ordner übernehmen. Der alte Ordner bleibt stehen.
+(function uebernimmAltenOrdner() {
+  try {
+    const neu = app.getPath('userData'), alt = path.join(app.getPath('appData'), "A Knight's Tale");
+    if (neu === alt || !fs.existsSync(alt) || fs.existsSync(path.join(neu, 'saves'))) return;
+    const weg = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'Crashpad', 'SingletonLock', 'SingletonCookie', 'SingletonSocket', 'lockfile']);
+    fs.cpSync(alt, neu, { recursive: true, force: false, errorOnExist: false, filter: (q) => !weg.has(path.basename(q)) });
+  } catch (e) { /* ohne alten Ordner geht es auch */ }
+})();
 
 // Nur eine Instanz; ein zweiter Start holt das Fenster nach vorn (Mehrspieler-Tests starten mit --zweite eine eigene)
 const second = process.argv.includes('--zweite');
@@ -70,7 +81,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false, spellcheck: false },
   });
   Menu.setApplicationMenu(null);
-  // Der Fenstertitel trägt die Versionsnummer (die Seite selbst heißt nur „A Knight's Tale“)
+  // Der Fenstertitel trägt die Versionsnummer (die Seite selbst heißt nur „Occidens – Europe 1194“)
   win.on('page-title-updated', (e) => e.preventDefault());
   win.once('ready-to-show', () => { win.show(); if (process.argv.includes('--vollbild')) win.setFullScreen(true); });
   // F11 und Alt+Enter: Vollbild; F12 öffnet die Entwicklerwerkzeuge nur mit --entwickler

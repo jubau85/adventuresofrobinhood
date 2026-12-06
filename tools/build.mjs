@@ -27,16 +27,21 @@ const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng
 // Die Liste der vorhandenen Dateien steht in src/geraeusch_dateien.js und wird hier vor dem Bündeln neu geschrieben,
 // damit eine neu gelieferte Datei ohne weiteren Schritt im Spiel ist (und das Spiel nicht nach fehlenden Dateien fragt).
 function geraeuschDateien(root = ROOT) {
-  const dir = join(root, 'assets', 'sound', 'id'), map = {};
+  const dir = join(root, 'assets', 'sound', 'id'), map = {}, groesse = {};
   if (existsSync(dir)) {
     for (const f of readdirSync(dir).sort()) {
       const m = f.match(/^([A-Z]{2,3}-\d{3})(?:_\d+)?\.(?:mp3|ogg)$/);
-      if (m) (map[m[1]] = map[m[1]] || []).push(`assets/sound/id/${f}`);
+      if (!m) continue;
+      (map[m[1]] = map[m[1]] || []).push(`assets/sound/id/${f}`);
+      groesse[m[1]] = Math.max(groesse[m[1]] || 0, statSync(join(dir, f)).size);
     }
   }
   const rows = Object.keys(map).sort().map((k) => `  '${k}': [${map[k].map((p) => `'${p}'`).join(', ')}],`);
+  const gross = Object.keys(map).sort().map((k) => `'${k}': ${groesse[k]}`);
   const src = `// Vorhandene Aufnahmen zur Geräuschliste (src/geraeusche.js). Wird von tools/build.mjs geschrieben, nicht von Hand.\n` +
-    `export const GERAEUSCH_DATEIEN = {\n${rows.join('\n')}${rows.length ? '\n' : ''}};\n`;
+    `export const GERAEUSCH_DATEIEN = {\n${rows.join('\n')}${rows.length ? '\n' : ''}};\n` +
+    `// Größe der größten Spielart in Bytes: audio.js lädt nur kleine Einzelgeräusche vorab\n` +
+    `export const GERAEUSCH_GROESSE = {${gross.join(', ')}};\n`;
   const out = join(root, 'src', 'geraeusch_dateien.js');
   if (!existsSync(out) || readFileSync(out, 'utf8') !== src) writeFileSync(out, src);
   return Object.keys(map).length;
@@ -141,7 +146,8 @@ function page(extern = [], layout = null) {
   html = html.replace('<script type="module" src="src/main.js"></script>', () => `<script>\nwindow.__aktBuild = '${build}';\nwindow.__aktVersion = '${VERSION}';\n(function () {\n'use strict';\n${code}\n})();\n</script>`);
   return { html, artBytes, kept };
 }
-const { html, artBytes } = page();
+// Die Geräuschaufnahmen (gut 50 MB) nicht in die Einzelseite: dort klingt der erzeugte Ersatz. Die Desktop-Fassung legt sie daneben.
+const { html, artBytes } = page(['assets/sound/id/']);
 if (artBytes) console.log(`Grafiken und Töne eingebettet: ${(artBytes / 1024).toFixed(0)} KB`);
 
 mkdirSync(join(ROOT, 'dist'), { recursive: true });

@@ -22,6 +22,22 @@ Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stel
 
 Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS.
 
+## Gelieferte Aufnahmen (Stand 0.8.47)
+
+Geliefert: Pakete Prio A, Prio B und Prio C Teil 1, zusammen 409 Dateien. **406 sind eingebaut** (`assets/sound/id/`, gut 50 MB), davon **214 an Stellen gebunden, die es im Spiel schon gibt** – sie klingen ab sofort statt des erzeugten Ersatzes. Die übrigen 192 liegen bereit und klingen, sobald ihr Ding ins Spiel kommt (Mühlen, Pranger, Innenräume …). Von den 292 gebundenen Kennungen fehlt noch für 78 eine Aufnahme.
+
+**Nicht eingebaut (Datei praktisch stumm, lauteste Stelle unter −40 dBFS):** UI-017 Menü-Klick Holz, UI-005 Holzgegenstand aufheben, TAV-006 Krug auf Tisch knallen. Dort bleibt der Ersatz bzw. Stille; bitte neu liefern.
+
+**Bearbeitung vor dem Einbau** (`tools/geraeusche_pruefen.py`, dann `tools/geraeusche_normalisieren.py`):
+- Lautheit nach EBU R128 angeglichen: einmalig und Schleifen −18 LUFS, Klangbetten −22 LUFS; höchstens +20 dB Verstärkung, Spitzen über einen Begrenzer bei −1 dBFS (höchstens 6 dB Begrenzung). Gelieferte Werte reichten von −62 bis −2 LUFS.
+- Einmalige Geräusche und Schleifen am Ort in Mono (das Spiel setzt sie selbst links/rechts), Klangbetten in Stereo.
+- Einmalig als MP3, Schleifen und Klangbetten als Ogg (lückenlos wiederholbar).
+- Schleifen und Klangbetten nahtlos gemacht: Ein Drittel der gelieferten Schleifen sprang an der Nahtstelle (Anfang und Ende passten nicht, einige mit Stille am Ende). Stille an den Enden ist abgeschnitten, das Ende über bis zu 1 s in den Anfang übergeblendet; Begrenzer und Verstärkung laufen über drei Durchgänge, sodass auch an der Naht nichts knackt.
+- Leise geblieben (die lauteste Stelle liegt schon an der Grenze, mehr ginge nur mit starker Verzerrung): vor allem knisterndes Feuer (FEU-001 bei −40 LUFS), Schritte (SCH-…), Hufschlag (PFD-008 bis -018) und einzelne Klicks (UI-006, FRN-020). Sie klingen im Spiel richtig, weil sie aus einzelnen Schlägen bestehen; wer sie lauter will, liefert sie mit dichterem Klang.
+- Klangbetten sind 30 s lang (gewünscht 1 bis 3 Minuten); bei längerem Hören fällt die Wiederholung auf. Längere Fassungen ersetzen einfach die Datei.
+
+**Laden im Spiel (src/audio.js):** Einmalige Geräusche bis 32 KB (140 Stück, entpackt gut 60 MB) lädt das Spiel beim Start vor. Alles andere lädt beim ersten Gebrauch; ein Einzelgeräusch erklingt dann, sobald es entpackt ist (höchstens 0,8 s später, sonst erst beim nächsten Mal). Entpackte Aufnahmen belegen höchstens rund 160 MB: Darüber fliegen die am längsten unbenutzten wieder hinaus (nie ein laufendes Klangbett oder eine laufende Schleife) und laden bei Bedarf neu. Die Einzeldatei `dist/…html` bettet die Aufnahmen nicht ein (dort klingt der Ersatz); das Setup legt sie neben das Spiel.
+
 ## Nutztiere & Hof (30 von 51 angebunden)
 
 | Kennung | Geräusch | Art | Ersatz | Im Spiel |

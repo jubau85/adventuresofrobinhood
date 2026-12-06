@@ -1,4 +1,6 @@
-# A Knight's Tale
+# Occidens – Europe 1194
+
+(Arbeitstitel bis Version 0.8.46: „A Knight's Tale“.)
 
 Ein isometrisches Burgen-, Handels- und Politikspiel für den PC (Windows, als Desktop-Anwendung). Es spielt in England und Frankreich im Jahr 1194: König Richard ist eben aus der Gefangenschaft zurück, Prinz Johns Barone halten noch die Burgen, König Philipp greift nach der Normandie. Sächsische Thane murren, in den Wäldern leben die Geächteten. Du kehrst als enterbter Ritter vom Kreuzzug zurück und machst aus einer Burgruine eine Festung.
 
@@ -6,7 +8,7 @@ Das Spiel ist ein geistiger Nachfolger der isometrischen Abenteuerspiele der fr�
 
 ## Spielen
 
-**Windows:** das Setup „A Knight's Tale Setup <Version>.exe“ ausführen (gebaut mit `cd desktop && node build-setup.mjs`).
+**Windows:** das Setup „Occidens Europe 1194 Setup <Version>.exe“ ausführen (gebaut mit `cd desktop && node build-setup.mjs`).
 
 **Nur noch als Desktop-Spiel (seit 0.8.41):** Die Karte hat 12256 × 12256 Felder. Sie braucht beim Aufbau rund 4 GB Arbeitsspeicher und gut eine Minute; die Desktop-Anwendung gibt dem Spiel dafür mehr Speicher als ein Browser. Eine Fassung für den Browser wird nicht mehr ausgeliefert. Das Setup braucht ein 64-Bit-Windows und mindestens 8 GB Arbeitsspeicher.
 

@@ -1,8 +1,8 @@
-# A Knight's Tale – Desktop-Fassung
+# Occidens – Europe 1194 – Desktop-Fassung
 
 Das Spiel als eigenes Programm (Electron) für Windows, Linux und Mac. Es lädt dieselben Spieldateien wie die
 Browser-Fassung, nur ohne Webserver und offline (Schriften liegen bei), und speichert Spielstände als Dateien im
-Benutzerordner (Windows: `%APPDATA%\A Knight's Tale\saves`, Linux: `~/.config/A Knight's Tale/saves`). Das ist die
+Benutzerordner (Windows: `%APPDATA%\Occidens Europe 1194\saves`, Linux: `~/.config/Occidens Europe 1194/saves`; Spielstände aus dem früheren Ordner `A Knight's Tale` übernimmt das Spiel beim ersten Start). Das ist die
 Grundlage für Steam (Cloud-Speicher, Overlay, Lobbys) im nächsten Schritt.
 
 ## Starten (zum Entwickeln)
@@ -24,7 +24,7 @@ Speicherordner), etwa um den Mehrspieler auf einem Rechner zu testen.
 ## Paket bauen
 
 ```
-npm run dist:setup    # Windows-Installer „A Knight's Tale Setup <version>.exe“ (auch unter Linux, ohne Wine)
+npm run dist:setup    # Windows-Installer „Occidens Europe 1194 Setup <version>.exe“ (auch unter Linux, ohne Wine)
 npm run dist:win      # Windows: Installer (NSIS) und ZIP in desktop/release/
 npm run dist:linux    # Linux: AppImage und tar.gz
 npm run dist:mac      # Mac: ZIP (nur auf einem Mac)
@@ -32,7 +32,7 @@ npm run dist:mac      # Mac: ZIP (nur auf einem Mac)
 
 `dist:setup` baut mit electron-builder den Programmordner und packt ihn mit NSIS (`installer/setup.nsi`) zum
 Installer; dafür muss `makensis` da sein (Linux: `apt install nsis`, Windows: NSIS von nsis.sourceforge.io). Er
-installiert ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\A Knight's Tale`, legt Verknüpfungen im Startmenü
+installiert ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Occidens Europe 1194` (eine alte Installation unter „A Knight's Tale“ räumt es dabei ab), legt Verknüpfungen im Startmenü
 und auf dem Desktop an und erscheint unter „Apps“ zum Deinstallieren; Spielstände bleiben dabei erhalten.
 `dist:win` (electron-builders eigener Installer) braucht unter Linux Wine und geht darum am besten unter Windows. Ein Code-Signatur-Zertifikat ist
 nicht eingerichtet (Windows warnt dann beim ersten Start; für Steam ist das nicht nötig, Steam startet die App selbst).
