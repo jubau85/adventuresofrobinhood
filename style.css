@@ -490,6 +490,22 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .detail header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .detail h3 { margin: 0 !important; }
 .stats { font-family: var(--font-ui); font-size: 14px; font-variant-numeric: tabular-nums; }
+/* Figur mit Ausrüstung und Lebenslauf (Gefolge-Tafel) */
+.puppe { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: start; margin: 8px 0 4px; }
+.puppe-bild { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 8px; border: 1px solid rgba(90,67,48,0.35); border-radius: 6px; background: radial-gradient(ellipse at 50% 38%, rgba(255,246,222,0.75), rgba(214,190,150,0.45) 70%, rgba(170,140,100,0.35)); }
+#puppe-cv { width: 220px; height: 230px; cursor: grab; touch-action: none; }
+#puppe-cv:active { cursor: grabbing; }
+.puppe-bild figcaption { justify-content: center; gap: 6px; }
+.puppe-bild .sym { width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin-right: 3px; }
+.lauf h4 { margin: 0 0 2px; }
+.lauf > p { margin: 0 0 6px; font-size: 13px; }
+.lauf-werte { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 4px 12px; margin: 0; font-family: var(--font-ui); }
+.lauf-werte > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px dotted rgba(90,67,48,0.3); }
+.lauf-werte dt { margin: 0; }
+.lauf-werte dt .sym { width: 1.25em; height: 1.25em; vertical-align: -0.3em; margin-right: 5px; color: var(--gold-deep); }
+.lauf-werte dd { margin: 0; text-align: right; white-space: nowrap; }
+.lauf-werte dd .muted { font-size: 12px; }
+@media (max-width: 900px) { .puppe { grid-template-columns: 1fr; } }
 .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px; margin: 8px 0; }
 .slot { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 6px 10px; border: 1px dashed rgba(90,67,48,0.4); border-radius: 4px; font-family: var(--font-ui); }
 .slot .label { grid-column: 1 / -1; }

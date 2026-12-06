@@ -10,7 +10,7 @@ import { GOODS, GROUP_TYPES, DAY_LEN, CLASSES } from './data.js';
 import { rand, randInt } from './rng.js';
 import { siteById, sellPrice, buyPrice } from './economy.js';
 import { changeRep, isAlly, isHostileFaction, rewardQuest } from './politics.js';
-import { rebuildUnits, grantXp, removeGroup } from './units.js';
+import { rebuildUnits, grantXp, removeGroup, laufPlus } from './units.js';
 import { castleSite, homeBase } from './castle.js';
 import { landAt } from './world.js';
 
@@ -313,7 +313,7 @@ function arrive(t) {
     else {
       if (st.act === 'lieferung') { G.s.towns[q.from].stock[q.good] += t.cargo[q.good] || 0; t.cargo[q.good] = 0; }
       rewardQuest(q, who);
-      for (const u of us) grantXp(u, 30);
+      for (const u of us) { grantXp(u, 30); laufPlus(u, 'auftraege'); }
     }
   } else if (st.act === 'antwort') {
     if (q && q.state === 'aktiv' && !q.answered) {
@@ -341,7 +341,8 @@ function tripFight(t, us, q) {
     rebuildUnits();
     for (const u of us) { grantXp(u, 45); u.hp = Math.max(1, Math.round(u.hp - u.st.maxHp * rand(0.2, 0.45))); }
     log(`${who} ${pl ? 'haben' : 'hat'} ${gt.acc} gestellt und besiegt (Beute ${loot} Gold).`, 'good');
-    if (q && q.state === 'aktiv') rewardQuest(q, who);
+    for (const u of us) laufPlus(u, 'gefechte');
+    if (q && q.state === 'aktiv') { rewardQuest(q, who); for (const u of us) laufPlus(u, 'auftraege'); }
   } else {
     for (const u of us) u.hp = Math.max(1, Math.round(u.st.maxHp * 0.15));
     t.wounded = true;
@@ -372,9 +373,10 @@ function finish(t) {
   const us = travelers(t), who = names(us), pl = us.length > 1;
   t.done = true;
   for (const u of us) {
-    if (t.wounded) { u.status = 'verwundet'; u.woundedDays = 3; u.hp = Math.max(1, u.hp); }
+    if (t.wounded) { u.status = 'verwundet'; u.woundedDays = 3; u.hp = Math.max(1, u.hp); laufPlus(u, 'verwundet'); }
     else u.status = 'garnison';
     grantXp(u, 10);
+    laufPlus(u, 'reisen');
   }
   const brought = [];
   if (t.gold > 0) { G.s.gold += t.gold; brought.push(`${t.gold} Gold`); }

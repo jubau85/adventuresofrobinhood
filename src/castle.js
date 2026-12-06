@@ -608,6 +608,7 @@ export function hire(index) {
   G.s.castle.recruits.splice(index, 1);
   const inField = partyMembers().length < partyCap();
   u.status = inField ? 'party' : 'garnison';
+  u.lauf = { ...(u.lauf || {}), seit: G.s.day };   // Lebenslauf: im Dienst seit
   G.s.companions.push(u);
   if (inField) placeNear(u, G.s.player.x, G.s.player.y, 1.5);
   log(`${u.name} (${CLASSES[u.cls].name}) steht jetzt in deinen Diensten${inField ? '' : ' und bleibt in der Garnison'}. Sold: ${u.wage} Gold am Tag.`, 'good');

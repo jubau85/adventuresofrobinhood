@@ -3,7 +3,7 @@
 import { G, log } from './state.js';
 import { FACTIONS, FACTION_IDS, GOODS, MAP_K } from './data.js';
 import { randInt, pick, clamp } from './rng.js';
-import { spawnGroup } from './units.js';
+import { spawnGroup, laufPlus } from './units.js';
 import { siteById } from './economy.js';
 
 export const ALLY_AT = 50;
@@ -272,6 +272,8 @@ export function rewardQuest(q, by = null) {
     if (R.ruhm) { G.s.renown = Math.max(0, G.s.renown - R.ruhm); log(`Ruhm −${R.ruhm}`, 'bad'); }
   } else if (R) log('Keiner hat etwas gesehen.', 'info');
   if (q.heimlich) G.s.stats.heimlich = (G.s.stats.heimlich || 0) + 1;
+  // Lebenslauf: Erledigt der Held den Auftrag selbst, zählt er bei ihm (Gefährten unterwegs zählt travels.js)
+  if (!by) { laufPlus(G.s.player, 'auftraege'); if (q.heimlich) laufPlus(G.s.player, 'heimlich'); }
   G.s.quests = G.s.quests.filter((x) => x !== q);
   G.s.stats.quests++;
 }

@@ -165,6 +165,20 @@ export function previewEquip(u, id) {
 
 // ---------------------------------------------------------------- Einheitenliste
 export function partyMembers() { return G.s.companions.filter((c) => c.status === 'party'); }
+// Lebenslauf des Helden und seiner Gefährten (Gefolge-Tafel): besiegte Gegner, Gefechte, Schlachten, Belagerungen,
+// Aufträge, Reisen, Turniere, Verwundungen. Nur für eigene Leute, nicht für Spiegel eines Mitspielers.
+export function laufVon(u) { return u.lauf || (u.lauf = {}); }
+export function laufPlus(u, k, n = 1) {
+  if (!u || u.mirror || u.team === 'remote' || (u.kind !== 'player' && u.kind !== 'companion')) return;
+  const L = laufVon(u);
+  L[k] = (L[k] || 0) + n;
+}
+// Der Held und alle, die gerade mit ihm im Feld stehen
+export function laufFeld(k, n = 1) {
+  if (!G.s || !G.s.player) return;
+  laufPlus(G.s.player, k, n);
+  for (const c of partyMembers()) laufPlus(c, k, n);
+}
 
 export function rebuildUnits() {
   const list = [G.s.player];
@@ -830,6 +844,8 @@ function unitDown(t, killer) {
   if (!t.wagon) { kampfStimme(Math.random() < 0.6 ? 'KST-005' : 'KST-006', t, 0.8, 0.5); kampfStimme((t.st && t.st.armorDef || 0) >= 4 ? 'RUE-011' : 'SCH-020', t, 0.7, 0.3); }
   // Wer einen Herrn erschlägt (herren.js): Im Mehrspieler trägt der die Folgen, nicht der Gastgeber
   if (t.herrLead) t.killer = killer || null;
+  // Lebenslauf: Wer von deinen Leuten den Gegner niederstreckt (Bauern und Tiere zählen nicht)
+  if (killer && t.kind !== 'peasant' && t.team !== killer.team) laufPlus(killer, 'besiegt');
   // Gefangenschaft (gefangen.js): Truppen nehmen dich oder einen Gefährten manchmal gefangen; holt ein Mensch einen
   // Heerführer vom Pferd, ist der sein Gefangener
   if (t.kind === 'player') { if (G.onHeroDown && G.onHeroDown(killer)) return; playerDefeated(); return; }
@@ -839,6 +855,7 @@ function unitDown(t, killer) {
   if (t.kind === 'companion' && G.onCompanionDown && G.onCompanionDown(t, killer)) return;
   if (t.cmdLead && killer && G.onCmdLeadDown) G.onCmdLeadDown(t, killer);
   if (t.kind === 'companion') {
+    laufPlus(t, 'verwundet');
     t.status = 'verwundet';
     t.woundedDays = 4;
     t.hp = 1;
@@ -887,7 +904,7 @@ function groupDestroyed(g) {
   if (G.onGroupDestroyed) G.onGroupDestroyed(g);
   // Mehrspieler: Den letzten Schlag hat ein Mitspieler geführt, Beute und Ehre gehen an ihn (mpwelt.js)
   if (g.lastKiller && g.lastKiller.team === 'remote' && G.onRemoteVictory) G.onRemoteVictory(g, items);
-  else if (!g.probe) victorySpoils(g.type, items, g.herrHeer, !!g.questId);
+  else if (!g.probe) { victorySpoils(g.type, items, g.herrHeer, !!g.questId); if (!G.bb) laufFeld('gefechte'); }
   onQuestGroupDestroyed(g);
   if (G.onQuestDone && g.questOwner) G.onQuestDone(g);
   const i = G.groups.indexOf(g);
@@ -922,6 +939,7 @@ export function victorySpoils(type, items, herrId = null, quest = false) {
 
 function playerDefeated() {
   const p = G.s.player;
+  laufPlus(p, 'verwundet');
   // Mitten in der Bannerschlacht: Der Herr ist gefallen, die Banner kämpfen ohne ihn weiter (banner.js). Seine Knappen
   // tragen ihn hinter die eigenen Reihen; die Schlacht geht vor deinen Augen weiter.
   if (G.bb) {

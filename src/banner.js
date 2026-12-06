@@ -28,7 +28,7 @@ import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T, RANK
 import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
-  nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud,
+  nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
@@ -546,6 +546,7 @@ function dailyKraenkung() {
     if (r.u.pers) u.pers = r.u.pers;
     if (r.u.wesen) u.wesen = r.u.wesen;
     placeNear(u, G.s.player.x, G.s.player.y, 2.5);
+    u.lauf = { ...(u.lauf || {}), seit: G.s.day };   // Lebenslauf: im Dienst seit
     G.s.companions.push(u);
     log(`${u.name} kehrt reuig zurück, kniet vor dir nieder und bittet um Vergebung. ${u.female ? 'Sie' : 'Er'} dient dir wieder, ohne Banner und ohne Leute.`, 'gold');
   }
@@ -2171,6 +2172,8 @@ function bnEnd(bb, win) {
   // Gefangene in deinen Kerker: Lösegeld, Dienst oder Freilassen entscheidest du (gefangen.js, Politik → Übersicht)
   if (win === 0 && !bb.probe && bb.prisoners.length && G.kerkerAuf) G.kerkerAuf(bb.prisoners);
   bnExperience(bb, win);
+  // Lebenslauf (Gefolge-Tafel): eine Feldschlacht mehr für den Helden und sein Gefolge
+  if (!bb.probe) { laufFeld('schlachten'); if (win === 0) laufFeld('schlachtSiege'); }
   bnTraitorAftermath(bb);
   // Zubehör aufgeriebener Banner ist meist verloren; Fälschungen fliegen auf; Beute im Tross des Heerführers
   if (!bb.probe) afterBattle(bb.banners.filter((b) => b.side === 0 && b.sb && !b.sb.probe).map((b) => ({ sb: b.sb, gone: b.gone, fled: b.state === 'flucht' })), win, bb.groups.some(({ g, side }) => side === 1 && g.cmd));

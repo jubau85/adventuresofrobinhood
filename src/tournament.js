@@ -5,7 +5,7 @@
 import { G, log, homeName, playerColor } from './state.js';
 import { FACTIONS, T, CHUNK, MAP_K } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
-import { makeUnit, rebuildUnits, partyMembers, faceDir } from './units.js';
+import { makeUnit, rebuildUnits, partyMembers, faceDir, laufPlus } from './units.js';
 import { isoX, isoY } from './iso.js';
 import { isWalkable, landAt, setTempObstacles, chunkObjs } from './world.js';
 import { gallowsFor } from './justice.js';
@@ -930,6 +930,8 @@ function crown(t, k) {
 function applyCrown(t, k) {
   t.stage = 'ende'; t.t = 0;
   const s = t.site;
+  // Lebenslauf (Gefolge-Tafel): Turniere, an denen der Held selbst geritten ist, und gewonnene
+  if (t.knights && t.knights.some((x) => x.me)) { laufPlus(G.s.player, 'turniere'); if (k && k.me) laufPlus(G.s.player, 'turnierSiege'); }
   if (!k) { if (!t.mirror) t.tr.done = true; return; }
   if (!t.mirror && G.herrenTurnierSieger) G.herrenTurnierSieger(k);
   if (k.me) {

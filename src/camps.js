@@ -101,6 +101,7 @@ function enlist(list, i) {
   list.splice(i, 1);
   const inField = partyMembers().length < partyCap();
   u.status = inField ? 'party' : 'garnison';
+  u.lauf = { ...(u.lauf || {}), seit: G.s.day };   // Lebenslauf: im Dienst seit
   G.s.companions.push(u);
   if (inField) placeNear(u, G.s.player.x, G.s.player.y, 1.5);
   log(`${u.name} (${CLASSES[u.cls].name}) steht jetzt in deinen Diensten${inField ? '' : ' und geht in die Garnison'}.${u.cost ? '' : ' Ohne Handgeld, aus Dankbarkeit.'} Sold: ${u.wage} Gold am Tag.`, 'good');

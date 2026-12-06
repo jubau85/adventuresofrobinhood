@@ -20,6 +20,8 @@ function unitData(u) {
     pers: u.pers || null,
     // Wesensart (wesen.js): die Farben bleiben, auch wenn die Züge wachsen
     wesen: u.wesen || null,
+    // Lebenslauf (units.js laufPlus): Schlachten, Belagerungen, Aufträge …
+    lauf: u.lauf || null,
   };
 }
 
@@ -58,8 +60,11 @@ export function deserialize(json) {
   G.world = generateWorld(s.seed, { mp: !!s.mpWorld, seats: Object.keys(SHIRES) });
   prepareSeatLayouts();
   G.nextId = 1;
+  const pLauf = s.player.lauf;
   s.player = makeUnit(s.player);
-  s.companions = s.companions.map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; return u; });
+  // Ältere Spielstände: die erfüllten Aufträge des Hauses als Anfang des Lebenslaufs
+  s.player.lauf = pLauf || { auftraege: (s.stats && s.stats.quests) || 0 };
+  s.companions = s.companions.map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; if (c.lauf) u.lauf = c.lauf; return u; });
   s.castle.recruits = (s.castle.recruits || []).map((c) => makeUnit(c));
   s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;

@@ -12,7 +12,7 @@ import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
 import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
-import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear } from './units.js';
+import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear, laufFeld } from './units.js';
 import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside, castleShape, castleYard, castleExtent } from './world.js';
 import { villageHouses, castleDefense, bSum, burnOuterPlots, castleSite, peerCastle } from './castle.js';
 import { ringR, outerR } from './plots.js';
@@ -1233,6 +1233,12 @@ function endSiege(sg, how, quiet = false) {
   // Entsatz zählt für den Ausgang wie eine abgewehrte Belagerung
   const how0 = how;
   if (how === 'entsetzt') how = 'abgewehrt';
+  // Lebenslauf (Gefolge-Tafel): Warst du dabei, als Belagerer oder in der eigenen Burg, zählt die Belagerung
+  if (!quiet && (sg.lead || sg.side || ((isHome(s) || isOwnSite(s) || mine) && near))) {
+    const att = !!sg.lead || sg.side === 'att';
+    laufFeld('belagerungen');
+    if (att ? how === 'gefallen' : how !== 'gefallen') laufFeld('belagerungSiege');
+  }
   if (G.onSiegeEnd) G.onSiegeEnd(sg, how);
   // Mehrspieler: Ein Mensch hat die Belagerung angeführt, gegen die Burg eines anderen oder als Gast (mpwelt.js)
   if ((sg.lead || sg.leadSeat || s.mpHome === 'peer') && G.pvpSiegeEnd && G.pvpSiegeEnd(sg, how)) {
