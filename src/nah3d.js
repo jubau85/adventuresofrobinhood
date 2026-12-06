@@ -24,7 +24,7 @@ const N3_FIGH = 26, N3_EL = Math.PI / 6, N3_AZ = Math.PI / 4;
 // Überblenden zwischen zwei Bewegungen (Sekunden) und Drehgeschwindigkeit (je Sekunde ein Anteil des Restwinkels)
 const N3_BLEND = 0.18, N3_DREH = 12;
 
-let n3 = null;               // null: nicht gestartet, 'laedt', 'fehler' oder die Werkzeuge
+let n3 = null;               // null: nicht gestartet, 'laedt', 'fehler', 'zu langsam' oder die Werkzeuge
 const n3Modelle = new Map(); // Schlüssel -> { st, gltf, uni }
 const n3Bew = new Map();     // Grundfigur -> { st, clips }
 const n3Fig = new Map();     // Figur (unit) -> Instanz mit eigenem Skelett und Mischer
@@ -58,6 +58,7 @@ function n3Starten() {
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = false;
     const scene = new T.Scene();
+    scene.matrixWorldAutoUpdate = false;   // jede Figur rechnet ihre Matrizen selbst, bevor sie gerendert wird
     // Licht wie beim Rendern der Bögen (Sonne 4,6, Gegenlicht 2,5, Himmel 0,62/0,60/0,56 × 0,8), Blender-Richtungen
     // (x, y, z) als three.js (x, z, -y)
     const sun = new T.DirectionalLight(0xffffff, 4.6 / Math.PI); sun.position.set(-0.663, 0.643, 0.383);
@@ -226,6 +227,11 @@ export function nah3dNeuesBild() {
       if (n3Schnitt > 12 && n3Grenze > 6) n3Grenze--;
       else if (n3Schnitt < 6 && nah3dStats.figuren >= n3Grenze && n3Grenze < N3_MAX) n3Grenze++;
     }
+    // Selbst mit wenigen Figuren zu langsam (etwa ohne Grafikkarte): ganz abschalten, die Bögen übernehmen
+    if (n3Grenze <= 6 && n3Schnitt > 30 && typeof n3 === 'object') {
+      console.warn('3D-Nahansicht zu langsam, bleibe bei den Bögen');
+      n3.renderer.dispose(); n3Fig.clear(); n3 = 'zu langsam';
+    }
   }
   nah3dStats.grenze = n3Grenze; n3Ms = 0;
   if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Fig.delete(u);
@@ -286,8 +292,9 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
   const upm = N3_FIGH / (M.meter * Math.cos(N3_EL)), s = ss * upm;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   const v = n3.v;
+  // Die Weltmatrizen sind oben schon gerechnet (updateMatrixWorld): nur ablesen, nicht je Knochen neu rechnen
   for (const bo of f.alle) {
-    bo.getWorldPosition(v);
+    v.setFromMatrixPosition(bo.matrixWorld);
     const vx = v.dot(n3.rechts), vy = v.dot(n3.oben);
     if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
   }
@@ -319,7 +326,7 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
   const bx = x0 * upm, by = -y1 * upm, bw = W / (s * sk) * upm, bh = H / (s * sk) * upm;
   const kn = {};
   for (const n in f.knochen) {
-    f.knochen[n].getWorldPosition(v);
+    v.setFromMatrixPosition(f.knochen[n].matrixWorld);
     kn[n] = { x: v.dot(n3.rechts) * upm, y: -v.dot(n3.oben) * upm };
   }
   n3Ms += performance.now() - t0;

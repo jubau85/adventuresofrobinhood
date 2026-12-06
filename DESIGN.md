@@ -2084,3 +2084,40 @@ Gebäude je Ort, Prim in n², `siteById` als Map, Nachbarn im Handelsnetz über 
 | Bildzeit (Median) | 46 ms | 77 ms | 48 ms |
 | Spielstand | 5985 KB | 11357 KB | 6644 KB |
 | Speicher (Heap) | 3295 MB | 3447 MB | 3518 MB |
+
+## Figuren in 3D beim Heranzoomen (0.8.46)
+
+Ab Zoom 3 (Standard 2,0–2,4, höchstens 5) zeichnet das Spiel die Figuren zu Fuß live in 3D statt aus den Bögen. Sie
+bewegen sich dann stufenlos, drehen sich weich in jede Richtung und blenden zwischen zwei Bewegungen über. Abschaltbar
+in den Optionen („3D-Figuren beim Heranzoomen“). Ohne WebGL oder ohne die Dateien (Einzeldatei-Fassung) bleiben die Bögen.
+
+**Modelle** (`tools/nah3d_alle.py`, Blender als Python-Modul): dieselben 44 Figuren wie die Bögen (Held je Rüstung,
+Ritterin, Fußsoldaten nach Gegend, Dorf- und Stadtvolk mit Trachten), je ein GLB mit Skelett in `assets/modelle/`,
+und je Grundfigur ein GLB nur mit Skelett und Bewegungen (`bew_<grundfigur>.glb`, 11 Stück). `tools/nah3d_export.py`
+setzt die Figur wie für die Bögen zusammen, brennt die Neubemalung (`quellen/meshy/neubemalung/`) in eine Textur
+(1024²), vereinfacht den Körper auf 6500 Flächen und Rüstungsteile auf die Hälfte. Bewegungen werden als einzelne
+Aktionen ausgegeben (die NLA-Ausgabe von Blender 5 liefert nur die Grundhaltung). `tools/glb_verdichten.py` packt
+Normalen, Texturkoordinaten, Gewichte und Drehungen als Ganzzahlen (KHR_mesh_quantization, three.js liest das ohne
+Zusatz). Ein Modell hat 0,5–0,95 MB, ein Bewegungssatz 0,2–0,5 MB, zusammen 33 MB (nur in der Desktop-Fassung).
+`src/nah3d_daten.js` (erzeugt) nennt je Modell Grundfigur, Größe und Maske, je Bewegung Dauer und Schleife.
+
+**Zeichnen** (`src/nah3d.js`, three.js r147, MIT, `assets/vendor/three/`): lädt three.js erst beim ersten Heranzoomen,
+Modelle und Bewegungen erst, wenn eine Figur sie braucht. Eine WebGL-Leinwand außerhalb des Bildes; jede Figur wird
+dort in einen Ausschnitt gerendert, der aus den Knochen berechnet ist, und sofort ins Spielbild übertragen.
+- Kamera, Licht und Farbanpassung wie beim Rendern der Bögen (senkrecht projiziert, 30° von oben, 45° gedreht; Sonne,
+  Gegenlicht und Himmel mit denselben Stärken), damit 3D- und Bogenfiguren nebeneinander gleich aussehen.
+- Wappenfarbe: dieselbe Maske wie beim Packen der Bögen (Farbton, Sättigung, Helligkeit), im Shader auf die Textur
+  angewandt. Bei Rüstungen nach Gegend und Trachten ist der Farbton beim Ausgeben gemessen.
+- Bewegung: render.js gibt Bewegung und Anteil (0…1) wie für die Bögen; die 3D-Figur nimmt denselben Zeitpunkt, also
+  bleiben Hiebe, Treffer und Schritte im Takt der Spielrechnung.
+- Wunden: ab halbem Leben Blut am Leib und Dreck an den Beinen, kaum noch stehend mehr, an festen Stellen des Körpers
+  (Rauschen über der Lage im Grundmodell), drei Muster wie bei den Bögen.
+- Waffe, Schild, Werkzeug und Umhang malt render.js wie bisher, aber an den Handknochen und der Hüfte der 3D-Figur.
+- Reiter, Vorlagen und Pferde bleiben Bögen.
+- Grenze je Bild: höchstens 48 Figuren in 3D, die übrigen als Bögen. Kostet das Zeichnen im Mittel über 12 ms, sinkt
+  die Grenze (bis 6), unter 6 ms steigt sie wieder. Der Held ist immer in 3D. F3 zeigt Anzahl und Zeit.
+- Braucht es selbst bei 6 Figuren im Mittel über 30 ms (etwa ohne Grafikkarte), schaltet sich die 3D-Ansicht bis zum
+  nächsten Start ab und die Bögen übernehmen.
+- Figuren, die zwei Sekunden nicht mehr nah gezeichnet wurden, geben ihr Skelett wieder frei.
+
+Probe mit Software-WebGL (ohne Grafikkarte, also viel langsamer als im Spiel): 7 Figuren in 3D, rund 55 ms je Bild.
