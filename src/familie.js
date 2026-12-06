@@ -186,7 +186,7 @@ export function marryHouse(fid) {
 }
 let onWedding = () => {};
 export function setWeddingHook(fn) { onWedding = fn; }
-function weddingBonus() { onWedding(); }
+function weddingBonus() { onWedding(); if (G.sfx) G.sfx('KIR-002', 0.9); }
 
 // ---------------------------------------------------------------- Kinder
 export function dailyFamily() {
@@ -210,7 +210,7 @@ export function birth(female = Math.random() < 0.5) {
   const txt = `${mother} ${mother === 'Du' ? 'hast' : 'hat'} ${c.female ? 'eine Tochter' : 'einen Sohn'} geboren: ${c.name}. Die Glocken läuten in ${G.s.castleName || 'deiner Burg'}.`;
   log(txt, 'gold');
   if (G.onKunde) G.onKunde(c.female ? 'Eine Tochter ist geboren!' : 'Ein Sohn ist geboren!', `${txt} Unter Burg, Reiter „Familie“, siehst du deine Kinder.`);
-  if (G.sfx) G.sfx('glocke', 0.9);
+  if (G.sfx) G.sfx('KIR-002', 0.9);
   return c;
 }
 let onBirth = () => {};

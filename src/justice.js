@@ -15,6 +15,7 @@ import { changeRep, addRenown } from './politics.js';
 import { DEFENDER_NPC, countDead } from './siege.js';
 import { isBlighted } from './dynamics.js';
 import { freedToCamp } from './camps.js';
+import { sfxAt } from './audio.js';
 
 const GALLOWS_TYPES = { burg: 1, stadt: 1, markt: 1 };
 const CRIMES = [['Wilderei im Forst des Königs', 'Wilderer'], ['Diebstahl', 'Dieb'], ['Viehdiebstahl', 'Viehdieb'], ['Straßenraub', 'Wegelagerer']];
@@ -167,6 +168,7 @@ export function updateJustice(dt) {
     if (e.t > 4) {
       e.stage = 'haengen'; e.t = 0; e.hanged = true;
       e.con.hidden = true;
+      sfxAt('KIR-004', g.x, g.y, 0.9);
       crowdSay(['Oh!', 'Gott steh ihm bei.', 'Armer Kerl.', 'So geht es Dieben.']);
     }
     return;

@@ -315,7 +315,7 @@ function closeGates(sg) {
   sg.closedTiles = tiles;
   for (const [x, y] of tiles) W.block[y * W.N + x] = 1;
   stepAside(sg.site);
-  if (w.gates.length) sfxAt('tor', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 1, 40);
+  if (w.gates.length) { sfxAt('BRG-006', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 1, 40); sfxAt('BRG-021', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 0.7, 30); }
 }
 
 // Wer in einem gerade geschlossenen Tor steht, tritt beiseite
@@ -355,7 +355,7 @@ export function setHomeGate(closed) {
   for (const [x, y] of homeGateTiles()) W.block[y * N + x] = closed ? 1 : 0;
   if (closed) stepAside(homeSite());
   const gt = homeGateTiles()[0];
-  if (gt) sfxAt('tor', gt[0] + 0.5, gt[1] + 0.5, 1, 40);
+  if (gt) sfxAt(closed ? 'BRG-006' : 'BRG-005', gt[0] + 0.5, gt[1] + 0.5, 1, 40);
   if (sieged) { sg.gatesClosed = !!closed; sg.closedTiles = closed ? homeGateTiles() : null; }
   log(closed ? `Das Tor von ${homeName()} schlägt zu, die Riegel fallen. Durch die Pforte (E) kommst du weiter hinein und hinaus.`
     : sieged ? `Das Tor von ${homeName()} steht offen, mitten in der Belagerung! Jetzt können die Angreifer durchs Tor.` : `Das Tor von ${homeName()} steht wieder offen.`, closed ? 'good' : sieged ? 'bad' : '');
@@ -398,7 +398,7 @@ function openBreach(sg) {
   st.open = true; st.dmg = 1; st.since = G.s.day;
   const r = sg.L && activeRing(sg.L);
   if (r) r.hp = 0;
-  sfxAt('einsturz', st.bx, st.by, 1, 45);
+  sfxAt('BEL-013', st.bx, st.by, 1, 45);
   for (const [x, y] of st.tiles) W.block[y * W.N + x] = 0;
   // Führt kein Weg durch die Lücke (Mauer mit Treppenstufen), wird sie verbreitert
   const w = sg.walls;
@@ -703,7 +703,7 @@ export function updateSiege(dt) {
   for (const sh of sg.shots) {
     if (sh.t < sh.dur || sh.hit) continue;
     sh.hit = true;
-    sfxAt('einschlag', sh.x1, sh.y1, sh.wall ? 1 : 0.8, 40);
+    sfxAt('BEL-012', sh.x1, sh.y1, sh.wall ? 1 : 0.8, 40);
     if (sh.wall) { if (sg.walls) hitWall(sg); continue; }
     if (sh.b) damageBuilding(sh.b, rand(0.12, 0.25));
     G.fx.push({ kind: 'staub', x: sh.x1, y: sh.y1, t: 0, dur: 1.2 });
@@ -747,12 +747,12 @@ export function updateSiege(dt) {
       tr.next = rand(6, 10);
       // Meist zielt die Blide auf die Mauer, bis die Bresche offen ist, sonst auf die Dächer
       if (sg.walls && !sg.walls.st.open && (Math.random() < 0.8 || !pool.length)) {
-        tr.fired = G.time; sfxAt('trebuchet', tr.x, tr.y, 0.9, 40);
+        tr.fired = G.time; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + sg.walls.st.bx) / 2, (tr.y + sg.walls.st.by) / 2, 0.6, 40);
         sg.shots.push({ x0: tr.x, y0: tr.y, x1: sg.walls.st.bx + rand(-0.6, 0.6), y1: sg.walls.st.by + rand(-0.6, 0.6), t: -0.35, dur: 1.6, wall: true });
       } else if (pool.length) {
         const b = pick(pool);
         if (!b.idx && b.idx !== 0) b.idx = `v${(s.villageSpots || []).indexOf(b)}`;
-        tr.fired = G.time; sfxAt('trebuchet', tr.x, tr.y, 0.9, 40);
+        tr.fired = G.time; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + b.x) / 2, (tr.y + b.y) / 2, 0.6, 40);
         sg.shots.push({ x0: tr.x, y0: tr.y, x1: b.x, y1: b.y, t: -0.35, dur: 1.6, b });
       }
     }
@@ -799,6 +799,10 @@ function beginStorm(sg, entry) {
   // Deine Burg: Im Sturm geht es auch gegen deine Garnisonsbanner und gegen dich
   if (isOwnSite(s)) army.engaged = true;
   const how = ENTRY_NAME[entry] || '';
+  // Die Hörner blasen, das Heer stürmt mit Geschrei los; Leitern schlagen an die Mauer, die Fallbrücke des Turms kracht
+  sfxAt('SIG-001', sg.camp.x, sg.camp.y, 1, 60); sfxAt('KST-012', army.stormTo.x, army.stormTo.y, 0.9, 45);
+  if (entry === 'leitern' && w) sfxAt('BEL-004', w.breachOut.x, w.breachOut.y, 0.9, 40);
+  if (entry === 'turm' && w) sfxAt('BEL-016', w.breachOut.x, w.breachOut.y, 0.9, 40);
   if (sg.lead) log(`Sturm auf ${s.name} ${how}! Dein Aufgebot drängt vor, die Hörner blasen.`, 'bad');
   else if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(`Sturm auf ${siteName(s)} ${how}! Die Besatzung hält dagegen, von oben fallen Steine und heißes Pech.`, 'bad');
   blNews(L, `Sturm ${how}.`);
@@ -808,10 +812,11 @@ function stormTick(sg, dt) {
   // Der Rammbock arbeitet am Tor: Hält das Tor nicht mehr, ist es offen
   if (sg.ramT > 0) {
     sg.ramT -= dt;
-    if (w && w.gates.length && Math.random() < dt * 0.6) { const g = w.gates[0]; sfxAt('einschlag', g[0] + 0.5, g[1] + 0.5, 0.9, 40); G.fx.push({ kind: 'staub', x: g[0] + 0.5, y: g[1] + 0.5, t: 0, dur: 0.8, col: '#8a7a60' }); }
+    if (w && w.gates.length && Math.random() < dt * 0.6) { const g = w.gates[0]; sfxAt('BEL-001', g[0] + 0.5, g[1] + 0.5, 0.9, 40); G.fx.push({ kind: 'staub', x: g[0] + 0.5, y: g[1] + 0.5, t: 0, dur: 0.8, col: '#8a7a60' }); }
     if (sg.ramT <= 0 && w) {
       for (const [x, y] of w.gates) W.block[y * W.N + x] = 0;
       sg.gateBroken = true;
+      if (w.gates.length) sfxAt('BEL-003', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 1, 45);
       if (humanDist(s.x, s.y) < 70) log(`Das Tor von ${siteName(s)} splittert unter dem Rammbock!`, 'bad');
     }
   }
@@ -826,7 +831,7 @@ function stormTick(sg, dt) {
       useDefStock(sg, kind, kind === 'pech' ? 1 : 2);
       for (const m of hit) { m.hp -= m.st.maxHp * (kind === 'pech' ? rand(0.25, 0.4) : rand(0.12, 0.22)); m.flash = 0.2; if (m.hp <= 0) m.hp = 1; }
       G.fx.push({ kind: 'staub', x: at.x, y: at.y, t: 0, dur: 1.4, col: kind === 'pech' ? '#2a2016' : '#8f897c' });
-      sfxAt(kind === 'pech' ? 'feuer' : 'einschlag', at.x, at.y, 0.8, 30);
+      sfxAt(kind === 'pech' ? 'BEL-007' : 'BEL-008', at.x, at.y, 0.8, 30);
     }
   }
   if (army.stormTo && !army.feud && alive(sg.def)) army.feud = sg.def;
@@ -955,6 +960,8 @@ function stormRepelled(sg, abstract = false) {
   repostDefenders(sg);
   blNews(L, 'Der Sturm ist abgeschlagen.');
   const near = !abstract && humanDist(s.x, s.y) < 80;
+  // Auf der Mauer jubelt die Besatzung, unten weichen die Angreifer unter Spott
+  if (near) { sfxAt('KST-013', s.x, s.y, 0.9, 50); sfxAt('KST-015', s.x, s.y, 0.7, 40); }
   if (sg.lead) log(`Dein Sturm auf ${s.name} ist abgeschlagen. Das Aufgebot zieht sich ins Lager zurück.`, 'bad');
   else if (near || concernsPlayer(sg)) log(`Der Sturm auf ${siteName(s)} ist abgeschlagen! Die Angreifer weichen ins Lager zurück.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
   if (alive(sg.army) && sg.army.members.length < sg.att0 * 0.3) endSiege(sg, 'abgewehrt');
@@ -1034,7 +1041,7 @@ function applyEvent(sg, e, ctx) {
   if (e.k === 'sturm') {
     sg.stormRatio = e.r || 0;
     if (!ctx.near) sg.entry = e.entry;
-    if (ctx.near && !L.inKeep) { sg.stormNow = e.entry; if (tell) log(`Im Lager vor ${siteName(s)} blasen die Hörner: Die Belagerer rüsten zum Sturm!`, 'bad'); }
+    if (ctx.near && !L.inKeep) { sg.stormNow = e.entry; sfxAt('SIG-002', sg.camp.x, sg.camp.y, 1, 90); if (tell) log(`Im Lager vor ${siteName(s)} blasen die Hörner: Die Belagerer rüsten zum Sturm!`, 'bad'); }
     else if (L.inKeep) stormKeep(sg);
     else stormFar(sg);
     return;

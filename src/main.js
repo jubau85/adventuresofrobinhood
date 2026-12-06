@@ -68,6 +68,8 @@ import './wappen.js';
 import './herren.js';
 import { heimParteien, birth } from './familie.js';
 import { bodenZone, bodenAnteile } from './boden.js';
+// Zuletzt: Das Klangbett liest Orte, Wetter und Kampf (units.js) und darf die Reihenfolge der übrigen Module nicht ändern
+import { soundscape, soundscapeAus, soundscapeLage } from './klangbett.js';
 
 const keys = new Set();
 let viewCanvas, mini;
@@ -535,6 +537,7 @@ G.saveGame = (auto) => {
   if (mpGuest()) { const sent = auto ? mpSendStand() : mpAskSave(); if (!auto) log(sent ? 'Der Gastgeber sichert die Partie; dein Stand ist bei ihm.' : 'Gerade ist kein Gastgeber zu erreichen.', sent ? 'good' : 'bad'); return; }
   if (G.mp) { const ok = mpSaveNow(true); if (!auto) log(ok ? 'Partie gespeichert, mit den Ständen aller Mitspieler.' : 'Speichern ist hier nicht möglich.', ok ? 'good' : 'bad'); return; }
   const ok = saveGame();
+  if (!auto && ok) sfx('UI-020', 0.8);
   if (!auto) log(ok ? 'Spielstand gespeichert.' : 'Speichern ist hier nicht möglich (zu wenig Platz?).', ok ? 'good' : 'bad');
 };
 G.loadGame = loadGame;
@@ -872,6 +875,7 @@ function toggleRide() {
   const p = G.s.player;
   if (!p.st.horse) { log('Du hast kein Pferd. Lege eins unter „Gefolge“ an oder kauf eins.', 'bad'); return; }
   p.mounted = !p.mounted;
+  sfxAt(p.mounted ? 'PFD-022' : 'PFD-023', p.x, p.y, 0.9);
   log(p.mounted ? 'Du sitzt auf.' : 'Du sitzt ab.');
 }
 
@@ -1236,16 +1240,17 @@ function frameBody(now) {
     // Musik und Hintergrund nach Lage: Aufnahmen, wo es welche gibt, sonst die erzeugte Musik
     const fight = inCombat(), night = darkness() > 0.35;
     setMood(fight ? 'kampf' : night ? 'nacht' : 'welt');
-    // Bis weitere Stücke da sind, läuft die aufgenommene Musik überall; die erzeugte nur, falls sie nicht lädt
-    const season = seasonIndex();
-    setScene('welt_sommer', !night && season <= 2 && precip() < 0.35 ? 'wiese_tag' : null);
+    // Bis weitere Stücke da sind, läuft die aufgenommene Musik überall; die erzeugte nur, falls sie nicht lädt.
+    // Den Hintergrund wählt klangbett.js (soundscape) nach Gegend, Stunde und Wetter.
+    setScene('welt_sommer');
   }
   if (G.mp && !G.started) mpLobbyUpdate(dt);
   // Während des Vorspanns ruht das Titelbild darunter
   if (G.intro) return;
   if (!byId('title').hidden) {
     setMood('titel');
-    setScene('welt_sommer', null);
+    setScene('welt_sommer');
+    soundscapeAus();
     drawTitleScreen();
     return;
   }
@@ -1255,34 +1260,6 @@ function frameBody(now) {
   perfTick(dt);
   playWork(workEmitters());
   soundscape(dt);
-}
-
-// Geräusche der Welt: Feuer knistert, Glocken läuten zur sechsten, zwölften und achtzehnten Stunde, Münzen klingen
-let sndT = 0, lastGold = null, lastHour = null, bellQueue = [];
-function soundscape(dt) {
-  if (!G.s || !G.world) return;
-  const p = G.s.player, W = G.world;
-  if (lastGold !== null && G.s.gold !== lastGold && !G.fast) sfx('muenzen', Math.min(1, 0.45 + Math.abs(G.s.gold - lastGold) / 300));
-  lastGold = G.s.gold;
-  sndT -= dt;
-  if (sndT <= 0) {
-    sndT = 0.22;
-    let n = 0;
-    for (const b of W.buildings) {
-      if (!(b.fire > G.time) || Math.abs(b.x - p.x) > 16 || Math.abs(b.y - p.y) > 16) continue;
-      sfxAt('knistern', b.x, b.y, 0.9, 16);
-      if (++n >= 3) break;
-    }
-  }
-  const h = Math.floor(hourOf());
-  if (lastHour !== null && h !== lastHour && (h === 6 || h === 12 || h === 18) && !G.fast) {
-    if (!W.churchSpots) W.churchSpots = W.buildings.filter((b) => b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale'));
-    let best = null, bd = 30;
-    for (const c of W.churchSpots) { const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd) { bd = d; best = c; } }
-    if (best) for (let k = 0; k < 3; k++) bellQueue.push({ at: G.time + k * 1.7, x: best.x, y: best.y });
-  }
-  lastHour = h;
-  while (bellQueue.length && bellQueue[0].at <= G.time) { const b = bellQueue.shift(); sfxAt('glocke', b.x, b.y, 0.8, 30); }
 }
 
 // Titelbild und Vorschau zeichnen (nur solange das Startmenü offen ist)
@@ -1389,4 +1366,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { cheatDo, bodenZone, bodenAnteile, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

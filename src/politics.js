@@ -249,6 +249,7 @@ export function questTarget(q) {
 export function rewardQuest(q, by = null) {
   const r = q.reward;
   G.s.gold += r.gold;
+  if (G.sfx) G.sfx('UI-014', 0.85);
   log(by ? `${by}: Auftrag „${q.title}“ erfüllt. Belohnung: ${r.gold} Gold.` : `Auftrag erfüllt: ${q.title}. Belohnung: ${r.gold} Gold.`, 'gold');
   changeRep(q.faction, r.rep, true);
   addRenown(by ? Math.ceil(r.renown / 2) : r.renown);

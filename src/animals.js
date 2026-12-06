@@ -29,7 +29,19 @@ const WEHRHAFT = { wolf: 1, baer: 1, wildschwein: 1 };
 const ANGRIFF_V = { wolf: 2.4, baer: 2.1, wildschwein: 2.3 };
 const BISS_PAUSE = { wolf: 1.1, baer: 1.6, wildschwein: 1.2 };
 // Getroffen: Aufjaulen, Quieken, Brüllen, Fauchen
-const AUA = { hund: 'jaulen', wolf: 'jaulen', fuchs: 'jaulen', schwein: 'quieken', wildschwein: 'quieken', baer: 'bruellen', katze: 'fauchen', luchs: 'fauchen', gans: 'schnattern', esel: 'iah', ziege: 'meckern' };
+// Laut bei einem Treffer (Kennungen der Geräuschliste, geraeusche.js; ohne Aufnahme der erzeugte Ersatz)
+const AUA = { hund: 'HOF-038', wolf: 'HOF-038', fuchs: 'HOF-038', schwein: 'HOF-019', wildschwein: 'HOF-019', baer: 'WLD-005', katze: 'HOF-042',
+  luchs: 'WLD-007', gans: 'HOF-029', esel: 'HOF-032', ziege: 'HOF-015', hase: 'WLD-038', schaf: 'HOF-010', huhn: 'HOF-027', kuh: 'HOF-001',
+  reh: 'WLD-010', hirsch: 'WLD-010', klepper: 'PFD-006', packpferd: 'PFD-006', schlachtross: 'PFD-006' };
+// Laut beim Davonlaufen: das Reh schreckt, Wild bricht durchs Unterholz, der Hase hoppelt davon, Hühner flattern auf
+const FLUCHT = { reh: 'WLD-010', hirsch: 'WLD-011', wildschwein: 'WLD-014', hase: 'WLD-037', fuchs: 'WLD-011', luchs: 'WLD-011', huhn: 'HOF-027' };
+const fluchtT = {};
+function fluchtLaut(a) {
+  const id = FLUCHT[a.kind];
+  if (!id || G.time - (fluchtT[id] || -99) < 3) return;
+  fluchtT[id] = G.time;
+  sfxAt(id, a.x, a.y, 0.8, 26);
+}
 // Hoftiere, die vor einem Schützen davonlaufen
 const FLUECHTIG = { ente: 1, huhn: 1, hund: 1, katze: 1, gans: 1, ziege: 1, schwein: 1, esel: 1 };
 // Artikel für die Meldungen (Akkusativ)
@@ -240,6 +252,7 @@ function woundAnimal(a, dmg, shooter, ziel = null) {
   if (WILD[a.kind] || FLUECHTIG[a.kind]) {
     const d = Math.hypot(a.x - shooter.x, a.y - shooter.y) || 0.01;
     a.goal = { x: a.x + ((a.x - shooter.x) / d) * 8, y: a.y + ((a.y - shooter.y) / d) * 8 };
+    if (a.flee <= 0) fluchtLaut(a);
     a.flee = 3; a.wait = 0; a.angriff = null;
   }
   return false;
@@ -313,9 +326,14 @@ G.animalReward = animalReward;
 // eigene Pause, damit es nicht durcheinander lärmt; zu hören ist nur, was in der Nähe der Bildmitte ist.
 // Hof und Wald: Schweine grunzen, Ziegen meckern, Gänse schnattern, der Esel schreit selten, die Katze maunzt; Wölfe
 // heulen nur bei Nacht (weit zu hören), der Fuchs schreit nachts, der Hirsch röhrt im Herbst (Brunft).
-const VOICE = { kuh: ['muh', 1 / 45, 5], schaf: ['maeh', 1 / 35, 3.5], huhn: ['gackern', 1 / 40, 4],
-  schwein: ['grunzen', 1 / 30, 4], ziege: ['meckern', 1 / 35, 4], gans: ['schnattern', 1 / 30, 5], esel: ['iah', 1 / 100, 14], katze: ['miau', 1 / 80, 10],
-  hund: ['bellen', 1 / 70, 8], wildschwein: ['grunzen', 1 / 30, 5], baer: ['brummen', 1 / 50, 9] };
+// Stimmen nach der Geräuschliste: [Kennung, Häufigkeit je Sekunde, Mindestabstand s]
+const VOICE = { kuh: ['HOF-001', 1 / 45, 5], schaf: ['HOF-010', 1 / 35, 3.5], huhn: ['HOF-021', 1 / 40, 4],
+  schwein: ['HOF-016', 1 / 30, 4], ziege: ['HOF-015', 1 / 35, 4], gans: ['HOF-028', 1 / 30, 5], esel: ['HOF-032', 1 / 100, 14], katze: ['HOF-041', 1 / 80, 10],
+  hund: ['HOF-034', 1 / 70, 8], wildschwein: ['WLD-012', 1 / 30, 5], baer: ['WLD-006', 1 / 50, 9], ente: ['HOF-030', 1 / 45, 6],
+  klepper: ['PFD-004', 1 / 70, 8], packpferd: ['PFD-004', 1 / 70, 8], schlachtross: ['PFD-001', 1 / 90, 10] };
+// Ab und zu eine andere Stimme derselben Art: Lamm, Kalb, Zicklein, Ferkel, Küken, Henne nach dem Legen, Bock
+const VOICE_ALT = { 'HOF-010': ['HOF-011', 0.3], 'HOF-001': ['HOF-005', 0.15], 'HOF-015': ['HOF-047', 0.25], 'HOF-016': ['HOF-018', 0.2],
+  'HOF-021': ['HOF-024', 0.15], 'PFD-004': ['PFD-001', 0.3] };
 const voiceT = {};
 function animalVoices(dt) {
   const p = G.s.player, now = G.time;
@@ -323,9 +341,9 @@ function animalVoices(dt) {
   for (const a of G.animals) {
     if (a.dead) continue;
     let v = VOICE[a.kind];
-    if (a.kind === 'wolf') v = nacht ? ['heulen', 1 / 40, 10] : null;
-    else if (a.kind === 'fuchs') v = nacht ? ['fuchsschrei', 1 / 90, 14] : null;
-    else if (a.kind === 'hirsch') v = herbst ? ['roehren', 1 / 50, 9] : null;
+    if (a.kind === 'wolf') v = nacht ? [rudelZahl(a) >= 3 ? 'WLD-002' : 'WLD-001', 1 / 40, 10] : null;
+    else if (a.kind === 'fuchs') v = nacht ? ['WLD-008', 1 / 90, 14] : null;
+    else if (a.kind === 'hirsch') v = herbst ? ['WLD-009', 1 / 50, 9] : null;
     if (!v) continue;
     const weit = a.kind === 'wolf' ? 60 : a.kind === 'hirsch' ? 45 : 30;
     if (Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > weit) continue;
@@ -333,13 +351,19 @@ function animalVoices(dt) {
     let kind = v[0], rate = v[1], gap = v[2];
     if (a.kind === 'huhn' && a.v < 0.2) {
       const h = hourOf(), dawn = h >= 5 && h < 8.5;
-      kind = 'kikeriki'; rate = dawn ? 1 / 25 : 1 / 160; gap = 8;
+      kind = 'HOF-025'; rate = dawn ? 1 / 25 : 1 / 160; gap = 8;
     }
     if (Math.random() > rate * dt) continue;
     if (now - (voiceT[kind] || -99) < gap) continue;
     voiceT[kind] = now;
-    const laut = kind === 'kikeriki' ? 0.9 : kind === 'heulen' ? 0.8 : 0.75;
-    sfxAt(kind, a.x, a.y, laut, kind === 'kikeriki' ? 32 : kind === 'heulen' ? 60 : kind === 'roehren' ? 45 : 22);
+    const alt = VOICE_ALT[kind];
+    if (alt && Math.random() < alt[1]) kind = alt[0];
+    // Der Hütehund treibt bellend die Schafe; nachts fallen die anderen Hunde ein oder einer heult den Mond an
+    if (kind === 'HOF-034' && a.hirte && a.moving) kind = 'HOF-013';
+    else if (kind === 'HOF-034' && nacht) { const w = Math.random(); if (w < 0.25) kind = 'HOF-039'; else if (w < 0.55) kind = 'HOF-036'; }
+    const fern = kind === 'HOF-025' || kind === 'WLD-001' || kind === 'WLD-002' || kind === 'WLD-009';
+    const laut = kind === 'HOF-025' ? 0.9 : kind === 'WLD-001' || kind === 'WLD-002' ? 0.8 : 0.75;
+    sfxAt(kind, a.x, a.y, laut, kind === 'HOF-025' ? 32 : kind === 'WLD-009' ? 45 : fern ? 60 : 22);
   }
 }
 
@@ -372,7 +396,7 @@ function angreifen(a, t, n = 99, still = false) {
   if (!t || t.dead || a.dead) return;
   a.angriff = { t, bis: G.time + 30, biss: G.time + rand(0.3, 0.8), n };
   a.flee = 0; a.wait = 0; a.goal = null; a.droh = 0;
-  if (!still) sfxAt(a.kind === 'baer' ? 'bruellen' : a.kind === 'wildschwein' ? 'grunzen' : 'knurren', a.x, a.y, 0.95, 32);
+  if (!still) sfxAt(a.kind === 'baer' ? 'WLD-005' : a.kind === 'wildschwein' ? 'WLD-013' : 'WLD-004', a.x, a.y, 0.95, 32);
   if (!still && t === G.s.player) log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : a.kind === 'baer' ? 'Der Bär greift an!' : 'Ein Keiler geht auf dich los!', 'bad');
 }
 // Im Angriff: heran, beißen, und abziehen, wenn das Ziel fort ist, das Tier schwer verwundet ist, das Rudel zur Hälfte
@@ -383,7 +407,7 @@ function tierAngriff(a, dt) {
   const rudelWeg = a.rudel && a.rudel0 >= 3 && rudelZahl(a) * 2 <= a.rudel0;
   if (d > 18 || G.time > q.bis || q.n <= 0 || a.hp < info.hp * 0.35 || rudelWeg) {
     a.angriff = null;
-    if (d < 18) { const dd = d || 0.01; a.goal = { x: a.x + ((a.x - t.x) / dd) * 10, y: a.y + ((a.y - t.y) / dd) * 10 }; a.flee = 4; a.wait = 0; a.ruheBis = G.time + 60; }
+    if (d < 18) { const dd = d || 0.01; a.goal = { x: a.x + ((a.x - t.x) / dd) * 10, y: a.y + ((a.y - t.y) / dd) * 10 }; a.flee = 4; a.wait = 0; a.ruheBis = G.time + 60; fluchtLaut(a); }
     return false;
   }
   const reach = a.kind === 'baer' ? 1.0 : 0.85;
@@ -426,7 +450,7 @@ function baerDroht(a, p, d, dt) {
     a.droh = (a.droh || 0) + dt;
     a.goal = null; a.wait = 0.6;
     tierBlick(a, p.x - a.x, p.y - a.y);
-    if (!a.brummT || G.time - a.brummT > 3.5) { a.brummT = G.time; sfxAt('brummen', a.x, a.y, 0.95, 28); }
+    if (!a.brummT || G.time - a.brummT > 3.5) { a.brummT = G.time; sfxAt('WLD-006', a.x, a.y, 0.95, 28); }
     if (a.droh > 1.8 && d < 2.6) { angreifen(a, p, 4); return true; }
   } else a.droh = Math.max(0, (a.droh || 0) - dt * 0.5);
   return false;
@@ -439,7 +463,7 @@ function hundWacht(a, p, d) {
   const ziel = raeuber || (d < 6 && (a.bellN || 0) < 3 ? p : null);
   if (!ziel || (a.bellT && G.time - a.bellT < rand(2.5, 4.5))) return;
   a.bellT = G.time; a.bellN = (a.bellN || 0) + 1;
-  sfxAt(raeuber && Math.random() < 0.4 ? 'knurren' : 'bellen', a.x, a.y, 0.85, 28);
+  sfxAt(raeuber && Math.random() < 0.4 ? 'HOF-037' : 'HOF-034', a.x, a.y, 0.85, 28);
   a.goal = null; a.wait = 1.2;
   tierBlick(a, ziel.x - a.x, ziel.y - a.y);
 }
@@ -475,11 +499,17 @@ export function updateAnimals(dt) {
       if (d < sd && a.flee <= 0) {
         a.goal = { x: a.x + ((a.x - p.x) / d) * 7, y: a.y + ((a.y - p.y) / d) * 7 };
         a.flee = 2.5; a.wait = 0;
+        fluchtLaut(a);
       }
     } else if (a.kind === 'hund') hundWacht(a, p, d);
     else if (a.kind === 'gans' && d < 2.5 && (!a.zischT || G.time - a.zischT > 4)) {
       // Gänse zischen jeden an, der ihnen zu nahe kommt
-      a.zischT = G.time; sfxAt('fauchen', a.x, a.y, 0.7, 18); a.goal = null; a.wait = 1; tierBlick(a, p.x - a.x, p.y - a.y);
+      a.zischT = G.time; sfxAt('HOF-029', a.x, a.y, 0.7, 18); a.goal = null; a.wait = 1; tierBlick(a, p.x - a.x, p.y - a.y);
+    } else if (a.kind === 'huhn' && d < 1.6 && p.moving && a.flee <= 0) {
+      // Wer durch die Hühner läuft, scheucht sie auf
+      a.goal = { x: a.x + ((a.x - p.x) / d) * 2.5, y: a.y + ((a.y - p.y) / d) * 2.5 };
+      a.flee = 1.5; a.wait = 0;
+      fluchtLaut(a);
     }
     if (a.flee > 0) a.flee -= dt;
     if (a.wait > 0) { a.wait -= dt; continue; }

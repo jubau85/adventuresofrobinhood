@@ -561,6 +561,8 @@ function beginJoust(t) {
   t.stage = 'tjost'; t.t = 0;
   t.queue = pairs(t.knights);
   if (tjHear(t)) log(`Fanfaren! Das Turnier von ${t.site.name} beginnt. ${t.knights.length} Ritter reiten in die Schranken.`, 'gold');
+  sfxAt('TUR-002', t.lx, t.ly, 1, 40);
+  setTimeout(() => { if (G.tour === t) sfxAt('TUR-003', t.lx, t.ly, 0.9, 35); }, 2500);
   shout(t, ['Hurra!', 'Es geht los!', 'Seht nur die Banner!']);
 }
 
@@ -616,6 +618,8 @@ function setPhase(t, m, ph, tt = 0) {
   if (ph === 'anlauf' && m.phase === 'aufstellen') { m.a.u.lanceBroken = false; m.b.u.lanceBroken = false; }
   m.phase = ph; m.t = tt;
   if (ph === 'anlauf') {
+    // Die Pferde galoppieren an (Geräuschliste: Tjost Anlauf)
+    sfxAt('TUR-010', t.lx, t.ly, 0.9, 30);
     m.hit = false; m.resolved = false; m.sentQ = false; m.myQ = undefined;
     if (m.me) startAim(t, m);
   }
@@ -833,6 +837,12 @@ function passFx(t, m, ra, rb) {
     kn.u.x = s.x + s.dir * 10.8 * ease(IMPACT); kn.u.y = s.y;
   }
   const fxText = (u, text, col) => G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.2, text, color: col, t: 0, dur: 1.6 });
+  // Der Zusammenprall: Lanze auf Schild (der Bruch klingt in splinter); die Menge jubelt, raunt bei zwei Fehlstößen
+  // und tobt, wenn einer fällt
+  if (ra === 'treffer' || rb === 'treffer') sfxAt('TUR-011', t.lx, t.ly, 1, 30);
+  const fall = ra === 'abwurf' || rb === 'abwurf';
+  sfxAt(fall ? 'TUR-006' : ra === 'verfehlt' && rb === 'verfehlt' ? 'TUR-005' : 'TUR-004', t.lx, t.ly, 0.9, 40);
+  if (fall) sfxAt('TUR-013', t.lx, t.ly, 1, 30);
   fxText(B, SHOUT[ra], ra === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   fxText(A, SHOUT[rb], rb === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
   if (ra === 'bruch' || ra === 'abwurf') { A.lanceBroken = true; splinter(t.lx, t.ly, A); }
@@ -846,7 +856,7 @@ function passFx(t, m, ra, rb) {
 // (render.js zeichnet es aus dem Bild der Turnierlanze in der Blickrichtung des Reiters)
 const LONG_VIEWS = [45, 80, 45, 0, 45, 80, 45, 0];
 function splinter(x, y, u) {
-  sfxAt('lanze', x, y, 1, 30);
+  sfxAt('TUR-012', x, y, 1, 30);
   const cols = ['#d9c69a', '#c9b083', '#a8875a', '#e3d3a8'];
   for (let k = 0; k < 10; k++) G.fx.push({ kind: 'splitter', x, y, vx: rand(-2.2, 2.2), vy: rand(-1.4, 1.4), z0: 18, vz: rand(18, 40), t: 0, dur: rand(1.2, 2.2), land: rand(0.5, 0.9), rot: rand(0, 6.3), spin: rand(-14, 14), len: rand(1.0, 2.4), col: cols[k % 4] });
   if (u) {

@@ -21,7 +21,27 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8')).version;
 console.log(`Version ${VERSION}`);
-const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng', 'iso', 'state', 'trachten', 'boden', 'optionen', 'nah3d_daten', 'nah3d', 'world', 'units', 'tactics', 'wesen', 'reliquien', 'banner', 'shires', 'herrschaften_daten', 'herrschaften', 'plots', 'animals', 'life', 'siege', 'belagerung', 'wirtschaft', 'dynamics', 'tournament', 'justice', 'mines', 'cheats', 'economy', 'politics', 'castle', 'holdings', 'travels', 'war', 'heerfuehrer', 'familie', 'bergfried', 'net', 'mp', 'pvp', 'mpwelt', 'mpdorf', 'mpturnier', 'reisende', 'verkehr', 'gesandte', 'herren_namen', 'herren', 'feste', 'nordsee', 'fluss', 'camps', 'gefangen', 'landfrieden', 'fehden', 'lehen', 'herrpolitik', 'heerfolge', 'haeuser', 'herrsinn', 'mpherren', 'sim', 'weather', 'pferde', 'figuren', 'griffe_daten', 'heraldry', 'wappen1194_daten', 'wappen', 'render', 'titleart', 'audio', 'symbole', 'erklaer', 'ratgeber', 'ui', 'pixelfont', 'intro', 'shiremap', 'lobby', 'save', 'mpsave', 'main'];
+const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng', 'iso', 'state', 'trachten', 'boden', 'optionen', 'nah3d_daten', 'nah3d', 'world', 'units', 'tactics', 'wesen', 'reliquien', 'banner', 'shires', 'herrschaften_daten', 'herrschaften', 'plots', 'animals', 'life', 'siege', 'belagerung', 'wirtschaft', 'dynamics', 'tournament', 'justice', 'mines', 'cheats', 'economy', 'politics', 'castle', 'holdings', 'travels', 'war', 'heerfuehrer', 'familie', 'bergfried', 'net', 'mp', 'pvp', 'mpwelt', 'mpdorf', 'mpturnier', 'reisende', 'verkehr', 'gesandte', 'herren_namen', 'herren', 'feste', 'nordsee', 'fluss', 'camps', 'gefangen', 'landfrieden', 'fehden', 'lehen', 'herrpolitik', 'heerfolge', 'haeuser', 'herrsinn', 'mpherren', 'sim', 'weather', 'pferde', 'figuren', 'griffe_daten', 'heraldry', 'wappen1194_daten', 'wappen', 'render', 'titleart', 'geraeusche', 'geraeusch_dateien', 'audio', 'klangbett', 'symbole', 'erklaer', 'ratgeber', 'ui', 'pixelfont', 'intro', 'shiremap', 'lobby', 'save', 'mpsave', 'main'];
+
+// Aufnahmen zur Geräuschliste (src/geraeusche.js): assets/sound/id/<Kennung>.mp3, Spielarten als <Kennung>_2.mp3 …
+// Die Liste der vorhandenen Dateien steht in src/geraeusch_dateien.js und wird hier vor dem Bündeln neu geschrieben,
+// damit eine neu gelieferte Datei ohne weiteren Schritt im Spiel ist (und das Spiel nicht nach fehlenden Dateien fragt).
+function geraeuschDateien(root = ROOT) {
+  const dir = join(root, 'assets', 'sound', 'id'), map = {};
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).sort()) {
+      const m = f.match(/^([A-Z]{2,3}-\d{3})(?:_\d+)?\.(?:mp3|ogg)$/);
+      if (m) (map[m[1]] = map[m[1]] || []).push(`assets/sound/id/${f}`);
+    }
+  }
+  const rows = Object.keys(map).sort().map((k) => `  '${k}': [${map[k].map((p) => `'${p}'`).join(', ')}],`);
+  const src = `// Vorhandene Aufnahmen zur Geräuschliste (src/geraeusche.js). Wird von tools/build.mjs geschrieben, nicht von Hand.\n` +
+    `export const GERAEUSCH_DATEIEN = {\n${rows.join('\n')}${rows.length ? '\n' : ''}};\n`;
+  const out = join(root, 'src', 'geraeusch_dateien.js');
+  if (!existsSync(out) || readFileSync(out, 'utf8') !== src) writeFileSync(out, src);
+  return Object.keys(map).length;
+}
+console.log(`Geräuschaufnahmen: ${geraeuschDateien()} Kennungen`);
 
 // Alle Namen, die ein Modul auf oberster Ebene deklariert (auch „let a = 1, b = 2;“)
 function topLevelNames(src) {

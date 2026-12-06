@@ -402,10 +402,22 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
 - **Kampfbewegungen (Meshy):** Thrust Slash (stich), Charged Axe Chop (hacken, für den Kampf auf den Hieb gekürzt),
   Archery Shot (bogen), Standing Reload (nachladen) auf den Skeletten von Held, Ritterin, Soldat und Jäger. `modelAnim`
   wählt nach der Waffe; `swingTime` (units.js) bestimmt, wie lange die Bewegung läuft.
-- **Arbeits- und Tierlaute:** Alle Geräusche sind Synthese in `audio.js` (`SFX`, Tierstimmen über `voice` mit Vibrato und
+- **Arbeits- und Tierlaute:** Der Ersatz für fehlende Aufnahmen ist Synthese in `audio.js` (`SFX`, Tierstimmen über `voice` mit Vibrato und
   Formantfiltern). Der Schmied folgt `smithState` (life.js): hämmern, abschrecken (`zischen` einmal je Gang über einen
   `once`-Eintrag in `workSounds`, Dampf), Pause. Säge (`saege`), Fels (`stein`, `meissel`), Tiere in `animals.js`
   (`animalVoices`, je Art mit Mindestabstand; der Hahn kräht morgens öfter).
+- **Geräuschliste (`geraeusche.js`, `klangbett.js`, `assets/sound/GERAEUSCHE.md`):** 589 Kennungen (z. B. `HOF-001`) mit
+  Art (`e` einmalig, `o` Schleife am Ort, `b` Klangbett), erzeugtem Ersatz `s`, ferner Fassung `f`. `sfx`/`sfxAt` nehmen
+  Kennungen wie die alten Namen: Liegt `assets/sound/id/<Kennung>.mp3` (Spielarten `_2`, `_3` …) vor, spielt sie, sonst
+  der Ersatz, sonst nichts. `tools/build.mjs` schreibt die vorhandenen Dateien nach `geraeusch_dateien.js`; kurze laden
+  beim Start vor, Schleifen und Betten erst bei Bedarf. `loopAt(key, id, x, y)` hält eine Schleife, solange sie alle
+  0,2 s erneuert wird; `setBeds(liste)` überblendet bis zu drei Klangbetten. `klangbett.js` wählt einmal je Sekunde die
+  Lage um die Kamera (Wald, Wasser, Meer, Hügel, Ort, Stadt, Stunde, Wetter, Schnee, Kampf) und daraus Betten, Rufe
+  (Vögel, Hunde, Menschen in 6 bis 20 Feldern Abstand), Schleifen an Orten (Feuer, Lager, Wirtshaus, Markt, Brunnen,
+  Schmiede, Schiffe, Frösche), Karren und Truppen unterwegs, Schritte und Hufe des Helden nach Boden und die Glocken zu
+  den Gebetsstunden. Kampf (`units.js`: Waffe, Schuss, Treffer auf Luft, Schild, Rüstung, Fleisch, Stimmen, Salven),
+  Belagerung, Turnier, Tiere, Tafeln, Speichern, Aufträge, Hochzeit, Geburt und Hinrichtung rufen ihre Kennungen
+  direkt. Welche Kennungen ein Lauf ausgelöst hat, zeigt `audioDebug().versucht`.
 
 ## Ausbauplan
 

@@ -7,6 +7,8 @@
 
 import { G } from './state.js';
 import { isoX, screenToWorld } from './iso.js';
+import { GERAEUSCHE } from './geraeusche.js';
+import { GERAEUSCH_DATEIEN } from './geraeusch_dateien.js';
 
 let ac = null, master = null, dry = null, wet = null;
 let enabled = true, sfxOn = true, started = false;   // enabled = Musik, sfxOn = Geräusche und Hintergrund
@@ -50,7 +52,7 @@ function applyMaster() {
   master.gain.setTargetAtTime(on ? 0.55 : 0, now, 0.4);
   if (on && ac.state === 'suspended') ac.resume();
   if (!enabled) { if (track) { stopTrack(track); track = null; } restUntil = 0; if (droneNodes) setDrone(false); playingMood = null; }
-  if (!sfxOn && ambTrack) { stopTrack(ambTrack); ambTrack = null; }
+  if (!sfxOn) stopBeds(1.2);
 }
 
 export function setMood(m) { mood = m; }
@@ -62,7 +64,7 @@ export function setHush(on) {
   hush = !!on;
   if (!ac || !hush) return;
   if (track) { stopTrack(track, 0.3); track = null; }
-  if (ambTrack) { stopTrack(ambTrack, 0.3); ambTrack = null; }
+  stopBeds(0.3);
   if (droneNodes) setDrone(false);
   playingMood = null; restUntil = 0;
 }
@@ -106,6 +108,7 @@ export function startAudio() {
   fileBus = ac.createGain(); fileBus.gain.value = 1; fileBus.connect(master);
   sfxBus = ac.createGain(); sfxBus.gain.value = 1.25; sfxBus.connect(master);
   loadFiles();
+  ladeKurze();
   nextTime = ac.currentTime + 0.3;
   timer = setInterval(tick, 150);
   document.addEventListener('visibilitychange', () => {
@@ -286,10 +289,10 @@ const FILES = {
   intro_geschichte: 'assets/intro/geschichte.mp3',
 };
 const buffers = {}, loadFailed = {};
-let fileBus = null, want = { music: null, amb: null }, track = null, ambTrack = null, restUntil = 0;
+let fileBus = null, want = { music: null }, track = null, restUntil = 0;
 
-// Was gerade laufen soll: ein Musikstück und ein Hintergrund (Namen aus FILES oder null)
-export function setScene(music, amb) { want = { music: music || null, amb: amb || null }; }
+// Was gerade laufen soll: ein Musikstück (Name aus FILES oder null). Den Hintergrund wählt klangbett.js (setBeds).
+export function setScene(music) { want = { music: music || null }; }
 
 // Eingebettete Dateien (data-URL) direkt entpacken: Manche Seiten erlauben keinen Abruf von data-URLs
 function urlBytes(url) {
@@ -320,14 +323,16 @@ function fadeTo(g, to, tc) {
   g.gain.setTargetAtTime(to, now, tc);
 }
 
-function startTrack(id, loop, level) {
+function startTrack(id, loop, level) { return startBuf(id, buffers[id], loop, level); }
+function startBuf(id, buf, loop, level, tc = 1.2) {
   const src = ac.createBufferSource();
-  src.buffer = buffers[id]; src.loop = loop;
+  src.buffer = buf; src.loop = loop;
   const g = ac.createGain(); g.gain.value = 0;
   src.connect(g); g.connect(fileBus);
-  src.start();
-  fadeTo(g, level, 1.2);
-  return { id, src, g, endsAt: loop ? Infinity : ac.currentTime + buffers[id].duration };
+  // Eine Schleife beginnt an einer zufälligen Stelle, damit nicht jedes Mal derselbe Anfang zu hören ist
+  if (loop) src.start(ac.currentTime, Math.random() * buf.duration); else src.start();
+  fadeTo(g, level, tc);
+  return { id, src, g, v: level, endsAt: loop ? Infinity : ac.currentTime + buf.duration };
 }
 
 function stopTrack(t, tc = 1.2) {
@@ -341,9 +346,108 @@ function updateFiles() {
   if (track && track.id !== m) { stopTrack(track); track = null; restUntil = 0; }
   if (track && ac.currentTime >= track.endsAt - 0.05) { track = null; restUntil = ac.currentTime + 18 + Math.random() * 22; }
   if (!track && m && ac.currentTime >= restUntil) track = startTrack(m, false, 0.9);
-  const a = sfxOn && want.amb && buffers[want.amb] ? want.amb : null;
-  if (ambTrack && ambTrack.id !== a) { stopTrack(ambTrack, 1.5); ambTrack = null; }
-  if (!ambTrack && a) ambTrack = startTrack(a, true, 0.7);
+  updateBeds();
+  updateLoops();
+}
+
+// ---------------------------------------------------------------- Geräuschliste
+// Kennungen wie 'HOF-001' (geraeusche.js): die gelieferte Aufnahme, sonst der erzeugte Ersatz. Kurze Aufnahmen laden
+// gleich nach dem Start im Hintergrund, Schleifen und Klangbetten erst, wenn sie zum ersten Mal gebraucht werden.
+const idBuf = {}, idLoad = {}, versucht = {};
+function ladeId(id) {
+  const list = GERAEUSCH_DATEIEN[id];
+  if (!list || idLoad[id] || !ac) return;
+  idLoad[id] = 1;
+  Promise.all(list.map((url) => urlBytes(url).then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).catch(() => null)))
+    .then((bufs) => { const ok = bufs.filter(Boolean); if (ok.length) idBuf[id] = ok; idLoad[id] = ok.length ? 2 : -1; });
+}
+function ladeKurze() {
+  const ids = Object.keys(GERAEUSCH_DATEIEN).filter((id) => !GERAEUSCHE[id] || GERAEUSCHE[id].a === 'e');
+  let i = 0;
+  const next = () => { for (let k = 0; k < 4 && i < ids.length; k++) ladeId(ids[i++]); if (i < ids.length) setTimeout(next, 150); };
+  next();
+}
+const pickBuf = (bufs) => bufs[Math.floor(Math.random() * bufs.length)];
+// Liegt zu der Kennung eine Aufnahme vor (geladen oder nicht)?
+export function hatAufnahme(id) { return !!GERAEUSCH_DATEIEN[id]; }
+// Gibt es zu der Kennung etwas zu hören: eine Aufnahme oder einen erzeugten Ersatz?
+export function hatGeraeusch(id) { const e = GERAEUSCHE[id]; return !!(GERAEUSCH_DATEIEN[id] || (e && e.s && SFX[e.s]) || SFX[id]); }
+
+// Klangbetten ohne Ort (Art b): klangbett.js wählt sie nach Gegend, Stunde und Wetter als [[Kennung, Lautstärke], ...];
+// hier wird übergeblendet. Ein Name aus FILES (wiese_tag) geht auch. Ohne Aufnahme bleibt ein Bett still.
+let wantBeds = [];
+const beds = new Map();
+export function setBeds(list) { wantBeds = list || []; }
+function bedBufs(id) { return idBuf[id] || (buffers[id] ? [buffers[id]] : null); }
+// Alle Klangbetten und Schleifen aus (Geräusche abgeschaltet, Vorspann)
+function stopBeds(tc) {
+  for (const B of beds.values()) stopTrack(B, tc);
+  beds.clear();
+  for (const L of loops.values()) if (L.src) stopTrack(L, tc);
+  loops.clear();
+}
+function updateBeds() {
+  const want = new Map();
+  if (sfxOn) {
+    for (const [id, v] of wantBeds) {
+      versucht[id] = (versucht[id] || 0) + 1;
+      if (!bedBufs(id)) { if (GERAEUSCH_DATEIEN[id] && !idLoad[id]) ladeId(id); continue; }
+      want.set(id, Math.max(want.get(id) || 0, v));
+    }
+  }
+  for (const [id, B] of beds) if (!want.has(id)) { stopTrack(B, 2); beds.delete(id); }
+  for (const [id, v] of want) {
+    const B = beds.get(id);
+    if (!B) beds.set(id, startBuf(id, pickBuf(bedBufs(id)), true, v, 2));
+    else if (Math.abs(B.v - v) > 0.02) { fadeTo(B.g, v, 1.5); B.v = v; }
+  }
+}
+
+// Schleifen an Orten (Art o: Lagerfeuer, Mühle, Schritte des Helden): klangbett.js meldet sie laufend mit Schlüssel,
+// Kennung, Ort und Lautstärke; was nicht mehr gemeldet wird, blendet aus. Ohne Aufnahme wiederholt sich der
+// erzeugte Ersatz im Abstand r (Feuer knistert), sonst bleibt es still.
+const loops = new Map();
+export function loopAt(key, id, x, y, vol = 1, range = 22) {
+  if (!ac || !sfxOn || !G.s) return;
+  versucht[id] = (versucht[id] || 0) + 1;
+  const c = screenToWorld(G.view.w / 2, G.view.h / 2, G.cam, G.view.w, G.view.h);
+  const d = Math.hypot(x - c.x, y - c.y);
+  if (d > range) return;
+  const lv = vol * Math.pow(1 - d / range, 1.3);
+  const pan = Math.max(-1, Math.min(1, ((isoX(x, y) - G.cam.x) * G.cam.zoom) / (G.view.w / 2))) * 0.75;
+  const now = ac.currentTime;
+  let L = loops.get(key);
+  if (L && L.id !== id) { if (L.src) stopTrack(L, 0.4); loops.delete(key); L = null; }
+  const bufs = idBuf[id];
+  if (!bufs) {
+    if (GERAEUSCH_DATEIEN[id] && !idLoad[id]) ladeId(id);
+    const e = GERAEUSCHE[id];
+    if (!e || !e.s || !e.r || !SFX[e.s]) return;
+    if (!L) { L = { id, next: 0 }; loops.set(key, L); }
+    L.seen = now;
+    if (now >= L.next) { L.next = now + vary(e.r, 0.3); playSfx(e.s, lv, pan, d / range); }
+    return;
+  }
+  if (!L) {
+    const src = ac.createBufferSource(), buf = pickBuf(bufs);
+    src.buffer = buf; src.loop = true; src.playbackRate.value = vary(1, 0.03);
+    const g = ac.createGain(); g.gain.value = 0;
+    const pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    src.connect(g); if (pn) { g.connect(pn); pn.connect(sfxBus); } else g.connect(sfxBus);
+    src.start(now, Math.random() * buf.duration);
+    L = { id, src, g, pn }; loops.set(key, L);
+  }
+  L.seen = now;
+  L.g.gain.setTargetAtTime(Math.min(1, lv), now, 0.2);
+  if (L.pn) L.pn.pan.setTargetAtTime(pan, now, 0.1);
+}
+function updateLoops() {
+  const now = ac.currentTime;
+  for (const [key, L] of loops) {
+    if (sfxOn && now - L.seen < 0.8) continue;
+    if (L.src) stopTrack(L, 0.35);
+    loops.delete(key);
+  }
 }
 
 // ---------------------------------------------------------------- Geräusche
@@ -690,7 +794,11 @@ export async function renderSfx(list, sr = 44100) {
   const saved = ac, nb = noiseBuffer;
   ac = off; noiseBuffer = null;
   let t = 0.1;
-  for (const [kind, vol, gap] of list) { const g = off.createGain(); g.gain.value = vol; g.connect(off.destination); SFX[kind](g, t); t += gap; }
+  for (const [kind, vol, gap] of list) {
+    const k = SFX[kind] ? kind : GERAEUSCHE[kind] && GERAEUSCHE[kind].s;
+    if (k) { const g = off.createGain(); g.gain.value = vol; g.connect(off.destination); SFX[k](g, t); }
+    t += gap;
+  }
   ac = saved; noiseBuffer = nb;
   const buf = await off.startRendering();
   return Array.from(buf.getChannelData(0));
@@ -708,7 +816,15 @@ export function sfxAt(kind, x, y, vol = 1, range = 22) {
 }
 
 function playSfx(kind, vol, pan, far) {
-  if (!ac || !sfxOn || !SFX[kind] || vol < 0.02) return;
+  if (!ac || !sfxOn || vol < 0.02) return;
+  let e = GERAEUSCHE[kind];
+  // Weit weg die ferne Fassung (Hahn in der Ferne), wenn es für sie eine Aufnahme gibt oder für beide keine
+  if (e && e.f && far > 0.55 && (GERAEUSCH_DATEIEN[e.f] || !GERAEUSCH_DATEIEN[kind])) { kind = e.f; e = GERAEUSCHE[kind]; }
+  if (e) versucht[kind] = (versucht[kind] || 0) + 1;
+  const bufs = idBuf[kind];
+  if (!bufs && GERAEUSCH_DATEIEN[kind] && !idLoad[kind]) ladeId(kind);
+  const synth = bufs ? null : e ? e.s : kind;
+  if (!bufs && !(synth && SFX[synth])) return;
   const now = ac.currentTime;
   // Gleiche Geräusche nicht übereinander stapeln, insgesamt höchstens zwölf je Zehntelsekunde
   if (now - (lastKind[kind] || 0) < 0.045) return;
@@ -719,12 +835,19 @@ function playSfx(kind, vol, pan, far) {
   const pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
   if (pn) { pn.pan.value = pan; g.connect(pn); pn.connect(sfxBus); } else g.connect(sfxBus);
   if (far > 0.2) { const s = ac.createGain(); s.gain.value = 0.25 * far; g.connect(s); s.connect(wet); }
-  SFX[kind](g, now + 0.005);
-  setTimeout(() => g.disconnect(), 6500);
+  let len = 6.5;
+  if (bufs) {
+    const src = ac.createBufferSource(), buf = pickBuf(bufs);
+    src.buffer = buf; src.playbackRate.value = vary(1, 0.03); src.connect(g); src.start(now + 0.005);
+    len = buf.duration + 0.5;
+  } else SFX[synth](g, now + 0.005);
+  setTimeout(() => g.disconnect(), len * 1000);
 }
 
 // Werkzeuge im Bild: Jeder Schlag erklingt in dem Augenblick, in dem das Werkzeug trifft (siehe render.js)
 let lastWorkT = null;
+// Werkstattgeräusche (work.js): Art auf Kennung der Geräuschliste; ohne Aufnahme spielt der erzeugte Ersatz
+const WORK_ID = { amboss: 'HWK-001', hammer: 'HWK-009', axt: 'HWK-006', saege: 'HWK-008', meissel: 'HWK-013', zischen: 'HWK-004' };
 export function playWork(list) {
   if (!ac || !sfxOn || !G.s) return;
   const now = G.time;
@@ -733,9 +856,9 @@ export function playWork(list) {
   let n = 0;
   for (const e of list) {
     // Einmalige Geräusche (Zischen beim Abschrecken)
-    if (e.once) { sfxAt(e.kind, e.x, e.y, e.vol || 0.9, 20); continue; }
+    if (e.once) { sfxAt(WORK_ID[e.kind] || e.kind, e.x, e.y, e.vol || 0.9, 20); continue; }
     const a = prev * e.speed + e.phase - Math.PI, b = now * e.speed + e.phase - Math.PI;
-    if (Math.floor(b / (Math.PI * 2)) > Math.floor(a / (Math.PI * 2))) { sfxAt(e.kind, e.x, e.y, e.kind === 'amboss' ? 0.7 : 0.95, 20); if (++n >= 6) break; }
+    if (Math.floor(b / (Math.PI * 2)) > Math.floor(a / (Math.PI * 2))) { sfxAt(WORK_ID[e.kind] || e.kind, e.x, e.y, e.kind === 'amboss' ? 0.7 : 0.95, 20); if (++n >= 6) break; }
   }
 }
 
@@ -746,7 +869,7 @@ export function audioFailed(id) { return !!loadFailed[id]; }
 
 // Für Tests: was geladen ist und was gerade läuft
 export function audioDebug() {
-  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, amb: ambTrack && ambTrack.id, resting: !!ac && !track && ac.currentTime < restUntil, want, lastSfx: { ...lastKind } };
+  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, beds: [...beds.keys()], wantBeds: wantBeds.map((b) => b[0]), loops: [...loops.keys()], ids: Object.keys(idBuf), resting: !!ac && !track && ac.currentTime < restUntil, want, lastSfx: { ...lastKind }, versucht: { ...versucht } };
 }
 
 function fileMusicActive() { return !!(want.music && buffers[want.music]) && (!!track || ac.currentTime < restUntil); }

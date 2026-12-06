@@ -540,11 +540,15 @@ function hilfeBox() {
 
 const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 'list', politics: 'list', map: 'map', menu: 'menu', optionen: 'o', help: 'start', chronik: 'alle', victory: 'v', cheat: 'c', siege: 's', camp: 'c', see: 'markt' };
 
+// Geräusch beim Öffnen einer Tafel (Kennungen der Geräuschliste, audio.js)
+const TAFEL_KLANG = { party: 'UI-011', map: 'UI-012', quests: 'BRG-025', chronik: 'UI-013', menu: 'UI-018', optionen: 'UI-018', help: 'UI-018',
+  town: 'UI-017', castle: 'UI-017', camp: 'UI-017', see: 'UI-017', siege: 'BRG-025', politics: 'UI-013', kerker: 'BRG-020', victory: 'KST-013' };
 export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
   if (kind === 'town' && arg && isHomeBase(arg)) { kind = 'castle'; arg = null; tab = null; }
   // Im Kerker gibt es nur den Kerker (und Menü, Chronik, Hilfe, Politik) (gefangen.js)
   if (G.s && G.s.captive && !['kerker', 'menu', 'chronik', 'help', 'politics'].includes(kind)) { kind = 'kerker'; arg = null; tab = null; }
+  if (G.sfx && TAFEL_KLANG[kind] && G.ui.panel !== kind) { G.sfx(TAFEL_KLANG[kind], 0.7); if (kind === 'kerker') G.sfx('BRG-019', 0.8); }
   G.ui.panel = kind;
   G.ui.arg = arg;
   G.ui.tab = tab || DEFAULT_TAB[kind];

@@ -21,7 +21,7 @@ import { countDead, updateSiege } from './siege.js';
 import { raidVictim, villagerKilled } from './dynamics.js';
 import { companionWatch } from './tournament.js';
 import { cheatOn } from './cheats.js';
-import { sfxAt } from './audio.js';
+import { sfx, sfxAt } from './audio.js';
 import { startTactics, updateTactics, updateTacMember, DEPLOY_DIST } from './tactics.js';
 import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
@@ -135,6 +135,12 @@ export function equip(u, invIndex) {
   computeStats(u);
   u.hp = Math.max(1, Math.round(u.st.maxHp * ratio));
   if (it.slot === 'pferd' && u.kind === 'player') u.mounted = true;
+  // Geräuschliste: Waffe in die Hand, Rüstung anlegen (Kettenhemd oder Waffenrock), Helm, Sattel
+  if (u.kind === 'player' || u.kind === 'companion') {
+    const id = it.slot === 'waffe' ? (it.ranged ? 'UI-005' : it.kind === 'schwert' ? 'NAH-001' : 'UI-007') : it.slot === 'ruestung' ? ((it.def || 0) >= 4 ? 'RUE-008' : 'RUE-010')
+      : it.slot === 'helm' ? 'RUE-009' : it.slot === 'schild' ? 'RUE-001' : it.slot === 'pferd' ? 'PFD-021' : 'UI-008';
+    sfx(id, 0.8);
+  }
   return true;
 }
 
@@ -471,7 +477,7 @@ function lanceMaySplinter(u) {
   const own = u.kind === 'player' || u.kind === 'companion';
   if (Math.random() >= (own ? 0.2 : 0.35)) return;
   G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.8, text: 'Lanze splittert!', color: '#e8d8b0', t: 0, dur: 1.2 });
-  sfxAt('pfeilholz', u.x, u.y, 0.9);
+  sfxAt('TUR-012', u.x, u.y, 0.9);
   let next = u.sidearm || null;
   if (own) {
     const inv = G.s.inventory, best = inv.map((id, i) => ({ id, i, it: ITEMS[id] })).filter((x) => x.it && x.it.slot === 'waffe' && !x.it.ranged && !x.it.lance).sort((a, b) => b.it.atk - a.it.atk)[0];
@@ -489,6 +495,45 @@ const SWING_T = { schwert: 0.55, keule: 0.6, hammer: 0.62, axt: 0.62, speer: 0.5
 const SHOT_OF = { armbrust: 'bolzen', wurfspeer: 'speer', schleuder: 'stein' };
 const SHOT_V = { speer: 11, stein: 13 };
 export function shotKind(u) { const it = ITEMS[u.eq && u.eq.waffe]; return (it && SHOT_OF[it.kind]) || null; }
+// ---- Klänge im Kampf nach der Geräuschliste (geraeusche.js; ohne Aufnahme der erzeugte Ersatz)
+// Waffe als Klanggruppe: Schwert, Axt, Kolben (Keule, Hammer), Speer (auch die Lanze), sonst die Faust
+const WAFFE_KLANG = { schwert: 'schwert', axt: 'axt', keule: 'kolben', hammer: 'kolben', speer: 'speer', lanze: 'speer' };
+function waffenKlang(u) { const it = ITEMS[u.eq && u.eq.waffe]; return it ? WAFFE_KLANG[it.kind] || 'schwert' : 'faust'; }
+// Hieb durch die Luft; Treffer in den Schild, auf Rüstung (Kettenhemd oder Helm) und ins Fleisch
+const KLANG_LUFT = { schwert: 'NAH-003', axt: 'NAH-016', kolben: 'NAH-021', speer: 'NAH-025' };
+const KLANG_SCHILD = { schwert: 'NAH-007', axt: 'NAH-017', kolben: 'NAH-024', speer: 'NAH-026', faust: 'RUE-005' };
+const KLANG_RUESTUNG = { schwert: 'NAH-009', axt: 'NAH-018', kolben: 'NAH-022', speer: 'NAH-027', faust: 'NAH-032' };
+const KLANG_FLEISCH = { schwert: 'NAH-011', axt: 'NAH-019', kolben: 'NAH-023', speer: 'NAH-028', faust: 'NAH-032' };
+// Geschosse: Pfeil, Bolzen, Wurfspeer, Schleuderstein (Abschuss, Schild, Rüstung, Fleisch)
+const SCHUSS_KLANG = {
+  pfeil: ['FRN-003', 'FRN-009', 'FRN-010', 'FRN-012'], bolzen: ['FRN-022', 'FRN-024', 'FRN-025', 'FRN-026'],
+  speer: ['FRN-029', 'FRN-030', 'NAH-027', 'FRN-031'], stein: ['FRN-032', 'NAH-024', 'FRN-033', 'NAH-023'],
+};
+const schussKlang = (pk) => SCHUSS_KLANG[pk || 'pfeil'] || SCHUSS_KLANG.pfeil;
+function nahKlang(a, shield, parried, heavy, crit) {
+  const w = waffenKlang(a);
+  if (parried) return Math.random() < 0.3 ? 'NAH-006' : 'NAH-004';
+  if (shield) return w === 'schwert' && Math.random() < 0.25 ? 'NAH-008' : KLANG_SCHILD[w];
+  if (heavy) return w === 'schwert' && Math.random() < 0.3 ? 'NAH-010' : KLANG_RUESTUNG[w];
+  if (crit && w === 'schwert') return 'NAH-012';
+  if (crit && w === 'kolben') return 'NAH-035';
+  return KLANG_FLEISCH[w];
+}
+// Stimmen im Kampf: Kampfschrei, Schmerzlaut, Todesschrei. In großen Schlachten nicht alle auf einmal.
+const STIMME_T = {};
+function kampfStimme(id, u, vol = 0.75, gap = 0.35) {
+  if (G.time - (STIMME_T[id] || -99) < gap) return;
+  STIMME_T[id] = G.time;
+  sfxAt(id, u.x, u.y, vol);
+}
+// Salven: Schießen viele zugleich, zischt die ganze Salve los; schlagen viele zugleich ein, geht ein Pfeilhagel nieder
+const SALVE = { ab: { n: 0, t: 0, x: 0, y: 0, last: -9 }, ein: { n: 0, t: 0, x: 0, y: 0, last: -9 } };
+function salve(k, x, y, id) {
+  const S = SALVE[k];
+  if (G.time - S.t > 0.5) { S.n = 0; S.x = 0; S.y = 0; }
+  S.t = G.time; S.n++; S.x += x; S.y += y;
+  if (S.n >= 6 && G.time - S.last > 3) { S.last = G.time; sfxAt(id, S.x / S.n, S.y / S.n, 0.95, 32); }
+}
 export function swingTime(u) {
   const it = ITEMS[u.eq && u.eq.waffe];
   return Math.min(SWING_T[it && it.kind] || 0.4, (u.cd || 1) * 0.85);
@@ -506,12 +551,14 @@ export function attack(u, t) {
   u.combatT = 5; t.combatT = 5;
   if (u.st.ranged) {
     const pk = shotKind(u);
-    sfxAt(pk === 'bolzen' ? 'armbrust' : pk ? 'hieb' : 'bogen', u.x, u.y, 0.8);
+    sfxAt(schussKlang(pk)[0], u.x, u.y, 0.8);
+    salve('ab', u.x, u.y, 'FRN-006');
     G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)), bolt: pk === 'bolzen', pk });
     // Mehrspieler: Die anderen sehen den Pfeil fliegen
     if (G.onShot) G.onShot(u, t);
   } else {
-    sfxAt('hieb', u.x, u.y, 0.6);
+    const luft = KLANG_LUFT[waffenKlang(u)];
+    if (luft) sfxAt(luft, u.x, u.y, 0.6);
     // Ansturm: Wer zu Pferd mit Anlauf zuschlägt, trifft mit voller Wucht; mit eingelegter Lanze genügt ein kürzerer
     // Anlauf, und der Stoß trifft viel härter (calcDamage)
     const lance = isLance(u);
@@ -520,6 +567,8 @@ export function attack(u, t) {
     // Ob der Hieb mit Wucht kommt, sieht man schon am Ausholen (render.js: Wuchthieb)
     const crit = Math.random() < 0.08;
     if (crit && !u.swingKind) u.swingKind = 'wuchthieb';
+    // Mit Anlauf brüllt man, ein Wuchthieb kostet hörbar Kraft; prallt die Reiterei aufs Fußvolk, kracht es
+    if (charge) { kampfStimme('KST-001', u, 0.7, 1.2); if (!t.mounted) kampfStimme('SLA-005', u, 0.9, 3); } else if (crit) kampfStimme('KST-002', u, 0.6, 0.8);
     // Getroffen wird erst, wenn die Klinge ankommt (etwa in der Mitte der Bewegung), nicht beim Ausholen: So passen
     // Schlag, Klang, Funken und das Zusammenzucken des Gegners zusammen (strikeLands in updateUnits)
     u.strike = { t, at: G.time + u.swingT * HIT_AT, charge: charge ? (lance ? 'lanze' : true) : false, crit, lance };
@@ -531,7 +580,7 @@ const HIT_AT = 0.45;
 function strikeAnimal(u, a, s) {
   const atk = u.st.atk + (u.mounted && u.st.horse ? u.st.horse.atk : 0);
   const dmg = atk * rand(0.8, 1.2) * (s.crit ? 1.6 : 1) * (s.charge ? 1.5 : 1) * 0.8;
-  sfxAt('treffer', a.x, a.y, 0.8);
+  sfxAt(KLANG_FLEISCH[waffenKlang(u)], a.x, a.y, 0.8);
   hitAnimal(a, Math.max(1, Math.round(dmg)), u);
 }
 // Ein Wolf, Bär oder Keiler beißt (animals.js). Die Rüstung fängt viel ab, ein Schild etwas; beim Gastgeber geht der
@@ -613,7 +662,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   // Besitzer mit den echten Werten (pvp.js, mpwelt.js), hier nur der Schlag
   if (t.team === 'remote' || (t.group && t.group.mirror)) {
     t.flash = 0.18; t.combatT = 5;
-    sfxAt(ranged ? 'pfeil' : 'treffer', t.x, t.y, 0.8);
+    sfxAt(ranged ? schussKlang(shotKind(a))[3] : KLANG_FLEISCH[waffenKlang(a)], t.x, t.y, 0.8);
     spawnHitFx(t, ox, oy, (t.st && t.st.armorDef || 0) >= 6 ? 'funken' : 'blut');
     if (G.onRemoteHit) G.onRemoteHit(a, t, ranged, ox, oy, charge);
     return;
@@ -633,7 +682,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   // deckt einer den anderen. Pfeile bleiben stecken, Hiebe gleiten ab.
   const blk = (t.st.block || 0) * (bm ? bm.blockMul : 1) * (face === 1 ? 1 : face ? 0.45 : 0);
   if (ranged && blk && Math.random() < Math.min(0.85, blk)) {
-    sfxAt('pfeilholz', t.x, t.y, 0.7);
+    sfxAt(schussKlang(shotKind(a))[1], t.x, t.y, 0.7);
     t.combatT = 5; hs.schild++;
     t.guardK = 'abwehr'; t.guardAt = G.time;
     spawnHitFx(t, ox, oy, 'splitter', 0.6);
@@ -654,7 +703,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   if (a.group && a.group.tac) a.group.tac.lastHit = G.time;
   // Pfeile klingen anders als Hiebe: in den Schild, an der Rüstung abprallend oder ins Fleisch
   const shield = sh && face > 0 && Math.random() < 0.4 * face, heavy = (t.st.armorDef || 0) >= 6;
-  sfxAt(ranged ? (shield ? 'pfeilholz' : heavy ? 'pfeilmetall' : 'pfeil') : shield ? 'schild' : heavy ? 'klirren' : 'treffer', t.x, t.y, crit ? 1 : 0.8);
+  if (ranged) { const k = schussKlang(shotKind(a)); sfxAt(shield ? k[1] : heavy ? (Math.random() < 0.3 && k === SCHUSS_KLANG.pfeil ? 'FRN-011' : k[2]) : k[3], t.x, t.y, crit ? 1 : 0.8); }
+  else sfxAt(nahKlang(a, shield, parried, heavy, crit), t.x, t.y, crit ? 1 : 0.8);
   // Abgefangen: mit dem Schild gedeckt oder mit der Klinge pariert (render.js zeigt das statt des Zusammenzuckens)
   if (parried || (shield && !ranged)) { t.guardK = sh && (shield || Math.random() < 0.6) ? 'abwehr' : 'parade'; t.guardAt = G.time; }
   // Was man sieht: Späne vom Schild, Funken an Klinge und Kettenhemd, sonst Blut; dazu ein Stoß nach hinten, bei einer
@@ -680,6 +730,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
     applyHit(t, a, false, t.x, t.y, false);
   }
   if (t.hp <= 0) unitDown(t, a);
+  else if (!blocked && !t.wagon) kampfStimme(crit || charge ? 'KST-004' : 'KST-003', t, 0.65, 0.4);
   return { dmg, crit: crit || !!charge };
 }
 
@@ -708,11 +759,11 @@ export function updateProjectiles(dt) {
       const tg = p.target;
       if (p.animal) {
         if (p.npcHunt) { if (!tg.dead) takeAnimal(tg); }
-        else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.1) { sfxAt('pfeil', tg.x, tg.y, 0.7); hitAnimal(tg, p.dmg, p.att); }
-        else sfxAt('pfeilboden', p.tx, p.ty, 0.6);
+        else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.1) { sfxAt(schussKlang(p.pk)[3], tg.x, tg.y, 0.7); hitAnimal(tg, p.dmg, p.att); }
+        else sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6);
       } else if (p.visual) { /* nur zu sehen: der Pfeil eines Mitspielers */ }
-      else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.2) applyHit(p.att, tg, true, p.x, p.y);
-      else sfxAt('pfeilboden', p.tx, p.ty, 0.6);
+      else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.2) { salve('ein', p.tx, p.ty, 'FRN-007'); applyHit(p.att, tg, true, p.x, p.y); }
+      else { salve('ein', p.tx, p.ty, 'FRN-007'); sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6); }
       G.projectiles.splice(i, 1);
     }
   }
@@ -775,6 +826,8 @@ function corpseOf(t, killer) {
 function unitDown(t, killer) {
   t.dead = true;
   t.hp = 0;
+  // Todesschrei oder Röcheln, dann der Sturz: in Rüstung scheppert es
+  if (!t.wagon) { kampfStimme(Math.random() < 0.6 ? 'KST-005' : 'KST-006', t, 0.8, 0.5); kampfStimme((t.st && t.st.armorDef || 0) >= 4 ? 'RUE-011' : 'SCH-020', t, 0.7, 0.3); }
   // Wer einen Herrn erschlägt (herren.js): Im Mehrspieler trägt der die Folgen, nicht der Gastgeber
   if (t.herrLead) t.killer = killer || null;
   // Gefangenschaft (gefangen.js): Truppen nehmen dich oder einen Gefährten manchmal gefangen; holt ein Mensch einen
