@@ -34,7 +34,9 @@ export function changeRep(f, amount, spread = false) {
   if (before > HOSTILE_AT && after <= HOSTILE_AT) log(`Die ${FACTIONS[f].name} betrachten dich jetzt als Feind.`, 'bad');
   if (before <= HOSTILE_AT && after > HOSTILE_AT) log(`Die ${FACTIONS[f].name} sind nicht mehr feindlich gesinnt.`, 'good');
   if (spread && amount > 0) {
-    for (const r of FACTIONS[f].rivals) changeRep(r, -Math.max(1, Math.round(amount * 0.4)));
+    const riv = FACTIONS[f].rivals.filter((r) => FACTIONS[r]);
+    if (riv.length) log(`${typeof spread === 'string' ? spread : 'Was den ' + FACTIONS[f].short + ' nützt, sehen ihre Feinde ungern'}: ${riv.map((r) => FACTIONS[r].short).join(', ')} verlieren Ansehen bei dir.`, 'bad');
+    for (const r of riv) changeRep(r, -Math.max(1, Math.round(amount * 0.4)));
   }
 }
 
@@ -246,12 +248,15 @@ export function questTarget(q) {
 }
 
 // Belohnung auszahlen. by: Name der Gefährten, die den Auftrag für dich erledigt haben (dann halber Ruhm)
+const QUEST_GEGEN = { jagd: 'Die Wilderer standen bei den Feinden der Normannen in Gunst', ueberfall: 'Wer den Waldleuten hilft, macht sich ihre Feinde zu Feinden' };
 export function rewardQuest(q, by = null) {
   const r = q.reward;
   G.s.gold += r.gold;
   if (G.sfx) G.sfx('UI-014', 0.85);
   log(by ? `${by}: Auftrag „${q.title}“ erfüllt. Belohnung: ${r.gold} Gold.` : `Auftrag erfüllt: ${q.title}. Belohnung: ${r.gold} Gold.`, 'gold');
-  changeRep(q.faction, r.rep, true);
+  // Wegelagerer, Raubritter, Botschaften, Geleit und Waren nützen allen im Land: Darüber ärgern sich die Rivalen nicht.
+  // Nur wer einer Partei gegen eine andere hilft (Wilderer jagen, Steuern überfallen), macht sich deren Feinde zu Feinden
+  changeRep(q.faction, r.rep, QUEST_GEGEN[q.type] || false);
   addRenown(by ? Math.ceil(r.renown / 2) : r.renown);
   G.s.quests = G.s.quests.filter((x) => x !== q);
   G.s.stats.quests++;

@@ -68,7 +68,15 @@ export function updateTime(dt) {
   festTick(dt);
 }
 
+// Im Mehrspieler springt die Zeit nicht: Sie läuft für alle gleich (die Uhr hat der Gastgeber). Übernachten und Rasten
+// heilen trotzdem; Warten geht dort nur mit dem Zeitraffer, dem alle zustimmen. Rückgabe: ob Zeit vergangen ist.
+let passHoursHinweis = 0;
 export function passHours(h) {
+  if (G.mp && G.mp.phase === 'game') {
+    if (G.plog) G.plog('zeit', `Zeitsprung ${Math.round(h)} h im Mehrspieler ausgelassen`);
+    if (performance.now() - passHoursHinweis > 20000) { passHoursHinweis = performance.now(); log('Im Mehrspieler vergeht die Zeit für alle gleich: kein Zeitsprung. Warten geht mit dem Zeitraffer (T), wenn alle zustimmen.', 'info'); }
+    return false;
+  }
   passWeather(Math.round(h));
   passCommanders((h / 24) * DAY_LEN);
   let from = G.s.time;
@@ -77,6 +85,7 @@ export function passHours(h) {
   while (G.s.time >= DAY_LEN) { simHerrenRaffen(from, DAY_LEN); G.s.time -= DAY_LEN; from = 0; newDay(); updateTrips(); }
   simHerrenRaffen(from, G.s.time);
   updateTrips();
+  return true;
 }
 function simHerrenRaffen(a, b) {
   if (!G.herrenRaffen || b <= a) return;

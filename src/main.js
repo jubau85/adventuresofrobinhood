@@ -43,7 +43,7 @@ import {
   cycleLogMode, cycleBattleBar, renderBattleBar,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
-import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn } from './mp.js';
+import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole } from './mp.js';
 import './pvp.js';
 import './mpwelt.js';
 import './mpdorf.js';
@@ -152,6 +152,10 @@ function welcomeLord(site, name) {
 
 // Mehrspieler-Gast: Welt aus dem Startwert des Gastgebers, gemeinsamer Stand von ihm, eigener Held an der Burg des Platzes
 // d.stand: dein gespeicherter Stand (gespeicherte Partie oder Wiederkehr in eine laufende, mpsave.js)
+// Für mp.js (Fragen nach dem Zeitraffer): mp.js lädt vor ui.js
+G.uiConfirm = (...a) => confirmDialog(...a);
+G.uiDialogOpen = () => dialogOpen();
+let guestWorld = null;
 function startGuest(d, who) {
   const w = { ...d.world, shires: shiresIn(d.world.shires, d.seat) };
   G.world = generateWorld(w.seed, { mp: true, seats: Object.keys(SHIRES) });
@@ -348,7 +352,7 @@ function buildSetupForm() {
     hideLoading: () => { byId('loading').hidden = true; },
     startHost: (o) => {
       startAudio(); showLoading('Die Welt wird erschaffen …');
-      const seed = (Math.random() * 2147483647) | 0;
+      const seed = Number.isFinite(o.seed) ? o.seed : (Math.random() * 2147483647) | 0;
       buildWorldThen(seed, !!o.seat, () => { newGame({ ...o, seed }); mpLobbyBegin(); hostNote(); });
     },
     mpSave: () => mpSaveSummary(),
@@ -357,7 +361,16 @@ function buildSetupForm() {
       startAudio(); showLoading('Die Welt wird erschaffen …');
       buildWorldThen(data.s.seed, true, () => { if (loadMpGame(data)) { mpLobbyBegin(); hostNote(); } else byId('loading').hidden = true; });
     },
-    startGuest: (d, o) => { startAudio(); startGuest(d, o); },
+    // Mit der Saat aus dem Start des Gastgebers die Welt gleich erschaffen (gleichzeitig mit ihm); das Willkommen nimmt
+    // sie dann fertig (world.js generateWorld). Wer später beitritt, erschafft sie erst nach dem Willkommen, auch in Stücken,
+    // damit seine Lebenszeichen weiter hinausgehen.
+    prepareGuest: (seed) => { startAudio(); guestWorld = { seed, p: new Promise((res) => buildWorldThen(seed, true, res)) }; },
+    startGuest: (d, o) => {
+      startAudio();
+      const seed = d && d.world ? d.world.seed : null, gw = guestWorld && guestWorld.seed === seed ? guestWorld.p : new Promise((res) => buildWorldThen(seed, true, res));
+      guestWorld = null;
+      gw.then(() => { if (G.mp) startGuest(d, o); });
+    },
   });
   // Testfeld: kleine eigene Karte, direkt in die Probe
   byId('btn-test').addEventListener('click', () => { const box = byId('testfeld-pick'); box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
@@ -898,7 +911,15 @@ function cycleOrder() {
 }
 
 function toggleFast() {
-  if (mpGuest()) { log('Den Zeitraffer bestimmt der Gastgeber der Partie.', 'bad'); return; }
+  // Mehrspieler: Zeitraffer nur, wenn alle zustimmen (mp.js); beenden darf ihn jeder
+  if (G.mp) {
+    if (G.mpWarten) { log('Erst wenn alle geladen haben.', 'bad'); return; }
+    if (G.fast) { mpRaffer(1); return; }
+    if (inCombat()) { log('Im Kampf vergeht die Zeit nicht schneller.', 'bad'); return; }
+    confirmDialog('Wie viel schneller soll die Zeit laufen? Die anderen Mitspieler müssen zustimmen; beenden kann ihn jeder mit T.', '4× schneller', () => mpRaffer(4), null,
+      [{ label: '2×', fn: () => mpRaffer(2) }, { label: '8×', fn: () => mpRaffer(8) }, { label: '16×', fn: () => mpRaffer(16) }]);
+    return;
+  }
   if (!G.fast && inCombat()) { log('Im Kampf vergeht die Zeit nicht schneller.', 'bad'); return; }
   G.fast = !G.fast;
 }
@@ -1180,6 +1201,34 @@ function frame(now) {
   requestAnimationFrame(frame);
   try { frameBody(now); } catch (e) { showFault(e); }
 }
+// Mehrspieler: Ist das Fenster verkleinert oder verdeckt, ruft der Browser keine Bilder mehr ab. Die Welt läuft dann ohne zu
+// zeichnen weiter (beim Gastgeber für alle), sonst stünde sie für die anderen still.
+setInterval(() => {
+  if (window.__aktBoot !== BOOT_ID || !G.mp || !G.started || faultShown) return;
+  const now = performance.now();
+  if (now - last < 250) return;
+  try { frameBody(now, true); } catch (e) { showFault(e); }
+}, 100);
+
+// Wartetafel: Zu Beginn einer Partie warten alle, bis jeder geladen hat; der Gastgeber kann früher beginnen
+function waitBoard() {
+  const w = G.started ? G.mpWarten : null;
+  let el = byId('mpwarten');
+  if (!w) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'mpwarten';
+    el.setAttribute('role', 'status');
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-w="los"]')) mpStartNow(); });
+    document.body.appendChild(el);
+  }
+  const host = mpHostRole(), sig = `${w.join('|')}${host ? '+' : ''}`;
+  if (el.dataset.sig !== sig) {
+    el.dataset.sig = sig;
+    el.innerHTML = `<p><b>Warte auf alle Mitspieler …</b></p><p>Noch nicht fertig geladen: ${esc(w.join(', '))}</p><p class="muted">Die Zeit steht still, bis alle da sind. So beginnt niemand früher als die anderen.</p>${host ? '<button class="btn" type="button" data-w="los">Nicht länger warten</button>' : ''}`;
+  }
+  el.hidden = false;
+}
 
 // Bildraten-Anzeige (F3, Optionen): Bilder je Sekunde, das langsamste Bild, Rechenzeit der Welt und Zeichenzeit je
 // Bild, Figuren und gezeichnete Dinge. Gemessen wird immer (kostet nichts), gezeigt nur auf Wunsch.
@@ -1204,8 +1253,11 @@ function perfTick(dt) {
 }
 
 let last = performance.now(), hudT = 0, miniT = 0;
-function frameBody(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+// ohneBild: nur rechnen (Mehrspieler bei verkleinertem Fenster, siehe unten)
+function frameBody(now, ohneBild = false) {
+  // Im Mehrspieler darf ein Bild länger dauern (bis 0,15 s, in Schritten zu höchstens 0,05 s gerechnet): Wer wenige Bilder
+  // je Sekunde schafft, liefe sonst langsamer als die anderen
+  const dt = Math.min(G.mp ? 0.15 : 0.05, (now - last) / 1000);
   last = now;
   // Mittlere Bildrate: bestimmt, wie groß Schlachten werden dürfen
   if (dt > 0) G.fpsAvg = G.fpsAvg ? G.fpsAvg * 0.98 + (1 / dt) * 0.02 : 60;
@@ -1214,15 +1266,21 @@ function frameBody(now) {
     abroadCheck();
     readInput();
     // Im Mehrspieler läuft die Welt weiter, auch wenn jemand eine Tafel offen hat
-    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused();
+    // Mehrspieler: Zu Beginn steht die Welt still, bis alle geladen haben (mp.js startWait)
+    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused() && !G.mpWarten;
     if (G.loadingArt) G.loadFrames = (G.loadFrames || 0) + 1;
-    prefetchArt(dt);
+    if (!ohneBild) prefetchArt(dt);
     if (running) {
-      if (G.fast && inCombat()) { G.fast = false; log('Der Zeitraffer endet. Kampf!', 'bad'); }
-      const steps = G.fast ? 4 : 1;
-      const sdt = dt * bannerTimeScale();
+      if (G.fast && inCombat()) {
+        G.fast = false;
+        // Im Mehrspieler gilt der Zeitraffer für alle: Bescheid sagen (höchstens alle drei Sekunden)
+        if (G.mp) { if (!(G.rafferKampfT > G.time)) { G.rafferKampfT = G.time + 3; mpRaffer(1, true); } } else log('Der Zeitraffer endet. Kampf!', 'bad');
+      }
+      // Zeitraffer: 4× allein; im Mehrspieler 2×, 4×, 8× oder 16× (höchstens 6 Rechenschritte je Bild, dafür längere)
+      const stufe = G.fast ? (G.fastStufe || 4) : 1, steps = Math.min(stufe, 6), sub = G.mp ? Math.max(1, Math.ceil(dt / 0.05 - 1e-6)) : 1;
+      const sdt = (dt * bannerTimeScale() * stufe) / steps / sub;
       const ts = performance.now();
-      for (let k = 0; k < steps; k++) step(sdt);
+      for (let k = 0; k < steps * sub; k++) step(sdt);
       perf.sim += performance.now() - ts;
       updateFx(dt);
       checkNearSite();
@@ -1231,6 +1289,8 @@ function frameBody(now) {
       tollTick(dt);
     }
     if (G.mp) mpUpdate(dt);
+    if (G.mp) waitBoard();
+    if (ohneBild) return;
     adaptResolution(dt);
     updateCamera(dt);
     hudT -= dt;

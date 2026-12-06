@@ -718,6 +718,10 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 /* Fehlermeldung statt stehenbleibender Schleife */
 #fault { position: fixed; z-index: 100; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); padding: 14px 18px; background: var(--parchment); color: var(--ink); border: 2px solid var(--wax); border-radius: 5px; box-shadow: 0 12px 30px rgba(0,0,0,0.5); font-family: var(--font-body); font-size: 16px; }
 #fault p { margin: 0 0 8px; }
+/* Mehrspieler: Warten, bis alle geladen haben (main.js waitBoard) */
+#mpwarten { position: fixed; z-index: 90; left: 50%; top: 22%; transform: translateX(-50%); width: min(460px, calc(100% - 32px)); padding: 14px 18px; background: var(--parchment); color: var(--ink); border: 2px solid var(--wax); border-radius: 5px; box-shadow: 0 12px 30px rgba(0,0,0,0.5); font-family: var(--font-body); font-size: 16px; text-align: center; }
+#mpwarten p { margin: 0 0 8px; }
+#mpwarten .muted { opacity: 0.75; font-size: 14px; }
 
 /* Kleines Wappen in Kopfzeilen */
 .arms-mini { display: inline-block; vertical-align: -6px; margin-right: 8px; }

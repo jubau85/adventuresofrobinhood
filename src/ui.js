@@ -8,7 +8,7 @@ import {
   OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS, RANKS, BANNER_RANKS,
 } from './data.js';
 import {
-  bannerList, troopsOf, bannerById, bannerLeader, bannerName, bannerWesen, persOf, persText, persHint, bannerLoyalty, loyaltyText, troopOffers, hireTroops, freeCaptains,
+  bannerList, troopsOf, bannerById, bannerLeader, bannerName, bannerWesen, persOf, persText, persHint, bannerLoyalty, bannerTreueGruende, loyaltyText, troopOffers, hireTroops, freeCaptains,
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
@@ -371,7 +371,7 @@ function bannerView() {
       ${pers ? `<p><b>Charakter${b.lead === 'capt' ? ' des Hauptmanns' : ''}:</b> ${esc(persText(pers))}. ${esc(persHint(pers).replace(/^./, (c) => c.toUpperCase()))}.</p>` : ''}
       ${!own && bannerWesen(b) ? (() => { const w = bannerWesen(b), key = b.chief ? '' : lead ? `u:${lead.id}` : ''; return `<p class="muted wesen"><b>Wesen:</b> ${wesenPunkt(w, key, !!b.chief)}${esc(wesenText(w, key, { force: !!b.chief, sie: !!(lead && lead.female) }))}</p>`; })() : ''}
       ${!own && (b.kraenk || 0) >= 1 ? '<p class="warn">Er murrt, man habe ihn übergangen (keine Ehre, kein Sold, Männer weggenommen). Siege mit Ehren für sein Banner, Sold und Brot versöhnen ihn mit der Zeit.</p>' : ''}
-      ${!own && !b.probe ? (() => { const v = bannerLoyalty(b); return `<p><b>Treue:</b> <span class="${v < 0.45 ? 'neg' : v >= 0.7 ? 'pos' : ''}">${esc(loyaltyText(v))}</span>${v < 0.45 ? '. Steht es in der Schlacht schlecht, könnte er mit seinem Banner zum Feind überlaufen; in deiner Nähe wagt er es nicht. Siege, Sold und volle Bäuche machen treuer.' : ''}</p>`; })() : ''}
+      ${!own && !b.probe ? (() => { const v = bannerLoyalty(b); return `<p><b>Treue:</b> <span class="${v < 0.45 ? 'neg' : v >= 0.7 ? 'pos' : ''}">${esc(loyaltyText(v))}</span>${v < 0.45 ? '. Steht es in der Schlacht schlecht, könnte er mit seinem Banner zum Feind überlaufen (zu Räubern nie); in deiner Nähe wagt er es nicht. Siege, Sold und volle Bäuche machen treuer.' : ''}${(() => { const gr = bannerTreueGruende(b); return gr.length && v < 0.7 ? ` <span class="neg">Es nagt: ${esc(gr.join(', '))}.</span>` : ''; })()}</p>`; })() : ''}
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
@@ -2702,11 +2702,11 @@ const ACTIONS = {
     closePanel();
   },
   rest: () => {
-    passHours(4);
+    const zeit = passHours(4);
     const p = G.s.player;
     p.hp = p.st.maxHp;
     for (const c of partyMembers()) c.hp = c.st.maxHp;
-    log('Ihr rastet vier Stunden und kommt wieder zu Kräften.', 'good');
+    log(zeit === false ? 'Ihr rastet und kommt wieder zu Kräften.' : 'Ihr rastet vier Stunden und kommt wieder zu Kräften.', 'good');
   },
   hosttj: (d) => hostTourney(d.size),
   fest: (d) => planFest(d.size),

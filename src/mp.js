@@ -28,6 +28,11 @@ export const SHARED_KEYS = ['seed', 'difficulty', 'day', 'time', 'weather', 'sno
 const MARKET_KEYS = ['towns'];
 // Wer neu beitritt, erzeugt erst die Welt (das dauert einige Sekunden, in denen er nichts sendet): so lange Schonfrist
 const HERO_EVERY = 0.1, CLOCK_EVERY = 0.5, WORLD_EVERY = 3, MARKET_EVERY = 8, HELLO_EVERY = 2, PEER_TIMEOUT = 15, HOST_TIMEOUT = 15, JOIN_GRACE = 120;
+// Wer noch lädt (Welt erschaffen, Bilder), darf so lange still sein; zu Beginn einer Partie warten alle höchstens so lange
+// auf den Langsamsten
+const LOAD_GRACE = 60, START_WAIT_MAX = 300;
+// Zeitraffer im Mehrspieler: nur, wenn alle zustimmen; so lange gilt eine Frage
+const RAFFER_STUFEN = [2, 4, 8, 16], RAFFER_FRAGE_S = 30;
 
 export function mpActive() { return !!G.mp; }
 export function mpGuest() { return !!(G.mp && G.mp.role === 'guest'); }
@@ -124,20 +129,46 @@ export function mpUpdate(dt) {
   if (!mp || !G.started || (mp.role === 'guest' && !mp.welcomed)) return;
   const now = performance.now() / 1000;
   stallCredit(mp, now);
-  for (const k of Object.keys(mp.t)) mp.t[k] += dt;
+  // Die Taktgeber laufen nach der echten Uhr: Bei wenigen Bildern je Sekunde ist dt gedeckelt (main.js), Lebenszeichen und
+  // Uhr kämen sonst zu selten
+  const echt = mp.updT ? Math.min(1, Math.max(dt, now - mp.updT)) : dt;
+  mp.updT = now;
+  for (const k of Object.keys(mp.t)) mp.t[k] += echt;
   if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; mp.tr.broadcast('held', heroState()); }
-  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport(), hp: G.herrPolBericht ? G.herrPolBericht() : null }); if (mp.role === 'host' && G.herrPolBericht) storeHerrPol(mp.seat, G.herrPolBericht()); }
+  if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; sendDa(mp); }
   if (mp.role === 'host') {
     if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); }
-    if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
+    startWait(mp, now);
+    rafferTick(mp, now);
+    if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; sendClock(mp); }
     if (mp.t.world >= WORLD_EVERY) { mp.t.world = 0; sendWorld(mp, false); }
     if (mp.t.market >= MARKET_EVERY) { mp.t.market = 0; sendMarkets(mp, false); }
   } else if (now - mp.lastHost > HOST_TIMEOUT) migrate(mp);
   for (const f of TICKS) f(mp, dt);
   // Mitspieler, von denen nichts mehr kommt, verschwinden
-  for (const [id, p] of mp.peers) if (now - p.last > PEER_TIMEOUT && !(p.joinUntil > now && !p.hero)) peerGone(mp, id, 'ist nicht mehr zu erreichen');
+  for (const [id, p] of mp.peers) if (now - p.last > PEER_TIMEOUT && !(p.joinUntil > now && (!p.hero || p.lade))) peerGone(mp, id, 'ist nicht mehr zu erreichen');
   moveHeroes(dt);
 }
+
+// Lebenszeichen an alle. Solange das eigene Spiel noch lädt, nur Name und Platz (lade: 1): Der Gastgeber lässt dann mehr
+// Stille zu. ok: fertig geladen (Bilder da); darauf wartet der Gastgeber zu Beginn der Partie.
+function sendDa(mp) {
+  mp.daT = performance.now() / 1000;
+  if (!G.s || !G.started || (mp.role === 'guest' && !mp.welcomed)) { mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, lade: 1 }); return; }
+  mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport(), hp: G.herrPolBericht ? G.herrPolBericht() : null, ok: G.loadingArt ? 0 : 1 });
+  if (mp.role === 'host' && G.herrPolBericht) storeHerrPol(mp.seat, G.herrPolBericht());
+}
+// Uhr des Gastgebers: Tag, Zeit, Zeitraffer (an und Stufe), auf wen alle warten
+function sendClock(mp) {
+  mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast, fx: G.fast ? (G.fastStufe || 4) : 1, w: G.mpWarten || 0 });
+}
+// Lebenszeichen auch ohne Bilder: Ist das Fenster verkleinert oder lädt das Spiel, ruft der Browser die Hauptschleife
+// nicht oder selten auf. Dann hielten die anderen einen nach 15 Sekunden für verschwunden.
+if (typeof window !== 'undefined') setInterval(() => {
+  const mp = G.mp;
+  if (!mp || mp.phase !== 'game' || !mp.tr || (mp.tr.state && mp.tr.state.closed)) return;
+  if (performance.now() / 1000 - (mp.daT || 0) >= HELLO_EVERY + 0.5) { try { sendDa(mp); } catch (e) { /* nächstes Mal */ } }
+}, 1000);
 
 function heroState() {
   const p = G.s.player;
@@ -153,7 +184,7 @@ function sendWorld(mp, force, to = null) {
   if (!force && h === mp.hash.world) return;
   mp.hash.world = h;
   // Die Uhr geht der Welt voraus: Was die Welt bringt (ein Turnier „heute“), liest der Gast schon mit dem Tag des Gastgebers
-  if (!to) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
+  if (!to) { mp.t.clock = 0; sendClock(mp); }
   if (to) mp.tr.send(to, 'welt', w); else mp.tr.broadcast('welt', w);
 }
 // Märkte: Seit den Dörfern in den Lücken sind es über 4000. Ein neuer Gast bekommt alle (kompakt, ohne leere Lager),
@@ -193,7 +224,15 @@ function onMessage(mp, env) {
   const p = peer(mp, from);
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
-    case 'da': Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat }); remember(mp, p); if (d.role === 'host' && mp.role === 'guest') mp.hostId = from; if (mp.role === 'host') { reseat(mp, from, p); if (p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); storeHerrPol(p.seat, d.hp); } } break;
+    case 'da':
+      Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat });
+      p.ok = !!d.ok; p.lade = !!d.lade;
+      // Wer noch lädt, rechnet in langen Stücken und meldet sich seltener
+      if (d.lade) p.joinUntil = Math.max(p.joinUntil || 0, performance.now() / 1000 + LOAD_GRACE);
+      remember(mp, p);
+      if (d.role === 'host' && mp.role === 'guest') mp.hostId = from;
+      if (mp.role === 'host' && G.s) { reseat(mp, from, p); if (!d.lade && p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); storeHerrPol(p.seat, d.hp); } }
+      break;
     case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
     case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
     case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
@@ -311,6 +350,8 @@ function applyClock(d) {
   while (s.day < d.day) { s.time = 0; if (G.mpNewDay) G.mpNewDay(); else s.day++; }
   if (s.day === d.day) { const diff = d.time - s.time; s.time += Math.abs(diff) > 30 ? diff : diff * 0.3; }
   G.fast = !!d.fast;
+  G.fastStufe = RAFFER_STUFEN.includes(d.fx) ? d.fx : 4;
+  G.mpWarten = Array.isArray(d.w) && d.w.length ? d.w.slice(0, 16).map((n) => String(n).slice(0, 24)) : null;
 }
 
 // Gastgeber: Stand der Burg eines Menschen in den gemeinsamen Stand (so sehen alle, auch Spätere, seine Burg)
@@ -464,6 +505,91 @@ function stallCredit(mp, now) {
   for (const p of mp.peers.values()) if (p.last < now) p.last = Math.min(now, p.last + gap);
   if (mp.lastHost && mp.lastHost < now) mp.lastHost = Math.min(now, mp.lastHost + gap);
 }
+
+// ---------------------------------------------------------------- Gemeinsamer Beginn
+// Gastgeber: Zu Beginn einer Partie steht die Welt still, bis alle Mitspieler geladen haben (Welt erschaffen, Bilder da).
+// Wer geht, zählt nicht mehr; nach START_WAIT_MAX Sekunden geht es ohne die Letzten los. Auf wen gewartet wird, steht in
+// der Uhr (sendClock) und auf der Wartetafel (main.js).
+function startWait(mp, now) {
+  const w = mp.warten;
+  if (!w) return;
+  const offen = [];
+  if (G.loadingArt) offen.push(me().name);
+  for (const id of w.ids) { const p = mp.peers.get(id); if (p && !p.ok) offen.push(p.name || 'Gast'); }
+  if (offen.length && now - w.seit < START_WAIT_MAX) { G.mpWarten = offen; return; }
+  if (G.plog) G.plog('mp', `Warten vorbei nach ${(now - w.seit).toFixed(1)} s${offen.length ? `, ohne ${offen.join(', ')}` : ''}`);
+  mp.warten = null;
+  G.mpWarten = null;
+  log(offen.length ? `Es geht los, ohne auf ${offen.join(', ')} zu warten.` : 'Alle sind da. Die Partie beginnt.', 'gold');
+  mp.t.clock = CLOCK_EVERY;
+}
+// Gastgeber: nicht länger warten (Knopf auf der Wartetafel)
+export function mpStartNow() { const mp = G.mp; if (mp && mp.role === 'host' && mp.warten) mp.warten.seit = -1e9; }
+
+// ---------------------------------------------------------------- Zeitraffer im Mehrspieler
+// Schneller läuft die Zeit nur, wenn alle zustimmen: Wer ihn will, fragt (2×, 4×, 8× oder 16×), der Gastgeber fragt alle
+// anderen, und erst wenn jeder Ja gesagt hat, gilt er. Beenden darf ihn jeder jederzeit, ohne zu fragen; ein Kampf
+// beendet ihn auch. Kommt jemand neu dazu, endet er (der Neue hat nicht zugestimmt).
+const rafferName = (mp, id) => (id === mp.id ? me().name : ((mp.peers.get(id) || {}).name || 'Jemand'));
+function rafferSetzen(mp, stufe, text) {
+  const an = stufe > 1;
+  G.fast = an; G.fastStufe = an ? stufe : 4;
+  mp.frage = null;
+  if (text) { log(text, an ? 'gold' : 'info'); mpBroadcast('raffer', { text }); }
+  if (G.plog) G.plog('zeit', `Zeitraffer ${an ? stufe + '×' : 'aus'}${text ? ': ' + text : ''}`);
+  mp.t.clock = CLOCK_EVERY;
+}
+// Wunsch eines Spielers (auch des Gastgebers selbst)
+function rafferWunsch(mp, from, d) {
+  if (mp.role !== 'host' || !G.s) return;
+  const stufe = Number(d && d.stufe) || 1, wer = rafferName(mp, from);
+  if (stufe <= 1) { if (G.fast || mp.frage) rafferSetzen(mp, 1, d && d.kampf ? `Der Zeitraffer endet: ${wer} kämpft.` : `${wer} beendet den Zeitraffer.`); return; }
+  if (!RAFFER_STUFEN.includes(stufe)) return;
+  if (mp.warten) return;
+  if (mp.frage) { mpSendTo(from, 'raffer', { text: 'Es läuft schon eine Frage nach dem Zeitraffer.' }); return; }
+  const alle = [mp.id, ...[...mp.peers.values()].filter((p) => p.seat).map((p) => p.id)];
+  mp.frage = { n: (mp.frageN = (mp.frageN || 0) + 1), stufe, von: from, ja: new Set([from]), alle: new Set(alle), bis: performance.now() / 1000 + RAFFER_FRAGE_S };
+  if (alle.length <= 1) { rafferSetzen(mp, stufe, `Zeitraffer ${stufe}×.`); return; }
+  const frage = { n: mp.frage.n, stufe, von: wer };
+  for (const id of alle) if (id !== from) mpSendTo(id, 'raffer-frage', frage);
+  if (from !== mp.id) log(`${wer} möchte den Zeitraffer (${stufe}×). Alle müssen zustimmen.`, 'info');
+}
+function rafferAntwort(mp, from, d) {
+  const f = mp.frage;
+  if (mp.role !== 'host' || !f || !d || d.n !== f.n || !f.alle.has(from)) return;
+  if (!d.ja) { rafferSetzen(mp, G.fast ? G.fastStufe : 1, `${rafferName(mp, from)} ist gegen den Zeitraffer.`); return; }
+  f.ja.add(from);
+  if ([...f.alle].every((id) => f.ja.has(id) || (id !== mp.id && !mp.peers.has(id)))) rafferSetzen(mp, f.stufe, `Alle sind einverstanden: Zeitraffer ${f.stufe}×.`);
+}
+function rafferTick(mp, now) {
+  const f = mp.frage;
+  if (f && now > f.bis) {
+    const fehlt = [...f.alle].filter((id) => !f.ja.has(id) && (id === mp.id || mp.peers.has(id))).map((id) => rafferName(mp, id));
+    rafferSetzen(mp, G.fast ? G.fastStufe : 1, `Kein Zeitraffer: ${fehlt.join(', ') || 'jemand'} hat nicht geantwortet.`);
+  }
+  // Wer neu dazukommt, hat nicht zugestimmt
+  const n = [...mp.peers.values()].filter((p) => p.seat).length;
+  if (mp.rafferN != null && n > mp.rafferN && G.fast) rafferSetzen(mp, 1, 'Jemand ist dazugekommen; der Zeitraffer endet.');
+  mp.rafferN = n;
+}
+// Für main.js: Zeitraffer wünschen (stufe > 1) oder beenden (1)
+export function mpRaffer(stufe, kampf = false) {
+  const mp = G.mp;
+  if (!mp) return;
+  if (mp.role === 'host') rafferWunsch(mp, mp.id, { stufe, kampf });
+  else { mpSendTo(mp.hostId, 'raffer-wunsch', { stufe, kampf }); if (stufe > 1) log(`Du fragst die anderen nach dem Zeitraffer (${stufe}×) …`, 'info'); }
+}
+mpOn('raffer-wunsch', (mp, from, d) => rafferWunsch(mp, from, d));
+mpOn('raffer-antwort', (mp, from, d) => rafferAntwort(mp, from, d));
+mpOn('raffer', (mp, from, d) => { if (from === mp.hostId && d && d.text) log(String(d.text).slice(0, 200), 'info'); });
+mpOn('raffer-frage', (mp, from, d) => {
+  if (from !== mp.hostId || !d) return;
+  const antwort = (ja) => { const m = G.mp; if (m) mpSendTo(m.hostId, 'raffer-antwort', { n: d.n, ja }); };
+  const text = `${String(d.von || 'Jemand').slice(0, 24)} möchte die Zeit ${d.stufe}× schneller laufen lassen. Einverstanden? (Du kannst den Zeitraffer jederzeit mit T beenden.)`;
+  // Den Dialog leiht main.js (G.uiConfirm): mp.js lädt vor ui.js und darf es nicht einbinden
+  if (!G.started || !G.uiConfirm || (G.uiDialogOpen && G.uiDialogOpen())) { log(text.replace(' Einverstanden?', ' Du hast gerade etwas offen: abgelehnt.'), 'info'); antwort(false); return; }
+  G.uiConfirm(text, 'Ja, schneller', () => antwort(true), () => antwort(false));
+});
 
 function peerGone(mp, id, why) {
   const p = mp.peers.get(id);
@@ -694,10 +820,11 @@ export function mpLobbyChoose(patch) {
 }
 
 // Gastgeber: alle laden die Welt; danach (main.js hat newGame gerufen) mpLobbyBegin
-export function mpLobbyStart() {
+export function mpLobbyStart(seed = null) {
   const mp = G.mp;
   if (!mp || mp.role !== 'host' || mp.phase !== 'lobby') return null;
-  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start });
+  // Mit der Saat erschaffen die Gäste die Welt gleichzeitig mit dem Gastgeber, statt erst nach dessen Willkommen
+  mp.tr.broadcast('start', { difficulty: mp.lobby.difficulty, start: mp.lobby.start, seed: Number.isFinite(seed) ? seed : null });
   return { difficulty: mp.lobby.difficulty, start: mp.lobby.start, seat: mp.seat, profile: { ...mp.profile } };
 }
 export function mpLobbyBegin() {
@@ -709,7 +836,14 @@ export function mpLobbyBegin() {
   const now = performance.now() / 1000;
   for (const p of mp.peers.values()) {
     p.last = now;
+    p.ok = false;
     welcome(mp, p.id, { name: p.name, color: p.color, arms: p.arms, female: p.female, want: p.seat });
+  }
+  // Die Welt steht still, bis alle geladen haben (startWait); so beginnt niemand früher als die anderen
+  if (mp.peers.size) {
+    mp.warten = { seit: now, ids: new Set(mp.peers.keys()) };
+    G.mpWarten = [...mp.peers.values()].map((p) => p.name);
+    if (G.plog) G.plog('mp', 'Warte zu Beginn auf alle', { ids: [...mp.warten.ids] });
   }
   log(`Die Partie „${mp.room}“ beginnt.`, 'gold');
 }
@@ -782,7 +916,7 @@ function lobbyMessage(mp, from, type, d) {
   } else if (type === 'start' && from === mp.hostId) {
     mp.lastHost = now + 180;   // der Gastgeber erschafft jetzt die Welt und schweigt eine Weile
     mp.phase = 'game';
-    if (mp.ev.onStart) mp.ev.onStart();
+    if (mp.ev.onStart) mp.ev.onStart(Number.isFinite(d.seed) ? d.seed : null);
   } else if (type === 'willkommen') {
     mp.phase = 'game';
     if (!mp.welcomed) welcomed(mp, from, d);

@@ -83,7 +83,12 @@ const roomName = (v) => (String(v || '').trim().toLowerCase().replace(/[^a-z0-9_
 
 const lobbyEvents = {
   onLobby: () => { if (lbStep === 'lobby' && !byId('lobby').hidden) renderLobbyParts(); },
-  onStart: () => { closeLobby(); lbHooks.showLoading('Der Gastgeber erschafft die Welt …'); },
+  onStart: (seed) => {
+    closeLobby();
+    lbHooks.showLoading('Die Welt wird erschaffen …');
+    // Mit der Saat baut der Gast die Welt gleichzeitig mit dem Gastgeber (main.js prepareGuest)
+    if (seed != null && lbHooks.prepareGuest) setTimeout(() => lbHooks.prepareGuest(seed), 30);
+  },
   onWelcome: (d, err) => {
     if (!d) { lbHooks.hideLoading(); lbStep = 'wahl'; lbStatus = err || 'Beitreten fehlgeschlagen.'; byId('lobby').hidden = false; renderLobby(); return; }
     closeLobby();
@@ -313,11 +318,13 @@ function onLobbyClick(e) {
   else if (act === 'burgstart') mpLobbyChoose({ start: b.dataset.v });
   else if (act === 'start') {
     const saved = mpLobbySaved();
-    const r = mpLobbyStart();
+    // Die Saat geht mit dem Start an alle: So erschaffen alle die Welt zur selben Zeit
+    const seed = saved && saved.s && Number.isFinite(saved.s.seed) ? saved.s.seed : (Math.random() * 2147483647) | 0;
+    const r = mpLobbyStart(seed);
     if (!r) return;
     closeLobby();
     if (saved) { lbHooks.startHostSaved(saved); return; }
-    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat });
+    lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat, seed });
   } else if (act === 'leave') { mpLobbyLeave(); lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }

@@ -1303,8 +1303,25 @@ export function loyaltyText(v) { return v >= 0.7 ? 'treu' : v >= 0.5 ? 'verläss
 // Alle fünf Sekunden: Steht es schlecht, läuft ein wankelmütiger Bannerführer mit seinem Banner zum Feind über (höchstens
 // einer je Schlacht). Unter den Augen seines Herrn (du stehst nahe bei seinem Banner) wagt er es nicht. In der Probe
 // „Entsatz und Verrat“ tut es Hauptmann Wulfric, sobald das zweite feindliche Heer heran ist.
+// Zu Wegelagerern und Raubrittern läuft keiner über: Dort winkt weder Lohn noch Gnade, nur der Galgen
+const BN_GESETZLOS = new Set(['banditen', 'raubritter']);
+function bnFeindLohnt(bb) {
+  return bb.banners.some((o) => o.side === 1 && bnActive(o) && !(o.group && BN_GESETZLOS.has(o.group.type)));
+}
+// Warum ein Bannerführer wankt, in Worten (für die Warnung in der Schlacht und die Bannertafel)
+export function bannerTreueGruende(sb) {
+  if (!sb || sb.lead === 'held') return [];
+  const r = [];
+  if ((G.s.troopHunger || 0) > 0) r.push('seine Leute hungern');
+  if (G.s.gold <= 0) r.push('deine Kasse ist leer, der Sold bleibt aus');
+  if (Math.max(0, (sb.battles || 0) - (sb.wins || 0)) >= 2) r.push('zu viele verlorene Schlachten');
+  if ((sb.kraenk || 0) >= 1) r.push('er fühlt sich übergangen');
+  const w = bannerWesen(sb);
+  if (w && wesenHaupt(w) === 'blau') r.push('er kämpft für Geld und rechnet nach');
+  return r;
+}
 function bnOwnTraitor(bb) {
-  if (bb.traitor) return;
+  if (bb.traitor || !bnFeindLohnt(bb)) return;
   const p = G.s.player, ratio = bnSidePower(bb, 0) / Math.max(1, bnSidePower(bb, 1));
   for (const b of bb.banners) {
     if (b.side !== 0 || b.key !== 'gefolge' || (!b.sb && !b.traitorProbe) || !bnActive(b) || b.state === 'flucht' || b.members.length < 3) continue;
@@ -1322,9 +1339,11 @@ function bnOwnTraitor(bb) {
       // Erst ein Zeichen: Er zögert und schaut zum Feind hinüber (Grün bittet um Frieden, Gelb murrt laut)
       if (b.zoegerT == null) {
         b.zoegerT = bb.t;
-        log(kind === 'gruen' ? `${b.leadName} zögert und ruft, man solle mit dem Feind verhandeln, ehe noch mehr Blut fließt. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`
-          : kind === 'gelb' ? `${b.leadName} murrt laut, er sei übergangen worden, und schaut zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`
-            : `${b.leadName} zögert und schaut immer wieder zum Feind hinüber. Behalte ihn im Auge, in deiner Nähe wagt er nichts!`, 'bad');
+        const gr = b.traitorProbe ? [] : bannerTreueGruende(b.sb);
+        const warum = gr.length ? ` (Warum: ${gr.join(', ')}.)` : '';
+        log((kind === 'gruen' ? `${b.leadName} zögert und ruft, man solle mit dem Feind verhandeln, ehe noch mehr Blut fließt.`
+          : kind === 'gelb' ? `${b.leadName} murrt laut, er sei übergangen worden, und schaut zum Feind hinüber.`
+            : `${b.leadName} zögert und schaut immer wieder zum Feind hinüber.`) + `${warum} Reite zu seinem Banner: In deiner Nähe wagt er nichts!`, 'bad');
         G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: `${b.leadName} zögert …`, color: '#ffb070', t: 0, dur: 4, big: true });
         continue;
       }
