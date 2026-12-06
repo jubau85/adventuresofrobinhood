@@ -19,7 +19,7 @@
 // 'geisel'). Eigene Gefährten und der eigene Held gehören jedem selbst.
 
 import { G, log, homeName, addHook } from './state.js';
-import { FACTIONS, GROUP_TYPES } from './data.js';
+import { FACTIONS, GROUP_TYPES, TROOPS } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { siteById } from './economy.js';
@@ -30,11 +30,11 @@ import { changeHerrRel } from './fehden.js';
 import { herrPol, herrName, herrStufe, herrHaft } from './herrpolitik.js';
 const herrSitz = (id) => { const l = herrById(id); return l ? siteById(l.seat) : null; };
 import { castleSite } from './castle.js';
-import { spawnGroup, rebuildUnits, partyMembers, computeStats } from './units.js';
+import { spawnGroup, rebuildUnits, partyMembers, computeStats, placeNear } from './units.js';
 import { nearestWalkable } from './world.js';
 import { mpCommand, mpAddCommand, mpSeatOf } from './mp.js';
 import { family } from './familie.js';
-import { bannerAbort, troopsScatter } from './banner.js';
+import { bannerAbort, troopsScatter, bannerList, bannerRoom, makeTroop, troopList } from './banner.js';
 
 // ---------------------------------------------------------------- Wer hält, wer gehört zu wem
 export function myKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler'; }
@@ -210,10 +210,94 @@ mpAddCommand('herrFang', (mp, from, a) => {
   return { ok: true };
 });
 
+// ---------------------------------------------------------------- Dein Kerker: Gefangene aus deinen Feldschlachten
+// Nach einem Sieg sitzen sie in deinem Kerker, bis du entscheidest (Politik → Übersicht, banner.js bnEnd):
+// - Lösegeld: Ihre Seite zahlt; Räuber und Raubritter übergibst du dem Vogt (Kopfgeld, weniger)
+// - In Dienst nehmen: Gemeine und Raubritter dienen dir, wenn sie wollen; Ritter einer Partei nie
+// - Freilassen: ohne Gold, ihre Seite dankt es dir, Ritterlichkeit bringt Ruhm
+// Jeder kostet Brot (1 Gold am Tag), manche entkommen; nach KERKER_TAGE zahlt ihre Seite von selbst.
+const KERKER_TAGE = 7;
+export function kerker() { return G.s.kerker || (G.s.kerker = []); }
+G.kerkerAuf = (list) => {
+  const k = kerker();
+  for (const q of list.slice(0, 200)) k.push({ name: String(q.name || 'Gefangener').slice(0, 40), lvl: q.lvl || 1, kn: !!q.kn, cls: q.cls || 'knecht', f: FACTIONS[q.f] ? q.f : null, gl: !!q.gl, ransom: Math.max(0, q.ransom | 0), day: G.s.day });
+};
+function kerkerSeite(q) { return q.gl ? 'gesetzlos' : q.f || 'fremd'; }
+function kerkerPreis(q) { return q.gl ? Math.round(q.ransom * 0.4) : q.ransom; }
+export function kerkerGruppen() {
+  const m = new Map();
+  for (const q of kerker()) {
+    const key = kerkerSeite(q);
+    const e = m.get(key) || { key, n: 0, kn: 0, nein: 0, ransom: 0, day: q.day, namen: [],
+      name: key === 'gesetzlos' ? 'Räuber und Raubritter' : FACTIONS[key] ? `Leute der ${FACTIONS[key].short}` : 'Fremde Kriegsleute' };
+    e.n++; if (q.kn) e.kn++; if (q.nein) e.nein++;
+    e.ransom += kerkerPreis(q); e.day = Math.min(e.day, q.day);
+    if (e.namen.length < 4) e.namen.push(q.name);
+    m.set(key, e);
+  }
+  return [...m.values()];
+}
+function kerkerNehmen(key) {
+  const k = kerker(), weg = k.filter((q) => kerkerSeite(q) === key);
+  G.s.kerker = k.filter((q) => kerkerSeite(q) !== key);
+  return weg;
+}
+export function kerkerLoesegeld(key, vonSelbst = false) {
+  const weg = kerkerNehmen(key);
+  if (!weg.length) return;
+  const gold = weg.reduce((a, q) => a + kerkerPreis(q), 0);
+  G.s.gold += gold;
+  if (key === 'gesetzlos') log(`${vonSelbst ? 'Der Vogt holt' : 'Du übergibst'} ${weg.length} Räuber${vonSelbst ? ' aus deinem Kerker' : ' dem Vogt'}. Kopfgeld: ${gold} Gold.`, 'gold');
+  else log(`${vonSelbst ? `Nach ${KERKER_TAGE} Tagen zahlt ihre Seite von selbst: ` : ''}${gold} Gold Lösegeld für ${weg.length === 1 ? 'einen Gefangenen' : `${weg.length} Gefangene`}${FACTIONS[key] ? ` der ${FACTIONS[key].short}` : ''}. Sie ziehen heim.`, 'gold');
+}
+function troopFuer(cls) {
+  const ids = Object.keys(TROOPS);
+  return ids.find((id) => TROOPS[id].cls === cls && !TROOPS[id].realms) || ids.find((id) => TROOPS[id].cls === cls) || 'aufgebot';
+}
+export function kerkerWerben(key) {
+  const b = bannerList().find((x) => x.lead === 'held') || bannerList()[0];
+  let ja = 0, nein = 0, voll = false;
+  for (const q of kerker()) {
+    if (kerkerSeite(q) !== key || q.nein || q.weg) continue;
+    // Ritter einer Partei dienen keinem, der sie gefangen hat; Gemeine und Raubritter schon, wenn sie wollen
+    if ((q.kn && !q.gl) || Math.random() > (q.gl ? 0.8 : 0.55)) { q.nein = true; nein++; continue; }
+    if (!b || bannerRoom(b.id) <= 0) { voll = true; break; }
+    const u = makeTroop(troopFuer(q.cls), { banner: b.id, level: Math.max(1, Math.min(7, q.lvl)) });
+    placeNear(u, G.s.player.x, G.s.player.y, 2.2);
+    troopList().push(u);
+    q.weg = true; ja++;
+  }
+  G.s.kerker = kerker().filter((q) => !q.weg);
+  if (ja) rebuildUnits();
+  log(`${ja ? `${ja} Gefangene schwören dir und dienen jetzt in deinem Banner (Sold wie Geworbene).` : 'Keiner will dir dienen.'}${nein ? ` ${nein} weigern sich${key !== 'gesetzlos' ? ' (Ritter dienen keinem, der sie gefangen hat)' : ''}.` : ''}${voll ? ' Dein Banner ist voll.' : ''}`, ja ? 'good' : 'bad');
+}
+export function kerkerFrei(key) {
+  const weg = kerkerNehmen(key);
+  if (!weg.length) return;
+  const kn = weg.filter((q) => q.kn).length;
+  if (FACTIONS[key]) changeRep(key, Math.min(10, 1 + Math.floor(weg.length / 3) + kn * 2));
+  if (kn && key !== 'gesetzlos') addRenown(Math.min(5, kn));
+  log(key === 'gesetzlos' ? `Du lässt ${weg.length} Räuber laufen. Sie verschwinden in den Wäldern.` : `Du lässt ${weg.length} Gefangene ohne Lösegeld ziehen.${FACTIONS[key] ? ` Die ${FACTIONS[key].short} danken es dir.` : ''}${kn ? ' Man spricht von deiner Ritterlichkeit.' : ''}`, key === 'gesetzlos' ? '' : 'good');
+}
+function kerkerTag() {
+  const k = kerker();
+  if (!k.length) return;
+  // Brot für die Gefangenen
+  G.s.gold -= Math.min(Math.max(0, G.s.gold), k.length);
+  // Flucht: aus der eigenen Burg seltener als aus dem Tross
+  const raus = k.filter(() => Math.random() < (castleSite() ? 0.02 : 0.06));
+  if (raus.length) {
+    G.s.kerker = k.filter((q) => !raus.includes(q));
+    log(`${raus.length === 1 ? `${raus[0].name} ist` : `${raus.length} Gefangene sind`} aus deinem Kerker entkommen.`, 'bad');
+  }
+  for (const e of kerkerGruppen()) if (G.s.day - e.day >= KERKER_TAGE) kerkerLoesegeld(e.key, true);
+}
+
 // ---------------------------------------------------------------- Tageslauf
 // world: Heerführer und Herren (Einzelspiel und Gastgeber); immer: eigener Held und Gefährten
 G.dailyCaptives = (world) => {
   if (world) dailyWorldCaptives();
+  kerkerTag();
   // Gefährten: Flucht
   for (const u of G.s.companions) {
     if (u.status !== 'gefangen' || !u.captive) continue;
@@ -459,4 +543,4 @@ G.weeklyHostageGrudge = () => {
   }
 };
 
-if (typeof window !== 'undefined') window.__ritterGefangen = { captiveList, ransomOwn, exchangeFor, buyOther, breakOut, giveBack, keepCaptive, releaseHeld, freeHero, ransomFor, holdCommander, freeCommander };
+if (typeof window !== 'undefined') window.__ritterGefangen = { kerker, kerkerGruppen, kerkerLoesegeld, kerkerWerben, kerkerFrei, captiveList, ransomOwn, exchangeFor, buyOther, breakOut, giveBack, keepCaptive, releaseHeld, freeHero, ransomFor, holdCommander, freeCommander };

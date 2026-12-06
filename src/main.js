@@ -16,7 +16,7 @@ import {
 } from './units.js';
 import { initTowns, price } from './economy.js';
 import { refreshTownQuests, isHostileFaction, addRenown } from './politics.js';
-import { castleSite, castleBonusAt, dailyBalance, dailyCastle, refreshCastleBlock, castleObstacles, castleLayout, castlePlots, refreshRecruits, grantSeat, migrateSeat, isHomeBase, applyPeerCastles, startBuild, startTypeChange, castleOut, prepareSeatLayouts, applyStartCastle, startCastleKind, START_CASTLES } from './castle.js';
+import { burnOuterPlots, castleSite, castleBonusAt, dailyBalance, dailyCastle, refreshCastleBlock, castleObstacles, castleLayout, castlePlots, refreshRecruits, grantSeat, migrateSeat, isHomeBase, applyPeerCastles, startBuild, startTypeChange, castleOut, prepareSeatLayouts, applyStartCastle, startCastleKind, START_CASTLES } from './castle.js';
 import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHoldings, loseHolding } from './holdings.js';
 import { callStorm } from './siege.js';
 import { startTrip, planTrip, updateTrips } from './travels.js';
@@ -25,7 +25,7 @@ import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer
 import { DIFFICULTY } from './lehen.js';
 import { dailyHerrpolitik, herrPol, herrFehdeAnsagen, herrErobert } from './herrpolitik.js';
 import { changeHerrRel } from './fehden.js';
-import { endSiegeNow } from './siege.js';
+import { endSiegeNow, dailySiege } from './siege.js';
 import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } from './wirtschaft.js';
 import { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally } from './reliquien.js';
 import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
@@ -1433,4 +1433,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { sfx, cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { burnOuterPlots, dailySiege, sfx, cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

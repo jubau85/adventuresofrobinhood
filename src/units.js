@@ -848,6 +848,8 @@ function unitDown(t, killer) {
     return;
   }
   if (!caught) G.fx.push({ kind: 'corpse', x: t.x, y: t.y, look: unitLook(t), t: 0, dur: 25, ...corpseOf(t, killer) });
+  // Sein Pferd liegt daneben oder läuft davon (animals.js); nicht im Turnier, dort führt der Knappe es fort
+  if (t.mounted && !t.tourney && t.eq && t.eq.pferd && G.reiterFaellt) G.reiterFaellt(t, killer);
   const g = t.group;
   // Auswertung der Feldschlacht (Testmodus): wer fällt durch wen
   if (g && g.tac && killer && killer.group) { const ks = G.killStats || (G.killStats = {}); const k = `${killer.group.type}:${killer.role || '?'}>${t.role || '?'}`; ks[k] = (ks[k] || 0) + 1; }
@@ -1016,7 +1018,8 @@ export function updateUnits(dt) {
     u.catchUp = false;
     // Wer auf einer neu gebauten Mauer steht, wird daneben gesetzt. Nicht die Turnierritter (und du in den Schranken):
     // Sie reiten feste Wege um Schranke und Zelte, ihr Wartepunkt vor dem Zelt liegt auf einem gesperrten Feld.
-    const scripted = u.tourney || (u === p && G.tour && G.tour.lock);
+    // Gespiegelte Figuren (beim Gast die Gruppen des Gastgebers) stellt ihr Rechner, nicht wir
+    const scripted = u.tourney || (u === p && G.tour && G.tour.lock) || (u.group && u.group.mirror);
     if (!u.hidden && !scripted && !isWalkable(G.world, u.x, u.y)) {
       const n = nearestWalkable(G.world, Math.floor(u.x), Math.floor(u.y), 4);
       if (n) { u.x = n.x + 0.5; u.y = n.y + 0.5; u.chase = null; }
@@ -1277,7 +1280,12 @@ function separate(dt = 0.016) {
   const cells = new Map();
   list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 32768 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });
   const W = G.world;
-  const moveBy = (u, dx, dy) => { if (u.kind !== 'player' && !u.tourney && isWalkable(W, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return true; } return false; };
+  // Wen ein anderer Rechner bewegt (Mitspieler und ihr Gefolge, beim Gast die Gruppen des Gastgebers), schiebt dieser
+  // Rechner nicht: Sonst zieht der nächste Stand die Figur zurück, und sie springt hin und her. Wer an ihn stößt, weicht
+  // allein aus.
+  const netzFest = (u) => u.team === 'remote' || !!(u.group && u.group.mirror);
+  const fest = (u) => u.kind === 'player' || u.tourney || netzFest(u);
+  const moveBy = (u, dx, dy) => { if (!fest(u) && isWalkable(W, u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return true; } return false; };
   // Kameraden direkt hinter u (gegen die Druckrichtung), die mitschieben
   const support = (u, nx, ny) => {
     const bx = u.x - nx * 0.75, by = u.y - ny * 0.75, cx = Math.floor(bx), cy = Math.floor(by);
@@ -1300,9 +1308,11 @@ function separate(dt = 0.016) {
       const foes = (a.combatT > 0 || b.combatT > 0) && isEnemy(a, b);
       if (!foes) {
         if (d >= min || Math.abs(dx) > 0.6 || Math.abs(dy) > 0.6) continue;
-        const push = (min - d) * 0.5, nx = dx / d, ny = dy / d;
-        if (a.kind !== 'player' && isWalkable(W, a.x - nx * push, a.y - ny * push)) { a.x -= nx * push; a.y -= ny * push; }
-        if (b.kind !== 'player' && isWalkable(W, b.x + nx * push, b.y + ny * push)) { b.x += nx * push; b.y += ny * push; }
+        const fa = netzFest(a), fb = netzFest(b);
+        if (fa && fb) continue;
+        const push = (min - d) * (fa || fb ? 1 : 0.5), nx = dx / d, ny = dy / d;
+        if (a.kind !== 'player' && !fa && isWalkable(W, a.x - nx * push, a.y - ny * push)) { a.x -= nx * push; a.y -= ny * push; }
+        if (b.kind !== 'player' && !fb && isWalkable(W, b.x + nx * push, b.y + ny * push)) { b.x += nx * push; b.y += ny * push; }
         continue;
       }
       if (d > SHOVE_RANGE) continue;
@@ -1327,7 +1337,7 @@ function separate(dt = 0.016) {
         }
         if (over > 0.001) {
           // Was dann noch überlappt, verteilt sich nach der Masse
-          const ma = massOf(a), mb = massOf(b), ka = mb / (ma + mb);
+          const ma = massOf(a), mb = massOf(b), ka = netzFest(a) ? 0 : netzFest(b) ? 1 : mb / (ma + mb);
           moveBy(a, -nx * over * ka, -ny * over * ka); moveBy(b, nx * over * (1 - ka), ny * over * (1 - ka));
         }
       }
@@ -1566,7 +1576,10 @@ function chooseDest(g) {
     // Ein fester Auftrag (Gaukler auf dem Weg zu deiner Burg, reisende.js)
     dest = g.forced;
   } else {
-    const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 20, 150 * MAP_S));
+    // Reisende mit Karren fahren nicht in Burgen: Die Tore sind eng, und dort gibt es keinen Markt für sie
+    let ziele = sitesFor(g.type);
+    if (g.local && g.members.some((m) => m.wagon)) ziele = ziele.filter((x) => x.type !== 'burg');
+    const s = pick(reachableSites(ziele, g.x, g.y, 20, 150 * MAP_S));
     if (s) { dest = { x: s.x + rand(-1, 1), y: s.y + rand(-1, 1) }; g.destSite = s.id; }
   }
   if (!dest) { g.wait = 3; return; }

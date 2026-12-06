@@ -510,24 +510,26 @@ export function finishConstruction() {
   G.celebrate = { id: c.id, level: c.level, plot: c.plot, type: c.type, t0: G.time };
 }
 
-// Vor der Mauer: Belagerer und Plünderer brennen Gebäude nieder (frac: Anteil)
-export function burnOuterPlots(frac, by, vorburg = false) {
-  const plots = castlePlots(), lay = castleLayout(), hit = [];
+// Vor der Mauer: Belagerer und Plünderer brennen Gebäude nieder (frac: Anteil). vorburg: true nur die Vorburg (der äußere
+// Ring ist gefallen), 'alle' alles vor dem inneren Ring (die Burg ist gestürmt); innen: Anteil im inneren Hof
+export function burnOuterPlots(frac, by, vorburg = false, innen = 0) {
+  const plots = castlePlots(), lay = castleLayout(), hit = [], hitIn = [];
   for (let i = 0; i < plots.length; i++) {
-    const p = plots[i];
+    const p = plots[i], L = lay[i];
+    if (!p || p.dmg || !L) continue;
     // In der Vorburg hinter dem äußeren Ring kommen die Belagerer erst heran, wenn der Ring gefallen ist (vorburg)
-    if (!p || p.dmg || lay[i].inner || (vorburg ? !lay[i].vorburg : lay[i].vorburg && G.s.castle.outer) || Math.random() >= frac) continue;
-    p.dmg = 1; hit.push(BUILDINGS[p.id].name);
+    const f = L.inner ? innen : vorburg === 'alle' ? frac : (vorburg ? !L.vorburg : L.vorburg && G.s.castle.outer) ? 0 : frac;
+    if (!f || Math.random() >= f) continue;
+    p.dmg = 1; (L.inner ? hitIn : hit).push(BUILDINGS[p.id] ? BUILDINGS[p.id].name : p.id);
   }
-  if (hit.length) {
-    const cnt = {};
-    for (const n of hit) cnt[n] = (cnt[n] || 0) + 1;
-    const list = Object.entries(cnt).map(([n, k]) => (k > 1 ? `${k} × ${n}` : n)).join(', ');
-    log(`Vor den Mauern gehen in Flammen auf: ${list} (${by}). Bessere sie aus, sonst bleiben sie nutzlos.`, 'bad');
-    if (hit.includes(BUILDINGS.schafzucht.name)) refreshCastleHerd();
+  const liste = (h) => { const cnt = {}; for (const n of h) cnt[n] = (cnt[n] || 0) + 1; return Object.entries(cnt).map(([n, k]) => (k > 1 ? `${k} × ${n}` : n)).join(', '); };
+  if (hit.length) log(`Vor den Mauern gehen in Flammen auf: ${liste(hit)} (${by}). Bessere sie aus, sonst bleiben sie nutzlos.`, 'bad');
+  if (hitIn.length) log(`Im Burghof wüten die Plünderer: ${liste(hitIn)} sind verwüstet (${by}). Bessere sie aus, sonst bleiben sie nutzlos.`, 'bad');
+  if (hit.length || hitIn.length) {
+    if (hit.includes(BUILDINGS.schafzucht.name) || hitIn.includes(BUILDINGS.schafzucht.name)) refreshCastleHerd();
     G.castleDirty = true;
   }
-  return hit.length;
+  return hit.length + hitIn.length;
 }
 
 // ---------------------------------------------------------------- Anwerben

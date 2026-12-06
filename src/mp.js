@@ -305,6 +305,7 @@ function welcome(mp, from, d) {
   p.seat = seat;
   remember(mp, p);
   p.joinUntil = performance.now() / 1000 + JOIN_GRACE;
+  p.wv = null;   // was er von der Welt kennt (mpwelt.js): Er fängt neu an, alles kommt mit allen Angaben
   if (G.plog) G.plog('mp', `Willkommen an ${p.name}`, { id: from, sitz: seat });
   const st = (mp.stands || {})[seat], stand = st && st.data && sameName(st.name, p.name) ? st.data : null;
   mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });

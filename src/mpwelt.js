@@ -22,6 +22,7 @@ import { SHIRES, shireOwner, isHumanOwner, claimShire, ownerColor } from './shir
 import { holdings, applyHoldings, dropHolding, isOwnSite } from './holdings.js';
 import { rand } from './rng.js';
 import { cityInside, castleYard } from './world.js';
+import { burnOuterPlots } from './castle.js';
 
 const isHost = () => !!(G.mp && G.mp.role === 'host');
 const isGuest = () => !!(G.mp && G.mp.role === 'guest');
@@ -32,12 +33,6 @@ function encMember(m) {
   const fl = (m.mounted ? 1 : 0) | (m.swing > 0 ? 2 : 0) | (m.run ? 4 : 0) | (m.female ? 8 : 0);
   return [m.id, m.cls, +m.x.toFixed(2), +m.y.toFixed(2), Math.max(0, Math.round(m.hp)), Math.round(m.st.maxHp), fl,
     m.eq.waffe || null, m.eq.ruestung || null, m.eq.schild || null, m.eq.pferd || null, m.tunic || null, m.livery || null, m.look || null, m.level || 1, m.name || '', m.wagon || 0];
-}
-// seat: für wen; im Kampf heißt die Gruppe nur für den, gegen den sie kämpft (foes)
-function encGroup(g, seat) {
-  const lead = g.members[0];
-  const fl = (g.engaged && (!g.foes || g.foes.has(seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0);
-  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), g.members.map(encMember), g.leadSeat || '', g.herrId || ''];
 }
 function siegeOut() {
   const sg = G.siege;
@@ -57,6 +52,26 @@ function siegeOut() {
     psg: sg.passage ? { kind: sg.passage.kind, x: sg.passage.x, y: sg.passage.y } : null, entry: sg.entry || null, nb: sg.tres ? sg.tres.map((t) => [+t.x.toFixed(1), +t.y.toFixed(1), Math.min(60, G.time - t.fired)]) : null,
   };
 }
+// Kurzer Stand einer Figur, deren Aussehen der Gast schon kennt: Kennung, Lage, Leben, Merkmale
+function encMemberKurz(m) {
+  const fl = (m.mounted ? 1 : 0) | (m.swing > 0 ? 2 : 0) | (m.run ? 4 : 0) | (m.female ? 8 : 0);
+  return [m.id, +m.x.toFixed(2), +m.y.toFixed(2), Math.max(0, Math.round(m.hp)), fl];
+}
+const memberKey = (m) => `${m.eq.waffe}|${m.eq.ruestung}|${m.eq.schild}|${m.eq.pferd}|${m.tunic}|${m.livery}|${m.look}|${m.level}|${m.wagon}|${Math.round(m.st.maxHp)}`;
+// Wie viel hinübergeht: die nächsten Gruppen zuerst, höchstens so viele Gruppen und Figuren (sonst staut sich die
+// Verbindung, und die Stände kommen gebündelt und springend an); ferne Gruppen nur jede Sekunde
+const WV_GRUPPEN = 180, WV_FIGUREN = 1800, WV_JE_GRUPPE = 250, WV_NAH = 45, WV_FERN_ALLE = 1, WV_VOLL_ALLE = 4;
+// p.seat: für wen; im Kampf heißt die Gruppe nur für den, gegen den sie kämpft (foes)
+function encGroupFuer(g, p, now, st) {
+  const lead = g.members[0];
+  const fl = (g.engaged && (!g.foes || g.foes.has(p.seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0);
+  const ms = [];
+  for (const m of g.members.slice(0, WV_JE_GRUPPE)) {
+    const k = memberKey(m), v = st.voll.get(m.id);
+    if (!v || v.g !== g.id || v.k !== k || now - v.t > WV_VOLL_ALLE) { ms.push(encMember(m)); st.voll.set(m.id, { t: now, k, g: g.id }); } else ms.push(encMemberKurz(m));
+  }
+  return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), ms, g.leadSeat || '', g.herrId || ''];
+}
 let worldT = 0;
 mpOnTick((mp, dt) => {
   if (!G.started || !G.s) return;
@@ -64,17 +79,35 @@ mpOnTick((mp, dt) => {
   worldT += dt;
   if (worldT < 0.25) return;
   worldT = 0;
-  const sg = siegeOut();
+  const sg = siegeOut(), now = performance.now() / 1000;
   for (const p of mp.peers.values()) {
     const h = p.unit;
     if (!h) continue;
-    const list = [];
+    // Was dieser Gast schon hat: wann jede Gruppe zuletzt ging, welche Figuren er mit allen Angaben kennt
+    const st = p.wv || (p.wv = { gT: new Map(), voll: new Map() });
+    const nah = [];
     for (const g of G.groups) {
       if (!g.members.length || g.mirror) continue;
-      const lead = g.members[0];
-      if (Math.hypot(lead.x - h.x, lead.y - h.y) < WORLD_VIEW) list.push(encGroup(g, p.seat));
+      const lead = g.members[0], d = Math.hypot(lead.x - h.x, lead.y - h.y);
+      if (d < WORLD_VIEW) nah.push([d, g]);
     }
-    mpSendTo(p.id, 'gruppen', { g: list, sg });
+    nah.sort((a, b) => a[0] - b[0]);
+    const list = [], ids = [], drin = new Set();
+    let figuren = 0;
+    for (const [d, g] of nah) {
+      if (ids.length >= WV_GRUPPEN || figuren >= WV_FIGUREN) break;
+      ids.push(g.id); drin.add(g.id);
+      figuren += Math.min(g.members.length, WV_JE_GRUPPE);
+      const zuletzt = st.gT.get(g.id);
+      // Nahe und kämpfende Gruppen jedes Mal, ferne jede Sekunde (der Gast rechnet ihre Bewegung dazwischen weiter)
+      if (zuletzt != null && d > WV_NAH && !g.engaged && now - zuletzt < WV_FERN_ALLE) continue;
+      st.gT.set(g.id, now);
+      list.push(encGroupFuer(g, p, now, st));
+    }
+    // Wer aus der Sicht ist, kommt beim nächsten Mal mit allen Angaben (der Gast hat ihn dann gelöscht)
+    for (const id of st.gT.keys()) if (!drin.has(id)) st.gT.delete(id);
+    if (st.voll.size > 6000) for (const [id, v] of st.voll) if (now - v.t > WV_VOLL_ALLE) st.voll.delete(id);
+    mpSendTo(p.id, 'gruppen', { g: list, ids, sg });
   }
 });
 
@@ -88,9 +121,11 @@ G.mirrorMember = mirrorMember;
 mpOn('gruppen', (mp, from, d) => {
   if (!isGuest() || from !== mp.hostId || !d || !Array.isArray(d.g) || !G.started) return;
   const old = new Map(G.groups.filter((g) => g.mirror).map((g) => [g.id, g]));
-  const seen = new Set();
+  // ids: alle Gruppen in deiner Sicht, auch die, deren Stand diesmal nicht mitkam (ferne gehen seltener)
+  const seen = new Set(Array.isArray(d.ids) ? d.ids.slice(0, 400) : []);
+  const now = performance.now() / 1000;
   let changed = false;
-  for (const r of d.g.slice(0, 160)) {
+  for (const r of d.g.slice(0, 200)) {
     if (!Array.isArray(r) || !GROUP_TYPES[r[1]] || !Array.isArray(r[9])) continue;
     const [id, type, fl, questId, qOwner, herrHeer, faction, x, y, ms, leadSeat, herrId] = r;
     seen.add(id);
@@ -106,8 +141,21 @@ mpOn('gruppen', (mp, from, d) => {
     g.engaged = !!(fl & 1) || (g.localEngage || 0) > G.time; g.provoked = !!(fl & 2); g.army = !!(fl & 4); g.defender = fl & 8 ? 1 : null;
     g.tx = numW(x, g.x); g.ty = numW(y, g.y);
     const was = new Map(g.members.map((m) => [m.id, m])), keep = [];
-    for (const q of ms.slice(0, 80)) {
-      if (!Array.isArray(q) || !CLASSES[q[1]]) continue;
+    for (const q of ms.slice(0, 260)) {
+      if (!Array.isArray(q)) continue;
+      // Kurzer Stand: nur Lage, Leben und Merkmale einer Figur, die wir schon kennen
+      if (q.length === 5) {
+        const m = was.get(q[0]);
+        if (!m) continue;
+        spiegelLage(m, numW(q[1], m.x), numW(q[2], m.y), now);
+        m.hp = Math.max(0, Math.min(m.st.maxHp, numW(q[3], m.hp)));
+        const f = numW(q[4]);
+        m.mounted = !!(f & 1); m.run = !!(f & 4); m.female = !!(f & 8);
+        if ((f & 2) && !(m.swing > 0)) m.swing = 0.3;
+        keep.push(m);
+        continue;
+      }
+      if (!CLASSES[q[1]]) continue;
       const [mid, cls, mx, my, hp, mhp, mfl, w, ru, sc, pf, tunic, livery, look, lv, name, wagon] = q;
       const eq = { waffe: ITEMS[w] ? w : null, ruestung: ITEMS[ru] ? ru : null, schild: ITEMS[sc] ? sc : null, pferd: ITEMS[pf] ? pf : null };
       let m = was.get(mid);
@@ -118,9 +166,7 @@ mpOn('gruppen', (mp, from, d) => {
       }
       const eqKey = JSON.stringify(eq);
       if (m._eqKey !== eqKey) { m._eqKey = eqKey; m.eq = eq; computeStats(m); }
-      // Protokoll: wie weit die gespiegelte Figur vom neuen Stand des Gastgebers entfernt war
-      else if (G.plogSprung && m.tx != null) G.plogSprung(Math.hypot(numW(mx, m.x) - m.x, numW(my, m.y) - m.y));
-      m.tx = numW(mx, m.x); m.ty = numW(my, m.y);
+      spiegelLage(m, numW(mx, m.x), numW(my, m.y), now);
       m.st.maxHp = Math.max(1, numW(mhp, 1)); m.hp = Math.max(0, Math.min(m.st.maxHp, numW(hp, 1)));
       m.mounted = !!(mfl & 1); m.run = !!(mfl & 4); m.female = !!(mfl & 8);
       if ((mfl & 2) && !(m.swing > 0)) m.swing = 0.3;
@@ -135,22 +181,47 @@ mpOn('gruppen', (mp, from, d) => {
   if (changed) rebuildUnits();
   applySiegeMirror(d.sg || null);
 });
+// Neuer Stand vom Gastgeber: Ziel setzen und aus den letzten zwei Ständen die Geschwindigkeit schätzen, mit der die Figur
+// bis zum nächsten Stand weiterläuft (ferne Gruppen kommen nur jede Sekunde, sie sollen trotzdem gleichmäßig gehen)
+function spiegelLage(m, x, y, now) {
+  // Protokoll: wie weit die gespiegelte Figur vom neuen Stand des Gastgebers entfernt war
+  if (G.plogSprung && m.tx != null) G.plogSprung(Math.hypot(x - m.x, y - m.y));
+  if (m.rxT != null && m.rx != null) {
+    const ddt = now - m.rxT;
+    if (ddt > 0.08 && ddt < 2.5) {
+      let vx = (x - m.rx) / ddt, vy = (y - m.ry) / ddt;
+      const v = Math.hypot(vx, vy);
+      if (v > 9) { vx = 0; vy = 0; }   // ein Sprung beim Gastgeber (Tor, Fähre): nicht hochrechnen
+      m.vx = vx; m.vy = vy; m.vBis = now + Math.min(1.3, ddt * 1.3);
+    }
+  }
+  m.rx = x; m.ry = y; m.rxT = now;
+  m.tx = x; m.ty = y;
+}
+// Eine gespiegelte Figur ein Bild weiter: mit der geschätzten Geschwindigkeit weiter, dann gleitend zum Ziel; weit
+// daneben (frisch in Sicht, Fähre) gleich hinsetzen, sonst je weiter, desto schneller. Auch für die Truppen der
+// Mitspieler (pvp.js)
+function spiegelGleiten(m, dt, now) {
+  if (m.vBis > now && (m.vx || m.vy)) { m.tx += m.vx * dt; m.ty += m.vy * dt; }
+  const dx = m.tx - m.x, dy = m.ty - m.y, dd = Math.hypot(dx, dy);
+  if (dd > 12) { m.x = m.tx; m.y = m.ty; }
+  else if (dd > 0.01) {
+    const kk = Math.min(1, dt * (8 + dd * 3));
+    m.x += dx * kk; m.y += dy * kk;
+    m.dirX = dx / dd; m.dirY = dy / dd;
+    const sx = dx - dy;
+    if (Math.abs(sx) > 0.02) m.facing = sx >= 0 ? 1 : -1;
+  }
+  m.moving = dd > 0.03;
+}
+G.spiegelLage = spiegelLage;
+G.spiegelGleiten = spiegelGleiten;
 function smoothMirrors(dt) {
-  const k = Math.min(1, dt * 8);
+  const k = Math.min(1, dt * 8), now = performance.now() / 1000;
   for (const g of G.groups) {
     if (!g.mirror) continue;
     g.x += (g.tx - g.x) * k; g.y += (g.ty - g.y) * k;
-    for (const m of g.members) {
-      const dx = m.tx - m.x, dy = m.ty - m.y, dd = Math.hypot(dx, dy);
-      if (dd > 6) { m.x = m.tx; m.y = m.ty; }
-      else if (dd > 0.01) {
-        m.x += dx * k; m.y += dy * k;
-        m.dirX = dx / dd; m.dirY = dy / dd;
-        const sx = dx - dy;
-        if (Math.abs(sx) > 0.02) m.facing = sx >= 0 ? 1 : -1;
-      }
-      m.moving = dd > 0.03;
-    }
+    for (const m of g.members) spiegelGleiten(m, dt, now);
   }
   const sg = G.siege;
   if (sg && sg.mirror) for (const sh of sg.shots) sh.t += dt;
@@ -446,7 +517,21 @@ function plundered(s, by) {
   G.s.gold -= lost;
   for (const k of Object.keys(G.s.castle.storage)) G.s.castle.storage[k] = Math.floor(G.s.castle.storage[k] * 0.6);
   log(`${by} hat ${s.name} gestürmt und geplündert! Verloren: ${lost} Gold und ein Teil der Vorräte. Die Burg bleibt deine.`, 'bad');
+  // Gestürmt: Vor den Mauern brennt es, im Hof wüten die Plünderer (alle sehen es über den Stand deiner Burg, mp.js storeCastle)
+  burnOuterPlots(0.5, by, 'alle', 0.3);
 }
+// Gastgeber: Die Belagerung der Heimburg eines Gastes läuft hier; was dabei niederbrennt, brennt bei ihm (siege.js heimBrand)
+G.mpHeimBrand = (s, by, frac, vorburg, innen) => {
+  if (!isHost()) return;
+  const o = shireOwner(s.id), seat = isHumanOwner(o) ? o.slice(2) : s.id, vp = mpPeerOfSeat(seat);
+  if (vp) mpSendTo(vp, 'heimBrand', { site: s.id, by, f: frac, v: vorburg, i: innen });
+};
+mpOn('heimBrand', (mp, from, d) => {
+  const s = d && siteById(d.site);
+  if (from !== mp.hostId || !s || s.id !== G.s.seat) return;
+  const f = (x) => Math.max(0, Math.min(0.8, +x || 0));
+  burnOuterPlots(f(d.f), typeof d.by === 'string' ? d.by.slice(0, 80) : 'Die Belagerer', d.v === 'alle' ? 'alle' : !!d.v, f(d.i));
+});
 mpOn('gepluendert', (mp, from, d) => {
   const s = d && siteById(d.site);
   if (from !== mp.hostId || !s) return;

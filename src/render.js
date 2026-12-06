@@ -8122,8 +8122,11 @@ function drawAnimal(c, a, x, y) {
     // Laufschritt auf der Flucht und im Angriff (Wolf, Bär, Keiler; beim Gast kommt der Angriff als „wütend“)
     const hetz = a.flee > 0 || a.angriff || a.wuetend;
     const run = a.moving && hetz && (a.kind === 'hirsch' || a.kind === 'reh' || TIER_RENNT[a.kind] || TIER_K[a.kind] >= 0.24);
-    const col = run ? 4 : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
-    const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : 0;
+    // Galopp: gestreckt (Spalte 4) und gesammelt (Schrittbilder) im Wechsel, Hirsch und Reh springen dabei; erschöpftes
+    // Wild (animals.js, a.puste) galoppiert langsamer
+    const gal = run ? a.anim * (1.8 + 1.2 * (a.puste ?? 1)) : 0, gp = gal % 1;
+    const col = run ? (gp < 0.45 ? 4 : gp < 0.7 ? 2 : 1) : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
+    const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : run ? -Math.sin(Math.min(1, gp / 0.45) * Math.PI) * (a.kind === 'hirsch' || a.kind === 'reh' || a.kind === 'gaemse' ? 3.2 : 1.4) : 0;
     if (a.kind === 'ente') { c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2); c.stroke(); }
     c.translate(0, bob);
     // 3D-Nahansicht (nah3d.js): nah herangezoomt das Tier live in 3D, solange es ein Modell hat

@@ -59,7 +59,7 @@ import {
   swearTo, sendSupport, supportCost, supportActive, humanOaths, oathChoices, oathLand, oathNom, isWarSide,
 } from './war.js';
 import { HOSTS, HOST_IDS, commanders, commander, cmdName, cmdWesen, leaderDef, statusText, TRAITS, MEN_MAX, hostEnemies } from './heerfuehrer.js';
-import { captiveList, holderName, ransomOwn, exchangeFor, swapCandidate, buyOther, breakOut, giveBack, keepCaptive, releaseHeld } from './gefangen.js';
+import { captiveList, holderName, ransomOwn, exchangeFor, swapCandidate, buyOther, breakOut, giveBack, keepCaptive, releaseHeld, kerkerGruppen, kerkerLoesegeld, kerkerWerben, kerkerFrei } from './gefangen.js';
 import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
 import { WEATHER_NAME, weatherKind } from './weather.js';
@@ -1169,14 +1169,16 @@ function seePanel() {
 function storeKeep(g) { return FOOD_GOODS.includes(g) ? Math.ceil((foodNeed() * 7) / FOOD_GOODS.length) : 0; }
 function marketTable(site) {
   const town = G.s.towns[site.id], ship = koggeAt(site.id);
+  // Aus dem Burglager verkaufst du nur auf deinem eigenen Markt (Sitz, eigene Orte); in der Fremde nur, was du dabeihast
+  const eigen = isOwnSite(site) || G.ui.panel === 'castle';
   // Nur, was es hier gibt oder was du dabeihast (sonst wird die Liste mit über vierzig Waren lang), nach Gruppen
   const makes = new Set(siteMakes(site)), needs = new Set(siteNeeds(site));
-  const goods = GOOD_IDS.filter((g) => (town.stock[g] || 0) > 0 || G.s.cargo[g] || G.s.castle.storage[g] || (ship && holdOf(g)) || needs.has(g));
+  const goods = GOOD_IDS.filter((g) => (town.stock[g] || 0) > 0 || G.s.cargo[g] || (eigen && G.s.castle.storage[g]) || (ship && holdOf(g)) || needs.has(g));
   const order = Object.keys(GOOD_CATS);
   goods.sort((a, b) => order.indexOf(GOODS[a].cat) - order.indexOf(GOODS[b].cat));
   let lastCat = null;
   const rows = goods.map((g) => {
-    const head = GOODS[g].cat !== lastCat ? `<tr class="group"><th colspan="9">${esc(GOOD_CATS[GOODS[g].cat] || '')}</th></tr>` : '';
+    const head = GOODS[g].cat !== lastCat ? `<tr class="group"><th colspan="${eigen ? 9 : 7}">${esc(GOOD_CATS[GOODS[g].cat] || '')}</th></tr>` : '';
     lastCat = GOODS[g].cat;
     const tag = makes.has(g) ? '<span class="tag cheap">von hier</span>' : GOODS[g].fern ? '<span class="tag dear">Fernware</span>' : needs.has(g) && (town.stock[g] || 0) < 10 ? '<span class="tag dear">gefragt</span>' : '';
     const have = (G.s.cargo[g] || 0) + (ship ? holdOf(g) : 0), stored = G.s.castle.storage[g] || 0;
@@ -1188,18 +1190,18 @@ function marketTable(site) {
       <td class="num">${sellPrice(site, g)}</td>
       <td class="btns"><button class="btn sm" data-act="sell" data-good="${g}" data-n="1" ${have ? '' : 'disabled'}>−1</button><button class="btn sm" data-act="sell" data-good="${g}" data-n="all" ${have ? '' : 'disabled'}>alle</button></td>
       <td class="num strong">${have}</td>
-      <td class="num">${stored}</td>
-      <td class="btns"><button class="btn sm" data-act="sellstore" data-good="${g}" ${stored ? '' : 'disabled'} title="Alles davon aus dem Burglager verkaufen, je ${storedSellPrice(site, g)} Gold">verkaufen</button></td>
+      ${eigen ? `<td class="num">${stored}</td>
+      <td class="btns"><button class="btn sm" data-act="sellstore" data-good="${g}" ${stored ? '' : 'disabled'} title="Alles davon aus dem Burglager verkaufen, je ${storedSellPrice(site, g)} Gold">verkaufen</button></td>` : ''}
     </tr>`;
   }).join('');
-  const storeVal = GOOD_IDS.reduce((a, g) => a + Math.max(0, (G.s.castle.storage[g] || 0) - storeKeep(g)) * storedSellPrice(site, g), 0);
+  const storeVal = !eigen ? 0 : GOOD_IDS.reduce((a, g) => a + Math.max(0, (G.s.castle.storage[g] || 0) - storeKeep(g)) * storedSellPrice(site, g), 0);
   return `<p class="meta">Ladung <b>${cargoUsed()}/${cargoCap()}</b>${ship ? ` · Laderaum der Kogge <b>${holdLoad()}/${KOGGE.hold}</b>` : ''} · Gold <b>${fmt(G.s.gold)}</b>${isAlly('gilde') ? ' · Gildenrabatt aktiv' : ''}</p>
   <div class="table-wrap"><table class="market">
-    <thead><tr><th>Ware</th><th${tipAttr('vorrat')}>Vorrat</th><th${tipAttr('kauf')}>Kauf</th><th></th><th${tipAttr('verkauf')}>Verkauf</th><th></th><th${tipAttr('ladungSp')}>Ladung</th><th${tipAttr('lagerSp')}>Lager</th><th></th></tr></thead>
+    <thead><tr><th>Ware</th><th${tipAttr('vorrat')}>Vorrat</th><th${tipAttr('kauf')}>Kauf</th><th></th><th${tipAttr('verkauf')}>Verkauf</th><th></th><th${tipAttr('ladungSp')}>Ladung</th>${eigen ? `<th${tipAttr('lagerSp')}>Lager</th><th></th>` : ''}</tr></thead>
     <tbody>${rows}</tbody>
   </table></div>
-  <div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
-  <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>
+  ${eigen ? `<div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
+  <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>` : '<p class="hint">Aus deinem Burglager verkaufst du nur auf deinem eigenen Markt. Hier handelst du mit dem, was du dabeihast; lade Waren in der Burg auf (Burg → Lager → aufladen) oder schick einen Gefährten auf Handelsfahrt (Gefolge → Reisen &amp; Handel).</p>'}
   <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>`;
 }
 
@@ -1334,7 +1336,7 @@ function castlePanel() {
     case 'bergfried': body = keepView(); break;
     case 'familie': body = familyView(); break;
     case 'feste': body = festeView(site); break;
-    case 'halle': body = castleHall(); break;
+    case 'halle': body = castleHall() + kerkerHtml(); break;
     case 'gefolge': body = partyView(true); break;
     case 'lager': body = castleStore(); break;
     case 'ruest': body = shopView(site); break;
@@ -1811,6 +1813,20 @@ function politicsPanel() {
 }
 
 // ---------------------------------------------------------------- Politik: Übersicht
+// Dein Kerker: Gefangene aus deinen Feldschlachten, je Seite eine Zeile (gefangen.js)
+function kerkerHtml() {
+  const gr = kerkerGruppen();
+  if (!gr.length) return '';
+  const row = (e) => {
+    const k = esc(e.key), gl = e.key === 'gesetzlos', offen = e.n - e.nein;
+    const btns = `<button class="btn sm primary" data-act="kklg" data-key="${k}">${gl ? 'Dem Vogt übergeben' : 'Lösegeld fordern'} (${fmt(e.ransom)})</button>`
+      + `<button class="btn sm" data-act="kkwerb" data-key="${k}"${offen > 0 && (gl || e.n > e.kn) ? '' : ' disabled'} title="Gemeine und Raubritter dienen dir, wenn sie wollen; Ritter einer Partei nie">In Dienst nehmen</button>`
+      + `<button class="btn sm" data-act="kkfrei" data-key="${k}" title="${gl ? 'Sie laufen in die Wälder' : 'Ihre Seite dankt es dir, Ritterlichkeit bringt Ruhm'}">Freilassen</button>`;
+    return `<div class="action"><div><b>${e.n} ${esc(e.name)}</b> <span class="muted">${e.kn ? `(davon ${e.kn} Ritter)` : ''}</span><p>${esc(e.namen.join(', '))}${e.n > e.namen.length ? ' …' : ''}. Seit Tag ${e.day}; ${gl ? 'der Vogt holt sie' : 'ihre Seite zahlt von selbst'} nach 7 Tagen.${e.nein ? ` ${e.nein} wollen dir nicht dienen.` : ''}</p></div><div class="btns">${btns}</div></div>`;
+  };
+  return `<h3>Dein Kerker</h3><p class="hint">Gefangene aus deinen Feldschlachten. Jeder kostet 1 Gold am Tag für Brot, manche entkommen.</p><div class="captives">${gr.map(row).join('')}</div>`;
+}
+
 // Kriege der Parteien, Landfrieden, deine Fehden und Feinde, Bündnisse und Eide, Gefangene und Geiseln
 const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind' };
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -1876,6 +1892,7 @@ function overviewView() {
   const block = (title, rows, empty) => `<h3>${title}</h3>${rows ? `<ul class="warnews">${rows}</ul>` : `<p class="muted">${empty}</p>`}`;
   return `<p class="hint">Gefangene kommen gegen Lösegeld frei, im Austausch oder durch Flucht (jeden Tag gewürfelt). Wer einen fremden Gefangenen freikauft oder befreit, gibt ihn zurück oder behält ihn als Geisel; beides wirkt auf die Beziehungen.</p>
     <h3>Gefangene und Geiseln</h3>${caps.length ? `<div class="captives">${caps.map(capRow).join('')}</div>` : '<p class="muted">Niemand ist gerade in Gefangenschaft.</p>'}
+    ${kerkerHtml()}
     ${block('Kriege', warRows + sieges, 'Kein Krieg.')}
     ${block('Landfrieden', lfRows, 'Nirgends gilt gerade Landfrieden. Die Könige rufen ihn von Zeit zu Zeit aus; wer ihn bricht, verliert ihr Wohlwollen, und wer es dreimal tut, bekommt Krieg.')}
     ${stand ? `<h3>Acht, Bann und Fehden mit Herren</h3><div class="captives">${stand}</div>` : ''}
@@ -2733,9 +2750,10 @@ const ACTIONS = {
   xchapel: (d) => setChapelRelic(d.u),
   xunchapel: () => { G.s.chapelRelic = null; },
   xdismiss: (d) => confirmDialog('Entlassen? Er geht seiner Wege, das Handgeld ist verloren.', 'Entlassen', () => { dismissExtra(d.u); refreshPanel(); }),
-  sellstore: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg, r = sellStored(site, d.good, 9999); if (r.sold) log(`Aus dem Lager verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
+  sellstore: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; if (!site || !(isOwnSite(site) || G.ui.panel === 'castle')) return; const r = sellStored(site, d.good, 9999); if (r.sold) log(`Aus dem Lager verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
   sellstoreall: () => {
     const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg;
+    if (!site || !(isOwnSite(site) || G.ui.panel === 'castle')) return;
     let n = 0, gold = 0;
     for (const g of GOOD_IDS) { const r = sellStored(site, g, 9999, storeKeep(g)); n += r.sold; gold += r.earned; }
     if (n) log(`Das Lager ist verkauft: ${n} Waren für ${fmt(gold)} Gold (Vorrat für sieben Tage behalten).`, 'gold');
@@ -2792,6 +2810,9 @@ const ACTIONS = {
   kswap: () => { exchangeFor('held', 'held'); },
   kwait: (d) => { const n = Math.max(1, Math.min(7, Number(d.d) || 1)); for (let i = 0; i < n && G.s.captive; i++) passHours(24); if (G.s.captive) refreshPanel(); },
   cpay: (d) => { ransomOwn(d.k, capRef(d)); refreshPanel(); },
+  kklg: (d) => { kerkerLoesegeld(d.key); refreshPanel(); },
+  kkwerb: (d) => { kerkerWerben(d.key); refreshPanel(); },
+  kkfrei: (d) => { kerkerFrei(d.key); refreshPanel(); },
   fhacht: () => { if (G.achtSuehne) G.achtSuehne(); },
   fhsuehne: (d) => { if (G.fehdeSuehne) G.fehdeSuehne(d.id); },
   cswap: (d) => { exchangeFor(d.k, capRef(d)); refreshPanel(); },

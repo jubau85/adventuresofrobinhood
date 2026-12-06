@@ -174,9 +174,19 @@ function troopKind() { return 'gefaehrte'; }
 // bearers: Fahnenträger deiner Banner (banner.js, G.ownBearers): Name des Führers, beim eigenen Banner leer
 // sid: Kennung des Banners, in dem der Mann steht (Truppen: u.banner; Gefährten: das Banner, das sie führen), für die
 // Feldschlacht zwischen Menschen (banner.js, Schattenbanner der Mitspieler)
+// Wen die anderen schon mit allen Angaben kennen (Kennung → Zeit und Schlüssel): Dann reicht der kurze Stand
+// [Kennung, x, y, Leben, Merkmale]; alle 4 Sekunden und bei jeder Änderung wieder alles (wer neu dazukommt, sieht ihn so
+// spätestens nach 4 Sekunden; tritt jemand bei, geht gleich wieder alles)
+const trVoll = new Map();
+let trVollPeers = -1;
 function enc(u, bearers, sid = null) {
   const fl = (u.mounted ? 1 : 0) | (u.swing > 0 ? 2 : 0) | (u.run ? 4 : 0) | (u.female ? 8 : 0);
   const fb = bearers && bearers.has(u) ? String(bearers.get(u) || '').slice(0, 24) : null;
+  const rid = ridOf(u), now = performance.now() / 1000;
+  const k = `${u.cls}|${u.eq.waffe}|${u.eq.ruestung}|${u.eq.schild}|${u.eq.pferd}|${u.tunic}|${u.livery}|${u.look}|${u.level}|${u.group ? u.group.id : 0}|${u.name}|${fb}|${sid}|${Math.round(u.st.maxHp)}`;
+  const v = trVoll.get(rid);
+  if (v && v.k === k && now - v.t < 4) return [rid, +u.x.toFixed(2), +u.y.toFixed(2), Math.max(0, Math.round(u.hp)), fl];
+  trVoll.set(rid, { t: now, k });
   return [ridOf(u), troopKind(u), u.cls, +u.x.toFixed(2), +u.y.toFixed(2), Math.max(0, Math.round(u.hp)), Math.round(u.st.maxHp), fl,
     u.eq.waffe || null, u.eq.ruestung || null, u.eq.schild || null, u.eq.pferd || null, u.tunic || null, u.livery || null, u.look || null, u.level || 1,
     u.group ? u.group.id : 0, u.name || '', fb, sid];
@@ -198,6 +208,8 @@ mpOnTick((mp, dt) => {
   troopT += dt;
   if (troopT < 0.25) return;
   troopT = 0;
+  if (trVollPeers !== mp.peers.size) { trVollPeers = mp.peers.size; trVoll.clear(); }
+  if (trVoll.size > 3000) trVoll.clear();
   const list = [];
   // Deine Banner (Name, Formation, Lage, Moral, Führer): Die anderen stellen sie in einer Feldschlacht als Schattenbanner auf
   const bn = G.ownBannerMeta ? G.ownBannerMeta() : [], leads = new Map();
@@ -222,8 +234,22 @@ mpOn('trupp', (mp, from, d, p) => {
   if (!p || !d || !Array.isArray(d.u)) return;
   const T = p.troops || (p.troops = new Map()), seen = new Set();
   if (!G.remoteUnits) G.remoteUnits = [];
+  const jetzt = performance.now() / 1000;
   for (const r of d.u.slice(0, TRUPP_MAX)) {
-    if (!Array.isArray(r) || typeof r[0] !== 'string' || !CLASSES[r[2]]) continue;
+    if (!Array.isArray(r) || typeof r[0] !== 'string') continue;
+    // Kurzer Stand einer Figur, die wir schon kennen (sonst kommt sie spätestens in 4 Sekunden mit allen Angaben)
+    if (r.length === 5) {
+      const u = T.get(r[0]);
+      if (!u) continue;
+      seen.add(r[0]);
+      if (G.spiegelLage) G.spiegelLage(u, num(r[1], u.x), num(r[2], u.y), jetzt); else { u.tx = num(r[1], u.x); u.ty = num(r[2], u.y); }
+      u.hp = Math.max(0, Math.min(u.st.maxHp, num(r[3], u.hp)));
+      const f = num(r[4]);
+      u.mounted = !!(f & 1); u.run = !!(f & 4); u.female = !!(f & 8);
+      if ((f & 2) && !(u.swing > 0)) u.swing = 0.3;
+      continue;
+    }
+    if (!CLASSES[r[2]]) continue;
     const [rid, rk, cls, x, y, hp, mhp, fl, w, ru, sc, pf, tunic, livery, look, lv, gid, name, fb, sid] = r;
     seen.add(rid);
     let u = T.get(rid);
@@ -239,7 +265,7 @@ mpOn('trupp', (mp, from, d, p) => {
     u.rk = 'gefaehrte'; u.seat = p.seat; u.gid = gid | 0;
     u.rsid = sid != null && Number.isFinite(+sid) ? +sid : null;
     if (p.unit) { u.feinde = p.unit.feinde; u.waldAlly = p.unit.waldAlly; }
-    u.tx = num(x, u.x); u.ty = num(y, u.y);
+    if (G.spiegelLage) G.spiegelLage(u, num(x, u.x), num(y, u.y), jetzt); else { u.tx = num(x, u.x); u.ty = num(y, u.y); }
     u.st.maxHp = Math.max(1, num(mhp, 1)); u.hp = Math.max(0, Math.min(u.st.maxHp, num(hp, 1)));
     u.mounted = !!(fl & 1); u.run = !!(fl & 4); u.female = !!(fl & 8);
     if ((fl & 2) && !(u.swing > 0)) u.swing = 0.3;
@@ -285,22 +311,15 @@ mpOn('trupp', (mp, from, d, p) => {
 });
 // Weich zwischen den Meldungen bewegen (wie die Helden der Mitspieler, mp.js)
 function smoothTroops(mp, dt) {
+  const now = performance.now() / 1000;
   for (const p of mp.peers.values()) {
     if (!p.troops) continue;
     for (const u of p.troops.values()) {
       if (u.swing > 0) u.swing -= dt;
       if (u.flash > 0) u.flash -= dt;
       if (u.combatT > 0) u.combatT -= dt;
-      const dx = u.tx - u.x, dy = u.ty - u.y, dd = Math.hypot(dx, dy);
-      if (dd > 6) { u.x = u.tx; u.y = u.ty; }
-      else if (dd > 0.01) {
-        const k = Math.min(1, dt * 8);
-        u.x += dx * k; u.y += dy * k;
-        u.dirX = dx / dd; u.dirY = dy / dd;
-        const sx = dx - dy;
-        if (Math.abs(sx) > 0.02) u.facing = sx >= 0 ? 1 : -1;
-      }
-      u.moving = dd > 0.03;
+      // mpwelt.js: mit geschätzter Geschwindigkeit weiter und gleitend zum gemeldeten Stand
+      if (G.spiegelGleiten) G.spiegelGleiten(u, dt, now);
       if (u.moving) u.anim += dt;
     }
   }

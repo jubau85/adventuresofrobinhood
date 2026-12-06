@@ -683,7 +683,7 @@ function beginBlockade(sg) {
       if (st) r.hp = st.open ? 0 : clamp(1 - (st.dmg || 0), 0, 1);
     }
     // Vor der eigenen Burg: Die Belagerer schlagen ihr Lager auf und brennen nieder, was vor den Mauern steht
-    if (isHome(s)) burnOuterPlots(0.45, GROUP_TYPES[army.type].nom);
+    heimBrand(s, GROUP_TYPES[army.type].nom, 0.45);
     if (Math.hypot(s.x - p.x, s.y - p.y) < 70) log(sg.walls ? `Die Tore von ${siteName(s)} schlagen zu, die Riegel fallen. Die Besatzung bezieht Stellung hinter der Mauer. Draußen schlagen die Belagerer ihr Lager auf und richten sich auf eine lange Belagerung ein.` : `Die Belagerung von ${siteName(s)} beginnt.`, 'bad');
   }
   syncWall(sg);
@@ -876,7 +876,7 @@ function ringTaken(sg, abstract = false) {
     // Die Vorburg fällt: Die Besatzung weicht hinter den inneren Ring zurück
     L.ring++;
     L.aMor += 8; L.dMor -= 10;
-    if (isHome(s)) burnOuterPlots(0.7, GROUP_TYPES[army.type].nom, true);
+    heimBrand(s, GROUP_TYPES[army.type].nom, 0.7, true);
     const wasIn = sg.walls && sg.walls.inside(p.x, p.y);
     setupWalls(sg);
     sg.gatesClosed = false; closeGates(sg);
@@ -983,6 +983,8 @@ export function dailySiege() {
       if (!rest) L.sutler = false;
     } else log(`Keine Rationen und kein Geld für die Verpflegung deines Aufgebots vor ${s.name}! Die Männer murren.`, 'bad');
   }
+  // Tag für Tag holen sich die Belagerer, was vor den Mauern noch steht; eine Blide trifft auch Gebäude im Hof
+  if (G.s.day > L.day0 && (isHome(s) || s.mpHome === 'peer')) heimBrand(s, GROUP_TYPES[sg.army.type].nom, 0.12, L.ring > 0 ? 'alle' : false, L.works.blide && !L.inKeep ? 0.05 * Math.min(3, L.works.blide) : 0);
   // Wer nicht selbst eingeschlossen ist, schickt Boten um Hilfe (die Seite des Ortes, solange kein Ring ums Lager geht)
   if (!isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {
     L.askedAuto = true;
@@ -1215,6 +1217,14 @@ function dissolveSiege(sg) {
   rebuildUnits();
 }
 
+// Schäden an einer Heimburg: an deiner eigenen, beim Gastgeber auch an der eines Mitspielers (mpwelt.js schickt sie ihm,
+// er brennt sie bei sich ab, und alle sehen sie über den gemeinsamen Stand seiner Burg)
+function heimBrand(s, by, frac, vorburg = false, innen = 0) {
+  if (isHome(s)) return burnOuterPlots(frac, by, vorburg, innen);
+  if (s.mpHome === 'peer' && G.mpHeimBrand) G.mpHeimBrand(s, by, frac, vorburg, innen);
+  return 0;
+}
+
 function endSiege(sg, how, quiet = false) {
   const s = sg.site, p = G.s.player, name = isHome(s) ? homeName() : s.name;
   const near = !quiet && Math.hypot(s.x - p.x, s.y - p.y) < 80;
@@ -1242,8 +1252,9 @@ function endSiege(sg, how, quiet = false) {
   } else if (how === 'gefallen') {
     if (!terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.4) damageBuilding(b, rand(0.2, 0.45));
     if (isHome(s)) {
-      // Übergabe gegen freien Abzug: weniger Beute für den Feind, keine Brände
+      // Übergabe gegen freien Abzug: weniger Beute für den Feind, keine Brände. Gestürmt: Sie wüten auch im Hof.
       const k = terms ? 0.5 : 1;
+      if (!terms) burnOuterPlots(0.5, sg.army && GROUP_TYPES[sg.army.type] ? GROUP_TYPES[sg.army.type].nom : 'Die Plünderer', 'alle', 0.3);
       const lost = Math.floor(G.s.gold * 0.2 * k * (G.keepPlunder ? G.keepPlunder() : 1));
       G.s.gold -= lost;
       for (const g of Object.keys(G.s.castle.storage)) G.s.castle.storage[g] = Math.floor(G.s.castle.storage[g] * (terms ? 0.75 : 0.6));

@@ -10,7 +10,7 @@
 // nahe bleibt, ein angeschossener Keiler oder Bär wehrt sich. Gegen sie hilft auch die Klinge (units.js).
 
 import { G, log } from './state.js';
-import { T, GOODS, CASTLE_LAYOUT } from './data.js';
+import { T, GOODS, CASTLE_LAYOUT, ITEMS } from './data.js';
 import { bLevel, workingPlots, pasturesOf, castleSite } from './castle.js';
 import { isWalkable, tileAt, sitesNear } from './world.js';
 import { rand, randInt } from './rng.js';
@@ -22,6 +22,15 @@ import { hourOf, seasonIndex, darkness } from './sim.js';
 const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3,
   hund: 0.45, katze: 0.3, ziege: 0.28, schwein: 0.2, gans: 0.22, esel: 0.2, wolf: 0.5, baer: 0.32, luchs: 0.45, fuchs: 0.45, wildschwein: 0.4, hase: 0.55,
   auerochse: 0.3, wisent: 0.28, elch: 0.4, steinbock: 0.35, gaemse: 0.5, wildpferd: 0.5, rentier: 0.45 };
+// Wild ermüdet auf der Flucht: Frisch ist es schneller als ein Reiter, nach einer Hetzjagd von etwa zehn Sekunden holt
+// ein Pferd es ein (a.puste 1 frisch … 0 erschöpft; in Ruhe kommt die Puste in gut einer halben Minute wieder)
+const PUSTE_WEG = 10, PUSTE_DA = 35;
+function fluchtTempo(a, dt) {
+  if (!WILD[a.kind]) return 4.5;
+  a.puste = Math.max(0, (a.puste ?? 1) - dt / PUSTE_WEG);
+  return 1.5 + 3 * a.puste;
+}
+function pusteHolen(a, dt) { if (a.puste != null && a.puste < 1 && !(a.flee > 0)) a.puste = Math.min(1, a.puste + dt / PUSTE_DA); }
 // Wild im Wald: Es flieht, wenn du ihm zu nahe kommst (Abstand in Feldern, zu Pferd anderthalbmal so weit). Der Bär weicht
 // nicht, er droht (baerDroht).
 const WILD = { hirsch: 1, reh: 1, fuchs: 1, hase: 1, luchs: 1, wildschwein: 1, wolf: 1, baer: 1,
@@ -410,6 +419,38 @@ function dropAnimal(a, dur, by = null) {
   if (G.s.player.huntTarget === a) G.s.player.huntTarget = null;
 }
 
+// Fällt ein Reiter (units.js unitDown), bleibt sein Pferd: Manchmal ist es mitgetroffen und liegt neben ihm, meist
+// scheut es und läuft ein Stück davon. Ein herrenloses Pferd kannst du einfangen (hinreiten oder -gehen): Es kommt in
+// dein Gepäck. Wer sich nicht darum kümmert, dem läuft es fort (verschwindet fern vom Helden wie anderes Wild).
+const ROSS_TIER = { klepper: 'klepper', zelter: 'klepper', schlachtross: 'schlachtross', packpferd: 'packpferd' };
+const LEDIG_MAX = 24;
+G.reiterFaellt = (t, killer) => {
+  if (!G.animals || tierGast() || !t.eq || !t.eq.pferd) return;
+  const kind = ROSS_TIER[t.eq.pferd] || 'klepper', side = Math.random() < 0.5 ? 1 : -1;
+  const x = t.x + 0.7 * side, y = t.y + 0.3;
+  const ledig = G.animals.filter((a) => a.ledig).length;
+  if (Math.random() < 0.3 || ledig >= LEDIG_MAX) { G.fx.push({ kind: 'kadaver', x, y, animal: kind, facing: side, away: Math.random() < 0.5, t: 0, dur: 25 }); return; }
+  let ux = killer ? x - killer.x : side, uy = killer ? y - killer.y : 0.4;
+  const d = Math.hypot(ux, uy) || 1; ux /= d; uy /= d;
+  const weit = rand(6, 11);
+  let ziel = { x: x + ux * weit, y: y + uy * weit };
+  if (!animalOk(kind, ziel.x, ziel.y)) ziel = { x, y };
+  const a = { id: ++animalSeq, kind, x, y, home: neueHerde(kind, ziel, 2.5, true), r: 2.5, site: null, hp: ANIMAL_INFO[kind].hp,
+    goal: ziel, wait: 0, facing: ux >= 0 ? 1 : -1, anim: 0, moving: true, v: Math.random(), flee: 4, flash: 0, dead: false, tier: true,
+    lokal: 'wild', ledig: true, item: ITEMS[t.eq.pferd] ? t.eq.pferd : 'klepper', ledigT: G.time };
+  G.animals.push(a);
+  sfxAt('PFD-006', x, y, 0.8, 30);
+};
+// Herrenloses Pferd einfangen: wer bis auf gut ein Feld herankommt, während es nicht mehr scheut
+function ledigFangen(a, p, d) {
+  if (!a.ledig || a.flee > 0 || d > 1.3 || p.dead || G.time - (a.ledigT || 0) < 2) return false;
+  G.s.inventory.push(a.item || 'klepper');
+  a.dead = true;
+  G.animals = G.animals.filter((x) => x !== a);
+  log(`Du fängst ein herrenloses Pferd ein (${(ITEMS[a.item] || ITEMS.klepper).name}). Es ist jetzt in deinem Gepäck.`, 'good');
+  return true;
+}
+
 // Ein Jäger aus dem Dorf erlegt ein Tier: kein Ertrag für dich, nur ein Tier weniger im Wald
 export function takeAnimal(a) {
   if (a.dead || a.mirror) return;
@@ -661,7 +702,9 @@ export function updateAnimals(dt) {
       a.flee = 1.5; a.wait = 0;
       fluchtLaut(a);
     }
+    if (a.ledig && ledigFangen(a, p, d)) continue;
     if (a.flee > 0) a.flee -= dt;
+    pusteHolen(a, dt);
     // Zurückgeblieben: Wer zu weit vom Mittelpunkt seiner Herde steht, holt im schnelleren Schritt auf
     a.eile = 1;
     if (!hm.fest && a.flee <= 0 && Math.abs(a.x - hm.x) + Math.abs(a.y - hm.y) > a.r * 1.8 + 1) {
@@ -676,7 +719,7 @@ export function updateAnimals(dt) {
       if (!animalOk(a.kind, a.goal.x, a.goal.y)) { a.goal = null; a.wait = a.eile > 1 ? 0.2 : 1; continue; }
     }
     const dx = a.goal.x - a.x, dy = a.goal.y - a.y, dd = Math.hypot(dx, dy);
-    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? 4.5 : a.eile) * dt;
+    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? fluchtTempo(a, dt) : a.eile) * dt;
     if (dd < 0.08 + v) { a.goal = null; a.wait = tierPause(a); continue; }
     const nx = a.x + (dx / dd) * v, ny = a.y + (dy / dd) * v;
     if (animalOk(a.kind, nx, ny)) {

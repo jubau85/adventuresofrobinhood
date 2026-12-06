@@ -2089,8 +2089,8 @@ export function bannerDown(t, killer) {
     b.bearer = null;
   }
   if (caught) {
-    const kn = t.cls === 'ritter';
-    bb.prisoners.push({ name: t.name, lvl: t.level, kn, ransom: Math.round((30 + t.level * 22) * (kn ? 2.2 : 1)) });
+    const kn = t.cls === 'ritter', grp = b.group;
+    bb.prisoners.push({ name: t.name, lvl: t.level, kn, cls: t.cls, f: grp ? grp.faction || null : null, gl: !!(grp && BN_GESETZLOS.has(grp.type)), ransom: Math.round((30 + t.level * 22) * (kn ? 2.2 : 1)) });
     const who = killer.kind === 'player' ? 'Du nimmst' : `${killer.bnr && killer.bnr.key === 'gefolge' ? killer.bnr.leadName : killer.name} nimmt`;
     log(`${who} ${t.name} gefangen!`, 'good');
   }
@@ -2141,7 +2141,9 @@ function bnEnd(bb, win) {
   if (win === 1) G.s.safeTime = 12;
   // Entsatz: Hast du das Heer vor einer belagerten Burg geschlagen, ist die Belagerung aufgehoben (siege.js)
   if (G.siege && !G.siege.mirror && G.siegeFieldResult && bb.groups.some(({ g }) => g === G.siege.army)) G.siegeFieldResult(win);
-  if (win === 0 && !bb.probe) { G.s.gold += ransom; addRenown(clamp(2 + Math.round(slain / 4), 2, 25)); }
+  if (win === 0 && !bb.probe) addRenown(clamp(2 + Math.round(slain / 4), 2, 25));
+  // Gefangene in deinen Kerker: Lösegeld, Dienst oder Freilassen entscheidest du (gefangen.js, Politik → Übersicht)
+  if (win === 0 && !bb.probe && bb.prisoners.length && G.kerkerAuf) G.kerkerAuf(bb.prisoners);
   bnExperience(bb, win);
   bnTraitorAftermath(bb);
   // Zubehör aufgeriebener Banner ist meist verloren; Fälschungen fliegen auf; Beute im Tross des Heerführers
@@ -2163,7 +2165,7 @@ function bnEnd(bb, win) {
   }
   const pr = bb.prisoners.length;
   const head = win === 0 ? 'Sieg! Das Feld gehört dir.' : win === 1 ? 'Die Schlacht ist verloren. Deine Banner fliehen.' : 'Die Heere trennen sich ohne Entscheidung.';
-  log(`${head} Gefallen: ${lost} der Deinen, ${slain} Feinde${pr ? `, ${pr} Gefangene${win === 0 && !bb.probe ? ` (Lösegeld ${ransom} Gold)` : ''}` : ''}.`, win === 0 ? 'gold' : 'bad');
+  log(`${head} Gefallen: ${lost} der Deinen, ${slain} Feinde${pr ? `, ${pr} Gefangene${win === 0 && !bb.probe ? ` (bis ${ransom} Gold Lösegeld). Sie sitzen in deinem Kerker (Burg → Rittersaal oder Politik → Übersicht): Lösegeld, Dienst oder Freilassen entscheidest du` : ''}` : ''}.`, win === 0 ? 'gold' : 'bad');
   if (bb.probe) {
     const n = troopList().filter((u) => u.probe).length;
     G.s.troops = troopList().filter((u) => !u.probe);

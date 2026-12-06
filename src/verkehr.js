@@ -25,7 +25,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 // ---------------------------------------------------------------- Verkehr in der Nähe der Helden
-const LOCAL_WANT = 7;              // so viele Reisegruppen je Held im Umkreis
+const LOCAL_WANT = 5;              // so viele Reisegruppen je Held im Umkreis (mehr stauen sich in den Toren)
 const LOCAL_R = 95;                // Umkreis, in dem sie gezählt werden
 const LOCAL_TYPES = [['bauern', 0.5], ['pilger', 0.2], ['haendler', 0.3]];
 let tickT = 0, ambushT = 70;
@@ -84,7 +84,9 @@ function trafficTick(dt) {
   for (const g of [...G.groups]) {
     if (!g.local || g.engaged || g.feud || !g.members.length) continue;
     const d = humanDist(g.x, g.y);
-    if (d > 115 || (g.arrived && d > 26)) removeGroup(g);
+    // Angekommen: Sie gehen in ein Haus, sobald keiner hinsieht, spätestens nach einer Weile; zurück durchs Tor fahren sie
+    // nicht, sonst stauen sie sich dort mit denen, die hineinwollen
+    if (d > 115 || (g.arrived && (d > 26 || (g.leaveT != null && G.time > g.leaveT)))) removeGroup(g);
   }
   // Fehlende Reisende ergänzen, höchstens eine Gruppe je Held und Runde; während einer Schlacht kommt niemand des Weges
   if (G.bb) return;
@@ -120,7 +122,7 @@ addHook('onGroupArrive', (g) => {
     g.arrived = true;
     // Angekommen: ins Tor und weg, wenn niemand hinsieht; sonst bleiben sie eine Weile stehen
     if (humanDist(g.x, g.y) > 26) removeGroup(g);
-    else g.wait = rnd(10, 25);
+    else { g.wait = 99999; g.leaveT = G.time + rnd(20, 40); }
     return true;
   }
   return false;
@@ -192,7 +194,7 @@ function escortArrive(g) {
   const t = siteById(g.escortTo);
   if (t && Math.hypot(g.x - t.x, g.y - t.y) > 10) { sendTo(g, t); return; }
   const q = G.s.quests.find((x) => x.id === g.escort && x.state === 'aktiv');
-  g.escort = null; g.local = true; g.arrived = true; g.forced = null; g.wait = rnd(12, 25);
+  g.escort = null; g.local = true; g.arrived = true; g.forced = null; g.wait = 99999; g.leaveT = G.time + rnd(25, 45);
   if (q) {
     q.escortId = null;
     log(g.type === 'pilger' ? `Die Pilger sind heil in ${t ? t.name : 'ihrem Ziel'} angekommen und segnen dich.` : `Der Händlerzug ist heil in ${t ? t.name : 'seinem Ziel'} angekommen. Der Kaufmann zahlt dich aus.`, 'good');
