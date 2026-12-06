@@ -12,6 +12,8 @@ Das Spiel ist ein geistiger Nachfolger der isometrischen Abenteuerspiele der fr�
 
 **Nur noch als Desktop-Spiel (seit 0.8.41):** Die Karte hat 12256 × 12256 Felder. Sie braucht beim Aufbau rund 4 GB Arbeitsspeicher und gut eine Minute; die Desktop-Anwendung gibt dem Spiel dafür mehr Speicher als ein Browser. Eine Fassung für den Browser wird nicht mehr ausgeliefert. Das Setup braucht ein 64-Bit-Windows und mindestens 8 GB Arbeitsspeicher.
 
+**Protokoll für Fehlerberichte (seit 0.8.48):** Jeder Spielstart schreibt eine Protokolldatei nach `%APPDATA%\Occidens Europe 1194\protokolle\` (die letzten 20 bleiben). Darin stehen Fehler mit Stelle, die Meldungen des Spiels mit Uhrzeit und Spielzeit, Ladezeiten, Hänger über eine Sekunde, alle 30 Sekunden Bildrate, Rechen- und Zeichenzeit und Speicher, im Mehrspieler dazu Mitspieler (kommen, gehen, wie lange still), Uhrsprünge, Datenmengen je Nachrichtenart und wie weit gespiegelte Figuren springen. Im Spielmenü (Esc) öffnet „Protokoll öffnen“ den Ordner; die Fehleranzeige hat denselben Knopf. Bei Fehlern oder Desyncs bitte die Dateien aller Mitspieler mitschicken.
+
 **Einzeldatei (nur zum Prüfen):** `node tools/build.mjs` bündelt das Spiel mit allen Bildern und Tönen in eine einzige Datei `dist/a-knights-tale.html`; das Setup baut daraus seinen Spielordner. Sie ist über 100 MB groß und liegt deshalb nicht mehr im Repository.
 
 **Zum Entwickeln** (Module direkt aus `src/`, ES-Module brauchen einen lokalen Server):
@@ -308,6 +310,7 @@ node tools/build.mjs --fragment seite.html --extern assets/held/,assets/figuren3
 | `src/erklaer.js` | Erklärblasen: Lexikon der Begriffe (`LEX`, teils mit aktuellen Zahlen), `begriff()`, eine gemeinsame Blase für Maus, Tastatur und Tippen |
 | `src/ratgeber.js` | Ratgeber „Erste Schritte“: Schritte, Abhaken, Anzeige oben links |
 | `src/save.js` | Speichern und Laden (Browser: localStorage, Desktop-App: Dateien) |
+| `src/protokoll.js` | Protokoll zur Fehlersuche: Fehler, Meldungen, Hänger, Messwerte, Mehrspieler-Zähler; Desktop schreibt eine Datei je Start (`desktop/main.js`, `log:*`) |
 | `src/net.js` | Mehrspieler-Verbindung: Browser-Kanal oder WebSocket-Relais, später Steam |
 | `src/mp.js` | Mehrspieler: Lobby (Profil, Grafschaft, bereit, Start), Gastgeber rechnet die gemeinsame Welt, Grafschaften der Menschen (`p:<Grafschaft>`), Befehle, Helden der Mitspieler, Chat, Gastgeber-Wechsel |
 | `src/pvp.js` | Mehrspieler zwischen Menschen: Frieden, Fehde und Bündnis, Angebote und Geschenke; Gefolge und Auftrags-Banden der anderen in der eigenen Welt; Treffer über die Rechner |

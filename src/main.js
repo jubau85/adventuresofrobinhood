@@ -1,6 +1,7 @@
 // Einstieg: Spielstart, Hauptschleife, Eingabe, Kamera.
 
 import { G, log, homeName, versionText } from './state.js';
+import { plogFehler, protokollZeigen, protokollPfad } from './protokoll.js';
 import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY, SAVE_VERSION } from './data.js';
 import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } from './heraldry.js';
 import { drawTitleArt } from './titleart.js';
@@ -1157,15 +1158,17 @@ function faultWhere(e) {
   return names.length ? names.join(' ← ') : '';
 }
 function showFault(e) {
-  console.error(e);
-  if (faultShown) return;
+  if (faultShown) { console.error(e); return; }
   faultShown = true;
+  plogFehler(e, 'Absturz');
+  console.error(e);
   const box = document.createElement('div');
   box.id = 'fault';
   box.setAttribute('role', 'alert');
-  const where = faultWhere(e);
-  box.innerHTML = `<p><b>Hier ist etwas schiefgegangen.</b> ${esc(e && e.message ? e.message : String(e))}</p>${where ? `<p class="muted">Stelle: ${esc(where)}</p>` : ''}<p>Lade die Seite bitte neu. Passiert es wieder, schick diese Meldung.</p><button class="btn primary" type="button">Seite neu laden</button>`;
-  box.querySelector('button').addEventListener('click', () => location.reload());
+  const where = faultWhere(e), pfad = protokollPfad();
+  box.innerHTML = `<p><b>Hier ist etwas schiefgegangen.</b> ${esc(e && e.message ? e.message : String(e))}</p>${where ? `<p class="muted">Stelle: ${esc(where)}</p>` : ''}<p>Lade die Seite bitte neu. Passiert es wieder, schick diese Meldung und das Protokoll${pfad ? ` (${esc(pfad)})` : ''}.</p><button class="btn primary" type="button" data-f="neu">Seite neu laden</button> <button class="btn" type="button" data-f="proto">Protokoll öffnen</button>`;
+  box.querySelector('[data-f="neu"]').addEventListener('click', () => location.reload());
+  box.querySelector('[data-f="proto"]').addEventListener('click', () => protokollZeigen());
   document.body.appendChild(box);
 }
 

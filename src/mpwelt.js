@@ -118,6 +118,8 @@ mpOn('gruppen', (mp, from, d) => {
       }
       const eqKey = JSON.stringify(eq);
       if (m._eqKey !== eqKey) { m._eqKey = eqKey; m.eq = eq; computeStats(m); }
+      // Protokoll: wie weit die gespiegelte Figur vom neuen Stand des Gastgebers entfernt war
+      else if (G.plogSprung && m.tx != null) G.plogSprung(Math.hypot(numW(mx, m.x) - m.x, numW(my, m.y) - m.y));
       m.tx = numW(mx, m.x); m.ty = numW(my, m.y);
       m.st.maxHp = Math.max(1, numW(mhp, 1)); m.hp = Math.max(0, Math.min(m.st.maxHp, numW(hp, 1)));
       m.mounted = !!(mfl & 1); m.run = !!(mfl & 4); m.female = !!(mfl & 8);

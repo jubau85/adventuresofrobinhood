@@ -1,6 +1,7 @@
 // Oberfläche: Kopfleiste, Meldungen, Tafeln (Siedlung, Burg, Gefolge, Aufträge, Politik, Karte, Menü).
 
 import { G, log, homeName, playerColor, versionText } from './state.js';
+import { protokollZeigen, protokollPfad } from './protokoll.js';
 import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, GOOD_CATS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
@@ -2351,11 +2352,13 @@ function menuPanel() {
       ${mpMenu()}
       <button class="btn" data-act="help">Steuerung & Tipps</button>
       <button class="btn" data-act="chronik">Chronik</button>
+      <button class="btn" data-act="protokoll" title="Fehler, Ladezeiten und Mehrspieler-Messwerte dieses Spielstarts">Protokoll öffnen</button>
       <button class="btn" data-act="cheats">Testmodus (Cheats)</button>
       <button class="btn danger" data-act="newgame">Neues Spiel</button>
     </div>
     <p class="hint">Das Spiel speichert jeden Morgen von selbst, als Datei auf diesem PC.</p>
-    <p class="hint">Occidens – Europe 1194 · ${esc(versionText())}</p>`,
+    <p class="hint">Occidens – Europe 1194 · ${esc(versionText())}</p>
+    <p class="hint">${protokollPfad() ? `Protokoll dieses Starts: ${esc(protokollPfad())}` : 'Protokoll: „Protokoll öffnen“ lädt die letzten Zeilen als Datei herunter.'} Bei Fehlern bitte mitschicken.</p>`,
   };
 }
 
@@ -2826,6 +2829,7 @@ const ACTIONS = {
   save: () => { if (G.saveGame) G.saveGame(false); },
   loadgame: () => { if (G.loadGame) confirmDialog('Den letzten Spielstand laden? Nicht gespeicherter Fortschritt geht verloren.', 'Laden', () => { closePanel(); if (G.loadFromMenu) G.loadFromMenu(); else G.loadGame(); }); },
   help: () => openPanel('help'),
+  protokoll: () => protokollZeigen(),
   cheats: () => openPanel('cheat'),
   cheat: (d) => { toggleCheat(d.c); updateHUD(); },
   cheatdo: (d) => { cheatDo(d.do); updateHUD(); },

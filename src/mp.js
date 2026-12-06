@@ -266,6 +266,7 @@ function welcome(mp, from, d) {
   p.seat = seat;
   remember(mp, p);
   p.joinUntil = performance.now() / 1000 + JOIN_GRACE;
+  if (G.plog) G.plog('mp', `Willkommen an ${p.name}`, { id: from, sitz: seat });
   const st = (mp.stands || {})[seat], stand = st && st.data && sameName(st.name, p.name) ? st.data : null;
   mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });
   mp.tr.broadcast('sitze', { seats: mp.seats });
@@ -305,6 +306,7 @@ function claimToHost(mp, id, who) {
 function applyClock(d) {
   const s = G.s;
   // Tage nachholen (nur die eigenen Tagesdinge, siehe sim.js), Uhrzeit nachziehen; kleine Abweichungen weich
+  if (G.plog && (d.day !== s.day || Math.abs(d.time - s.time) > 30)) G.plog('zeit', `Uhr nachgezogen: eigene T${s.day} ${Math.round(s.time)} s, Gastgeber T${d.day} ${Math.round(d.time)} s`);
   if (d.day > s.day + 30) s.day = d.day - 1;
   while (s.day < d.day) { s.time = 0; if (G.mpNewDay) G.mpNewDay(); else s.day++; }
   if (s.day === d.day) { const diff = d.time - s.time; s.time += Math.abs(diff) > 30 ? diff : diff * 0.3; }
@@ -466,6 +468,7 @@ function stallCredit(mp, now) {
 function peerGone(mp, id, why) {
   const p = mp.peers.get(id);
   if (!p) return;
+  if (G.plog) G.plog('mp', `Mitspieler weg: ${p.name} (${why})`, { id, sitz: p.seat || '', stilleS: +(performance.now() / 1000 - p.last).toFixed(1), gastgeber: id === mp.hostId });
   mp.peers.delete(id);
   dropHero(p);
   log(`${p.name} ${why}.`, 'info');
@@ -479,6 +482,7 @@ function migrate(mp) {
   const now = performance.now() / 1000;
   const alive = [mp.id, ...[...mp.peers.values()].filter((p) => p.id !== mp.hostId && now - p.last < PEER_TIMEOUT).map((p) => p.id)].sort();
   const old = mp.hostId;
+  if (G.plog) G.plog('mp', `Gastgeber fort, neuer Gastgeber ${alive[0] === mp.id ? 'ich' : alive[0]}`, { alt: old, stilleS: mp.lastHost ? +(now - mp.lastHost).toFixed(1) : null });
   mp.lastHost = now;
   if (old) { const p = mp.peers.get(old); if (p) { mp.peers.delete(old); dropHero(p); } }
   if (alive[0] === mp.id) {

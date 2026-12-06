@@ -17,4 +17,10 @@ contextBridge.exposeInMainWorld('ritterDesktop', {
     list: () => ipcRenderer.sendSync('lan:list'),
   },
   quit: () => ipcRenderer.send('app:quit'),
+  // Protokoll zur Fehlersuche (src/protokoll.js)
+  protokoll: {
+    schreib: (text) => ipcRenderer.send('log:write', String(text)),
+    pfad: () => ipcRenderer.sendSync('log:path'),
+    zeigen: () => ipcRenderer.send('log:show'),
+  },
 });

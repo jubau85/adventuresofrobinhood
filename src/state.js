@@ -43,6 +43,7 @@ export function addHook(name, fn) {
 }
 export function log(text, kind = 'info', chatter = false) {
   G.messages.push({ text, kind, t: performance.now(), chatter });
+  if (G.plog && !chatter) G.plog('meldung', `${kind === 'info' ? '' : kind + ': '}${text}`);
   if (G.messages.length > 60) G.messages.shift();
   // Chronik: alles zum Nachlesen, mit Tag und Uhrzeit (wird mit dem Spielstand gesichert)
   if (G.s) {

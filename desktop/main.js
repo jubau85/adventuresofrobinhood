@@ -58,6 +58,28 @@ ipcMain.on('saves:remove', (e, key) => {
   try { fs.rmSync(saveFile(key), { force: true }); e.returnValue = true; } catch (err) { e.returnValue = false; }
 });
 ipcMain.on('app:info', (e) => { e.returnValue = { version: app.getVersion(), platform: process.platform, second }; });
+// Protokoll zur Fehlersuche (src/protokoll.js): eine Datei je Start unter <Benutzerordner>/protokolle/, die letzten 20
+// bleiben. Das Spiel schickt seine Zeilen gesammelt; die App selbst trägt Start, Hänger und Abstürze des Fensters ein.
+let protoFile = null;
+function protoDatei() {
+  if (protoFile) return protoFile;
+  const dir = path.join(app.getPath('userData'), 'protokolle');
+  fs.mkdirSync(dir, { recursive: true });
+  const d = new Date(), z = (n) => String(n).padStart(2, '0');
+  protoFile = path.join(dir, `protokoll-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.txt`);
+  try {
+    const alte = fs.readdirSync(dir).filter((f) => /^protokoll-.*\.txt$/.test(f)).sort();
+    for (const f of alte.slice(0, Math.max(0, alte.length - 19))) fs.rmSync(path.join(dir, f), { force: true });
+  } catch (err) { /* aufräumen ist nicht wichtig */ }
+  return protoFile;
+}
+function protoApp(text) {
+  const d = new Date(), z = (n, k = 2) => String(n).padStart(k, '0');
+  try { fs.appendFileSync(protoDatei(), `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}.${z(d.getMilliseconds(), 3)} [app] ${text}\n`); } catch (err) { /* Platte voll */ }
+}
+ipcMain.on('log:write', (e, text) => { try { fs.appendFileSync(protoDatei(), String(text).slice(0, 4e6)); } catch (err) { /* Platte voll */ } });
+ipcMain.on('log:path', (e) => { e.returnValue = protoDatei(); });
+ipcMain.on('log:show', () => { try { shell.showItemInFolder(protoDatei()); } catch (err) { /* ohne Dateimanager */ } });
 // Mehrspieler ohne Steam: Wer eine Partie eröffnet, startet hier das Relais; Mitspieler im Heimnetz verbinden sich mit
 // ws://<Adresse dieses Rechners>:<port>. Läuft es schon (oder ist der Port belegt), bleibt es bei der Meldung.
 let relay = null, relayErr = null;
@@ -84,6 +106,12 @@ function createWindow() {
   // Der Fenstertitel trägt die Versionsnummer (die Seite selbst heißt nur „Occidens – Europe 1194“)
   win.on('page-title-updated', (e) => e.preventDefault());
   win.once('ready-to-show', () => { win.show(); if (process.argv.includes('--vollbild')) win.setFullScreen(true); });
+  // Für das Protokoll: Hänger und Abstürze des Spielfensters
+  win.on('unresponsive', () => protoApp('Fenster reagiert nicht mehr'));
+  win.on('responsive', () => protoApp('Fenster reagiert wieder'));
+  win.webContents.on('render-process-gone', (ev, d) => protoApp(`Spielprozess beendet: ${d && d.reason} (Code ${d && d.exitCode})`));
+  win.on('minimize', () => protoApp('Fenster minimiert'));
+  win.on('restore', () => protoApp('Fenster wiederhergestellt'));
   // F11 und Alt+Enter: Vollbild; F12 öffnet die Entwicklerwerkzeuge nur mit --entwickler
   win.webContents.on('before-input-event', (ev, input) => {
     if (input.type !== 'keyDown') return;
@@ -99,6 +127,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  protoApp(`Start ${TITLE} · ${process.platform} ${process.arch} · Electron ${process.versions.electron}${second ? ' · zweite Instanz' : ''}`);
   // app://spiel/<pfad> -> game/<pfad>; nichts außerhalb von game/
   protocol.handle('app', (req) => {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '');

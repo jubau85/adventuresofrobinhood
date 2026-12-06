@@ -4,6 +4,8 @@
 //  - später 'steam': Lobby und Verbindungen über die Desktop-App (window.ritterDesktop.steam)
 // Jede Nachricht ist ein Umschlag { f: Absender, t: Empfänger oder null für alle, y: Art, d: Daten }. Die Schicht kennt
 // keine Spielregeln; wer da ist, regelt mp.js über regelmäßige Lebenszeichen.
+// Für das Protokoll (protokoll.js) zählt die Schicht Nachrichten je Art und, beim Relais, ihre Größe.
+import { G } from './state.js';
 
 export function netId() {
   const a = new Uint8Array(6);
@@ -17,34 +19,44 @@ export function openTransport({ kind = 'kanal', room = 'burg', url = '', id = ne
     if (!env || env.f === id || (env.t && env.t !== id)) return;
     for (const h of handlers) { try { h(env); } catch (e) { console.error(e); } }
   };
-  let sendRaw, closeRaw, ready = Promise.resolve(true), state = { open: true };
+  let sendRaw, closeRaw, ready = Promise.resolve(true), state = { open: true }, wsRef = null;
   if (kind === 'relais') {
     const ws = new WebSocket(url);
+    wsRef = ws;
     const queue = [];
     state.open = false;
     ready = new Promise((res) => {
       ws.addEventListener('open', () => { state.open = true; ws.send(JSON.stringify({ join: room, id })); for (const q of queue.splice(0)) ws.send(q); res(true); });
       ws.addEventListener('error', () => res(false));
     });
-    ws.addEventListener('message', (ev) => { try { deliver(JSON.parse(ev.data)); } catch (e) { /* kaputte Nachricht */ } });
+    ws.addEventListener('message', (ev) => {
+      let env;
+      try { env = JSON.parse(ev.data); } catch (e) { return; /* kaputte Nachricht */ }
+      if (G.plogNetz && env && env.y && env.f !== id && (!env.t || env.t === id)) G.plogNetz(env.y, false, ev.data.length);
+      deliver(env);
+    });
     ws.addEventListener('close', () => { state.open = false; state.closed = true; });
     sendRaw = (text) => { if (ws.readyState === 1) ws.send(text); else if (ws.readyState === 0) queue.push(text); };
     closeRaw = () => ws.close();
   } else {
     const ch = new BroadcastChannel(`akt-${room}`);
-    ch.onmessage = (ev) => deliver(ev.data);
+    ch.onmessage = (ev) => { const env = ev.data; if (G.plogNetz && env && env.y && env.f !== id && (!env.t || env.t === id)) G.plogNetz(env.y, false, 0); deliver(env); };
     sendRaw = (env) => ch.postMessage(env);
     closeRaw = () => ch.close();
   }
   const pack = (to, y, d) => {
     const env = { f: id, t: to || null, y, d };
-    return kind === 'relais' ? JSON.stringify(env) : env;
+    const out = kind === 'relais' ? JSON.stringify(env) : env;
+    if (G.plogNetz) G.plogNetz(y, true, kind === 'relais' ? out.length : 0);
+    return out;
   };
   return {
     id, kind, room, ready, state,
     send: (to, type, data) => sendRaw(pack(to, type, data)),
     broadcast: (type, data) => sendRaw(pack(null, type, data)),
     on: (fn) => handlers.push(fn),
+    // Was noch im Ausgang der Verbindung liegt (Bytes): wächst es, kommt das Netz nicht hinterher
+    rueckstau: () => (kind === 'relais' && wsRef ? wsRef.bufferedAmount : 0),
     close: () => { state.open = false; try { closeRaw(); } catch (e) { /* schon zu */ } },
   };
 }

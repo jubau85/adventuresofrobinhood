@@ -466,7 +466,8 @@ export function loopAt(key, id, x, y, vol = 1, range = 22) {
     if (now >= L.next) { L.next = now + vary(e.r, 0.3); playSfx(e.s, lv, pan, d / range); }
     return;
   }
-  if (!L) {
+  // Ohne Klangquelle (L stammt noch aus der Zeit, bevor die Datei geladen war): jetzt die Schleife anlegen
+  if (!L || !L.src) {
     const src = ac.createBufferSource(), buf = pickBuf(bufs);
     src.buffer = buf; src.loop = true; src.playbackRate.value = vary(1, 0.03);
     const g = ac.createGain(); g.gain.value = 0;
