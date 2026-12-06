@@ -2045,3 +2045,42 @@ der Welt an alle, die Bilanz der Fehden mit `hFehden`. Die Bitten rechnet jeder 
 \* schwer noch vor der letzten Abstimmung (Sitz erst ab P 0,5). Rechenzeit: rund 2 ms je Tag für Häuser und Rat.
 **Probe** `herrsinn_probe.cjs`: Rat und Pläne, Verteidigung am Sitz, Frieden mit Abtretung, Königsfrieden, Beistand,
 Pfand und Auslösen, Stiftung, Bitte an dich mit Anzeige und Zusage, ein Jahr im Zeitraffer ohne Fehler.
+
+## Mehr Dörfer in den Lücken (0.8.46)
+
+Zwischen den 626 Orten lagen im Mittel 197 Felder (fast 40 km). 3027 kleine Dörfer füllen jetzt die Lücken: Der
+mittlere Abstand zum nächsten Ort sinkt auf 124 Felder (gut 25 km), kein Dorf liegt näher als 120 Felder an einem anderen Ort.
+
+**Plätze** (`tools/doerfer_platz.cjs <D> <aus.json>`): Raster alle 8 Felder auf besiedeltem Land, nur in Gebieten der
+Karte 1194, in denen schon ein Ort liegt (kein Dorf auf dem Balkan oder in Griechenland). Bevorzugt Flusstäler und
+Straßen, meidet Gebirge, Wald und Ufer; die größte Lücke zuerst. Die Gegend des Dorfes ist die des nächsten Ortes im
+selben Gebiet.
+**Namen** (`tools/doerfer_namen.mjs <aus.json>`): erfunden, aber nach den Ortsnamen der Gegend um 1194 gebaut –
+Wurzeln und Endungen je Sprache, in Grenzräumen die Formen der Nachbarn (wendisch östlich von Elbe und Saale,
+tschechisch in Böhmen, kroatisch und slowakisch in Ungarn, baskisch in Navarra, galicisch, katalanisch, arabisch in
+al-Andalus und auf Sizilien, bretonisch, kornisch, walisisch, gälisch im Hochland und in Irland, Danelaw-Formen in
+Nordengland, friesisch, pruzzisch). Die Lage färbt die Endung (Fluss, Hügel, Küste). Jeder Name ist einmalig.
+Beides schreibt `src/doerfer.js`: `[Kennung, Name, Länge, Breite, Gegend, Lage]`, Lage aus f/s/m/h.
+
+**Im Spiel** (`klein: true`, Art `dorf`): Waren, Bedarf und Partei vom nächsten Dorf derselben Gegend (ohne Erz,
+Luxus und Werkstattwaren), ein Satz Beschreibung nach der Lage. 4–6 Katen, Brunnen, Krug, manchmal eine Schmiede, kein
+Friedhof. Eigene Zufallsfolge je Dorf, die Welt um die alten Orte bleibt gleich.
+- Leben nur in der Nähe: Bauern und Herden entstehen, wenn ein Held auf 150 Felder herankommt, und gehen ab 230
+  Feldern wieder (`dorfBeleben`, life.js), nicht während Flucht, Kampf, Begräbnis oder Hinrichtung.
+- Aufträge erst, wenn du die Tafel öffnest (zwei statt drei).
+- Lehen: zahlen 1 Gold am Tag (`abgabeWert`), sind nie Sitz eines Herrn, kein Ziel einer Fehde und keine Station auf
+  den Reisen der Herren. Händler, Gaukler, Steuerkutschen und Streifen ziehen weiter zwischen den großen Orten.
+- Markt: Lager klein (Rohwaren 30), Fremdwaren 0. Spielstand und Mehrspieler schicken nur Waren mit Bestand
+  (`townsKompakt`/`townsVoll`); die Märkte im Mehrspieler nur die Orte, die sich geändert haben.
+- Wege: Spannbaum über alle Orte; Querverbindungen wie bisher zwischen großen Orten, zu den Dörfern nur wenige.
+- Karte: in der nahen Stufe kleine Punkte, Namen erst ab Zoom 0,9 Pixel je Feld und nach allen anderen Namen.
+
+**Rechenzeit.** Damit die vielen Orte nichts kosten: Ortsraster `sitesNear` (world.js) statt Schleifen über alle Orte,
+Gebäude je Ort, Prim in n², `siteById` als Map, Nachbarn im Handelsnetz über das Raster.
+
+| | vorher (626 Orte) | 3459 Orte ohne Umbau | jetzt (3027 Dörfer) |
+|---|---|---|---|
+| Weltaufbau | 82 s | 137 s | 77 s |
+| Bildzeit (Median) | 46 ms | 77 ms | 48 ms |
+| Spielstand | 5985 KB | 11357 KB | 6644 KB |
+| Speicher (Heap) | 3295 MB | 3447 MB | 3518 MB |

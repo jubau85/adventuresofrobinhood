@@ -20,7 +20,7 @@ import { G, log } from './state.js';
 import { FACTIONS } from './data.js';
 import { herren, herrById, herrState } from './herren.js';
 import { herrRel, fehdeZwischen, herrenRelAendern, herrEhreAendern, herrenFehdeAnsagen, herrenFehdeEnde, herrHeldRel, changeHerrRel, herrWelt } from './fehden.js';
-import { lehen, herrKasse, herrWesen, herrPartei, halterOrte, ortHalter, difficulty, hausmachtZiel, herrEinkommen, herrOben, lehnsherr, herrHost, kroneKasse, ORT_ABGABE, LH_SOLD, LH_FELD, LH_SOELDNER, lhWinter } from './lehen.js';
+import { abgabeWert, lehen, herrKasse, herrWesen, herrPartei, halterOrte, ortHalter, difficulty, hausmachtZiel, herrEinkommen, herrOben, lehnsherr, herrHost, kroneKasse, ORT_ABGABE, LH_SOLD, LH_FELD, LH_SOELDNER, lhWinter } from './lehen.js';
 import { wesenAnteil, wesenWert } from './wesen.js';
 import { herrStufe, herrGefangen, herrPol, herrBund, herrVasallVonDir, herrInFehde, herrMenschVasall, fehdeBlock, herrFehdeAnsagen } from './herrpolitik.js';
 import { castleSite } from './castle.js';
@@ -89,8 +89,8 @@ function snBild(l, neu = false) {
 // ---------------------------------------------------------------- Heerzüge abwägen
 // Was ein Ort ihm einbrächte: seine Abgaben, bei einer Burg mit Bezirk auch die der Orte, die der Gegner dort hält
 function snOrtWert(t, gegen) {
-  let v = ORT_ABGABE[t.type] || 2;
-  if (SHIRES[t.id] && t.type === 'burg') for (const s of shireSites(t.id)) if (s.id !== t.id && ortHalter(s) === gegen) v += ORT_ABGABE[s.type] || 0;
+  let v = abgabeWert(t) || 2;
+  if (SHIRES[t.id] && t.type === 'burg') for (const s of shireSites(t.id)) if (s.id !== t.id && ortHalter(s) === gegen) v += abgabeWert(s);
   return v * SN_TAGWERT;
 }
 // Fällt der Sitz, zahlt der Besiegte Lösegeld und wird sein Vasall (haeuser.js hsUnterwerfung)
@@ -467,13 +467,13 @@ function snGeschenk(l, k, B) {
 // Pfand: Wer kein Gold mehr hat und es braucht, verpfändet einen Ort (nicht den Sitz) an einen reichen Nachbarn; mit
 // vollem Schatz löst er ihn wieder aus. Blau kauft am liebsten.
 function snPfandStand() { const L = lehen(); return L.pfand || (L.pfand = {}); }
-const snPfandPreis = (s) => Math.round((ORT_ABGABE[s.type] || 3) * 45 * difficulty().inc);
+const snPfandPreis = (s) => Math.round((abgabeWert(s) || 3) * 45 * difficulty().inc);
 function snVerpfaenden(l, k, B) {
   const not = B.fehden.length || (k.ruest || 1) > 1.2 || k.plan;
   if (k.gold >= 25 || !not || hsVasMensch(l.id)) return false;
   const orte = halterOrte(l.id).filter((s) => s.id !== l.seat && !(SHIRES[s.id] && s.type === 'burg'));
   if (!orte.length || halterOrte(l.id).length < 2) return false;
-  const s = orte.sort((a, b) => (ORT_ABGABE[a.type] || 0) - (ORT_ABGABE[b.type] || 0))[0], preis = snPfandPreis(s);
+  const s = orte.sort((a, b) => abgabeWert(a) - abgabeWert(b))[0], preis = snPfandPreis(s);
   const feinde = new Set(B.fehden.flatMap((g) => [g, ...hsFreunde(g)]));
   let best = null;
   for (const n of snNachbarn(l)) {

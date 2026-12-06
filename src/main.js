@@ -54,7 +54,7 @@ import { bannerOrder, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause,
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
-import { giveAlms } from './life.js';
+import { giveAlms, dorfBeleben } from './life.js';
 import { rescueCondemned, updateJustice, canRescue, gallowsFor } from './justice.js';
 import { darkness, seasonIndex, hourOf } from './sim.js';
 import { isoX, isoY } from './iso.js';
@@ -1105,6 +1105,7 @@ function step(dt) {
   updateCommanders(dt);
   updateProjectiles(dt);
   updateAnimals(dt);
+  dorfBeleben(dt);
   updateDynamics(dt);
   updateTourney(dt);
   updateJustice(dt);

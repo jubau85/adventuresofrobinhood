@@ -167,8 +167,10 @@ export function herrWesen(l) {
 export const ORT_ABGABE = { stadt: 15, markt: 8, abtei: 6, halle: 6, dorf: 3, burg: 10 };
 export const LH_SOLD = 0.8;          // Gold je Mann und Tag (Ritter mehr, Knechte weniger)
 // Ein verheerter Ort zahlt weniger (dynamics.js G.s.damage, G.s.raided)
+// Kleine Dörfer in den Lücken (doerfer.js) zahlen nur wenig
+export function abgabeWert(s) { return s.klein ? 1 : ORT_ABGABE[s.type] || 0; }
 export function ortAbgabe(s) {
-  const b = ORT_ABGABE[s.type] || 0;
+  const b = abgabeWert(s);
   const hurt = (G.s.raided && G.s.raided[s.id] > G.s.day) || (G.s.damage && G.s.damage[s.id] > 0.3);
   return hurt ? b * 0.5 : b;
 }

@@ -9,6 +9,7 @@
 // Die Verbindung selbst liegt in net.js (Browser-Kanal, Relais, später Steam).
 
 import { G, log } from './state.js';
+import { townsKompakt, townsVoll } from './economy.js';
 import { openTransport, netId } from './net.js';
 import { makeUnit, computeStats } from './units.js';
 import { SETTLEMENTS, FACTIONS, FACTION_IDS, HERALDRY } from './data.js';
@@ -55,7 +56,7 @@ function shiresSwap(shires, from, to) {
 }
 export function shiresOut(shires, seat) { return shiresSwap(shires, 'spieler', seat ? `p:${seat}` : null); }
 export function shiresIn(shires, seat) { return shiresSwap(shires, seat ? `p:${seat}` : null, 'spieler'); }
-function worldOut(mp, keys) { const w = pickKeys(G.s, keys); if (w.shires) w.shires = shiresOut(w.shires, mp.seat); return w; }
+function worldOut(mp, keys) { const w = pickKeys(G.s, keys); if (w.shires) w.shires = shiresOut(w.shires, mp.seat); if (w.towns) w.towns = townsKompakt(w.towns); return w; }
 // Name und Farbe des Menschen auf einem Platz (auch wenn er gerade nicht da ist)
 G.mpSeatInfo = (seat) => {
   const mp = G.mp;
@@ -155,11 +156,21 @@ function sendWorld(mp, force, to = null) {
   if (!to) { mp.t.clock = 0; mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast }); }
   if (to) mp.tr.send(to, 'welt', w); else mp.tr.broadcast('welt', w);
 }
+// Märkte: Seit den Dörfern in den Lücken sind es über 4000. Ein neuer Gast bekommt alle (kompakt, ohne leere Lager),
+// sonst gehen nur die Märkte hinaus, deren Lager sich seit dem letzten Mal geändert haben (Fingerabdruck je Ort).
 function sendMarkets(mp, force, to = null) {
-  const w = pickKeys(G.s, MARKET_KEYS), text = JSON.stringify(w), h = hashText(text);
-  if (!force && h === mp.hash.market) return;
-  mp.hash.market = h;
-  if (to) mp.tr.send(to, 'maerkte', w); else mp.tr.broadcast('maerkte', w);
+  const towns = G.s.towns || {};
+  if (to) { mp.tr.send(to, 'maerkte', { towns: townsKompakt(towns) }); return; }
+  const seen = mp.townHash || (mp.townHash = new Map());
+  const teil = {};
+  let n = 0;
+  for (const id in towns) {
+    const h = hashText(JSON.stringify(towns[id]));
+    if (!force && seen.get(id) === h) continue;
+    seen.set(id, h); teil[id] = towns[id]; n++;
+  }
+  if (!n) return;
+  mp.tr.broadcast('maerkte', { teil: townsKompakt(teil) });
 }
 
 // ---------------------------------------------------------------- Nachrichten
@@ -186,7 +197,11 @@ function onMessage(mp, env) {
     case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
     case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
     case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
-    case 'maerkte': if (mp.role === 'guest' && from === mp.hostId) Object.assign(G.s, d); break;
+    case 'maerkte':
+      if (mp.role !== 'guest' || from !== mp.hostId) break;
+      if (d.teil) Object.assign(G.s.towns || (G.s.towns = {}), townsVoll(d.teil));
+      else if (d.towns) G.s.towns = townsVoll(d.towns);
+      break;
     case 'sitze': if (from === mp.hostId) { mp.seats = d.seats; if (d.seats) for (const [s, id] of Object.entries(d.seats)) if (id === mp.id) mp.seat = s; } break;
     case 'chat': log(`${String(d.name || p.name).slice(0, 24)}: ${String(d.text || '').slice(0, 200)}`, 'chat'); break;
     case 'lobby': case 'wahl': case 'start': break;
@@ -463,7 +478,7 @@ function migrate(mp) {
     mp.role = 'host';
     mp.hostId = mp.id;
     for (const [s, pid] of Object.entries(mp.seats)) if (pid === old) delete mp.seats[s];
-    mp.hash.world = ''; mp.hash.market = '';
+    mp.hash.world = ''; mp.hash.market = ''; mp.townHash = null;
     mp.tr.broadcast('gastgeber', {});
     mp.tr.broadcast('sitze', { seats: mp.seats });
     log('Der Gastgeber ist fort. Du führst die Partie jetzt weiter.', 'gold');

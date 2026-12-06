@@ -1,5 +1,6 @@
 // Zentrale Spieldaten. Alles, was Balancing ist, steht hier.
 import { ORTE_1194 } from './orte1194.js';
+import { DOERFER } from './doerfer.js';
 
 export const TW = 64;            // Kachelbreite in Pixeln (isometrisch)
 export const TH = 32;            // Kachelhöhe
@@ -2331,6 +2332,25 @@ export const SETTLEMENTS = [
     desc: 'Ein Lager in den Bergen zwischen Kastilien und Andalusien, wo Räuber beiden Seiten auflauern.' },
 ];
 
+// Dörfer (doerfer.js): Waren, die ein Dorf nicht selbst macht (Fernware, Bergbau, Werkstattware)
+const DORF_NICHT = new Set(['eisen', 'stahl', 'silber', 'blei', 'zinn', 'kupfer', 'stein', 'alaun', 'glas', 'papier', 'buecher', 'pergament', 'seide', 'zucker', 'gewuerze', 'tuch', 'farbstoff', 'stockfisch', 'bernstein', 'pelze', 'walrosszahn', 'gerfalke', 'teer', 'wachs']);
+// Kurze Beschreibung eines Dorfes aus seiner Lage (f Fluss, s Straße, m Meer, h Hügel) und seinen Waren
+const DORF_WARE = { getreide: 'Korn', bier: 'Bier', wolle: 'Wolle', fleisch: 'Vieh', holz: 'Holz', honig: 'Honig', salz: 'Salz', hering: 'Hering', felle: 'Felle', haeute: 'Häute', flachs: 'Flachs', leinen: 'Leinen', leder: 'Leder', brot: 'Brot', oel: 'Öl', met: 'Met', wein: 'Wein', kerzen: 'Kerzen' };
+const DORF_LAGE = {
+  f: ['Ein Dorf am Flussufer. Unten am Wasser klappert die Mühle, die Frauen waschen an den Steinen.', 'Katen am Fluss, eine Furt und ein Fährmann, der für einen Pfennig übersetzt.', 'Das Dorf liegt in der Aue; im Frühjahr steht das Wasser bis an die Zäune.'],
+  s: ['Ein Straßendorf: Die Katen stehen zu beiden Seiten des Weges, und wer durchzieht, hält am Krug.', 'Ein Dorf an der Landstraße. Fuhrleute tränken hier ihre Ochsen.', 'An der Straße steht ein Wegkreuz, dahinter das Dorf mit Brunnen und Krug.'],
+  m: ['Ein Dorf hinter den Dünen. Die Männer fahren zum Fischen hinaus, die Frauen flicken die Netze.', 'Katen an der Küste, niedrig gegen den Wind gebaut.'],
+  h: ['Ein Dorf im Hügelland; die Äcker ziehen sich in schmalen Streifen die Hänge hinauf.', 'Hoch am Hang ein paar Höfe um den Brunnen; das Vieh weidet oben auf der Heide.'],
+  '': ['Ein kleines Dorf mit Brunnen, Krug und ein paar Katen um den Anger.', 'Ein paar Höfe um eine Wiese, auf der die Gänse laufen. Der Schultheiß kennt jeden Weg der Gegend.', 'Ein stilles Dorf zwischen Feldern und Wald. Fremde sieht man hier selten.'],
+};
+function dorfText(id, lage, produces) {
+  const h = [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const k = (lage || '').split('').filter((c) => DORF_LAGE[c]);
+  const satz = DORF_LAGE[k.length ? k[h % k.length] : ''];
+  const ware = produces.map((g) => DORF_WARE[g]).filter(Boolean);
+  return satz[(h >>> 3) % satz.length] + (ware.length ? ` Man verkauft ${ware.length > 1 ? ware.slice(0, -1).join(', ') + ' und ' + ware[ware.length - 1] : ware[0]}.` : '');
+}
+
 // Orte aus der Herrschaftskarte 1194 (orte1194.js) anhängen. Was der Eintrag nicht sagt, kommt aus der Umgebung:
 // die Gegend vom nächsten Ort, die Partei nach Art (Abtei → Kirche, Markt → Gilde, Burg und Halle → die Partei, der die
 // meisten Burgen der Gegend gehören, Dorf → die der Dörfer), die Waren vom nächsten Ort derselben Gegend und Art.
@@ -2370,6 +2390,28 @@ export const SETTLEMENTS = [
     if (o.bischof) s.bischof = o.bischof;
     if (o.erz) s.erz = true;
     SETTLEMENTS.push(s);
+    have.add(id);
+  }
+
+  // Dörfer in den Lücken (doerfer.js, seit 0.8.46): kleine Orte mit Wirtshaus, Brunnen und ein paar Katen, damit man
+  // unterwegs alle 20 bis 30 km auf ein Dorf trifft. Partei wie die Dörfer der Gegend, Waren vom nächsten Dorf (sonst
+  // Markt oder Halle) derselben Gegend. klein: weniger Häuser, halbe Abgabe, kein Sitz eines Herrn, kein Ziel der Fehden.
+  const proGegend = new Map();
+  for (const s of base) { if (!proGegend.has(s.realm)) proGegend.set(s.realm, []); proGegend.get(s.realm).push(s); }
+  const naheIn = (lon, lat, realm, types) => {
+    const k = Math.cos(lat * Math.PI / 180);
+    let best = null, bd = Infinity;
+    for (const s of proGegend.get(realm) || base) if (types.includes(s.type)) { const dx = (s.lon - lon) * k, dy = s.lat - lat, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = s; } }
+    return best;
+  };
+  for (const [id, name, lon, lat, realm, lage] of DOERFER) {
+    if (have.has(id)) continue;
+    const like = naheIn(lon, lat, realm, ['dorf']) || naheIn(lon, lat, realm, ['markt', 'halle']) || naheIn(lon, lat, realm, ['burg', 'stadt', 'abtei']) || near(lon, lat, () => true);
+    const produces = like.produces.filter((g) => !DORF_NICHT.has(g)).slice(0, 3);
+    if (!produces.length) produces.push('getreide');
+    const demands = like.demands.filter((g) => !produces.includes(g));
+    const faction = folk[realm] || lords[realm] || like.faction || 'gilde';
+    SETTLEMENTS.push({ id, name, type: 'dorf', faction, clear: 5, realm, lon, lat, produces, demands, desc: dorfText(id, lage, produces), klein: true, lage });
     have.add(id);
   }
 }

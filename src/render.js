@@ -8893,12 +8893,14 @@ export function drawMap(c, w, h, opts = {}) {
   const home = castleSite();
   // Stufe 1: nur deine Burg; Stufe 2: Städte mit Namen, Burgen ohne
   const shown = (s) => lod >= 3 || s === home || s.type === 'spieler' || (lod === 2 && (s.type === 'stadt' || s.type === 'burg'));
-  const order = W.sites.filter(shown).sort((a, b) => RANK[a.type] - RANK[b.type]);
+  // Kleine Dörfer (doerfer.js) zuletzt: Ihre Namen weichen allen anderen aus und kommen erst in der Nähe
+  const rang = (s) => (s.klein ? 6.5 : RANK[s.type]);
+  const order = W.sites.filter(shown).sort((a, b) => rang(a) - rang(b));
   for (const s of order) {
     const q = miniPos(s.x, s.y, v);
     if (q.x < -20 || q.y < -20 || q.x > w + 20 || q.y > h + 20) continue;
     const col = abandonedId(s.id) ? '#7a7468' : siteColor(s) || '#ffd65a';
-    const r = big ? (s.type === 'stadt' || s.type === 'spieler' ? 4.5 : 3.5) : 3;
+    const r = s.klein ? (big ? 2.5 : 2) : big ? (s.type === 'stadt' || s.type === 'spieler' ? 4.5 : 3.5) : 3;
     if (s.type === 'einsiedelei') {
       // Mystischer Ort: kleiner heller Stern
       c.fillStyle = '#1d140c'; c.beginPath(); c.arc(q.x, q.y, r + 1.2, 0, Math.PI * 2); c.fill();
@@ -8916,7 +8918,8 @@ export function drawMap(c, w, h, opts = {}) {
     placed.push({ x0: q.x - r - 1, y0: q.y - r - 1, x1: q.x + r + 1, y1: q.y + r + 1 });
     if (!big && v.s < 4) continue;
     if (lod === 2 && s.type === 'burg' && s !== home) continue;
-    const fs = big ? (s.type === 'stadt' || s.type === 'spieler' ? 13 : 11) : 11;
+    if (s.klein && big && v.s < 0.9) continue;
+    const fs = s.klein ? 10 : big ? (s.type === 'stadt' || s.type === 'spieler' ? 13 : 11) : 11;
     c.font = `600 ${fs}px "Alegreya Sans", sans-serif`;
     const label = s.type === 'lager' ? s.name.replace(/^Lager im /, '') : s.name;
     const tw = c.measureText(label).width;

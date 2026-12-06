@@ -7,7 +7,13 @@ import { isAlly } from './politics.js';
 import { cargoCap, bLevel } from './castle.js';
 import { ecoTarget, siteEco, dailyWirtschaft, dailyFairs, fairPriceF, siteMakes } from './wirtschaft.js';
 
-export function siteById(id) { return G.world.sites.find((s) => s.id === id); }
+// Über eine Tafel je Welt (seit den Dörfern in den Lücken über 4000 Orte)
+export function siteById(id) {
+  const W = G.world;
+  if (!W) return undefined;
+  if (!W._siteById || W._siteById.size !== W.sites.length) W._siteById = new Map(W.sites.map((s) => [s.id, s]));
+  return W._siteById.get(id);
+}
 
 // Fernware (nordsee.js): Nur die Nordseehäfen haben ein wenig davon; im Land ist sie gefragt, je nach Ort. Ribe und Lübeck,
 // wo sie herkommt (produces), haben viel davon und billig
@@ -37,6 +43,26 @@ export function initTowns() {
     for (const g of GOOD_IDS) stock[g] = Math.round(targetStock(s, g) * (0.7 + Math.random() * 0.6));
     G.s.towns[s.id] = { stock, quests: [], questDay: 0, giftDay: -1 };
   }
+}
+
+// Märkte kompakt für Spielstand und Mehrspieler: Waren mit leerem Lager fallen weg (die Dörfer in den Lücken führen
+// nur ein paar Waren), z: 1 merkt sich das; townsVoll füllt sie beim Laden wieder mit 0 auf
+export function townsKompakt(towns) {
+  const out = {};
+  for (const [id, t] of Object.entries(towns || {})) {
+    const stock = {};
+    for (const [g, n] of Object.entries(t.stock || {})) if (n) stock[g] = n;
+    out[id] = { ...t, stock, z: 1 };
+  }
+  return out;
+}
+export function townsVoll(towns) {
+  for (const t of Object.values(towns || {})) {
+    if (!t || !t.z) continue;
+    for (const g of GOOD_IDS) if (t.stock[g] == null) t.stock[g] = 0;
+    delete t.z;
+  }
+  return towns;
 }
 
 // Fehlende Orte und Waren (z. B. nach einem Update) im Bestand ergänzen

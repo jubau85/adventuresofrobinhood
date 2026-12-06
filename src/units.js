@@ -7,7 +7,7 @@ import {
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA, MAP_S,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -1307,21 +1307,23 @@ function farFromPlayer(x, y, d) {
 }
 
 function farFromSites(x, y, d) {
-  return G.world.sites.every((s) => Math.hypot(s.x - x, s.y - y) > d);
+  return sitesNear(G.world, x, y, d + 1).every((s) => Math.hypot(s.x - x, s.y - y) > d);
 }
 
 function nearSomeSite(x, y, d) {
-  return G.world.sites.some((s) => Math.abs(s.x - x) < d && Math.abs(s.y - y) < d && Math.hypot(s.x - x, s.y - y) < d);
+  return sitesNear(G.world, x, y, d).some((s) => Math.hypot(s.x - x, s.y - y) < d);
 }
 
 // Landmassen, auf denen es Orte gibt (Irland bleibt unbewohnt)
 function settledLand(x, y) {
-  const l = landAt(G.world, x, y);
-  return l > 0 && G.world.sites.some((s) => s.land === l);
+  const l = landAt(G.world, x, y), W = G.world;
+  if (!W._landsSettled) W._landsSettled = new Set(W.sites.map((s) => s.land));
+  return l > 0 && W._landsSettled.has(l);
 }
 
 function sitesFor(type) {
-  const S = G.world.sites;
+  // Die kleinen Dörfer in den Lücken (doerfer.js) sind kein Ziel und keine Herkunft für Züge und Banden
+  const S = G.world.sites.filter((s) => !s.klein);
   const gt = GROUP_TYPES[type];
   // Prinz Johns Steuereintreiber: in England, Wales, der Normandie und im normannischen Irland
   if (type === 'steuer') return S.filter((s) => ['en', 'wa', 'nd', 'ir'].includes(s.realm) && (s.faction === 'normannen' || (s.realm !== 'ir' && (s.type === 'dorf' || s.type === 'halle'))));

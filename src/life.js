@@ -7,12 +7,13 @@ import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
 import { T, PEASANT_TUNICS, HAIR, GOODS, FACTIONS } from './data.js';
 import { trachtOf, TRACHT_FARBEN } from './trachten.js';
-import { isWalkable, doorOf, freeNear, chunkObjs, cityGateDir } from './world.js';
+import { isWalkable, doorOf, freeNear, chunkObjs, cityGateDir, sitesNear } from './world.js';
 import { rand, pick } from './rng.js';
 import { makeUnit, placeNear, chaseTo, rebuildUnits, faceDir } from './units.js';
 import { hourOf, seasonIndex } from './sim.js';
 import { standing, underConstruction, isBlighted, isAbandoned, burningIn, douse, siteHouses, workOn } from './dynamics.js';
-import { takeAnimal } from './animals.js';
+import { takeAnimal, dorfHerden, dorfHerdenWeg } from './animals.js';
+import { siteById } from './economy.js';
 import { watchSpot } from './tournament.js';
 import { hangWatch } from './justice.js';
 import { precip } from './weather.js';
@@ -167,11 +168,12 @@ export function spawnVillagers() {
   // Mehrspieler-Gast: Die Bewohner kommen vom Gastgeber (mpdorf.js); die schon gespiegelten bleiben
   if (dorfGast()) { G.peasants = (G.peasants || []).filter((v) => v.mirror); return; }
   G.peasants = [];
+  G.kleinVoll = new Set();
   if (G.resetDorfMirrors) G.resetDorfMirrors();
   const homes = G.world.sites.concat(G.world.farms || [], G.world.camps || []);
   for (const site of homes) {
-    // Ein geplünderter Ort bleibt leer, bis die Leute zurückkehren
-    if (isAbandoned(site)) continue;
+    // Ein geplünderter Ort bleibt leer, bis die Leute zurückkehren; die kleinen Dörfer belebt dorfBeleben
+    if (isAbandoned(site) || site.klein) continue;
     let stall = 0;
     for (const role of rolesFor(site)) G.peasants.push(makeVillager(site, role, role === 'haendler' ? stall++ : 0));
   }
@@ -182,6 +184,8 @@ function rolesFor(site) {
   const lvl = G.s.castle.level;
   {
     let roles = ROLES[site.type] || [];
+    // Dörfer in den Lücken: ein paar Bauernfamilien, Hirte und Wirt, kein Pfarrer (sie gehören zur Pfarre nebenan)
+    if (site.klein) roles = ['bauer', 'bauer', 'baeuerin', 'magd', 'hirte', 'kind', 'wirt', 'handwerker'];
     if (site.type === 'spieler') roles = ['bauer', 'bauer', 'magd', 'handwerker', 'kind', 'bauer', 'magd', 'wache', 'baeuerin', 'kind'].slice(0, 1 + lvl * 3);
     if (site.type === 'hof' && Math.random() < 0.4) roles = ['bauer'];
     if (site.type === 'hof' && Math.random() < 0.25) roles = roles.concat('jaeger');
@@ -218,9 +222,49 @@ export function evacuate(site) {
   }
 }
 
+// ---------------------------------------------------------------- Dörfer in den Lücken
+// Die kleinen Dörfer (doerfer.js, s.klein) sind so viele, dass ihre Leute und ihr Vieh erst angelegt werden, wenn ein
+// Held näher als DORF_NAH Felder kommt, und wieder gehen, wenn alle Helden weiter als DORF_WEG fort sind. Wer gerade
+// flieht, kämpft, trauert oder zuschaut, bleibt, bis es vorbei ist. Beim Gastgeber zählen alle Helden (G.heroes).
+const DORF_NAH = 150, DORF_WEG = 230;
+let dorfBelebT = 0;
+const kleinBelebt = (s) => !!(G.kleinVoll && G.kleinVoll.has(s.id));
+export function dorfBeleben(dt) {
+  if (dorfGast() || !G.world || !G.s) return;
+  dorfBelebT -= dt;
+  if (dorfBelebT > 0) return;
+  dorfBelebT = 1.2;
+  const voll = G.kleinVoll || (G.kleinVoll = new Set());
+  const heroes = G.heroes && G.heroes.length ? G.heroes : [G.s.player];
+  let changed = false;
+  for (const h of heroes) for (const s of sitesNear(G.world, h.x, h.y, DORF_NAH)) {
+    if (!s.klein || voll.has(s.id) || isAbandoned(s)) continue;
+    voll.add(s.id);
+    let stall = 0;
+    for (const role of rolesFor(s)) G.peasants.push(makeVillager(s, role, role === 'haendler' ? stall++ : 0));
+    dorfHerden(s);
+    changed = true;
+  }
+  if (voll.size) {
+    for (const id of [...voll]) {
+      const s = siteById(id);
+      if (!s) { voll.delete(id); continue; }
+      if (heroes.some((h) => Math.abs(h.x - s.x) < DORF_WEG && Math.abs(h.y - s.y) < DORF_WEG)) continue;
+      const leute = G.peasants.filter((v) => v.home === s);
+      if (leute.some((v) => v.flee || v.funeral || v.execution || v.spectator || v.combatT > 0 || v.chase)) continue;
+      G.peasants = G.peasants.filter((v) => v.home !== s);
+      dorfHerdenWeg(s);
+      voll.delete(id);
+      changed = true;
+    }
+  }
+  if (changed) rebuildUnits();
+}
+
 // Die Leute kehren zurück: Sie kommen von außen und gehen in ihre Häuser
 export function repopulate(site) {
   if (dorfGast()) return;
+  if (site.klein && !kleinBelebt(site)) return;
   let stall = 0;
   for (const role of rolesFor(site)) {
     const v = makeVillager(site, role, role === 'haendler' ? stall++ : 0);
@@ -246,7 +290,7 @@ export function makeVillager(site, role, stall = 0) {
 
 // Neue Leute ziehen zu (nach einem Überfall)
 export function addVillager(site) {
-  if (dorfGast()) return;
+  if (dorfGast() || (site.klein && !kleinBelebt(site))) return;
   const pool = (ROLES[site.type] || ['bauer']).filter((r) => r !== 'priester' && r !== 'wirt');
   const v = makeVillager(site, pick(pool), Math.floor(Math.random() * 4));
   G.peasants.push(v);

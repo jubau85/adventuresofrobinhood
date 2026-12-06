@@ -189,11 +189,14 @@ function makeBote(q, site, others) {
   return q;
 }
 
-export function refreshTownQuests(site) {
+export function refreshTownQuests(site, offen) {
   const town = G.s.towns[site.id];
   if (!site.faction || site.lord === 'spieler' || site.type === 'einsiedelei' || town.questDay > G.s.day) return;
+  // Kleine Dörfer (doerfer.js) bekommen ihre Aufträge erst, wenn du die Tafel öffnest:
+  // Tausende Dörfer mit je drei Aushängen würden Spielstand und Tagesrechnung aufblähen
+  if (site.klein && !offen) { if (town.quests.length) town.quests = town.quests.filter((q) => q.state === 'offen' && G.s.day - q.created < 4); return; }
   town.quests = town.quests.filter((q) => q.state === 'offen' && G.s.day - q.created < 4);
-  while (town.quests.length < 3) town.quests.push(makeQuest(site));
+  while (town.quests.length < (site.klein ? 2 : 3)) town.quests.push(makeQuest(site));
   town.questDay = G.s.day + 3;
 }
 

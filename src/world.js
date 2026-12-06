@@ -607,6 +607,24 @@ export function siteFlood(W, s, block, pad = 16) {
   }
   return (x, y) => { const k = id(Math.floor(x), Math.floor(y)); return k >= 0 && seen[k] === 1; };
 }
+// Gebäude je Ort in Listenreihenfolge (für Schleifen über alle Orte: sonst Orte × Gebäude)
+function buildingsBySite(W) {
+  const m = new Map();
+  for (const b of W.buildings) { if (!b.site) continue; const l = m.get(b.site); if (l) l.push(b); else m.set(b.site, [b]); }
+  return m;
+}
+// Orte in der Nähe eines Punktes über ein grobes Raster (seit den Dörfern in den Lücken über 4000 Orte)
+const SITE_CELL = 128;
+export function sitesNear(W, x, y, r) {
+  let g = W._siteGrid;
+  if (!g || g.n !== W.sites.length) {
+    g = W._siteGrid = { n: W.sites.length, m: new Map() };
+    for (const s of W.sites) { const k = Math.floor(s.x / SITE_CELL) * 4096 + Math.floor(s.y / SITE_CELL); const l = g.m.get(k); if (l) l.push(s); else g.m.set(k, [s]); }
+  }
+  const out = [], c0 = Math.floor((x - r) / SITE_CELL), c1 = Math.floor((x + r) / SITE_CELL), d0 = Math.floor((y - r) / SITE_CELL), d1 = Math.floor((y + r) / SITE_CELL);
+  for (let cx = c0; cx <= c1; cx++) for (let cy = d0; cy <= d1; cy++) for (const s of g.m.get(cx * 4096 + cy) || []) if (Math.abs(s.x - x) <= r && Math.abs(s.y - y) <= r) out.push(s);
+  return out;
+}
 function pruneLockedHouses(W) {
   const N = W.N, drop = new Set();
   const canDrop = (b) => (b.kind === 'house' && !b.kloster) || (b.kind === 'church' && !b.big);
@@ -615,8 +633,9 @@ function pruneLockedHouses(W) {
     markWalls(W, block);
     for (const b of W.buildings) if (!drop.has(b)) for (const [x, y] of buildingTiles(W, b)) block[y * N + x] = 1;
     let changed = false;
+    const jeOrt = buildingsBySite(W);
     for (const s of W.sites) {
-      const bs = W.buildings.filter((b) => b.site === s.id && !drop.has(b) && buildingTiles(W, b).length);
+      const bs = (jeOrt.get(s.id) || []).filter((b) => !drop.has(b) && buildingTiles(W, b).length);
       if (!bs.length) continue;
       const reach = siteFlood(W, s, block);
       for (const b of bs) {
@@ -631,12 +650,15 @@ function pruneLockedHouses(W) {
   }
   if (!drop.size) return;
   // Mit dem Haus verschwinden Fässer, Heu und Beete, die daneben standen
-  const near = (p) => [...drop].some((b) => b.site === p.site && Math.abs(p.x - b.x) < b.wx / 2 + 0.75 && Math.abs(p.y - b.y) < b.wy / 2 + 0.75);
+  const dropOrt = new Map();
+  for (const b of drop) { if (!dropOrt.has(b.site)) dropOrt.set(b.site, []); dropOrt.get(b.site).push(b); }
+  const near = (p) => (dropOrt.get(p.site) || []).some((b) => Math.abs(p.x - b.x) < b.wx / 2 + 0.75 && Math.abs(p.y - b.y) < b.wy / 2 + 0.75);
   W.buildings = W.buildings.filter((b) => !drop.has(b) && !(b.kind === 'prop' && near(b)));
   // Gasthäuser neu zuordnen, falls eines wegfiel
+  const jeOrt = buildingsBySite(W);
   for (const s of W.sites) {
     if (!s.tavern) continue;
-    const tv = W.buildings.filter((b) => b.site === s.id && b.tavern);
+    const tv = (jeOrt.get(s.id) || []).filter((b) => b.tavern);
     s.taverns = tv.map((b) => ({ x: b.x, y: b.y + 0.85 }));
     s.tavern = tv.length ? { x: tv[0].x, y: tv[0].y + 0.85, name: s.tavern.name } : null;
   }
@@ -971,14 +993,14 @@ function* worldSteps(seed, opts) {
   buildRiverRoutes(W);
   closeCityGates(W);
   for (const s of W.sites) planCastle(W, s);
-  for (const s of W.sites) addFields(W, s, rng);
+  for (const s of W.sites) addFields(W, s, s.klein ? mulberry32((seed ^ strHash(s.id) ^ 0x5bd1) >>> 0) : rng);
   addFarms(W, rng);
   yield [0.68, 'Häuser'];
   // Städte, Abteien und Orte in Flandern bekommen ihren eigenen Zufall: Änderungen dort verschieben nicht den Rest der Welt
-  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' || s.type === 'abtei' ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
+  for (const s of W.sites) genBuildings(W, s, s.realm === 'fl' || s.type === 'stadt' || s.type === 'abtei' || s.klein ? mulberry32((seed ^ strHash(s.id)) >>> 0) : rng);
   for (const f of W.farms) genFarm(W, f, rng);
   placePois(W, rng);
-  for (const s of W.sites) placeCemetery(W, s);
+  { const kirchen = churchesBySite(W); for (const s of W.sites) placeCemetery(W, s, kirchen); }
   yield [0.76, 'Höfe und Lager'];
   pruneLockedHouses(W);
   // Feste Nummer je Gebäude: Schäden werden darüber gespeichert
@@ -1035,12 +1057,12 @@ function* testWorldSteps(seed) {
   buildRiverRoutes(W);
   closeCityGates(W);
   for (const s of W.sites) planCastle(W, s);
-  for (const s of W.sites) addFields(W, s, rng);
+  for (const s of W.sites) addFields(W, s, s.klein ? mulberry32((seed ^ strHash(s.id) ^ 0x5bd1) >>> 0) : rng);
   W.farms = [];
   yield [0.5, 'Burgen'];
   for (const s of W.sites) genBuildings(W, s, rng);
   W.pois = []; W.wallRuins = [];
-  for (const s of W.sites) placeCemetery(W, s);
+  { const kirchen = churchesBySite(W); for (const s of W.sites) placeCemetery(W, s, kirchen); }
   pruneLockedHouses(W);
   W.buildings.forEach((b, i) => { b.idx = i; });
   assignPlots(W);
@@ -1065,9 +1087,10 @@ function* testWorldSteps(seed) {
 // Spiels gebaut (siehe dynamics.js). Eigener Zufall je Ort, damit der Rest der Welt gleich bleibt.
 const PLOT_TYPES = { stadt: 1, markt: 1, dorf: 1, burg: 1, halle: 1 };
 function assignPlots(W) {
+  const jeOrt = buildingsBySite(W);
   for (const s of W.sites) {
     if (!PLOT_TYPES[s.type]) continue;
-    const hs = W.buildings.filter((b) => b.site === s.id && b.kind === 'house' && !b.tavern && !b.smithy);
+    const hs = (jeOrt.get(s.id) || []).filter((b) => b.kind === 'house' && !b.tavern && !b.smithy);
     if (hs.length < 4) continue;
     hs.sort((a, b) => Math.hypot(b.x - s.x, b.y - s.y) - Math.hypot(a.x - s.x, a.y - s.y));
     const outer = hs.slice(0, Math.max(3, Math.ceil(hs.length * 0.4)));
@@ -1098,9 +1121,9 @@ function placeCamps(W) {
     if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
     const forest = countAround(W, x, y, 3, T.FOREST);
     if (forest < 6 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
-    if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 9)) continue;
+    if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 9)) continue;
     // Nicht in der Wildnis der Nachbarländer am Kartenrand: höchstens gut 90 km vom nächsten Ort
-    if (!W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
+    if (!sitesNear(W, x, y, 112).some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
     if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 7)) continue;
     if (W.camps.some((c) => Math.hypot(c.tx - x, c.ty - y) < 22)) continue;
     let kind = CAMP_KINDS[Math.floor(rng() * CAMP_KINDS.length)];
@@ -1128,8 +1151,8 @@ function placeCamps(W) {
     const i = y * N + x;
     if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
     if (countAround(W, x, y, 3, T.HILLS) < 7 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
-    if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 8)) continue;
-    if (!W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
+    if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 8)) continue;
+    if (!sitesNear(W, x, y, 112).some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
     if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 7)) continue;
     if (W.camps.some((c) => Math.hypot(c.tx - x, c.ty - y) < 18)) continue;
     const c = { id: `feuer${W.camps.length}`, type: 'lagerfeuer', camp: quarry.kind, roles: quarry.roles, name: quarry.name, tx: x, ty: y, x: x + 0.5, y: y + 0.5, clear: 2, land: W.landId[i] };
@@ -1154,7 +1177,7 @@ function placeWayside(W) {
     if (tl[y * N + x] !== T.ROAD) continue;
     const deg = road(x - 1, y) + road(x + 1, y) + road(x, y - 1) + road(x, y + 1);
     if (deg < 3 || hash2(x, y, 733) > 0.45) continue;
-    if (W.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.clear + 6)) continue;
+    if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.x - x, s.y - y) < s.clear + 6)) continue;
     if (W.camps.some((c) => Math.hypot(c.x - x, c.y - y) < 6) || placed.some(([px, py]) => Math.hypot(px - x, py - y) < 22)) continue;
     // Eine freie Wiesenkachel neben der Kreuzung (nicht zwischen zwei Wegen)
     let spot = null;
@@ -1165,7 +1188,7 @@ function placeWayside(W) {
     }
     if (!spot) continue;
     placed.push([x, y]);
-    const cross = hash2(x, y, 734) < (W.sites.some((s) => (s.realm === 'ir' || s.realm === 'sc') && Math.hypot(s.x - x, s.y - y) < 90) ? 0.7 : 0.4);
+    const cross = hash2(x, y, 734) < (sitesNear(W, x, y, 91).some((s) => (s.realm === 'ir' || s.realm === 'sc') && Math.hypot(s.x - x, s.y - y) < 90) ? 0.7 : 0.4);
     push({ kind: 'prop', prop: cross ? 'steinkreuz' : 'wegschrein', x: spot[0], y: spot[1], v: hash2(x, y, 735), wayside: true });
   }
   for (const c of W.camps || []) {
@@ -1386,7 +1409,7 @@ function placeFords(W) {
       if (a === null || b === null || a + b > FORD_MAX_W) continue;
       const ax = cx + nx * (a + 0.7), ay = cy + ny * (a + 0.7), bx = cx - nx * (b + 0.7), by = cy - ny * (b + 0.7);
       if (!landOk(ax, ay) || !landOk(bx, by)) continue;
-      if (W.sites.some((s) => Math.hypot(s.x - cx, s.y - cy) < (s.clear || 7) + 10)) continue;
+      if (sitesNear(W, cx, cy, 80).some((s) => Math.hypot(s.x - cx, s.y - cy) < (s.clear || 7) + 10)) continue;
       if (W.fords.some((f) => Math.hypot(f.x - cx, f.y - cy) < 45) || bridgeNear(cx, cy, 22)) continue;
       // Die Furt: zwei Felder breit von Ufer zu Ufer
       const L = Math.hypot(ax - bx, ay - by);
@@ -1751,26 +1774,31 @@ function buildRoads(W) {
   const edges = [];
   for (const sites of byLand.values()) {
     if (sites.length < 2) continue;
-    const inTree = [sites[0]], rest = sites.slice(1), own = [];
-    while (rest.length) {
-      let best = null;
-      for (const a of inTree) for (const b of rest) {
-        const d = Math.hypot(a.tx - b.tx, a.ty - b.ty);
-        if (!best || d < best.d) best = { a, b, d };
-      }
-      own.push(best);
-      inTree.push(best.b);
-      rest.splice(rest.indexOf(best.b), 1);
+    // Prim mit der besten Verbindung je Ort: n² statt n³ (seit den Dörfern in den Lücken gut 4000 Orte)
+    const n = sites.length, own = [], inT = new Uint8Array(n), bestD = new Float64Array(n), bestA = new Int32Array(n);
+    inT[0] = 1;
+    for (let j = 1; j < n; j++) { bestD[j] = Math.hypot(sites[0].tx - sites[j].tx, sites[0].ty - sites[j].ty); bestA[j] = 0; }
+    for (let k = 1; k < n; k++) {
+      let b = -1;
+      for (let j = 0; j < n; j++) if (!inT[j] && (b < 0 || bestD[j] < bestD[b])) b = j;
+      own.push({ a: sites[bestA[b]], b: sites[b], d: bestD[b] });
+      inT[b] = 1;
+      const sb = sites[b];
+      for (let j = 0; j < n; j++) if (!inT[j]) { const d = Math.hypot(sb.tx - sites[j].tx, sb.ty - sites[j].ty); if (d < bestD[j]) { bestD[j] = d; bestA[j] = b; } }
     }
-    const has = (a, b) => own.some((e) => (e.a === a && e.b === b) || (e.a === b && e.b === a));
-    const extra = [];
+    const paar = new Set(own.map((e) => e.a.id < e.b.id ? e.a.id + '|' + e.b.id : e.b.id + '|' + e.a.id));
+    const extra = [], weit = 58 * GEO_SCALE;
     for (const a of sites) for (const b of sites) {
-      if (a.id >= b.id || has(a, b)) continue;
+      if (a.id >= b.id || Math.abs(a.tx - b.tx) >= weit || Math.abs(a.ty - b.ty) >= weit || paar.has(a.id + '|' + b.id)) continue;
       const d = Math.hypot(a.tx - b.tx, a.ty - b.ty);
-      if (d < 58 * GEO_SCALE) extra.push({ a, b, d });
+      if (d < weit) extra.push({ a, b, d });
     }
     extra.sort((p, q) => p.d - q.d);
-    edges.push(...own, ...extra.slice(0, Math.round(sites.length / 3)));
+    // Querverbindungen wie bisher je großem Ort; zwischen zwei kleinen Dörfern (doerfer.js) nur wenige Feldwege
+    const klein = sites.filter((s) => s.klein).length, gross = sites.length - klein;
+    const quer = extra.filter((e) => !e.a.klein && !e.b.klein).slice(0, Math.round(gross / 3));
+    const feld = extra.filter((e) => e.a.klein || e.b.klein).slice(0, Math.round(klein / 12));
+    edges.push(...own, ...quer, ...feld);
   }
 
   // Innenhöfe ummauerter Orte sind für Straßen tabu
@@ -1997,9 +2025,15 @@ const TAVERN_SIGNS = ['krug', 'krone', 'hirsch', 'eber', 'schwan'];
 const TAVERN_NAMES = ['Zum Goldenen Krug', 'Zur Krone', 'Zum Weißen Hirsch', 'Zum Blauen Eber', 'Zum Schwan', 'Zum Roten Löwen', 'Zur Glocke', 'Zum Pilger'];
 
 // Friedhof neben der Kirche (oder am Ortsrand), umzäunt, mit Steinkreuz
-function placeCemetery(W, s) {
-  if (s.type === 'lager' || s.type === 'spieler' || s.type === 'mine' || s.type === 'einsiedelei' || s.plotSeat) return;
-  const church = W.buildings.find((b) => b.site === s.id && (b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale')));
+// Die kleinen Dörfer in den Lücken gehören zur Pfarre eines Nachbarortes und haben keinen eigenen Friedhof.
+function churchesBySite(W) {
+  const m = new Map();
+  for (const b of W.buildings) if (b.site && !m.has(b.site) && (b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale'))) m.set(b.site, b);
+  return m;
+}
+function placeCemetery(W, s, kirchen) {
+  if (s.type === 'lager' || s.type === 'spieler' || s.type === 'mine' || s.type === 'einsiedelei' || s.plotSeat || s.klein) return;
+  const church = kirchen ? kirchen.get(s.id) || null : W.buildings.find((b) => b.site === s.id && (b.kind === 'church' || (b.kind === 'landmark' && b.lm === 'kathedrale')));
   const pref = church ? { x: church.x + (church.wx || 2) / 2 + 1.6, y: church.y - 0.6 } : { x: s.x - 4.5, y: s.y - 2.5 };
   const wx = 2.6, wy = 2.0, N = W.N;
   // Abstand halten: zum Wasser mindestens anderthalb Felder (kein Zaun im Fluss), kein Ufersand und kein Acker unter
@@ -2642,7 +2676,7 @@ function genBuildings(W, s, rng) {
   const lms = s.landmarks || [];
   for (const lm of lms) placeLandmark(W, s, lm);
   // Fand die Kathedrale keinen Platz, steht am Markt die große Kirche der Gegend
-  const hasCathedral = W.buildings.some((b) => b.site === s.id && b.kind === 'landmark' && b.lm === 'kathedrale');
+  const hasCathedral = lms.some((l) => l.kind === 'kathedrale') && W.buildings.some((b) => b.site === s.id && b.kind === 'landmark' && b.lm === 'kathedrale');
   // Hafenviertel: hinter den Kaien stehen Speicher, die Lagerhäuser der Kaufleute (in Städten zwei je Kai), davor Fässer
   // und Kisten. Längs zum Ufer, auf trockenem Land ohne Weg darunter, mit Abstand zum Wasser.
   if (s.berths) {
@@ -2762,8 +2796,9 @@ function genBuildings(W, s, rng) {
       break;
     }
     case 'dorf':
-      ring(8 + Math.floor(rng() * 4), 2.4, s.clear - 0.8, (x, y) => house(x, y));
-      smithy();
+      // Dörfer in den Lücken (doerfer.js): ein paar Katen um Brunnen und Krug, nicht überall ein Schmied
+      if (s.klein) { ring(4 + Math.floor(rng() * 3), 2.4, s.clear - 0.8, (x, y) => house(x, y)); if (rng() < 0.4) smithy(); }
+      else { ring(8 + Math.floor(rng() * 4), 2.4, s.clear - 0.8, (x, y) => house(x, y)); smithy(); }
       { const wl = freeArea(W, s.x + 0.9, s.y + 0.7, 0.6, 0.6, 0.2, 3); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
       break;
     case 'halle': {
@@ -2962,7 +2997,7 @@ function addFarms(W, rng) {
     // Die billigen Prüfungen zuerst (Straße in der Nähe), die Vergleiche mit allen Orten und Höfen zuletzt
     if (countAround(W, x, y, 3, T.WATER) || countAround(W, x, y, 1, T.ROAD) || countAround(W, x, y, 2, T.HILLS) > 3) continue;
     if (!roadNear(x, y, 6)) continue;
-    if (W.sites.some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 7)) continue;
+    if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 7)) continue;
     if (W.farms.some((f) => Math.hypot(f.tx - x, f.ty - y) < 10)) continue;
     W.farms.push({ id: `hof${W.farms.length}`, type: 'hof', name: 'Gehöft', tx: x, ty: y, x: x + 0.5, y: y + 0.5, clear: 3, land: W.landId[i] });
   }

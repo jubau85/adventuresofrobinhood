@@ -555,7 +555,7 @@ export function openPanel(kind, arg = null, tab = null) {
   if (kind === 'town') ratgeberMark('ort');
   if (kind === 'party') ratgeberMark('ausruest');
   if (kind === 'party' && !G.ui.sel) G.ui.sel = G.s.player.id;
-  if (kind === 'town' && arg) refreshTownQuests(arg);
+  if (kind === 'town' && arg) refreshTownQuests(arg, true);
   byId('panel').hidden = false;
   byId('panel').dataset.kind = kind;
   renderPanel();

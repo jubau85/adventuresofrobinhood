@@ -11,7 +11,7 @@
 import { G, log } from './state.js';
 import { GOODS, GOOD_IDS, DAYS_PER_SEASON, MAP_S, T } from './data.js';
 import { clamp } from './rng.js';
-import { cityGateDir } from './world.js';
+import { cityGateDir, sitesNear } from './world.js';
 
 // ---------------------------------------------------------------- Jahreszeiten
 // Anteil der Jahreserzeugung je Jahreszeit (Frühling, Sommer, Herbst, Winter; Mittel 1)
@@ -138,13 +138,14 @@ export function siteNeeds(s) {
 }
 
 // Normalbestand eines Ortes: Wer etwas herstellt, hat viel davon; wer es braucht, hält einen Vorrat
+// Die Dörfer in den Lücken (s.klein) führen nur, was sie machen und brauchen
 export function ecoTarget(s, g) {
   const e = siteEco(s);
   if (!e.trades) return 0;
-  if (e.raw[g] || e.works.includes(g)) return 50;
+  if (e.raw[g] || e.works.includes(g)) return s.klein ? 30 : 50;
   const u = e.use[g] || 0;
   if (u) return Math.round(12 + u * 10);
-  return 6;
+  return s.klein ? 0 : 6;
 }
 
 // ---------------------------------------------------------------- Handelswege
@@ -156,7 +157,7 @@ function tradeNet() {
   const edges = [], seen = new Set();
   const link = (a, b, sea) => { const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`; if (seen.has(k)) return; seen.add(k); edges.push({ a, b, sea }); };
   for (const s of list) {
-    const near = list.filter((o) => o !== s && o.land === s.land).map((o) => [o, Math.hypot(o.x - s.x, o.y - s.y)]).filter(([, d]) => d < 220 * MAP_S).sort((a, b) => a[1] - b[1]).slice(0, 4);
+    const near = sitesNear(W, s.x, s.y, 220 * MAP_S).filter((o) => o !== s && o.land === s.land && siteEco(o).trades).map((o) => [o, Math.hypot(o.x - s.x, o.y - s.y)]).filter(([, d]) => d < 220 * MAP_S).sort((a, b) => a[1] - b[1] || (a[0].id < b[0].id ? -1 : 1)).slice(0, 4);
     for (const [o] of near) link(s, o, false);
     if (s.port) {
       const ports = list.filter((o) => o !== s && o.port).map((o) => [o, Math.hypot(o.x - s.x, o.y - s.y)]).filter(([, d]) => d < 700 * MAP_S).sort((a, b) => a[1] - b[1]).slice(0, 3);

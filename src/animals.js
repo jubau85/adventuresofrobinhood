@@ -104,17 +104,24 @@ function spawnWild(kind, count, far) {
   }
 }
 
+// Die kleinen Dörfer in den Lücken (doerfer.js) bekommen ihr Vieh erst, wenn ein Held in die Nähe kommt
+// (life.js dorfBeleben), und es verschwindet wieder, wenn alle weit fort sind.
+const kleinLeer = (s) => !!s.klein && !(G.kleinVoll && G.kleinVoll.has(s.id));
+function siteHerds(s) {
+  for (const [kind, h] of Object.entries(farmHerds(s))) {
+    if (!h.n) continue;
+    if (h.pens) { for (const q of h.pens) addHerd(kind, { x: q.x, y: q.y }, q.n, q.r, s.id); continue; }
+    const home = h.home || spotNear(s.x, s.y, h.rMin, h.rMax, kind);
+    if (home) addHerd(kind, home, h.n, h.r, s.id);
+  }
+}
+export function dorfHerden(s) { if (!tierGast()) siteHerds(s); }
+export function dorfHerdenWeg(s) { if (!tierGast()) G.animals = G.animals.filter((a) => a.site !== s.id); }
+
 export function spawnAnimals() {
   G.animals = [];
   if (tierGast()) return;
-  for (const s of G.world.sites.concat(G.world.farms || [])) {
-    for (const [kind, h] of Object.entries(farmHerds(s))) {
-      if (!h.n) continue;
-      if (h.pens) { for (const q of h.pens) addHerd(kind, { x: q.x, y: q.y }, q.n, q.r, s.id); continue; }
-      const home = h.home || spotNear(s.x, s.y, h.rMin, h.rMax, kind);
-      if (home) addHerd(kind, home, h.n, h.r, s.id);
-    }
-  }
+  for (const s of G.world.sites.concat(G.world.farms || [])) if (!kleinLeer(s)) siteHerds(s);
   spawnWild('hirsch', 60);
   spawnWild('reh', 45);
   spawnWild('ente', 40);
@@ -139,6 +146,7 @@ export function replenishAnimals() {
   const herds = new Map();
   for (const a of G.animals) { if (!a.site) continue; const k = `${a.kind}|${a.site}`, h = herds.get(k); if (h) h.n++; else herds.set(k, { n: 1, home: a.home }); }
   for (const s of G.world.sites.concat(G.world.farms || [])) {
+    if (kleinLeer(s)) continue;
     for (const [kind, h] of Object.entries(farmHerds(s))) {
       if (!h.n) continue;
       const have = herds.get(`${kind}|${s.id}`) || { n: 0, home: null };

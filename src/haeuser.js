@@ -29,7 +29,7 @@ import { FACTIONS, DAYS_PER_SEASON } from './data.js';
 import { rand, pick } from './rng.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrRel, fehdeZwischen, herrenRelAendern, herrEhreAendern, herrenFehdeAnsagen, herrenFehdeEnde, hoertDavon } from './fehden.js';
-import { lehen, herrKasse, herrWesen, herrPartei, halterPartei, halterOrte, setOrtHalter, ortHalter, difficulty, heerzugPlan, marschVerlust, herrHost, kroneKasse, lehnsherr, herrscherVon, herrOben, ORT_ABGABE, ortAbgabe } from './lehen.js';
+import { abgabeWert, lehen, herrKasse, herrWesen, herrPartei, halterPartei, halterOrte, setOrtHalter, ortHalter, difficulty, heerzugPlan, marschVerlust, herrHost, kroneKasse, lehnsherr, herrscherVon, herrOben, ORT_ABGABE, ortAbgabe } from './lehen.js';
 import { wesenAnteil } from './wesen.js';
 import { herrStufe, herrMenschVasall, herrGefangen, herrPol } from './herrpolitik.js';
 import { SHIRES, claimShire, shireName, shireOwner, shireSites } from './shires.js';
@@ -213,7 +213,7 @@ export function hsVerteidigung(lg, t, gegen, zufall = true) {
   return (garn * wall + hilfe + (sitz ? 4 + 2 * herrStufe(lg) : 3)) * (zufall ? rand(0.85, 1.15) : 1);
 }
 // Mögliche Ziele eines Zuges gegen ihn: seine Orte in Reichweite, die Mauern haben (herrsinn.js wägt sie ab)
-export function hsZiele(l, gegen) { const s = hsSite(l.seat); return s ? halterOrte(gegen).filter((t) => HS_WALL[t.type] && hsDist(t, s) <= HS_NAH) : []; }
+export function hsZiele(l, gegen) { const s = hsSite(l.seat); return s ? halterOrte(gegen).filter((t) => HS_WALL[t.type] && !t.klein && hsDist(t, s) <= HS_NAH) : []; }
 export function hsZugTage(l, t) { return Math.max(1, Math.min(8, Math.round(hsDist(hsSite(l.seat), t) / 150))); }
 // opt (herrsinn.js): { ziel, anteil } – das abgewogene Ziel und wie viel seines Schatzes er für Söldner ausgibt
 export function hsZugPlanen(l, gegen, D, opt = null) {
@@ -223,7 +223,7 @@ export function hsZugPlanen(l, gegen, D, opt = null) {
   if (!ziele.length) return false;
   const eigen = Math.floor(hsDaheim(l) * 0.75);
   const kraft = eigen + hsSumme(hsHelfer(l.id, gegen, s));
-  const wahl = ziele.map((t) => ({ t, d: hsVerteidigung(lg, t, l.id, false), wert: (ORT_ABGABE[t.type] || 2) * (t.id === lg.seat ? 3 : 1) }));
+  const wahl = ziele.map((t) => ({ t, d: hsVerteidigung(lg, t, l.id, false), wert: (abgabeWert(t) || 2) * (t.id === lg.seat ? 3 : 1) }));
   let t = opt && opt.ziel ? ziele.find((x) => x.id === opt.ziel) || null : null;
   // Kluge Herren wählen das lohnendste Ziel, das sie nehmen können, und warten sonst; die anderen ziehen auf gut Glück
   if (!t && Math.random() < D.smart) {
@@ -570,7 +570,7 @@ function hsAufstandLauf(l, k) {
     const busse = Math.max(0, Math.floor(k.gold * 0.5));
     k.gold -= busse; kroneKasse(A.host).gold += busse;
     k.men = Math.round(k.men * 0.6);
-    const nimm = halterOrte(l.id).filter((s) => s.id !== l.seat).sort((a, b) => (ORT_ABGABE[b.type] || 0) - (ORT_ABGABE[a.type] || 0))[0];
+    const nimm = halterOrte(l.id).filter((s) => s.id !== l.seat).sort((a, b) => abgabeWert(b) - abgabeWert(a))[0];
     if (nimm) setOrtHalter(nimm, HOSTS[A.host].faction);
     hsAufstandEnde(l, k);
     hsLage(`${kn} hat den Aufstand von ${hsName(l.id)} niedergeworfen. ${hsNameGross(l.id)} zahlt ${busse} Gold Buße${nimm ? ` und verliert ${nimm.name} an die Krone` : ''}.`, [l.id]);

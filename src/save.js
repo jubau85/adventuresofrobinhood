@@ -7,7 +7,7 @@ import { G } from './state.js';
 import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
 import { makeUnit, spawnGroup, rebuildUnits, spawnPeasants } from './units.js';
-import { ensureTownStock } from './economy.js';
+import { ensureTownStock, townsKompakt, townsVoll } from './economy.js';
 import { troopSaveData, bannerSaveData, restoreTroops } from './banner.js';
 import { siegeSnapshot } from './siege.js';
 
@@ -40,6 +40,8 @@ export function saveData() {
       troops: troopSaveData(unitData),
       banners: bannerSaveData(),
       castle: { ...s.castle, recruits: s.castle.recruits.map(unitData) },
+      // Märkte ohne leere Lager (economy.js townsKompakt)
+      towns: townsKompakt(s.towns),
     },
     groups: G.groups.filter((g) => !g.army && !g.defender && !g.mirror).map((g) => ({ id: g.id, type: g.type, x: g.x, y: g.y, home: g.home, provoked: g.provoked, questId: g.questId, members: g.members.map(unitData),
       // Reisende in der Nähe, ein Zug unter deinem Geleit (verkehr.js)
@@ -52,6 +54,7 @@ export function deserialize(json) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   if (!data || data.v !== SAVE_VERSION) throw new Error('Der Spielstand passt nicht zu dieser Version.');
   const s = data.s;
+  townsVoll(s.towns);
   G.world = generateWorld(s.seed, { mp: !!s.mpWorld, seats: Object.keys(SHIRES) });
   prepareSeatLayouts();
   G.nextId = 1;

@@ -140,7 +140,7 @@ function herrBuildList() {
     if (!(g.art === 'weltlich' || geistlich || (g.art === 'krone' && /^ein Sheriff/.test(g.herr || '')))) continue;
     const h = herrAusGebiet(g);
     if (!h || taken(h.name)) continue;
-    const cand = (byGebiet.get(g.id) || []).filter(usable).sort((a, b) => herrSeatScore(a, geistlich) - herrSeatScore(b, geistlich));
+    const cand = (byGebiet.get(g.id) || []).filter((s) => usable(s) && !s.klein).sort((a, b) => herrSeatScore(a, geistlich) - herrSeatScore(b, geistlich));
     if (!cand.length) continue;
     const seat = cand[0];
     // Lehen (lehen.js): weltliche und geistliche Gebiete hält ihr Herr, Krongebiete (Sheriffs) die Krone
@@ -175,7 +175,7 @@ function herrBuildList() {
   // nächsten ringsum (ein Feld sind 200 m, die Orte liegen oft 20 bis 60 km auseinander)
   for (const l of out) {
     const seat = siteOf.get(l.seat);
-    const cand = W.sites.filter((s) => s !== seat && !HERR_SKIP.has(s.type) && s.land === seat.land)
+    const cand = W.sites.filter((s) => s !== seat && !s.klein && !HERR_SKIP.has(s.type) && s.land === seat.land)
       .map((s) => [Math.hypot(s.x - seat.x, s.y - seat.y), s]).filter(([d]) => d < l.range).sort((a, b) => a[0] - b[0]);
     const eigen = herrBischof(l) || l.kind === 'abt' ? cand : cand.filter(([, s]) => s.hrGebiet === l.gebiet);
     const pick = eigen.length >= 3 ? eigen : cand.slice(0, 4);
