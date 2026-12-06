@@ -1,34 +1,73 @@
 // Tiere: Schafe und Kühe auf den Weiden, Hühner bei den Häusern, Hirsche im Wald, Enten auf dem Wasser.
 // Mit dem Bogen lassen sie sich jagen. Die Bestände werden nicht gespeichert, sie wachsen täglich nach.
+// Dazu Hof und Wald (Bögen aus tools/tiere.py): Hofhunde, Katzen, Ziegen, Schweine, Gänse und Esel bei den Orten, im
+// Wald Wölfe, Bären, Luchse, Füchse, Wildschweine und Hasen. Sie entstehen nur um die Helden herum (wildUmHelden,
+// hofLeben) und verschwinden wieder, wenn alle weit fort sind; die Karte ist für einen festen Bestand zu groß.
+// Wölfe im Rudel fallen bei Nacht und im Winter einsame Wanderer an, ein Bär brummt erst und greift an, wenn man ihm zu
+// nahe bleibt, ein angeschossener Keiler oder Bär wehrt sich. Gegen sie hilft auch die Klinge (units.js).
 
 import { G, log } from './state.js';
 import { T, GOODS, CASTLE_LAYOUT } from './data.js';
 import { bLevel, workingPlots, pasturesOf, castleSite } from './castle.js';
-import { isWalkable, tileAt } from './world.js';
+import { isWalkable, tileAt, sitesNear } from './world.js';
 import { rand, randInt } from './rng.js';
 import { addCargo, cargoFree } from './economy.js';
-import { changeRep, isAlly } from './politics.js';
+import { changeRep, isAlly, addRenown } from './politics.js';
 import { sfxAt } from './audio.js';
-import { hourOf } from './sim.js';
+import { hourOf, seasonIndex, darkness } from './sim.js';
 
-const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3 };
-// Wild im Wald: Hirsch und Reh fliehen, wenn du zu nahe kommst
-const WILD = { hirsch: 1, reh: 1 };
+const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3,
+  hund: 0.45, katze: 0.3, ziege: 0.28, schwein: 0.2, gans: 0.22, esel: 0.2, wolf: 0.5, baer: 0.32, luchs: 0.45, fuchs: 0.45, wildschwein: 0.4, hase: 0.55 };
+// Wild im Wald: Es flieht, wenn du ihm zu nahe kommst (Abstand in Feldern, zu Pferd anderthalbmal so weit). Der Bär weicht
+// nicht, er droht (baerDroht).
+const WILD = { hirsch: 1, reh: 1, fuchs: 1, hase: 1, luchs: 1, wildschwein: 1, wolf: 1, baer: 1 };
+const SCHEU = { hirsch: 4.5, reh: 5.6, fuchs: 5, hase: 4, luchs: 6, wildschwein: 3.5, wolf: 6.5, baer: 0 };
+// Hochwild nach dem Forstrecht: Wer es ohne Recht erlegt, wildert
+const HOCHWILD = { hirsch: 1, reh: 1, wildschwein: 1 };
+// Wehrt sich, statt zu fliehen; Laufgeschwindigkeit im Angriff (Felder je Sekunde) und Pause zwischen zwei Bissen
+const WEHRHAFT = { wolf: 1, baer: 1, wildschwein: 1 };
+const ANGRIFF_V = { wolf: 2.4, baer: 2.1, wildschwein: 2.3 };
+const BISS_PAUSE = { wolf: 1.1, baer: 1.6, wildschwein: 1.2 };
+// Getroffen: Aufjaulen, Quieken, Brüllen, Fauchen
+const AUA = { hund: 'jaulen', wolf: 'jaulen', fuchs: 'jaulen', schwein: 'quieken', wildschwein: 'quieken', baer: 'bruellen', katze: 'fauchen', luchs: 'fauchen', gans: 'schnattern', esel: 'iah', ziege: 'meckern' };
+// Hoftiere, die vor einem Schützen davonlaufen
+const FLUECHTIG = { ente: 1, huhn: 1, hund: 1, katze: 1, gans: 1, ziege: 1, schwein: 1, esel: 1 };
+// Artikel für die Meldungen (Akkusativ)
+const AKK = { der: 'den', die: 'die', das: 'das' };
 
 // Jagdbeute: Fleisch und Felle, Hof-Tiere gehören einem Ort
 export const ANIMAL_INFO = {
-  hirsch: { name: 'Hirsch', hp: 12, fleisch: [6, 9], felle: [1, 2] },
-  reh: { name: 'Reh', hp: 7, fleisch: [3, 5], felle: [1, 1] },
-  ente: { name: 'Ente', hp: 4, fleisch: [1, 2] },
-  schaf: { name: 'Schaf', hp: 10, fleisch: [3, 5], felle: [1, 1], farm: true },
-  kuh: { name: 'Kuh', hp: 20, fleisch: [8, 12], felle: [1, 2], farm: true },
-  huhn: { name: 'Huhn', hp: 3, fleisch: [1, 1], farm: true },
+  hirsch: { name: 'Hirsch', art: 'der', hp: 12, fleisch: [6, 9], felle: [1, 2] },
+  reh: { name: 'Reh', art: 'das', hp: 7, fleisch: [3, 5], felle: [1, 1] },
+  ente: { name: 'Ente', art: 'die', hp: 4, fleisch: [1, 2] },
+  schaf: { name: 'Schaf', art: 'das', hp: 10, fleisch: [3, 5], felle: [1, 1], farm: true },
+  kuh: { name: 'Kuh', art: 'die', hp: 20, fleisch: [8, 12], felle: [1, 2], farm: true },
+  huhn: { name: 'Huhn', art: 'das', hp: 3, fleisch: [1, 1], farm: true },
   // Pferde auf der Weide (Paket 8, Teil 2): Klepper bei Hallen, Dörfern und Höfen, Packpferde bei Märkten und Städten,
   // Schlachtrösser in der Schabracke des Burgherrn
-  klepper: { name: 'Klepper', hp: 22, fleisch: [8, 12], felle: [1, 2], farm: true },
-  packpferd: { name: 'Packpferd', hp: 24, fleisch: [8, 12], felle: [1, 2], farm: true },
-  schlachtross: { name: 'Schlachtross', hp: 30, fleisch: [10, 14], felle: [1, 2], farm: true },
+  klepper: { name: 'Klepper', art: 'der', hp: 22, fleisch: [8, 12], felle: [1, 2], farm: true },
+  packpferd: { name: 'Packpferd', art: 'das', hp: 24, fleisch: [8, 12], felle: [1, 2], farm: true },
+  schlachtross: { name: 'Schlachtross', art: 'das', hp: 30, fleisch: [10, 14], felle: [1, 2], farm: true },
+  // Hof (hofLeben): Hund und Katze geben nichts her, ihr Tod erzürnt nur die Leute
+  hund: { name: 'Hund', art: 'der', hp: 8, farm: true },
+  katze: { name: 'Katze', art: 'die', hp: 3, farm: true },
+  ziege: { name: 'Ziege', art: 'die', hp: 9, fleisch: [3, 4], felle: [1, 1], farm: true },
+  schwein: { name: 'Schwein', art: 'das', hp: 14, fleisch: [6, 9], farm: true },
+  gans: { name: 'Gans', art: 'die', hp: 4, fleisch: [1, 2], farm: true },
+  esel: { name: 'Esel', art: 'der', hp: 18, fleisch: [5, 8], felle: [1, 1], farm: true },
+  // Wald (wildUmHelden); biss: Schaden je Biss
+  wolf: { name: 'Wolf', art: 'der', hp: 18, felle: [1, 1], biss: 4 },
+  baer: { name: 'Bär', art: 'der', hp: 45, fleisch: [10, 16], felle: [2, 3], biss: 8 },
+  luchs: { name: 'Luchs', art: 'der', hp: 10, felle: [1, 1] },
+  fuchs: { name: 'Fuchs', art: 'der', hp: 5, felle: [1, 1] },
+  wildschwein: { name: 'Wildschwein', art: 'das', hp: 24, fleisch: [6, 10], felle: [1, 1], biss: 5 },
+  hase: { name: 'Hase', art: 'der', hp: 3, fleisch: [1, 1] },
 };
+export const animalAkk = (a) => { const i = ANIMAL_INFO[a.kind]; return `${AKK[i.art] || 'den'} ${i.name}`; };
+// Greift gerade an (beim Gast: der Gastgeber meldet es als „wütend“, mpdorf.js)
+export function animalHostile(a) { return !!(a && !a.dead && (a.angriff || a.wuetend)); }
+// Wolf, Bär, Wildschwein: auch mit der Klinge anzugehen
+export function animalWehrhaft(a) { return !!(a && WEHRHAFT[a.kind]); }
 
 const DEER_TARGET = 130, DUCK_TARGET = 80;
 // Mehrspieler (mpdorf.js): Beim Gast kommen die Tiere vom Gastgeber; jedes Tier hat dafür eine Kennung
@@ -52,17 +91,20 @@ function spotNear(cx, cy, rMin, rMax, kind) {
 }
 
 function addHerd(kind, home, n, r, site = null, farFromPlayer = 0) {
-  const p0 = G.s && G.s.player;
+  const p0 = G.s && G.s.player, out = [];
   for (let k = 0; k < n; k++) {
     const p = spotNear(home.x, home.y, 0, r, kind);
     if (!p) continue;
     if (farFromPlayer && p0 && Math.hypot(p.x - p0.x, p.y - p0.y) < farFromPlayer) continue;
-    G.animals.push({
+    // tier: kennzeichnet ein Tier für units.js (Hieb und Pfeil auf ein Tier statt auf eine Figur)
+    const a = {
       id: ++animalSeq, kind, x: p.x, y: p.y, home: { x: home.x, y: home.y }, r, site, hp: ANIMAL_INFO[kind].hp,
       goal: null, wait: rand(0, 6), facing: Math.random() < 0.5 ? 1 : -1, anim: rand(0, 10),
-      moving: false, v: Math.random(), flee: 0, flash: 0, dead: false,
-    });
+      moving: false, v: Math.random(), flee: 0, flash: 0, dead: false, tier: true,
+    };
+    G.animals.push(a); out.push(a);
   }
+  return out;
 }
 
 // Pferche der eigenen Schafzucht (wie sie das Blender-Bild zeigt): Die Schafe verteilen sich auf alle Pferche, je
@@ -116,10 +158,11 @@ function siteHerds(s) {
   }
 }
 export function dorfHerden(s) { if (!tierGast()) siteHerds(s); }
-export function dorfHerdenWeg(s) { if (!tierGast()) G.animals = G.animals.filter((a) => a.site !== s.id); }
+export function dorfHerdenWeg(s) { if (!tierGast()) { G.animals = G.animals.filter((a) => a.site !== s.id); hofDa.delete(s.id); } }
 
 export function spawnAnimals() {
   G.animals = [];
+  hofDa.clear(); wildT = 0;
   if (tierGast()) return;
   for (const s of G.world.sites.concat(G.world.farms || [])) if (!kleinLeer(s)) siteHerds(s);
   spawnWild('hirsch', 60);
@@ -166,6 +209,8 @@ export function replenishAnimals() {
 // ---------------------------------------------------------------- Jagd
 export function animalTitle(a) {
   const info = ANIMAL_INFO[a.kind];
+  if (animalHostile(a)) return `${info.name} · greift an! Mit Waffe oder Bogen abwehren`;
+  if (WEHRHAFT[a.kind]) return `${info.name} · gefährlich · mit Bogen oder Waffe jagen`;
   if (!info.farm) return `${info.name} · mit dem Bogen jagen`;
   const s = G.world.sites.find((x) => x.id === a.site);
   if (s && s === castleSite()) return `${info.name} · dein Vieh`;
@@ -178,25 +223,35 @@ export function hitAnimal(a, dmg, shooter) {
   // Blut statt eines hellen Flecks (units.js, hitFx; über G, sonst kreisen die Module)
   if (G.hitFx && shooter) G.hitFx(a, shooter.x, shooter.y, 'blut', 0.8);
   G.fx.push({ kind: 'text', x: a.x, y: a.y, text: String(dmg), color: '#fff4d8', t: 0, dur: 0.8 });
+  if (AUA[a.kind]) sfxAt(AUA[a.kind], a.x, a.y, 0.8, 26);
   // Ein Tier des Gastgebers (mpdorf.js): Er rechnet den Treffer, die Beute kommt zurück
   if (a.mirror) { if (G.mpAnimalShot) G.mpAnimalShot(a, dmg, shooter); return; }
-  if (woundAnimal(a, dmg, shooter)) killAnimal(a);
+  if (woundAnimal(a, dmg, shooter, shooter && shooter.st ? shooter : null)) killAnimal(a);
 }
-// Treffer, Flucht vor dem Schützen; wahr, wenn das Tier fällt
-function woundAnimal(a, dmg, shooter) {
+// Treffer: Flucht vor dem Schützen, oder (Wolf, Bär, Keiler) Angriff auf ihn; wahr, wenn das Tier fällt
+function woundAnimal(a, dmg, shooter, ziel = null) {
   a.hp -= dmg;
-  if (WILD[a.kind] || a.kind === 'ente' || a.kind === 'huhn') {
+  if (a.hp <= 0) return true;
+  if (WEHRHAFT[a.kind] && ziel && !ziel.dead && a.hp > ANIMAL_INFO[a.kind].hp * 0.35 && (a.kind !== 'wolf' || rudelZahl(a) >= 3 || Math.random() < 0.3)) {
+    if (!a.angriff || a.angriff.t !== ziel) angreifen(a, ziel, a.kind === 'wildschwein' ? 2 : a.kind === 'baer' ? 4 : 99);
+    if (a.kind === 'wolf') rudelMit(a, ziel);
+    return false;
+  }
+  if (WILD[a.kind] || FLUECHTIG[a.kind]) {
     const d = Math.hypot(a.x - shooter.x, a.y - shooter.y) || 0.01;
     a.goal = { x: a.x + ((a.x - shooter.x) / d) * 8, y: a.y + ((a.y - shooter.y) / d) * 8 };
-    a.flee = 3; a.wait = 0;
+    a.flee = 3; a.wait = 0; a.angriff = null;
   }
-  return a.hp <= 0;
+  return false;
 }
 // Beim Gastgeber: Ein Gast hat getroffen (mpdorf.js). Fällt das Tier, verschwindet es hier; die Beute bekommt der Gast.
 G.hitAnimalFrom = (a, dmg, from, peer) => {
   if (a.dead) return false;
   a.flash = 0.2;
-  if (!woundAnimal(a, dmg, from)) return false;
+  if (AUA[a.kind]) sfxAt(AUA[a.kind], a.x, a.y, 0.8, 26);
+  // Wer geschossen hat, ist hier der Held des Gastes: gegen ihn wendet sich ein Wolf, Bär oder Keiler
+  const held = peer ? (G.remoteUnits || []).find((u) => u.rk === 'held' && u.peer === peer && !u.dead) : null;
+  if (!woundAnimal(a, dmg, from, held)) return false;
   dropAnimal(a, 30, peer);
   return true;
 };
@@ -231,16 +286,21 @@ function animalReward(a) {
     lost += n - k;
   }
   loot.forEach((l, i) => G.fx.push({ kind: 'text', x: a.x, y: a.y - 0.3, text: `+${l}`, color: '#bfe39a', t: -0.5 * i, dur: 1.8 }));
-  const msg = loot.length ? `${info.name} erlegt: ${loot.join(', ')}.` : `${info.name} erlegt, aber du kannst nichts mehr tragen.`;
-  log(`${msg}${lost && loot.length ? ` ${lost} bleiben liegen, die Ladung ist voll.` : ''}`, loot.length ? 'good' : 'bad');
+  const nichts = !info.fleisch && !info.felle;
+  const msg = nichts ? `${info.name} getötet.` : loot.length ? `${info.name} erlegt: ${loot.join(', ')}.` : `${info.name} erlegt, aber du kannst nichts mehr tragen.`;
+  log(`${msg}${lost && loot.length ? ` ${lost} bleiben liegen, die Ladung ist voll.` : ''}`, loot.length ? 'good' : nichts ? undefined : 'bad');
   // Folgen
   if (info.farm) {
     const s = G.world.sites.find((x) => x.id === a.site);
     if (s && s.faction) {
-      log(`Viehdiebstahl! ${s.name} wird das nicht vergessen.`, 'bad');
-      changeRep(s.faction, -6);
+      if (nichts) { log(`Die Leute von ${s.name} sind empört über ${a.kind === 'katze' ? 'ihre tote Katze' : 'ihren toten Hund'}.`, 'bad'); changeRep(s.faction, -3); }
+      else { log(`Viehdiebstahl! ${s.name} wird das nicht vergessen.`, 'bad'); changeRep(s.faction, -6); }
     }
-  } else if (WILD[a.kind] && !isAlly('normannen') && Math.random() < 0.35) {
+  } else if (a.kind === 'baer' || a.kind === 'wolf') {
+    // Wer einen Bären oder einen Wolf erlegt, von dem erzählt man sich in den Dörfern
+    if (a.kind === 'baer') { log('Man wird sich in den Dörfern lange von deinem Bären erzählen.', 'good'); addRenown(3); }
+    else if (Math.random() < 0.3) { log('Die Hirten danken dir: ein Wolf weniger.', 'good'); addRenown(1); }
+  } else if (HOCHWILD[a.kind] && !isAlly('normannen') && Math.random() < 0.35) {
     log('Ein Förster hat dich beim Wildern gesehen. Das Rotwild gehört nach dem Forstrecht dem König.', 'bad');
     changeRep('normannen', -2);
     if (Math.random() < 0.5) changeRep('waldleute', 1);
@@ -251,13 +311,24 @@ G.animalReward = animalReward;
 // Wie Wild auf Störung reagiert: Hirsche fliehen, wenn du zu nahe kommst
 // Tierlaute: Kühe muhen, Schafe blöken, Hühner gackern, und der Hahn kräht (am Morgen viel öfter). Jede Art hat eine
 // eigene Pause, damit es nicht durcheinander lärmt; zu hören ist nur, was in der Nähe der Bildmitte ist.
-const VOICE = { kuh: ['muh', 1 / 45, 5], schaf: ['maeh', 1 / 35, 3.5], huhn: ['gackern', 1 / 40, 4] };
+// Hof und Wald: Schweine grunzen, Ziegen meckern, Gänse schnattern, der Esel schreit selten, die Katze maunzt; Wölfe
+// heulen nur bei Nacht (weit zu hören), der Fuchs schreit nachts, der Hirsch röhrt im Herbst (Brunft).
+const VOICE = { kuh: ['muh', 1 / 45, 5], schaf: ['maeh', 1 / 35, 3.5], huhn: ['gackern', 1 / 40, 4],
+  schwein: ['grunzen', 1 / 30, 4], ziege: ['meckern', 1 / 35, 4], gans: ['schnattern', 1 / 30, 5], esel: ['iah', 1 / 100, 14], katze: ['miau', 1 / 80, 10],
+  hund: ['bellen', 1 / 70, 8], wildschwein: ['grunzen', 1 / 30, 5], baer: ['brummen', 1 / 50, 9] };
 const voiceT = {};
 function animalVoices(dt) {
   const p = G.s.player, now = G.time;
+  const nacht = darkness() > 0.45, herbst = seasonIndex() === 2;
   for (const a of G.animals) {
-    const v = VOICE[a.kind];
-    if (!v || a.dead || Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > 30) continue;
+    if (a.dead) continue;
+    let v = VOICE[a.kind];
+    if (a.kind === 'wolf') v = nacht ? ['heulen', 1 / 40, 10] : null;
+    else if (a.kind === 'fuchs') v = nacht ? ['fuchsschrei', 1 / 90, 14] : null;
+    else if (a.kind === 'hirsch') v = herbst ? ['roehren', 1 / 50, 9] : null;
+    if (!v) continue;
+    const weit = a.kind === 'wolf' ? 60 : a.kind === 'hirsch' ? 45 : 30;
+    if (Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > weit) continue;
     // Jeder fünfte „Hahn“ unter den Hühnern kräht, morgens zwischen fünf und acht fast jede Minute
     let kind = v[0], rate = v[1], gap = v[2];
     if (a.kind === 'huhn' && a.v < 0.2) {
@@ -267,28 +338,148 @@ function animalVoices(dt) {
     if (Math.random() > rate * dt) continue;
     if (now - (voiceT[kind] || -99) < gap) continue;
     voiceT[kind] = now;
-    sfxAt(kind, a.x, a.y, kind === 'kikeriki' ? 0.9 : 0.75, kind === 'kikeriki' ? 32 : 22);
+    const laut = kind === 'kikeriki' ? 0.9 : kind === 'heulen' ? 0.8 : 0.75;
+    sfxAt(kind, a.x, a.y, laut, kind === 'kikeriki' ? 32 : kind === 'heulen' ? 60 : kind === 'roehren' ? 45 : 22);
   }
+}
+
+// Blickrichtung nach einer Bewegung oder zu einem Ziel hin
+function tierBlick(a, dx, dy) {
+  const sx = dx - dy;
+  if (Math.abs(sx) > 0.02) a.facing = sx > 0 ? 1 : -1;
+  // vom Betrachter weg (nach oben im Bild) oder auf ihn zu: Rücken- oder Vorderansicht
+  if (Math.abs(dx + dy) > 0.02) a.away = dx + dy < 0;
+}
+// Pause nach einem Gang: Die Katze döst lange, der Hütehund ist ständig unterwegs
+function tierPause(a) {
+  if (a.hirte) return rand(0.3, 1.5);
+  if (a.kind === 'katze') return rand(6, 20);
+  if (a.kind === 'hund' || a.kind === 'hase') return rand(1.5, 6);
+  return rand(2, 9);
+}
+
+// Rudel (Wölfe) und Rotten (Wildschweine): Zahl der lebenden Mitglieder, im letzten Durchgang gezählt
+let rudelZ = new Map(), rudelNeu = new Map();
+function rudelZahl(a) { return a.rudel ? rudelZ.get(a.rudel) || 1 : 1; }
+// Das ganze Rudel fällt über dasselbe Ziel her
+function rudelMit(a, t) {
+  if (!a.rudel) return;
+  for (const b of G.animals) if (b !== a && b.rudel === a.rudel && !b.dead && !b.angriff && Math.abs(b.x - a.x) + Math.abs(b.y - a.y) < 20) angreifen(b, t, 99, true);
+}
+// Angriff auf eine Figur (den Helden, einen Gefährten, beim Gastgeber auch den Helden eines Gastes); n: höchstens so
+// viele Bisse, dann trollt sich das Tier
+function angreifen(a, t, n = 99, still = false) {
+  if (!t || t.dead || a.dead) return;
+  a.angriff = { t, bis: G.time + 30, biss: G.time + rand(0.3, 0.8), n };
+  a.flee = 0; a.wait = 0; a.goal = null; a.droh = 0;
+  if (!still) sfxAt(a.kind === 'baer' ? 'bruellen' : a.kind === 'wildschwein' ? 'grunzen' : 'knurren', a.x, a.y, 0.95, 32);
+  if (!still && t === G.s.player) log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : a.kind === 'baer' ? 'Der Bär greift an!' : 'Ein Keiler geht auf dich los!', 'bad');
+}
+// Im Angriff: heran, beißen, und abziehen, wenn das Ziel fort ist, das Tier schwer verwundet ist, das Rudel zur Hälfte
+// gefallen ist oder die Bisse aufgebraucht sind. Wahr, solange der Angriff läuft.
+function tierAngriff(a, dt) {
+  const q = a.angriff, t = q.t, info = ANIMAL_INFO[a.kind];
+  const d = t && !t.dead && !t.hidden ? Math.hypot(t.x - a.x, t.y - a.y) : 99;
+  const rudelWeg = a.rudel && a.rudel0 >= 3 && rudelZahl(a) * 2 <= a.rudel0;
+  if (d > 18 || G.time > q.bis || q.n <= 0 || a.hp < info.hp * 0.35 || rudelWeg) {
+    a.angriff = null;
+    if (d < 18) { const dd = d || 0.01; a.goal = { x: a.x + ((a.x - t.x) / dd) * 10, y: a.y + ((a.y - t.y) / dd) * 10 }; a.flee = 4; a.wait = 0; a.ruheBis = G.time + 60; }
+    return false;
+  }
+  const reach = a.kind === 'baer' ? 1.0 : 0.85;
+  if (d > reach) {
+    const v = Math.min((ANGRIFF_V[a.kind] || 2) * dt, d - reach * 0.8);
+    const nx = a.x + ((t.x - a.x) / d) * v, ny = a.y + ((t.y - a.y) / d) * v;
+    if (animalOk(a.kind, nx, ny)) { a.x = nx; a.y = ny; a.moving = true; a.anim += dt; }
+    tierBlick(a, t.x - a.x, t.y - a.y);
+  } else {
+    tierBlick(a, t.x - a.x, t.y - a.y);
+    if (G.time >= q.biss) {
+      q.biss = G.time + (BISS_PAUSE[a.kind] || 1.2) * rand(0.85, 1.15);
+      q.n--;
+      if (G.animalBite) G.animalBite(a, t, info.biss || 3);
+    }
+  }
+  return true;
+}
+// Wie viele Gefährten und Knechte bei einem Helden sind (gegen ein Gefolge wagt sich kein Rudel)
+function begleiter(p) {
+  let n = 0;
+  for (const u of G.combatants || []) {
+    if (u === p || u.dead || Math.abs(u.x - p.x) + Math.abs(u.y - p.y) > 10) continue;
+    if (p.team === 'player' ? u.team === 'player' : u.peer && u.peer === p.peer) n++;
+  }
+  return n;
+}
+// Wölfe: Ein Rudel ab drei fällt bei Nacht oder im Winter einen an, der zu Fuß und fast allein unterwegs ist; erst
+// lauern sie eine Weile in der Nähe
+function wolfsHunger(a, p, dt) {
+  if (p.mounted || p.dead || p.hidden || (a.ruheBis && G.time < a.ruheBis)) return false;
+  if (!(darkness() > 0.45 || seasonIndex() === 3) || rudelZahl(a) < 3) return false;
+  if (Math.random() > dt * 0.25) return false;
+  return begleiter(p) < 3;
+}
+// Bär: Kommt man ihm nahe, stellt er sich und brummt; bleibt man, greift er an. Wahr, wenn er angreift.
+function baerDroht(a, p, d, dt) {
+  if (a.flee > 0 || p.dead || p.hidden) return false;
+  if (d < 3.2) {
+    a.droh = (a.droh || 0) + dt;
+    a.goal = null; a.wait = 0.6;
+    tierBlick(a, p.x - a.x, p.y - a.y);
+    if (!a.brummT || G.time - a.brummT > 3.5) { a.brummT = G.time; sfxAt('brummen', a.x, a.y, 0.95, 28); }
+    if (a.droh > 1.8 && d < 2.6) { angreifen(a, p, 4); return true; }
+  } else a.droh = Math.max(0, (a.droh || 0) - dt * 0.5);
+  return false;
+}
+// Hofhund: bellt Fremde an (dreimal, dann gibt er Ruhe, bis sie fort sind) und schlägt an, wenn ein Wolf oder Bär naht
+function hundWacht(a, p, d) {
+  let raeuber = null;
+  for (const r of G.tierRaeuber || []) if (Math.abs(r.x - a.x) + Math.abs(r.y - a.y) < 14) { raeuber = r; break; }
+  if (d > 10 && !raeuber) { a.bellN = 0; return; }
+  const ziel = raeuber || (d < 6 && (a.bellN || 0) < 3 ? p : null);
+  if (!ziel || (a.bellT && G.time - a.bellT < rand(2.5, 4.5))) return;
+  a.bellT = G.time; a.bellN = (a.bellN || 0) + 1;
+  sfxAt(raeuber && Math.random() < 0.4 ? 'knurren' : 'bellen', a.x, a.y, 0.85, 28);
+  a.goal = null; a.wait = 1.2;
+  tierBlick(a, ziel.x - a.x, ziel.y - a.y);
 }
 
 export function updateAnimals(dt) {
   animalVoices(dt);
-  // Beim Gast gleiten die Tiere des Gastgebers (mpdorf.js); hier nur das Aufblitzen nach einem Treffer
-  if (tierGast()) { for (const a of G.animals) { if (a.flash > 0) a.flash -= dt; if (a.moving) a.anim += dt; } return; }
+  // Beim Gast gleiten die Tiere des Gastgebers (mpdorf.js); hier nur das Aufblitzen nach einem Treffer und wer angreift
+  if (tierGast()) {
+    const ang = [];
+    for (const a of G.animals) { if (a.flash > 0) a.flash -= dt; if (a.moving) a.anim += dt; if (a.wuetend && !a.dead) ang.push(a); }
+    G.tierAngreifer = ang;
+    return;
+  }
   const heroes = G.heroes || [G.s.player];
+  wildUmHelden(dt, heroes);
+  const ang = [], raeuber = [];
+  rudelZ = rudelNeu; rudelNeu = new Map();
   for (const a of G.animals) {
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;
+    if (a.rudel) rudelNeu.set(a.rudel, (rudelNeu.get(a.rudel) || 0) + 1);
+    if (a.angriff) { if (tierAngriff(a, dt)) { ang.push(a); raeuber.push(a); continue; } }
     // Der nächste Held (beim Gastgeber auch die der Gäste): Fern von allen ruht das Tier
     let p = null, pd = 55;
     for (const h of heroes) { const m = Math.abs(a.x - h.x) + Math.abs(a.y - h.y); if (m <= pd) { pd = m; p = h; } }
     if (!p) continue;
+    const d = Math.hypot(a.x - p.x, a.y - p.y) || 0.01;
     if (WILD[a.kind]) {
-      const d = Math.hypot(a.x - p.x, a.y - p.y) || 0.01;
-      if (d < (p.mounted ? 7 : 4.5) * (a.kind === 'reh' ? 1.25 : 1) && a.flee <= 0) {
+      if (a.kind === 'wolf' || a.kind === 'baer') raeuber.push(a);
+      if (a.kind === 'baer' && baerDroht(a, p, d, dt)) { ang.push(a); continue; }
+      if (a.kind === 'wolf' && a.flee <= 0 && d < 10 && wolfsHunger(a, p, dt)) { angreifen(a, p); rudelMit(a, p); ang.push(a); continue; }
+      const sd = (SCHEU[a.kind] || 0) * (p.mounted ? 1.5 : 1);
+      if (d < sd && a.flee <= 0) {
         a.goal = { x: a.x + ((a.x - p.x) / d) * 7, y: a.y + ((a.y - p.y) / d) * 7 };
         a.flee = 2.5; a.wait = 0;
       }
+    } else if (a.kind === 'hund') hundWacht(a, p, d);
+    else if (a.kind === 'gans' && d < 2.5 && (!a.zischT || G.time - a.zischT > 4)) {
+      // Gänse zischen jeden an, der ihnen zu nahe kommt
+      a.zischT = G.time; sfxAt('fauchen', a.x, a.y, 0.7, 18); a.goal = null; a.wait = 1; tierBlick(a, p.x - a.x, p.y - a.y);
     }
     if (a.flee > 0) a.flee -= dt;
     if (a.wait > 0) { a.wait -= dt; continue; }
@@ -296,17 +487,150 @@ export function updateAnimals(dt) {
       a.goal = { x: a.home.x + rand(-a.r, a.r), y: a.home.y + rand(-a.r, a.r) };
       if (!animalOk(a.kind, a.goal.x, a.goal.y)) { a.goal = null; a.wait = 1; continue; }
     }
-    const dx = a.goal.x - a.x, dy = a.goal.y - a.y, d = Math.hypot(dx, dy);
+    const dx = a.goal.x - a.x, dy = a.goal.y - a.y, dd = Math.hypot(dx, dy);
     const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? 4.5 : 1) * dt;
-    if (d < 0.08 + v) { a.goal = null; a.wait = rand(2, 9); continue; }
-    const nx = a.x + (dx / d) * v, ny = a.y + (dy / d) * v;
+    if (dd < 0.08 + v) { a.goal = null; a.wait = tierPause(a); continue; }
+    const nx = a.x + (dx / dd) * v, ny = a.y + (dy / dd) * v;
     if (animalOk(a.kind, nx, ny)) {
       a.x = nx; a.y = ny; a.moving = true; a.anim += dt;
-      const sx = dx - dy;
-      if (Math.abs(sx) > 0.02) a.facing = sx > 0 ? 1 : -1;
-      // vom Betrachter weg (nach oben im Bild) oder auf ihn zu: Rücken- oder Vorderansicht
-      if (Math.abs(dx + dy) > 0.02) a.away = dx + dy < 0;
+      tierBlick(a, dx, dy);
     } else { a.goal = null; a.wait = 1; }
   }
+  // Für units.js (Abwehr) und die Hofhunde
+  G.tierAngreifer = ang; G.tierRaeuber = raeuber;
+}
+
+// ---------------------------------------------------------------- Wild und Hofleben um die Helden
+// Die Karte ist zu groß für einen festen Wildbestand: Alle vier Sekunden bekommt jeder Held, um den zu wenig Wild lebt,
+// ein Rudel, eine Rotte oder einen Einzelgänger dazu, außer Sicht (32 bis 50 Felder weit). Was weiter als 130 Felder von
+// allen Helden fort ist, verschwindet wieder.
+let wildT = 0, rudelSeq = 0;
+const WILD_NAH = 55, WILD_ZIEL = 14, LOKAL_WEG = 130;
+// Wo um 1190 welche Tiere lebten: Bär und Luchs sind auf den britischen Inseln, an der Nordseeküste, in Dänemark und auf
+// Korsika längst ausgerottet, das Wildschwein in Irland; in England gibt es nur noch wenige Wölfe, viele dagegen in
+// Schottland, Irland, Skandinavien und im Osten. Bären vor allem im Norden, im Osten und in den Alpen.
+const OHNE_BAER = { en: 1, wa: 1, sc: 1, ir: 1, nl: 1, fl: 1, dk: 1, ko: 1 };
+const WOLFSLAND = { sc: 1, ir: 1, no: 1, se: 1, pl: 1, pr: 1, hu: 1 };
+const BAERENLAND = { no: 1, se: 1, pl: 1, pr: 1, hu: 1, at: 1, ch: 1 };
+// Süden und Gebirge: viel mehr Ziegen, Esel auch im Dorf
+const SUED = { it: 1, si: 1, ka: 1, le: 1, ar: 1, na: 1, pt: 1, an: 1, ok: 1, ch: 1, at: 1, ko: 1 };
+const HERDE_R = { wolf: 5, wildschwein: 4, reh: 6, hirsch: 6, hase: 3, fuchs: 4, baer: 5, luchs: 4 };
+function realmNahe(W, x, y) {
+  let realm = null, bd = 1e9;
+  for (const s of sitesNear(W, x, y, 160)) { if (!s.realm) continue; const d = Math.abs(s.x - x) + Math.abs(s.y - y); if (d < bd) { bd = d; realm = s.realm; } }
+  return realm;
+}
+function wildArt(W, x, y, t) {
+  const realm = realmNahe(W, x, y), winter = seasonIndex() === 3;
+  const w = t === T.FOREST ? { reh: 3, hirsch: 2, wildschwein: 2, fuchs: 1.5, hase: 0.5, wolf: 1, baer: 0.5, luchs: 0.4 }
+    : t === T.HILLS ? { reh: 1, hirsch: 1, hase: 1.5, fuchs: 1, wolf: 1.1, baer: 0.45, luchs: 0.35 }
+      : { hase: 3, fuchs: 1, reh: 0.6, hirsch: 0.3 };
+  if (OHNE_BAER[realm]) { w.baer = 0; w.luchs = 0; }
+  if (realm === 'ir') w.wildschwein = 0;
+  if (realm === 'en') { w.wolf = (w.wolf || 0) * 0.15; w.wildschwein = (w.wildschwein || 0) * 0.6; }
+  if (realm === 'wa') w.wolf = (w.wolf || 0) * 0.5;
+  if (WOLFSLAND[realm]) w.wolf = (w.wolf || 0) * 1.5;
+  if (BAERENLAND[realm]) w.baer = (w.baer || 0) * 1.6;
+  // Im Winter ziehen die Wölfe näher an die Dörfer, die Bären halten Winterruhe
+  if (winter) { w.wolf = (w.wolf || 0) * 1.8; w.baer = (w.baer || 0) * 0.15; }
+  let sum = 0;
+  for (const k in w) sum += w[k];
+  let r = Math.random() * sum;
+  for (const k in w) { r -= w[k]; if (r <= 0) return k; }
+  return null;
+}
+function rudelGroesse(kind) {
+  if (kind === 'wolf') return seasonIndex() === 3 ? randInt(4, 6) : randInt(3, 5);
+  if (kind === 'wildschwein') return randInt(3, 6);
+  if (kind === 'reh') return randInt(1, 3);
+  if (kind === 'hirsch') return randInt(2, 4);
+  if (kind === 'hase') return randInt(1, 2);
+  return 1;
+}
+function wildUmHelden(dt, heroes) {
+  wildT -= dt;
+  if (wildT > 0) return;
+  wildT = 4;
+  const W = G.world;
+  if (!W || !W.N) return;
+  const nah = (a, r) => { for (const h of heroes) if (Math.abs(a.x - h.x) + Math.abs(a.y - h.y) < r) return true; return false; };
+  let weg = false;
+  for (const a of G.animals) if (a.lokal === 'wild' && !a.angriff && !nah(a, LOKAL_WEG)) { a.dead = true; weg = true; }
+  if (weg) G.animals = G.animals.filter((a) => !a.dead);
+  hofLeben(W, heroes);
+  for (const h of heroes) {
+    let n = 0;
+    for (const a of G.animals) if (a.lokal === 'wild' && Math.abs(a.x - h.x) + Math.abs(a.y - h.y) < WILD_NAH) n++;
+    if (n >= WILD_ZIEL) continue;
+    for (let k = 0; k < 12; k++) {
+      const ang = Math.random() * Math.PI * 2, r = rand(32, 50);
+      const x = h.x + Math.cos(ang) * r, y = h.y + Math.sin(ang) * r;
+      if (x < 3 || y < 3 || x > W.N - 3 || y > W.N - 3) continue;
+      const t = tileAt(W, x, y);
+      if (t !== T.FOREST && t !== T.HILLS && t !== T.GRASS && t !== T.FIELD) continue;
+      if (!isWalkable(W, x, y, true) || sitesNear(W, x, y, 8).length) continue;
+      let zuNah = false;
+      for (const o of heroes) if (Math.hypot(o.x - x, o.y - y) < 28) zuNah = true;
+      if (zuNah) continue;
+      const kind = wildArt(W, x, y, t);
+      if (!kind) continue;
+      const neu = addHerd(kind, { x, y }, rudelGroesse(kind), HERDE_R[kind] || 5);
+      const rid = ++rudelSeq;
+      for (const a of neu) { a.lokal = 'wild'; if (neu.length > 1) { a.rudel = rid; a.rudel0 = neu.length; } }
+      break;
+    }
+  }
+}
+
+// Hofleben: Hunde, Katzen, Ziegen, Schweine, Gänse und Esel kommen in einen Ort, sobald ein Held auf 60 Felder heran ist,
+// und gehen wieder, wenn alle über 130 Felder fort sind
+const hofDa = new Map();
+function hofHerden(s) {
+  const n = (t) => t[s.type] || 0, sued = !!SUED[s.realm];
+  return {
+    hund: n({ dorf: 1, halle: 2, spieler: 2, burg: 1, hof: 1, markt: 1, stadt: 2, abtei: 1 }),
+    katze: n({ dorf: 1, stadt: 2, abtei: 2, halle: 1, markt: 1, hof: 1, spieler: 1 }),
+    ziege: n({ dorf: 1, hof: 1, abtei: 1 }) * (sued ? 3 : 1),
+    schwein: n({ dorf: 2, hof: 2, stadt: 2, abtei: 2, halle: 2, spieler: 2 }),
+    gans: n({ dorf: 2, hof: 2, abtei: 2, halle: 2 }),
+    esel: n({ markt: 1, abtei: 1, hof: 1, stadt: 1 }) + (sued && s.type === 'dorf' ? 1 : 0),
+  };
+}
+const HOF_R = { hund: 3, katze: 2.5, ziege: 2.5, schwein: 2, gans: 2.2, esel: 2 };
+function hofTiere(s) {
+  const cl = s.clear || 4;
+  for (const [kind, n0] of Object.entries(hofHerden(s))) {
+    let n = n0;
+    if (!n) continue;
+    const neu = [];
+    // Der erste Hund hütet die Schafe des Ortes
+    if (kind === 'hund') {
+      const sch = G.animals.find((a) => a.kind === 'schaf' && a.site === s.id);
+      if (sch) { const h = addHerd('hund', sch.home, 1, sch.r + 1.5, s.id); for (const a of h) a.hirte = true; neu.push(...h); n--; }
+    }
+    if (n > 0) {
+      const home = kind === 'katze' || kind === 'gans' ? spotNear(s.x, s.y, 0.6, Math.max(2, cl * 0.7), kind) : spotNear(s.x, s.y, cl - 1, cl + 3, kind);
+      if (home) neu.push(...addHerd(kind, home, n, HOF_R[kind], s.id));
+    }
+    for (const a of neu) a.lokal = 'hof';
+  }
+}
+function hofLeben(W, heroes) {
+  for (const h of heroes) {
+    const cand = sitesNear(W, h.x, h.y, 60);
+    for (const f of W.farms || []) if (Math.abs(f.x - h.x) < 60 && Math.abs(f.y - h.y) < 60) cand.push(f);
+    for (const s of cand) {
+      if (hofDa.has(s.id) || kleinLeer(s)) continue;
+      hofDa.set(s.id, s);
+      hofTiere(s);
+    }
+  }
+  const fort = [];
+  for (const [id, s] of hofDa) {
+    let nah = false;
+    for (const h of heroes) if (Math.abs(s.x - h.x) + Math.abs(s.y - h.y) < LOKAL_WEG) { nah = true; break; }
+    if (!nah) { fort.push(id); hofDa.delete(id); }
+  }
+  if (fort.length) { const f = new Set(fort); G.animals = G.animals.filter((a) => !(a.lokal === 'hof' && f.has(a.site))); }
 }
 

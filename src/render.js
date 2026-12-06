@@ -7934,9 +7934,16 @@ function drawCorpse(c, f, x, y) {
 // Bögen mit 6 Spalten (stehen, gehen 1, gehen 2, grasen/picken, rennen, erlegt) und 2 Zeilen: von vorn (schaut nach
 // links unten) und von hinten (schaut nach rechts oben). Gespiegelt ergeben sich vier Blickrichtungen.
 // TIER: Zelle (Breite, Höhe) und Fußpunkt im Bild; TIER_K: Größe eines Bildpunkts in Figureneinheiten.
-const TIER = {'schaf':[128,112,58.5,99],'kuh':[176,144,97.0,128],'huhn':[72,72,38.0,63],'hirsch':[176,176,81.5,156],'reh':[160,160,72.5,142],'ente':[80,64,41.5,56],'pferd':[224,192,105.5,171],'klepper':[224,192,105.5,171],'packpferd':[224,192,105.5,171],'schlachtross':[224,192,105.5,171]};
+const TIER = {'schaf':[128,112,58.5,99],'kuh':[176,144,97.0,128],'huhn':[72,72,38.0,63],'hirsch':[176,176,81.5,156],'reh':[160,160,72.5,142],'ente':[80,64,41.5,56],'pferd':[224,192,105.5,171],'klepper':[224,192,105.5,171],'packpferd':[224,192,105.5,171],'schlachtross':[224,192,105.5,171],
+  // Hof und Wald (tools/tiere.py, in Blender gebaut und gerendert)
+  'hund':[154,131,77.0,92.7],'wolf':[156,135,78.0,96.7],'fuchs':[194,143,97.0,102.3],'baer':[108,100,54.0,70.7],'wildschwein':[135,117,67.5,80.7],'schwein':[148,113,74.0,78.2],
+  'ziege':[135,134,67.5,97.9],'esel':[125,130,62.5,95.2],'katze':[160,131,80.0,96.1],'hase':[117,139,58.5,103.5],'luchs':[149,147,74.5,107.3],'gans':[173,154,86.5,125.9]};
 // Maßstab je Tier, aus der Höhe im Bild und der echten Größe (Schaf 0,9 m, Kuh 1,5 m, Hirsch mit Geweih 2 m, Reh 1,1 m, Huhn 0,45 m, Ente 0,3 m)
-const TIER_K = {'schaf':0.1783,'kuh':0.2327,'huhn':0.1233,'hirsch':0.3193,'reh':0.1723,'ente':0.141,'pferd':0.2616,'klepper':0.24,'packpferd':0.2616,'schlachtross':0.28};
+const TIER_K = {'schaf':0.1783,'kuh':0.2327,'huhn':0.1233,'hirsch':0.3193,'reh':0.1723,'ente':0.141,'pferd':0.2616,'klepper':0.24,'packpferd':0.2616,'schlachtross':0.28,
+  'hund':0.1811,'wolf':0.1958,'fuchs':0.1173,'baer':0.3353,'wildschwein':0.2136,'schwein':0.1955,'ziege':0.1955,'esel':0.3137,'katze':0.1129,'hase':0.113,'luchs':0.1563,'gans':0.1336};
+// Die neuen Tiere haben alle einen Laufschritt (Spalte 4); Schattengröße (Halbachsen) nach Tiergröße
+const TIER_RENNT = { hund: 1, wolf: 1, fuchs: 1, baer: 1, wildschwein: 1, schwein: 1, ziege: 1, esel: 1, katze: 1, hase: 1, luchs: 1, gans: 1 };
+const TIER_SCHATTEN = { huhn: [3.5, 1.5], katze: [4.4, 1.7], hase: [4.2, 1.6], gans: [5, 1.9], fuchs: [5.5, 2], hund: [6, 2.2], luchs: [6, 2.2], ziege: [6.5, 2.4], baer: [9.5, 3.2], esel: [8.5, 3] };
 // Spalte und Zeile malen; flip spiegelt. Beim Herauszoomen die passende verkleinerte Stufe des Bogens.
 function drawTierCell(c, kind, col, row, flip, color = '#808080') {
   const T = TIER[kind], spr = T && ART[`tier_${kind}`] ? figSprite(`tier_${kind}`, color) : null;
@@ -7956,12 +7963,14 @@ function drawAnimal(c, a, x, y) {
   c.save();
   c.translate(x, y);
   c.scale(FIG, FIG);
-  if (a.kind !== 'ente') { c.fillStyle = 'rgba(20,30,10,0.22)'; c.beginPath(); c.ellipse(2, 0, a.kind === 'huhn' ? 3.5 : 8, a.kind === 'huhn' ? 1.5 : 2.8, 0, 0, Math.PI * 2); c.fill(); }
+  if (a.kind !== 'ente') { const sh = TIER_SCHATTEN[a.kind] || [8, 2.8]; c.fillStyle = 'rgba(20,30,10,0.22)'; c.beginPath(); c.ellipse(2, 0, sh[0], sh[1], 0, 0, Math.PI * 2); c.fill(); }
   if (TIER[a.kind] && ART[`tier_${a.kind}`]) {
     const { row, flip } = tierView(a);
     const graze = !a.moving && Math.sin(G.time * (a.kind === 'huhn' ? 5 : 0.8) + a.v * 12) > (a.kind === 'huhn' ? 0.5 : 0.2);
-    const run = a.moving && a.flee > 0 && (a.kind === 'hirsch' || a.kind === 'reh' || TIER_K[a.kind] >= 0.24);
-    const col = run ? 4 : a.moving ? 1 + (Math.floor(a.anim * (a.flee > 0 ? 9 : 4.5)) % 2) : graze ? 3 : 0;
+    // Laufschritt auf der Flucht und im Angriff (Wolf, Bär, Keiler; beim Gast kommt der Angriff als „wütend“)
+    const hetz = a.flee > 0 || a.angriff || a.wuetend;
+    const run = a.moving && hetz && (a.kind === 'hirsch' || a.kind === 'reh' || TIER_RENNT[a.kind] || TIER_K[a.kind] >= 0.24);
+    const col = run ? 4 : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
     const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : 0;
     if (a.kind === 'ente') { c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2); c.stroke(); }
     c.translate(0, bob);
@@ -8588,7 +8597,7 @@ export function render() {
   const night = darkness() > 0.4;
   for (const a of G.animals || []) {
     if (!inView(a.x, a.y) || (night && a.kind === 'huhn')) continue;
-    objs.push({ d: a.x + a.y, z: 0, box: [a.x - 0.2, a.x + 0.2, a.y - 0.2, a.y + 0.2], f: (c) => { const ax = isoX(a.x, a.y), ay = isoY(a.x, a.y) - zAt(a.x, a.y); if (G.s.player.huntTarget === a) { c.strokeStyle = 'rgba(255,120,80,0.9)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(ax, ay, 11, 4.5, 0, 0, Math.PI * 2); c.stroke(); } drawAnimal(c, a, ax, ay); } });
+    objs.push({ d: a.x + a.y, z: 0, box: [a.x - 0.2, a.x + 0.2, a.y - 0.2, a.y + 0.2], f: (c) => { const ax = isoX(a.x, a.y), ay = isoY(a.x, a.y) - zAt(a.x, a.y); if (G.s.player.huntTarget === a || G.s.player.attackTarget === a) { c.strokeStyle = 'rgba(255,120,80,0.9)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(ax, ay, 11, 4.5, 0, 0, Math.PI * 2); c.stroke(); } drawAnimal(c, a, ax, ay); } });
   }
   for (const f of G.fx) if (f.kind === 'kadaver' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCarcass(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });
   for (const f of G.fx) if (f.kind === 'corpse' && inView(f.x, f.y)) objs.push({ d: f.x + f.y - 0.3, z: 0, f: (c) => drawCorpse(c, f, isoX(f.x, f.y), isoY(f.x, f.y) - zAt(f.x, f.y)) });

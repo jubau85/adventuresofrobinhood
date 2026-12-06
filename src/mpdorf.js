@@ -5,7 +5,9 @@
 // - Bewohner: Aussehen einmal (r: Rolle, Ort, Kleider), danach nur Platz, Blick, Tätigkeit und Last (v). Wer im Haus
 //   ist, fehlt in der Meldung und ist beim Gast verborgen. Was ein Bewohner sagt, entsteht bei jedem selbst (life.js).
 // - Tiere: Art, Platz, Gangart und Hof (a). Ein Schuss des Gastes geht an den Gastgeber (tierSchuss); der rechnet den
-//   Treffer, die Flucht und den Tod, die Beute bekommt der Schütze (tierErlegt).
+//   Treffer, die Flucht und den Tod, die Beute bekommt der Schütze (tierErlegt). Greift ein Wolf, Bär oder Keiler an,
+//   steht das in der Meldung (wütend: der Gast wehrt sich dagegen), und ein Biss in den Helden eines Gastes geht an
+//   diesen Gast (tierBiss).
 // - Erschlägt ein Gast einen Bewohner, zählt der Gastgeber den Toten (dorfTot); plündert er einen Ort, fliehen die
 //   Bewohner auch beim Gastgeber, und der Ort steht für alle leer (dorfPluendern).
 import { G } from './state.js';
@@ -38,7 +40,7 @@ function encPos(v) {
   return [v.id, +v.x.toFixed(2), +v.y.toFixed(2), +(v.dirX ?? 0).toFixed(2), +(v.dirY ?? 1).toFixed(2), fl, v.act || null, v.carry || null];
 }
 function encAnimal(a) {
-  const fl = (a.moving ? 1 : 0) | (a.facing < 0 ? 2 : 0) | (a.away ? 4 : 0) | (a.flee > 0 ? 8 : 0);
+  const fl = (a.moving ? 1 : 0) | (a.facing < 0 ? 2 : 0) | (a.away ? 4 : 0) | (a.flee > 0 ? 8 : 0) | (a.angriff ? 16 : 0);
   return [a.id, a.kind, +a.x.toFixed(2), +a.y.toFixed(2), fl, a.site || null];
 }
 const nearD = (o, h, r) => Math.abs(o.x - h.x) < r && Math.abs(o.y - h.y) < r;
@@ -217,13 +219,13 @@ mpOn('dorf', (mp, from, d) => {
     const [id, kind, x, y, fl, site] = q;
     let a = tierSpiegel.get(id);
     if (!a || a.kind !== kind) {
-      a = { id, kind, x: numD(x), y: numD(y), home: { x: numD(x), y: numD(y) }, r: 2, site: strD(site, 24), hp: 1, goal: null, wait: 0, facing: 1, anim: Math.random() * 10, moving: false, v: Math.random(), flee: 0, flash: 0, dead: false, mirror: true };
+      a = { id, kind, x: numD(x), y: numD(y), home: { x: numD(x), y: numD(y) }, r: 2, site: strD(site, 24), hp: 1, goal: null, wait: 0, facing: 1, anim: Math.random() * 10, moving: false, v: Math.random(), flee: 0, flash: 0, dead: false, mirror: true, tier: true };
       tierSpiegel.set(id, a);
       G.animals.push(a);
     }
     aseen.add(a);
     dorfGlideTo(a, numD(x, a.x), numD(y, a.y));
-    a.moving = !!(fl & 1); a.facing = fl & 2 ? -1 : 1; a.away = !!(fl & 4); a.flee = fl & 8 ? 1 : 0;
+    a.moving = !!(fl & 1); a.facing = fl & 2 ? -1 : 1; a.away = !!(fl & 4); a.flee = fl & 8 ? 1 : 0; a.wuetend = !!(fl & 16);
   }
   for (const [id, a] of tierSpiegel) if (!aseen.has(a)) { tierSpiegel.delete(id); a.dead = true; }
   if (G.animals.some((a) => a.mirror && a.dead)) G.animals = G.animals.filter((a) => !(a.mirror && a.dead));
@@ -239,6 +241,15 @@ G.mpAnimalShot = (a, dmg, shooter) => {
   mpSendTo(mp.hostId, 'tierSchuss', { k: a.id, dmg: Math.round(dmg), x: +shooter.x.toFixed(2), y: +shooter.y.toFixed(2) });
   return true;
 };
+// Beim Gastgeber beißt ein Tier den Helden eines Gastes: Der Gast rechnet den Biss an seinem Helden (units.js)
+G.mpTierBiss = (a, t, dmg) => {
+  if (!mpdHost() || !t.peer) return;
+  mpSendTo(t.peer, 'tierBiss', { kind: a.kind, x: +a.x.toFixed(2), y: +a.y.toFixed(2), dmg: Math.round(dmg) });
+};
+mpOn('tierBiss', (mp, from, d) => {
+  if (!mpdGuest() || from !== mp.hostId || !d || !G.animalKinds || !G.animalKinds[d.kind] || !G.animalBite || !G.s) return;
+  G.animalBite({ kind: d.kind, x: numD(d.x), y: numD(d.y) }, G.s.player, Math.max(1, Math.min(20, numD(d.dmg, 3))));
+});
 mpOn('tierErlegt', (mp, from, d) => {
   if (!mpdGuest() || from !== mp.hostId || !d || !G.animalKinds || !G.animalKinds[d.kind]) return;
   const a = { kind: d.kind, site: strD(d.site, 24), x: numD(d.x), y: numD(d.y), facing: d.facing < 0 ? -1 : 1, away: !!d.away };

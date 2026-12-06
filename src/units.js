@@ -494,6 +494,8 @@ export function swingTime(u) {
   return Math.min(SWING_T[it && it.kind] || 0.4, (u.cd || 1) * 0.85);
 }
 export function attack(u, t) {
+  // Ein Tier (animals.js): Der Schütze schießt wie auf der Jagd, sonst ein Hieb wie gegen einen Gegner (strikeAnimal)
+  if (t.tier && u.st.ranged) { u.combatT = 5; shootAnimal(u, t); return; }
   const d = Math.hypot(t.x - u.x, t.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
   u.swing = u.swingT = swingTime(u);
@@ -525,6 +527,38 @@ export function attack(u, t) {
 }
 // Wann im Hieb die Waffe trifft (Anteil an der Schlagdauer)
 const HIT_AT = 0.45;
+// Hieb auf ein Tier: Tiere haben keine Rüstung, der Schaden folgt der Waffe (ein Ansturm zu Pferd trifft härter)
+function strikeAnimal(u, a, s) {
+  const atk = u.st.atk + (u.mounted && u.st.horse ? u.st.horse.atk : 0);
+  const dmg = atk * rand(0.8, 1.2) * (s.crit ? 1.6 : 1) * (s.charge ? 1.5 : 1) * 0.8;
+  sfxAt('treffer', a.x, a.y, 0.8);
+  hitAnimal(a, Math.max(1, Math.round(dmg)), u);
+}
+// Ein Wolf, Bär oder Keiler beißt (animals.js). Die Rüstung fängt viel ab, ein Schild etwas; beim Gastgeber geht der
+// Biss in den Helden eines Gastes an diesen (mpdorf.js), dort trifft er dann den eigenen Helden.
+export function animalBite(a, t, dmg) {
+  if (!t || t.dead) return;
+  sfxAt('biss', t.x, t.y, 0.85);
+  if (t.team === 'remote') { if (G.mpTierBiss) G.mpTierBiss(a, t, dmg); return; }
+  if (!t.st || (t.team === 'player' && cheatOn('god'))) return;
+  const def = (t.st.armorDef || 0) + (t.st.shield || 0) * 0.5 + (t.mounted && t.st.horse ? (t.st.horse.def || 0) * 0.5 : 0);
+  const d = Math.max(1, Math.round(dmg * rand(0.8, 1.25) * 8 / (8 + def)));
+  t.hp -= d; t.flash = 0.18; t.combatT = 5;
+  spawnHitFx(t, a.x, a.y, 'blut', 0.7);
+  G.fx.push({ kind: 'text', x: t.x, y: t.y, text: String(d), color: '#ff9a7a', t: 0, dur: 0.8 });
+  if (t.hp <= 0) unitDown(t, null);
+}
+G.animalBite = animalBite;
+// Das nächste Tier, das gerade angreift (animals.js sammelt sie in jedem Bild)
+function nearestBeast(u, r) {
+  let best = null, bd = r;
+  for (const a of G.tierAngreifer || []) {
+    if (a.dead) continue;
+    const d = Math.hypot(a.x - u.x, a.y - u.y);
+    if (d < bd) { bd = d; best = a; }
+  }
+  return best;
+}
 function strikeLands(u) {
   const s = u.strike;
   u.strike = null;
@@ -532,6 +566,7 @@ function strikeLands(u) {
   if (u.dead || u.downT > 0 || !t || t.dead || G.time - s.at > 0.6) return;
   // Der Gegner ist inzwischen aus der Reichweite getreten (zurückgewichen, gestoßen, davongelaufen): Luftschlag
   if (Math.hypot(t.x - u.x, t.y - u.y) > u.st.range + 0.55) return;
+  if (t.tier) { strikeAnimal(u, t, s); return; }
   applyHit(u, t, false, u.x, u.y, s.charge, s.crit);
   // Der Ansturm hat Wucht: Fußvolk prallt zurück und geht zu Boden, oder es fängt den Reiter ab (Gedränge, separate)
   if (s.charge && !t.dead && !t.mounted) { const dd = Math.hypot(t.x - u.x, t.y - u.y) || 1; chargeImpact(u, t, (t.x - u.x) / dd, (t.y - u.y) / dd, unitSpeed(u, true)); }
@@ -1011,7 +1046,7 @@ function updatePlayer(p, dt) {
   if (G.tour && G.tour.lock) return;
   const inp = G.input;
   const at = p.attackTarget;
-  if (at && (at.dead || (at.team === 'remote' ? !isEnemy(p, at) : (!at.group || !at.group.engaged) && !raidVictim(at)))) p.attackTarget = null;
+  if (at && (at.dead || (at.tier ? Math.hypot(at.x - p.x, at.y - p.y) > 24 : at.team === 'remote' ? !isEnemy(p, at) : (!at.group || !at.group.engaged) && !raidVictim(at)))) p.attackTarget = null;
   if (p.huntTarget && (p.huntTarget.dead || !p.st.ranged)) p.huntTarget = null;
   if (inp.dx || inp.dy) {
     p.path = null; p.attackTarget = null; p.huntTarget = null; G.pendingSite = null;
@@ -1030,14 +1065,14 @@ function updatePlayer(p, dt) {
   } else if (p.path) {
     followPath(p, dt);
   } else {
-    // Wer still steht, stellt sich Gegnern in der Nähe
-    const t = nearestEnemy(p, 4.5);
+    // Wer still steht, stellt sich Gegnern in der Nähe (auch einem Wolf oder Bären, der angreift)
+    const t = nearestEnemy(p, 4.5) || nearestBeast(p, 4.5);
     if (t) p.attackTarget = t;
   }
   // Automatischer Angriff auf Gegner in Reichweite
   if (p.cd <= 0) {
     let t = p.attackTarget;
-    if (!t || Math.hypot(t.x - p.x, t.y - p.y) > p.st.range + 0.2) t = nearestEnemy(p, p.st.range + 0.2);
+    if (!t || Math.hypot(t.x - p.x, t.y - p.y) > p.st.range + 0.2) t = nearestEnemy(p, p.st.range + 0.2) || nearestBeast(p, p.st.range + 0.2);
     if (t) attack(p, t);
   }
 }
@@ -1083,8 +1118,8 @@ function updateCompanion(u, k, dt) {
   if (u.bnr && G.bb) { u.mounted = !!u.st.horse; updateBannerMember(u, dt); return; }
   u.mounted = p.mounted && !!u.st.horse;
   let enemy = null;
-  if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5);
-  else enemy = nearestEnemy(u, order === 'angriff' ? 16 : 9, p) || nearestEnemy(u, u.st.range + 0.5);
+  if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5) || nearestBeast(u, u.st.range + 1.5);
+  else enemy = nearestEnemy(u, order === 'angriff' ? 16 : 9, p) || nearestEnemy(u, u.st.range + 0.5) || nearestBeast(u, 12);
   if (enemy) { engage(u, enemy, dt); return; }
   // Bogenschützen im Gefolge schießen bei der Jagd mit
   const prey = p.huntTarget;

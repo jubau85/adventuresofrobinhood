@@ -7,7 +7,7 @@ import { drawTitleArt } from './titleart.js';
 import { loadArt, artProgress } from './assets.js';
 import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork } from './audio.js';
 import { generateWorld, prepareWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
-import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd } from './animals.js';
+import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd, animalAkk, animalHostile, animalWehrhaft } from './animals.js';
 import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
   setPlayerPath, provokeGroup, inCombat, placeNear, groupHostile, partyMembers, startBattle, battleStatus, spawnGroup, isEnemy, engageGroup,
@@ -788,15 +788,21 @@ function clickUnit(u) {
   return true;
 }
 
-// Jagd mit dem Bogen
+// Jagd mit dem Bogen; Wolf, Bär und Wildschwein auch mit der Klinge (und wer angreift, wird ohne Frage abgewehrt)
 function startHunt(a) {
   const p = G.s.player;
-  if (!p.st.ranged) {
+  const info = ANIMAL_INFO[a.kind];
+  const klinge = !p.st.ranged && (animalHostile(a) || animalWehrhaft(a));
+  if (!p.st.ranged && !klinge) {
     log('Zum Jagen brauchst du einen Bogen oder eine Armbrust. Leg einen unter „Gefolge“ an (Taste I).', 'bad');
     return;
   }
-  const info = ANIMAL_INFO[a.kind];
-  const go = () => { p.huntTarget = a; p.attackTarget = null; p.path = null; G.pendingSite = null; log(`Du legst auf ${info.name === 'Ente' ? 'die' : info.name === 'Kuh' ? 'die' : 'den'} ${info.name} an.`); };
+  const go = () => {
+    p.path = null; G.pendingSite = null;
+    if (klinge) { p.attackTarget = a; p.huntTarget = null; log(`Du gehst mit der Waffe auf ${animalAkk(a)} los.`); return; }
+    p.huntTarget = a; p.attackTarget = null; log(`Du legst auf ${animalAkk(a)} an.`);
+  };
+  if (animalHostile(a)) { go(); return; }
   if (info.farm) {
     const s = G.world.sites.find((x) => x.id === a.site);
     if (s && isHomeBase(s)) { go(); return; }

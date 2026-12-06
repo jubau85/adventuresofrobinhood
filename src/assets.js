@@ -773,6 +773,19 @@ const ART_FILES = {
   tier_reh: 'assets/tiere/reh.webp',
   tier_ente: 'assets/tiere/ente.webp',
   tier_pferd: 'assets/tiere/pferd.webp',
+  // Hof und Wald (tools/tiere.py)
+  tier_hund: 'assets/tiere/hund.webp',
+  tier_katze: 'assets/tiere/katze.webp',
+  tier_ziege: 'assets/tiere/ziege.webp',
+  tier_schwein: 'assets/tiere/schwein.webp',
+  tier_gans: 'assets/tiere/gans.webp',
+  tier_esel: 'assets/tiere/esel.webp',
+  tier_wolf: 'assets/tiere/wolf.webp',
+  tier_baer: 'assets/tiere/baer.webp',
+  tier_luchs: 'assets/tiere/luchs.webp',
+  tier_fuchs: 'assets/tiere/fuchs.webp',
+  tier_wildschwein: 'assets/tiere/wildschwein.webp',
+  tier_hase: 'assets/tiere/hase.webp',
   // Ende Tiere
   // Palisade (tools/palisade.py)
   pal_pfahl_1: 'assets/palisade/pfahl_1.webp',

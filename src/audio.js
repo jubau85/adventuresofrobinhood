@@ -465,6 +465,99 @@ const SFX = {
     const syl = [[0, 0.13, f, f * 1.25], [0.17, 0.12, f * 1.15, f * 1.3], [0.33, 0.14, f * 1.3, f * 1.45], [0.52, 0.75, f * 1.5, f * 1.1]];
     for (const [t0, d, a0, a1] of syl) voice(o, t + t0, { f: a0, pts: [[0.25, a0 * 1.08], [1, a1]], dur: d, type: 'sawtooth', vol: 0.34, vib: t0 > 0.5 ? 14 : 0, vibF: 9, formants: [[1100, 3], [2300, 4], [3400, 6]], lp: 4200, a: 0.015 });
   },
+  // Hund: ein bis drei kurze, raue Beller
+  bellen(o, t) {
+    const n = 1 + Math.floor(Math.random() * 3), f = vary(420, 0.18);
+    for (let k = 0; k < n; k++) {
+      const t0 = t + k * vary(0.27, 0.15);
+      voice(o, t0, { f: f * 1.15, pts: [[0.25, f * 1.25], [1, f * 0.7]], dur: 0.16, type: 'sawtooth', vol: 0.4, formants: [[650, 3], [1500, 4], [2700, 6]], lp: 3600, a: 0.008 });
+      nz(o, t0, { f: 1200, q: 1.5, vol: 0.12, a: 0.005, d: 0.08 });
+    }
+  },
+  // Hund getroffen: hohes Aufjaulen
+  jaulen(o, t) {
+    const f = vary(820, 0.1);
+    voice(o, t, { f, pts: [[0.2, f * 1.6], [1, f * 0.9]], dur: 0.38, type: 'sawtooth', vol: 0.32, formants: [[1200, 4], [2500, 5]], lp: 4000, a: 0.01 });
+  },
+  // Hund, Wolf: tiefes Knurren mit rauem Flattern
+  knurren(o, t) {
+    const f = vary(95, 0.12);
+    voice(o, t, { f, pts: [[0.5, f * 1.12], [1, f * 0.95]], dur: vary(1.1, 0.2), type: 'sawtooth', vol: 0.34, trem: 0.75, tremF: vary(26, 0.2), formants: [[380, 3], [800, 4]], lp: 1100, a: 0.1 });
+    nz(o, t, { type: 'lowpass', f: 500, vol: 0.08, a: 0.1, d: 0.9 });
+  },
+  // Wolf: langgezogenes Heulen, steigt an, hält, fällt ab
+  heulen(o, t) {
+    const f = vary(360, 0.12), d = vary(2.6, 0.15);
+    voice(o, t, { f, pts: [[0.22, f * 1.55], [0.7, f * 1.48], [1, f * 0.95]], dur: d, type: 'triangle', vol: 0.3, vib: 5, vibF: 5.5, formants: [[700, 3], [1300, 5]], lp: 2400, a: 0.35 });
+    voice(o, t, { f: f * 2, pts: [[0.22, f * 3.1], [0.7, f * 2.96], [1, f * 1.9]], dur: d, type: 'sine', vol: 0.05, vib: 10, vibF: 5.5, formants: [[1400, 3]], lp: 3200, a: 0.35 });
+  },
+  // Bär: tiefes Brummen
+  brummen(o, t) {
+    const f = vary(68, 0.12);
+    voice(o, t, { f, pts: [[0.4, f * 1.18], [1, f * 0.9]], dur: vary(1.5, 0.2), type: 'sawtooth', vol: 0.42, trem: 0.6, tremF: vary(17, 0.2), formants: [[260, 3], [560, 4], [900, 5]], lp: 900, a: 0.15 });
+  },
+  // Bär im Angriff: lautes Brüllen
+  bruellen(o, t) {
+    const f = vary(150, 0.1);
+    voice(o, t, { f, pts: [[0.15, f * 1.3], [1, f * 0.7]], dur: 1.2, type: 'sawtooth', vol: 0.5, trem: 0.45, tremF: 31, formants: [[420, 2.5], [900, 3], [1700, 4]], lp: 2200, a: 0.06 });
+    nz(o, t, { f: 700, f2: 400, q: 0.9, vol: 0.22, a: 0.06, d: 1.0 });
+  },
+  // Schwein, Wildschwein: kurze tiefe Grunzer
+  grunzen(o, t) {
+    const n = 2 + Math.floor(Math.random() * 3), f = vary(105, 0.15);
+    for (let k = 0; k < n; k++) voice(o, t + k * vary(0.22, 0.25), { f: f * vary(1, 0.08), pts: [[1, f * 0.8]], dur: vary(0.17, 0.2), type: 'sawtooth', vol: 0.36, trem: 0.8, tremF: 34, formants: [[420, 3], [950, 4]], lp: 1400, a: 0.015 });
+  },
+  // Schwein getroffen: schrilles Quieken
+  quieken(o, t) {
+    const f = vary(900, 0.1);
+    voice(o, t, { f, pts: [[0.3, f * 1.45], [1, f * 1.05]], dur: vary(0.55, 0.2), type: 'sawtooth', vol: 0.32, vib: 30, vibF: 13, formants: [[1500, 4], [2900, 5]], lp: 4200, a: 0.02 });
+  },
+  // Ziege: helles, meckerndes „Mäh“
+  meckern(o, t) {
+    const f = vary(460, 0.12);
+    voice(o, t, { f, pts: [[0.2, f * 1.1], [1, f * 0.9]], dur: vary(0.6, 0.15), vol: 0.38, trem: 0.7, tremF: vary(11, 0.15), formants: [[1100, 4], [2000, 5], [3000, 7]], lp: 3600, a: 0.02 });
+  },
+  // Gänse: mehrere nasale Rufe
+  schnattern(o, t) {
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) { const f = vary(420, 0.15); voice(o, t + k * vary(0.17, 0.25), { f, pts: [[0.3, f * 1.2], [1, f * 0.85]], dur: vary(0.13, 0.25), type: 'square', vol: 0.26, formants: [[950, 5], [1900, 6]], lp: 3000, a: 0.01 }); }
+  },
+  // Gans, Katze, Luchs: Fauchen
+  fauchen(o, t) {
+    nz(o, t, { f: vary(3400, 0.15), f2: 2600, q: 0.8, vol: 0.3, a: 0.04, d: 0.6 });
+    nz(o, t, { type: 'highpass', f: 5000, vol: 0.1, a: 0.03, d: 0.5 });
+  },
+  // Esel: abwechselnd hohes Einatmen und tiefes, raues Ausatmen
+  iah(o, t) {
+    const f = vary(230, 0.1), n = 2 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < n; k++) {
+      const t0 = t + k * 0.78;
+      voice(o, t0, { f: f * 3.2, pts: [[1, f * 3.6]], dur: 0.3, type: 'sawtooth', vol: 0.24, trem: 0.4, tremF: 22, formants: [[1600, 4], [2800, 5]], lp: 3800, a: 0.03 });
+      voice(o, t0 + 0.33, { f: f * 1.2, pts: [[1, f * 0.85]], dur: 0.42, type: 'sawtooth', vol: 0.38, trem: 0.55, tremF: 28, formants: [[600, 3], [1100, 4]], lp: 2000, a: 0.03 });
+    }
+  },
+  // Katze: „Miau“
+  miau(o, t) {
+    const f = vary(620, 0.12);
+    voice(o, t, { f: f * 0.9, pts: [[0.35, f * 1.25], [1, f * 0.8]], dur: vary(0.65, 0.2), type: 'sawtooth', vol: 0.26, vib: 8, vibF: 6, formants: [[750, 5], [1700, 5], [3000, 7]], lp: 3600, a: 0.06 });
+  },
+  // Fuchs bei Nacht: heiserer Schrei
+  fuchsschrei(o, t) {
+    const f = vary(720, 0.1);
+    voice(o, t, { f, pts: [[0.25, f * 1.3], [1, f * 0.8]], dur: vary(0.6, 0.2), type: 'sawtooth', vol: 0.3, trem: 0.4, tremF: 38, formants: [[1200, 3], [2400, 4]], lp: 3800, a: 0.02 });
+    nz(o, t, { f: 2200, q: 1.2, vol: 0.08, a: 0.02, d: 0.5 });
+  },
+  // Hirsch in der Brunft: langes, raues Röhren
+  roehren(o, t) {
+    const f = vary(118, 0.1);
+    voice(o, t, { f: f * 0.9, pts: [[0.2, f * 1.3], [0.75, f * 1.15], [1, f * 0.75]], dur: vary(1.9, 0.15), type: 'sawtooth', vol: 0.4, trem: 0.5, tremF: 21, formants: [[340, 3], [720, 4], [1250, 5]], lp: 1700, a: 0.12 });
+    for (let k = 0; k < 2; k++) voice(o, t + 2.1 + k * 0.35, { f: f * 0.9, pts: [[1, f * 0.7]], dur: 0.22, type: 'sawtooth', vol: 0.3, trem: 0.5, tremF: 21, formants: [[340, 3], [720, 4]], lp: 1400, a: 0.02 });
+  },
+  // Biss: Zuschnappen der Kiefer
+  biss(o, t) {
+    nz(o, t, { f: 1800, q: 1.4, vol: 0.4, a: 0.003, d: 0.05 });
+    nz(o, t + 0.01, { type: 'lowpass', f: 600, vol: 0.3, d: 0.08 });
+  },
   // Schmied: Hammer auf Amboss, heller Klang mit unharmonischen Obertönen
   amboss(o, t) {
     const f = vary(980, 0.05);
