@@ -80,6 +80,12 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
   color: var(--bone); font-size: 13.5px; line-height: 1.35;
 }
 #ratgeber.zu { width: auto; }
+/* Felder verschieben (anordnung.js): Griffe zeigen, solange nicht festgesetzt; beim Ziehen leicht angehoben */
+body:not(.felder-fest) .panel-head, body:not(.felder-fest) #ratgeber .rg-head { cursor: grab; }
+body:not(.felder-fest) #toolbar > button:active { cursor: grabbing; }
+.feld-zieht { cursor: grabbing !important; opacity: 0.92; box-shadow: 0 0 0 2px var(--gold), 0 10px 26px var(--shadow) !important; transition: none !important; }
+#toolbar > button.feld-zieht { z-index: 2; position: relative; }
+body.felder-fest #battlebar .grip { display: none; }
 .rg-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; background: transparent; color: var(--parchment); cursor: pointer; font: 15px var(--font-head); text-align: left; }
 .rg-head .sym { color: var(--gold); width: 16px; height: 16px; }
 .rg-head b { font-weight: 400; flex: 1; }

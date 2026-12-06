@@ -2,6 +2,7 @@
 
 import { G, log, homeName, playerColor, versionText } from './state.js';
 import { protokollZeigen, protokollPfad } from './protokoll.js';
+import { oberflaecheFest, setOberflaecheFest, felderVerschoben, anordnungZuruecksetzen, initAnordnung } from './anordnung.js';
 import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, GOOD_CATS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
@@ -2515,6 +2516,10 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Schlachtleiste"><span class="label">Schlachtleiste (Tab)</span>${seg('bbs', [['voll', 'voll'], ['klein', 'klein'], ['aus', 'aus']], battleBarSize())}</div>
       <div class="gfx wrap" role="group" aria-label="Ort der Schlachtleiste"><span class="label">Ort der Schlachtleiste</span>${seg('bbo', BB_ORTE, battleBarPlace())}</div>
       <p class="hint">In der Schlacht kannst du die Leiste auch am Griff ⠿ ganz links (oder an einer freien Stelle) packen und hinziehen, wo sie dich nicht stört; das Spiel merkt sich den Platz.</p>
+      <h3>Felder der Oberfläche</h3>
+      <div class="gfx" role="group" aria-label="Felder verschieben"><span class="label">Felder</span>${seg('felder', [['frei', 'verschiebbar'], ['fest', 'festgesetzt']], oberflaecheFest() ? 'fest' : 'frei')}</div>
+      <p class="hint">Ratgeber, Minikarte, Meldungen und Tafeln ziehst du dorthin, wo sie dich nicht stören: den Ratgeber an seiner Kopfzeile, die Minikarte an jeder Stelle, die Meldungen am Knopf „Meldungen“, eine Tafel an ihrem Titel. Die Knöpfe der Befehlsleiste ziehst du seitwärts in eine andere Reihenfolge. Ein kurzer Klick bleibt ein Klick. Festgesetzt lässt sich nichts verschieben, auch die Schlachtleiste nicht. Das Spiel merkt sich alles auf diesem Rechner.</p>
+      <div class="row"><button class="btn sm" data-act="felderreset"${felderVerschoben() ? '' : ' disabled'}>Alles an den alten Platz</button></div>
       <button class="btn" data-act="menu">Zurück zum Menü</button>
     </div>`,
   };
@@ -2965,11 +2970,15 @@ const ACTIONS = {
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
   bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },
   bbo: (d) => { setBattleBarPlace(d.v); renderPanel(); },
+  felder: (d) => { setOberflaecheFest(d.v === 'fest'); renderPanel(); },
+  felderreset: () => { anordnungZuruecksetzen(); renderPanel(); },
   newgame: () => confirmDialog('Ein neues Spiel beginnen? Der aktuelle Fortschritt geht verloren, wenn du nicht gespeichert hast.', 'Neues Spiel', () => { closePanel(); if (G.toTitle) G.toTitle(); else if (G.showTitle) G.showTitle(); }),
 };
 
 export function initUI() {
   G.onLog = renderLog;
+  // Felder verschieben oder festsetzen (anordnung.js)
+  initAnordnung();
   // Symbole und Erklärblasen (symbole.js, erklaer.js)
   symInstall();
   symFill();
@@ -2988,7 +2997,7 @@ export function initUI() {
   const bar = byId('battlebar');
   if (bar) bar.addEventListener('pointerdown', (e) => {
     if (e.button > 0) return;
-    if (e.target.closest('.grip') || !e.target.closest('button, .bchip, [data-bact]')) { dragBattleBar(bar, e); return; }
+    if (e.target.closest('.grip') || !e.target.closest('button, .bchip, [data-bact]')) { if (!oberflaecheFest()) dragBattleBar(bar, e); return; }
     const b = e.target.closest('[data-bact]');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();

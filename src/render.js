@@ -9518,10 +9518,18 @@ function drawEventPointers(c, w, h) {
     if (dx > 0) k = Math.min(k, (mR - cx) / dx); if (dx < 0) k = Math.min(k, (mL - cx) / dx);
     if (dy > 0) k = Math.min(k, (mB - cy) / dy); if (dy < 0) k = Math.min(k, (mT - cy) / dy);
     let x = cx + dx * k, y = cy + dy * k;
-    // Karte oben rechts und Meldungen unten links freihalten
+    // Minikarte und Meldungen freihalten (beide lassen sich verschieben, anordnung.js)
     const mini = document.getElementById('minimap');
-    const mw = mini ? mini.offsetWidth + 24 : 200, mh = mini ? mini.offsetTop + mini.offsetHeight + 18 : 250;
-    if (x > w - mw && y < mh) { if (dx > 0 && Math.abs(dx) > Math.abs(dy)) y = mh; else x = w - mw; }
+    const mr = mini && mini.offsetWidth ? mini.getBoundingClientRect() : null, vr = c.canvas.getBoundingClientRect();
+    if (mr) {
+      const l = mr.left - vr.left - 24, r = mr.right - vr.left + 24, o = mr.top - vr.top - 18, u = mr.bottom - vr.top + 18;
+      if (x > l && x < r && y > o && y < u) {
+        // zur nächsten Seite hinaus, die noch im Bild liegt
+        const opts = [[x, u, u < mB], [x, o, o > mT], [l, y, l > mL], [r, y, r < mR]].filter((q) => q[2]);
+        const best = opts.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+        if (best) { x = best[0]; y = best[1]; }
+      }
+    }
     const logEl = document.getElementById('log');
     const lr = logEl && logEl.offsetHeight ? logEl.getBoundingClientRect() : null;
     if (lr && x < lr.right + 24 && y > lr.top - 40) { if (x <= mL + 1) y = Math.max(mT, lr.top - 40); else x = lr.right + 30; }
