@@ -98,6 +98,50 @@ export function conProgress() {
   return Math.max(0, Math.min(1, (G.s.day - (c.done - days) + G.s.time / DAY_LEN) / days));
 }
 
+// Sichtbarer Baufortschritt in Schritten von einem halben Tag (mindestens drei): Wer drei Tage baut, sieht sechsmal etwas
+// Neues wachsen. Gezeichnet wird der Stand des laufenden Schritts (render.js), nicht ein stetiges Kriechen.
+export function conSchritte() { const c = G.s.castle.construction; return c ? Math.max(3, Math.round((c.days || 1) * 2)) : 1; }
+export function conBild() { const n = conSchritte(); return Math.min(1, (Math.floor(conProgress() * n) + 1) / n); }
+// Was die Bauleute im jeweiligen Drittel schaffen (Burg nach Zielstufe, Vorburg, Umbau)
+const BAU_SCHRITTE = {
+  burg1: ['Graben und Wall sind abgesteckt, die ersten Pfähle stehen', 'Die Palisade schließt sich Stück für Stück um den Hof', 'Türme und Tor stehen im Gerüst, die letzten Pfähle werden gesetzt'],
+  burg2: ['Die Fundamente der Ecktürme sind gelegt, die Steinmetzen behauen Quader', 'Die Türme wachsen im Gerüst, die Mauer wird Stück um Stück in Stein gesetzt', 'Wehrgang und Zinnen entstehen, der Bergfried bekommt sein neues Dach'],
+  burg3: ['Für die neuen Flankentürme wird ausgeschachtet', 'Die Flankentürme wachsen, am Bergfried steht ein hohes Gerüst', 'Die Türme bekommen ihre Zinnen, das Torhaus wird verstärkt'],
+  aussen1: ['Der Graben der Vorburg ist abgesteckt', 'Die Palisade der Vorburg wächst rundherum', 'Tor und Türme der Vorburg stehen im Gerüst'],
+  aussen2: ['Die Fundamente des Festungsrings sind gelegt', 'Der Festungsring wächst im Gerüst rundherum', 'Torhaus und Türme des Rings bekommen ihre Zinnen'],
+  umbau: ['Die alten Mauerstücke werden abgetragen', 'Der neue Mauerring wächst', 'Die letzten Stücke des neuen Rings werden geschlossen'],
+};
+// Baustelle eines Mitspielers ([id, Platz, Stufe, fertig an Tag, Tage], mp.js storeCastle): Zahl der Schritte und Bild
+export function peerConSchritte(c) { return c ? Math.max(3, Math.round(Math.max(1, c[4]) * 2)) : 1; }
+export function peerConBild(c) {
+  if (!c) return 0;
+  const days = Math.max(1, c[4]), n = peerConSchritte(c), pr = Math.max(0, Math.min(1, (G.s.day - (c[3] - days) + G.s.time / DAY_LEN) / days));
+  return Math.min(1, (Math.floor(pr * n) + 1) / n);
+}
+let peerBauKey = '';
+// Neuer Schritt: Zeichnung auffrischen und bei Burg, Vorburg und Umbau melden, was geschafft ist (sim.js, jeden Takt).
+// Die Mauern der Grafschaftsburg und der Burgen der Mitspieler liegen bei den festen Teilen (render.js): neu bauen.
+export function conSchrittPruefen() {
+  if (G.s.mpCastles) {
+    let key = '';
+    for (const seat in G.s.mpCastles) { const c = G.s.mpCastles[seat] && G.s.mpCastles[seat].c; if (c && c[0] === 'burg' && seat !== G.s.seat) key += `${seat}:${peerConBild(c)};`; }
+    if (key !== peerBauKey) { peerBauKey = key; G.staticDirty = true; }
+  }
+  const c = G.s.castle && G.s.castle.construction;
+  if (!c) return;
+  const n = conSchritte(), k = Math.min(n, Math.floor(conProgress() * n) + 1);
+  if (c.bild === k) return;
+  const erst = c.bild === undefined;
+  c.bild = k; G.castleDirty = true;
+  if (c.id === 'burg' && seatSite()) G.staticDirty = true;
+  if (erst || k <= 1) return;
+  const key = c.id === 'burg' ? `burg${Math.min(3, c.level)}` : c.id === 'aussenring' ? `aussen${c.level >= 2 ? 2 : 1}` : c.id === 'umbau' ? 'umbau' : null;
+  if (!key) return;
+  const name = c.id === 'burg' ? BUILDINGS.burg.levels[c.level].name : c.id === 'aussenring' ? (c.level >= 2 ? 'Festungsring' : 'Palisade der Vorburg') : `Umbau zur ${CASTLE_TYPES[c.type] ? CASTLE_TYPES[c.type].name : 'neuen Burg'}`;
+  const txt = BAU_SCHRITTE[key][Math.min(2, Math.floor(((k - 1) / n) * 3))];
+  log(`Baufortschritt ${name} (${k} von ${n}): ${txt}.`, 'info');
+}
+
 // Häuser der Burgsiedlung je Burgstufe
 export function villageHouses() { return [0, 2, 5, 9][G.s.castle.level]; }
 

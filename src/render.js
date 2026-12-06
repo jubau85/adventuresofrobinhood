@@ -9,7 +9,7 @@ import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
 import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset, CATHEDRAL_K } from './world.js';
 import { tollStations } from './wirtschaft.js';
-import { conProgress, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, eigenStellen, harborCog } from './castle.js';
+import { conBild, conSchritte, peerConBild, peerConSchritte, villageSpots, castlePlots, castleLayout, pastureOf, castleSite, peerCastle, peerLayout, eigenBase, eigenPlatz, eigenStellen, harborCog } from './castle.js';
 import { ringR, outerR, RING2, CASTLE_TYPES } from './plots.js';
 import { castlePasture } from './animals.js';
 import { greifvoegel, GREIF_BOGEN, greifPose, greifZeile, greifSetzeAst } from './greifvoegel.js';
@@ -3600,7 +3600,13 @@ function buildStaticParts() {
   }
   for (const s of W.sites) {
     if (s.cityWall) parts.push(...cityWallParts(s));
-    if (s.type === 'burg') parts.push(...castlePieces(s, s.castleLevel, siteColor(s), s.ringR || 4));
+    if (s.type === 'burg') {
+      // Im Ausbau (deine Grafschaftsburg oder die eines Mitspielers): alter und neuer Ring gemischt nach dem Baufortschritt
+      const R = s.ringR || 4, oc = s.mpHome === 'ich' && G.s.castle && G.s.castle.construction, pb = s.mpHome === 'peer' && peerCastle(s), pc = pb && pb.c;
+      if (oc && oc.id === 'burg') parts.push(...burgTeile(s, s.castleLevel, oc.level, siteColor(s), R, conBild()));
+      else if (pc && pc[0] === 'burg') parts.push(...burgTeile(s, s.castleLevel, pc[2], siteColor(s), R, peerConBild(pc)));
+      else parts.push(...castlePieces(s, s.castleLevel, siteColor(s), R));
+    }
     if (s.mpHome === 'peer') parts.push(...peerCastleParts(s));
     if (s.palisade) parts.push(...palisadeRing(s, s.palisade));
     if (s.cemetery) {
@@ -4495,8 +4501,7 @@ function peerCastleParts(s) {
     }
   });
   if (con && con[0] === 'burg') {
-    if (eigenLoose('geruest_x_h')) addGeruest(add, s.x - 2.3, s.y - 2.3, s.x + 0.1, s.y + 0.1, 70);
-    else add(s.x - 1.1, s.y - 0.2, (c) => drawScaffold(c, s.x - 1.1, s.y - 1.1, 2.4, 2.4, 70));
+    addAusbauGerueste(add, s, s.ringR || 4, con[2], peerConBild(con), 1 / peerConSchritte(con));
     add(s.x + 1.2, s.y + 1.4, (c) => { const id = eigenLoose('steinquader_3'); if (id) p5(c, id, s.x + 1.2, s.y + 1.4); else drawStones(c, s.x + 1.2, s.y + 1.4, 6); });
   }
   return parts;
@@ -4565,6 +4570,44 @@ export function prefetchArt(dt) {
   if (freed) G.staticDirty = true;
 }
 
+// Reihenfolge beim Burgausbau, 0 … 1: vom Tor (vorn) aus rundherum; Hof und Bergfried kommen im letzten Schritt (0,9)
+function ausbauFolge(s, R, p) {
+  const dx = p.x - s.x, dy = p.y - s.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < R - 1.3) return 0.9;
+  const a = Math.atan2(dy, dx) - (Math.PI / 2 - 0.2), T2 = Math.PI * 2;
+  return (((a % T2) + T2) % T2) / T2;
+}
+// Teile einer Burg im Ausbau: was schon gebaut ist (Folge < pr), aus der neuen Stufe, der Rest noch aus der alten
+function burgTeile(s, alt, neu, col, R, pr) {
+  if (pr >= 1 || alt === neu) return castlePieces(s, neu, col, R);
+  return [...castlePieces(s, alt, col, R).filter((p) => ausbauFolge(s, R, p) >= pr), ...castlePieces(s, neu, col, R).filter((p) => ausbauFolge(s, R, p) < pr)];
+}
+// Gerüste am Stück des laufenden Bauschritts (Breite w), zwei Bauleute davor; ab der Steinburg ein Gerüst am Bergfried,
+// das mit dem Bau höher wird
+function addAusbauGerueste(add, s, R, level, pr, w) {
+  const ring = holzRing(s, R), h = level <= 1 ? 30 : 50;
+  const akt = ring.filter((p) => { const f = ausbauFolge(s, R, p); return f < pr && f >= pr - w - 1e-6; });
+  for (const p of akt) add(p.x, p.y, (c) => {
+    if (!p.tower && !p.gate && (p.along === 'x' ? drawGeruest(c, p.x - 0.5, p.y - 0.12, p.x + 0.5, p.y + 0.12, h, 'x') : drawGeruest(c, p.x - 0.12, p.y - 0.5, p.x + 0.12, p.y + 0.5, h, 'y'))) return;
+    drawScaffold(c, p.x, p.y, 1.05, 1.05, h + (p.tower ? 12 : 0));
+  }, p.tower ? 0.4 : p.gate ? 0.3 : 0);
+  const m = akt[Math.floor(akt.length / 2)];
+  if (m) {
+    const d = Math.hypot(m.x - s.x, m.y - s.y) || 1, ux = (m.x - s.x) / d, uy = (m.y - s.y) / d;
+    for (let k = 0; k < 2; k++) {
+      const wx = m.x + ux * (1.0 + 0.5 * k) - uy * (k ? 0.7 : -0.3), wy = m.y + uy * (1.0 + 0.5 * k) + ux * (k ? 0.7 : -0.3);
+      add(wx, wy, (c) => drawWorker(c, wx, wy, k ? 'axt' : 'hammer', k * 1.3, { col: k ? '#6f7a55' : '#8a6e4b', flip: ux < 0, speed: 4.5 }));
+    }
+    const qx = m.x + ux * 1.9, qy = m.y + uy * 1.9;
+    add(qx, qy, (c) => { const id = eigenLoose(level <= 1 ? 'bauholz_2' : 'steinquader_2'); if (id) p5(c, id, qx, qy); else if (level <= 1) drawLogs(c, qx, qy, 4); else drawStones(c, qx, qy, 5); });
+  }
+  if (level >= 2) {
+    const kh = Math.round(60 + 40 * pr);
+    if (eigenLoose('geruest_x_h')) addGeruest(add, s.x - 2.6, s.y - 2.6, s.x + 0.4, s.y + 0.4, kh);
+    else add(s.x - 1.1, s.y - 1.1, (c) => drawScaffold(c, s.x - 1.1, s.y - 1.1, 3.0, 3.0, kh));
+  }
+}
+
 function buildPlayerCastle() {
   const s = castleSite();
   if (!s) return [];
@@ -4572,7 +4615,7 @@ function buildPlayerCastle() {
   // Die Grafschaftsburg (Mehrspieler) steht mit Mauern und Bergfried schon in der Welt (castlePieces bei den festen
   // Teilen, nach ihrer Stufe und ihrem Mauerring); hier kommen Bauplätze, Gebäude und Baustellen dazu
   const seat = s.type !== 'spieler';
-  const parts = seat ? [] : castlePieces(s, C.level, playerColor(), ringR());
+  const parts = seat ? [] : C.construction && C.construction.id === 'burg' ? burgTeile(s, C.level, C.construction.level, playerColor(), ringR(), conBild()) : castlePieces(s, C.level, playerColor(), ringR());
   // Äußerer Ring (Vorburg): Palisade oder Festungsring aus denselben Bausteinen, ohne Bergfried
   if (!seat && C.outer) parts.push(...castlePieces(s, C.outer >= 2 ? 2 : 1, playerColor(), outerR(), { ringOnly: true }));
   const z0 = groundZ(G.world, s.x, s.y);
@@ -4623,7 +4666,7 @@ function buildPlayerCastle() {
   if (con && con.id === 'aussenring') {
     const ring = holzRing(s, ringR() + RING2);
     ring.forEach((p, i) => add(p.x, p.y, (c) => {
-      const pr = conProgress(), k = i / ring.length;
+      const pr = conBild(), k = i / ring.length;
       if (k > pr) return;
       const h = 18 + 26 * Math.min(1, (pr - k) * 5);
       if (!p.tower && !p.gate && (p.along === 'x' ? drawGeruest(c, p.x - 0.5, p.y - 0.12, p.x + 0.5, p.y + 0.12, h, 'x') : drawGeruest(c, p.x - 0.12, p.y - 0.5, p.x + 0.12, p.y + 0.5, h, 'y'))) return;
@@ -4633,62 +4676,14 @@ function buildPlayerCastle() {
     ring.forEach((p, i) => {
       if (i % 5 !== 2) return;
       const d = Math.hypot(p.x - s.x, p.y - s.y) || 1, qx = p.x + (p.x - s.x) / d * 0.75, qy = p.y + (p.y - s.y) / d * 0.75;
-      add(qx, qy, (c) => { if (i / ring.length > conProgress() + 0.1) return; const id = eigenLoose(i % 10 === 2 ? 'steinquader_2' : 'bauholz_2'); if (id) p5(c, id, qx, qy); });
+      add(qx, qy, (c) => { if (i / ring.length > conBild() + 0.1) return; const id = eigenLoose(i % 10 === 2 ? 'steinquader_2' : 'bauholz_2'); if (id) p5(c, id, qx, qy); });
     });
   }
-  // Burg im Ausbau
+  // Burg im Ausbau: Der neue Ring ersetzt den alten Stück für Stück (burgTeile), vom Tor aus rundherum, alle halben Tage
+  // ein Stück weiter; Gerüste und Bauleute am Stück des laufenden Schritts, am Bergfried ein Gerüst, das mitwächst
   if (con && con.id === 'burg') {
-    if (con.level === 1 && artKnown('hb_palisade_x_aussen')) {
-      // Die Palisade wächst Stück für Stück rund um den Hof, Türme und Tor zuletzt im Gerüst
-      const ring = holzRing(s, R);
-      ring.forEach((p, i) => add(p.x, p.y, (c) => {
-        const pr = conProgress(), k = i / ring.length;
-        if (k > pr) return;
-        if (p.tower || p.gate) {
-          if (pr < 0.9) { drawScaffold(c, p.x, p.y, 1.05, 1.05, 20 + 30 * pr); return; }
-        }
-        if (!hbPiece(c, p, 0, playerColor())) for (let q = -1; q <= 1; q++) {
-          const px = p.along === 'x' ? p.x + q * 0.33 : p.x, py = p.along === 'y' ? p.y + q * 0.33 : p.y;
-          drawBox(c, px, py, 0.24, 0.24, 24, '#9a7450'); drawPyramid(c, px, py, 0.24, 0.24, 24, 6, '#9a7450');
-        }
-      }, p.tower ? 0.4 : p.gate ? 0.3 : 0));
-    } else if (con.level === 1) {
-      // Die Palisade wächst Stück für Stück
-      const sides = [];
-      for (let k = -R; k < R; k++) {
-        sides.push({ x: s.x + k + 0.5, y: s.y - R, along: 'x' }, { x: s.x - R, y: s.y + k + 0.5, along: 'y' });
-        if (k !== -1 && k !== 0) sides.push({ x: s.x + k + 0.5, y: s.y + R, along: 'x' });
-        sides.push({ x: s.x + R, y: s.y + k + 0.5, along: 'y' });
-      }
-      sides.forEach((sd, i) => add(sd.x, sd.y, (c) => {
-        if (i / sides.length > conProgress()) return;
-        for (let k = -1; k <= 1; k++) {
-          const px = sd.along === 'x' ? sd.x + k * 0.33 : sd.x, py = sd.along === 'y' ? sd.y + k * 0.33 : sd.y;
-          drawBox(c, px, py, 0.24, 0.24, 24, '#9a7450'); drawPyramid(c, px, py, 0.24, 0.24, 24, 6, '#9a7450');
-        }
-      }));
-    } else {
-      // Steinerne Türme wachsen im Gerüst (Blender: turmbau_1 … _3 nach dem Fortschritt), der Bergfried wird höher:
-      // hohes Gerüst vor seinen beiden sichtbaren Seiten
-      const spots = con.level === 2 ? [[-R, -R], [R, -R], [-R, R], [R, R]] : [[0, -R], [-R, 0], [-1.1, -1.1]];
-      for (const [dx, dy] of spots) {
-        const x = s.x + dx, y = s.y + dy, keep = dx === -1.1;
-        if (keep && eigenLoose('geruest_x_h')) { addGeruest(add, x - 1.5, y - 1.5, x + 1.5, y + 1.5, 100); continue; }
-        // Stufe 2: die Holztürme an den Ecken stehen noch und werden im Gerüst in Stein ummantelt
-        if (con.level === 2 && eigenLoose('geruest_x_h')) { addGeruest(add, x - 0.7, y - 0.7, x + 0.7, y + 0.7, 56); continue; }
-        add(x, y + 0.2, (c) => {
-          const pr = conProgress();
-          const tb = !keep && eigenLoose(`turmbau_${pr < 1 / 3 ? 1 : pr < 2 / 3 ? 2 : 3}`);
-          if (tb) { p5(c, tb, x, y); return; }
-          const w = keep ? 3.0 : 1.4;
-          const h = keep ? 76 + 26 * pr : 6 + (con.level === 2 ? 44 : 50) * pr;
-          if (!keep) drawBox(c, x, y, w, w, h, '#a5a092', 0, 'stone');
-          drawScaffold(c, x, y, w + 0.3, w + 0.3, h + 10);
-        });
-      }
-      // Hebezeug neben dem Bauholz
-      add(s.x + 3.0, s.y + 5.6, (c) => { const id = eigenLoose('hebezeug'); if (id) p5(c, id, s.x + 3.0, s.y + 5.6); });
-    }
+    addAusbauGerueste(add, s, R, con.level, conBild(), 1 / conSchritte());
+    if (con.level >= 2) add(s.x + 3.0, s.y + 5.6, (c) => { const id = eigenLoose('hebezeug'); if (id) p5(c, id, s.x + 3.0, s.y + 5.6); });
     // Baustoffe vor dem Tor: Bauholz, Quader und Bruchstein, Sand und Kalk
     add(s.x + 1.6, s.y + 5.4, (c) => { const id = eigenLoose('bauholz_3'); if (id) p5(c, id, s.x + 1.6, s.y + 5.3); else drawLogs(c, s.x + 1.6, s.y + 5.2, 6); });
     add(s.x - 1.8, s.y + 5.4, (c) => { const id = eigenLoose('steinquader_3'); if (id) p5(c, id, s.x - 1.8, s.y + 5.4); else drawStones(c, s.x - 1.8, s.y + 5.4, 9); });
@@ -4702,7 +4697,7 @@ function buildPlayerCastle() {
 }
 
 // Baustufe 1 … 3 nach dem Fortschritt (Absteckung und Grube, Mauern im Gerüst, Dachstuhl)
-const conStufe = () => { const pr = conProgress(); return pr < 1 / 3 ? 1 : pr < 2 / 3 ? 2 : 3; };
+const conStufe = () => { const pr = conBild(); return pr < 1 / 3 ? 1 : pr < 2 / 3 ? 2 : 3; };
 const BAU_WERKZEUG = [null, ['hacke', 'hammer'], ['axt', 'hammer'], ['hammer', 'saege']];
 // Arbeiter an den Stellen der Blender-Szene (je Stufe andere Stellen und Werkzeuge); nur die der laufenden Stufe
 function addBauArbeiter(add, p, name, st) {
@@ -4753,7 +4748,7 @@ function addConstruction(add, id, p, L) {
   const full = id === 'wehr' ? 46 : 24;
   const tex = STONE_BUILDINGS[id] ? 'stone' : 'plank';
   add(p.x, p.y, (c) => {
-    const prog = conProgress();
+    const prog = conBild();
     if (!L) {
       drawPlot(c, p.x, p.y, pw, ph);
       drawBox(c, p.x, p.y, pw * 0.8, ph * 0.8, 4, '#8f897c', 0, 'stone');

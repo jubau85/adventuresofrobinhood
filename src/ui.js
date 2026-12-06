@@ -287,7 +287,8 @@ function troopView(site) {
   }).join('');
   const home = G.ui.panel === 'castle';
   const drill = home ? `<div class="action"><div><b>Exerzieren</b><p>Acht Stunden Drill auf dem Hof: Reihen schließen, Schildwall, Keil. Rekruten werden „erprobt“, mehr lehrt nur die Schlacht. Mit ausgebauter Unterkunft lernen sie schneller. Einmal am Tag.</p></div><button class="btn" data-act="drill" ${G.s.drillDay === G.s.day ? 'disabled' : ''}>Exerzieren</button></div>` : '';
-  return `${drill}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Essen müssen sie auch: im Feld je acht Mann eine Ration am Tag aus deiner Ladung. Die Leute füllen sich jede Woche neu auf.</p>
+  const leiter = home ? '<p class="muted">Wer bei dir dient, hängt am Ausbau: Bauern und Bogner kommen immer, mit der Holzburg Schleuderer und die Leute der Gegend, mit Unterkunft Speerknechte, mit Kapelle ein Feldgeistlicher. Die Steinburg bringt mit Schmiede Schwertknechte (Stufe 2: Armbrustschützen), mit Stall berittene Sergeanten, mit Unterkunft Stufe 2 Pavesenträger; die Festung mit Stall Stufe 2 Ritter. Jede Stufe der Unterkunft füllt den Vorrat um die Hälfte mehr.</p>' : '';
+  return `${drill}${leiter}<p class="lede">Wer hier dienen will, folgt deinem Banner gegen Handgeld und Sold und bringt seine eigene Ausrüstung mit. Bessere stellst du ihnen später bei der Beförderung. Essen müssen sie auch: im Feld je acht Mann eine Ration am Tag aus deiner Ladung. Die Leute füllen sich jede Woche neu auf.</p>
     <p class="meta">Gold <b>${fmt(G.s.gold)}</b> · Sold aller Truppen <b>${fmt(troopWages())}</b> am Tag · Werben für <select data-field="bn.to">${opts}</select></p>
     <div class="rgrid">${cards}</div>${extrasShop(site)}`;
 }

@@ -172,11 +172,36 @@ export function persHint(p) {
 
 // ---------------------------------------------------------------- Werben
 // Deine eigene Burg: das Aufgebot aus deinen Dörfern, ab der zweiten Ausbaustufe Sergeanten, ab der dritten Ritter
+// Heimburg: Wer bei dir dient, hängt am Ausbau. Burgstufe (0 Ruine, 1 Holzburg, 2 Steinburg, 3 Festung) und ein heiles
+// Gebäude der nötigen Stufe; die Unterkunft füllt dazu den Vorrat (je Stufe die Hälfte mehr). Regionale Leute
+// (Langbogner, Axtkämpfer, Speerwerfer) nur, wo sie zu Hause sind.
+const HEIM_TRUPPEN = [
+  { id: 'aufgebot', lv: 0 }, { id: 'dorfbogner', lv: 0 },
+  { id: 'schleuderer', lv: 1 }, { id: 'speerwerfer', lv: 1 }, { id: 'axtkaempfer', lv: 1 }, { id: 'langbogner', lv: 1 },
+  { id: 'speerknecht', lv: 1, bau: ['kaserne', 1] },
+  { id: 'priester', lv: 1, bau: ['kapelle', 1] },
+  { id: 'schwertknecht', lv: 2, bau: ['schmiede', 1] },
+  { id: 'sergeant', lv: 2, bau: ['stall', 1] },
+  { id: 'armbruster', lv: 2, bau: ['schmiede', 2] },
+  { id: 'pavesier', lv: 2, bau: ['kaserne', 2] },
+  { id: 'ritter', lv: 3, bau: ['stall', 2] },
+];
+const HEIM_BAU_NAME = { kaserne: 'Unterkunft', kapelle: 'Kapelle', schmiede: 'Schmiede', stall: 'Stallungen' };
+const isHeim = (site) => site.type === 'spieler' || site === homeSiteOf();
+// Bestes heiles Gebäude dieser Art in deiner Burg (castle.js lässt sich hier nicht einbinden)
+function heimBau(id) { let L = 0; for (const p of (G.s.castle && G.s.castle.plots) || []) if (p && p.id === id && !p.dmg && p.lv > L) L = p.lv; return L; }
+// Was fehlt noch für diese Truppe in deiner Burg? (null: nichts)
+function heimFehlt(id) {
+  const e = HEIM_TRUPPEN.find((x) => x.id === id);
+  if (!e) return null;
+  const lv = G.s.castle ? G.s.castle.level : 0, need = [];
+  if (lv < e.lv) need.push(['Ruine', 'Holzburg', 'Steinburg', 'Festung'][e.lv]);
+  if (e.bau && heimBau(e.bau[0]) < e.bau[1]) need.push(`${HEIM_BAU_NAME[e.bau[0]]}${e.bau[1] > 1 ? ` Stufe ${e.bau[1]}` : ''}`);
+  const brand = e.bau && (G.s.castle.plots || []).some((p) => p && p.id === e.bau[0] && p.dmg && p.lv >= e.bau[1]);
+  return need.length ? `Dafür braucht deine Burg: ${need.join(' und ')}.${brand ? ` ${HEIM_BAU_NAME[e.bau[0]]} ist abgebrannt: erst ausbessern.` : ''}` : null;
+}
 export function siteTroopKinds(site) {
-  if (site.type === 'spieler' || site === homeSiteOf()) {
-    const lv = G.s.castle ? G.s.castle.level : 0;
-    return ['aufgebot', 'dorfbogner', ...(lv >= 2 ? ['speerknecht', 'sergeant'] : []), ...(lv >= 3 ? ['ritter'] : [])];
-  }
+  if (isHeim(site)) return HEIM_TRUPPEN.map((e) => e.id).filter((id) => { const t = TROOPS[id]; return !t.realms || t.realms.includes(site.realm); });
   return TROOP_IDS.filter((id) => { const t = TROOPS[id]; return t.where.includes(site.type) && (!t.realms || t.realms.includes(site.realm)); });
 }
 // Was ein Ort an Truppen bietet (null: hier nicht). Der Vorrat füllt sich jede Woche neu.
@@ -188,12 +213,13 @@ export function troopOffers(site) {
   const town = G.s.towns[site.id] || (G.s.towns[site.id] = {});
   const week = Math.floor((G.s.day - 1) / 7);
   let st = town.troops;
-  if (!st || st.week !== week) {
-    st = town.troops = { week, n: {} };
-    for (const id of kinds) {
-      const t = TROOPS[id];
-      st.n[id] = t.chance && Math.random() > t.chance ? 0 : randInt(t.stock[0], t.stock[1]);
-    }
+  if (!st || st.week !== week) st = town.troops = { week, n: {} };
+  // Neue Leute (auch mitten in der Woche, wenn ein Ausbau sie gerade erst möglich macht); daheim füllt die Unterkunft nach
+  const mul = isHeim(site) ? 1 + 0.5 * heimBau('kaserne') : 1;
+  for (const id of kinds) {
+    if (id in st.n) continue;
+    const t = TROOPS[id];
+    st.n[id] = t.chance && Math.random() > t.chance ? 0 : Math.round(randInt(t.stock[0], t.stock[1]) * mul);
   }
   return kinds.map((id) => ({ id, t: TROOPS[id], n: st.n[id] || 0, cost: troopCost(id, site), why: troopBlock(id, site) }));
 }
@@ -206,7 +232,7 @@ function troopCost(id, site) {
 }
 function troopBlock(id, site) {
   const t = TROOPS[id];
-  if (site.type === 'spieler' || site === homeSiteOf()) return null;
+  if (isHeim(site)) return heimFehlt(id);
   if (t.rep && site.faction && (G.s.rep[site.faction] || 0) < t.rep) return `Ritter dienen dir erst, wenn du bei den ${FACTIONS[site.faction].short} mindestens ${t.rep} Ansehen hast.`;
   return null;
 }
