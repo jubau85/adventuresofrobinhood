@@ -346,6 +346,8 @@ function shireHalterWechsel(id, neu, herr) {
   const seat = G.world && G.world.sites.find((s) => s.id === id);
   const alt = seat && ortHalter(seat);
   if (!alt || alt === neu) return;
+  // Holt das Heer einer Partei den Sitz eines vertriebenen Grafen ihrer Seite zurück, bekommt er ihn wieder (haeuser.js)
+  if (!herr && G.herrRueckgabe && !isHerrHalter(alt)) { const r = G.herrRueckgabe(seat, neu); if (r) neu = r; }
   if (!herr && isHerrHalter(alt) && halterPartei(alt) === neu) return;
   for (const s of [seat, ...shireSites(id)]) if (ortHalter(s) === alt) setOrtHalter(s, neu);
 }

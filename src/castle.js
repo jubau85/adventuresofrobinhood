@@ -1,6 +1,6 @@
 // Die eigene Burg: Ausbau, Produktion, Anwerben, Garnison, Überfälle.
 
-import { G, log, homeName } from './state.js';
+import { G, log, homeName, tagStaerke } from './state.js';
 import { BUILDINGS, CLASSES, GOOD_IDS, GOODS, DAY_LEN, CASTLE_BONUS, FOOD_GOODS, FOOD_PRICE, T, CASTLE_LAYOUT, CASTLE_TOWERS, CASTLE_KEEP, MAP_K, ALLY_DEFENSE } from './data.js';
 import { rand, randInt, pick, mulberry32 } from './rng.js';
 import { makeUnit, randomName, partyMembers, rebuildUnits, placeNear, computeStats, grantXp, spawnPeasants } from './units.js';
@@ -798,10 +798,10 @@ function checkRaid() {
   // Feindliche Fraktionen mit Heeren belagern die Burg. Ab −60 (sehr feindlich) kommen sie öfter.
   for (const [f, by, army] of [['normannen', 'Normannische Truppen', 'heer_john'], ['sachsen', 'Sächsische Aufgebote', 'heer_richard']]) {
     if (!isHostileFaction(f)) continue;
-    threats.push({ by, str: 40 + G.s.day * 3, chance: G.s.rep[f] <= -60 ? 0.35 : 0.2, army });
+    threats.push({ by, str: tagStaerke(40, 300), chance: G.s.rep[f] <= -60 ? 0.35 : 0.2, army });
   }
-  if (isHostileFaction('waldleute')) threats.push({ by: 'Waldleute', str: 25 + G.s.day * 2, chance: 0.15 });
-  threats.push({ by: 'Raubgesindel', str: 12 + G.s.day * 1.6, chance: 0.07 });
+  if (isHostileFaction('waldleute')) threats.push({ by: 'Waldleute', str: tagStaerke(25, 200), chance: 0.15 });
+  threats.push({ by: 'Raubgesindel', str: tagStaerke(12, 160), chance: 0.07 });
   for (const t of threats) {
     if (Math.random() >= t.chance) continue;
     const home = castleSite(), p = G.s.player;

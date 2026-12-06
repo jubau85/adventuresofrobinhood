@@ -5,7 +5,7 @@
 // zurück, sonst ist ein Teil der Ladung fort und die Reisenden kehren verwundet heim.
 // Die Reise läuft in Spielzeit ab (Tag plus Tageszeit), auch während du schläfst oder rastest.
 
-import { G, log, homeName } from './state.js';
+import { G, log, homeName, tagStaerke } from './state.js';
 import { GOODS, GROUP_TYPES, DAY_LEN, CLASSES } from './data.js';
 import { rand, randInt } from './rng.js';
 import { siteById, sellPrice, buyPrice } from './economy.js';
@@ -63,12 +63,13 @@ function dangerPerDay(value) {
   if (value > 300) p *= 1.3;
   return p;
 }
-function robberStrength() { return (20 + G.s.day * 0.8) * rand(0.6, 1.4); }
+const robberBase = () => tagStaerke(20, 130);
+function robberStrength() { return robberBase() * rand(0.6, 1.4); }
 function cargoValue(cargo, gold = 0) { return gold + Object.entries(cargo || {}).reduce((a, [g, n]) => a + GOODS[g].base * n, 0); }
 // Chance, auf einer Strecke von days Tagen überfallen zu werden, und wie gut die Reisenden dann dastehen
 export function riskOf(days, us, value) {
   const p = 1 - Math.pow(1 - dangerPerDay(value), days);
-  const win = chanceAtLeast(partyStrength(us), 0.8, 1.2, 20 + G.s.day * 0.8, 0.6, 1.4);
+  const win = chanceAtLeast(partyStrength(us), 0.8, 1.2, robberBase(), 0.6, 1.4);
   return { p, win };
 }
 

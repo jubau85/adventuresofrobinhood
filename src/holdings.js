@@ -4,7 +4,7 @@
 // ein eigener Gefolgsmann oder, wenn du keinen einsetzt, ein gedungener Burgvogt, der weniger taugt.
 // Die früheren Herren wollen ihre Burg zurück und greifen von Zeit zu Zeit an.
 
-import { G, log, playerColor } from './state.js';
+import { G, log, playerColor, tagStaerke } from './state.js';
 import { FACTIONS, LIVERY, MAP_K } from './data.js';
 import { burgHerr, herrDa, herrName, herrBelagerBlock, herrHelfer, herrBelagerungBeginnt, herrErobert } from './herrpolitik.js';
 import { herrFarbe, herrPartei } from './lehen.js';
@@ -386,8 +386,8 @@ const COUNTER = {
   kastilien: { ka: 'heer_kastilien' }, leon: { le: 'heer_leon' }, aragon: { ar: 'heer_aragon' }, navarra: { na: 'heer_navarra' },
   portugal: { pt: 'heer_portugal' }, almohaden: { an: 'heer_almohaden' },
 };
-// Angriffsstärke der früheren Herren: wächst mit der Zeit, also muss die Burg mitwachsen
-export function counterStrength() { return 45 + G.s.day * 2; }
+// Angriffsstärke der früheren Herren: wächst mit der Zeit, also muss die Burg mitwachsen (bis etwa 300, state.js)
+export function counterStrength() { return tagStaerke(45, 260); }
 const ATTACK_PAUSE = 7;
 
 function counterattack(s, h) {

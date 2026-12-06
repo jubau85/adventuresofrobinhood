@@ -2397,3 +2397,89 @@ Warenwirtschaft 1–3). Stand der Forschung, kurz gefasst:
   - Jede Stadt bekommt Werkstätten nach ihrer Größe.
   - Die Gegend bestimmt den Schwerpunkt: Tuch in Flandern, Metall bei den Erzgruben, Leder in Córdoba, Pelz im
     Norden und Osten.
+
+## Langzeitlauf: 50 Jahre Welt und Herren
+
+**Lauf** (`tools/welt_lauf.cjs <aus> <schwierigkeit> <jahre> [name]`): Die Welt läuft ohne Eingriff des Helden
+(1 Jahr = 24 Tage, je 96 Stunden ein Schritt). Je Jahr schreibt der Lauf `welt_<name>.json`: Herren, Parteien,
+Fehden, Ehen, Bünde, Vasallen, Gold und Mannschaft (Verteilung), Häuser, Kronschätze (`kroneLeer`: Gold,
+Einkommen, Sold, Heere), landlose Grafen und die Gründe des Rats (`herrsinnGruende()`). Am Ende kommt
+`ereignisse_<name>.json` mit allen Meldungen dazu. Die Auswertung `tools/welt_vergleich.py a=welt_a.json b=…` gibt
+die Ereignisse je Jahrzehnt und den Stand am Jahrzehntende aus.
+
+**Befund vor der Abstimmung (3 × 50 Jahre).** Herren- und Grafenzahl, Spielstand (3,0–3,06 MB) und Speicher
+bleiben stabil, Fehler gab es keine. Aber die Welt erstarrt:
+- Die Fehden fallen von 68–90 im ersten auf 12–21 im vierten Jahrzehnt.
+- Fast kein Ort wird nach 30 Jahren noch genommen.
+- Beschädigte Häuser steigen ohne Ende (4150 → 5700).
+- Landlose Grafen häufen sich (bis 14).
+
+Die Ursachen:
+- Jede Ehe hielt beide Häuser für immer vom Krieg ab.
+- Lehnsbande galten über alle Erbfälle hinweg.
+- Reiche Herren rechneten jeden Zug mit voller Söldnerzahl und fanden ihn deshalb nie lohnend.
+- Kronen ohne Geld bekamen dennoch Freiwillige und blieben so dauerhaft pleite.
+- Vertriebene Grafen kamen nie zurück.
+- Abseits des Helden wurde nichts ausgebessert.
+- Raubgesindel, Gegenangriffe, Wegelagerer und Belagerer wuchsen ohne Grenze. Nach 43 Jahren hatte Raubgesindel
+  eine Stärke von 1391, eine Burg wehrte sich mit höchstens rund 300.
+
+**Abstimmung.**
+- **Söldnerwahl** (`snZugWahl`): je Ziel die Anteile 1, ½, ⅕ und 0 der möglichen Söldner durchrechnen. Gewählt
+  wird der beste Erwartungswert, dessen Erfolgsaussicht über der Mindestschwelle liegt, sonst der sicherste Zug.
+- **Alte Ehen** (`snAlteEhe`): Ehen hindern nur die ersten 192 Tage (8 Jahre) am Krieg. Danach sind Schwäger
+  mögliche Gegner, zahlen aber einen Aufschlag für die Sippe (160, bei Rot bis 60 % weniger). Bünde und Lehnsbande
+  schützen weiter.
+- **Huldigung beim Erbfall** (`hsHuldigung`): Wechselt bei Vasall oder Lehnsherr die Generation, muss neu
+  gehuldigt werden. Die Weigerung ist umso wahrscheinlicher, je mehr Rot und Blau der Vasall hat, je mehr Leute er
+  hat und je schlechter das Verhältnis ist; Grün senkt sie. Bei einer Weigerung erlischt das Band, das Verhältnis
+  sinkt um 10.
+- **Vertriebene Grafen** (`hsVertriebene`): Nach 48 Tagen ohne Land kann sich ein Graf der Partei unterwerfen, die
+  seinen Sitz hält, und empfängt Sitz und Grafschaftsorte als Lehen zurück. Nimmt das Heer seiner eigenen Partei
+  den Sitz wieder, bekommt er ihn zurück (`G.herrRueckgabe` in `shireHalterWechsel`).
+- **Stiftungen bauen auf** (`G.stiftungBau`): Eine Stiftung hilft zuerst dem eigenen Ort mit dem größten
+  Bedarf: Baustelle +0,35, Ruine wird zur Baustelle, Schaden wird zur Hälfte behoben.
+- **Ausbessern abseits des Helden**: In ruhigen Orten, weiter als 45 Felder vom Helden entfernt, wird ein
+  beschädigtes Haus täglich mit 20 % Wahrscheinlichkeit um 10–25 % ausgebessert.
+- **Kronschatz**: Freiwillige kommen nur, solange der Sold unter 85 % des Einkommens liegt. Wird der Sold größer
+  als das Einkommen, entlässt die Krone geordnet Leute (höchstens 5 % je Heer und Tag, nie unter 15 Mann). So
+  kommt es gar nicht erst zur Fahnenflucht.
+- **Gedeckelte Stärken** (`tagStaerke(a, b, τ) = a + b·(1 − e^(−Tag/τ))`):
+  | | Formel | Endwert |
+  |---|---|---|
+  | Heerhaufen | 40 + 300 | 340 |
+  | Waldleute | 25 + 200 | 225 |
+  | Raubgesindel | 12 + 160 | 172 |
+  | Gegenangriff | 45 + 260 | 305 |
+  | Wegelagerer | 20 + 130 | 150 |
+
+  Die Schwelle der Belagerung folgt derselben Kurve (40 + 300). Zu Überfällen kommen zusätzliche Wachen, je
+  15 Tage eine, höchstens 10.
+
+**Ergebnis (3 × 50 Jahre, mittel A/B und schwer, 0 Fehler):**
+
+| je Jahrzehnt | 1–10 | 11–20 | 21–30 | 31–40 | 41–50 |
+|---|---|---|---|---|---|
+| Neue Fehden vorher (Mittel der 3 Läufe) | 77 | 52 | 33 | 15 | 21 |
+| Neue Fehden nachher | 98 | 71 | 58 | 52 | 56 |
+| Orte genommen vorher | 29 | 28 | 18 | 4 | 7 |
+| Orte genommen nachher | 47 | 38 | 25 | 29 | 22 |
+
+| am Ende von Jahr 50 | vorher | nachher |
+|---|---|---|
+| Beschädigte Häuser | 5583–5707, steigend | 4026–4257, gleichbleibend seit Jahr 20 |
+| Grafen ohne Land | 5–14 | 2–8 |
+| Mannschaft aller Herren | 1105–1313 | 1354–1566 |
+| Gold Median | 1233–1317 | 1248–1308 |
+| Spielstand | 3,05–3,06 MB | 3,05 MB |
+| Huldigung verweigert / unterworfen / Sitz zurück (je Lauf) | – | 24–39 / 7–16 / 14–29 |
+
+Rechenzeit: 19–26 s je Spieljahr.
+
+Was bleibt:
+- Die Fehden pendeln sich nach dem ersten Jahrzehnt bei etwa der Hälfte ein.
+- Häufigster Grund gegen eine Fehde mit dem Nachbarn ist jetzt das Lehnsband (rund 30 Herren unter einem
+  gemeinsamen Herrn). Vasallen gibt es am Ende 37–44.
+- Die kleinen Kronen (Welfen, Norweger, Venedig, zeitweise Großpolen) halten nur so viele Leute, wie ihr
+  Einkommen trägt. Ihr Schatz steht deshalb nahe 0, aber ohne Fahnenflucht.
+- Die offene Steuer des untätigen Helden wächst, weil niemand zahlt; das ist im Lauf gewollt.

@@ -6,7 +6,7 @@
 // Ringen fallen Ring um Ring; zuletzt hält sich die Besatzung im Bergfried. Getroffene Häuser brennen; danach bauen
 // die Bewohner wieder auf, und die Toten werden begraben.
 
-import { G, log, homeName, playerColor } from './state.js';
+import { G, log, homeName, playerColor, tagStaerke } from './state.js';
 import { GROUP_TYPES, FACTIONS, GOODS, T, dirText, MAP_K, DAY_LEN, FOOD_PRICE } from './data.js';
 import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
@@ -1198,7 +1198,7 @@ function resolveAbstract(sg) {
   // Deine eigene Burg hält, wenn Mauern, Türme und Garnison stark genug sind
   // Eine eroberte Burg ebenso, nach Mauern, Besatzung und Kastellan
   const s = sg.site, mine = isHeld(s);
-  const held = isHome(s) ? castleDefense() >= (40 + G.s.day * 3) * rand(0.8, 1.2) : mine ? holdingHolds(s) : Math.random() < siegeOdds(s, sg.army ? sg.army.members.length : 40);
+  const held = isHome(s) ? castleDefense() >= tagStaerke(40, 300) * rand(0.8, 1.2) : mine ? holdingHolds(s) : Math.random() < siegeOdds(s, sg.army ? sg.army.members.length : 40);
   if (isHome(s) && held) log(`Nachricht aus ${homeName()}: Die Besatzung hat die Belagerer abgewehrt.`, 'good');
   if (mine && held) log(`Nachricht aus ${s.name}: Die Besatzung hat die Belagerer abgewehrt.`, 'good');
   if (sg.lead) log(held ? `Nachricht aus dem Feldlager vor ${s.name}: Ohne dich hat dein Aufgebot die Burg nicht nehmen können und sich zerstreut.` : `Nachricht aus dem Feldlager vor ${s.name}: Dein Aufgebot hat die Burg auch ohne dich gestürmt.`, held ? 'bad' : 'gold');

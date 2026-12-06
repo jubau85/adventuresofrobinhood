@@ -79,6 +79,10 @@ export const ALLEGIANCE = {
 const OATH_NOM = { krakau: 'der Herzog von Krakau', mieszko: 'Mieszko der Alte', gaelen: 'die gälischen Könige', welfen: 'die Welfen',
   lombardenbund: 'der Lombardische Bund', doge: 'der Doge von Venedig', kalif: 'der Kalif al-Mansur' };
 export function oathNom(k) { return OATH_NOM[k] || (ALLEGIANCE[k] ? ALLEGIANCE[k].name : ''); }
+// Dativ für „huldigt …“, „unterwirft sich …“, „verhandelt mit …“ (Mehrzahl und gebeugte Beiwörter richtig)
+const OATH_DAT = { krakau: 'dem Herzog von Krakau', mieszko: 'Mieszko dem Alten', gaelen: 'den gälischen Königen', welfen: 'den Welfen',
+  lombardenbund: 'dem Lombardischen Bund', doge: 'dem Dogen von Venedig', kalif: 'dem Kalifen al-Mansur' };
+export function oathDat(k) { return OATH_DAT[k] || oathNom(k).replace(/^der /, 'dem ').replace(/^die /, 'der '); }
 export const OATH_BY_REALM = { en: ['richard', 'john'], wa: ['richard', 'john'], nd: ['richard', 'philipp'], aq: ['richard', 'philipp'], fr: ['philipp', 'richard'],
   ok: ['philipp', 'richard'], fl: ['philipp', 'richard'], ko: ['philipp'], sc: ['wilhelm', 'richard'], ir: ['john', 'gaelen'], de: ['kaiser', 'welfen'], rh: ['kaiser', 'welfen'],
   dk: ['knut'], pl: ['krakau', 'mieszko'], pr: ['krakau', 'mieszko'],

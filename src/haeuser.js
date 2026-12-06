@@ -36,7 +36,7 @@ import { SHIRES, claimShire, shireName, shireOwner, shireSites } from './shires.
 import { erbeHolding } from './holdings.js';
 import { family } from './familie.js';
 import { HOSTS, commanders } from './heerfuehrer.js';
-import { ALLEGIANCE, allegiance, oathNom, warLog } from './war.js';
+import { ALLEGIANCE, allegiance, oathNom, oathDat, warLog } from './war.js';
 import { addRenown, changeRep } from './politics.js';
 import { heerbannAufstand } from './heerfolge.js';
 
@@ -502,6 +502,27 @@ function hsBuendeAufraeumen() {
   }
 }
 // Vasallen, die stärker sind oder grollen, sagen sich los (Schutz suchen die Kleinen im Rat der Herren, herrsinn.js)
+// Huldigung beim Erbfall: Stirbt der Vasall oder sein Lehnsherr, muss der Erbe neu huldigen (Mann- und Herrenfall).
+// Wer stärker ist, grollt oder von Natur eigenwillig, verweigert sie und hält sein Land fortan frei. Ohne das blieben
+// einmal geknüpfte Lehnsbande ewig; im Langzeitlauf band nach 30 Jahren fast jeder zweite Graf einen Nachbarn.
+// Stand: L.huld { Vasall: 'Lehnsherr|Generation Vasall|Generation Lehnsherr' } beim letzten Treueid
+function hsHuldigung(x, y, lx, ly, kx, ky, r) {
+  const H = hsStand().huld || (hsStand().huld = {});
+  const g = `${y}|${herrState(lx).gen || 0}|${herrState(ly).gen || 0}`;
+  if (H[x] === g) return false;
+  const neu = H[x] !== undefined && H[x].split('|')[0] === y;
+  H[x] = g;
+  if (!neu) return false;      // gerade erst geschworen (oder ein alter Spielstand)
+  const w = herrWesen(lx);
+  let p = 0.12 + 0.3 * wesenAnteil(w, 'rot') + 0.15 * wesenAnteil(w, 'blau') - 0.08 * wesenAnteil(w, 'gruen');
+  if (kx.men > ky.men) p += 0.2;
+  if (r < 0) p += 0.15; else if (r > 30) p -= 0.15;
+  if (Math.random() > p) return false;
+  delete hsStand().oben[x]; delete H[x];
+  herrenRelAendern(x, y, -10);
+  hsLage(`${hsNameGross(x)} verweigert ${hsName(y)} nach dem Erbfall die Huldigung und hält ${hsEr(x, 'sein', 'ihr')} Land fortan frei.`, [x, y]);
+  return true;
+}
 function hsLossagen() {
   const O = hsStand().oben;
   for (const [x, y] of Object.entries(O)) {
@@ -510,6 +531,7 @@ function hsLossagen() {
     if (!lx || !ly || herrState(ly).aus || herrState(lx).aus || hsVasMensch(x)) { delete O[x]; continue; }
     if (herrState(ly).dead || herrState(lx).dead) continue;
     const kx = herrKasse(lx), ky = herrKasse(ly), r = herrRel(x, y);
+    if (hsHuldigung(x, y, lx, ly, kx, ky, r)) continue;
     const trotz = r < -20 || (kx.men > ky.men * 1.3 && wesenAnteil(herrWesen(lx), 'rot') > 0.3);
     if (!trotz || Math.random() > 0.015) continue;
     delete O[x];
@@ -517,6 +539,41 @@ function hsLossagen() {
     herrEhreAendern(x, -3);
     hsLage(`${hsNameGross(x)} sagt sich von ${hsEr(x, 'seinem', 'ihrem')} Lehnsherrn ${hsName(y)} los und zahlt keinen Zins mehr.`, [x, y]);
     if (Math.random() < 0.5 && !fehdeZwischen(x, y)) herrenFehdeAnsagen(y, x, 'Treubruch eines Vasallen');
+  }
+}
+
+// ---------------------------------------------------------------- Vertriebene Grafen
+// Nimmt ein Parteiheer (heerfuehrer.js) den Sitz eines Grafen, steht er ohne Land da. Früher blieb er es für immer: im
+// Langzeitlauf nach 50 Jahren 5 bis 14 Grafen ohne einen Ort. Zwei Wege zurück:
+// - Holt das Heer seiner eigenen Partei die Burg zurück, setzt ihn der Herrscher wieder ein (shires.js, G.herrRueckgabe).
+// - Hält die Gegenseite sie lange, unterwirft er sich mit der Zeit den neuen Herren und empfängt den Sitz als Lehen
+//   zurück. Seitenwechsel waren um 1190 alltäglich; Blau und Gelb finden sich eher damit ab als Rot.
+const HS_VERTRIEBEN_TAGE = 48;      // so lange (2 Jahre) wartet er, ob seine Partei die Burg zurückholt
+G.herrRueckgabe = (seat, partei) => {
+  if (hsGast() || !seat || !FACTIONS[partei]) return null;
+  const l = herren().find((x) => hsWeltlich(x) && x.seat === seat.id && !herrState(x).dead && !herrState(x).aus);
+  if (!l || hsVasMensch(l.id) || herrPartei(l) !== partei) return null;
+  delete herrKasse(l).vertrieben;
+  hsLage(`${hsNameGross(l.id)} erhält ${seat.name} zurück: Das Heer ${hsEr(l.id, 'seines', 'ihres')} Herrschers hat die Burg wiedergenommen.`, [l.id], 'info', true);
+  return l.id;
+};
+function hsVertriebene() {
+  const day = G.s.day;
+  for (const l of herren()) {
+    if (!hsWeltlich(l) || herrState(l).dead || herrState(l).aus || hsVasMensch(l.id)) continue;
+    const seat = hsSite(l.seat), k = herrKasse(l);
+    if (!seat || halterOrte(l.id).length) { if (k.vertrieben !== undefined) delete k.vertrieben; continue; }
+    if (k.vertrieben === undefined) { k.vertrieben = day; continue; }
+    const h = ortHalter(seat);
+    if (!FACTIONS[h] || h === herrPartei(l) || day - k.vertrieben < HS_VERTRIEBEN_TAGE) continue;
+    const w = herrWesen(l);
+    if (Math.random() > 0.06 * (0.4 + wesenAnteil(w, 'blau') + wesenAnteil(w, 'gelb') + 0.6 * wesenAnteil(w, 'gruen'))) continue;
+    const kNeu = herrscherVon(h, seat), wem = kNeu ? oathDat(kNeu) : `den ${FACTIONS[h].short}`;
+    k.partei = h;
+    let n = 0;
+    for (const s of [seat, ...(SHIRES[seat.id] ? shireSites(seat.id) : [])]) if (ortHalter(s) === h) { setOrtHalter(s, l.id); n++; }
+    delete k.vertrieben;
+    hsLage(`${hsNameGross(l.id)} unterwirft sich ${wem} und empfängt ${seat.name} als Lehen zurück${n > 1 ? ` (${n} Orte)` : ''}.`, [l.id], kNeu && allegiance() === kNeu ? 'good' : 'info');
   }
 }
 
@@ -550,7 +607,7 @@ function hsAufstandPruefen(l, k, D) {
     }
   }
   const nNeu = neu ? herrscherVon(neu, seat) : null, mit = k.aufstand.mit.length;
-  const text = `Aufstand! ${hsNameGross(l.id)} verweigert ${kAlt ? oathNom(kAlt).replace(/^der /, 'dem ').replace(/^die /, 'der ') : 'dem Herrscher'} Zins und Heerfolge${nNeu ? ` und verhandelt mit ${oathNom(nNeu).replace(/^der /, 'dem ').replace(/^die /, 'der ')}` : ''}${mit ? `; ${mit} ${mit === 1 ? 'weiterer Herr schließt' : 'weitere Herren schließen'} sich an` : ''}.`;
+  const text = `Aufstand! ${hsNameGross(l.id)} verweigert ${kAlt ? oathDat(kAlt) : 'dem Herrscher'} Zins und Heerfolge${nNeu ? ` und verhandelt mit ${oathDat(nNeu)}` : ''}${mit ? `; ${mit} ${mit === 1 ? 'weiterer Herr schließt' : 'weitere Herren schließen'} sich an` : ''}.`;
   if (kAlt && allegiance() === kAlt) { hsLage(text, [l.id], 'bad'); warLog(`Dein Herrscher ruft gegen ${hsName(l.id)} zu den Waffen.`, 'info', false); }
   else hsLage(text, [l.id]);
   heerbannAufstand(h, l.id);
@@ -585,7 +642,7 @@ function hsAufstandLauf(l, k) {
       for (const s of halterOrte(x)) { n++; if (SHIRES[s.id] && s.type === 'burg') claimShire(s.id, A.neu, true, x); }
     }
     hsAufstandEnde(l, k);
-    hsLage(`${hsNameGross(l.id)} hat sich gegen ${kn.replace(/^Der /, 'den ').replace(/^Die /, 'die ')} behauptet und huldigt nun ${oathNom(kNeu).replace(/^der /, 'dem ').replace(/^die /, 'der ')}. ${n} Orte wechseln die Seite.`, [l.id], allegiance() === kAlt ? 'bad' : 'info');
+    hsLage(`${hsNameGross(l.id)} hat sich gegen ${kn.replace(/^Der /, 'den ').replace(/^Die /, 'die ')} behauptet und huldigt nun ${oathDat(kNeu)}. ${n} Orte wechseln die Seite.`, [l.id], allegiance() === kAlt ? 'bad' : 'info');
   } else {
     // Kein Gegenkönig: Der Herrscher gibt nach, und er beugt wieder das Knie
     k.zinsfrei = G.s.day + 4 * 4 * DAYS_PER_SEASON;
@@ -638,6 +695,7 @@ export function dailyHaeuser() {
   // Heerzüge, Fehden, Bündnisse, Schutz, Rüsten, Feste: Das wägt jeder Graf im Rat der Herren ab (herrsinn.js)
   if (day % 7 === 0) { hsHeiraten(D); hsBuendeAufraeumen(); }
   if (day % 5 === 0) hsLossagen();
+  if (day % 6 === 3) hsVertriebene();
   if (G.herrSinnTag) G.herrSinnTag(D);
 }
 

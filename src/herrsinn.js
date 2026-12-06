@@ -102,30 +102,39 @@ function snSitzWert(lg) {
 function snAnteil(l) { return 0.6 * snW(l, 'rot') + 0.45 * snW(l, 'gelb') + 0.3 * snW(l, 'gruen') + 0.42 * snW(l, 'blau'); }
 // Ab welcher Aussicht er zieht (wesen.js „angriff“: Rot auch unterlegen, Grün nur mit klarer Übermacht)
 function snPmin(l) { return Math.min(0.9, Math.max(0.12, snP(snWert(l, 'angriff')))); }
-// Das beste Ziel eines Zuges gegen ihn: Aussicht P, Gewinn, Kosten, erwarteter Nutzen (ev); ruest: Stärke nach dem Rüsten
-function snZugWahl(l, g, anteil, ruest = 1) {
+// Das beste Ziel eines Zuges gegen ihn: Aussicht P, Gewinn, Kosten, erwarteter Nutzen (ev); ruest: Stärke nach dem Rüsten.
+// Er rechnet mit verschieden vielen Söldnern (ganzer Anteil seines Schatzes, die Hälfte, ein Fünftel, keine) und nimmt,
+// was sich am meisten lohnt, mit einer Aussicht ab pmin. Früher rechnete er stets mit allen Söldnern, die der Schatz
+// hergab: Wer reich war, dem schien jeder Zug zu teuer (Langzeitlauf: nach 20 Jahren lohnte sich fast nichts mehr).
+// anteil im Ergebnis: so viel seines Schatzes gibt er für Söldner aus (hsZugPlanen)
+const SN_SOELDNERWAHL = [1, 0.5, 0.2, 0];
+function snZugWahl(l, g, anteil, ruest = 1, pmin = 0) {
   const lg = herrById(g), s = hsSite(l.seat);
   if (!lg || !s) return null;
   const k = herrKasse(l), eigen = Math.floor(hsDaheim(l) * 0.75 * ruest);
   const hilfe = hsSumme(hsHelfer(l.id, g, s)), stufe = 1 + 0.05 * herrStufe(l);
-  let best = null;
+  let best = null, sicher = null;
   for (const t of hsZiele(l, g)) {
     const days = hsZugTage(l, t);
     const feld = eigen * days * 2 * LH_FELD;
     const je = LH_SOELDNER + days * 2 * (LH_SOLD * 2 + LH_FELD);
-    const merc = Math.max(0, Math.min(Math.round(eigen * 1.5) + 6, Math.floor((Math.max(0, k.gold - feld) * anteil) / je)));
-    const A = (eigen + hilfe + merc) * stufe * (1 - (lhWinter() ? 0.05 : 0.025) * days);
-    const D = hsVerteidigung(lg, t, l.id, false);
-    const q = A / Math.max(1, D), P = snP(q), sitz = t.id === lg.seat;
-    // Den Sitz eines Grafen greift er nur mit guter Aussicht an: Scheitern kostet dort mehr, und Krone und Nachbarn sehen
-    // es ungern, wenn ein Haus unterworfen wird
-    if (sitz && P < 0.5) continue;
+    const D = hsVerteidigung(lg, t, l.id, false), sitz = t.id === lg.seat;
     const wert = snOrtWert(t, g) + (sitz ? snSitzWert(lg) * 0.7 : 0);
-    const kosten = feld + merc * je + ((1 - P) * 0.35 + P * 0.13) * eigen * SN_MANNWERT;
-    const ev = P * wert - kosten;
-    if (!best || ev > best.ev) best = { t, q, P, ev, wert, kosten, merc, sitz, days };
+    for (const f of SN_SOELDNERWAHL) {
+      const a = anteil * f;
+      const merc = Math.max(0, Math.min(Math.round(eigen * 1.5) + 6, Math.floor((Math.max(0, k.gold - feld) * a) / je)));
+      const A = (eigen + hilfe + merc) * stufe * (1 - (lhWinter() ? 0.05 : 0.025) * days);
+      const q = A / Math.max(1, D), P = snP(q);
+      // Den Sitz eines Grafen greift er nur mit guter Aussicht an: Scheitern kostet dort mehr, und Krone und Nachbarn
+      // sehen es ungern, wenn ein Haus unterworfen wird
+      if (sitz && P < 0.5) continue;
+      const kosten = feld + merc * je + ((1 - P) * 0.35 + P * 0.13) * eigen * SN_MANNWERT;
+      const ev = P * wert - kosten, z = { t, q, P, ev, wert, kosten, merc, sitz, days, anteil: a };
+      if (P >= pmin && (!best || ev > best.ev)) best = z;
+      if (!sicher || P > sicher.P) sicher = z;
+    }
   }
-  return best;
+  return best || sicher;
 }
 // Im Winter ziehen Vorsichtige nur, wenn es sicher ist
 function snWinterScheu(l, P) { return lhWinter() && snW(l, 'blau') + snW(l, 'gruen') > 0.5 && P < 0.9; }
@@ -138,7 +147,7 @@ function snFeldzug(l, k, B, D) {
   for (const g of B.fehden) {
     const lg = herrById(g);
     if (!snDa(lg) || herrGefangen(g)) continue;
-    const z = snZugWahl(l, g, anteil + (lg.seat ? 0.1 : 0));
+    const z = snZugWahl(l, g, anteil + (lg.seat ? 0.1 : 0), 1, klug ? pmin : pmin * 0.6);
     if (!z || snWinterScheu(l, z.P)) continue;
     // Kluge Herren rechnen genau; die anderen ziehen auch mit schlechterer Aussicht los
     if (z.P >= (klug ? pmin : pmin * 0.6) && (!klug || z.ev > 0)) wahl.push({ g, z });
@@ -149,7 +158,7 @@ function snFeldzug(l, k, B, D) {
     return false;
   }
   const w = klug ? wahl.sort((a, b) => b.z.ev - a.z.ev)[0] : wahl[Math.floor(Math.random() * wahl.length)];
-  if (!hsZugPlanen(l, w.g, D, { ziel: w.z.t.id, anteil })) return false;
+  if (!hsZugPlanen(l, w.g, D, { ziel: w.z.t.id, anteil: w.z.anteil })) return false;
   k.plan = null;
   snBeistand(l, w.g);
   return true;
@@ -192,25 +201,71 @@ function snEhrgeiz(l, k, B, D) {
   }
   return snAnsagen(l, ziel.b, D);
 }
-function snOpfer(l, B, vorbereitet) {
+// zg (nur Messläufe, herrsinnGruende): zählt je Nachbar das erste Hindernis
+const SN_EHE_TAGE = 192;            // so lange (8 Jahre) schützt eine Ehe vor jeder Fehde der Schwäger
+const SN_SIPPE = 160;               // danach: so viel wiegt die Rücksicht auf die verschwägerte Sippe
+// Nur verschwägert (kein Bündnis, kein Lehnsband) und die Ehe schon alt
+function snAlteEhe(l, b) {
+  if (!herrEhen(l.id).includes(b.id) || herrBuende(l.id).includes(b.id)) return false;
+  const o = herrOben(l), ob = herrOben(b);
+  if ((o && o.id === b.id) || (ob && ob.id === l.id)) return false;
+  const e = (lehen().ehe || {})[hsKey(l.id, b.id)];
+  return !!e && G.s.day - (e.day || 0) >= SN_EHE_TAGE;
+}
+function snOpfer(l, B, vorbereitet, zg = null) {
   const sa = hsSite(l.seat), freunde = new Set(hsFreunde(l.id)), riv = (FACTIONS[herrPartei(l)] || {}).rivals || [];
   const kh = lehnsherr(l), lf = G.lfAt && G.lfAt(sa), oben = herrOben(l), anteil = snAnteil(l), pmin = snPmin(l);
   const gier = snWert(l, 'krieg');
+  const zz = (k) => { if (zg) zg[k] = (zg[k] || 0) + 1; };
   let best = null;
   for (const n of snNachbarn(l)) {
     if (n.d > HS_NAH * 0.8) break;
     const b = herrById(n.id);
-    if (!snDa(b) || freunde.has(b.id) || fehdeZwischen(l.id, b.id) || hsVasMensch(b.id) || herrGefangen(b.id) || herrRel(l.id, b.id) >= 25) continue;
-    if ((oben && oben.id === b.id) || (herrOben(b) && herrOben(b).id === l.id)) continue;
-    const z = snZugWahl(l, b.id, anteil, vorbereitet ? 1.35 : 1);
-    if (!z || z.P < pmin) continue;
+    if (!snDa(b) || hsVasMensch(b.id) || herrGefangen(b.id)) { zz('fort'); continue; }
+    // Verschwägert: In den ersten Jahren der Ehe denkt keiner an Fehde; danach wiegt sie nur noch schwer (Erbstreit unter
+    // Verwandten war häufig). Bündnis und Lehnsband bleiben eine Sperre. Im Langzeitlauf band die Ehe als feste Sperre
+    // nach 15 Jahren ein Zehntel aller Nachbarn, und die Fehden schliefen ein.
+    const alteEhe = freunde.has(b.id) && snAlteEhe(l, b);
+    if (freunde.has(b.id) && !alteEhe) { zz(herrEhen(l.id).includes(b.id) ? 'ehe' : herrBuende(l.id).includes(b.id) ? 'bund' : 'lehnsband'); continue; }
+    if (fehdeZwischen(l.id, b.id)) { zz('schonFehde'); continue; }
+    if (herrRel(l.id, b.id) >= 25) { zz('gutFreund'); continue; }
+    if ((oben && oben.id === b.id) || (herrOben(b) && herrOben(b).id === l.id)) { zz('lehnsband'); continue; }
+    const z = snZugWahl(l, b.id, anteil, vorbereitet ? 1.35 : 1, pmin);
+    if (!z) { zz('keinZiel'); continue; }
+    if (z.P < pmin) { zz('zuStark'); continue; }
     const rache = hsFreunde(b.id).reduce((a, f) => { const c = herrById(f); return a + (snDa(c) && f !== l.id ? hsDaheim(c) * 0.3 : 0); }, 0);
     let u = z.ev * (0.5 + 0.5 * gier) - rache * SN_MANNWERT * 2 - herrRel(l.id, b.id) * 4 + (riv.includes(herrPartei(b)) ? 150 : 0);
-    if (kh && lehnsherr(b) === kh) u -= 100 * (1 - 0.5 * snW(l, 'rot'));
-    if (lf) u -= 300 * (1 - snW(l, 'rot'));
+    const koenig = kh && lehnsherr(b) === kh ? 100 * (1 - 0.5 * snW(l, 'rot')) : 0, frieden = lf ? 300 * (1 - snW(l, 'rot')) : 0;
+    const sippe = alteEhe ? SN_SIPPE * (1 - 0.6 * snW(l, 'rot')) : 0;
+    u -= koenig + frieden + sippe;
+    if (zg) zz(u > 0 ? (alteEhe ? 'moeglichSchwager' : 'moeglich') : z.ev <= 0 ? 'lohntNicht' : u + rache * SN_MANNWERT * 2 > 0 ? 'rache' : u + sippe > 0 ? 'ehe' : u + sippe + frieden > 0 ? 'landfrieden' : u + koenig + frieden + sippe > 0 ? 'gleicherKoenig' : 'lohntNicht');
     if (u > 0 && (!best || u > best.u)) best = { b, z, u };
   }
   return best;
+}
+// Für Messläufe (welt_lauf.cjs): warum die Grafen gerade keine neue Fehde suchen. tor: was ihn als Ganzes abhält,
+// nachbar: je Nachbar das erste Hindernis, rel: Verhältnis zu den Nachbarn (Mittel, Anteil Freund/Feind)
+export function herrsinnGruende() {
+  const c = { grafen: 0, tor: {}, nachbar: {}, rel: { n: 0, summe: 0, freund: 0, feind: 0 } };
+  const plus = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  for (const l of herren()) {
+    if (!hsWeltlich(l) || !snDa(l)) continue;
+    c.grafen++;
+    for (const n of snNachbarn(l)) {
+      if (n.d > HS_NAH * 0.8) break;
+      if (!snDa(herrById(n.id))) continue;
+      const r = herrRel(l.id, n.id);
+      c.rel.n++; c.rel.summe += r; if (r >= 25) c.rel.freund++; if (r <= -10) c.rel.feind++;
+    }
+    const k = herrKasse(l), B = snBild(l);
+    if (k.aufstand || k.zug || hsVasMensch(l.id) || herrGefangen(l.id)) { plus(c.tor, 'beschaeftigt'); continue; }
+    if (hsDaheim(l) < 5) { plus(c.tor, 'zuWenigLeute'); continue; }
+    if (B.fehden.length) { plus(c.tor, 'inFehde'); continue; }
+    if (B.droh > B.staerke * 0.8) { plus(c.tor, 'bedroht'); continue; }
+    plus(c.tor, snOpfer(l, B, true, c.nachbar) ? 'zielDa' : 'keinZiel');
+  }
+  c.rel.mittel = c.rel.n ? +(c.rel.summe / c.rel.n).toFixed(1) : 0;
+  return c;
 }
 function snGrund(l, b) {
   const riv = (FACTIONS[herrPartei(l)] || {}).rivals || [];
@@ -239,8 +294,8 @@ function snVorbereitet(l, k, D) {
   if (!p || p.art !== 'fehde' || p.bis > G.s.day) return false;
   k.plan = null;
   const b = herrById(p.gegen);
-  if (!snDa(b) || fehdeZwischen(l.id, b.id) || hsFreunde(l.id).includes(b.id)) return false;
-  const z = snZugWahl(l, b.id, snAnteil(l));
+  if (!snDa(b) || fehdeZwischen(l.id, b.id) || (hsFreunde(l.id).includes(b.id) && !snAlteEhe(l, b))) return false;
+  const z = snZugWahl(l, b.id, snAnteil(l), 1, snPmin(l));
   if (!z || z.P < snPmin(l) || z.ev <= 0) return false;
   return snAnsagen(l, b, D);
 }
@@ -431,7 +486,11 @@ function snStiften(l, k) {
   const gabe = Math.round((k.gold - grenze * 0.6) * 0.4);
   k.gold -= gabe;
   herrEhreAendern(l.id, 2);
-  hsLage(`${hsNameGross(l.id)} stiftet ${SN_STIFTUNG[Math.floor(Math.random() * SN_STIFTUNG.length)]} in ${s.name} (${gabe} Gold).`, [l.id], 'info', true, true);
+  // Liegen in seinen Orten Häuser in Trümmern oder sind beschädigt, geht das Gold an Zimmerleute und Dachdecker
+  // (dynamics.js); sonst an Kirche, Spital oder Brücke
+  const bau = G.stiftungBau ? G.stiftungBau(halterOrte(l.id)) : null;
+  if (bau) hsLage(`${hsNameGross(l.id)} stiftet ${gabe} Gold für den Wiederaufbau von ${bau.name}: Zimmerleute und Dachdecker machen sich ans Werk.`, [l.id], 'info', true, true);
+  else hsLage(`${hsNameGross(l.id)} stiftet ${SN_STIFTUNG[Math.floor(Math.random() * SN_STIFTUNG.length)]} in ${s.name} (${gabe} Gold).`, [l.id], 'info', true, true);
   return true;
 }
 // Ein Fest: Gelb gern, und wer Nachbarn für sich gewinnen muss. Geladen sind die, auf die es ankommt.

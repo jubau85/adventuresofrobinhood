@@ -162,6 +162,12 @@ export function dailyDynamics() {
       const v = b.cons + rand(0.1, 0.2) * (b.helped ? 1.8 : 1);
       if (v >= 1) { b.helped = false; setCons(b, 1); note(s, `In ${s.name} ist ein neues Haus fertig geworden.`, 'good'); } else { setCons(b, v); building++; }
     }
+    // Fern vom Helden flicken die Leute selbst: Dächer neu decken, Wände ausbessern. In seiner Nähe tun es die
+    // Dorfleute sichtbar (life.js workOn), in einem verödeten oder belagerten Ort niemand. Ohne das sammelten sich über
+    // Jahrzehnte Sturm- und Altersschäden an (Langzeitlauf: nach 40 Jahren über 5000 beschädigte Häuser)
+    if (calm && Math.hypot(s.x - p.x, s.y - p.y) > 45 * MAP_K) {
+      for (const b of hs) if (b.dmg > 0 && b.dmg < 0.9 && standing(b) && !(b.fire > G.time) && Math.random() < 0.2) repairBuilding(b, rand(0.1, 0.25));
+    }
     // Neue Baustellen: zuerst die Ruinen, dann freie Bauplätze
     if (calm && building < 1 + Math.floor(hs.length / 30) && Math.random() < 0.15 + hs.length / 300) {
       const ruins = hs.filter((b) => b.cons === -1), empty = hs.filter((b) => b.cons === -2);
@@ -256,7 +262,8 @@ export function raidVictim(t) { return t.kind === 'peasant' && !!G.raid && t.hom
 export function startRaid(s) {
   if (!canRaid(s)) return false;
   const types = DEFENDER_NPC[s.faction] || ['wache'];
-  const n = Math.round(RAID_GUARDS[s.type] * ((G.fpsAvg || 60) >= 40 ? 1 : 0.7)) + Math.floor(G.s.day / 15);
+  // Mit der Zeit stehen mehr Wachen bereit, aber nicht ohne Ende (früher +1 je 15 Tage: nach 40 Jahren 66 Wachen mehr)
+  const n = Math.round(RAID_GUARDS[s.type] * ((G.fpsAvg || 60) >= 40 ? 1 : 0.7)) + Math.min(10, Math.floor(G.s.day / 15));
   const walled = s.type === 'burg' || s.palisade;
   const pos = walled ? { x: s.x + 0.4, y: s.y + 2.2 } : { x: s.x, y: s.y + 1 };
   const members = [];
@@ -348,16 +355,33 @@ export function rebuildNeed(s) {
 export function donateCost(s) { return 30 + 12 * Math.min(10, rebuildNeed(s)); }
 export function canDonate(s) { return GROWING[s.type] && !isBlighted(s) && rebuildNeed(s) > 0 && (G.s.towns[s.id].donateDay || -9) < G.s.day - 2; }
 
+// Eine Stiftung für den Wiederaufbau (deine oder die eines Herrn): Baustellen kommen voran, Brandstellen werden neu
+// begonnen, Schäden zur Hälfte ausgebessert
+function ortAufbauen(s) {
+  for (const b of siteHouses(s.id)) {
+    if (underConstruction(b)) { b.helped = true; setCons(b, Math.min(0.97, b.cons + 0.35)); }
+    else if (b.cons === -1) { b.helped = true; setCons(b, 0.2); }
+    else if (standing(b) && b.dmg > 0) repairBuilding(b, 0.5);
+  }
+}
+// Ein reicher Herr stiftet (herrsinn.js snStiften): Von seinen Orten bekommt der mit den meisten Schäden das Gold
+G.stiftungBau = (orte) => {
+  let best = null, bn = 0;
+  for (const s of orte) {
+    if (!GROWING[s.type] || isBlighted(s) || (G.siege && G.siege.site === s)) continue;
+    const n = rebuildNeed(s);
+    if (n > bn) { bn = n; best = s; }
+  }
+  if (best) ortAufbauen(best);
+  return best;
+};
+
 export function donate(s) {
   const cost = donateCost(s);
   if (G.s.gold < cost || !canDonate(s)) return false;
   G.s.gold -= cost;
   G.s.towns[s.id].donateDay = G.s.day;
-  for (const b of siteHouses(s.id)) {
-    if (underConstruction(b)) { b.helped = true; setCons(b, Math.min(0.97, b.cons + 0.35)); }
-    else if (b.cons === -1) { b.helped = true; setCons(b, 0.2); }
-    else if (standing(b) && b.dmg > 0) { b.dmg = Math.max(0, b.dmg - 0.5); if (b.dmg <= 0.001) { b.dmg = 0; delete G.s.damage[b.idx]; } else G.s.damage[b.idx] = b.dmg; }
-  }
+  ortAufbauen(s);
   log(`Du stiftest ${cost} Gold für den Wiederaufbau von ${s.name}. Zimmerleute und Dachdecker machen sich ans Werk.`, 'good');
   changeRep(s.faction, 4);
   if (s.faction !== 'kirche') changeRep('kirche', 1);

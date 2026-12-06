@@ -1146,7 +1146,9 @@ export function dailyCommanders() {
         if (K) { add = Math.max(0, Math.min(add, Math.floor(K.gold / CMD_HANDGELD))); K.gold -= add * CMD_HANDGELD; }
         c.men += add;
       }
-    } else if (c.st !== 'belagerung' && !pleite) c.men = Math.min(MEN_MAX, c.men + randInt(0, 2));
+    // Freiwillige nur, solange der Sold die Kasse nicht auffrisst (sonst wuchsen die Heere, bis sie leer war: im
+    // Langzeitlauf standen Venedig und Norwegen 50 Jahre lang mit leerer Kasse da)
+    } else if (c.st !== 'belagerung' && !pleite && (!K || (K.sold || 0) < (K.inc || 0) * 0.85)) c.men = Math.min(MEN_MAX, c.men + randInt(0, 2));
     // Eine volle Kronkasse kauft Söldner, wo immer der Heerführer steht (bis zu seiner Wunschstärke)
     if (K && !pleite && c.st !== 'gefangen' && c.men < (c.want || 120) && K.gold > Math.max(800, (K.inc || 50) * 25)) {
       const n = Math.min((c.want || 120) - c.men, MEN_MAX - c.men, randInt(6, 14));

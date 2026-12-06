@@ -60,5 +60,9 @@ export function versionText() {
   const v = gameVersion(), b = typeof window !== 'undefined' && window.__aktBuild;
   return v ? `Version ${v}${b ? ` · Build ${b.slice(0, 7)}` : ''}` : 'Entwicklungsstand (aus den Quellen)';
 }
+// Stärke von Gegnern, die mit der Spielzeit wächst (Räuber, Gegenangriffe, Belagerer): in den ersten Jahren rasch, dann
+// gegen die Obergrenze a + b. Früher wuchsen sie ohne Ende mit dem Tag; im Langzeitlauf (50 Jahre) griffen nach 40
+// Jahren Räuber mit 1400 an, eine voll ausgebaute Burg hält etwa 300.
+export function tagStaerke(a, b, tau = 100) { return a + b * (1 - Math.exp(-((G.s && G.s.day) || 0) / tau)); }
 export function homeName() { return (G.s && G.s.castleName) || 'Ashcombe'; }
 export function playerColor() { return (G.s && G.s.color) || '#2c4f86'; }

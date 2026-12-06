@@ -316,6 +316,16 @@ export function dailyLehen() {
     K.inc = inc; K.sold = sold;
     K.gold = Math.min(K.gold + inc - sold, inc * 150);
     K.pleite = K.gold < 0;
+    // Haushalten: Frisst der Sold mehr als das Einkommen und schwindet die Kasse, entlässt der Herrscher Leute, bevor
+    // sie leer ist (zuerst bei den großen Haufen, die nicht gerade belagern)
+    if (!K.pleite && sold > inc && K.gold < inc * 10) {
+      let ab = Math.ceil(((sold - inc * 0.9) / LH_KRONSOLD) * 0.1);
+      for (const c of list.filter((c) => c.host === h && c.st !== 'gefangen' && c.st !== 'belagerung' && c.men > 15).sort((a, b) => b.men - a.men)) {
+        if (ab <= 0) break;
+        const n = Math.min(ab, Math.ceil(c.men * 0.05), c.men - 15);
+        c.men -= n; ab -= n;
+      }
+    }
     if (!K.pleite) continue;
     const fehlt = -K.gold;
     K.gold = 0;
