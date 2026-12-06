@@ -1084,6 +1084,14 @@ function bindInput() {
   viewCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
   viewCanvas.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; zoom(Math.exp(-Math.max(-120, Math.min(120, d)) * 0.0016)); }, { passive: false });
   mini.addEventListener('click', () => tool('map'));
+  // Mausrad über der Minikarte: näher heran oder weiter weg (bleibt gespeichert)
+  try { const z = Number(localStorage.getItem('ritter-minizoom')); if (z >= 1 && z <= 5) G.miniZoom = z; } catch (e) { /* ohne Speicher */ }
+  mini.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    G.miniZoom = Math.max(1, Math.min(5, (G.miniZoom || 2.6) * (e.deltaY < 0 ? 1.25 : 0.8)));
+    miniT = 0;
+    try { localStorage.setItem('ritter-minizoom', String(G.miniZoom)); } catch (er) { /* ohne Speicher */ }
+  }, { passive: false });
   byId('prompt').addEventListener('click', () => {
     if (!G.started || panelOpen() || dialogOpen()) return;
     if (joustPress()) return;
@@ -1435,4 +1443,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { serialize, burnOuterPlots, dailySiege, sfx, cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { serialize, drawMap, burnOuterPlots, dailySiege, sfx, cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

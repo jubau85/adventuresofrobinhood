@@ -118,7 +118,7 @@ let lights = [];
 let smoke = [];
 let snow = [];
 let birds = [], birdTimer = 6;
-let minimapBase = null, minimapSeason = -1;
+let minimapBase = null, minimapSeason = -1, miniGen = 0, nahKarte = null;
 let patchNoise = null;
 let baseZ = 0;            // Geländehöhe unter dem gerade gezeichneten Objekt
 const PAD_TOP = HMAX + 22;
@@ -9002,18 +9002,13 @@ const MINI_ZONE = {
 };
 // Auf der großen Karte ein Bildpunkt je S × S Felder, das Bild bleibt höchstens gut 3000 Punkte breit
 // (bei 12256 Feldern ein Punkt je 4 × 4, sonst wäre es 12256 Punkte breit, 600 MB)
-function buildMinimap() {
-  const W = G.world, N = W.N, M = W.M, S = Math.max(1, Math.ceil(N / 3100)), n = Math.ceil(N / S);
-  const cv = makeCanvas(n, n);
-  const g = cv.getContext('2d');
-  const img = g.createImageData(n, n);
-  const look = lookSeason();
-  const cols = MINI_COL[look].map(rgbOfHex);
+// Farben von Gras, Wald und Hügeln nach den Anteilen der Klimazonen um (x, y): z.at(x, y) füllt z.mix[1..3]
+function miniZonen(look, cols) {
+  const W = G.world;
   const zc = {};
   for (const z of Object.keys(MINI_ZONE)) zc[z] = (MINI_ZONE[z][look] || MINI_ZONE[z][4]).map(rgbOfHex);
-  // Farben von Gras, Wald und Hügeln nach den Anteilen der Klimazonen (alle 4 Bildpunkte neu, die Anteile ändern sich langsam)
   const mix = [null, cols[T.GRASS].slice(), cols[T.FOREST].slice(), cols[T.HILLS].slice()];
-  const zoneCols = (x, y) => {
+  const at = (x, y) => {
     const a = bodenAnteile(W, x, y), warm = a.trocken > 0.5;
     for (let q = 1; q <= 3; q++) {
       const t = q === 1 ? T.GRASS : q === 2 ? T.FOREST : T.HILLS;
@@ -9027,30 +9022,202 @@ function buildMinimap() {
       mix[q] = c;
     }
   };
+  return { mix, at };
+}
+// Grundfarbe eines Feldes (k = Index) und Helligkeit nach dem Hang
+function miniFeld(W, k, i, j, mix, cols) {
+  const t = W.tiles[k];
+  let f = 1;
+  if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
+  else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * W.M + i] - W.vh[(j + 1) * W.M + i + 1]) / 14));
+  // Zugefrorene Flüsse und Seen hell wie Eis
+  const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : t === T.GRASS ? mix[1] : t === T.FOREST ? mix[2] : t === T.HILLS ? mix[3] : cols[t];
+  return { t, f, col };
+}
+function buildMinimap() {
+  const W = G.world, N = W.N, S = Math.max(1, Math.ceil(N / 3100)), n = Math.ceil(N / S);
+  const cv = makeCanvas(n, n);
+  const g = cv.getContext('2d');
+  const img = g.createImageData(n, n);
+  const look = lookSeason();
+  const cols = MINI_COL[look].map(rgbOfHex);
+  const z = miniZonen(look, cols);
   for (let jj = 0; jj < n; jj++) for (let ii = 0; ii < n; ii++) {
     const i = Math.min(N - 1, ii * S), j = Math.min(N - 1, jj * S);
-    if ((ii & 3) === 0) zoneCols(i, j);
+    // Farben der Klimazonen alle 4 Bildpunkte neu, die Anteile ändern sich langsam
+    if ((ii & 3) === 0) z.at(i, j);
     // Wasser schlägt durch, damit schmale Flüsse auf der halben Auflösung nicht verschwinden
     let k = j * N + i;
     if (S > 1) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) { const kk = Math.min(N - 1, j + dy) * N + Math.min(N - 1, i + dx); if (W.tiles[kk] === T.WATER && !W.sea[kk]) { k = kk; break; } }
-    const t = W.tiles[k];
-    let f = 1;
-    if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
-    else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * M + i] - W.vh[(j + 1) * M + i + 1]) / 14));
-    // Zugefrorene Flüsse und Seen hell wie Eis
-    const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : t === T.GRASS || t === T.ROAD ? (t === T.ROAD ? cols[t] : mix[1]) : t === T.FOREST ? mix[2] : t === T.HILLS ? mix[3] : cols[t], o = (jj * n + ii) * 4;
+    const { f, col } = miniFeld(W, k, i, j, z.mix, cols), o = (jj * n + ii) * 4;
     img.data[o] = Math.min(255, col[0] * f); img.data[o + 1] = Math.min(255, col[1] * f); img.data[o + 2] = Math.min(255, col[2] * f); img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   minimapBase = cv;
   minimapSeason = lookKey();
+  miniGen++;
+}
+
+// ---------------------------------------------------------------- Nahkarte der Minikarte
+// Ausschnitt um den Helden mit NAH_PX Bildpunkten je Feld: Bodenfarben wie auf der großen Karte, dazu Baumkronen im Wald,
+// Furchen auf den Äckern, Mauern und die Dächer der Gebäude. Neu gezeichnet, wenn der Held sich dem Rand nähert, die
+// Jahreszeit wechselt, Gebäude dazukommen und sonst alle 30 Sekunden (Brände, Ausbau).
+const NAH_N = 208, NAH_PX = 3;
+// Dachfarben wie die gemalten Häuser: Stroh, Ziegel, verwitterte Holzschindeln (grau), Schiefer
+const NAH_DACH = { thatch: '#c4a55e', tile: '#a95c41', wood: '#857e72', slate: '#6f7882' };
+const NAH_ART = { church: '#9a958b', landmark: '#9a958b', longhall: '#7d5d3e', klause: '#8c8576', stall: '#a07a48', tent: '#ddd3b4', halde: '#5d554b', stollen: '#5d554b' };
+// Zertretene Erde um Häuser und auf den Plätzen (wie ORTSBODEN in der Spielansicht), im Winter liegt Schnee
+const NAH_ERDE = ['#8d7c56', '#8a7650', '#7b6545', null, '#7b6545'];
+function nahHash(x, y) {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+// Aufbau in Schritten (nahSchritt: so viele Zeilen je Aufruf), damit das Reiten nicht ruckelt; die alte Nahkarte
+// bleibt so lange stehen. Zwei Leinwände wechseln sich ab.
+let nahLeinwand = 0;
+const nahLeinwaende = [null, null];
+function nahAufbau(cx, cy, key) {
+  const W = G.world, N = W.N, M = W.M, P = NAH_PX, n = NAH_N * P, K = NAH_N;
+  const x0 = Math.max(0, Math.min(N - K, Math.round(cx - K / 2))), y0 = Math.max(0, Math.min(N - K, Math.round(cy - K / 2)));
+  // Die Leinwand, die gerade nicht gezeigt wird
+  nahLeinwand = nahKarte && nahKarte.cv === nahLeinwaende[0] ? 1 : 0;
+  const cv = nahLeinwaende[nahLeinwand] || (nahLeinwaende[nahLeinwand] = makeCanvas(n, n));
+  const g = cv.getContext('2d');
+  const img = g.createImageData(n, n), d = img.data;
+  const look = lookSeason(), cols = MINI_COL[look].map(rgbOfHex), z = miniZonen(look, cols);
+  const erde = NAH_ERDE[look] ? rgbOfHex(NAH_ERDE[look]) : null;
+  const bld = W.buildings.filter((b) => b.x > x0 - 6 && b.y > y0 - 6 && b.x < x0 + K + 6 && b.y < y0 + K + 6);
+  // Zertretener Boden je Feld (0..1): um jedes Haus nach außen auslaufend, auf den Plätzen der Orte und Höfe
+  const tritt = new Float32Array(K * K);
+  const fleck = (bx, by, hx, hy, r, max = 1) => {
+    for (let j = Math.max(0, Math.floor(by - hy - r - y0)); j <= Math.min(K - 1, Math.ceil(by + hy + r - y0)); j++) {
+      for (let i = Math.max(0, Math.floor(bx - hx - r - x0)); i <= Math.min(K - 1, Math.ceil(bx + hx + r - x0)); i++) {
+        const dx = Math.max(0, Math.abs(x0 + i + 0.5 - bx) - hx), dy = Math.max(0, Math.abs(y0 + j + 0.5 - by) - hy);
+        const w = Math.min(max, 1 - Math.hypot(dx, dy) / r);
+        if (w > tritt[j * K + i]) tritt[j * K + i] = w;
+      }
+    }
+  };
+  if (erde) {
+    for (const b of bld) if (b.kind !== 'ship' && b.kind !== 'prop' && b.kind !== 'fence' && b.prop !== 'obstgarten') fleck(b.x, b.y, (b.wx || 0.5) / 2, (b.wy || 0.5) / 2, 1.8);
+    for (const st of W.sites) if (Math.abs(st.x - cx) < K && Math.abs(st.y - cy) < K) fleck(st.x, st.y, 0, 0, st.type === 'lager' ? 2.8 : Math.min(3.2, (st.clear || 2) * 0.5 + 0.8));
+    for (const f of W.farms || []) if (Math.abs(f.x - cx) < K && Math.abs(f.y - cy) < K) fleck(f.x, f.y, 0, 0, 2.6);
+  }
+  // Helligkeit je Feld aus dem Hang (über drei Felder gemittelt, sonst flimmert das Relief), zwischen den Feldern
+  // weich verlaufend
+  const vh = (i, j) => W.vh[Math.max(0, Math.min(M - 1, j)) * M + Math.max(0, Math.min(M - 1, i))];
+  const hell = new Float32Array((K + 1) * (K + 1));
+  for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) {
+    const tx = x0 + i, ty = y0 + j;
+    hell[j * (K + 1) + i] = 1 + Math.max(-0.22, Math.min(0.22, (vh(tx - 1, ty - 1) - vh(tx + 2, ty + 2)) / 40));
+  }
+  let zeile = 0;
+  const zeilen = (bis) => { for (let j = zeile; j < bis; j++) for (let i = 0; i < K; i++) {
+    const tx = x0 + i, ty = y0 + j, k = ty * N + tx;
+    if ((i & 3) === 0) z.at(tx, ty);
+    const t = W.tiles[k];
+    let { col } = miniFeld(W, k, Math.min(N - 2, tx), Math.min(N - 2, ty), z.mix, cols);
+    // Hügel sind in der Nähe grün wie die Wiese, das Relief zeigt sie
+    if (t === T.HILLS) { const a = z.mix[1], h = z.mix[3]; col = [a[0] + (h[0] - a[0]) * 0.4, a[1] + (h[1] - a[1]) * 0.4, a[2] + (h[2] - a[2]) * 0.4]; }
+    const wet = t === T.WATER, weg = t === T.ROAD || t === T.BRIDGE;
+    const wt = erde && !wet && !weg ? tritt[j * K + i] : 0;
+    const quer = ((tx >> 2) + (ty >> 2)) & 1;
+    for (let sy = 0; sy < P; sy++) for (let sx = 0; sx < P; sx++) {
+      const gx = tx * P + sx, gy = ty * P + sy, r = nahHash(gx, gy);
+      // Helligkeit bilinear zwischen den Feldmitten
+      const fx = (sx + 0.5) / P, fy = (sy + 0.5) / P;
+      const h00 = hell[j * (K + 1) + i], h10 = hell[j * (K + 1) + i + 1], h01 = hell[(j + 1) * (K + 1) + i], h11 = hell[(j + 1) * (K + 1) + i + 1];
+      let ff = wet ? (W.sea[k] ? 0.86 : 1.08) : (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+      if (t === T.FOREST) ff *= r < 0.3 ? 0.7 : r > 0.82 ? 1.14 : 0.93;          // Baumkronen und Lücken
+      else if (t === T.FIELD) ff *= ((quer ? gx : gy) & 1) ? 0.88 : 1.07;
+      else if (wet) ff *= 0.97 + r * 0.06;
+      else if (weg) ff *= 0.96 + r * 0.08;
+      else ff *= 0.94 + r * 0.12;
+      let c0 = col[0], c1 = col[1], c2 = col[2];
+      // Ausgefranster Rand des zertretenen Bodens
+      if (wt > 0.12 && t !== T.FOREST) { const w = Math.min(0.8, (wt - 0.12 + (r - 0.5) * 0.35) * 1.6); if (w > 0) { c0 += (erde[0] - c0) * w; c1 += (erde[1] - c1) * w; c2 += (erde[2] - c2) * w; } }
+      const o = ((j * P + sy) * n + i * P + sx) * 4;
+      d[o] = Math.min(255, c0 * ff); d[o + 1] = Math.min(255, c1 * ff); d[o + 2] = Math.min(255, c2 * ff); d[o + 3] = 255;
+    }
+  } zeile = bis; };
+  const fertig = () => {
+  g.putImageData(img, 0, 0);
+  const winter = look === 3;
+  // Mauern: Stadtmauern, Mauerringe und Bergfriede der Burgen, Palisaden
+  if (W.wallStatic) {
+    g.fillStyle = winter ? '#77736c' : '#5e5850';
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) if (W.wallStatic[(y0 + j) * N + x0 + i]) g.fillRect(i * P, j * P, P, P);
+  }
+  // Ring deiner Burg (Palisade oder Mauer) und der äußere Ring
+  const home = W.playerWalls && W.sites.find((x) => x.type === 'spieler');
+  if (home) {
+    const holz = !(G.s && G.s.castle && G.s.castle.level >= 2);
+    g.strokeStyle = holz ? '#6a4d30' : winter ? '#77736c' : '#5e5850'; g.lineWidth = P * 0.9;
+    for (const R of [W.playerR || 4, W.playerR2 || 0]) if (R) { g.beginPath(); g.arc((home.x - x0) * P, (home.y - y0) * P, R * P, 0, Math.PI * 2); g.stroke(); }
+  }
+  // Gebäude: Dach in der Farbe der Bauart, im Winter verschneit, mit dunklem Rand
+  const dach = (b) => {
+    const c = b.kind === 'house' ? NAH_DACH[b.roof] || NAH_DACH.thatch : NAH_ART[b.kind];
+    if (!c) return null;
+    if (b.burned) return '#3b322b';
+    return winter && b.kind !== 'tent' && b.kind !== 'halde' ? '#e3e7e6' : c;
+  };
+  const rect = (x, y, wx, wy, fill, edge) => {
+    const px = (x - wx / 2 - x0) * P, py = (y - wy / 2 - y0) * P, pw = Math.max(1.5, wx * P), ph = Math.max(1.5, wy * P);
+    if (px + pw < 0 || py + ph < 0 || px > n || py > n) return;
+    if (fill) { g.fillStyle = fill; g.fillRect(px, py, pw, ph); }
+    // Rand nur bei größeren Dächern, sonst bliebe vom Dach nichts übrig
+    if (!fill || (pw >= 5 && ph >= 5)) { g.strokeStyle = edge; g.lineWidth = 1; g.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1); }
+  };
+  for (const b of bld) {
+    if (!b.wx) continue;
+    if (b.kind === 'fence') { rect(b.x, b.y, b.wx, b.wy, null, 'rgba(110,80,44,0.9)'); continue; }
+    const c = dach(b);
+    if (c) rect(b.x, b.y, b.wx, b.wy, c, winter ? 'rgba(70,74,78,0.7)' : 'rgba(34,22,14,0.55)');
+  }
+  // Gebäude deiner Burg und der Burgen der Mitspieler (Bergfried, Saal, Türme, Hütten, Pferche)
+  for (const r of [...(W.playerRects || []), ...(W.peerRects || [])]) {
+    if (r.pen) rect(r.x, r.y, r.wx, r.wy, null, 'rgba(110,80,44,0.9)');
+    else rect(r.x, r.y, r.wx, r.wy, winter ? '#dfe2e1' : '#8f8778', 'rgba(34,22,14,0.85)');
+  }
+  return { cv, x0, y0, cx, cy, key, t: performance.now() };
+  };
+  // schritt(n): n weitere Zeilen; gibt am Ende die fertige Nahkarte zurück
+  return { cx, cy, key, schritt: (nz) => { zeilen(Math.min(K, zeile + nz)); return zeile >= K ? fertig() : null; } };
+}
+// Nahkarte, die (x, y) mit dem Umkreis reach abdeckt (reach in Feldern, höchstens bis kurz vor den Rand). Nähert sich der
+// Held dem Rand, entsteht die nächste in Schritten von 28 Zeilen je Zeichnen der Minikarte (alle 0,25 s, unter 10 ms);
+// nur ohne brauchbare alte Karte (Anfang, Jahreszeit, Sprung) auf einmal.
+let nahJob = null;
+function nahKarteUm(x, y, reach) {
+  const W = G.world;
+  const key = `${miniGen}|${W.buildings.length}|${(W.playerRects || []).length}|${(W.peerRects || []).length}`;
+  const k = nahKarte, r = Math.min(reach, NAH_N / 2 - 16), rand = NAH_N / 2 - r;
+  const deckt = k && k.key.split('|')[0] === String(miniGen) && Math.abs(x - k.cx) <= rand && Math.abs(y - k.cy) <= rand;
+  const neu = !k || k.key !== key || Math.abs(x - k.cx) > rand - 14 || Math.abs(y - k.cy) > rand - 14 || performance.now() - k.t > 30000;
+  if (nahJob && (nahJob.key !== key || Math.abs(x - nahJob.cx) > rand - 4 || Math.abs(y - nahJob.cy) > rand - 4)) nahJob = null;
+  if (neu && !nahJob) nahJob = nahAufbau(x, y, key);
+  if (nahJob) {
+    const fertig = nahJob.schritt(deckt ? 28 : NAH_N);
+    if (fertig) { nahKarte = fertig; nahJob = null; }
+  }
+  return nahKarte;
 }
 
 // Detailstufe der großen Karte nach dem Zoom (1 = ganze Karte): Reiche, Grafschaften, Orte
 export function mapLod(zoom) { return zoom < 2.4 ? 1 : zoom < 6 ? 2 : 3; }
 // Kartenansicht: v = { ox, oy, s, dx, dy } (Welt -> Bild: (x - ox) * s + dx)
-export function miniPos(x, y, v) { return { x: (x - v.ox) * v.s + v.dx, y: (y - v.oy) * v.s + v.dy }; }
-export function miniToWorld(mx, my, v) { return { x: (mx - v.dx) / v.s + v.ox, y: (my - v.dy) / v.s + v.oy }; }
+// Die Minikarte (v.iso) liegt gedreht wie die Spielansicht: Welt-x nach rechts unten, Welt-y nach links unten,
+// halb so hoch wie breit, um den Punkt (cx, cy) in der Bildmitte (w2, h2)
+export function miniPos(x, y, v) {
+  if (v.iso) { const dx = x - v.cx, dy = y - v.cy; return { x: v.w2 + (dx - dy) * v.s, y: v.h2 + (dx + dy) * v.s * 0.5 }; }
+  return { x: (x - v.ox) * v.s + v.dx, y: (y - v.oy) * v.s + v.dy };
+}
+export function miniToWorld(mx, my, v) {
+  if (v.iso) { const u = (mx - v.w2) / v.s, t = (2 * (my - v.h2)) / v.s; return { x: v.cx + (u + t) / 2, y: v.cy + (t - u) / 2 }; }
+  return { x: (mx - v.dx) / v.s + v.ox, y: (my - v.dy) / v.s + v.oy };
+}
 
 export function drawMap(c, w, h, opts = {}) {
   if (!minimapBase || minimapSeason !== lookKey()) buildMinimap();
@@ -9065,8 +9232,8 @@ export function drawMap(c, w, h, opts = {}) {
     const fx = fit(w, opts.cx ?? N / 2), fy = fit(h, opts.cy ?? N / 2);
     v = { ox: fx.o, oy: fy.o, s, dx: fx.d, dy: fy.d };
   } else {
-    const s = opts.zoom || 2.3;
-    v = { ox: p.x - w / (2 * s), oy: p.y - h / (2 * s), s, dx: 0, dy: 0 };
+    const s = opts.zoom || G.miniZoom || 2.6;
+    v = { iso: true, s, cx: p.x, cy: p.y, w2: w / 2, h2: h / 2 };
   }
   // Detailstufe der großen Karte (mapLod): 1 nur die Reiche, 2 die Grafschaften und Herrschaften mit Städten und Burgen,
   // 3 alle Orte, Herren und Heere. Die Färbung folgt der Stufe oder ist fest gewählt (Reiche, Grafschaften, Besitz).
@@ -9075,9 +9242,20 @@ export function drawMap(c, w, h, opts = {}) {
   const tint = layer === 'auto' ? (lod === 1 ? 'reiche' : 'grafschaften') : layer;
   c.clearRect(0, 0, w, h);
   c.fillStyle = '#35627d'; c.fillRect(0, 0, w, h);
-  c.imageSmoothingEnabled = v.s > 1.2;
-  c.drawImage(minimapBase, v.dx - v.ox * v.s, v.dy - v.oy * v.s, N * v.s, N * v.s);
-  c.imageSmoothingEnabled = true;
+  if (v.iso) {
+    // Grobe Karte für den Rand, darüber die feine Nahkarte um den Helden
+    const nk = nahKarteUm(p.x, p.y, (w / 2 + h) / (2 * v.s) + 2);
+    c.save();
+    c.transform(v.s, v.s / 2, -v.s, v.s / 2, v.w2 - (v.cx - v.cy) * v.s, v.h2 - (v.cx + v.cy) * v.s / 2);
+    c.imageSmoothingEnabled = true;
+    c.drawImage(minimapBase, 0, 0, N, N);
+    c.drawImage(nk.cv, nk.x0, nk.y0, NAH_N, NAH_N);
+    c.restore();
+  } else {
+    c.imageSmoothingEnabled = v.s > 1.2;
+    c.drawImage(minimapBase, v.dx - v.ox * v.s, v.dy - v.oy * v.s, N * v.s, N * v.s);
+    c.imageSmoothingEnabled = true;
+  }
   if (big) {
     if (tint === 'besitz') drawShires(c, v);
     else drawHerrschaften(c, v, W, { mode: tint, alpha: lod === 3 ? 0.32 : 0.6 });
@@ -9180,7 +9358,8 @@ export function drawMap(c, w, h, opts = {}) {
       c.fillStyle = col; c.fillRect(q.x - r, q.y - r, r * 2, r * 2);
     }
     placed.push({ x0: q.x - r - 1, y0: q.y - r - 1, x1: q.x + r + 1, y1: q.y + r + 1 });
-    if (!big && v.s < 4) continue;
+    // Minikarte: Namen der größeren Orte, nicht der Weiler
+    if (!big && (s.klein || v.s < 1.6)) continue;
     if (lod === 2 && s.type === 'burg' && s !== home) continue;
     if (s.klein && big && v.s < 0.9) continue;
     const fs = s.klein ? 10 : big ? (s.type === 'stadt' || s.type === 'spieler' ? 13 : 11) : 11;
@@ -9241,9 +9420,14 @@ export function drawMap(c, w, h, opts = {}) {
     const corners = [[0, 0], [vw, 0], [vw, vh], [0, vh]].map(([sx, sy]) => { const wp = screenToWorld(sx, sy, G.cam, vw, vh); return miniPos(wp.x, wp.y, v); });
     c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1;
     c.beginPath(); corners.forEach((pt, k) => (k ? c.lineTo(pt.x, pt.y) : c.moveTo(pt.x, pt.y))); c.closePath(); c.stroke();
-    c.font = '700 11px "IM Fell English SC", Georgia, serif';
-    c.fillStyle = '#e8c35a'; c.textAlign = 'center';
-    c.fillText('N', w - 9, 13);
+    // Nordpfeil: Norden liegt wie in der Spielansicht oben rechts
+    const nx = w - 15, ny = 15, nq = miniPos(v.cx, v.cy - 1, v), nl = Math.hypot(nq.x - v.w2, nq.y - v.h2) || 1;
+    const ux = (nq.x - v.w2) / nl, uy = (nq.y - v.h2) / nl;
+    c.fillStyle = 'rgba(20,14,9,0.7)'; c.beginPath(); c.arc(nx, ny, 11, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e8c35a';
+    c.beginPath(); c.moveTo(nx + ux * 9, ny + uy * 9); c.lineTo(nx - uy * 3.5 - ux * 4, ny + ux * 3.5 - uy * 4); c.lineTo(nx + uy * 3.5 - ux * 4, ny - ux * 3.5 - uy * 4); c.closePath(); c.fill();
+    c.font = '700 9px "IM Fell English SC", Georgia, serif'; c.textAlign = 'center';
+    c.fillText('N', nx - ux * 5.5, ny - uy * 5.5 + 3);
   }
   return v;
 }
