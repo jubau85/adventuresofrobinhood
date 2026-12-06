@@ -16,7 +16,7 @@ import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_M
 import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
-import { nah3dAn, nah3dFigur, nah3dNeuesBild } from './nah3d.js';
+import { nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
@@ -7930,19 +7930,21 @@ function drawCorpse(c, f, x, y) {
   c.restore();
 }
 
-// ---------------------------------------------------------------- Gemalte Tiere (Paket 8)
+// ---------------------------------------------------------------- Tiere
 // Bögen mit 6 Spalten (stehen, gehen 1, gehen 2, grasen/picken, rennen, erlegt) und 2 Zeilen: von vorn (schaut nach
 // links unten) und von hinten (schaut nach rechts oben). Gespiegelt ergeben sich vier Blickrichtungen.
-// TIER: Zelle (Breite, Höhe) und Fußpunkt im Bild; TIER_K: Größe eines Bildpunkts in Figureneinheiten.
-const TIER = {'schaf':[128,112,58.5,99],'kuh':[176,144,97.0,128],'huhn':[72,72,38.0,63],'hirsch':[176,176,81.5,156],'reh':[160,160,72.5,142],'ente':[80,64,41.5,56],'pferd':[224,192,105.5,171],'klepper':[224,192,105.5,171],'packpferd':[224,192,105.5,171],'schlachtross':[224,192,105.5,171],
-  // Hof und Wald (tools/tiere.py, in Blender gebaut und gerendert)
+// TIER: Zelle (Breite, Höhe) und Fußpunkt im Bild; TIER_K: Größe eines Bildpunkts in Figureneinheiten. Die Pferde sind
+// gemalt (Paket 8), alle übrigen Tiere in Blender gebaut und gerendert (tools/tiere.py, gepackt mit tools/tiere_packen.py,
+// das diese Zeilen schreibt); Schaf, Kuh, Hirsch, Reh, Huhn und Ente haben die Größe der gemalten behalten.
+const TIER = {'schaf':[149,134,74.5,97.8],'kuh':[135,125,67.5,90.0],'huhn':[148,112,74.0,90.1],'hirsch':[127,127,63.5,92.8],'reh':[135,139,67.5,102.3],'ente':[115,112,57.5,91.9],'pferd':[224,192,105.5,171],'klepper':[224,192,105.5,171],'packpferd':[224,192,105.5,171],'schlachtross':[224,192,105.5,171],
+  // Hof und Wald
   'hund':[154,131,77.0,92.7],'wolf':[156,135,78.0,96.7],'fuchs':[194,143,97.0,102.3],'baer':[108,100,54.0,70.7],'wildschwein':[135,117,67.5,80.7],'schwein':[148,113,74.0,78.2],
   'ziege':[135,134,67.5,97.9],'esel':[125,130,62.5,95.2],'katze':[160,131,80.0,96.1],'hase':[117,139,58.5,103.5],'luchs':[149,147,74.5,107.3],'gans':[173,154,86.5,125.9]};
 // Maßstab je Tier, aus der Höhe im Bild und der echten Größe (Schaf 0,9 m, Kuh 1,5 m, Hirsch mit Geweih 2 m, Reh 1,1 m, Huhn 0,45 m, Ente 0,3 m)
-const TIER_K = {'schaf':0.1783,'kuh':0.2327,'huhn':0.1233,'hirsch':0.3193,'reh':0.1723,'ente':0.141,'pferd':0.2616,'klepper':0.24,'packpferd':0.2616,'schlachtross':0.28,
+const TIER_K = {'schaf':0.1979,'kuh':0.3746,'huhn':0.1012,'hirsch':0.4046,'reh':0.251,'ente':0.0851,'pferd':0.2616,'klepper':0.24,'packpferd':0.2616,'schlachtross':0.28,
   'hund':0.1811,'wolf':0.1958,'fuchs':0.1173,'baer':0.3353,'wildschwein':0.2136,'schwein':0.1955,'ziege':0.1955,'esel':0.3137,'katze':0.1129,'hase':0.113,'luchs':0.1563,'gans':0.1336};
-// Die neuen Tiere haben alle einen Laufschritt (Spalte 4); Schattengröße (Halbachsen) nach Tiergröße
-const TIER_RENNT = { hund: 1, wolf: 1, fuchs: 1, baer: 1, wildschwein: 1, schwein: 1, ziege: 1, esel: 1, katze: 1, hase: 1, luchs: 1, gans: 1 };
+// Die Blender-Tiere haben alle einen Laufschritt (Spalte 4); Schattengröße (Halbachsen) nach Tiergröße
+const TIER_RENNT = { schaf: 1, kuh: 1, huhn: 1, ente: 1, hirsch: 1, reh: 1, hund: 1, wolf: 1, fuchs: 1, baer: 1, wildschwein: 1, schwein: 1, ziege: 1, esel: 1, katze: 1, hase: 1, luchs: 1, gans: 1 };
 const TIER_SCHATTEN = { huhn: [3.5, 1.5], katze: [4.4, 1.7], hase: [4.2, 1.6], gans: [5, 1.9], fuchs: [5.5, 2], hund: [6, 2.2], luchs: [6, 2.2], ziege: [6.5, 2.4], baer: [9.5, 3.2], esel: [8.5, 3] };
 // Spalte und Zeile malen; flip spiegelt. Beim Herauszoomen die passende verkleinerte Stufe des Bogens.
 function drawTierCell(c, kind, col, row, flip, color = '#808080') {
@@ -7958,6 +7960,19 @@ function drawTierCell(c, kind, col, row, flip, color = '#808080') {
 }
 // Blickrichtung: Zeile 0 schaut nach links unten, Zeile 1 nach rechts oben; facing > 0 heißt nach rechts
 function tierView(a) { const row = a.away ? 1 : 0; return { row, flip: row === 0 ? (a.facing || 1) > 0 : (a.facing || 1) < 0 }; }
+// Blickrichtung in Feldern für die 3D-Nahansicht: aus dem letzten Schritt, sonst aus den vier Ansichten des Bogens
+// (Zeile 0 schaut nach +y, gespiegelt nach +x; Zeile 1 nach −y, gespiegelt nach −x)
+function tierRichtung(a) {
+  const dx = a.x - (a._lx ?? a.x), dy = a.y - (a._ly ?? a.y);
+  a._lx = a.x; a._ly = a.y;
+  if (dx * dx + dy * dy > 1e-7 && dx * dx + dy * dy < 4) { a._rx = dx; a._ry = dy; a._rf = a.facing; a._ra = a.away; }
+  else if (a._rx === undefined || a._rf !== a.facing || a._ra !== a.away) {
+    const { row, flip } = tierView(a);
+    a._rx = row === 0 ? (flip ? 1 : 0) : (flip ? -1 : 0); a._ry = row === 0 ? (flip ? 0 : 1) : (flip ? 0 : -1);
+    a._rf = a.facing; a._ra = a.away;
+  }
+  return [a._rx, a._ry];
+}
 function drawAnimal(c, a, x, y) {
   const winter = seasonIndex() === 3;
   c.save();
@@ -7974,6 +7989,12 @@ function drawAnimal(c, a, x, y) {
     const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : 0;
     if (a.kind === 'ente') { c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2); c.stroke(); }
     c.translate(0, bob);
+    // 3D-Nahansicht (nah3d.js): nah herangezoomt das Tier live in 3D, solange es ein Modell hat
+    if (a.kind !== 'schlachtross' && nah3dAn(G.cam.zoom)) {
+      const anim = run ? 'rennen' : a.moving ? 'gehen' : graze ? 'grasen' : 'stehen';
+      const n3 = nah3dTier(a, a.kind, anim, a.moving ? a.anim : G.time + a.v * 10, screenScale(c), tierRichtung(a), TIER_K[a.kind] || 0.2);
+      if (n3) { n3.malen(c); c.restore(); return; }
+    }
     // Das Schlachtross trägt die Farbe des Burgherrn auf der Schabracke
     const lord = a.kind === 'schlachtross' ? siteColor(G.world.sites.find((s) => s.id === a.site)) : null;
     drawTierCell(c, a.kind, col, row, flip, lord || '#808080');

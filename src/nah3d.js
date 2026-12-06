@@ -6,10 +6,13 @@
 // Gezeichnet wird je Figur in eine kleine WebGL-Leinwand, die gleich danach in das Spielbild kommt; so bleibt die
 // Reihenfolge der Malerei (vorn verdeckt hinten) wie bei den Bögen. Waffen, Schilde, Werkzeug und Umhang zeichnet
 // weiter render.js an die Hände, deren Lage hier aus dem Skelett kommt.
+// Tiere (nah3dTier): Blender-Tiere aus tools/tiere.py --glb, Gitter mit Farbe je Eckpunkt und den Bewegungen in
+// derselben Datei (assets/modelle/tier_<art>.glb), im Maßstab ihrer Bögen.
 // three.js (r147, MIT) liegt in assets/vendor/three/ und wird erst beim ersten Heranzoomen geladen. Fehlt es (die
 // Einzeldatei ohne Ordner) oder kann der Rechner kein WebGL, bleiben die Bögen.
 import { G } from './state.js';
 import { NAH3D_FIG, NAH3D_BEW } from './nah3d_daten.js';
+import { NAH3D_TIER } from './nah3d_tiere.js';
 import { opts } from './optionen.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
@@ -88,6 +91,7 @@ uniform float nahMaskeS;
 uniform float nahMaskeAn;
 uniform float nahWunde;
 uniform float nahWundeV;
+uniform float nahGradeAn;
 varying vec3 vNahP;
 float nahW = 0.0;
 vec3 nahSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
@@ -129,7 +133,8 @@ vec3 nahWunden(vec3 c) {
   return mix(c, vec3(0.26, 0.19, 0.11), dreck * (0.42 + 0.13 * schwer));
 }
 vec3 nahFarbe(vec3 c) {
-  c = nahGrade(c);
+  // Die Bögen der Figuren sind beim Packen farblich angepasst, die der Tiere nicht (tools/tiere_packen.py)
+  if (nahGradeAn > 0.5) c = nahGrade(c);
   if (nahW > 0.0) {
     float v = max(c.r, max(c.g, c.b));
     vec3 grund = c * (1.0 - nahW) + vec3(0.92 * v * nahW);
@@ -142,7 +147,7 @@ vec3 nahFarbe(vec3 c) {
 function n3Vorbereiten(g) {
   const T = n3.T;
   const uni = { nahLivree: { value: new T.Color(0.6, 0.5, 0.4) }, nahMaske: { value: new T.Vector4(182, 26, 0.82, 0.18) }, nahMaskeS: { value: 0.2 }, nahMaskeAn: { value: 0 },
-    nahWunde: { value: 0 }, nahWundeV: { value: 0 } };
+    nahWunde: { value: 0 }, nahWundeV: { value: 0 }, nahGradeAn: { value: 1 } };
   const fertig = new Set();
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -173,7 +178,7 @@ function n3Modell(key) {
   if (!m) {
     m = { st: 'laedt' };
     n3Modelle.set(key, m);
-    n3.loader.load(`assets/modelle/${key}.glb`, (g) => { m.uni = n3Vorbereiten(g); m.gltf = g; m.st = 'ok'; }, undefined, () => { m.st = 'fehler'; });
+    n3.loader.load(`assets/modelle/${key}.glb`, (g) => { m.uni = n3Vorbereiten(g); m.gltf = g; m.clips = new Map(g.animations.map((a) => [a.name, a])); m.st = 'ok'; }, undefined, () => { m.st = 'fehler'; });
   }
   return m.st === 'ok' ? m : null;
 }
@@ -336,6 +341,85 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
     // Das Übertragen ins Spielbild wartet auf die Grafikkarte: mitmessen
     malen: (c) => { const t1 = performance.now(); c.drawImage(cv, 0, 0, W, H, bx, by, bw, bh); n3Ms += performance.now() - t1; },
   };
+}
+
+// Tier a der Art kind in der Bewegung anim (stehen, gehen, rennen, grasen, erlegt) zeichnen. t: Uhr der Bewegung in
+// Sekunden (Gehen und Rennen: die Laufzeit des Tiers, sonst die Spielzeit), ss: Bildpunkte je Figureneinheit, richtung:
+// [dx, dy] in Feldern, K: Figureneinheiten je Bildpunkt seines Bogens (render.js TIER_K). Gibt null zurück, solange das
+// Modell fehlt oder lädt (dann zeichnet render.js den Bogen), sonst { malen(c) } mit dem Fußpunkt im Ursprung.
+export function nah3dTier(a, kind, anim, t, ss, richtung, K) {
+  if (typeof n3 !== 'object' || n3ImBild >= n3Grenze) return null;
+  const D = NAH3D_TIER[kind];
+  if (!D || !D.bew[anim]) return null;
+  const key = `tier_${kind}`, m = n3Modell(key);
+  if (!m) return null;
+  const t0 = performance.now();
+  const f = n3Instanz(a, key, m);
+  const act = n3Aktion(f, m, anim);
+  if (!act) return null;
+  n3ImBild++;
+  const hz = anim === 'gehen' ? D.gehen : anim === 'rennen' ? D.rennen : 1 / Math.max(0.5, D.bew[anim]);
+  const q = anim === 'erlegt' ? 0 : ((t * hz) % 1 + 1) % 1;
+  const jetzt = t0 / 1000;
+  if (f.cur !== act) {
+    if (f.cur) { f.prev = f.cur; f.prevT = f.cur.time; f.f0 = jetzt; }
+    f.cur = act;
+  }
+  const dur = act.getClip().duration;
+  act.time = Math.max(0, Math.min(dur - 1e-4, q * dur));
+  let fade = f.prev ? Math.min(1, (jetzt - f.f0) / N3_BLEND) : 1;
+  if (f.prev === act) fade = 1;
+  for (const [, x] of f.acts) x.setEffectiveWeight(x === act ? fade : x === f.prev && fade < 1 ? 1 - fade : 0);
+  if (f.prev && fade < 1) f.prev.time = f.prevT; else f.prev = null;
+  f.mixer.update(0);
+  if (richtung) {
+    const ziel = Math.atan2(richtung[0], richtung[1]);
+    if (f.ang === null) f.ang = ziel;
+    else {
+      const dt = Math.min(0.25, Math.max(0, jetzt - (f.t || jetzt)));
+      let d = ziel - f.ang;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      f.ang += d * Math.min(1, dt * N3_DREH * 0.6);
+    }
+  }
+  f.t = jetzt;
+  f.root.rotation.set(0, f.ang || 0, 0);
+  f.root.updateMatrixWorld(true);
+  // Maßstab wie der Bogen: ein Meter senkrecht sind K · px_m Figureneinheiten (in der Blickebene / cos 30°)
+  const upm = K * D.px_m / Math.cos(N3_EL), s = ss * upm;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const v = n3.v;
+  for (const bo of f.alle) {
+    v.setFromMatrixPosition(bo.matrixWorld);
+    const vx = v.dot(n3.rechts), vy = v.dot(n3.oben);
+    if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
+  }
+  // Knochen enden vor Nase, Ohren, Pfoten und Schwanzspitze: Rand nach der Größe des Tiers
+  const rand = 0.3 * D.hoehe + 0.03;
+  x0 -= rand; x1 += rand; y0 -= rand; y1 += rand * 1.3;
+  let W = Math.ceil((x1 - x0) * s), H = Math.ceil((y1 - y0) * s), sk = 1;
+  if (W > 1024 || H > 1024) { sk = 1024 / Math.max(W, H); W = Math.ceil(W * sk); H = Math.ceil(H * sk); }
+  W = Math.max(8, W); H = Math.max(8, H);
+  if (W > n3.w || H > n3.h) {
+    n3.w = Math.max(n3.w, W); n3.h = Math.max(n3.h, H);
+    n3.renderer.setSize(n3.w, n3.h, false);
+  }
+  const cam = n3.cam;
+  cam.left = x0; cam.right = x0 + W / (s * sk); cam.bottom = y1 - H / (s * sk); cam.top = y1;
+  cam.updateProjectionMatrix();
+  m.uni.nahMaskeAn.value = 0; m.uni.nahWunde.value = 0; m.uni.nahGradeAn.value = 0;
+  const r = n3.renderer;
+  r.setViewport(0, n3.h - H, W, H);
+  r.setScissor(0, n3.h - H, W, H);
+  r.setScissorTest(true);
+  r.clear();
+  n3.scene.add(f.root);
+  r.render(n3.scene, cam);
+  n3.scene.remove(f.root);
+  const bx = x0 * upm, by = -y1 * upm, bw = W / (s * sk) * upm, bh = H / (s * sk) * upm;
+  n3Ms += performance.now() - t0;
+  const cv = n3.canvas;
+  return { malen: (c) => { const t1 = performance.now(); c.drawImage(cv, 0, 0, W, H, bx, by, bw, bh); n3Ms += performance.now() - t1; } };
 }
 
 // Für Proben: Zustand der 3D-Nahansicht

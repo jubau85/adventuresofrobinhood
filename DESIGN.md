@@ -2145,3 +2145,26 @@ festen Teile des Bildes, und das Zeichnen der festen Teile verglich jedes der fa
   Stätten, Besitz der Lehen oder Mauern geändert haben.
 Der Gast läuft danach mit 19–22 Bildern je Sekunde (zwei Fenster auf einem Rechner). Auch im Einzelspiel kostet ein
 Neuaufbau (Jahreszeit, Begräbnis, nachgeladene Bilder) statt rund 1,5 s nur noch 0,3 s.
+
+## Tiere aus Blender, auch in 3D
+
+Alle Tiere außer den Pferden sind in Blender gebaut (`tools/tiere.py`, Blender als Python-Modul): Hund, Katze, Ziege,
+Schwein, Gans und Esel auf den Höfen, Wolf, Bär, Luchs, Fuchs, Wildschwein und Hase im Wald, dazu Schaf, Kuh, Hirsch,
+Reh, Huhn und Ente, die die gemalten ersetzen.
+- **Baukasten:** Körper aus Haut-Ketten (Rumpf, Hals, Kopf, Schwanz, Beine) mit Skelett; Fell als Farbe je Eckpunkt
+  (Bauch hell, Rücken dunkel, Flecken, Aalstrich, Spiegel, Halsmähne, dunkler Kopf), beim Schaf Wolle mit Buckeln, dazu
+  Hörner, Geweih mit Sprossen, Euter. Vögel (Gans, Huhn, Ente) nach eigenem Bauplan mit Flügeln, Schnabel, Kamm,
+  Kehllappen, Schwanzfedern und Halsring.
+- **Bögen:** 6 Spalten (stehen, gehen 1, gehen 2, grasen, rennen, erlegt) mal 2 Ansichten, gerendert wie die Figuren
+  (30° von oben, 45° gedreht). `tools/tiere_packen.py` verkleinert auf zwei Drittel, legt `assets/tiere/<tier>.webp` ab
+  und schreibt TIER und TIER_K in render.js. Maßstab 15,5 Einheiten je Meter; Katze, Hase und Gans ein Viertel größer,
+  damit man sie sieht; Schaf, Kuh, Hirsch, Reh, Huhn und Ente so groß wie die gemalten vorher (`--hoehe`).
+- **3D-Nahansicht:** `tools/tiere.py --glb` gibt je Tier ein GLB mit Skelett und fünf Bewegungen aus (stehen, gehen,
+  rennen und grasen als Schleifen, erlegt). Alles ist ein Gitter mit einer Farbe je Eckpunkt ohne Bild (die
+  Fellstruktur hineingerechnet), also ein Zeichenaufruf je Tier. Gangarten: Trab, Passgang (Bär), Hoppeln (Hase),
+  Galopp beim Rennen, Watscheln bei den Vögeln. `tools/tiere3d_packen.py` verdichtet (`glb_verdichten.py`) und schreibt
+  `src/nah3d_tiere.js`; 18 Tiere zusammen 4,6 MB.
+- `nah3dTier` (nah3d.js) zeichnet sie ab Zoom 3 wie die Figuren: Schrittfrequenz aus der Beinlänge, Takt aus der
+  Spielrechnung, weiche Drehung in die Laufrichtung, Überblenden zwischen den Bewegungen. Der Maßstab kommt aus dem
+  Bogen (TIER_K mal Bildpunkte je Meter im gepackten Bogen), so ist das 3D-Tier genau so groß wie der Bogen daneben.
+  Erlegte Tiere und die Pferde bleiben Bögen; die Grenze je Bild gilt für Figuren und Tiere gemeinsam.

@@ -5,9 +5,16 @@
 # vier Blickrichtungen.
 #
 #   /opt/blender-venv/bin/python tools/tiere.py <ausgabe-ordner> [--nur hund,wolf] [--samples 24] [--probe]
+#   /opt/blender-venv/bin/python tools/tiere.py assets/modelle --glb [--nur hund]
 #
 # Ausgabe: <ordner>/<tier>.png (der Bogen) und <ordner>/tiere.json mit Zelle, Fußpunkt und Maßstab je Tier
 # (TIER und TIER_K in render.js). --probe rendert nur die erste Spalte von vorn, zum schnellen Ansehen.
+#
+# --glb: statt der Bögen je Tier ein Modell für die 3D-Nahansicht (src/nah3d.js): <ordner>/tier_<tier>.glb mit Skelett
+# und den Bewegungen stehen, gehen, rennen, grasen (Schleifen) und erlegt, dazu <ordner>/tiere3d.json mit Dauer,
+# Schrittfrequenz und Maßen (daraus src/nah3d_tiere.js). Alles in einem Gitter mit einer Farbe je Eckpunkt: die
+# Fellstruktur, die beim Rendern ein Rauschen im Material ist, wird hineingerechnet, Augen, Nase und Hörner bekommen
+# ihre Farbe ebenso. So ist jedes Tier ein einziger Zeichenaufruf ohne Bild.
 #
 # Kamera und Licht wie tools/sprites.py (orthografisch, 30° von oben, um 45° gedreht), Umriss wie bei den Figuren.
 # Maßstab: Ein Meter senkrecht sind PX_M Bildpunkte; im Spiel sind es 15,5 Einheiten je Meter (Menschen 14,9, die
@@ -23,7 +30,7 @@ OUT = os.path.abspath(argv[0]); os.makedirs(OUT, exist_ok=True)
 opt = {}
 k = 1
 while k < len(argv):
-    if argv[k] == '--probe': opt['probe'] = True; k += 1; continue
+    if argv[k] in ('--probe', '--glb'): opt[argv[k][2:]] = True; k += 1; continue
     opt[argv[k].lstrip('-')] = argv[k + 1]; k += 2
 EINHEIT = 15.5
 V = lambda *a: Vector(a)
@@ -168,12 +175,76 @@ ARTEN = {
         ohren=[dict(at=(0.05, -0.37, 0.74), groesse=(0.028, 0.01, 0.06), kipp=(-5, 0, -10), pinsel=True)],
         farben=dict(ruecken='#a08660', bauch='#e4d8c0', beine='#b49a74', schnauze='#ece2cc', spitze='#1a1714', nase='#6a4a40'),
         flecken=0.5, fleck='#4e3e2c', px_m=150),
+    # Schaf: dicke helle Wolle mit Buckeln, dunkler Kopf und dunkle Beine, seitlich abstehende Ohren
+    'schaf': art(name='Schaf', bx=0.085,
+        rumpf=[(0.36, 0.60, 0.09), (0.28, 0.61, 0.17), (0.02, 0.62, 0.19), (-0.22, 0.63, 0.18), (-0.31, 0.65, 0.14)],
+        hals=[(-0.39, 0.71, 0.085), (-0.44, 0.79, 0.068)],
+        kopf=[(-0.47, 0.83, 0.066), (-0.52, 0.81, 0.062), (-0.59, 0.75, 0.042), (-0.62, 0.73, 0.034)],
+        schwanz=[(0.40, 0.58, 0.045), (0.43, 0.48, 0.04)],
+        v=[(-0.23, 0.52), (-0.24, 0.24), (-0.25, 0.0)], h=[(0.25, 0.54), (0.20, 0.37), (0.29, 0.16), (0.27, 0.0)],
+        r_bein=(0.042, 0.024, 0.024),
+        ohren=[dict(at=(0.055, -0.48, 0.85), groesse=(0.03, 0.01, 0.065), kipp=(20, 0, -75))],
+        farben=dict(ruecken='#e6dfcf', bauch='#d6ccb6', beine='#3b322b', schnauze='#3b322b', spitze='#e6dfcf', nase='#1a1512'),
+        kopf_farbe='#3b322b', wolle=0.028, hufe=True, px_m=120),
+    # Kuh: rotbraun mit weißen Flecken, kurze Hörner, Euter, Quaste am Schwanz
+    'kuh': art(name='Kuh', bx=0.17,
+        rumpf=[(0.72, 1.02, 0.19), (0.60, 1.04, 0.34), (0.10, 1.01, 0.38), (-0.35, 1.03, 0.36), (-0.52, 1.08, 0.28)],
+        hals=[(-0.68, 1.16, 0.23), (-0.84, 1.24, 0.18)],
+        kopf=[(-0.92, 1.30, 0.16), (-1.02, 1.21, 0.15), (-1.14, 1.06, 0.12), (-1.20, 1.01, 0.115)],
+        schwanz=[(0.74, 1.10, 0.03), (0.78, 0.85, 0.025), (0.79, 0.58, 0.022), (0.79, 0.50, 0.045)],
+        v=[(-0.45, 0.98), (-0.47, 0.44), (-0.48, 0.0)], h=[(0.52, 1.00), (0.44, 0.68), (0.58, 0.36), (0.56, 0.0)],
+        r_bein=(0.14, 0.075, 0.066),
+        ohren=[dict(at=(0.12, -0.92, 1.31), groesse=(0.06, 0.016, 0.10), kipp=(10, 0, -85))],
+        extra=['kuhhoerner', 'euter'],
+        farben=dict(ruecken='#8a4f2c', bauch='#a5673e', beine='#7a4628', schnauze='#d9c8ae', spitze='#2a1e16', nase='#3a2a24'),
+        flecken=0.42, fleck='#eee8da', fleck_stark=0.95, fleck_skala=3.5, hufe=True, px_m=60),
+    # Rothirsch: rotbraun, dunkle Halsmähne, heller Spiegel, Geweih mit Sprossen
+    'hirsch': art(name='Hirsch', bx=0.12,
+        rumpf=[(0.55, 1.02, 0.11), (0.46, 1.03, 0.20), (0.05, 1.02, 0.22), (-0.30, 1.05, 0.22), (-0.45, 1.11, 0.17)],
+        hals=[(-0.55, 1.26, 0.13), (-0.63, 1.43, 0.10)],
+        kopf=[(-0.67, 1.54, 0.085), (-0.74, 1.53, 0.08), (-0.86, 1.44, 0.052), (-0.92, 1.41, 0.042)],
+        schwanz=[(0.58, 1.02, 0.04), (0.61, 0.95, 0.03)],
+        v=[(-0.40, 0.92), (-0.42, 0.44), (-0.43, 0.0)], h=[(0.46, 0.95), (0.38, 0.64), (0.52, 0.31), (0.50, 0.0)],
+        r_bein=(0.08, 0.038, 0.034),
+        ohren=[dict(at=(0.07, -0.69, 1.60), groesse=(0.035, 0.012, 0.10), kipp=(-25, 0, -55))],
+        extra=['geweih'],
+        farben=dict(ruecken='#7a4a2a', bauch='#a8805a', beine='#5a3a24', schnauze='#4a3020', spitze='#e8dcc4', nase='#141010'),
+        spiegel='#e6d8bc', maehne='#4a2e1c', hufe=True, px_m=60),
+    # Reh (Ricke): zierlich, rotbraun, schwarzer Nasenfleck, weißer Spiegel, kaum Schwanz
+    'reh': art(name='Reh', bx=0.075,
+        rumpf=[(0.34, 0.68, 0.075), (0.28, 0.68, 0.12), (0.03, 0.67, 0.13), (-0.18, 0.70, 0.13), (-0.28, 0.74, 0.10)],
+        hals=[(-0.34, 0.84, 0.075), (-0.38, 0.95, 0.06)],
+        kopf=[(-0.40, 1.00, 0.058), (-0.45, 0.99, 0.054), (-0.52, 0.93, 0.034), (-0.55, 0.91, 0.027)],
+        schwanz=[],
+        v=[(-0.24, 0.62), (-0.25, 0.28), (-0.26, 0.0)], h=[(0.28, 0.64), (0.22, 0.42), (0.32, 0.20), (0.30, 0.0)],
+        r_bein=(0.05, 0.022, 0.02),
+        ohren=[dict(at=(0.05, -0.41, 1.04), groesse=(0.03, 0.01, 0.075), kipp=(-25, 0, -45))],
+        farben=dict(ruecken='#9a5a2e', bauch='#c08a5a', beine='#7a4a2a', schnauze='#2a1c14', spitze='#9a5a2e', nase='#100c0a'),
+        spiegel='#f0e8d8', hufe=True, px_m=110),
+}
+
+# Vögel (Huhn, Ente): Bauplan wie die Gans (build_bird), Knochen mit denselben Namen
+VOEGEL = {
+    # Huhn: rotbraun, dunkler Schwanz steil nach oben, roter Kamm und Kehllappen
+    'huhn': dict(name='Huhn', knoten=[(0.10, 0.19, 0.045), (0.05, 0.18, 0.085), (-0.03, 0.19, 0.085), (-0.07, 0.24, 0.05), (-0.08, 0.30, 0.035), (-0.09, 0.35, 0.034), (-0.12, 0.36, 0.02)],
+                 hals=(-0.07, 0.24), kopf=(-0.09, 0.34), spitze=(-0.15, 0.355), bein_x=0.035, huefte=0.13, fluegel=(0.065, 0.02, 0.20, 0.03, 0.085, 0.05),
+                 schnabel=dict(r=0.012, l=0.035, at=(-0.13, 0.355), flach=False), auge=(0.025, -0.095, 0.365, 0.006),
+                 extra=['kamm', 'lappen', 'schwanzfedern'],
+                 farben=dict(koerper='#a0522d', bauch='#8a4524', fluegel='#6e3a1c', schnabel='#d9b040', beine='#d9b040', kamm='#c0281c', schwanz='#24261e'),
+                 px_m=300, hoehe=0.45),
+    # Ente (Erpel): grüner Kopf, weißer Halsring, kastanienbraune Brust, grauer Leib, gelber flacher Schnabel
+    'ente': dict(name='Ente', knoten=[(0.15, 0.11, 0.035), (0.08, 0.10, 0.07), (-0.04, 0.11, 0.072), (-0.10, 0.15, 0.048), (-0.12, 0.21, 0.03), (-0.13, 0.26, 0.034), (-0.16, 0.26, 0.021)],
+                 hals=(-0.10, 0.16), kopf=(-0.13, 0.25), spitze=(-0.21, 0.25), bein_x=0.035, huefte=0.06, fluegel=(0.06, 0.03, 0.13, 0.026, 0.09, 0.03),
+                 schnabel=dict(r=0.015, l=0.05, at=(-0.18, 0.25), flach=True), auge=(0.025, -0.14, 0.27, 0.006),
+                 extra=['halsring'],
+                 farben=dict(koerper='#b4b0a6', bauch='#c8c4ba', fluegel='#7a7062', schnabel='#d8b030', beine='#e08a2a', kopf='#1f4a2a', brust='#6b3a24'),
+                 px_m=380, hoehe=0.32),
 }
 
 # Gans: eigener Bauplan (Vogel)
 GANS = dict(name='Gans', farben=dict(koerper='#eceae4', fluegel='#d8d4cc', schnabel='#e08a2a', beine='#e08a2a'), px_m=220)
 
-ALLE = list(ARTEN) + ['gans']
+ALLE = list(ARTEN) + ['gans'] + list(VOEGEL)
 NUR = opt['nur'].split(',') if opt.get('nur') else ALLE
 
 
@@ -266,6 +337,14 @@ def build_quad(A):
     body = skin_object('koerper', nodes, [(i, i + 1) for i in range(len(nodes) - 1)])
     body.scale = (breit, 1, 1); bpy.ops.object.select_all(action='DESELECT'); body.select_set(True)
     bpy.context.view_layer.objects.active = body; bpy.ops.object.transform_apply(scale=True)
+    if A.get('wolle'):
+        # Wollvlies: Rumpf und Halsansatz nach außen gewölbt, in Buckeln (Rauschen), der Kopf bleibt glatt
+        hy = A['hals'][-1][0]
+        for v in body.data.vertices:
+            if v.co.y < hy: continue
+            u = smooth(max(0.0, min(1.0, (v.co.y - hy) / 0.08)))
+            b = 0.6 + 0.4 * noise.noise(v.co * 28) + 0.25 * noise.noise(v.co * 61)
+            v.co += v.normal * A['wolle'] * u * max(0.2, b)
     mats = {'fell': fell_material('fell')}
     body.data.materials.append(mats['fell'])
     legs = {}
@@ -350,6 +429,32 @@ def build_quad(A):
         k3 = A['kopf'][-2]
         bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.018, radius2=0.004, depth=0.08, location=(0, k3[0] + 0.01, k3[1] - k3[2] * DICK - 0.03), rotation=(math.radians(180), 0, 0))
         o = bpy.context.active_object; o.data.materials.append(flat_material('bart', F['schnauze'], 0.9)); head_parts.append(o)
+    if 'kuhhoerner' in extra:
+        hmat = flat_material('hornk', '#d8ccb2', 0.45)
+        k0 = A['kopf'][0]
+        for sgn in (1, -1):
+            pts = [(sgn * 0.08, k0[0] + 0.01, k0[1] + 0.08), (sgn * 0.17, k0[0] + 0.0, k0[1] + 0.11), (sgn * 0.24, k0[0] - 0.04, k0[1] + 0.19), (sgn * 0.25, k0[0] - 0.08, k0[1] + 0.26)]
+            o = skin_object('horn', [(Vector(p), r) for p, r in zip(pts, (0.034, 0.025, 0.016, 0.007))], [(0, 1), (1, 2), (2, 3)], levels=1)
+            o.data.materials.append(hmat); head_parts.append(o)
+    if 'euter' in extra:
+        r0 = A['rumpf'][1]
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.1, location=(0, r0[0] - 0.08, r0[1] - r0[2] * DICK * 0.92))
+        o = bpy.context.active_object; o.scale = (1, 1.1, 0.75); bpy.ops.object.transform_apply(scale=True)
+        for p in o.data.polygons: p.use_smooth = True
+        o.data.materials.append(flat_material('euter', '#d8a090', 0.5)); body_parts.append(o)
+    if 'geweih' in extra:
+        gmat = flat_material('geweih', '#8a7052', 0.6)
+        k0 = A['kopf'][0]
+        for sgn in (1, -1):
+            # Stange nach hinten oben und außen, Sprossen nach vorn (Aug-, Eis-, Mittelsprosse) und eine Krone
+            st = [(sgn * 0.05, k0[0] + 0.02, k0[1] + 0.07), (sgn * 0.12, k0[0] + 0.08, k0[1] + 0.22), (sgn * 0.19, k0[0] + 0.12, k0[1] + 0.40),
+                  (sgn * 0.23, k0[0] + 0.08, k0[1] + 0.56), (sgn * 0.24, k0[0] + 0.02, k0[1] + 0.66)]
+            o = skin_object('stange', [(Vector(p), r) for p, r in zip(st, (0.034, 0.028, 0.023, 0.018, 0.011))], [(i, i + 1) for i in range(4)], levels=1)
+            o.data.materials.append(gmat); head_parts.append(o)
+            for (i, dy, dz, l) in ((0, -0.15, 0.05, 0.16), (1, -0.13, 0.06, 0.13), (2, -0.12, 0.08, 0.12), (3, 0.06, 0.10, 0.09)):
+                a0 = Vector(st[i]); a1 = a0 + Vector((sgn * 0.02, dy, dz)).normalized() * l
+                o = skin_object('spross', [(a0, 0.017), (a1, 0.006)], [(0, 1)], levels=1)
+                o.data.materials.append(gmat); head_parts.append(o)
     if 'maehne' in extra:
         # kurze Stehmähne vom Widerrist über den Hals bis zwischen die Ohren
         pts = [A['rumpf'][-1], *A['hals'], A['kopf'][0]]
@@ -402,8 +507,15 @@ def paint(o, A, rolle):
         if A.get('aalstrich') and n.z > 0.85 and not in_leg and p.y > A['kopf'][0][0]:
             c = c.lerp(Vector(hex3(A['aalstrich'])), 0.7)
         if A.get('flecken', 0) > 0 and not in_leg:
-            f = noise.noise(Vector((p.x * 9 + seed, p.y * 9, p.z * 9)))
-            if f > 0.55 - A['flecken'] * 0.6: c = c.lerp(Vector(hex3(A.get('fleck', '#3a2a20'))), 0.75 if A['name'] != 'Luchs' else 0.55)
+            fs = A.get('fleck_skala', 9)
+            f = noise.noise(Vector((p.x * fs + seed, p.y * fs, p.z * fs)))
+            if f > 0.55 - A['flecken'] * 0.6: c = c.lerp(Vector(hex3(A.get('fleck', '#3a2a20'))), A.get('fleck_stark', 0.75 if A['name'] != 'Luchs' else 0.55))
+        if A.get('kopf_farbe') and not in_leg and not in_tail and p.y < A['hals'][-1][0] + 0.02:
+            c = c.lerp(Vector(hex3(A['kopf_farbe'])), smooth(min(1.0, (A['hals'][-1][0] + 0.02 - p.y) / 0.05)))
+        if A.get('spiegel') and not in_leg and p.y > A['rumpf'][1][0] - 0.04 and n.y > 0.25 and p.z > leg_top * 0.75:
+            c = c.lerp(Vector(hex3(A['spiegel'])), 0.85 * smooth(min(1.0, (n.y - 0.25) / 0.35)))
+        if A.get('maehne') and not in_leg and not in_tail and A['kopf'][0][0] < p.y < A['rumpf'][-1][0] + 0.06 and n.z < 0.6:
+            c = c.lerp(Vector(hex3(A['maehne'])), 0.6)
         if A.get('streifen') and not in_leg:
             s = math.sin(p.y * 70 + noise.noise(Vector((p.x * 6, p.y * 6, p.z * 6))) * 3)
             if s > 0.55 and n.z > -0.2: c = c.lerp(Vector(hex3(A['streifen'])), 0.6)
@@ -683,6 +795,108 @@ def build_goose(A):
     return arm
 
 
+def build_bird(A):
+    """Huhn und Ente nach dem Bauplan der Gans: Leib mit Hals und Kopf als eine Kette, Schnabel, Augen, Flügel, Beine,
+    dazu Kamm, Kehllappen, Schwanzfedern oder Halsring. Knochen wie bei der Gans (gang_gans, goose_pose)."""
+    F = A['farben']
+    nodes = [(Vector((0, y, z)), r) for (y, z, r) in A['knoten']]
+    body = skin_object('koerper', nodes, [(i, i + 1) for i in range(len(nodes) - 1)])
+    body.data.materials.append(fell_material('fell', 0.9, 0.18, (30, 30, 30)))
+    hy, hz = A['hals']
+    at = body.data.color_attributes.new(name='fell', type='FLOAT_COLOR', domain='POINT')
+    for v in body.data.vertices:
+        p, n = v.co, v.normal
+        c = Vector(hex3(F['bauch'])).lerp(Vector(hex3(F['koerper'])), smooth(max(0.0, min(1.0, (n.z + 0.3) / 0.9))))
+        if 'brust' in F and p.y < hy + 0.04 and p.z < hz + 0.02 and n.y < -0.2: c = c.lerp(Vector(hex3(F['brust'])), 0.85)
+        if 'kopf' in F and p.z > hz + 0.06: c = Vector(hex3(F['kopf']))
+        elif 'halsring' in A.get('extra', []) and hz + 0.05 < p.z < hz + 0.062 and p.y < hy + 0.01 and abs(n.z) < 0.6: c = Vector(hex3('#f2efe8'))
+        j = 1 + 0.05 * noise.noise(p * 40)
+        at.data[v.index].color = (c.x * j, c.y * j, c.z * j, 1)
+    head = []
+    sb = A['schnabel']
+    bm_ = flat_material('schnabel', F['schnabel'], 0.4)
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=sb['r'], radius2=sb['r'] * (0.7 if sb['flach'] else 0.25), depth=sb['l'],
+                                    location=(0, sb['at'][0], sb['at'][1]), rotation=(math.radians(92), 0, 0))
+    o = bpy.context.active_object
+    if sb['flach']: o.scale = (1.3, 1, 0.45); bpy.ops.object.transform_apply(scale=True)
+    o.data.materials.append(bm_); head.append(o)
+    dark = flat_material('auge', '#100c0a', 0.3)
+    ax, ay, az, ar = A['auge']
+    for sgn in (1, -1):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=ar, location=(sgn * ax, ay, az))
+        o = bpy.context.active_object; o.data.materials.append(dark); head.append(o)
+    ex = A.get('extra', [])
+    if 'kamm' in ex:
+        km = flat_material('kamm', F['kamm'], 0.5)
+        ky, kz = A['kopf']
+        for i, dy in enumerate((-0.02, -0.005, 0.01, 0.025)):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=0.012, location=(0, ky + dy, kz + 0.035 + 0.006 * (1 - abs(i - 1.5) / 1.5)))
+            o = bpy.context.active_object; o.scale = (0.45, 1, 1.4); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(km); head.append(o)
+    if 'lappen' in ex:
+        km = flat_material('lappen', F['kamm'], 0.5)
+        for sgn in (1, -1):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=0.01, location=(sgn * 0.006, sb['at'][0] + 0.01, sb['at'][1] - 0.025))
+            o = bpy.context.active_object; o.scale = (0.5, 0.8, 1.4); bpy.ops.object.transform_apply(scale=True); o.data.materials.append(km); head.append(o)
+    wings = []
+    wm = fell_material('fluegel', 0.9, 0.25, (40, 10, 40))
+    wx, wy, wz, sx, sy, sz = A['fluegel']
+    for sgn in (1, -1):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, location=(sgn * wx, wy, wz))
+        o = bpy.context.active_object; o.scale = (sx, sy, sz); o.rotation_euler = (math.radians(-10), 0, 0)
+        bpy.ops.object.transform_apply(rotation=True, scale=True)
+        o.data.materials.append(wm)
+        a2 = o.data.color_attributes.new(name='fell', type='FLOAT_COLOR', domain='POINT')
+        for v in o.data.vertices: a2.data[v.index].color = (*Vector(hex3(F['fluegel'])), 1)
+        for p in o.data.polygons: p.use_smooth = True
+        o['fluegel'] = sgn; wings.append(o)
+    tail = []
+    if 'schwanzfedern' in ex:
+        sm = flat_material('schwanz', F['schwanz'], 0.5)
+        y0, z0, _ = A['knoten'][0]
+        for i, (dx, kipp) in enumerate(((-0.02, -20), (0.0, -30), (0.02, -20))):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, location=(dx, y0 + 0.02, z0 + 0.06))
+            o = bpy.context.active_object; o.scale = (0.01, 0.026, 0.055); o.rotation_euler = (math.radians(kipp), 0, 0)
+            bpy.ops.object.transform_apply(rotation=True, scale=True); o.data.materials.append(sm)
+            for p in o.data.polygons: p.use_smooth = True
+            tail.append(o)
+    legs = []
+    lm = flat_material('beine', F['beine'], 0.5)
+    bxl, hip = A['bein_x'], A['huefte']
+    for sgn in (1, -1):
+        o = skin_object('bein', [(Vector((sgn * bxl, 0.0, hip)), 0.014), (Vector((sgn * bxl, 0.0, hip * 0.5)), 0.008), (Vector((sgn * bxl, -0.005, 0.008)), 0.007)], [(0, 1), (1, 2)], levels=1)
+        bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.025 if 'halsring' not in ex else 0.03, radius2=0.008, depth=0.006, location=(sgn * bxl, -0.02, 0.003))
+        f = bpy.context.active_object
+        for x in (o, f): x.data.materials.append(lm)
+        legs.append((o, f, sgn))
+    ad = bpy.data.armatures.new('skelett'); arm = link(bpy.data.objects.new('skelett', ad))
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = ad.edit_bones
+    def bone(n, h, t, p=None, c=False):
+        b = eb.new(n); b.head = h; b.tail = t
+        if p: b.parent = eb[p]; b.use_connect = c
+    y0, z0, _ = A['knoten'][0]; y1, z1, _ = A['knoten'][2]
+    bone('koerper', (0, y0, z0), (0, y1, z1))
+    bone('hals', (0, hy, hz), (0, A['kopf'][0], A['kopf'][1]), 'koerper')
+    bone('kopf', (0, A['kopf'][0], A['kopf'][1]), (0, A['spitze'][0], A['spitze'][1]), 'hals', True)
+    for sgn, s_ in ((1, 'l'), (-1, 'r')):
+        bone(f'bein_{s_}', (sgn * bxl, 0.0, hip + 0.01), (sgn * bxl, -0.01, 0.0), 'koerper')
+        bone(f'fluegel_{s_}', (sgn * wx, wy - sy * 0.8, wz + sz * 0.3), (sgn * wx, wy + sy * 0.9, wz), 'koerper')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bones = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in ad.bones}
+    weigh(body, ['koerper', 'hals', 'kopf'], bones, arm)
+    def fix(o, bn):
+        vg = o.vertex_groups.new(name=bn); vg.add(range(len(o.data.vertices)), 1.0, 'REPLACE')
+        o.parent = arm; m = o.modifiers.new('skelett', 'ARMATURE'); m.object = arm
+    for o in head: fix(o, 'kopf')
+    for o in tail: fix(o, 'koerper')
+    for o in wings: fix(o, f"fluegel_{'l' if o['fluegel'] > 0 else 'r'}")
+    for o, f, sgn in legs: fix(o, f"bein_{'l' if sgn > 0 else 'r'}"); fix(f, f"bein_{'l' if sgn > 0 else 'r'}")
+    for o in [body] + head + wings + tail: o.add_rest_position_attribute = True
+    for p in arm.pose.bones: p.rotation_mode = 'XYZ'
+    return arm
+
+
 def goose_pose(arm, name):
     pb = arm.pose.bones
     for p in pb: p.rotation_euler = (0, 0, 0); p.location = (0, 0, 0)
@@ -763,12 +977,12 @@ POSEN = ['stehen', 'gehen1', 'gehen2', 'grasen', 'rennen', 'erlegt']
 def make(key):
     sc = reset_scene()
     sc.render.fps = 24
-    if key == 'gans':
-        A = dict(GANS, key='gans')
-        arm = build_goose(A)
+    if key == 'gans' or key in VOEGEL:
+        A = dict(GANS, key='gans') if key == 'gans' else dict(VOEGEL[key], key=key)
+        arm = build_goose(A) if key == 'gans' else build_bird(A)
         posefn = lambda n: goose_pose(arm, n)
         root = arm
-        height = 0.72
+        height = A.get('hoehe', 0.72)
     else:
         A = dict(ARTEN[key], key=key)
         parts = build_quad(A)
@@ -782,6 +996,7 @@ def make(key):
         height = max(z for (_, z, r) in A['kopf']) + 0.1
     px_m = float(A['px_m'])
     if key == 'gans': length = 0.6
+    elif key in VOEGEL: length = A['hoehe'] * 0.9
     else:
         ys = [p[0] for p in A['rumpf'] + A['kopf'] + A['schwanz']]
         length = max(ys) - min(ys) + 0.15
@@ -801,7 +1016,7 @@ def make(key):
             root.rotation_euler = (root.rotation_euler[0], root.rotation_euler[1], math.radians(180 * row))
             if pose == 'erlegt':
                 # die Drehung um die Längsachse bleibt, gedreht wird um die Hochachse der Welt
-                root.rotation_euler = (0, math.radians(84 if key != 'gans' else 80), math.radians(180 * row))
+                root.rotation_euler = (0, math.radians(84 if key != 'gans' and key not in VOEGEL else 80), math.radians(180 * row))
             bpy.context.view_layer.update()
             print(key, row, pose, flush=True)
             cells.append((row, pose, render_cell(sc, tmp, cell)))
@@ -828,6 +1043,211 @@ def make(key):
             'px_m': px_m, 'hoehe_px': h_px, 'name': A['name']}
     print('fertig', key, info, flush=True)
     return info
+
+# ---------------------------------------------------------------- 3D-Nahansicht (--glb)
+FPS = 24
+# Bewegungen: Bilder je Schleife (gehen und rennen: ein Doppelschritt, die Geschwindigkeit setzt das Spiel)
+CLIPS = {'stehen': 48, 'gehen': 24, 'rennen': 16, 'grasen': 48, 'erlegt': 1}
+
+def fell_backen(o, A):
+    """Die Fellstriche des Materials (fell_material) als Faktor in die Eckpunktfarbe, gröber als im Bild, denn ein
+    Eckpunkt liegt rund einen Zentimeter vom nächsten."""
+    at = o.data.color_attributes.get('fell')
+    if not at: return
+    seed = sum(map(ord, A.get('name', 'x'))) % 100
+    for v in o.data.vertices:
+        p = o.matrix_world @ v.co
+        q = Vector((p.x * 9 + seed, p.y * 9, p.z * 22))
+        n = noise.noise(q) * 0.6 + noise.noise(q * 2.1) * 0.3 + noise.noise(q * 4.3) * 0.1
+        f = 1 + 0.28 * max(-1.0, min(1.0, n * 1.6))
+        c = at.data[v.index].color
+        at.data[v.index].color = (c[0] * f, c[1] * f, c[2] * f, 1.0)
+
+def grundfarbe(o):
+    """Farbe eines Teils ohne Fell (Auge, Nase, Horn, Schnabel) als Eckpunktfarbe, aus dem Material."""
+    if o.data.color_attributes.get('fell'): return
+    m = o.data.materials[0] if o.data.materials else None
+    c = (0.5, 0.5, 0.5, 1.0)
+    if m and m.use_nodes and 'Principled BSDF' in m.node_tree.nodes:
+        c = tuple(m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value)
+    at = o.data.color_attributes.new(name='fell', type='FLOAT_COLOR', domain='POINT')
+    for v in o.data.vertices: at.data[v.index].color = (c[0], c[1], c[2], 1.0)
+
+def farb_material():
+    m = bpy.data.materials.new('tier'); m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = 0.85
+    ca = m.node_tree.nodes.new('ShaderNodeVertexColor'); ca.layer_name = 'fell'
+    m.node_tree.links.new(ca.outputs['Color'], b.inputs['Base Color'])
+    return m
+
+def zusammenfuegen(arm):
+    """Alle Teile in ein Gitter mit einer Farbe je Eckpunkt und einem Material."""
+    teile = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    mat = farb_material()
+    for o in teile:
+        o.data.materials.clear(); o.data.materials.append(mat)
+        if o.data.color_attributes.get('fell'):
+            o.data.color_attributes.active_color = o.data.color_attributes['fell']
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in teile: o.select_set(True)
+    bpy.context.view_layer.objects.active = teile[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object; o.name = 'tier'
+    for uv in list(o.data.uv_layers): o.data.uv_layers.remove(uv)   # ohne Bild keine Texturkoordinaten
+    return o
+
+def wurzel_uebernehmen(arm, wurzel):
+    """Die Drehung und Lage des ganzen Skeletts (erlegt: auf der Seite liegend) in den obersten Knochen legen."""
+    bpy.context.view_layer.update()
+    mw = arm.matrix_world.copy()
+    pb = arm.pose.bones[wurzel]
+    m = mw @ pb.matrix
+    arm.rotation_euler = (0, 0, 0); arm.location = (0, 0, 0)
+    bpy.context.view_layer.update()
+    pb.matrix = m
+    bpy.context.view_layer.update()
+
+def gang_vier(rig, A, name, t):
+    """Haltung eines Vierbeiners in der Bewegung name zum Anteil t (0…1) der Schleife."""
+    rig.reset()
+    L, F0 = rig.leg_len, rig.FOOT0
+    w = 2 * math.pi * t
+    if name == 'stehen':
+        rig.pose(body_dz=0.004 * L * math.sin(w * 2), neck=1.5 * math.sin(w), head=2 * math.sin(w + 1),
+                 tail=(5 + 6 * math.sin(w * 2), 0))
+    elif name == 'grasen':
+        feet = dict(F0); feet['vl'] = F0['vl'] + Vector((0, -0.05 * L / 0.5, 0))
+        down = {'schwein': (40, 25), 'wildschwein': (35, 30), 'baer': (45, 20), 'katze': (40, 25), 'hase': (45, 25)}.get(A['key'], (58, 22))
+        kau = math.sin(w * 4)
+        rig.pose(pitch=-3, neck=down[0] + 3 * math.sin(w), head=down[1] + 4 * kau, tail=(6 + 5 * math.sin(w * 1.5), 0), feet=feet)
+    elif name == 'gehen':
+        stride = L * 0.75
+        if A['gang'] == 'hoppeln':
+            u = 0.5 - 0.5 * math.cos(w)
+            fa = {k: Vector((0, (-0.08 if k[0] == 'h' else 0.05), 0)) for k in F0}
+            fb = {k: Vector((0, (0.06 if k[0] == 'h' else -0.06), 0.03 if k[0] == 'v' else 0)) for k in F0}
+            feet = {k: F0[k] + fa[k].lerp(fb[k], u) for k in F0}
+            rig.pose(pitch=-6 + 14 * u, body_dz=0.02 * math.sin(w / 2) ** 2, neck=-5 - 3 * u, feet=feet)
+            return
+        phase = {'hl': 0.0, 'vl': 0.25, 'hr': 0.5, 'vr': 0.75} if A['gang'] != 'pass' else {'hl': 0.0, 'vl': 0.08, 'hr': 0.5, 'vr': 0.58}
+        feet = {k: foot_path((t - ph) % 1.0, 0.6, stride, L * 0.22, F0[k]) for k, ph in phase.items()}
+        nod = math.sin(2 * w)
+        rig.pose(body_dz=-0.01 * L + 0.008 * L * math.cos(2 * w), roll=1.5 * math.sin(w), neck=2 + 3 * nod, head=1.5 * nod,
+                 tail=(8 * math.sin(w), 2), feet=feet)
+    elif name == 'rennen':
+        if A['gang'] == 'hoppeln':
+            # Hase: weite Sprünge, Hinterläufe setzen vor den Vorderläufen auf
+            u = 0.5 - 0.5 * math.cos(w)
+            feet = {k: F0[k] + Vector((0, (L * (-0.35 + 0.9 * u) if k[0] == 'h' else L * (0.25 - 0.7 * u)), L * 0.3 * math.sin(w / 2) ** 2)) for k in F0}
+            rig.pose(pitch=-8 + 16 * u, body_dz=L * 0.25 * math.sin(w / 2) ** 2, neck=-10, feet=feet, hock_tilt={'hl': 0.8, 'hr': 0.8})
+            return
+        # Galopp: die Hinterläufe kurz nacheinander, dann die Vorderläufe, mit einer Schwebephase
+        st = L * 1.3
+        phase = {'hl': 0.0, 'hr': 0.1, 'vl': 0.45, 'vr': 0.55}
+        feet = {k: foot_path((t - ph) % 1.0, 0.38, st, L * 0.32, F0[k]) for k, ph in phase.items()}
+        rig.pose(body_dz=L * 0.03 + L * 0.05 * math.sin(w - 1.2), pitch=5 * math.sin(w + 0.6), neck=-6 + 5 * math.sin(w), head=4,
+                 tail=(0, 18 + 6 * math.sin(w)), feet=feet)
+    elif name == 'erlegt':
+        set_pose(rig, A, 'erlegt')
+        wurzel_uebernehmen(rig.arm, 'koerper')
+
+def gang_gans(arm, name, t):
+    pb = arm.pose.bones
+    for p in pb: p.rotation_euler = (0, 0, 0); p.location = (0, 0, 0)
+    arm.rotation_euler = (0, 0, 0); arm.location = (0, 0, 0)
+    r, w = math.radians, 2 * math.pi * t
+    if name == 'stehen':
+        pb['hals'].rotation_euler = (r(3 * math.sin(w)), r(4 * math.sin(w * 2)), 0)
+    elif name == 'gehen':
+        s = math.sin(w)
+        pb['bein_l'].rotation_euler = (r(24 * s), 0, 0); pb['bein_r'].rotation_euler = (r(-24 * s), 0, 0)
+        pb['koerper'].rotation_euler = (0, r(6 * s), 0); pb['koerper'].location = (0, 0, 0.006 * abs(math.cos(w)))
+        pb['hals'].rotation_euler = (r(-6 + 4 * math.sin(2 * w)), 0, 0)
+    elif name == 'grasen':
+        pb['hals'].rotation_euler = (r(75 + 4 * math.sin(w)), 0, 0); pb['kopf'].rotation_euler = (r(25 + 6 * math.sin(w * 4)), 0, 0)
+        pb['koerper'].rotation_euler = (r(8), 0, 0)
+    elif name == 'rennen':
+        s = math.sin(w)
+        pb['bein_l'].rotation_euler = (r(34 * s), 0, 0); pb['bein_r'].rotation_euler = (r(-34 * s), 0, 0)
+        pb['hals'].rotation_euler = (r(-25), 0, 0); pb['kopf'].rotation_euler = (r(10), 0, 0)
+        pb['koerper'].rotation_euler = (0, r(5 * s), 0)
+        fl = 25 * math.sin(w * 2)
+        pb['fluegel_l'].rotation_euler = (0, r(-70 - fl), r(-25)); pb['fluegel_r'].rotation_euler = (0, r(70 + fl), r(25))
+    elif name == 'erlegt':
+        goose_pose(arm, 'erlegt')
+        for p in pb: p.rotation_mode = 'QUATERNION'
+        wurzel_uebernehmen(arm, 'koerper')
+        return
+    bpy.context.view_layer.update()
+
+def make_glb(key):
+    sc = reset_scene()
+    sc.render.fps = FPS
+    if key == 'gans' or key in VOEGEL:
+        A = dict(GANS, key='gans') if key == 'gans' else dict(VOEGEL[key], key=key)
+        arm = build_goose(A) if key == 'gans' else build_bird(A)
+        posefn = lambda n, t: gang_gans(arm, n, t)
+        hoehe, bein = A.get('hoehe', 0.72), A.get('huefte', 0.27)
+    else:
+        A = dict(ARTEN[key], key=key)
+        parts = build_quad(A)
+        paint(parts['koerper'], A, 'koerper')
+        for o in parts['beine'].values(): paint(o, A, 'bein')
+        if parts['schwanz']: paint(parts['schwanz'], A, 'schwanz')
+        paint_ears(parts['kopf'], A)
+        rig = Rig(A, parts)
+        arm = rig.arm
+        posefn = lambda n, t: gang_vier(rig, A, n, t)
+        hoehe, bein = max(z for (_, z, r) in A['kopf']) + 0.1, rig.leg_len
+    for o in [o for o in sc.objects if o.type == 'MESH']:
+        fell_backen(o, A); grundfarbe(o)
+    tier = zusammenfuegen(arm)
+    # Bewegungen als Aktionen (alle Knochen mit Drehung und Lage je Bild)
+    for p in arm.pose.bones: p.rotation_mode = 'QUATERNION'
+    arm.animation_data_create()
+    for a in list(bpy.data.actions): bpy.data.actions.remove(a)
+    acts = {}
+    for name, n in CLIPS.items():
+        act = bpy.data.actions.new(name); act.use_fake_user = True
+        arm.animation_data.action = act
+        for i in range(n + 1 if n > 1 else 2):
+            posefn(name, (i % n) / n if n > 1 else 0.0)
+            for p in arm.pose.bones: p.rotation_mode = 'QUATERNION'
+            bpy.context.view_layer.update()
+            for p in arm.pose.bones:
+                p.keyframe_insert('rotation_quaternion', frame=i); p.keyframe_insert('location', frame=i)
+        acts[name] = act
+    # Ruhehaltung zurück, eine Aktion zugewiesen (der Exporter erkennt so das Skelett als Träger)
+    for p in arm.pose.bones: p.rotation_quaternion = (1, 0, 0, 0); p.location = (0, 0, 0)
+    arm.rotation_euler = (0, 0, 0); arm.location = (0, 0, 0)
+    arm.animation_data.action = acts['stehen']
+    if hasattr(arm.animation_data, 'action_slot') and acts['stehen'].slots: arm.animation_data.action_slot = acts['stehen'].slots[0]
+    bpy.ops.object.select_all(action='DESELECT'); arm.select_set(True); tier.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    ziel = os.path.join(OUT, f'tier_{key}.glb')
+    args = dict(filepath=ziel, export_format='GLB', use_selection=True, export_animations=True, export_animation_mode='ACTIONS',
+                export_force_sampling=True, export_frame_step=1, export_optimize_animation_size=True, export_skins=True,
+                export_morph=False, export_yup=True, export_def_bones=False, export_reset_pose_bones=True,
+                export_anim_slide_to_zero=False, export_materials='EXPORT', export_extras=False, export_apply=False)
+    try: bpy.ops.export_scene.gltf(**args, export_vertex_color='ACTIVE')
+    except TypeError: bpy.ops.export_scene.gltf(**args)
+    # Schrittfrequenz nach der Beinlänge (kurze Beine trippeln schneller), Doppelschritte je Sekunde
+    gehen = round(max(0.8, min(2.4, 1.15 * math.sqrt(0.45 / max(0.1, bein)))), 2)
+    rennen = round(max(1.6, min(4.0, 2.3 * math.sqrt(0.45 / max(0.1, bein)))), 2)
+    info = {'px_m': float(A['px_m']), 'hoehe': round(hoehe, 3), 'gehen': gehen, 'rennen': rennen,
+            'eckpunkte': len(tier.data.vertices), 'bew': {n: round(max(1, c) / FPS, 4) for n, c in CLIPS.items()}}
+    print('GLB', key, json.dumps(info), flush=True)
+    return info
+
+if opt.get('glb'):
+    meta_path = os.path.join(OUT, 'tiere3d.json')
+    meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+    for key in NUR:
+        meta[key] = make_glb(key)
+        json.dump(meta, open(meta_path, 'w'), indent=1, ensure_ascii=False)
+    print('alle fertig')
+    sys.exit(0)
 
 meta_path = os.path.join(OUT, 'tiere.json')
 meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
