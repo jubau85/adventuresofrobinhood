@@ -268,5 +268,110 @@
    "erlegt": 0.0417
   },
   "verdichtet": 70888
+ },
+ "auerochse": {
+  "px_m": 46.0,
+  "hoehe": 1.5,
+  "gehen": 0.8,
+  "rennen": 1.6,
+  "eckpunkte": 5320,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 314800
+ },
+ "wisent": {
+  "px_m": 50.0,
+  "hoehe": 1.12,
+  "gehen": 0.8,
+  "rennen": 1.6,
+  "eckpunkte": 4608,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 282808
+ },
+ "elch": {
+  "px_m": 42.0,
+  "hoehe": 1.84,
+  "gehen": 0.8,
+  "rennen": 1.6,
+  "eckpunkte": 7668,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 416676
+ },
+ "steinbock": {
+  "px_m": 80.0,
+  "hoehe": 1.26,
+  "gehen": 0.9,
+  "rennen": 1.79,
+  "eckpunkte": 5696,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 329960
+ },
+ "gaemse": {
+  "px_m": 110.0,
+  "hoehe": 1.08,
+  "gehen": 0.98,
+  "rennen": 1.96,
+  "eckpunkte": 6612,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 370412
+ },
+ "wildpferd": {
+  "px_m": 60.0,
+  "hoehe": 1.62,
+  "gehen": 0.8,
+  "rennen": 1.6,
+  "eckpunkte": 5146,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 306484
+ },
+ "rentier": {
+  "px_m": 70.0,
+  "hoehe": 1.4,
+  "gehen": 0.83,
+  "rennen": 1.66,
+  "eckpunkte": 7010,
+  "bew": {
+   "stehen": 2.0,
+   "gehen": 1.0,
+   "rennen": 0.6667,
+   "grasen": 2.0,
+   "erlegt": 0.0417
+  },
+  "verdichtet": 387256
  }
 }

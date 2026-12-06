@@ -7939,13 +7939,17 @@ function drawCorpse(c, f, x, y) {
 const TIER = {'schaf':[149,134,74.5,97.8],'kuh':[135,125,67.5,90.0],'huhn':[148,112,74.0,90.1],'hirsch':[127,127,63.5,92.8],'reh':[135,139,67.5,102.3],'ente':[115,112,57.5,91.9],'pferd':[224,192,105.5,171],'klepper':[224,192,105.5,171],'packpferd':[224,192,105.5,171],'schlachtross':[224,192,105.5,171],
   // Hof und Wald
   'hund':[154,131,77.0,92.7],'wolf':[156,135,78.0,96.7],'fuchs':[194,143,97.0,102.3],'baer':[108,100,54.0,70.7],'wildschwein':[135,117,67.5,80.7],'schwein':[148,113,74.0,78.2],
-  'ziege':[135,134,67.5,97.9],'esel':[125,130,62.5,95.2],'katze':[160,131,80.0,96.1],'hase':[117,139,58.5,103.5],'luchs':[149,147,74.5,107.3],'gans':[173,154,86.5,125.9]};
+  'ziege':[135,134,67.5,97.9],'esel':[125,130,62.5,95.2],'katze':[160,131,80.0,96.1],'hase':[117,139,58.5,103.5],'luchs':[149,147,74.5,107.3],'gans':[173,154,86.5,125.9],
+  'auerochse':[127,124,63.5,89.4],'wisent':[111,104,55.5,75.3],'elch':[107,117,53.5,84.3],'steinbock':[129,142,64.5,109.0],'gaemse':[135,143,67.5,106.4],'wildpferd':[120,121,60.0,86.6],'rentier':[148,157,74.0,119.5]};
 // Maßstab je Tier, aus der Höhe im Bild und der echten Größe (Schaf 0,9 m, Kuh 1,5 m, Hirsch mit Geweih 2 m, Reh 1,1 m, Huhn 0,45 m, Ente 0,3 m)
 const TIER_K = {'schaf':0.1979,'kuh':0.3746,'huhn':0.1012,'hirsch':0.4046,'reh':0.251,'ente':0.0851,'pferd':0.2616,'klepper':0.24,'packpferd':0.2616,'schlachtross':0.28,
-  'hund':0.1811,'wolf':0.1958,'fuchs':0.1173,'baer':0.3353,'wildschwein':0.2136,'schwein':0.1955,'ziege':0.1955,'esel':0.3137,'katze':0.1129,'hase':0.113,'luchs':0.1563,'gans':0.1336};
+  'hund':0.1811,'wolf':0.1958,'fuchs':0.1173,'baer':0.3353,'wildschwein':0.2136,'schwein':0.1955,'ziege':0.1955,'esel':0.3137,'katze':0.1129,'hase':0.113,'luchs':0.1563,'gans':0.1336,
+  'auerochse':0.5095,'wisent':0.4692,'elch':0.5587,'steinbock':0.2945,'gaemse':0.2129,'wildpferd':0.3918,'rentier':0.3351};
 // Die Blender-Tiere haben alle einen Laufschritt (Spalte 4); Schattengröße (Halbachsen) nach Tiergröße
-const TIER_RENNT = { schaf: 1, kuh: 1, huhn: 1, ente: 1, hirsch: 1, reh: 1, hund: 1, wolf: 1, fuchs: 1, baer: 1, wildschwein: 1, schwein: 1, ziege: 1, esel: 1, katze: 1, hase: 1, luchs: 1, gans: 1 };
-const TIER_SCHATTEN = { huhn: [3.5, 1.5], katze: [4.4, 1.7], hase: [4.2, 1.6], gans: [5, 1.9], fuchs: [5.5, 2], hund: [6, 2.2], luchs: [6, 2.2], ziege: [6.5, 2.4], baer: [9.5, 3.2], esel: [8.5, 3] };
+const TIER_RENNT = { schaf: 1, kuh: 1, huhn: 1, ente: 1, hirsch: 1, reh: 1, hund: 1, wolf: 1, fuchs: 1, baer: 1, wildschwein: 1, schwein: 1, ziege: 1, esel: 1, katze: 1, hase: 1, luchs: 1, gans: 1,
+  auerochse: 1, wisent: 1, elch: 1, steinbock: 1, gaemse: 1, wildpferd: 1, rentier: 1 };
+const TIER_SCHATTEN = { huhn: [3.5, 1.5], katze: [4.4, 1.7], hase: [4.2, 1.6], gans: [5, 1.9], fuchs: [5.5, 2], hund: [6, 2.2], luchs: [6, 2.2], ziege: [6.5, 2.4], baer: [9.5, 3.2], esel: [8.5, 3],
+  auerochse: [11, 3.6], wisent: [11, 3.6], elch: [10, 3.2], steinbock: [7, 2.5], gaemse: [6, 2.2], wildpferd: [9.5, 3.2], rentier: [8, 2.8] };
 // Spalte und Zeile malen; flip spiegelt. Beim Herauszoomen die passende verkleinerte Stufe des Bogens.
 function drawTierCell(c, kind, col, row, flip, color = '#808080') {
   const T = TIER[kind], spr = T && ART[`tier_${kind}`] ? figSprite(`tier_${kind}`, color) : null;

@@ -221,6 +221,98 @@ ARTEN = {
         ohren=[dict(at=(0.05, -0.41, 1.04), groesse=(0.03, 0.01, 0.075), kipp=(-25, 0, -45))],
         farben=dict(ruecken='#9a5a2e', bauch='#c08a5a', beine='#7a4a2a', schnauze='#2a1c14', spitze='#9a5a2e', nase='#100c0a'),
         spiegel='#f0e8d8', hufe=True, px_m=110),
+    # ---- Regionale und um 1190 noch lebende, heute ausgestorbene Tiere
+    # Auerochse (Stier): groß und hochbeinig, schwarz mit hellem Aalstrich und hellem Maul, lange helle Hörner nach vorn
+    # und oben geschwungen, mit dunklen Spitzen. Polen, Litauen, Preußen, Ungarn.
+    'auerochse': art(name='Auerochse', bx=0.19,
+        rumpf=[(0.85, 1.30, 0.20), (0.72, 1.33, 0.35), (0.15, 1.34, 0.40), (-0.40, 1.40, 0.42), (-0.60, 1.48, 0.33)],
+        hals=[(-0.80, 1.45, 0.27), (-0.98, 1.40, 0.21)],
+        kopf=[(-1.06, 1.40, 0.18), (-1.16, 1.30, 0.17), (-1.28, 1.13, 0.13), (-1.34, 1.07, 0.12)],
+        schwanz=[(0.88, 1.40, 0.035), (0.93, 1.10, 0.028), (0.94, 0.78, 0.024), (0.94, 0.68, 0.05)],
+        v=[(-0.52, 1.25), (-0.55, 0.55), (-0.56, 0.0)], h=[(0.62, 1.28), (0.52, 0.86), (0.68, 0.44), (0.66, 0.0)],
+        r_bein=(0.16, 0.085, 0.075),
+        ohren=[dict(at=(0.13, -1.06, 1.42), groesse=(0.06, 0.016, 0.10), kipp=(10, 0, -85))],
+        extra=['auerhoerner'],
+        farben=dict(ruecken='#221b16', bauch='#2e251e', beine='#1c1713', schnauze='#d4c7ac', spitze='#1c1713', nase='#2a2420'),
+        aalstrich='#c4ae86', aalstrich_n=0.96, hufe=True, px_m=46, aufsatz=0.6),
+    # Wisent: hoher Widerrist mit Buckel, tief getragener, mächtiger Kopf mit Bart, kurze dunkle Hörner, dunkelbraun mit
+    # langem Haar vorn. Polen, Litauen, Preußen, Ungarn.
+    'wisent': art(name='Wisent', bx=0.19,
+        rumpf=[(0.75, 1.05, 0.18), (0.62, 1.10, 0.32), (0.15, 1.24, 0.40), (-0.28, 1.42, 0.46), (-0.46, 1.46, 0.40)],
+        hals=[(-0.64, 1.28, 0.32), (-0.78, 1.10, 0.26)],
+        kopf=[(-0.86, 1.02, 0.22), (-0.96, 0.90, 0.20), (-1.04, 0.76, 0.15), (-1.08, 0.72, 0.13)],
+        schwanz=[(0.78, 1.10, 0.03), (0.82, 0.85, 0.025), (0.83, 0.62, 0.04)],
+        v=[(-0.42, 1.15), (-0.45, 0.50), (-0.46, 0.0)], h=[(0.52, 1.02), (0.44, 0.70), (0.58, 0.37), (0.56, 0.0)],
+        r_bein=(0.17, 0.09, 0.075),
+        ohren=[dict(at=(0.17, -0.86, 1.04), groesse=(0.05, 0.016, 0.08), kipp=(20, 0, -90))],
+        extra=['bisonhoerner', 'bart'], bart_gross=2.6,
+        farben=dict(ruecken='#6e5036', bauch='#3e2c20', beine='#2a1f17', schnauze='#2a1e16', spitze='#2a1e16', nase='#141010'),
+        maehne='#2e2016', kopf_farbe='#2c2018', hufe=True, px_m=50, aufsatz=0.2),
+    # Elch (Hirsch): sehr hochbeinig, Widerrist höher als die Kruppe, lange überhängende Nase, Glocke am Hals, breite
+    # Schaufeln; schwarzbraun mit hellen Läufen. Skandinavien, Polen, Preußen.
+    'elch': art(name='Elch', bx=0.15,
+        rumpf=[(0.62, 1.36, 0.14), (0.52, 1.38, 0.29), (0.10, 1.44, 0.33), (-0.28, 1.55, 0.34), (-0.42, 1.62, 0.27)],
+        hals=[(-0.56, 1.66, 0.18), (-0.68, 1.72, 0.15)],
+        kopf=[(-0.76, 1.74, 0.13), (-0.86, 1.66, 0.12), (-1.00, 1.52, 0.10), (-1.08, 1.45, 0.095)],
+        schwanz=[(0.65, 1.38, 0.03), (0.67, 1.30, 0.025)],
+        v=[(-0.40, 1.42), (-0.43, 0.62), (-0.44, 0.0)], h=[(0.50, 1.36), (0.42, 0.94), (0.58, 0.45), (0.56, 0.0)],
+        r_bein=(0.10, 0.045, 0.04),
+        ohren=[dict(at=(0.08, -0.77, 1.83), groesse=(0.045, 0.014, 0.13), kipp=(-20, 0, -60))],
+        extra=['schaufeln', 'glocke'],
+        farben=dict(ruecken='#3a2a1e', bauch='#2c2018', beine='#8a7c66', schnauze='#2e2219', spitze='#3a2a1e', nase='#141010'),
+        hufe=True, px_m=42, aufsatz=0.4),
+    # Steinbock: gedrungen, graubraun mit hellem Bauch und dunklen Läufen, mächtige zurückgebogene Hörner mit Wülsten,
+    # kurzer Bart. Alpen und Pyrenäen.
+    'steinbock': art(name='Steinbock', bx=0.11,
+        rumpf=[(0.42, 0.82, 0.10), (0.32, 0.82, 0.17), (0.0, 0.81, 0.19), (-0.25, 0.83, 0.19), (-0.36, 0.88, 0.15)],
+        hals=[(-0.44, 0.98, 0.11), (-0.50, 1.10, 0.09)],
+        kopf=[(-0.53, 1.16, 0.085), (-0.59, 1.15, 0.08), (-0.69, 1.05, 0.05), (-0.73, 1.01, 0.04)],
+        schwanz=[(0.45, 0.86, 0.03), (0.48, 0.90, 0.025)],
+        v=[(-0.31, 0.74), (-0.32, 0.30), (-0.33, 0.0)], h=[(0.33, 0.76), (0.26, 0.50), (0.38, 0.22), (0.36, 0.0)],
+        r_bein=(0.065, 0.032, 0.03),
+        ohren=[dict(at=(0.07, -0.54, 1.18), groesse=(0.028, 0.01, 0.06), kipp=(-20, 0, -70))],
+        extra=['steinbockhoerner', 'bart'],
+        farben=dict(ruecken='#7a6a54', bauch='#cbbfa6', beine='#40362c', schnauze='#5a4c3c', spitze='#3a3028', nase='#1a1512'),
+        aalstrich='#4a3e32', hufe=True, px_m=80, aufsatz=0.35),
+    # Gämse: schlank, dunkelbraun mit schwarzen Läufen, weißes Gesicht mit dunklem Zügel durchs Auge, kurze schwarze,
+    # hinten eingehakte Krucken. Alpen, Pyrenäen, Tatra.
+    'gaemse': art(name='Gämse', bx=0.075,
+        rumpf=[(0.32, 0.68, 0.07), (0.25, 0.68, 0.12), (0.0, 0.67, 0.13), (-0.20, 0.69, 0.13), (-0.28, 0.73, 0.10)],
+        hals=[(-0.34, 0.82, 0.075), (-0.39, 0.93, 0.06)],
+        kopf=[(-0.41, 0.98, 0.058), (-0.46, 0.97, 0.054), (-0.53, 0.90, 0.034), (-0.56, 0.88, 0.027)],
+        schwanz=[(0.35, 0.70, 0.02), (0.37, 0.66, 0.015)],
+        v=[(-0.25, 0.62), (-0.26, 0.27), (-0.27, 0.0)], h=[(0.27, 0.64), (0.21, 0.42), (0.31, 0.19), (0.29, 0.0)],
+        r_bein=(0.05, 0.022, 0.021),
+        ohren=[dict(at=(0.05, -0.42, 1.02), groesse=(0.026, 0.01, 0.065), kipp=(-25, 0, -45))],
+        extra=['gamskrucken'],
+        farben=dict(ruecken='#4a3a2c', bauch='#7a6650', beine='#221a14', schnauze='#eae2d0', spitze='#221a14', nase='#141010'),
+        kopf_farbe='#e6dccb', zuegel='#1e1712', aalstrich='#221a14', hufe=True, px_m=110),
+    # Wildpferd (Tarpan): mausgrau mit hellem Maul, dunkler Stehmähne, Aalstrich und dunklen Beinen. Polen, Preußen,
+    # Ungarn.
+    'wildpferd': art(name='Wildpferd', bx=0.13,
+        rumpf=[(0.55, 1.05, 0.12), (0.44, 1.08, 0.22), (0.02, 1.06, 0.24), (-0.36, 1.08, 0.24), (-0.48, 1.16, 0.18)],
+        hals=[(-0.60, 1.30, 0.14), (-0.70, 1.45, 0.11)],
+        kopf=[(-0.75, 1.52, 0.10), (-0.84, 1.38, 0.09), (-0.96, 1.21, 0.072), (-1.01, 1.15, 0.066)],
+        schwanz=[(0.58, 1.08, 0.04), (0.65, 0.85, 0.05), (0.67, 0.58, 0.045)],
+        v=[(-0.40, 0.98), (-0.42, 0.42), (-0.43, 0.0)], h=[(0.44, 1.0), (0.37, 0.68), (0.50, 0.34), (0.48, 0.0)],
+        r_bein=(0.10, 0.05, 0.045),
+        ohren=[dict(at=(0.05, -0.75, 1.60), groesse=(0.03, 0.01, 0.065), kipp=(-15, 0, -20))],
+        extra=['maehne'], maehne_h=0.075, schwanz_dunkel=True,
+        farben=dict(ruecken='#857560', bauch='#b6a68a', beine='#2e2620', schnauze='#c4b49a', spitze='#2a2420', nase='#2a2420'),
+        aalstrich='#2e2620', hufe=True, px_m=60),
+    # Rentier: graubraun mit hellem Hals, Bauch und Spiegel, lange zurück und vorn geschwungene Stangen mit einer
+    # Augschaufel über der Stirn. Die Hochebenen Südnorwegens.
+    'rentier': art(name='Rentier', bx=0.11,
+        rumpf=[(0.46, 0.92, 0.10), (0.38, 0.93, 0.18), (0.03, 0.93, 0.20), (-0.27, 0.96, 0.20), (-0.38, 1.02, 0.16)],
+        hals=[(-0.47, 1.12, 0.12), (-0.55, 1.24, 0.10)],
+        kopf=[(-0.59, 1.30, 0.085), (-0.66, 1.27, 0.08), (-0.76, 1.18, 0.06), (-0.80, 1.14, 0.055)],
+        schwanz=[(0.49, 0.95, 0.03), (0.51, 0.90, 0.025)],
+        v=[(-0.34, 0.86), (-0.36, 0.38), (-0.37, 0.0)], h=[(0.38, 0.88), (0.31, 0.58), (0.43, 0.27), (0.41, 0.0)],
+        r_bein=(0.075, 0.036, 0.04),
+        ohren=[dict(at=(0.06, -0.60, 1.36), groesse=(0.03, 0.01, 0.07), kipp=(-20, 0, -60))],
+        extra=['rengeweih'],
+        farben=dict(ruecken='#6e604e', bauch='#e2dccf', beine='#4a3e32', schnauze='#5a4c3e', spitze='#ece6da', nase='#2a2420'),
+        maehne='#d8d0c0', spiegel='#ece6da', hufe=True, px_m=70, aufsatz=0.7),
 }
 
 # Vögel (Huhn, Ente): Bauplan wie die Gans (build_bird), Knochen mit denselben Namen
@@ -427,7 +519,8 @@ def build_quad(A):
             o.data.materials.append(hmat); head_parts.append(o)
     if 'bart' in extra:
         k3 = A['kopf'][-2]
-        bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.018, radius2=0.004, depth=0.08, location=(0, k3[0] + 0.01, k3[1] - k3[2] * DICK - 0.03), rotation=(math.radians(180), 0, 0))
+        bg = A.get('bart_gross', 1.0)
+        bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.018 * bg, radius2=0.004 * bg, depth=0.08 * bg, location=(0, k3[0] + 0.01, k3[1] - k3[2] * DICK - 0.03 * bg), rotation=(math.radians(180), 0, 0))
         o = bpy.context.active_object; o.data.materials.append(flat_material('bart', F['schnauze'], 0.9)); head_parts.append(o)
     if 'kuhhoerner' in extra:
         hmat = flat_material('hornk', '#d8ccb2', 0.45)
@@ -458,7 +551,8 @@ def build_quad(A):
     if 'maehne' in extra:
         # kurze Stehmähne vom Widerrist über den Hals bis zwischen die Ohren
         pts = [A['rumpf'][-1], *A['hals'], A['kopf'][0]]
-        nodes2 = [(Vector((0, y + 0.01, z + r * DICK * 0.85)), (0.018, 0.045)) for (y, z, r) in pts]
+        mh = A.get('maehne_h', 0.045)
+        nodes2 = [(Vector((0, y + 0.01, z + r * DICK * (0.85 if mh <= 0.045 else 0.95))), (0.018, mh)) for (y, z, r) in pts]
         o = skin_object('maehne', nodes2, [(i, i + 1) for i in range(len(nodes2) - 1)], levels=1)
         o.data.materials.append(flat_material('maehnef', F['spitze'], 0.9)); body_parts.append(o)
     if 'kamm' in extra:
@@ -467,6 +561,95 @@ def build_quad(A):
         nodes2 = [(Vector((0, y, z + r * DICK * 0.92)), (0.02, 0.035)) for (y, z, r) in pts]
         o = skin_object('kamm', nodes2, [(i, i + 1) for i in range(len(nodes2) - 1)], levels=1)
         o.data.materials.append(flat_material('kammf', '#1e1915', 0.95)); body_parts.append(o)
+    k0 = A['kopf'][0]
+    if 'auerhoerner' in extra:
+        # lange helle Hörner: seitlich heraus, nach vorn und oben geschwungen, die Spitzen dunkel
+        hmat = flat_material('hornau', '#d6c8a8', 0.45); smat = flat_material('hornsp', '#1e1a16', 0.4)
+        for sgn in (1, -1):
+            pts = [(sgn * 0.09, k0[0] + 0.02, k0[1] + 0.11), (sgn * 0.26, k0[0] + 0.0, k0[1] + 0.18), (sgn * 0.36, k0[0] - 0.08, k0[1] + 0.32),
+                   (sgn * 0.36, k0[0] - 0.16, k0[1] + 0.50), (sgn * 0.29, k0[0] - 0.18, k0[1] + 0.64)]
+            o = skin_object('horn', [(Vector(p), r) for p, r in zip(pts[:4], (0.062, 0.05, 0.036, 0.024))], [(0, 1), (1, 2), (2, 3)], levels=1)
+            o.data.materials.append(hmat); head_parts.append(o)
+            o = skin_object('horn', [(Vector(pts[3]), 0.024), (Vector(pts[4]), 0.007)], [(0, 1)], levels=1)
+            o.data.materials.append(smat); head_parts.append(o)
+    if 'bisonhoerner' in extra:
+        # kurze dunkle Hörner, seitlich heraus und hoch
+        hmat = flat_material('hornb', '#7a7064', 0.45)
+        for sgn in (1, -1):
+            pts = [(sgn * 0.12, k0[0] + 0.02, k0[1] + 0.13), (sgn * 0.25, k0[0] + 0.0, k0[1] + 0.18), (sgn * 0.30, k0[0] - 0.03, k0[1] + 0.29), (sgn * 0.27, k0[0] - 0.01, k0[1] + 0.38)]
+            o = skin_object('horn', [(Vector(p), r) for p, r in zip(pts, (0.042, 0.032, 0.019, 0.007))], [(0, 1), (1, 2), (2, 3)], levels=1)
+            o.data.materials.append(hmat); head_parts.append(o)
+    if 'schaufeln' in extra:
+        # Elchschaufeln: kurze Stange seitlich heraus, dann eine breite, flache Schaufel nach außen und hinten, am Rand
+        # die Sprossen
+        gmat = flat_material('schaufel', '#7e6a52', 0.6)
+        for sgn in (1, -1):
+            a0 = Vector((sgn * 0.07, k0[0] + 0.02, k0[1] + 0.08)); a1 = Vector((sgn * 0.20, k0[0] + 0.03, k0[1] + 0.14))
+            o = skin_object('stange', [(a0, 0.04), (a1, 0.034)], [(0, 1)], levels=1)
+            o.data.materials.append(gmat); head_parts.append(o)
+            U = Vector((sgn, 0, 0.95)).normalized(); W = Vector((0, 1, 0.2)).normalized(); N = U.cross(W).normalized()
+            c = a1 + U * 0.2 + W * 0.05
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1, location=(0, 0, 0))
+            o = bpy.context.active_object; o.name = 'schaufel'
+            o.data.transform(Matrix(((U.x * 0.24, W.x * 0.17, N.x * 0.028, c.x), (U.y * 0.24, W.y * 0.17, N.y * 0.028, c.y),
+                                     (U.z * 0.24, W.z * 0.17, N.z * 0.028, c.z), (0, 0, 0, 1))))
+            for p in o.data.polygons: p.use_smooth = True
+            o.data.materials.append(gmat); head_parts.append(o)
+            for ph in (-40, -10, 20, 50, 80, 110, 140):
+                w = math.radians(ph)
+                rim = c + U * 0.24 * math.cos(w) + W * 0.17 * math.sin(w)
+                d = (U * math.cos(w) + W * math.sin(w) + Vector((0, 0, 0.5))).normalized()
+                o = skin_object('spross', [(rim - d * 0.02, 0.018), (rim + d * 0.08, 0.005)], [(0, 1)], levels=1)
+                o.data.materials.append(gmat); head_parts.append(o)
+    if 'glocke' in extra:
+        # der „Bart“ des Elchs: ein Hautlappen unter der Kehle
+        h1 = A['hals'][-1]
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.04, radius2=0.012, depth=0.2, location=(0, h1[0] - 0.02, h1[1] - h1[2] * DICK - 0.06), rotation=(math.radians(180), 0, 0))
+        o = bpy.context.active_object; o.data.materials.append(flat_material('glocke', F['ruecken'], 0.9)); head_parts.append(o)
+    if 'steinbockhoerner' in extra:
+        # mächtige, nach hinten gebogene Hörner mit Querwülsten
+        hmat = flat_material('hornst', '#6e5e48', 0.55)
+        for sgn in (1, -1):
+            base = Vector((sgn * 0.035, k0[0] + 0.0, k0[1] + 0.07)); R = 0.30; C = base + Vector((0, R, 0))
+            nodes2 = []
+            for i in range(13):
+                th = math.radians(150 * i / 12)
+                p = C + Vector((0, -R * math.cos(th), R * math.sin(th) * 1.15))
+                p.x = sgn * (0.035 + 0.10 * i / 12)
+                r = (0.046 - 0.032 * i / 12) * (1.18 if i % 2 else 1.0)
+                nodes2.append((p, r))
+            o = skin_object('horn', nodes2, [(i, i + 1) for i in range(len(nodes2) - 1)], levels=1)
+            o.data.materials.append(hmat); head_parts.append(o)
+    if 'gamskrucken' in extra:
+        # kurze schwarze Krucken: senkrecht hoch, oben nach hinten eingehakt
+        hmat = flat_material('krucke', '#141210', 0.4)
+        for sgn in (1, -1):
+            pts = [(sgn * 0.025, k0[0] - 0.01, k0[1] + 0.06), (sgn * 0.03, k0[0] - 0.012, k0[1] + 0.13), (sgn * 0.033, k0[0] + 0.0, k0[1] + 0.19),
+                   (sgn * 0.033, k0[0] + 0.035, k0[1] + 0.21), (sgn * 0.033, k0[0] + 0.06, k0[1] + 0.185)]
+            o = skin_object('horn', [(Vector(p), r) for p, r in zip(pts, (0.013, 0.011, 0.009, 0.007, 0.003))], [(i, i + 1) for i in range(4)], levels=1)
+            o.data.materials.append(hmat); head_parts.append(o)
+    if 'rengeweih' in extra:
+        # lange Stangen nach hinten oben und wieder nach vorn, oben ein paar Enden, vorn eine flache Augschaufel über
+        # der Stirn (nur auf einer Seite, wie oft beim Ren)
+        gmat = flat_material('rengeweih', '#a8916e', 0.6)
+        for sgn in (1, -1):
+            st = [(sgn * 0.05, k0[0] + 0.02, k0[1] + 0.07), (sgn * 0.15, k0[0] + 0.13, k0[1] + 0.26), (sgn * 0.21, k0[0] + 0.15, k0[1] + 0.47),
+                  (sgn * 0.21, k0[0] + 0.06, k0[1] + 0.64), (sgn * 0.17, k0[0] - 0.05, k0[1] + 0.72)]
+            o = skin_object('stange', [(Vector(p), r) for p, r in zip(st, (0.026, 0.021, 0.017, 0.013, 0.008))], [(i, i + 1) for i in range(4)], levels=1)
+            o.data.materials.append(gmat); head_parts.append(o)
+            for (i, d, l) in ((2, (sgn * 0.3, 0.6, 0.4), 0.12), (3, (sgn * 0.4, -0.3, 0.6), 0.10), (4, (sgn * 0.3, -0.5, 0.5), 0.07)):
+                a0 = Vector(st[i]); a1 = a0 + Vector(d).normalized() * l
+                o = skin_object('spross', [(a0, 0.012), (a1, 0.004)], [(0, 1)], levels=1)
+                o.data.materials.append(gmat); head_parts.append(o)
+            # Eissprosse nach vorn
+            a0 = Vector(st[0]) + Vector((0, 0.02, 0.05)); a1 = a0 + Vector((sgn * 0.04, -0.16, 0.06))
+            o = skin_object('spross', [(a0, 0.014), (a1, 0.005)], [(0, 1)], levels=1)
+            o.data.materials.append(gmat); head_parts.append(o)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=6, radius=1, location=(0.02, k0[0] - 0.12, k0[1] + 0.12))
+        o = bpy.context.active_object; o.scale = (0.012, 0.075, 0.05); o.rotation_euler = (math.radians(-35), 0, 0)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        for p in o.data.polygons: p.use_smooth = True
+        o.data.materials.append(gmat); head_parts.append(o)
     return dict(koerper=body, beine=legs, schwanz=tail, kopf=head_parts, teile=body_parts, mats=mats)
 
 
@@ -500,11 +683,12 @@ def paint(o, A, rolle):
             c = c.lerp(F['schnauze'], u)
         if A.get('weisse_kehle') and not in_leg and p.y < A['rumpf'][-1][0] + 0.02 and n.z < 0.2 and p.z > leg_top * 0.7:
             c = c.lerp(F['bauch'], 0.85)
-        if in_tail and p.y > tip_y:
+        if in_tail and A.get('schwanz_dunkel'): c = F['spitze']
+        elif in_tail and p.y > tip_y:
             c = c.lerp(F['spitze'], smooth(min(1.0, (p.y - tip_y) / 0.05)))
         if A.get('sattel') and n.z > 0.35 and rumpf_y[1] > p.y > rumpf_y[-1] and not in_leg:
             c = c.lerp(Vector(hex3(A['sattel'])), 0.55 * smooth((n.z - 0.35) / 0.6))
-        if A.get('aalstrich') and n.z > 0.85 and not in_leg and p.y > A['kopf'][0][0]:
+        if A.get('aalstrich') and n.z > A.get('aalstrich_n', 0.85) and not in_leg and p.y > A['kopf'][0][0]:
             c = c.lerp(Vector(hex3(A['aalstrich'])), 0.7)
         if A.get('flecken', 0) > 0 and not in_leg:
             fs = A.get('fleck_skala', 9)
@@ -514,6 +698,12 @@ def paint(o, A, rolle):
             c = c.lerp(Vector(hex3(A['kopf_farbe'])), smooth(min(1.0, (A['hals'][-1][0] + 0.02 - p.y) / 0.05)))
         if A.get('spiegel') and not in_leg and p.y > A['rumpf'][1][0] - 0.04 and n.y > 0.25 and p.z > leg_top * 0.75:
             c = c.lerp(Vector(hex3(A['spiegel'])), 0.85 * smooth(min(1.0, (n.y - 0.25) / 0.35)))
+        if A.get('zuegel') and not in_leg and not in_tail and p.y < A['hals'][-1][0] + 0.02 and abs(n.x) > 0.25:
+            # dunkles Band vom Hornansatz durchs Auge zum Maulwinkel (Gämse)
+            a0 = Vector((A['kopf'][0][0] + 0.01, A['kopf'][0][1] + A['kopf'][0][2] * 0.9)); a1 = Vector((A['kopf'][-1][0] + 0.02, A['kopf'][-1][1] - 0.005))
+            q = Vector((p.y, p.z)); ab = a1 - a0
+            t2 = max(0.0, min(1.0, (q - a0).dot(ab) / ab.length_squared))
+            if (a0 + ab * t2 - q).length < 0.022: c = c.lerp(Vector(hex3(A['zuegel'])), 0.9)
         if A.get('maehne') and not in_leg and not in_tail and A['kopf'][0][0] < p.y < A['rumpf'][-1][0] + 0.06 and n.z < 0.6:
             c = c.lerp(Vector(hex3(A['maehne'])), 0.6)
         if A.get('streifen') and not in_leg:
@@ -993,7 +1183,7 @@ def make(key):
         rig = Rig(A, parts)
         posefn = lambda n: set_pose(rig, A, n)
         root = rig.arm
-        height = max(z for (_, z, r) in A['kopf']) + 0.1
+        height = max(z for (_, z, r) in A['kopf']) + 0.1 + A.get('aufsatz', 0)
     px_m = float(A['px_m'])
     if key == 'gans': length = 0.6
     elif key in VOEGEL: length = A['hoehe'] * 0.9

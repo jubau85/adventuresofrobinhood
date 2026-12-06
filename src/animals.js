@@ -20,24 +20,39 @@ import { sfxAt } from './audio.js';
 import { hourOf, seasonIndex, darkness } from './sim.js';
 
 const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3,
-  hund: 0.45, katze: 0.3, ziege: 0.28, schwein: 0.2, gans: 0.22, esel: 0.2, wolf: 0.5, baer: 0.32, luchs: 0.45, fuchs: 0.45, wildschwein: 0.4, hase: 0.55 };
+  hund: 0.45, katze: 0.3, ziege: 0.28, schwein: 0.2, gans: 0.22, esel: 0.2, wolf: 0.5, baer: 0.32, luchs: 0.45, fuchs: 0.45, wildschwein: 0.4, hase: 0.55,
+  auerochse: 0.3, wisent: 0.28, elch: 0.4, steinbock: 0.35, gaemse: 0.5, wildpferd: 0.5, rentier: 0.45 };
 // Wild im Wald: Es flieht, wenn du ihm zu nahe kommst (Abstand in Feldern, zu Pferd anderthalbmal so weit). Der Bär weicht
 // nicht, er droht (baerDroht).
-const WILD = { hirsch: 1, reh: 1, fuchs: 1, hase: 1, luchs: 1, wildschwein: 1, wolf: 1, baer: 1 };
-const SCHEU = { hirsch: 4.5, reh: 5.6, fuchs: 5, hase: 4, luchs: 6, wildschwein: 3.5, wolf: 6.5, baer: 0 };
+const WILD = { hirsch: 1, reh: 1, fuchs: 1, hase: 1, luchs: 1, wildschwein: 1, wolf: 1, baer: 1,
+  auerochse: 1, wisent: 1, elch: 1, steinbock: 1, gaemse: 1, wildpferd: 1, rentier: 1 };
+const SCHEU = { hirsch: 4.5, reh: 5.6, fuchs: 5, hase: 4, luchs: 6, wildschwein: 3.5, wolf: 6.5, baer: 0,
+  auerochse: 4, wisent: 3.5, elch: 4.5, steinbock: 5, gaemse: 6.5, wildpferd: 7, rentier: 6 };
 // Hochwild nach dem Forstrecht: Wer es ohne Recht erlegt, wildert
-const HOCHWILD = { hirsch: 1, reh: 1, wildschwein: 1 };
+const HOCHWILD = { hirsch: 1, reh: 1, wildschwein: 1, auerochse: 1, wisent: 1, elch: 1 };
 // Wehrt sich, statt zu fliehen; Laufgeschwindigkeit im Angriff (Felder je Sekunde) und Pause zwischen zwei Bissen
-const WEHRHAFT = { wolf: 1, baer: 1, wildschwein: 1 };
-const ANGRIFF_V = { wolf: 2.4, baer: 2.1, wildschwein: 2.3 };
-const BISS_PAUSE = { wolf: 1.1, baer: 1.6, wildschwein: 1.2 };
+// Ur, Wisent und Elch fliehen meist, doch verwundet gehen sie oft auf den Schützen los (WEHR_P: wie oft), mit wenigen
+// schweren Stößen (BISSE: höchstens so viele, dann trollen sie sich)
+const WEHRHAFT = { wolf: 1, baer: 1, wildschwein: 1, auerochse: 1, wisent: 1, elch: 1 };
+const ANGRIFF_V = { wolf: 2.4, baer: 2.1, wildschwein: 2.3, auerochse: 2.4, wisent: 2.2, elch: 2.3 };
+const BISS_PAUSE = { wolf: 1.1, baer: 1.6, wildschwein: 1.2, auerochse: 1.5, wisent: 1.6, elch: 1.4 };
+const BISSE = { wildschwein: 2, baer: 4, auerochse: 3, wisent: 2, elch: 2 };
+const WEHR_P = { auerochse: 0.8, wisent: 0.6, elch: 0.5 };
+const ANGRIFF_LAUT = { baer: 'WLD-005', wildschwein: 'WLD-013', auerochse: 'WLD-041', wisent: 'WLD-042', elch: 'WLD-043' };
+const ANGRIFF_TEXT = { baer: 'Der Bär greift an!', wildschwein: 'Ein Keiler geht auf dich los!', auerochse: 'Ein Ur senkt die Hörner und stürmt auf dich los!',
+  wisent: 'Ein Wisent geht auf dich los!', elch: 'Ein Elch schlägt mit den Vorderläufen nach dir!' };
+// Große Tiere reichen weiter
+const GROSS = { baer: 1, auerochse: 1, wisent: 1, elch: 1 };
 // Getroffen: Aufjaulen, Quieken, Brüllen, Fauchen
 // Laut bei einem Treffer (Kennungen der Geräuschliste, geraeusche.js; ohne Aufnahme der erzeugte Ersatz)
 const AUA = { hund: 'HOF-038', wolf: 'HOF-038', fuchs: 'HOF-038', schwein: 'HOF-019', wildschwein: 'HOF-019', baer: 'WLD-005', katze: 'HOF-042',
   luchs: 'WLD-007', gans: 'HOF-029', esel: 'HOF-032', ziege: 'HOF-015', hase: 'WLD-038', schaf: 'HOF-010', huhn: 'HOF-027', kuh: 'HOF-001',
-  reh: 'WLD-010', hirsch: 'WLD-010', klepper: 'PFD-006', packpferd: 'PFD-006', schlachtross: 'PFD-006' };
-// Laut beim Davonlaufen: das Reh schreckt, Wild bricht durchs Unterholz, der Hase hoppelt davon, Hühner flattern auf
-const FLUCHT = { reh: 'WLD-010', hirsch: 'WLD-011', wildschwein: 'WLD-014', hase: 'WLD-037', fuchs: 'WLD-011', luchs: 'WLD-011', huhn: 'HOF-027' };
+  reh: 'WLD-010', hirsch: 'WLD-010', klepper: 'PFD-006', packpferd: 'PFD-006', schlachtross: 'PFD-006',
+  auerochse: 'WLD-041', wisent: 'WLD-042', elch: 'WLD-043', steinbock: 'HOF-015', gaemse: 'WLD-044', wildpferd: 'PFD-006', rentier: 'WLD-048' };
+// Laut beim Davonlaufen: das Reh schreckt, Wild bricht durchs Unterholz, der Hase hoppelt davon, Hühner flattern auf,
+// die Gämse pfeift, unter dem Steinbock kollern Steine, Wildpferde galoppieren davon
+const FLUCHT = { reh: 'WLD-010', hirsch: 'WLD-011', wildschwein: 'WLD-014', hase: 'WLD-037', fuchs: 'WLD-011', luchs: 'WLD-011', huhn: 'HOF-027',
+  auerochse: 'WLD-011', wisent: 'WLD-011', elch: 'WLD-011', rentier: 'WLD-011', gaemse: 'WLD-044', steinbock: 'WLD-045', wildpferd: 'WLD-047' };
 const fluchtT = {};
 function fluchtLaut(a) {
   const id = FLUCHT[a.kind];
@@ -72,16 +87,25 @@ export const ANIMAL_INFO = {
   esel: { name: 'Esel', art: 'der', hp: 18, fleisch: [5, 8], felle: [1, 1], farm: true },
   // Wald (wildUmHelden); biss: Schaden je Biss
   wolf: { name: 'Wolf', art: 'der', hp: 18, felle: [1, 1], biss: 4 },
-  baer: { name: 'Bär', art: 'der', hp: 45, fleisch: [10, 16], felle: [2, 3], biss: 8 },
+  baer: { name: 'Bär', akk: 'Bären', art: 'der', hp: 45, fleisch: [10, 16], felle: [2, 3], biss: 8 },
   luchs: { name: 'Luchs', art: 'der', hp: 10, felle: [1, 1] },
   fuchs: { name: 'Fuchs', art: 'der', hp: 5, felle: [1, 1] },
   wildschwein: { name: 'Wildschwein', art: 'das', hp: 24, fleisch: [6, 10], felle: [1, 1], biss: 5 },
-  hase: { name: 'Hase', art: 'der', hp: 3, fleisch: [1, 1] },
+  hase: { name: 'Hase', akk: 'Hasen', art: 'der', hp: 3, fleisch: [1, 1] },
+  // Seltenes und regionales Wild: Ur und Wisent in den Wäldern im Osten, der Elch im Norden und Osten, Wildpferde
+  // (Tarpane) auf den Grasländern Polens und Ungarns, Steinbock und Gämse im Gebirge, das Rentier im Fjell
+  auerochse: { name: 'Auerochse', akk: 'Auerochsen', art: 'der', hp: 45, fleisch: [12, 18], felle: [2, 3], biss: 7 },
+  wisent: { name: 'Wisent', art: 'der', hp: 50, fleisch: [12, 18], felle: [2, 3], biss: 7 },
+  elch: { name: 'Elch', art: 'der', hp: 35, fleisch: [10, 15], felle: [1, 2], biss: 6 },
+  steinbock: { name: 'Steinbock', art: 'der', hp: 14, fleisch: [4, 6], felle: [1, 1] },
+  gaemse: { name: 'Gämse', art: 'die', hp: 8, fleisch: [3, 4], felle: [1, 1] },
+  wildpferd: { name: 'Wildpferd', art: 'das', hp: 22, fleisch: [8, 12], felle: [1, 2] },
+  rentier: { name: 'Rentier', art: 'das', hp: 14, fleisch: [5, 8], felle: [1, 2] },
 };
-export const animalAkk = (a) => { const i = ANIMAL_INFO[a.kind]; return `${AKK[i.art] || 'den'} ${i.name}`; };
+export const animalAkk = (a) => { const i = ANIMAL_INFO[a.kind]; return `${AKK[i.art] || 'den'} ${i.akk || i.name}`; };
 // Greift gerade an (beim Gast: der Gastgeber meldet es als „wütend“, mpdorf.js)
 export function animalHostile(a) { return !!(a && !a.dead && (a.angriff || a.wuetend)); }
-// Wolf, Bär, Wildschwein: auch mit der Klinge anzugehen
+// Wolf, Bär, Wildschwein, Ur, Wisent, Elch: auch mit der Klinge anzugehen
 export function animalWehrhaft(a) { return !!(a && WEHRHAFT[a.kind]); }
 
 const DEER_TARGET = 130, DUCK_TARGET = 80;
@@ -112,7 +136,8 @@ function spotNear(cx, cy, rMin, rMax, kind) {
 // Hunde, Katzen, Esel und Enten bleiben, wo sie sind (fest).
 // Zug je Art: [wie weit der Mittelpunkt vom Grundpunkt wandert (Felder), seine Geschwindigkeit im Verhältnis zum Tier]
 const ZUG = { schaf: [7, 0.45], kuh: [6, 0.4], ziege: [8, 0.5], gans: [3.5, 0.45], schwein: [5, 0.45], klepper: [4, 0.35], packpferd: [3, 0.35],
-  hirsch: [14, 0.5], reh: [10, 0.5], wildschwein: [12, 0.55], wolf: [26, 0.75], baer: [16, 0.55], luchs: [14, 0.6], fuchs: [12, 0.6], hase: [5, 0.6] };
+  hirsch: [14, 0.5], reh: [10, 0.5], wildschwein: [12, 0.55], wolf: [26, 0.75], baer: [16, 0.55], luchs: [14, 0.6], fuchs: [12, 0.6], hase: [5, 0.6],
+  auerochse: [14, 0.45], wisent: [14, 0.45], elch: [16, 0.5], steinbock: [8, 0.5], gaemse: [10, 0.55], wildpferd: [20, 0.6], rentier: [24, 0.6] };
 function neueHerde(kind, home, r, fest) {
   return { herde: true, k: kind, x: home.x, y: home.y, bx: home.x, by: home.y, r, fest: !!(fest || !ZUG[kind]), t: rand(5, 30), ziel: null, eng: 1, zieht: false, flucht: 0 };
 }
@@ -350,8 +375,9 @@ export function hitAnimal(a, dmg, shooter) {
 function woundAnimal(a, dmg, shooter, ziel = null) {
   a.hp -= dmg;
   if (a.hp <= 0) return true;
-  if (WEHRHAFT[a.kind] && ziel && !ziel.dead && a.hp > ANIMAL_INFO[a.kind].hp * 0.35 && (a.kind !== 'wolf' || rudelZahl(a) >= 3 || Math.random() < 0.3)) {
-    if (!a.angriff || a.angriff.t !== ziel) angreifen(a, ziel, a.kind === 'wildschwein' ? 2 : a.kind === 'baer' ? 4 : 99);
+  if (WEHRHAFT[a.kind] && ziel && !ziel.dead && a.hp > ANIMAL_INFO[a.kind].hp * 0.35 && (a.kind !== 'wolf' || rudelZahl(a) >= 3 || Math.random() < 0.3)
+    && (a.angriff || Math.random() < (WEHR_P[a.kind] || 1))) {
+    if (!a.angriff || a.angriff.t !== ziel) angreifen(a, ziel, BISSE[a.kind] || 99);
     if (a.kind === 'wolf') rudelMit(a, ziel);
     return false;
   }
@@ -419,10 +445,15 @@ function animalReward(a) {
     // Wer einen Bären oder einen Wolf erlegt, von dem erzählt man sich in den Dörfern
     if (a.kind === 'baer') { log('Man wird sich in den Dörfern lange von deinem Bären erzählen.', 'good'); addRenown(3); }
     else if (Math.random() < 0.3) { log('Die Hirten danken dir: ein Wolf weniger.', 'good'); addRenown(1); }
-  } else if (HOCHWILD[a.kind] && !isAlly('normannen') && Math.random() < 0.35) {
-    log('Ein Förster hat dich beim Wildern gesehen. Das Rotwild gehört nach dem Forstrecht dem König.', 'bad');
-    changeRep('normannen', -2);
-    if (Math.random() < 0.5) changeRep('waldleute', 1);
+  } else {
+    // Ur und Wisent sind seltene Beute, von der man spricht
+    if (a.kind === 'auerochse') { log('Ein Ur! Seine Hörner wird man als Trinkhorn fassen, und man wird davon erzählen.', 'good'); addRenown(2); }
+    else if (a.kind === 'wisent') { log('Ein Wisent, die Jagd der Fürsten. Man wird davon erzählen.', 'good'); addRenown(2); }
+    if (HOCHWILD[a.kind] && !isAlly('normannen') && Math.random() < 0.35) {
+      log('Ein Förster hat dich beim Wildern gesehen. Das Hochwild gehört nach dem Forstrecht dem Landesherrn.', 'bad');
+      changeRep('normannen', -2);
+      if (Math.random() < 0.5) changeRep('waldleute', 1);
+    }
   }
 }
 G.animalReward = animalReward;
@@ -436,7 +467,8 @@ G.animalReward = animalReward;
 const VOICE = { kuh: ['HOF-001', 1 / 45, 5], schaf: ['HOF-010', 1 / 35, 3.5], huhn: ['HOF-021', 1 / 40, 4],
   schwein: ['HOF-016', 1 / 30, 4], ziege: ['HOF-015', 1 / 35, 4], gans: ['HOF-028', 1 / 30, 5], esel: ['HOF-032', 1 / 100, 14], katze: ['HOF-041', 1 / 80, 10],
   hund: ['HOF-034', 1 / 70, 8], wildschwein: ['WLD-012', 1 / 30, 5], baer: ['WLD-006', 1 / 50, 9], ente: ['HOF-030', 1 / 45, 6],
-  klepper: ['PFD-004', 1 / 70, 8], packpferd: ['PFD-004', 1 / 70, 8], schlachtross: ['PFD-001', 1 / 90, 10] };
+  klepper: ['PFD-004', 1 / 70, 8], packpferd: ['PFD-004', 1 / 70, 8], schlachtross: ['PFD-001', 1 / 90, 10],
+  auerochse: ['WLD-041', 1 / 70, 10], wisent: ['WLD-042', 1 / 50, 8], wildpferd: ['WLD-046', 1 / 60, 9], rentier: ['WLD-048', 1 / 40, 6] };
 // Ab und zu eine andere Stimme derselben Art: Lamm, Kalb, Zicklein, Ferkel, Küken, Henne nach dem Legen, Bock
 const VOICE_ALT = { 'HOF-010': ['HOF-011', 0.3], 'HOF-001': ['HOF-005', 0.15], 'HOF-015': ['HOF-047', 0.25], 'HOF-016': ['HOF-018', 0.2],
   'HOF-021': ['HOF-024', 0.15], 'PFD-004': ['PFD-001', 0.3] };
@@ -450,6 +482,7 @@ function animalVoices(dt) {
     if (a.kind === 'wolf') v = nacht ? [rudelZahl(a) >= 3 ? 'WLD-002' : 'WLD-001', 1 / 40, 10] : null;
     else if (a.kind === 'fuchs') v = nacht ? ['WLD-008', 1 / 90, 14] : null;
     else if (a.kind === 'hirsch') v = herbst ? ['WLD-009', 1 / 50, 9] : null;
+    else if (a.kind === 'elch') v = herbst ? ['WLD-043', 1 / 70, 12] : null;
     if (!v) continue;
     const weit = a.kind === 'wolf' ? 60 : a.kind === 'hirsch' ? 45 : 30;
     if (Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > weit) continue;
@@ -504,8 +537,8 @@ function angreifen(a, t, n = 99, still = false) {
   if (!t || t.dead || a.dead) return;
   a.angriff = { t, bis: G.time + 30, biss: G.time + rand(0.3, 0.8), n };
   a.flee = 0; a.wait = 0; a.goal = null; a.droh = 0;
-  if (!still) sfxAt(a.kind === 'baer' ? 'WLD-005' : a.kind === 'wildschwein' ? 'WLD-013' : 'WLD-004', a.x, a.y, 0.95, 32);
-  if (!still && t === G.s.player) log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : a.kind === 'baer' ? 'Der Bär greift an!' : 'Ein Keiler geht auf dich los!', 'bad');
+  if (!still) sfxAt(ANGRIFF_LAUT[a.kind] || 'WLD-004', a.x, a.y, 0.95, 32);
+  if (!still && t === G.s.player) log(a.kind === 'wolf' ? (rudelZahl(a) >= 3 ? 'Ein Rudel Wölfe fällt über dich her!' : 'Ein Wolf greift dich an!') : ANGRIFF_TEXT[a.kind] || 'Ein Tier geht auf dich los!', 'bad');
 }
 // Im Angriff: heran, beißen, und abziehen, wenn das Ziel fort ist, das Tier schwer verwundet ist, das Rudel zur Hälfte
 // gefallen ist oder die Bisse aufgebraucht sind. Wahr, solange der Angriff läuft.
@@ -518,7 +551,7 @@ function tierAngriff(a, dt) {
     if (d < 18) { const dd = d || 0.01; a.ruheBis = G.time + 60; fluchtLaut(a); herdeFlieht(a, (a.x - t.x) / dd, (a.y - t.y) / dd, 10, 4); }
     return false;
   }
-  const reach = a.kind === 'baer' ? 1.0 : 0.85;
+  const reach = GROSS[a.kind] ? 1.0 : 0.85;
   if (d > reach) {
     const v = Math.min((ANGRIFF_V[a.kind] || 2) * dt, d - reach * 0.8);
     const nx = a.x + ((t.x - a.x) / d) * v, ny = a.y + ((t.y - a.y) / d) * v;
@@ -663,7 +696,14 @@ const WOLFSLAND = { sc: 1, ir: 1, no: 1, se: 1, pl: 1, pr: 1, hu: 1 };
 const BAERENLAND = { no: 1, se: 1, pl: 1, pr: 1, hu: 1, at: 1, ch: 1 };
 // Süden und Gebirge: viel mehr Ziegen, Esel auch im Dorf
 const SUED = { it: 1, si: 1, ka: 1, le: 1, ar: 1, na: 1, pt: 1, an: 1, ok: 1, ch: 1, at: 1, ko: 1 };
-const HERDE_R = { wolf: 5, wildschwein: 4, reh: 6, hirsch: 6, hase: 3, fuchs: 4, baer: 5, luchs: 4 };
+const HERDE_R = { wolf: 5, wildschwein: 4, reh: 6, hirsch: 6, hase: 3, fuchs: 4, baer: 5, luchs: 4,
+  auerochse: 5, wisent: 5, elch: 4, steinbock: 4, gaemse: 4, wildpferd: 6, rentier: 6 };
+// Seltenes Wild nach Gegend: Ur und Wisent in den Urwäldern im Osten (der Wisent auch noch in Deutschland), der Elch im
+// Norden und Osten, Wildpferde auf dem Grasland Polens und Ungarns, Steinbock und Gämse in Alpen und Pyrenäen, das
+// Rentier im norwegischen Fjell
+const OSTWALD = { pl: 1, pr: 1, hu: 1 };
+const ELCHLAND = { pl: 0.6, pr: 0.6, no: 0.8, se: 0.8 };
+const GEBIRGE = { at: 1, ch: 1, it: 0.6, ar: 0.8, na: 0.8, ok: 0.6 };
 function realmNahe(W, x, y) {
   let realm = null, bd = 1e9;
   for (const s of sitesNear(W, x, y, 160)) { if (!s.realm) continue; const d = Math.abs(s.x - x) + Math.abs(s.y - y); if (d < bd) { bd = d; realm = s.realm; } }
@@ -674,6 +714,17 @@ function wildArt(W, x, y, t) {
   const w = t === T.FOREST ? { reh: 3, hirsch: 2, wildschwein: 2, fuchs: 1.5, hase: 0.5, wolf: 1, baer: 0.5, luchs: 0.4 }
     : t === T.HILLS ? { reh: 1, hirsch: 1, hase: 1.5, fuchs: 1, wolf: 1.1, baer: 0.45, luchs: 0.35 }
       : { hase: 3, fuchs: 1, reh: 0.6, hirsch: 0.3 };
+  if (t === T.FOREST) {
+    if (OSTWALD[realm]) { w.auerochse = 0.35; w.wisent = 0.5; }
+    if (realm === 'de') w.wisent = 0.08;
+    if (ELCHLAND[realm]) w.elch = ELCHLAND[realm];
+    if (GEBIRGE[realm]) w.gaemse = 0.2 * GEBIRGE[realm];
+  } else if (t === T.HILLS) {
+    if (GEBIRGE[realm]) { w.steinbock = 0.7 * GEBIRGE[realm]; w.gaemse = 0.9 * GEBIRGE[realm]; }
+    if (realm === 'no') w.rentier = 0.8;
+    if (realm === 'se') w.rentier = 0.15;
+    if (ELCHLAND[realm]) w.elch = 0.3 * ELCHLAND[realm];
+  } else if (OSTWALD[realm]) w.wildpferd = 0.8;
   if (OHNE_BAER[realm]) { w.baer = 0; w.luchs = 0; }
   if (realm === 'ir') w.wildschwein = 0;
   if (realm === 'en') { w.wolf = (w.wolf || 0) * 0.15; w.wildschwein = (w.wildschwein || 0) * 0.6; }
@@ -694,6 +745,13 @@ function rudelGroesse(kind) {
   if (kind === 'reh') return randInt(1, 3);
   if (kind === 'hirsch') return randInt(2, 4);
   if (kind === 'hase') return randInt(1, 2);
+  if (kind === 'auerochse') return randInt(2, 5);
+  if (kind === 'wisent') return randInt(3, 6);
+  if (kind === 'elch') return randInt(1, 2);
+  if (kind === 'steinbock') return randInt(3, 6);
+  if (kind === 'gaemse') return randInt(3, 8);
+  if (kind === 'wildpferd') return randInt(4, 8);
+  if (kind === 'rentier') return randInt(5, 9);
   return 1;
 }
 function wildUmHelden(dt, heroes) {

@@ -1,6 +1,6 @@
 # Geräuschliste im Spiel
 
-Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stelle im Spiel. Das Spiel ist vorbereitet: Liegt eine Aufnahme da, spielt sie, ohne dass am Code etwas geändert werden muss.
+Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stelle im Spiel. Das Spiel ist vorbereitet: Liegt eine Aufnahme da, spielt sie, ohne dass am Code etwas geändert werden muss. Kennungen mit „(neu)“ hat das Spiel zur gelieferten Liste ergänzt, weil es dafür neue Dinge gibt.
 
 ## Dateien ablegen
 
@@ -18,9 +18,9 @@ Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stel
 
 **Ersatz:** Bis eine Aufnahme da ist, spielt bei manchen Kennungen ein im Spiel erzeugter Klang (Spalte „Ersatz“); bei allen anderen bleibt es still. Klangbetten haben keinen Ersatz.
 
-**Stand:** 589 Kennungen, davon 281 schon an Stellen im Spiel gebunden. Die übrigen warten auf Dinge, die es im Spiel noch nicht gibt (Bienenkörbe, Mühlen, Pranger, Nachtwächter, Jagdgesellschaft, Innenräume …); sie kommen mit den nächsten Schritten dazu.
+**Stand:** 597 Kennungen, davon 289 schon an Stellen im Spiel gebunden. Die übrigen warten auf Dinge, die es im Spiel noch nicht gibt (Bienenkörbe, Mühlen, Pranger, Nachtwächter, Jagdgesellschaft, Innenräume …); sie kommen mit den nächsten Schritten dazu.
 
-Lautstärke wie im Sound-Brief: Geräusche mono und trocken (ohne Hall) mit Spitze um −3 dBFS; Klangbetten und Schleifen um −22 LUFS.
+Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS.
 
 ## Nutztiere & Hof (30 von 51 angebunden)
 
@@ -112,7 +112,7 @@ Lautstärke wie im Sound-Brief: Geräusche mono und trocken (ohne Hall) mit Spit
 | PFD-028 | Karren auf Kopfsteinpflaster | Schleife am Ort |  | klangbett |
 | PFD-029 | Karren steckt im Schlamm | einmalig |  | – |
 
-## Wildtiere & Vögel (36 von 40 angebunden)
+## Wildtiere & Vögel (44 von 48 angebunden)
 
 | Kennung | Geräusch | Art | Ersatz | Im Spiel |
 | --- | --- | --- | --- | --- |
@@ -135,6 +135,14 @@ Lautstärke wie im Sound-Brief: Geräusche mono und trocken (ohne Hall) mit Spit
 | WLD-038 | Hase schreit (Klagelaut) | einmalig | quieken | animals |
 | WLD-039 | Wildkaninchen knabbern | einmalig |  | – |
 | WLD-040 | Kaninchen flüchtet in den Bau | einmalig |  | – |
+| WLD-041 | Auerochse (Ur) brüllt (neu) | einmalig | muh | animals |
+| WLD-042 | Wisent grunzt und schnaubt (neu) | einmalig | grunzen | animals |
+| WLD-043 | Elch ruft in der Brunft (neu) | einmalig | brummen | animals |
+| WLD-044 | Gämse pfeift warnend (neu) | einmalig |  | animals |
+| WLD-045 | Steine kollern unter fliehenden Steinböcken (neu) | einmalig |  | animals |
+| WLD-046 | Wildpferd wiehert (neu) | einmalig |  | animals |
+| WLD-047 | Wildpferde galoppieren davon (neu) | einmalig |  | animals |
+| WLD-048 | Rentiere grunzen, Hufe klicken (neu) | einmalig | grunzen | animals |
 | WLD-016 | Rabe krächzt | einmalig |  | klangbett |
 | WLD-017 | Krähenschwarm | einmalig |  | klangbett |
 | WLD-018 | Waldkauz ruft | einmalig |  | klangbett |

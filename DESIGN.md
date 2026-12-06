@@ -2189,3 +2189,132 @@ Rotten, Wölfe im Rudel, Bär, Luchs und Fuchs streifen allein.
   vom Ort fortzeigt, und gehen mit, wenn sie weiterzieht. Dörfer haben Hirte, Gänsemagd und Schweinehirt, im Süden und
   im Gebirge dazu den Ziegenhirten; Hallen und Abteien einen Hirten, jeder zweite Hof ebenso.
 - Mehrspieler: Der Gastgeber rechnet Herden und Hirten, die Gäste sehen sie über den Dorfabgleich (mpdorf.js).
+
+## Seltenes und regionales Wild
+
+Sieben Arten, die es um 1190 noch gab oder die nur in bestimmten Gegenden leben, gebaut im Vierbeiner-Baukasten
+(tools/tiere.py, Bildbögen und 3D-Modelle wie die übrigen Tiere):
+
+| Art | Wo (wildArt in animals.js) | Gruppe | Verhalten |
+| --- | --- | --- | --- |
+| Auerochse (Ur) | Wälder in Polen, Preußen, Ungarn | 2–5 | flieht meist; verwundet stürmt er oft los (3 Stöße) |
+| Wisent | Wälder im Osten, selten noch in Deutschland | 3–6 | wie der Ur, seltener und mit 2 Stößen |
+| Elch | Wälder und Hügel in Polen, Preußen, Norwegen, Schweden | 1–2 | schlägt verwundet mit den Vorderläufen; ruft im Herbst |
+| Wildpferd (Tarpan) | Grasland in Polen, Preußen, Ungarn | 4–8 | sehr scheu, zieht weit |
+| Steinbock | Hügel in Alpen und Pyrenäen | 3–6 | scheu; Steine kollern, wenn er flieht |
+| Gämse | Hügel (und Bergwald) in Alpen und Pyrenäen | 3–8 | sehr scheu, pfeift warnend |
+| Rentier | Fjell in Norwegen, selten in Schweden | 5–9 | zieht in großen Herden weit |
+
+- Ur, Wisent und Elch sind wehrhaft wie Wolf, Bär und Keiler: Man kann sie auch mit der Klinge angehen, und sie
+  zählen nach dem Forstrecht als Hochwild. Ein erlegter Ur oder Wisent bringt Ruhm.
+- Laute: eigene Kennungen WLD-041 bis WLD-048 in der Geräuschliste (Ur brüllt, Wisent schnaubt, Elchruf, Pfiff der
+  Gämse, Steinschlag, Wiehern und Galopp der Wildpferde, Rentiere). Bis Aufnahmen da sind, spielen bei Ur, Wisent,
+  Elch und Rentier erzeugte Ersatzlaute; die übrigen bleiben still.
+- Maßstab wie bei allen gebauten Tieren 15,5 Spieleinheiten je Meter: Der Ur steht deutlich höher als die Hauskuh,
+  das Wildpferd ist ein kleines, stämmiges Pferd mit Stehmähne und Aalstrich.
+
+## Gewerbe um 1190: Abgleich mit der Geschichte
+
+Grundlage für Mühlen, Weinbau, Brauen, Handwerk in den Städten und die Warenwirtschaft (Aufgaben Gewerbe 1–4 und
+Warenwirtschaft 1–3). Stand der Forschung, kurz gefasst:
+
+**Mühlen**
+- Wassermühlen gab es überall (allein das Domesday Book von 1086 zählt über 5600 in England). Im Norden und Westen
+  (Irland, Schottland, Norwegen, Iberien) oft als kleine Stockmühle mit waagrechtem Rad.
+- Schiffsmühlen lagen verankert in großen Flüssen: Seine (Paris), Rhein, Donau, Garonne (Toulouse).
+- Gezeitenmühlen standen an Buchten in Irland und Ostengland.
+- Walkmühlen für Tuch sind ab 1185 auf Templergütern belegt, wassergetriebene Hammerwerke selten (Zisterzienser).
+  Weit verbreitet sind beide erst im 13. Jahrhundert.
+- Die Windmühle (Bockwindmühle) war um 1190 brandneu und nur hier zu finden:
+  - Ostengland: Weedley 1185, Bury St Edmunds 1191;
+  - Normandie: um 1180;
+  - Flandern: um 1190.
+- In Deutschland kommt die Windmühle erst um 1222, in Dänemark um 1259, in Polen 1271. Im Süden gibt es vor 1200
+  keine. Wo kein Wasser fließt, mahlen Ross- oder Handmühlen (Burgen, belagerte Städte).
+
+**Wein**
+- Der Weinbau war in Kloster- und Bischofshand:
+  - Eberbach (1136), Mosel, Rhein (Mainz, Trier);
+  - Burgund (Cîteaux, Clos de Vougeot);
+  - die Champagne nur mit stillem Wein;
+  - die Wachau (Klöster);
+  - Ungarn.
+- Polen hatte kleine Weinberge für den Messwein (Krakau, Schlesien).
+- England baute nur wenig an; in Skandinavien gab es keinen Weinbau.
+- Der große Ausfuhrwein um 1190 kommt aus dem Poitou über La Rochelle. Der Gascogner Wein (Bordeaux) wächst erst nach
+  1203/04. Kölner Kaufleute verkaufen Rheinwein in London (1157).
+- Wein kauft man beim Kloster, beim Winzerhof, bei Hafenkaufleuten und in Schenken.
+
+**Bier**
+- In England braut man Ale ohne Hopfen, meist Frauen im Haus (Brauerinnen) für das Dorf.
+- Klöster brauen in großem Stil.
+- Am Niederrhein, in Westfalen und den Niederlanden würzt man mit Grut. Hopfen kennen deutsche Klöster schon
+  (Hildegard von Bingen).
+- In Preußen, Polen, Skandinavien und Wales trinkt man viel Met.
+- Im Süden trinkt man Wein statt Bier.
+
+**Handwerk in den Städten**
+- Um 1190 belegt:
+  - Metall: Schmied, Hufschmied, Messerschmied, Goldschmied;
+  - Kleidung und Leder: Schneider, Schuster, Gerber, Kürschner, Sattler;
+  - Tuch: Weber, Walker, Färber;
+  - Holz: Zimmermann, Böttcher, Drechsler;
+  - Lebensmittel: Bäcker, Metzger;
+  - Töpfer, Kerzenzieher.
+- Erst später kommen Tischler (14. Jh.) und die Zünfte der Bogner (1371) und Bader (1308). Diese gibt es im Spiel
+  noch nicht als eigenes Gewerbe.
+- Frühe Zünfte als Vorbild für Stadtrechte im Spiel:
+
+  | Ort | Zunft | Jahr |
+  | --- | --- | --- |
+  | Worms | Fischer | 1106 |
+  | Würzburg | Schuster | 1128 |
+  | London | Weber | 1130 |
+  | Oxford | Schuster | 1130 |
+  | Köln | Bettziechenweber | 1149 |
+  | Magdeburg | Schuster | um 1157 |
+  | Mainz | Weber | 1175 |
+  | Florenz | Calimala (Tuchveredler) | um 1182/1192 |
+
+**Regionale Schwerpunkte**
+- Bestätigt:
+  - flämisches Tuch aus englischer Wolle (Ypern, Gent, Brügge);
+  - die Champagnemessen;
+  - Silber, Kupfer und Blei aus Goslar; Salz aus Lüneburg;
+  - Hering aus Schonen; Stockfisch über Bergen;
+  - Papier aus Xàtiva;
+  - Bernstein von der Ostsee; Honig und Wachs aus Polen;
+  - Seide aus Palermo.
+- Mit Einschränkung:
+  - Wein aus der Gascogne ist noch klein;
+  - Florenz liegt noch hinter Flandern;
+  - Steyr liefert Eisen, noch keinen berühmten Stahl;
+  - Schwedisches Eisen kommt aus Mittelschweden (Lapphyttan);
+  - Ungarn hat Silber;
+  - Sizilianischer Zucker ist im Niedergang;
+  - „Hanse“ ist als Wort noch zu früh.
+- Zu früh angesetzt (in wirtschaft.js `SPECIAL` korrigiert):
+  - Toledo-Stahl (später);
+  - Kölner Glas (Glas kommt aus Waldglashütten);
+  - Steinsalz bei Krakau (um 1190 noch Salzsieden);
+  - Steyr-Stahl (nur Eisen).
+- La Rochelle zählt beim Wein mehr als Bordeaux.
+
+**Folgen fürs Spiel**
+- Mühlen nach Land und Lage:
+  - Wassermühle an jedem Bach bei Dörfern;
+  - Stockmühle im Norden und Westen;
+  - Schiffsmühle an großen Flüssen bei Städten;
+  - Bockwindmühle nur in Ostengland, der Normandie und Flandern;
+  - Rossmühle in Burgen.
+- Weinberge an Hängen in Weinländern, Kelter und Winzerhof. Wein kann man beim Winzer, im Kloster und auf dem
+  Stadtmarkt kaufen.
+- Bier und Met:
+  - Brauhaus im Kloster;
+  - Brauerin im Dorf (England, Norden);
+  - Grut im Nordwesten;
+  - Metsieder im Osten und Norden.
+- Handwerk:
+  - Jede Stadt bekommt Werkstätten nach ihrer Größe.
+  - Die Gegend bestimmt den Schwerpunkt: Tuch in Flandern, Metall bei den Erzgruben, Leder in Córdoba, Pelz im
+    Norden und Osten.

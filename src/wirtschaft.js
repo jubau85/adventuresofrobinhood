@@ -1,6 +1,6 @@
 // Wirtschaft: Was wo entsteht, was daraus gemacht wird, wer was braucht und wie die Ware zwischen den Orten wandert.
 // Jedes Land hat seine Schwerpunkte (Wein aus der Gascogne, Wolle aus England, Hering aus Schonen, Bernstein von der
-// Ostsee), dazu einige berühmte Orte (Tuch aus Ypern, Stahl aus Steyr, Papier aus Xàtiva, Gewürze über Venedig). Dörfer
+// Ostsee), dazu einige berühmte Orte (Tuch aus Ypern, Eisen aus Steyr, Papier aus Xàtiva, Gewürze über Venedig). Dörfer
 // liefern Rohstoffe, Märkte und Städte backen, gerben, weben und schmieden, Abteien machen Pergament, Bücher, Kerzen,
 // Bier und Wein. Die Ernte kommt im Herbst; was das Jahr über gegessen wird, muss vorher eingelagert sein. Händler
 // tragen jeden Tag Ware vom Überfluss zum Mangel (Nachbarorte über Land, Häfen über See); Belagerung, Plünderung und
@@ -40,15 +40,17 @@ const REGION_RAW = {
   ka: { wolle: 3, haeute: 1, getreide: 1, eisen: 1 }, le: { wolle: 2, getreide: 1, wein: 1 }, ar: { wein: 1, oel: 1, getreide: 1, farbstoff: 1 },
   na: { eisen: 2, wolle: 1, wein: 1 }, pt: { wein: 2, salz: 2, oel: 1, hering: 1 }, an: { oel: 3, zucker: 1, seide: 1, farbstoff: 1, haeute: 1 },
 };
-// Berühmte Orte: was dort entsteht oder über ihre Häfen hereinkommt
+// Berühmte Orte: was dort entsteht oder über ihre Häfen hereinkommt (Stand um 1190, siehe DESIGN.md „Gewerbe um 1190“:
+// Steyr liefert Eisen, noch keinen Stahl; Toledo-Stahl und Kölner Glas sind später; bei Krakau wird Salz gesotten;
+// den Ausfuhrwein liefert vor allem das Poitou über La Rochelle, doppelt genannt zählt doppelt)
 const SPECIAL = {
   xativa: ['papier'], valencia: ['papier', 'zucker'], palermo: ['seide', 'zucker'], venedig: ['glas', 'gewuerze', 'alaun', 'seide', 'salz'],
-  genua: ['gewuerze', 'alaun'], pisa: ['alaun'], lucca: ['seide'], florenz: ['tuch', 'farbstoff'], mailand: ['stahl'], steyr: ['stahl', 'eisen'],
-  passau: ['stahl'], toledo: ['stahl'], nuernberg: ['honig', 'stahl'], erfurt: ['farbstoff'], amiens: ['farbstoff'],
-  brugge: ['tuch', 'gewuerze'], gent: ['tuch'], ypern: ['tuch'], koeln: ['tuch', 'wein', 'glas'], troyes: ['tuch'], provins: ['tuch'],
+  genua: ['gewuerze', 'alaun'], pisa: ['alaun'], lucca: ['seide'], florenz: ['tuch', 'farbstoff'], mailand: ['stahl'], steyr: ['eisen'],
+  passau: ['salz'], nuernberg: ['honig', 'stahl'], erfurt: ['farbstoff'], amiens: ['farbstoff'],
+  brugge: ['tuch', 'gewuerze'], gent: ['tuch'], ypern: ['tuch'], koeln: ['tuch', 'wein'], troyes: ['tuch'], provins: ['tuch'],
   luebeck: ['hering', 'wachs', 'pelze'], lueneburg: ['salz'], reichenhall: ['salz'], salzburg: ['salz'], krakau: ['salz', 'blei'],
   goslar: ['silber', 'kupfer', 'blei'], freiberg: ['silber'], danzig: ['bernstein', 'wachs', 'getreide'], bordeaux: ['wein'],
-  larochelle: ['wein', 'salz'], cordoba: ['leder', 'oel'], sevilla: ['oel', 'gewuerze'], caen: ['stein'], paris: ['tuch', 'buecher'],
+  larochelle: ['wein', 'wein', 'salz'], cordoba: ['leder', 'oel'], sevilla: ['oel', 'gewuerze'], caen: ['stein'], paris: ['tuch', 'buecher'],
   trier: ['wein'], mainz: ['wein'], dijon: ['wein'], citeaux: ['wein', 'buecher'], clairvaux: ['buecher'], cluny: ['buecher', 'wein'],
   rom: ['buecher', 'kerzen'], schleswig: ['hering'], ribe: ['hering'], lund: ['hering'], london: ['tuch'], york: ['wolle'], winchester: ['tuch'],
 };
@@ -69,7 +71,7 @@ export const RECIPES = {
   tuch: { in: { wolle: 2, farbstoff: 1 }, out: 1, name: 'Weber und Färber', types: ['stadt'], realms: ['fl', 'nl', 'it', 'fr', 'en', 'de'] },
   leinen: { in: { flachs: 2 }, out: 1, name: 'Leineweber', types: ['stadt', 'markt'], realms: ['fl', 'nl', 'de', 'ch', 'nd', 'fr'] },
   stahl: { in: { eisen: 2, holz: 1 }, out: 1, name: 'Hammerwerk', types: ['stadt', 'markt', 'burg'], realms: ['at', 'it', 'de', 'se', 'ka', 'na'] },
-  glas: { in: { holz: 2 }, out: 1, name: 'Glashütte', at: ['venedig', 'koeln', 'trier', 'nuernberg', 'regensburg'] },
+  glas: { in: { holz: 2 }, out: 1, name: 'Glashütte', at: ['venedig', 'nuernberg', 'regensburg'] },
   hering: { in: { salz: 1 }, out: 3, name: 'Heringssalzer', types: ['stadt', 'markt', 'dorf'], realms: ['dk', 'se', 'no', 'nl'], port: true },
 };
 export const RECIPE_IDS = Object.keys(RECIPES);
