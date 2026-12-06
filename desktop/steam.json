@@ -1,0 +1,5 @@
+{
+  "hinweis": "Kennungen aus Steamworks: App-Verwaltung, dort die App-ID; SteamPipe > Depots die Depot-ID für Windows. Danach node build-steam.mjs neu laufen lassen.",
+  "appId": null,
+  "depotWindows": null
+}

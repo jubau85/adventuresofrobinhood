@@ -2,8 +2,8 @@
 
 Das Spiel als eigenes Programm (Electron) für Windows, Linux und Mac. Es lädt dieselben Spieldateien wie die
 Browser-Fassung, nur ohne Webserver und offline (Schriften liegen bei), und speichert Spielstände als Dateien im
-Benutzerordner (Windows: `%APPDATA%\Occidens Europe 1194\saves`, Linux: `~/.config/Occidens Europe 1194/saves`; Spielstände aus dem früheren Ordner `A Knight's Tale` übernimmt das Spiel beim ersten Start). Das ist die
-Grundlage für Steam (Cloud-Speicher, Overlay, Lobbys) im nächsten Schritt.
+Benutzerordner (Windows: `%APPDATA%\Occidens Europe 1194\saves`, Linux: `~/.config/Occidens Europe 1194/saves`; Spielstände aus dem früheren Ordner `A Knight's Tale` übernimmt das Spiel beim ersten Start). Für Steam gibt
+es einen eigenen Build ohne Setup (siehe unten und `STEAM.md`).
 
 ## Starten (zum Entwickeln)
 
@@ -36,6 +36,7 @@ installiert ohne Administratorrechte nach `%LOCALAPPDATA%\Programs\Occidens Euro
 und auf dem Desktop an und erscheint unter „Apps“ zum Deinstallieren; Spielstände bleiben dabei erhalten.
 `dist:win` (electron-builders eigener Installer) braucht unter Linux Wine und geht darum am besten unter Windows. Ein Code-Signatur-Zertifikat ist
 nicht eingerichtet (Windows warnt dann beim ersten Start; für Steam ist das nicht nötig, Steam startet die App selbst).
+
 Das Programmsymbol (`build/icon.png`) erzeugt `python3 -I ../tools/symbol.py build/icon.png`.
 
 ### Versionsnummern
@@ -52,6 +53,18 @@ Browserfassung; aus den Quellen gestartet zeigt das Spiel „Entwicklungsstand�
 node ../tools/version.mjs          # zeigt die Nummer
 node ../tools/version.mjs minor    # 0.8.3 -> 0.9.0 (größere Neuerungen)
 ```
+
+## Steam-Build
+
+```
+npm run dist:steam               # = node build-steam.mjs --zip
+node build-setup.mjs --steam     # Setup und Steam-Build in einem Lauf
+```
+
+Steam bekommt den Programmordner selbst (kein Setup, keine Signatur): `release/steam/Occidens-Steam-<version>/` mit
+`inhalt/`, `app_build.vdf`, `hochladen.bat` (steamcmd) und `LIESMICH.txt`, dazu `release/Occidens-Steam-<version>.zip`.
+App- und Depot-ID kommen aus `steam.json`. Einstellungen in Steamworks (Startoption, Steam Cloud) und die Schritte bis
+zum Verkauf stehen in `STEAM.md`.
 
 ## Mehrspieler im Heimnetz (vor Steam)
 

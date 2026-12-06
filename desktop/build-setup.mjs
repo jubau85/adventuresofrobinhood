@@ -5,6 +5,8 @@
 //   node build-setup.mjs                    nächste Nummer (0.8.0 -> 0.8.1)
 //   node build-setup.mjs --version 0.9.0    diese Nummer
 //   node build-setup.mjs --gleiche-version  Nummer behalten (nur zum Ausprobieren, nicht zum Weitergeben)
+//   node build-setup.mjs --steam            danach aus demselben Programmordner auch den Steam-Build mit Zip
+//                                           (build-steam.mjs --vorhanden --zip, siehe STEAM.md)
 // Braucht makensis: Linux „apt install nsis“, Windows NSIS von nsis.sourceforge.io.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -24,3 +26,4 @@ if (!existsSync(src)) throw new Error('release/win-unpacked fehlt');
 const out = join(DIR, 'release', `Occidens Europe 1194 Setup ${version}.exe`);
 run('makensis', ['-V2', `-DVERSION=${version}`, `-DSRC=${src}`, `-DOUT=${out}`, join(DIR, 'installer', 'setup.nsi')]);
 console.log(`Installer: ${out} (${(statSync(out).size / 1024 / 1024).toFixed(0)} MB)`);
+if (process.argv.includes('--steam')) run(process.execPath, [join(DIR, 'build-steam.mjs'), '--vorhanden', '--zip']);

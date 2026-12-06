@@ -17,7 +17,7 @@ function startRelay(PORT = 8765, onError = null) {
     return Buffer.concat([head, data]);
   }
 
-  const server = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end("A Knight's Tale – Relais läuft\n"); });
+  const server = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end("Occidens Europe 1194 – Relais läuft\n"); });
   server.on('upgrade', (req, sock) => {
     const key = req.headers['sec-websocket-key'];
     if (!key) { sock.destroy(); return; }
