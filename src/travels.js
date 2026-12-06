@@ -17,8 +17,12 @@ import { landAt } from './world.js';
 export function trips() { return G.s.trips || (G.s.trips = []); }
 export function nowDay() { return G.s.day + G.s.time / DAY_LEN; }
 
-// Felder am Tag: zu Pferd, zu Fuß, mit dem Wagen. Straßen machen Umwege, daher ein Viertel mehr als die Luftlinie.
-const SPEED = { reiter: 120, fuss: 90, wagen: 75 };
+// Felder am Tag (ein Feld gut 200 m): Ein Reiter schafft gut 60 km am Tag, zu Fuß sind es 30 km, ein beladener Wagen
+// kommt gut 20 km weit. Straßen machen Umwege, daher ein Viertel mehr als die Luftlinie. (Bis 0.8.48 galten noch die Werte
+// der kleineren Karte: 120, 90 und 75 Felder, also 24 km zu Pferd; ein Brief von der Wartburg nach Dortmund dauerte so
+// zehn Tage hin und zehn zurück.)
+const SPEED = { reiter: 300, fuss: 150, wagen: 110 };
+export const REISE_FELDER = SPEED;
 const DETOUR = 1.25;
 export const WAGON = 40;          // so viel lädt ein Wagen
 const FOOD_PER_DAY = 3;           // Zehrgeld je Kopf und Tag
@@ -130,7 +134,7 @@ export function planTrip(spec) {
   }
   out.stops.push({ pt: home, act: 'heim' });
   // Dauer und Kosten: hin mit Fracht im Wagen, sonst zu Pferd oder zu Fuß
-  let at = from, days = 0, crossings = 0;
+  let at = from, days = 0, crossings = 0, ziel = null;
   const legs = [];
   for (const st of out.stops) {
     // Händler fahren immer mit dem Wagen, Lieferungen bis zum Ziel, alle anderen reiten oder gehen
@@ -139,9 +143,16 @@ export function planTrip(spec) {
     if (at.land !== st.pt.land) crossings++;
     legs.push({ to: st.pt.name, days: d, mode });
     days += d; at = st.pt;
+    if (st.act === 'bote' || st.act === 'lieferung' || st.act === 'kampf') ziel = { name: st.pt.name, days };
   }
   out.legs = legs;
   out.days = days;
+  // Für Aufträge zählt, wann sie am Ziel sind (nicht, wann sie wieder daheim sind), und ob das vor der Frist ist
+  if (out.quest && ziel) {
+    out.ankunft = { name: ziel.name, at: nowDay() + ziel.days, deadline: out.quest.deadline };
+    out.ankunft.spaet = out.quest.deadline != null && Math.floor(out.ankunft.at) > out.quest.deadline;
+  }
+  out.ohnePferd = us.some((u) => u.eq.pferd) ? us.filter((u) => !u.eq.pferd).map((u) => u.name) : [];
   out.cost = Math.ceil(days * FOOD_PER_DAY * us.length + crossings * FERRY * us.length);
   out.mode = legs[0].mode;
   out.risk = riskOf(days, us, cargoValue(out.cargo, out.budget));
@@ -206,7 +217,8 @@ export function startTrip(spec, quiet = false) {
   startLeg(t, plan.from);
   trips().push(t);
   rebuildUnits();
-  if (!quiet) log(`${names(us)} ${us.length > 1 ? 'brechen' : 'bricht'} auf: ${t.label}. Zurück in etwa ${fmtDays(plan.days)} (Zehrgeld${plan.cost ? ` ${plan.cost} Gold` : ''}).`, 'good');
+  const am = plan.ankunft ? ` Am Ziel in etwa ${fmtDays(plan.ankunft.at - nowDay())}, wieder daheim` : ' Zurück';
+  if (!quiet) log(`${names(us)} ${us.length > 1 ? 'brechen' : 'bricht'} auf: ${t.label}.${am} in etwa ${fmtDays(plan.days)} (Zehrgeld${plan.cost ? ` ${plan.cost} Gold` : ''}).`, 'good');
   return t;
 }
 function tripLabel(plan) {

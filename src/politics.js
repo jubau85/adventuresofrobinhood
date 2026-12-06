@@ -94,8 +94,9 @@ const LOOT = [
   ['die Zinsabgaben eines ganzen Dorfes', 'die Abgaben'], ['ein Pferd mit Sattel und Zaumzeug', 'das Pferd'], ['die Glocke für die neue Kirche', 'die Glocke'], ['ein Bündel Urkunden mit Siegeln', 'die Urkunden'],
 ];
 
-function makeQuest(site) {
-  const type = questType(site);
+// wahl: eine feste Art (boten.js), sonst nach der Art des Ortes
+export function makeQuest(site, wahl = null) {
+  const type = wahl || questType(site);
   const q = { id: G.s.questSeq++, type, from: site.id, faction: site.faction, state: 'offen', created: G.s.day };
   const others = G.world.sites.filter((s) => s.id !== site.id && s.type !== 'spieler' && (s.type !== 'lager' || site.faction === 'waldleute'));
   switch (type) {
@@ -172,17 +173,22 @@ function makeQuest(site) {
 function makeBote(q, site, others) {
   q.type = 'bote';
   const near = others.filter((s) => s.land === site.land && Math.hypot(s.x - site.x, s.y - site.y) < 170 * MAP_K);
-  const tgt = pick(near.length && Math.random() < 0.8 ? near : others);
+  // Ab und zu weiter weg, aber nicht quer durch Europa (höchstens gut 650 km; nur wenn es sonst nichts gibt, das Nächste)
+  const weit = others.filter((s) => Math.hypot(s.x - site.x, s.y - site.y) < 400 * MAP_K);
+  const fern = weit.length ? weit : others.slice().sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y)).slice(0, 12);
+  const tgt = pick(near.length && Math.random() < 0.8 ? near : fern);
   const overSea = tgt.land !== site.land, d = Math.hypot(tgt.x - site.x, tgt.y - site.y);
   const person = tgt.type === 'einsiedelei' || tgt.type === 'mine';
   q.target = tgt.id;
-  q.days = overSea ? 7 : 5;
+  // Frist nach der Entfernung: Ein Reiter (gut 300 Felder am Tag auf der Straße, travels.js) schafft es mit Reserve
+  const reit = (d * 1.25) / 300;
+  q.days = overSea ? Math.max(7, Math.ceil(reit * 1.5) + 4) : Math.max(4, Math.ceil(reit * 1.5) + 2);
   q.reward = { gold: Math.round(30 + (d / MAP_K) * 0.6 + (overSea ? 60 : 0)), rep: randInt(4, 7) + (overSea ? 2 : 0), renown: overSea ? 2 : 1 };
   if (!overSea && !person && d < 80 * MAP_K && Math.random() < 0.3) {
-    q.eil = true; q.lauer = true; q.days = 3;
+    q.eil = true; q.lauer = true; q.days = Math.max(2, Math.ceil(reit) + 1);
     q.reward.gold = Math.round(q.reward.gold * 1.6); q.reward.renown += 1;
   } else if (!overSea && !person && Math.random() < 0.2) q.lauer = true;
-  if (!overSea && !person && !q.eil && Math.random() < 0.35) { q.antwort = true; q.days += 2; q.reward.gold = Math.round(q.reward.gold * 1.4); q.reward.rep += 2; }
+  if (!overSea && !person && !q.eil && Math.random() < 0.35) { q.antwort = true; q.days += Math.ceil(reit * 1.3) + 1; q.reward.gold = Math.round(q.reward.gold * 1.4); q.reward.rep += 2; }
   // Einsiedler und Gruben liegen abseits: Der Brief geht an eine Person, nicht an einen Ort
   const to = tgt.type === 'einsiedelei' ? `zum Einsiedler (${tgt.name})` : tgt.type === 'mine' ? `zum Steiger der ${tgt.name}` : `nach ${tgt.name}`;
   const what = pick(LETTER[site.type] || ['einen versiegelten Brief']);
@@ -258,6 +264,14 @@ export function rewardQuest(q, by = null) {
   // Nur wer einer Partei gegen eine andere hilft (Wilderer jagen, Steuern überfallen), macht sich deren Feinde zu Feinden
   changeRep(q.faction, r.rep, QUEST_GEGEN[q.type] || false);
   addRenown(by ? Math.ceil(r.renown / 2) : r.renown);
+  // Heimliche Geschäfte (boten.js) können herauskommen
+  const R = q.risiko;
+  if (R && Math.random() < R.p) {
+    log(R.text, 'bad');
+    if (R.f) changeRep(R.f, R.rep);
+    if (R.ruhm) { G.s.renown = Math.max(0, G.s.renown - R.ruhm); log(`Ruhm −${R.ruhm}`, 'bad'); }
+  } else if (R) log('Keiner hat etwas gesehen.', 'info');
+  if (q.heimlich) G.s.stats.heimlich = (G.s.stats.heimlich || 0) + 1;
   G.s.quests = G.s.quests.filter((x) => x !== q);
   G.s.stats.quests++;
 }

@@ -25,6 +25,7 @@ import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
   deliverLetter, abandonQuest, questTarget, refreshTownQuests, giftCost, giveGift, ALLY_AT, HOSTILE_AT,
 } from './politics.js';
+import { botenAngebote, botenAnnehmen, botenAblehnen, BOTEN_ART } from './boten.js';
 import {
   bLevel, levelName, partyCap, cargoCap, buildInfo, startBuild, hire, setCompanionStatus, dismiss,
   castleDefense, dailyBalance, storeCargo, loadCargo, castleSite, homeBase, seatSite, isHomeBase, conProgress, villageHouses, foodNeed, foodStock,
@@ -52,7 +53,7 @@ import {
   LEVIES, levyCost, SIEGE_GEAR, MERC_COST, siegeHelpers, besiegeBlock, startOwnSiege, counterStrength, holdingLine,
 } from './holdings.js';
 import {
-  trips, planTrip, startTrip, stopRoute, recallTrip, travelCandidates, travelerTrip, tripPos, fmtDays, DELEGABLE, WAGON, nowDay, towardText,
+  trips, planTrip, startTrip, REISE_FELDER, stopRoute, recallTrip, travelCandidates, travelerTrip, tripPos, fmtDays, DELEGABLE, WAGON, nowDay, towardText,
 } from './travels.js';
 import {
   THEATERS, THEATER_IDS, ALLEGIANCE, allegiance, war, sideStrength, sideTitle, sideColor, sideOfSeat, theaterSeats, goalProgress, warEnded,
@@ -123,6 +124,9 @@ export function updateHUD() {
   if (ride) ride.classList.toggle('on', !!s.player.mounted);
   const fast = document.querySelector('[data-tool="fast"]');
   if (fast) fast.classList.toggle('on', G.fast);
+  // Boten warten auf der Burg (boten.js): Punkt am Aufträge-Knopf
+  const qb = document.querySelector('[data-tool="quests"]');
+  if (qb) qb.classList.toggle('ruf', botenAngebote().length > 0);
   const now = performance.now();
   for (const el of byId('log').children) el.classList.toggle('old', now - Number(el.dataset.t) > 25000);
   renderBattleBar();
@@ -661,7 +665,7 @@ function questCard(q, buttons) {
   return `<article class="quest">
     <header><b>${esc(q.title)}</b>${swatch(q.faction)}<span class="muted">${esc(s.name)}</span></header>
     <p>${esc(q.desc)}</p>
-    <div class="chips">${goldChip(r.gold)}<span class="chip"${tipAttr('ansehen')}>${sym('politik')}Ansehen +${r.rep}</span><span class="chip"${tipAttr('ruhm')}>${sym('ruhm')}Ruhm +${r.renown}</span>${q.deadline ? `<span class="chip">${sym('uhr')}Frist Tag ${q.deadline}</span>` : `<span class="chip">${sym('uhr')}${q.days} Tage Zeit</span>`}</div>
+    <div class="chips">${goldChip(r.gold)}${r.rep ? `<span class="chip"${tipAttr('ansehen')}>${sym('politik')}Ansehen +${r.rep}</span>` : ''}${r.renown ? `<span class="chip"${tipAttr('ruhm')}>${sym('ruhm')}Ruhm +${r.renown}</span>` : ''}${q.heimlich ? `<span class="chip miss" title="Kommt es heraus, kostet es Ansehen${q.risiko && q.risiko.ruhm ? ' und Ruhm' : ''}">Heimlich, Gefahr ${Math.round(((q.risiko && q.risiko.p) || 0) * 100)} %</span>` : ''}${q.deadline ? `<span class="chip">${sym('uhr')}Frist Tag ${q.deadline}</span>` : `<span class="chip">${sym('uhr')}${q.days} Tage Zeit</span>`}</div>
     ${buttons ? `<div class="row">${buttons}</div>` : ''}
   </article>`;
 }
@@ -1337,7 +1341,7 @@ function castlePanel() {
     case 'bergfried': body = keepView(); break;
     case 'familie': body = familyView(); break;
     case 'feste': body = festeView(site); break;
-    case 'halle': body = castleHall() + kerkerHtml(); break;
+    case 'halle': body = botenHtml() + castleHall() + kerkerHtml(); break;
     case 'gefolge': body = partyView(true); break;
     case 'lager': body = castleStore(); break;
     case 'ruest': body = shopView(site); break;
@@ -1666,7 +1670,11 @@ function whoOptions(sel, allowNone = false, exclude = []) {
 }
 function planNote(pl, kind) {
   if (!pl.legs) return pl.why ? `<p class="muted">${esc(pl.why)}</p>` : '';
-  const parts = [`Zurück in etwa ${fmtDays(pl.days)} (${pl.legs.map((l) => esc(l.to)).join(' → ')})`, `Zehrgeld ${fmt(pl.cost)} Gold`];
+  const MN = { reiter: 'zu Pferd', fuss: 'zu Fuß', wagen: 'mit dem Wagen' };
+  const ak = pl.ankunft;
+  const anf = ak ? `<p class="${ak.spaet ? 'warn' : ''}">Am Ziel (${esc(ak.name)}) ${esc(dayClock(ak.at))}, ${MN[pl.mode] || ''}${ak.deadline != null ? `; Frist bis Tag ${ak.deadline}${ak.spaet ? ': <b>zu spät</b>, dann gilt der Auftrag nicht mehr' : ''}` : ''}.${pl.ohnePferd && pl.ohnePferd.length ? ` ${esc(pl.ohnePferd.join(', '))} ${pl.ohnePferd.length > 1 ? 'haben' : 'hat'} kein Pferd, darum gehen alle zu Fuß.` : ''}</p>` : '';
+  const heim = pl.legs[pl.legs.length - 1].to;
+  const parts = [ak ? `Danach heim nach ${esc(heim)}, dort etwa ${esc(dayClock(nowDay() + pl.days))}` : `Zurück in etwa ${fmtDays(pl.days)} (${pl.legs.map((l) => esc(l.to)).join(' → ')})`, `Zehrgeld ${fmt(pl.cost)} Gold`];
   parts.push(`Überfall unterwegs ${pct(pl.risk.p)}, dann Sieg ${pct(pl.risk.win)}`);
   let more = '';
   if (pl.fight) more = `<p>Kampf: deine Leute ${pl.fight.us} gegen ${pl.fight.them}, Aussicht auf Sieg etwa ${pct(pl.fight.win)}.</p>`;
@@ -1674,7 +1682,7 @@ function planNote(pl, kind) {
     const pv = pl.preview, home = Object.entries(pv.home).map(([g, k]) => `${k} ${GOODS[g].name}`).join(', ');
     more = `<p>Nach heutigen Preisen: ${pv.sold ? `Verkauf ${fmt(pv.sold)} Gold` : 'nichts zu verkaufen'}${pv.bought ? `, Einkauf ${pv.bought} Stück` : ''}. Zurück kämen ${fmt(pv.gold)} Gold${home ? ` und ${home}` : ''}${pl.plan.budget ? ` (mitgegeben ${fmt(pl.plan.budget)})` : ''}.</p>`;
   }
-  return `<p class="muted">${parts.join(' · ')}.</p>${more}${pl.why ? `<p class="muted">${esc(pl.why)}</p>` : ''}`;
+  return `${anf}<p class="muted">${parts.join(' · ')}.</p>${more}${pl.why ? `<p class="muted">${esc(pl.why)}</p>` : ''}`;
 }
 function tripRow(t) {
   const pos = tripPos(t), us = t.who.map((id) => G.s.companions.find((c) => c.id === id)).filter(Boolean);
@@ -1718,7 +1726,7 @@ function tradeForm() {
     .sort((a, b) => a.name.localeCompare(b.name, 'de'));
   if (f.to && !markets.some((s) => s.id === f.to)) f.to = '';
   const home = homeBase();
-  const dist = (s) => Math.round(Math.hypot(s.x - home.x, s.y - home.y) * 1.25 / 75 * 2) / 2;
+  const dist = (s) => Math.round(Math.hypot(s.x - home.x, s.y - home.y) * 1.25 / REISE_FELDER.wagen * 2) / 2;
   const price = (s, g, buyIt) => (g ? ` · ${GOODS[g].name} ${buyIt ? buyPrice(s, g) : sellPrice(s, g)} G` : '');
   const opt = (s, sel, g, buyIt) => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${esc(s.name)} (${String(dist(s)).replace('.', ',')} T.${price(s, g, buyIt)})</option>`;
   const toSel = siteById(f.to);
@@ -1759,6 +1767,15 @@ function travelView() {
 }
 
 // ---------------------------------------------------------------- Aufträge
+// Boten auf der Burg (boten.js): Angebote, die auf dich warten
+function botenHtml() {
+  const an = botenAngebote();
+  if (!an.length) return '';
+  const pill = { partei: 'ally', ruhm: 'friend', dunkel: 'hostile' };
+  const cards = an.map((a) => questCard(a.q, `<span class="pill ${pill[a.kat] || 'neutral'}">${esc(BOTEN_ART[a.kat].name)}</span><span class="muted">wartet bis Tag ${a.bis}</span><button class="btn primary" data-act="botan" data-q="${a.q.id}">Annehmen</button><button class="btn sm" data-act="botab" data-q="${a.q.id}">Ablehnen</button>`)).join('');
+  return `<h3>Boten auf ${esc(homeName())}</h3><p class="hint">Wer eine Weile nichts zu tun hat, bekommt Besuch: Boten bringen Dienste für eine Partei (mehr Ansehen), Hilferufe aus der Nachbarschaft (mehr Ruhm) und heimliche Geschäfte (viel Gold, doch es kann herauskommen).</p><div class="quests">${cards}</div>`;
+}
+
 function questsPanel() {
   const p = G.s.player;
   // Im Mehrspieler gibt es keine Ziele: Jeder herrscht über seine Grafschaft und macht daraus, was er will
@@ -1778,7 +1795,7 @@ function questsPanel() {
   }).join('');
   return {
     title: 'Aufträge', sub: `${G.s.quests.length} von 6 möglichen`, tabs: [],
-    body: `${goal}${list ? `<div class="quests">${list}</div>` : '<p class="muted">Du hast keine Aufträge. Siedlungen vergeben Arbeit an Leute, die sich nützlich machen.</p>'}`,
+    body: `${goal}${botenHtml()}${list ? `<h3>Deine Aufträge</h3><div class="quests">${list}</div>` : '<p class="muted">Du hast keine Aufträge. Siedlungen vergeben Arbeit an Leute, die sich nützlich machen, und wer eine Weile nichts zu tun hat, bekommt Besuch von Boten auf der Burg.</p>'}`,
   };
 }
 
@@ -2825,6 +2842,8 @@ const ACTIONS = {
   wargo: (d) => { const s = siteById(d.s); if (s) travelTo({ x: s.x, y: s.y + 6 }, null); },
   cmdspy: (d) => { const c = commander(d.c); if (c) sendKundschafter(`h:${c.id}`, cmdName(c), cmdWesen(c.id)); refreshPanel(); },
   cmdgo: (d) => { const x = +d.x, y = +d.y; if (Number.isFinite(x) && Number.isFinite(y)) travelTo({ x, y: y + 4 }, null); },
+  botan: (d) => { botenAnnehmen(d.q); refreshPanel(); },
+  botab: (d) => { botenAblehnen(d.q); refreshPanel(); },
   tquest: (d) => { const f = (G.ui.qf || {})[d.q] || {}; startTrip({ kind: 'auftrag', quest: Number(d.q), who: [f.who, f.e1, f.e2].filter(Boolean) }); },
   ttrade: () => { const f = G.ui.form || {}; if (startTrip({ kind: 'handel', who: [f.who, f.e1].filter(Boolean), good: f.good, qty: f.qty === 'alle' ? 9999 : f.qty, budget: f.budget, to: f.to, buy: f.buy, to2: f.to2, repeat: f.repeat })) { G.ui.form = { qty: f.qty, budget: f.budget, repeat: false }; } },
   tsend: () => { openPanel('party', null, 'reisen'); },

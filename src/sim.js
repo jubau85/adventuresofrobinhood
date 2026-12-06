@@ -5,6 +5,7 @@ import { DAY_LEN, DAYS_PER_SEASON, SEASONS } from './data.js';
 import { dailyEconomy } from './economy.js';
 import { dailyCastle, conSchrittPruefen } from './castle.js';
 import { dailyQuests, alliesCount } from './politics.js';
+import { botenTick, dailyBoten } from './boten.js';
 import { maintainGroups } from './units.js';
 import { dailyRepairs, dailySiege } from './siege.js';
 import { dailyCommanders, passCommanders } from './heerfuehrer.js';
@@ -67,6 +68,7 @@ export function updateTime(dt) {
   updateTrips();
   festTick(dt);
   conSchrittPruefen();
+  botenTick(dt);
 }
 
 // Im Mehrspieler springt die Zeit nicht: Sie läuft für alle gleich (die Uhr hat der Gastgeber). Übernachten und Rasten
@@ -107,6 +109,7 @@ function guestDay() {
   dailyNordsee();
   dailyHoldings(false);
   dailyQuests();
+  dailyBoten();
   dailyHostedTourney();
   dailyFest();
   dailyHeerfolge();
@@ -152,6 +155,7 @@ function newDay() {
   dailyHerrpolitik();
   dailyLehen();
   dailyQuests();
+  dailyBoten();
   maintainGroups();
   replenishAnimals();
   // Feldschlachten und Belagerungen entstehen durch die Heerführer

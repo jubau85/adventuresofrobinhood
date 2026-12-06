@@ -9107,16 +9107,30 @@ export function drawMap(c, w, h, opts = {}) {
     c.fillStyle = g.engaged || g.provoked ? '#ff4a3a' : g.faction ? FACTIONS[g.faction].color : '#3a2a1a';
     c.beginPath(); c.arc(q.x, q.y, big ? 3 : 2.4, 0, Math.PI * 2); c.fill();
   }
-  // Gefährten auf Reisen: Punkt in deiner Farbe, auf der großen Karte mit gestrichelter Strecke
-  for (const t of lod >= 2 ? G.s.trips || [] : []) {
+  // Gefährten auf Reisen: auf jeder Zoomstufe ein Reiterpunkt in deiner Farbe, auf der großen Karte mit gestrichelter
+  // Strecke zum nächsten Halt und dem Namen dessen, der reist
+  for (const t of G.s.trips || []) {
     const pos = tripPos(t), q = miniPos(pos.x, pos.y, v);
+    if (!big && (q.x < -10 || q.y < -10 || q.x > w + 10 || q.y > h + 10)) continue;
     if (big) {
       const a = miniPos(t.from.x, t.from.y, v), b = miniPos(pos.to.x, pos.to.y, v);
-      c.save(); c.setLineDash([4, 3]); c.strokeStyle = 'rgba(40,28,18,0.65)'; c.lineWidth = 1.4;
+      c.save(); c.setLineDash([4, 3]); c.strokeStyle = 'rgba(40,28,18,0.75)'; c.lineWidth = 1.6;
       c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.restore();
+      c.fillStyle = 'rgba(40,28,18,0.8)'; c.beginPath(); c.arc(b.x, b.y, 2.5, 0, Math.PI * 2); c.fill();
     }
     c.fillStyle = playerColor(); c.strokeStyle = '#f3ead2'; c.lineWidth = 1.5;
-    c.beginPath(); c.arc(q.x, q.y, big ? 4.5 : 3.2, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.arc(q.x, q.y, big ? 5 : 3.4, 0, Math.PI * 2); c.fill(); c.stroke();
+    if (big) {
+      const u = (G.s.companions || []).find((x) => x.id === t.who[0]);
+      const label = `${u ? u.name : 'Gefährten'}${t.who.length > 1 ? ` +${t.who.length - 1}` : ''} → ${pos.to.act === 'heim' ? 'heim' : pos.to.name}`;
+      // Schildchen über dem Punkt, damit der Name nicht in den Ortsnamen untergeht
+      c.font = '700 11px "Alegreya Sans", sans-serif'; c.textAlign = 'center';
+      const tw = c.measureText(label).width + 10, ty = q.y - 19;
+      c.fillStyle = 'rgba(28,18,10,0.88)'; c.strokeStyle = playerColor(); c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect ? c.roundRect(q.x - tw / 2, ty - 8, tw, 16, 4) : c.rect(q.x - tw / 2, ty - 8, tw, 16); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(q.x - 4, ty + 8); c.lineTo(q.x + 4, ty + 8); c.lineTo(q.x, ty + 13); c.closePath(); c.fillStyle = playerColor(); c.fill();
+      c.fillStyle = '#ffe9a8'; c.textBaseline = 'middle'; c.fillText(label, q.x, ty + 0.5); c.textBaseline = 'alphabetic';
+    }
   }
   for (const qq of G.s.quests) {
     const t = questTarget(qq);
