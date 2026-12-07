@@ -22,11 +22,15 @@ Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stel
 
 Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS.
 
-## Gelieferte Aufnahmen (Stand 0.8.47)
+## Gelieferte Aufnahmen (Stand 0.8.51)
 
-Geliefert: Pakete Prio A, Prio B und Prio C Teil 1, zusammen 409 Dateien. **406 sind eingebaut** (`assets/sound/id/`, gut 50 MB), davon **214 an Stellen gebunden, die es im Spiel schon gibt** – sie klingen ab sofort statt des erzeugten Ersatzes. Die übrigen 192 liegen bereit und klingen, sobald ihr Ding ins Spiel kommt (Mühlen, Pranger, Innenräume …). Von den 292 gebundenen Kennungen fehlt noch für 78 eine Aufnahme.
+Geliefert: Pakete Prio A, Prio B und Prio C Teil 1, 3 und 4, zusammen 504 Dateien (Teil 2 steht noch aus). **499 sind eingebaut** (`assets/sound/id/`, knapp 60 MB), davon **231 an Stellen gebunden, die es im Spiel schon gibt** – sie klingen ab sofort statt des erzeugten Ersatzes. Die übrigen 268 liegen bereit und klingen, sobald ihr Ding ins Spiel kommt (Mühlen, Pranger, Innenräume …). Von den 292 gebundenen Kennungen fehlt noch für 61 eine Aufnahme.
 
-**Nicht eingebaut (Datei praktisch stumm, lauteste Stelle unter −40 dBFS):** UI-017 Menü-Klick Holz, UI-005 Holzgegenstand aufheben, TAV-006 Krug auf Tisch knallen. Dort bleibt der Ersatz bzw. Stille; bitte neu liefern.
+Mit Teil 3 und 4 neu im Spiel zu hören (17): Feilschen (DRF-011), Schleuder und Schleuderstein trifft Helm (FRN-032, FRN-033), Zweimannsäge (HWK-008), Steinmetz meißelt (HWK-013), Falke stößt herab (JAG-007), Kreuzgang (KIR-011), Spott und Gelächter (KST-015), Stadt im Winter (STA-007), Bettler bittet um Almosen (STA-023), Nachttopf aus dem Fenster (STA-024), Husten (MEN-004), Baby weint (MEN-014), Gesteppter Waffenrock (RUE-010), Schiffsglocke (SEE-009), Spielmann in der Ferne (TAV-012) und Speichern (UI-020).
+
+**Nicht eingebaut (Datei praktisch stumm, lauteste Stelle unter −40 dBFS):** UI-017 Menü-Klick Holz, UI-005 Holzgegenstand aufheben, TAV-006 Krug auf Tisch knallen, STA-035 Glöckner zieht am Seil, MEN-009 Seufzen.
+
+**Sehr leise geliefert (Teil 3 und 4, auch nach +20 dB noch mehr als 4 dB unter Ziel):** DRF-023, DRF-026, DRF-027, FEU-014, HWK-013, HWK-017, HWK-022, HWK-024, HWK-025, STA-013, STA-020, STA-027, BEL-017, BRG-026, BRG-027, FRN-032, MEN-010, NAH-036, TAV-010. Sie sind eingebaut, klingen aber leiser als der Rest; lautere Fassungen ersetzen einfach die Datei. Dort bleibt der Ersatz bzw. Stille; bitte neu liefern.
 
 **Bearbeitung vor dem Einbau** (`tools/geraeusche_pruefen.py`, dann `tools/geraeusche_normalisieren.py`):
 - Lautheit nach EBU R128 angeglichen: einmalig und Schleifen −18 LUFS, Klangbetten −22 LUFS; höchstens +20 dB Verstärkung, Spitzen über einen Begrenzer bei −1 dBFS (höchstens 6 dB Begrenzung). Gelieferte Werte reichten von −62 bis −2 LUFS.
