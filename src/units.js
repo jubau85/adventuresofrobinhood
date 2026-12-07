@@ -555,6 +555,8 @@ export function swingTime(u) {
 export function attack(u, t) {
   // Ein Tier (animals.js): Der Schütze schießt wie auf der Jagd, sonst ein Hieb wie gegen einen Gegner (strikeAnimal)
   if (t.tier && u.st.ranged) { u.combatT = 5; shootAnimal(u, t); return; }
+  // Wer selbst angreift, gibt seinen Schutz nach dem Wiedereinstieg auf (die Jagd zählt nicht)
+  if (G.s.schutz > 0 && !t.tier && u.team === 'player' && (u === G.s.player || u.kind === 'companion')) schutzEnde(true);
   const d = Math.hypot(t.x - u.x, t.y - u.y);
   u.cd = u.st.cd * rand(0.92, 1.08);
   u.swing = u.swingT = swingTime(u);
@@ -683,6 +685,12 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   }
   // Wer getroffen wird, merkt sich von wem (Notwehr beim Befehl „Rückzug“)
   if (t.team === 'player') { t.notwehrVon = a.src || a; t.notwehrT = G.time; }
+  // Schutzzeit nach dem Wiedereinstieg (Mehrspieler): Held und Gefährten nimmt niemand gleich wieder auseinander
+  if (G.s.schutz > 0 && t.team === 'player' && (t === G.s.player || t.kind === 'companion')) {
+    t.flash = 0.12;
+    if (G.time - (t.schutzFxT ?? -9) > 0.6) { t.schutzFxT = G.time; G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'geschützt', color: '#c8e0ff', t: 0, dur: 0.9 }); }
+    return;
+  }
   if (t.team === 'player' && cheatOn('god')) { t.flash = 0.12; G.fx.push({ kind: 'text', x: t.x, y: t.y, text: '0', color: '#c8d8e8', t: 0, dur: 0.8 }); return; }
   const face = shieldFacing(t, ox, oy), sh = t.st.shield || 0;
   // Bannerschlacht (banner.js): Formation, Führer, Moral, Speer gegen Reiter, Schildwall gegen Ansturm
@@ -939,6 +947,20 @@ export function victorySpoils(type, items, herrId = null, quest = false) {
   if (gt.renown) addRenown(gt.renown);
 }
 
+// Schutz nach dem Wiedereinstieg (Spieltest: „ein Spieler kann einen anderen leer looten und griefen, wenn er einfach
+// seine Burg abcampt“): eine Minute lang kann niemand dir oder deinen Gefährten etwas anhaben. Greifst du selbst an,
+// ist er vorbei.
+const SCHUTZ_ZEIT = 60;
+export function schutzBeginn(sek = SCHUTZ_ZEIT) {
+  G.s.schutz = sek;
+  log(`Eine Minute lang kann dir und deinen Gefährten niemand etwas anhaben. Greifst du selbst an, ist der Schutz vorbei.`, 'info');
+}
+function schutzEnde(selbst) {
+  if (!(G.s.schutz > 0) && selbst) return;
+  G.s.schutz = 0;
+  log(selbst ? 'Du greifst an: Dein Schutz ist vorbei.' : 'Deine Schutzzeit ist vorbei.', 'info');
+}
+
 function playerDefeated() {
   const p = G.s.player;
   laufPlus(p, 'verwundet');
@@ -955,19 +977,28 @@ function playerDefeated() {
     rebuildUnits();
     return;
   }
-  const lost = Math.floor(G.s.gold * 0.2);
-  G.s.gold -= lost;
-  for (const k of Object.keys(G.s.cargo)) G.s.cargo[k] = Math.floor(G.s.cargo[k] / 2);
-  log(`Du wurdest niedergeschlagen. Bauern bringen dich nach ${homeName()}. Verloren: ${lost} Gold und die Hälfte der Ladung.`, 'bad');
+  // Im Mehrspieler kostet ein Sturz Gold und Ladung höchstens einmal am Tag: Wer immer wieder niedergeschlagen wird,
+  // soll nicht leer geplündert werden
+  const zahlt = !G.mp || G.s.lossDay !== G.s.day;
+  const lost = zahlt ? Math.floor(G.s.gold * 0.2) : 0;
+  if (zahlt) {
+    G.s.lossDay = G.s.day;
+    G.s.gold -= lost;
+    for (const k of Object.keys(G.s.cargo)) G.s.cargo[k] = Math.floor(G.s.cargo[k] / 2);
+  }
   const site = homeBase();
+  // Zurück in den Hof der eigenen Burg, hinter die Mauern (nicht vor das Tor, wo der Feind wartet)
+  const hof = castleSite() === site ? hofPlatz(0) : null;
+  log(`Du wurdest niedergeschlagen. ${hof ? 'Deine Leute tragen dich in den Hof' : 'Bauern bringen dich'} nach ${homeName()}. ${zahlt ? `Verloren: ${lost} Gold und die Hälfte der Ladung.` : 'Heute hast du schon einmal bezahlt: Diesmal verlierst du nichts.'}`, 'bad');
   p.dead = false;
-  const spot = site.type === 'spieler' ? { x: site.x + 0.3, y: site.y + 2.6 } : (nearestWalkable(G.world, Math.floor(site.x), Math.floor(site.y + (site.ringR || 4) + 2), 10) || { x: site.x, y: site.y + 8 });
-  p.x = spot.x + (site.type === 'spieler' ? 0 : 0.5); p.y = spot.y + (site.type === 'spieler' ? 0 : 0.5);
+  const spot = hof || (site.type === 'spieler' ? { x: site.x + 0.3, y: site.y + 2.6 } : (nearestWalkable(G.world, Math.floor(site.x), Math.floor(site.y + (site.ringR || 4) + 2), 10) || { x: site.x, y: site.y + 8 }));
+  p.x = spot.x + (hof || site.type === 'spieler' ? 0 : 0.5); p.y = spot.y + (hof || site.type === 'spieler' ? 0 : 0.5);
   p.hp = Math.round(p.st.maxHp * 0.5);
   p.path = null; p.attackTarget = null; p.mounted = false;
   for (const c of partyMembers()) { placeNear(c, p.x, p.y, 1.5); c.hp = Math.max(c.hp, Math.round(c.st.maxHp * 0.3)); c.path = null; }
   for (const g of G.groups) { g.engaged = false; g.path = null; g.wait = rand(4, 8); }
   G.s.safeTime = 12;
+  if (G.mp) schutzBeginn();
   rebuildUnits();
 }
 
@@ -1046,6 +1077,7 @@ export function updateUnits(dt) {
     }
   }
   if (G.s.safeTime > 0) G.s.safeTime -= dt;
+  if (G.s.schutz > 0) { G.s.schutz -= dt; if (G.s.schutz <= 0) schutzEnde(false); }
 
   const px0 = p.x, py0 = p.y;
   updatePlayer(p, dt);

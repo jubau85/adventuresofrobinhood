@@ -398,7 +398,7 @@ export function setGarrison(bid, on) {
 }
 // Wache im Hof; in der Belagerung auf dem Posten (u.post, siege.js): Schützen schießen über die Mauer, Nahkämpfer
 // stellen sich nur Feinden, die schon drinnen sind
-function garrisonTick(u, dt) {
+function garrisonTick(u, dt, k0 = null) {
   const s = castleSite();
   if (!s) return;
   u.mounted = false;
@@ -414,7 +414,7 @@ function garrisonTick(u, dt) {
     return;
   }
   if (!u.gpost) {
-    const L = garrisonTroops(), k = Math.max(0, L.indexOf(u));
+    const k = k0 ?? Math.max(0, garrisonTroops().indexOf(u));
     const x = s.x - 2.6 + (k % 8) * 0.75, y = s.y + 2.6 + Math.floor(k / 8) * 0.75;
     const t = isWalkable(G.world, x, y) ? null : nearestWalkable(G.world, Math.floor(x), Math.floor(y), 4);
     u.gpost = isWalkable(G.world, x, y) ? { x, y } : t ? { x: t.x + 0.5, y: t.y + 0.5 } : { x: s.x, y: s.y + 2 };
@@ -628,6 +628,12 @@ export function updateTroops(dt) {
   const L = troopList();
   if (!L.length) return;
   const gar = new Set(garrisonBanners().map((b) => b.id));
+  // Sitzt der Held bei einem Mitspieler im Kerker (gefangen.js), warten alle Banner in der Burg und halten dort Wache
+  if (G.s.captive && G.s.captive.mensch && !G.bb) {
+    let k = garrisonTroops().length;
+    for (const u of L) if (!u.dead) garrisonTick(u, dt, gar.has(u.banner) ? null : k++);
+    return;
+  }
   if (gar.size) for (const u of L) if (!u.dead && gar.has(u.banner) && !u.bnr) garrisonTick(u, dt);
   if (G.bb) {
     let rk = partyMembers().length;

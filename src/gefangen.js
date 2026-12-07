@@ -19,7 +19,7 @@
 // 'geisel'). Eigene Gefährten und der eigene Held gehören jedem selbst.
 
 import { G, log, homeName, addHook } from './state.js';
-import { FACTIONS, GROUP_TYPES, TROOPS } from './data.js';
+import { FACTIONS, GROUP_TYPES, TROOPS, DAY_LEN } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { siteById } from './economy.js';
@@ -30,9 +30,11 @@ import { changeHerrRel } from './fehden.js';
 import { herrPol, herrName, herrStufe, herrHaft } from './herrpolitik.js';
 const herrSitz = (id) => { const l = herrById(id); return l ? siteById(l.seat) : null; };
 import { castleSite } from './castle.js';
-import { spawnGroup, rebuildUnits, partyMembers, computeStats, placeNear } from './units.js';
+import { spawnGroup, rebuildUnits, partyMembers, computeStats, placeNear, schutzBeginn } from './units.js';
 import { nearestWalkable } from './world.js';
-import { mpCommand, mpAddCommand, mpSeatOf } from './mp.js';
+import { mpCommand, mpAddCommand, mpSeatOf, mpSendTo, mpOn, mpOnTick, mpPeerOfSeat } from './mp.js';
+import { pvpWith } from './pvp.js';
+import { hofPlatz } from './siege.js';
 import { family } from './familie.js';
 import { bannerAbort, troopsScatter, bannerList, bannerRoom, makeTroop, troopList } from './banner.js';
 
@@ -122,6 +124,7 @@ export function captiveList() {
     if (u.status !== 'gefangen' || !u.captive) continue;
     out.push({ kind: 'gefaehrte', ref: u.id, name: u.name, owner: 'dein Gefolge', by: u.captive.by, at: u.captive.at, since: u.captive.since, ransom: u.captive.ransom, mine: true });
   }
+  for (const [seat, h] of Object.entries(G.s.mpHaft || {})) out.push({ kind: 'mensch', ref: seat, name: h.name, owner: 'ein Mitspieler', by: myKey(), at: (castleSite() || {}).id, since: h.since, ransom: h.ransom, held: true });
   if (G.s.captive) out.push({ kind: 'held', ref: 'held', name: G.s.player.name, owner: 'du', by: G.s.captive.by, at: G.s.captive.at, since: G.s.captive.since, ransom: G.s.captive.ransom, mine: true });
   for (const ch of (family().children || [])) {
     if (ch.state !== 'geisel' || !ch.at) continue;
@@ -134,6 +137,8 @@ export function captiveList() {
 // Du bist gefallen: Truppen einer Partei, eines Herrn oder Wegelagerer nehmen dich manchmal gefangen (units.js)
 G.onHeroDown = (killer) => {
   const p = G.s.player, g = killer && killer.group;
+  // Ein Mitspieler hat dich in der Fehde niedergestreckt: Du wirst sein Gefangener (nicht in der Bannerschlacht)
+  if (!G.s.captive && !G.bb) { const seat = menschFaenger(killer); if (seat) { haftBeiMensch(seat); return true; } }
   // Nicht in Belagerungen, Feld- und Bannerschlachten (dort gilt der Ausgang der Schlacht: Der Held wird vom Feld getragen,
   // die Banner kämpfen weiter) und nicht gegen Menschen
   if (!g || G.s.captive || G.siege || G.battle || G.bb || (killer && killer.team === 'remote')) return false;
@@ -363,6 +368,7 @@ function freeHerr(id, text) {
 export function freeHero(how) {
   const k = G.s.captive, p = G.s.player;
   if (!k) return;
+  if (k.mensch) { haftEnde(k, how); return; }
   const site = siteById(k.at) || castleSite();
   G.s.captive = null;
   p.dead = false; p.hidden = false;
@@ -375,6 +381,109 @@ export function freeHero(how) {
   else log(`Du bist gegen Lösegeld frei und stehst vor dem Tor von ${site.name}.`, 'good');
   if (G.closeKerker) G.closeKerker();
 }
+
+// ---------------------------------------------------------------- Gefangen bei einem Mitspieler (Mehrspieler)
+// Spieltest: „der Spieler sollte in Gefangenschaft geraten und nicht die ganze Zeit wieder spawnen“. Wer dich in der
+// Fehde niederstreckt (sein Held, sein Gefolge, seine Truppen, oder das Aufgebot, mit dem er deine Burg belagert),
+// nimmt dich gefangen. Du sitzt in seiner Burg, bis er dich freilässt, du Lösegeld zahlst (das Gold geht an ihn), dir
+// die Flucht gelingt oder ein Tag vergangen ist. Gefolge und Banner warten derweil in deiner Burg und stehen wieder bei
+// dir, wenn du freikommst; danach hast du eine Minute Schutz (units.js, schutzBeginn).
+// Beim Fänger steht, wen er hält: G.s.mpHaft[Grafschaft] = { name, since, ransom }.
+function haftJetzt() { return G.s.day * DAY_LEN + (G.s.time || 0); }
+function menschFaenger(killer) {
+  if (!G.mp || !G.mp.seat || !killer) return null;
+  let seat = null;
+  if (killer.team === 'remote' && killer.seat && pvpWith(killer.seat) === 'fehde') seat = killer.seat;
+  // Das Aufgebot eines Mitspielers (auf dem Feld oder vor deiner Burg)
+  const g = killer.group, sg = G.siege;
+  if (!seat && g && g.leadSeat && pvpWith(g.leadSeat) === 'fehde') seat = g.leadSeat;
+  if (!seat && g && sg && sg.leadSeat && sg.site === castleSite()) seat = sg.leadSeat;
+  return seat && seat !== G.mp.seat && siteById(seat) ? seat : null;
+}
+function haftBeiMensch(seat) {
+  const p = G.s.player, site = siteById(seat), by = `p:${seat}`, ransom = ransomFor('held');
+  const heim = partyMembers().map((c) => c.id);
+  G.s.captive = { by, at: site.id, since: G.s.day, ransom, mensch: true, bis: haftJetzt() + DAY_LEN, heim };
+  p.dead = true; p.hidden = true; p.path = null; p.attackTarget = null; p.mounted = false;
+  p.x = site.x + 0.5; p.y = site.y + 0.5;
+  // Das Gefolge schlägt sich nach Hause durch; die Banner warten in der Burg (banner.js: solange du bei einem Menschen
+  // sitzt, halten alle Truppen dort Wache)
+  for (const c of partyMembers()) { c.status = 'garnison'; c.path = null; c.hp = Math.max(1, Math.round(c.st.maxHp * 0.3)); }
+  for (const o of G.groups) if (!o.mirror) { o.engaged = false; o.path = null; }
+  rebuildUnits();
+  mpSendTo(mpPeerOfSeat(seat), 'haftNeu', { name: String(p.name || '').slice(0, 40), ransom });
+  log(`Du bist gefangen! ${cap(holderName(by))} lässt dich nach ${site.name} bringen. Lösegeld: ${ransom} Gold (es geht an ${holderName(by, 'acc')}). Spätestens nach einem Tag lässt man dich laufen. Dein Gefolge und deine Banner warten in ${homeName()}.`, 'bad');
+  if (G.openKerker) G.openKerker();
+}
+// Du kommst frei (Freilassung, Lösegeld, Flucht oder nach einem Tag)
+function haftEnde(k, how) {
+  const p = G.s.player, seat = k.by.slice(2), gold = how === 'loesegeld' ? k.ransom : 0;
+  G.s.captive = null;
+  p.dead = false; p.hidden = false; p.path = null; p.attackTarget = null;
+  for (const c of G.s.companions) if ((k.heim || []).includes(c.id) && c.status === 'garnison') c.status = 'party';
+  for (const u of troopList()) u.gpost = null;
+  // Wer flieht, steht vor dem Tor des Fängers; sonst bringt man dich heim in den Hof deiner Burg
+  const site = siteById(k.at), home = castleSite();
+  let at = null;
+  if (how === 'flucht' && site) { const n = nearestWalkable(G.world, Math.floor(site.x), Math.floor(site.y + (site.clear || 6) + 3), 14); if (n) at = { x: n.x + 0.5, y: n.y + 0.5 }; }
+  if (!at) at = hofPlatz(0);
+  if (!at && home) { const n = nearestWalkable(G.world, Math.floor(home.x), Math.floor(home.y + 8), 14); if (n) at = { x: n.x + 0.5, y: n.y + 0.5 }; }
+  if (at) { p.x = at.x; p.y = at.y; }
+  p.hp = Math.max(1, Math.round(p.st.maxHp * (how === 'flucht' ? 0.35 : 0.6)));
+  for (const c of partyMembers()) placeNear(c, p.x, p.y, 1.5);
+  G.s.safeTime = 20;
+  rebuildUnits();
+  schutzBeginn();
+  mpSendTo(mpPeerOfSeat(seat), 'haftEnde', { how, gold });
+  const wer = holderName(k.by, 'dat');
+  log(how === 'flucht' ? `Du bist aus dem Kerker von ${site ? site.name : '?'} entkommen! Jetzt schnell fort von hier.`
+    : how === 'loesegeld' ? `Du zahlst ${gold} Gold an ${wer} und bist frei. Man bringt dich heim nach ${homeName()}.`
+      : how === 'frei' ? `${cap(holderName(k.by))} lässt dich frei. Man bringt dich heim nach ${homeName()}.`
+        : `Nach einem Tag im Kerker lässt man dich laufen. Du bist wieder in ${homeName()}.`, how === 'frist' ? 'info' : 'good');
+  if (G.closeKerker) G.closeKerker();
+}
+// Der Fänger lässt seinen Gefangenen frei (Politik → Übersicht)
+function menschFreilassen(seat) {
+  const h = (G.s.mpHaft || {})[seat];
+  if (!h) return false;
+  delete G.s.mpHaft[seat];
+  mpSendTo(mpPeerOfSeat(seat), 'haftFrei', {});
+  addRenown(2);
+  log(`Du lässt ${h.name} ohne Lösegeld frei. Großmut spricht sich herum.`, 'good');
+  if (G.refreshPanel) G.refreshPanel();
+  return true;
+}
+mpOn('haftNeu', (mp, from, d) => {
+  const seat = mpSeatOf(from);
+  if (!seat || !d || !G.s) return;
+  const hs = G.s.mpHaft || (G.s.mpHaft = {});
+  hs[seat] = { name: String(d.name || 'Ein Mitspieler').slice(0, 40), since: G.s.day, ransom: Math.max(0, Math.min(5000, d.ransom | 0)), bis: haftJetzt() + DAY_LEN + 20 };
+  addRenown(3);
+  log(`Du hast ${hs[seat].name} gefangen genommen! Er sitzt in deinem Kerker in ${(castleSite() || {}).name || homeName()}. Lass ihn frei (Politik, Reiter „Übersicht“), sonst kauft er sich frei oder kommt nach einem Tag von selbst frei.`, 'gold');
+});
+mpOn('haftFrei', (mp, from) => {
+  const k = G.s && G.s.captive, seat = mpSeatOf(from);
+  if (k && k.mensch && seat && k.by === `p:${seat}`) freeHero('frei');
+});
+mpOn('haftEnde', (mp, from, d) => {
+  const seat = mpSeatOf(from), hs = G.s && G.s.mpHaft;
+  if (!seat || !hs || !hs[seat]) return;
+  const h = hs[seat], gold = Math.max(0, Math.min(h.ransom, (d && d.gold) | 0));
+  delete hs[seat];
+  if (gold) G.s.gold += gold;
+  const how = d && d.how;
+  log(how === 'loesegeld' ? `${h.name} hat sich freigekauft: ${gold} Gold Lösegeld gehen an dich.` : how === 'flucht' ? `${h.name} ist aus deinem Kerker entkommen!` : how === 'frist' ? `${h.name} hat seinen Tag im Kerker abgesessen und ist frei.` : `${h.name} ist frei.`, gold ? 'gold' : how === 'flucht' ? 'bad' : 'info');
+  if (G.refreshPanel) G.refreshPanel();
+});
+// Spätestens nach einem Tag ist man frei (beim Gefangenen gerechnet: kommt der Fänger nicht wieder, sitzt niemand fest)
+mpOnTick(() => {
+  if (!G.started || !G.s) return;
+  const k = G.s.captive;
+  if (k && k.mensch && haftJetzt() >= (k.bis || 0)) freeHero('frist');
+  // Beim Fänger: Wer die Partie verlassen hat, meldet sich nicht mehr ab; nach der Frist ist er aus der Liste
+  const hs = G.s.mpHaft;
+  if (hs) for (const [seat, h] of Object.entries(hs)) if (haftJetzt() > (h.bis || 0)) delete hs[seat];
+});
 
 // ---------------------------------------------------------------- Was du tun kannst
 // Ausführen beim Gastgeber (oder im Einzelspiel): Heerführer und Herren gehören zur gemeinsamen Welt
@@ -512,6 +621,7 @@ export function keepCaptive(kind, ref) {
 }
 // Einen, den du hältst: freilassen (ohne Lösegeld) oder gegen das gebotene Lösegeld
 export function releaseHeld(kind, ref, forGold) {
+  if (kind === 'mensch') return menschFreilassen(ref);
   const it = captiveList().find((q) => q.kind === kind && q.ref === ref && q.held);
   if (!it) return false;
   run(forGold ? 'loesegeld' : 'freilassen', kind, ref, (r) => {

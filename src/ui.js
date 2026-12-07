@@ -113,7 +113,7 @@ export function updateHUD() {
   set('hud-date', `Tag ${s.day} · ${SEASONS[seasonIndex()]} ${yearOf()}${wn ? ` · ${wn}` : ''}${buffActive() ? ' · ausgeruht' : ''}`);
   set('hud-clock', clockText());
   const mode = byId('hud-mode');
-  const label = [G.fast ? 'Zeitraffer' : '', anyCheat() ? 'Testmodus' : ''].filter(Boolean).join(' · ');
+  const label = [G.fast ? 'Zeitraffer' : '', G.s.schutz > 0 ? `geschützt ${Math.ceil(G.s.schutz)} s` : '', anyCheat() ? 'Testmodus' : ''].filter(Boolean).join(' · ');
   mode.hidden = !label;
   set('hud-mode', label);
   set('order-label', { folgen: 'Folgen', halten: 'Halten', angriff: 'Angriff', rueckzug: 'Rückzug' }[s.order]);
@@ -1922,7 +1922,7 @@ function kerkerHtml() {
 }
 
 // Kriege der Parteien, Landfrieden, deine Fehden und Feinde, Bündnisse und Eide, Gefangene und Geiseln
-const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind' };
+const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind', mensch: 'Mitspieler' };
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function overviewView() {
   const p = G.s.player, a = allegiance();
@@ -2002,6 +2002,15 @@ function kerkerPanel() {
   if (!k) return { title: 'Frei', sub: '', tabs: [], body: '<p>Du bist frei.</p>' };
   const site = siteById(k.at) || {}, days = G.s.day - k.since, ch = Math.round((k.chance || 0.05) * 100);
   const swp = swapCandidate(k.by);
+  // Bei einem Mitspieler (gefangen.js): Das Lösegeld geht an ihn, spätestens nach einem Tag ist man frei
+  if (k.mensch) {
+    const rest = Math.max(0, (k.bis || 0) - (G.s.day * DAY_LEN + (G.s.time || 0))), std = Math.ceil(rest / DAY_LEN * 24);
+    const wer = holderName(k.by, 'dat');
+    const mbody = `<div class="notice bad"><p>Du sitzt im Kerker von <b>${esc(site.name || '?')}</b>, gefangen von ${esc(wer)}. Solange du hier sitzt, kannst du nichts tun. Dein Gefolge und deine Banner warten in ${esc(homeName())} und halten dort Wache.</p></div>
+    <div class="action"><div><b>Freikaufen</b><p>Lösegeld: ${fmt(k.ransom)} Gold, es geht an ${esc(wer)}. Dein Verwalter zahlt aus der Burgkasse (${fmt(G.s.gold)} Gold).</p></div><button class="btn primary" data-act="kfrei"${G.s.gold < k.ransom ? ' disabled' : ''}>${fmt(k.ransom)} Gold</button></div>
+    <div class="action"><div><b>Abwarten</b><p>${esc(capFirst(wer))} kann dich jederzeit freilassen. Spätestens in ${std} Stunde${std === 1 ? '' : 'n'} lässt man dich laufen; jeden Morgen ergibt sich vielleicht eine Gelegenheit zur Flucht (etwa ${ch} %). Danach bringt man dich heim, und eine Minute lang kann dir niemand etwas anhaben.</p></div></div>`;
+    return { title: 'Im Kerker', sub: `${site.name || ''} · gefangen von ${wer}`, tabs: [], body: mbody };
+  }
   const body = `<div class="notice bad"><p>Du sitzt ${days ? `seit ${days} Tag${days === 1 ? '' : 'en'}` : 'seit heute'} im Kerker von <b>${esc(site.name || '?')}</b>, gefangen von ${esc(holderName(k.by, 'dat'))}. Solange du hier sitzt, kannst du nichts tun: kein Gefolge führen, nicht reisen, nicht kämpfen. Dein Gefolge wartet in ${esc(homeName())}.</p></div>
     <div class="action"><div><b>Freikaufen</b><p>Lösegeld: ${fmt(k.ransom)} Gold. Dein Verwalter zahlt aus der Burgkasse (${fmt(G.s.gold)} Gold).</p></div><button class="btn primary" data-act="kfrei"${G.s.gold < k.ransom ? ' disabled' : ''}>${fmt(k.ransom)} Gold</button></div>
     ${swp ? `<div class="action"><div><b>Austausch</b><p>Du hältst ${esc(swp.name)}. ${esc(capFirst(holderName(k.by)))} würden ihn gegen dich tauschen.</p></div><button class="btn" data-act="kswap">Tauschen</button></div>` : ''}
