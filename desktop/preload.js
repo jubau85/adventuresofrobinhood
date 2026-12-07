@@ -23,4 +23,10 @@ contextBridge.exposeInMainWorld('ritterDesktop', {
     pfad: () => ipcRenderer.sendSync('log:path'),
     zeigen: () => ipcRenderer.send('log:show'),
   },
+  // Fehlerbericht (src/protokoll.js): Datei schreiben, Mailprogramm öffnen (Empfänger fest in main.js), Datei zeigen
+  bericht: {
+    schreib: (text) => ipcRenderer.sendSync('bericht:write', String(text)),
+    mail: (betreff, text) => ipcRenderer.send('bericht:mail', String(betreff), String(text)),
+    zeigen: (pfad) => ipcRenderer.send('bericht:zeigen', String(pfad)),
+  },
 });

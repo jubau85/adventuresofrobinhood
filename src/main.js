@@ -1,7 +1,7 @@
 // Einstieg: Spielstart, Hauptschleife, Eingabe, Kamera.
 
 import { G, log, homeName, versionText } from './state.js';
-import { plogFehler, protokollZeigen, protokollPfad } from './protokoll.js';
+import { plogFehler, protokollZeigen, protokollPfad, fehlerBericht } from './protokoll.js';
 import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY, SAVE_VERSION } from './data.js';
 import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } from './heraldry.js';
 import { drawTitleArt } from './titleart.js';
@@ -32,13 +32,13 @@ import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSi
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
-import { updateCheats, cheatDo } from './cheats.js';
+import { updateCheats, cheatDo, teleport } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
 import { updateTime, passHours } from './sim.js';
 import { nah3dStats } from './nah3d.js';
-import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { MINI_STUFEN, MINI_LUPE, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
@@ -844,6 +844,7 @@ function clickWorld(px, py, dbl = false) {
   if (!G.started || panelOpen() || dialogOpen()) return;
   if (joustPress() || (G.tour && G.tour.lock)) return;
   G.pendingBuild = null;
+  G.autoLauf = null;
   // Auf See setzt ein Klick aufs Wasser den Kurs der Flotte (flotte.js)
   if (flotteAnBord()) { const w = screenToGround(px, py); flotteKlick(w.x, w.y); return; }
   const u = unitAtScreen(px, py);
@@ -1023,6 +1024,7 @@ function onKey(e) {
   switch (k) {
     case 'e': interactHere(); break;
     case 'r': toggleRide(); break;
+    case 'z': case 'numlock': toggleAutoLauf(); break;
     case ' ': if (!joustPress()) attackNearest(); e.preventDefault(); break;
     case 'f': cycleOrder(); break;
     case '1': setOrder('folgen'); break;
@@ -1050,6 +1052,18 @@ function onKey(e) {
   updateHUD();
 }
 
+// Autolauf ein und aus: Richtung aus den gedrückten Tasten, sonst die Blickrichtung des Helden
+function toggleAutoLauf() {
+  if (G.autoLauf) { G.autoLauf = null; log('Autolauf aus.', 'info'); return; }
+  const p = G.s.player;
+  let dx = G.input.dx, dy = G.input.dy;
+  if (!dx && !dy) { dx = p.dirX ?? 0.7; dy = p.dirY ?? 0.7; }
+  const l = Math.hypot(dx, dy) || 1;
+  G.autoLauf = { dx: dx / l, dy: dy / l };
+  p.path = null; p.attackTarget = null; p.huntTarget = null;
+  log('Autolauf: Der Held geht geradeaus weiter. Lenken mit W A S D, aus mit Z (oder Num) oder einem Klick auf den Boden.', 'info');
+}
+
 function readInput() {
   let dx = 0, dy = 0;
   if (keys.has('w') || keys.has('arrowup')) { dx -= 1; dy -= 1; }
@@ -1059,6 +1073,14 @@ function readInput() {
   const l = Math.hypot(dx, dy);
   G.input.dx = l ? dx / l : 0;
   G.input.dy = l ? dy / l : 0;
+  // Autolauf (Z oder Num): Der Held geht weiter in die zuletzt gewählte Richtung, bis man ihn abschaltet, auf den Boden
+  // klickt oder stirbt. Gedrückte Richtungstasten lenken ihn um; die neue Richtung bleibt.
+  const al = G.autoLauf;
+  if (al) {
+    if (G.s.player.dead || dialogOpen()) G.autoLauf = null;
+    else if (l) { al.dx = G.input.dx; al.dy = G.input.dy; }
+    else if (!panelOpen() || G.mp) { G.input.dx = al.dx; G.input.dy = al.dy; }
+  }
   // Mit gedrückter Umschalttaste läuft (sprintet) der Held, mit Tasten wie mit der Maus, solange sie gehalten wird
   G.input.shift = keys.has('shift');
   if (l) G.s.player.runClick = false;
@@ -1114,14 +1136,28 @@ function bindInput() {
   });
   viewCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
   viewCanvas.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; zoom(Math.exp(-Math.max(-120, Math.min(120, d)) * 0.0016)); }, { passive: false });
-  mini.addEventListener('click', () => tool('map'));
-  // Mausrad über der Minikarte: näher heran oder weiter weg (bleibt gespeichert)
-  try { const z = Number(localStorage.getItem('ritter-minizoom')); if (z >= 1 && z <= 5) G.miniZoom = z; } catch (e) { /* ohne Speicher */ }
+  // Minikarte in drei Stufen (weit, mittel, nah): Klick auf die Lupe unten rechts oder Mausrad; sonst öffnet ein Klick
+  // die große Karte. Die Stufe bleibt gespeichert.
+  const miniStufe = (i) => {
+    G.miniStufe = Math.max(0, Math.min(MINI_STUFEN.length - 1, i));
+    G.miniZoom = MINI_STUFEN[G.miniStufe];
+    miniT = 0;
+    try { localStorage.setItem('ritter-ministufe', String(G.miniStufe)); } catch (er) { /* ohne Speicher */ }
+  };
+  let st0 = 1;
+  try { const z = localStorage.getItem('ritter-ministufe'); if (z !== null && MINI_STUFEN[Number(z)]) st0 = Number(z); } catch (e) { /* ohne Speicher */ }
+  miniStufe(st0);
+  mini.addEventListener('click', (e) => {
+    // in Zeichenmaß der Minikarte (das Feld ist auf schmalen Fenstern kleiner)
+    const r = mini.getBoundingClientRect(), w = mini.width / 2, h = mini.height / 2;
+    const x = ((e.clientX - r.left) * w) / r.width, y = ((e.clientY - r.top) * h) / r.height;
+    if (x > w - MINI_LUPE.w && y > h - MINI_LUPE.h) { miniStufe((G.miniStufe + 1) % MINI_STUFEN.length); return; }
+    tool('map');
+  });
   mini.addEventListener('wheel', (e) => {
     e.preventDefault();
-    G.miniZoom = Math.max(1, Math.min(5, (G.miniZoom || 2.6) * (e.deltaY < 0 ? 1.25 : 0.8)));
-    miniT = 0;
-    try { localStorage.setItem('ritter-minizoom', String(G.miniZoom)); } catch (er) { /* ohne Speicher */ }
+    if (Math.abs(e.deltaY) < 1) return;
+    miniStufe(G.miniStufe + (e.deltaY < 0 ? 1 : -1));
   }, { passive: false });
   byId('prompt').addEventListener('click', () => {
     if (!G.started || panelOpen() || dialogOpen()) return;
@@ -1228,9 +1264,10 @@ function showFault(e) {
   box.id = 'fault';
   box.setAttribute('role', 'alert');
   const where = faultWhere(e), pfad = protokollPfad();
-  box.innerHTML = `<p><b>Hier ist etwas schiefgegangen.</b> ${esc(e && e.message ? e.message : String(e))}</p>${where ? `<p class="muted">Stelle: ${esc(where)}</p>` : ''}<p>Lade die Seite bitte neu. Passiert es wieder, schick diese Meldung und das Protokoll${pfad ? ` (${esc(pfad)})` : ''}.</p><button class="btn primary" type="button" data-f="neu">Seite neu laden</button> <button class="btn" type="button" data-f="proto">Protokoll öffnen</button>`;
+  box.innerHTML = `<p><b>Hier ist etwas schiefgegangen.</b> ${esc(e && e.message ? e.message : String(e))}</p>${where ? `<p class="muted">Stelle: ${esc(where)}</p>` : ''}<p>Lade die Seite bitte neu. Passiert es wieder, schick diese Meldung und das Protokoll${pfad ? ` (${esc(pfad)})` : ''}.</p><button class="btn primary" type="button" data-f="neu">Seite neu laden</button> <button class="btn" type="button" data-f="proto">Protokoll öffnen</button> <button class="btn" type="button" data-f="bericht">Fehlerbericht senden</button>`;
   box.querySelector('[data-f="neu"]').addEventListener('click', () => location.reload());
   box.querySelector('[data-f="proto"]').addEventListener('click', () => protokollZeigen());
+  box.querySelector('[data-f="bericht"]').addEventListener('click', () => fehlerBericht(`Absturz: ${e && e.message ? e.message : String(e)}${where ? ` (Stelle: ${where})` : ''}`, versionText()));
   document.body.appendChild(box);
 }
 
@@ -1474,4 +1511,4 @@ window.__ritterPath = (x, y) => setPlayerPath(x, y);
 window.__ritterWalls = () => refreshCastleBlock();
 window.__ritterEco = { price, tollStations, tollTick, siteEco, fairsNow, netSize, dailyWirtschaft };
 window.__ritterRel = { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally };
-window.__ritterDebug = { serialize, drawMap, burnOuterPlots, dailySiege, sfx, cheatDo, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };
+window.__ritterDebug = { serialize, drawMap, burnOuterPlots, dailySiege, sfx, cheatDo, teleport, bodenZone, bodenAnteile, soundscapeLage, heimParteien, birth, figureSnapshot, birdsNow, castleObstacles, castleLayout, castlePlots, castleSite, startBuild, startTypeChange, castleOut, refreshCastleBlock, fieldSpots, tileToScreen, buildingAtScreen, passHours, refreshCastleHerd, dailyBalance, dailyCastle, audioDebug, startBattle, startSiege, endSiegeNow, startRaid, dailyTourney, joinTourney, findLists, tourneyRects, giveAlms, rescueCondemned, gallowsFor, openPanel, spawnGroup, startOwnSiege, callStorm, grantHolding, holdingOf, dailyHoldings, loseHolding, dailyHerrpolitik, herrPol, herrFehdeAnsagen, changeHerrRel, herrErobert, startTrip, planTrip, updateTrips, makeUnit, initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, initCommanders, dailyCommanders, refreshBuildingBlocks, setPlayerPath, step: (dt) => { G.time += dt; step(dt); }, probeBattle, bannerHud, bannerForm, bannerOrder, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel };

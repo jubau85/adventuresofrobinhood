@@ -8527,18 +8527,22 @@ function drawDayNight(c, w, h, p, cam, z) {
   for (const L of lights) {
     const sx = (isoX(L.x, L.y) - cam.x) * z + w / 2, sy = (isoY(L.x, L.y) - L.z - cam.y) * z + h / 2;
     if (sx < -100 || sy < -100 || sx > w + 100 || sy > h + 100) continue;
-    const r = L.r * z * (1 + Math.sin(G.time * 9 + L.x) * 0.04);
-    const g = c.createRadialGradient(sx, sy, 0, sx, sy, r * 2);
-    g.addColorStop(0, `rgba(255,190,100,${0.55 * L.s * dark / 0.62})`);
-    g.addColorStop(1, 'rgba(255,150,60,0)');
+    // Kerzen und Herdfeuer hinter kleinen Fenstern: ein schwacher, warmer Schein dicht am Haus (seit 0.8.52 viel
+    // dunkler und kleiner; vorher leuchteten ganze Städte wie Laternen)
+    const r = L.r * z * 1.3 * (1 + Math.sin(G.time * 9 + L.x) * 0.04), al = 0.2 * L.s * (L.s >= 1.2 ? 1.6 : 1) * dark / 0.62;   // offenes Feuer (Lagerfeuer, Brand) heller
+    const g = c.createRadialGradient(sx, sy, 0, sx, sy, r);
+    g.addColorStop(0, `rgba(255,170,80,${al})`);
+    g.addColorStop(0.35, `rgba(255,150,60,${al * 0.4})`);
+    g.addColorStop(1, 'rgba(255,140,50,0)');
     c.fillStyle = g;
-    c.fillRect(sx - r * 2, sy - r * 2, r * 4, r * 4);
+    c.fillRect(sx - r, sy - r, r * 2, r * 2);
   }
-  const ps = toScreen(p.x, p.y);
-  const g = c.createRadialGradient(ps.x, ps.y - 10, 0, ps.x, ps.y - 10, 120 * z);
-  g.addColorStop(0, `rgba(255,200,120,${0.35 * dark / 0.62})`);
+  // Der Held trägt kein Licht: nur ein schwacher Schimmer, damit man ihn in der Nacht wiederfindet
+  const ps = toScreen(p.x, p.y), hr = 70 * z;
+  const g = c.createRadialGradient(ps.x, ps.y - 10, 0, ps.x, ps.y - 10, hr);
+  g.addColorStop(0, `rgba(255,200,130,${0.11 * dark / 0.62})`);
   g.addColorStop(1, 'rgba(255,160,80,0)');
-  c.fillStyle = g; c.fillRect(ps.x - 130 * z, ps.y - 140 * z, 260 * z, 260 * z);
+  c.fillStyle = g; c.fillRect(ps.x - hr, ps.y - 10 - hr, hr * 2, hr * 2);
   c.globalCompositeOperation = 'source-over';
 }
 
@@ -9276,6 +9280,24 @@ export function miniToWorld(mx, my, v) {
   return { x: (mx - v.dx) / v.s + v.ox, y: (my - v.dy) / v.s + v.oy };
 }
 
+// Minikarte: drei Zoomstufen (Bildpunkte je Feld: weit, mittel, nah) und die Lupe unten rechts, die sie umschaltet
+export const MINI_STUFEN = [1.1, 2.6, 5.5];
+export const MINI_LUPE = { w: 44, h: 22 };
+function drawMiniLupe(c, w, h) {
+  const st = G.miniStufe ?? 1, x = w - MINI_LUPE.w, y = h - MINI_LUPE.h;
+  c.fillStyle = 'rgba(20,14,9,0.72)'; c.fillRect(x, y, MINI_LUPE.w, MINI_LUPE.h);
+  c.strokeStyle = 'rgba(232,214,170,0.9)'; c.lineWidth = 1.4;
+  // Lupe
+  c.beginPath(); c.arc(x + 9, y + 9.5, 4.2, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.moveTo(x + 12, y + 12.5); c.lineTo(x + 15.5, y + 16); c.stroke();
+  // drei Stufen: gefüllt bis zur gewählten
+  for (let k = 0; k < MINI_STUFEN.length; k++) {
+    const bx = x + 20 + k * 7.5, bh = 5 + k * 3.5;
+    c.fillStyle = k <= st ? 'rgba(232,214,170,0.95)' : 'rgba(232,214,170,0.25)';
+    c.fillRect(bx, y + 17 - bh, 5, bh);
+  }
+}
+
 export function drawMap(c, w, h, opts = {}) {
   if (!minimapBase || minimapSeason !== lookKey()) buildMinimap();
   const W = G.world, N = W.N;
@@ -9485,6 +9507,7 @@ export function drawMap(c, w, h, opts = {}) {
     c.beginPath(); c.moveTo(nx + ux * 9, ny + uy * 9); c.lineTo(nx - uy * 3.5 - ux * 4, ny + ux * 3.5 - uy * 4); c.lineTo(nx + uy * 3.5 - ux * 4, ny - ux * 3.5 - uy * 4); c.closePath(); c.fill();
     c.font = '700 9px "IM Fell English SC", Georgia, serif'; c.textAlign = 'center';
     c.fillText('N', nx - ux * 5.5, ny - uy * 5.5 + 3);
+    drawMiniLupe(c, w, h);
   }
   return v;
 }

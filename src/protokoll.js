@@ -63,6 +63,36 @@ export function protokollZeigen() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// ---------------------------------------------------------------- Fehlerbericht
+// Ein Bericht an den Entwickler: Beschreibung, Fassung und das ganze Protokoll dieses Starts als Datei. Danach öffnet
+// sich das Mailprogramm mit Empfänger, Betreff und Beschreibung, und der Ordner mit der Datei, damit man sie anhängt
+// (ein Mail-Link kann selbst keine Datei mitnehmen). Ohne Server: Es geht nichts ohne dein Zutun hinaus.
+export const BERICHT_AN = 'micpitbull@gmail.com';
+export function fehlerBericht(text, version) {
+  plog('bericht', 'Fehlerbericht erstellt', { zeichen: String(text || '').length });
+  plFlush();
+  const jetzt = new Date(), stempel = jetzt.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const kopf = [`Occidens – Europe 1194 · Fehlerbericht`, `Fassung: ${version}`, `Erstellt: ${jetzt.toLocaleString('de-DE')}`,
+    `Spielzeit: ${plSpielzeit()} · Rolle: ${plRolle()}`, `Fenster: ${typeof window !== 'undefined' ? `${window.innerWidth}×${window.innerHeight}` : '-'}`,
+    '', 'Was ist passiert:', String(text || '(keine Beschreibung)'), '', '---------------- Protokoll dieses Starts ----------------'].join('\n');
+  const datei = `${kopf}\n${protokollText()}`;
+  let pfad = null, name = `occidens-fehlerbericht-${stempel}.txt`;
+  const B = typeof window !== 'undefined' && window.ritterDesktop && window.ritterDesktop.bericht;
+  if (B) { try { pfad = B.schreib(datei); if (pfad) name = String(pfad).split(/[\\/]/).pop(); } catch (e) { pfad = null; } }
+  if (!pfad && typeof document !== 'undefined') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([datei], { type: 'text/plain' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  const betreff = `Occidens ${version}: Fehlerbericht`;
+  const kurz = String(text || '').slice(0, 1200);
+  const rumpf = `Was ist passiert:\n${kurz}\n\nFassung: ${version} · ${plSpielzeit()} · ${plRolle()}\n\nDas Protokoll liegt in der Datei ${name}${pfad ? ' (der Ordner ist geöffnet)' : ' (im Download-Ordner)'}. Bitte hänge sie an diese Mail an.`;
+  if (B) { try { B.mail(betreff, rumpf); if (pfad) B.zeigen(pfad); } catch (e) { /* ohne Mailprogramm */ } }
+  else if (typeof window !== 'undefined') window.open(`mailto:${BERICHT_AN}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(rumpf)}`, '_blank');
+  return { pfad, name };
+}
+
 // ---------------------------------------------------------------- Fehler und Warnungen
 function plStapel(e) { return String((e && e.stack) || e || '').split('\n').slice(0, 8).map((l) => l.trim()).join(' | '); }
 export function plogFehler(e, wo) { plog('fehler', `${wo ? wo + ': ' : ''}${e && e.message ? e.message : String(e)}`, { stapel: plStapel(e) }); plFlush(); }

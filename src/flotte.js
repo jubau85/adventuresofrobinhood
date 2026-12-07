@@ -256,6 +256,46 @@ export function flotteAnlanden() {
   return true;
 }
 
+// Sofortreise (Testmodus) auf See: Die Flotte reist mit. Liegt das Ziel auf dem Wasser, liegen die Schiffe dort und
+// alle bleiben an Bord ('see'); an Land ankern sie am nächsten Wasser und alle gehen am Ziel von Bord ('land').
+// Ohne Flotte auf See: null (dann gilt die gewöhnliche Sofortreise).
+export function flotteSofort(x, y) {
+  const f = flotte(), p = G.s.player;
+  if (!f || !f.see) return null;
+  const imWasser = flWasser(x, y);
+  let w = imWasser ? { x, y } : null;
+  for (let r = 1; r <= 14 && !w; r += 0.5) {
+    for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, qx = x + Math.cos(a) * r, qy = y + Math.sin(a) * r; if (flWasser(qx, qy)) { w = { x: qx, y: qy }; break; } }
+  }
+  if (w) {
+    // Kielwasser vom Ziel aus rückwärts, so weit Wasser ist, damit die Kolonne dahinter Platz hat
+    const need = f.schiffe.length * FL_ABST + 2, pts = [[w.x, w.y]];
+    let bx = w.x, by = w.y, hh = (f.h || 0) + Math.PI, L = 0;
+    for (let it = 0; it < 400 && L < need; it++) {
+      let ok = false;
+      for (const dh of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 2, -2, 2.6, -2.6]) {
+        const a = hh + dh, nx = bx + Math.cos(a) * 0.5, ny = by + Math.sin(a) * 0.5;
+        if (!flWasser(nx, ny)) continue;
+        let nah = false;
+        for (let q = 0; q < pts.length - 3; q++) if (Math.hypot(pts[q][0] - nx, pts[q][1] - ny) < 0.45) { nah = true; break; }
+        if (nah) continue;
+        bx = nx; by = ny; hh = a; pts.push([bx, by]); L += 0.5; ok = true; break;
+      }
+      if (!ok) break;
+    }
+    f.spur = pts.reverse(); f.v = 0; f.ziel = null; f.hafen = null;
+    flSetzeAusSpur(f);
+  }
+  if (imWasser) { flVerstecke(f.pos[0]); p.x = f.pos[0].x; p.y = f.pos[0].y; return 'see'; }
+  // An Land: alle von Bord (die Sofortreise stellt sie ans Ziel)
+  f.see = false; f.v = 0; f.ziel = null; f.land = { x, y };
+  p.onShip = false; p.hidden = false; p.path = null;
+  for (const c of partyMembers()) { c.hidden = false; c.path = null; c.chase = null; }
+  for (const u of flMitTruppen()) { u.hidden = false; placeNear(u, x, y, 2.6); u.chase = null; }
+  if (!w) log('Am Ziel gibt es kein Wasser: Die Schiffe bleiben, wo sie zuletzt lagen.', 'info');
+  return 'land';
+}
+
 // ---------------------------------------------------------------- Steuern
 export function flotteKlick(x, y) {
   const f = flotte();

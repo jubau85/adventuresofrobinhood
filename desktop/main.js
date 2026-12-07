@@ -80,6 +80,24 @@ function protoApp(text) {
 ipcMain.on('log:write', (e, text) => { try { fs.appendFileSync(protoDatei(), String(text).slice(0, 4e6)); } catch (err) { /* Platte voll */ } });
 ipcMain.on('log:path', (e) => { e.returnValue = protoDatei(); });
 ipcMain.on('log:show', () => { try { shell.showItemInFolder(protoDatei()); } catch (err) { /* ohne Dateimanager */ } });
+// Fehlerbericht: eine eigene Datei neben den Protokollen; die Mail geht immer an dieselbe feste Adresse (das Spiel kann
+// keine anderen Links öffnen lassen), gezeigt werden nur Dateien aus dem Protokollordner
+const BERICHT_AN = 'micpitbull@gmail.com';
+ipcMain.on('bericht:write', (e, text) => {
+  try {
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    const f = path.join(path.dirname(protoDatei()), `fehlerbericht-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}.txt`);
+    fs.writeFileSync(f, String(text).slice(0, 8e6));
+    e.returnValue = f;
+  } catch (err) { e.returnValue = null; }
+});
+ipcMain.on('bericht:mail', (e, betreff, text) => {
+  const url = `mailto:${BERICHT_AN}?subject=${encodeURIComponent(String(betreff).slice(0, 200))}&body=${encodeURIComponent(String(text).slice(0, 1800))}`;
+  shell.openExternal(url).catch(() => protoApp('Mailprogramm ließ sich nicht öffnen'));
+});
+ipcMain.on('bericht:zeigen', (e, f) => {
+  try { const dir = path.dirname(protoDatei()); if (path.dirname(path.resolve(String(f))) === dir) shell.showItemInFolder(path.resolve(String(f))); } catch (err) { /* ohne Dateimanager */ }
+});
 // Mehrspieler ohne Steam: Wer eine Partie eröffnet, startet hier das Relais; Mitspieler im Heimnetz verbinden sich mit
 // ws://<Adresse dieses Rechners>:<port>. Läuft es schon (oder ist der Port belegt), bleibt es bei der Meldung.
 let relay = null, relayErr = null;

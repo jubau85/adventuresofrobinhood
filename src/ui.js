@@ -1,7 +1,7 @@
 // Oberfläche: Kopfleiste, Meldungen, Tafeln (Siedlung, Burg, Gefolge, Aufträge, Politik, Karte, Menü).
 
 import { G, log, homeName, playerColor, versionText } from './state.js';
-import { protokollZeigen, protokollPfad } from './protokoll.js';
+import { protokollZeigen, protokollPfad, fehlerBericht, BERICHT_AN } from './protokoll.js';
 import { oberflaecheFest, setOberflaecheFest, felderVerschoben, anordnungZuruecksetzen, initAnordnung } from './anordnung.js';
 import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, GOOD_CATS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
@@ -499,7 +499,7 @@ export function closeDialog(accept) {
 
 // ---------------------------------------------------------------- Tafeln
 // Symbole der Tafeln und Reiter (symbole.js)
-const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auftrag', politics: 'politik', kerker: 'kerker', map: 'karte', menu: 'menue', optionen: 'zahnrad', help: 'hilfe', chronik: 'chronik', victory: 'krone', cheat: 'schluessel', siege: 'tor', camp: 'zelt', see: 'schiff' };
+const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auftrag', politics: 'politik', kerker: 'kerker', map: 'karte', menu: 'menue', optionen: 'zahnrad', help: 'hilfe', chronik: 'chronik', victory: 'krone', cheat: 'schluessel', siege: 'tor', camp: 'zelt', see: 'schiff', bericht: 'auftrag' };
 const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
@@ -622,7 +622,7 @@ function renderPanel() {
   const k = G.ui.panel;
   const out = ({
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
-    map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel,
+    map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel, bericht: berichtPanel,
   })[k]();
   const ps = k === 'town' && G.ui.arg && G.ui.arg.type === 'burg' ? 'burg' : PANEL_SYM[k];
   byId('panel-title').innerHTML = `${ps ? sym(ps, 'ptitle') : ''}${esc(out.title)}`;
@@ -2695,6 +2695,7 @@ function menuPanel() {
       ${mpMenu()}
       <button class="btn" data-act="help">Steuerung & Tipps</button>
       <button class="btn" data-act="chronik">Chronik</button>
+      <button class="btn" data-act="bericht" title="Beschreibung und Protokoll an den Entwickler schicken">Fehler melden</button>
       <button class="btn" data-act="protokoll" title="Fehler, Ladezeiten und Mehrspieler-Messwerte dieses Spielstarts">Protokoll öffnen</button>
       <button class="btn" data-act="cheats">Testmodus (Cheats)</button>
       <button class="btn danger" data-act="newgame">Neues Spiel</button>
@@ -2702,6 +2703,18 @@ function menuPanel() {
     <p class="hint">Das Spiel speichert jeden Morgen von selbst, als Datei auf diesem PC.</p>
     <p class="hint">Occidens – Europe 1194 · ${esc(versionText())}</p>
     <p class="hint">${protokollPfad() ? `Protokoll dieses Starts: ${esc(protokollPfad())}` : 'Protokoll: „Protokoll öffnen“ lädt die letzten Zeilen als Datei herunter.'} Bei Fehlern bitte mitschicken.</p>`,
+  };
+}
+
+// Fehler melden (protokoll.js fehlerBericht): Beschreibung eintippen, dann Datei mit Protokoll, Mail und Ordner
+function berichtPanel() {
+  const vorher = G.ui.berichtText || '';
+  return {
+    title: 'Fehler melden', sub: `Geht an ${esc(BERICHT_AN)}`, tabs: [],
+    body: `<p>Beschreib kurz, was passiert ist: wo du warst, was du getan hast, was du erwartet hättest. Ein Bildschirmfoto kannst du der Mail selbst anhängen.</p>
+      <textarea id="bericht-text" rows="7" maxlength="4000" style="width:100%;box-sizing:border-box;font:inherit" placeholder="Zum Beispiel: In Danzig nachts zum Hafen geritten, dann blieb das Bild stehen …">${esc(vorher)}</textarea>
+      <div class="menu"><button class="btn primary" data-act="berichtsenden">Bericht erstellen und Mail öffnen</button><button class="btn" data-act="menu">Zurück</button></div>
+      <p class="hint">Das Spiel schreibt eine Datei mit deiner Beschreibung und dem Protokoll dieses Starts${protokollPfad() ? ' in den Protokollordner und zeigt ihn dir' : ' (Download)'}. Dann öffnet sich dein Mailprogramm mit Empfänger und Text; die Datei hängst du dort an. Ohne dein Senden geht nichts hinaus.</p>`,
   };
 }
 
@@ -3218,6 +3231,14 @@ const ACTIONS = {
   loadgame: () => { if (G.loadGame) confirmDialog('Den letzten Spielstand laden? Nicht gespeicherter Fortschritt geht verloren.', 'Laden', () => { closePanel(); if (G.loadFromMenu) G.loadFromMenu(); else G.loadGame(); }); },
   help: () => openPanel('help'),
   protokoll: () => protokollZeigen(),
+  bericht: () => openPanel('bericht'),
+  berichtsenden: () => {
+    const ta = byId('bericht-text'), text = ta ? ta.value.trim() : '';
+    G.ui.berichtText = text;
+    const r = fehlerBericht(text, versionText());
+    log(`Fehlerbericht erstellt: ${r.name}. Häng die Datei an die Mail an und schick sie ab.`, 'good');
+    G.ui.berichtText = '';
+  },
   cheats: () => openPanel('cheat'),
   cheat: (d) => { toggleCheat(d.c); updateHUD(); },
   cheatdo: (d) => { cheatDo(d.do); updateHUD(); },

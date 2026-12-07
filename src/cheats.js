@@ -18,6 +18,7 @@ import { refreshCastleHerd } from './animals.js';
 import { isoX, isoY } from './iso.js';
 import { bannerList, troopList, makeTroop, bannerRoom, newBanner, bnOpenSpot } from './banner.js';
 import { extrasPool } from './reliquien.js';
+import { flotteSofort } from './flotte.js';
 import { grantHolding, isOwnSite, besiegeBlock, startOwnSiege, levyCost, SIEGE_RENOWN } from './holdings.js';
 
 export const CHEATS = {
@@ -53,10 +54,14 @@ export function updateCheats() {
 export function teleport(target, site) {
   const p = G.s.player;
   const dy = site ? (site.type === 'spieler' ? 2.6 : 1.4) : 0;
-  placeNear(p, target.x, target.y + dy, 1.2);
+  // Auf See reist die Flotte mit (flotte.js): aufs Wasser bleibt ihr an Bord, an Land geht ihr am Ziel von Bord
+  const see = flotteSofort(target.x, target.y + dy);
+  if (see !== 'see') {
+    placeNear(p, target.x, target.y + dy, 1.2);
+    for (const c of partyMembers()) placeNear(c, p.x, p.y, 1.5);
+  }
   p.path = null; p.attackTarget = null; p.huntTarget = null;
-  G.pendingSite = null;
-  for (const c of partyMembers()) placeNear(c, p.x, p.y, 1.5);
+  G.pendingSite = null; G.autoLauf = null;
   G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y) - 12;
   log(`Sofortreise: Du bist ${site ? `in ${site.name}` : 'am Ziel'}.`, 'gold');
 }
