@@ -1403,6 +1403,9 @@ export function siegeActFor(seat, act, id) {
     if (!att) return { ok: false, msg: 'Verhandeln kann nur, wer zu den Belagerern gehört.' };
     if (L.talkedBy && L.talkedBy[seat] === G.s.day) return { ok: false, msg: 'Heute hat die Besatzung schon einen Unterhändler empfangen.' };
     (L.talkedBy || (L.talkedBy = {}))[seat] = G.s.day;
+    // Gehört die Burg einem Mitspieler, entscheidet er selbst (mpwelt.js)
+    const mensch = G.siegeMensch && G.siegeMensch(sg, 'verhandeln', seat, 0);
+    if (mensch) return mensch;
     const ctx = siegeCtx(sg), ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
     if (Math.random() < ch) { sg.terms = true; endSiege(sg, 'gefallen'); return { ok: true }; }
     L.dMor = Math.min(100, L.dMor + 2);
@@ -1418,6 +1421,9 @@ export function siegeActFor(seat, act, id) {
     if (L.bribedBy && L.bribedBy[seat] === G.s.day) return { ok: false, msg: 'Der Hauptmann hat heute schon einen Boten von dir empfangen.' };
     (L.bribedBy || (L.bribedBy = {}))[seat] = G.s.day;
     const ctx = siegeCtx(sg), price = bribePrice(sg, ctx.aMen);
+    // Führt ein Mitspieler die Belagerer, entscheidet er selbst und bekommt das Gold (mpwelt.js)
+    const mensch = G.siegeMensch && G.siegeMensch(sg, 'freikauf', seat, price);
+    if (mensch) return mensch;
     if (Math.random() < bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd)) { endSiege(sg, 'abgezogen'); return { ok: true, price }; }
     return { ok: false };
   }
@@ -1482,11 +1488,13 @@ export function siegeTalk() {
   if (sg.mirror) {
     if (L.talked === G.s.day) { log('Heute hat die Besatzung schon einen Unterhändler empfangen.', 'bad'); return false; }
     L.talked = G.s.day;
-    if (G.mpSiegeAct) G.mpSiegeAct('verhandeln', null, (r) => log(r && r.ok ? `Dein Unterhändler kehrt zurück: ${sg.site.name} nimmt an. Freier Abzug für die Besatzung, Schonung für die Bewohner.` : (r && r.msg) || `„Holt sie euch doch!“ Die Besatzung von ${sg.site.name} schickt deinen Unterhändler zurück.`, r && r.ok ? 'gold' : 'bad'));
+    if (G.mpSiegeAct) G.mpSiegeAct('verhandeln', null, (r) => (r && r.wait ? log(r.msg, 'info') : log(r && r.ok ? `Dein Unterhändler kehrt zurück: ${sg.site.name} nimmt an. Freier Abzug für die Besatzung, Schonung für die Bewohner.` : (r && r.msg) || `„Holt sie euch doch!“ Die Besatzung von ${sg.site.name} schickt deinen Unterhändler zurück.`, r && r.ok ? 'gold' : 'bad')));
     return true;
   }
   if (L.talked === G.s.day) { log('Heute hat die Besatzung schon einen Unterhändler empfangen.', 'bad'); return false; }
   L.talked = G.s.day;
+  const mensch = G.mp && G.siegeMensch && G.siegeMensch(sg, 'verhandeln', G.mp.seat, 0);
+  if (mensch) { log(mensch.msg, mensch.wait ? 'info' : 'bad'); return true; }
   const ctx = siegeCtx(sg), ch = yieldChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd);
   if (Math.random() < ch) {
     log(`Dein Unterhändler kehrt zurück: ${sg.site.name} nimmt an. Freier Abzug für die Besatzung, Schonung für die Bewohner.`, 'gold');
@@ -1510,6 +1518,7 @@ export function siegeBribe() {
     if (!price || G.s.gold < price) { log(`Für den Abzug verlangen sie ${price || 'viel'} Gold.`, 'bad'); return false; }
     L.bribed = G.s.day;
     if (G.mpSiegeAct) G.mpSiegeAct('freikauf', null, (r) => {
+      if (r && r.wait) { log(r.msg, 'info'); return; }
       if (r && r.ok) { G.s.gold -= r.price || price; log(`Der Hauptmann der Belagerer nimmt ${r.price || price} Gold und bricht das Lager ab.`, 'gold'); }
       else log((r && r.msg) || 'Der Hauptmann lacht: „Wozu Gold, wenn ich bald alles habe?“', 'bad');
     });
@@ -1519,6 +1528,8 @@ export function siegeBribe() {
   if (L.bribed === G.s.day) { log('Der Hauptmann hat heute schon einen Boten von dir empfangen.', 'bad'); return false; }
   if (G.s.gold < price) { log(`Für den Abzug verlangen sie ${price} Gold.`, 'bad'); return false; }
   L.bribed = G.s.day;
+  const mensch = G.mp && G.siegeMensch && G.siegeMensch(sg, 'freikauf', G.mp.seat, price);
+  if (mensch) { log(mensch.msg, mensch.wait ? 'info' : 'bad'); return true; }
   if (Math.random() < bribeChance(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd)) {
     G.s.gold -= price;
     log(`Der Hauptmann der Belagerer nimmt ${price} Gold und bricht das Lager ab.`, 'gold');
@@ -1526,6 +1537,15 @@ export function siegeBribe() {
     return true;
   }
   log('Der Hauptmann lacht: „Wozu Gold, wenn ich bald alles habe?“', 'bad');
+  return false;
+}
+// Der Mensch auf der anderen Seite hat geantwortet (mpwelt.js, nur beim Gastgeber): Übergabe oder Abzug
+export function siegeVerhAus(art, ja) {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L) return false;
+  if (!ja) { if (art === 'verhandeln') sg.L.dMor = Math.min(100, sg.L.dMor + 2); return false; }
+  if (art === 'verhandeln') { sg.terms = true; endSiege(sg, 'gefallen'); return true; }
+  if (art === 'freikauf') { endSiege(sg, 'abgezogen'); return true; }
   return false;
 }
 // Auf den Herold antworten (deine Burg): Übergabe gegen freien Abzug annehmen oder ablehnen

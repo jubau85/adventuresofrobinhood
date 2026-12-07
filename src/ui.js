@@ -930,7 +930,7 @@ function siegeRoleActions(info) {
       const r = info.ratio;
       out.push(`<div class="action"><div><b>Zum Sturm blasen</b><p>${L.inKeep ? 'Sturm auf den Bergfried: Treppe um Treppe, eng und blutig.' : `${esc(ENTRY_NAME[info.entry] || '')}.`} ${r < 1 ? '<span class="neg">Die Verteidiger sind im Vorteil: Das kostet viele Männer und gelingt wohl nicht.</span>' : r < 1.25 ? 'Das wird ein Glücksspiel.' : 'Die Übermacht sollte reichen.'}</p></div><button class="btn danger" data-act="ssturm">Sturm!</button></div>`);
     } else if (sg.stage === 'sturm') out.push('<div class="notice bad"><p>Der Sturm läuft! Ist die Besatzung auf ein Drittel geschmolzen, ist der Ring genommen; verliert das Heer zu viele, bricht es ab.</p></div>');
-    out.push(`<div class="action"><div><b>Unterhändler schicken</b><p>Freier Abzug mit Waffen und Ehre, Schonung für die Bewohner, wenn sie übergeben. Hunger, Durst, eine Bresche und Hoffnungslosigkeit machen sie geneigt. Aussicht heute: etwa ${pct(info.yieldP)}.</p></div><button class="btn" data-act="stalk" ${L.talked === G.s.day ? 'disabled' : ''}>Verhandeln</button></div>`);
+    out.push(`<div class="action"><div><b>Unterhändler schicken</b><p>Freier Abzug mit Waffen und Ehre, Schonung für die Bewohner, wenn sie übergeben. ${(() => { const m = G.siegeGegner && G.siegeGegner(sg, 'verhandeln'); return m ? `Die Burg gehört ${esc(m)}: Er entscheidet selbst und hat eine Minute Bedenkzeit.` : `Hunger, Durst, eine Bresche und Hoffnungslosigkeit machen sie geneigt. Aussicht heute: etwa ${pct(info.yieldP)}.`; })()}</p></div><button class="btn" data-act="stalk" ${L.talked === G.s.day ? 'disabled' : ''}>Verhandeln</button></div>`);
     if (!G.mp) out.push(wait);
     if (sg.lead) out.push('<div class="action"><div><b>Belagerung aufgeben</b><p>Die Söldner ziehen ab, das Handgeld ist fort.</p></div><button class="btn" data-act="sabort">Aufgeben</button></div>');
     return out.join('');
@@ -945,11 +945,11 @@ function siegeRoleActions(info) {
         out.push(`<div class="action"><div><b>Ausfall mit deinen Bannern</b><p>Die Pforte auf, du und deine Banner (auch die Garnison) hinaus vor die Mauer, und auf das Lager los: eine offene Feldschlacht. Siegst du, ist die Belagerung aufgehoben; verlierst du, sinkt der Mut in der Burg.</p>${sb ? `<p class="muted">${esc(sb)}</p>` : ''}</div><button class="btn primary" data-act="ssallyout" ${sb ? 'disabled' : ''}>Ausfall</button></div>`);
         out.push(`<div class="action"><div><b>Nächtlicher Ausfall</b><p>Ein kleiner Trupp schleicht bei Nacht hinaus und steckt die Werke in Brand: Turm, Ramme oder Blide. Ein Belagerungsring fängt ihn oft ab. Wird nur ausgewürfelt.</p></div><button class="btn" data-act="ssally" ${G.s.day - L.sallied < 2 ? 'disabled' : ''}>Werke anzünden</button></div>`);
       }
-      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
+      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>${bribeText(sg, info)}</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
       if (!G.mp) out.push(wait);
     } else if (info.bribeCost) {
       // Mehrspieler: Das Heer vor deiner Burg rechnet der Gastgeber; ein Bote mit Gold geht trotzdem hinüber
-      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
+      out.push(`<div class="action"><div><b>Abzug erkaufen</b><p>${bribeText(sg, info)}</p></div><button class="btn" data-act="sbribe" ${G.s.gold < info.bribeCost || L.bribed === G.s.day ? 'disabled' : ''}>${fmt(info.bribeCost)} Gold</button></div>`);
     }
     out.push('<p class="muted">Von außen kannst du das Lager mit deinen Bannern angreifen: Schlägst du das Heer, ist die Burg entsetzt.</p>');
   }
@@ -1996,6 +1996,12 @@ function overviewView() {
     ${others.length ? block('Wer zu wem hält', others.join(''), '') : ''}`;
 }
 
+// Abzug erkaufen: Führt ein Mitspieler die Belagerer, entscheidet er selbst und bekommt das Gold (mpwelt.js)
+function bribeText(sg, info) {
+  const m = G.siegeGegner && G.siegeGegner(sg, 'freikauf');
+  return m ? `${esc(m)} führt die Belagerer: Er entscheidet selbst (eine Minute Bedenkzeit), und das Gold geht an ihn. Nur bezahlt, wenn er annimmt.`
+    : `Hungernde, kranke, mutlose Heere nehmen Gold und ziehen heim. Aussicht heute: etwa ${pct(info.bribeP)}. Nur bezahlt, wenn sie annehmen.`;
+}
 // Der Kerker: Wer gefangen ist, kann nichts tun als warten, sich freikaufen oder tauschen (gefangen.js)
 function kerkerPanel() {
   const k = G.s.captive;

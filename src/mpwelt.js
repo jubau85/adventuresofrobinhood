@@ -17,7 +17,7 @@ import { mpOn, mpAddCommand, mpOnTick, mpSendTo, mpSeatOf, mpWorldSoon, mpComman
 import { siteById } from './economy.js';
 import { onQuestGroupDestroyed } from './politics.js';
 import { pvpState, pvpWith, humanName } from './pvp.js';
-import { startSiege, applyWallState, sideOutcome, siegeActFor, siegeBoardOdds } from './siege.js';
+import { startSiege, applyWallState, sideOutcome, siegeActFor, siegeBoardOdds, siegeVerhAus } from './siege.js';
 import { SHIRES, shireOwner, isHumanOwner, claimShire, ownerColor } from './shires.js';
 import { holdings, applyHoldings, dropHolding, isOwnSite } from './holdings.js';
 import { rand } from './rng.js';
@@ -379,6 +379,92 @@ mpAddCommand('belagerungTat', (mp, from, a) => {
   if (!a || typeof a.act !== 'string') return { ok: false };
   return siegeActFor(seat, a.act, typeof a.id === 'string' ? a.id : null);
 });
+// ---------------------------------------------------------------- Unterhändler und Abzug zwischen Menschen
+// Spieltest: „der Unterhändler geht nicht an den belagerten Spieler“. Steht auf der anderen Seite ein Mensch (beim
+// Verhandeln der Burgherr, beim Freikauf der Anführer der Belagerer), würfelt der Gastgeber nicht, sondern fragt ihn.
+// Er hat eine Minute Bedenkzeit; wer nicht antwortet, lehnt ab. Das Gold für den Abzug geht an den Anführer.
+const VERH_FRIST = 60;
+const verhOffen = new Map();
+let verhNr = 0;
+const verhJetzt = () => performance.now() / 1000;
+function burgherrSeat(s) { const o = s ? shireOwner(s.id) : null; return o === 'spieler' ? (G.mp && G.mp.seat) || null : isHumanOwner(o) ? o.slice(2) : null; }
+function siegeGegnerSeat(sg, art) {
+  if (!G.mp || !sg) return null;
+  return art === 'verhandeln' ? burgherrSeat(sg.site) : sg.leadSeat || (sg.lead ? G.mp.seat : null);
+}
+// Für die Belagerungstafel: der Name des Mitspielers, der auf der anderen Seite entscheidet (sonst null)
+G.siegeGegner = (sg, art) => { const s = siegeGegnerSeat(sg, art); return s && G.mp && s !== G.mp.seat ? humanName(s) : null; };
+// Gastgeber (siege.js): den Menschen auf der anderen Seite fragen. Gibt die Zwischenantwort zurück, oder null, wenn
+// keiner da ist (dann wird gewürfelt wie bisher)
+G.siegeMensch = (sg, art, von, price) => {
+  if (!isHost() || !sg || sg.mirror || !von) return null;
+  const ziel = siegeGegnerSeat(sg, art);
+  if (!ziel || ziel === von) return null;
+  const pid = ziel === G.mp.seat ? G.mp.id : mpPeerOfSeat(ziel);
+  if (!pid) return null;
+  for (const v of verhOffen.values()) if (v.art === art && v.von === von && v.site === sg.site.id) return { ok: false, msg: 'Dein Bote ist schon unterwegs.' };
+  const nr = ++verhNr;
+  verhOffen.set(nr, { nr, art, von, ziel, pid, site: sg.site.id, name: sg.site.name, price: price | 0, bis: verhJetzt() + VERH_FRIST });
+  mpSendTo(pid, 'verhFrage', { nr, art, von: humanName(von), site: sg.site.name, price: price | 0, frist: VERH_FRIST });
+  const wer = humanName(ziel);
+  return { ok: false, wait: true, msg: art === 'verhandeln' ? `Dein Unterhändler reitet zum Tor von ${sg.site.name}. ${wer} entscheidet selbst, ob die Burg übergeben wird (eine Minute Bedenkzeit).` : `Dein Bote reitet ins Lager vor ${sg.site.name}. ${wer} entscheidet selbst, ob er ${price | 0} Gold nimmt und abzieht (eine Minute Bedenkzeit).` };
+};
+function verhAus(v, ja, stumm) {
+  const sg = G.siege, aktiv = !!(sg && !sg.mirror && sg.site.id === v.site), ok = ja && aktiv;
+  const vonPid = v.von === G.mp.seat ? G.mp.id : mpPeerOfSeat(v.von);
+  if (vonPid) mpSendTo(vonPid, 'verhBescheid', { art: v.art, ok, stumm: !!stumm, vorbei: ja && !aktiv, wer: humanName(v.ziel), site: v.name, price: v.price });
+  if (ok && v.art === 'freikauf') mpSendTo(v.pid, 'verhBescheid', { art: 'lohn', gold: v.price, wer: humanName(v.von), site: v.name });
+  if (aktiv) siegeVerhAus(v.art, ok);
+}
+mpOn('verhAntwort', (mp, from, d) => {
+  if (!isHost() || !d) return;
+  const v = verhOffen.get(d.nr);
+  if (!v) { mpSendTo(from, 'verhBescheid', { art: 'spaet' }); return; }
+  if (from !== v.pid) return;
+  verhOffen.delete(d.nr);
+  verhAus(v, !!d.ja, false);
+});
+mpOnTick(() => {
+  if (!verhOffen.size || !isHost()) return;
+  const t = verhJetzt();
+  for (const [nr, v] of [...verhOffen]) if (t > v.bis) { verhOffen.delete(nr); mpSendTo(v.pid, 'verhBescheid', { art: 'spaet' }); verhAus(v, false, true); }
+});
+// Der Mensch auf der anderen Seite: Frage zeigen (eine Minute)
+mpOn('verhFrage', (mp, from, d) => {
+  if (from !== mp.hostId || !d) return;
+  const nr = d.nr, bis = verhJetzt() + Math.max(5, (Number(d.frist) || VERH_FRIST) - 3);
+  const antwort = (ja) => { const m = G.mp; if (m) mpSendTo(m.hostId, 'verhAntwort', { nr, ja: !!ja }); };
+  const von = String(d.von || 'Ein Mitspieler').slice(0, 40), site = String(d.site || '').slice(0, 40), price = Math.max(0, d.price | 0);
+  const verh = d.art === 'verhandeln';
+  const kern = verh ? `Ein Unterhändler von ${von} steht vor dem Tor von ${site}: Übergebt die Burg, und die Besatzung zieht frei mit Waffen und Ehre ab, die Bewohner werden geschont.`
+    : `Ein Bote von ${von} kommt in dein Lager vor ${site}: ${price} Gold, wenn du das Lager abbrichst und heimziehst.`;
+  log(`${kern} Du hast eine Minute Bedenkzeit.`, 'gold');
+  const zeigen = () => {
+    if (verhJetzt() > bis) return;
+    if (!G.started || !G.uiConfirm) { antwort(false); return; }
+    if (G.uiDialogOpen && G.uiDialogOpen()) { setTimeout(zeigen, 1500); return; }
+    G.uiConfirm(`${kern} Nimmst du an? (Ohne Antwort gilt es nach einer Minute als Nein.)`, verh ? 'Burg übergeben' : `${price} Gold nehmen`, () => antwort(true), () => antwort(false));
+  };
+  zeigen();
+});
+// Bescheid an den, der gefragt hat (und das Gold an den Anführer)
+mpOn('verhBescheid', (mp, from, d) => {
+  if (from !== mp.hostId || !d || !G.s) return;
+  const wer = String(d.wer || 'Der Mitspieler').slice(0, 40), site = String(d.site || '').slice(0, 40);
+  if (d.art === 'spaet') { log('Zu spät: Der Bote hat nicht länger auf deine Antwort gewartet.', 'info'); return; }
+  if (d.art === 'lohn') { const g = Math.max(0, d.gold | 0); G.s.gold += g; log(`${wer} zahlt dir ${g} Gold. Dein Heer bricht das Lager vor ${site} ab.`, 'gold'); return; }
+  if (d.vorbei) { log(`Die Antwort kommt zu spät: Vor ${site} ist schon alles entschieden.`, 'info'); return; }
+  if (d.art === 'verhandeln') {
+    log(d.ok ? `${wer} nimmt an: ${site} wird übergeben. Freier Abzug für die Besatzung, Schonung für die Bewohner.`
+      : d.stumm ? `${wer} antwortet nicht. Dein Unterhändler kehrt unverrichteter Dinge zurück.` : `${wer} schickt deinen Unterhändler zurück: „Holt sie euch doch!“`, d.ok ? 'gold' : 'bad');
+    return;
+  }
+  if (d.art === 'freikauf') {
+    if (d.ok) { const pay = Math.min(Math.max(0, G.s.gold), Math.max(0, d.price | 0)); G.s.gold -= pay; log(`${wer} nimmt ${pay} Gold und bricht das Lager vor ${site} ab.`, 'gold'); }
+    else log(d.stumm ? `${wer} antwortet nicht auf dein Angebot.` : `${wer} lacht: „Wozu Gold, wenn ich bald alles habe?“`, 'bad');
+  }
+});
+
 // Ende einer Belagerung: Die Gäste rechnen ihren Lohn als Verbündete selbst (sideOutcome)
 G.onSiegeEnd = (sg, how) => { if (isHost()) mpBroadcast('belagerungEnde', { site: sg.site.id, how }); };
 mpOn('belagerungEnde', (mp, from, d) => {
