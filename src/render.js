@@ -19,6 +19,7 @@ import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
 import { nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
+import { NAH3D_TIER } from './nah3d_tiere.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
@@ -7353,7 +7354,7 @@ function modelFor(u, m) {
     if (k2 && FIG3D[k2] && modelReady(k2)) key = k2;
   }
   // Regionale Tracht der Dorfleute, der Bauern auf den Wegen und im Aufgebot (src/trachten.js, tools/tracht_rendern.py):
-  // bauer_gael, frau_ost …, sobald das Bild geladen ist
+  // bauer_gael, frau_polen …, sobald das Bild geladen ist
   if (key === 'bauer' || key === 'frau' || key === 'buerger') {
     const tr = trachtFor(u), k2 = tr && `${key}_${tr}`;
     if (k2 && FIG3D[k2] && modelReady(k2)) key = k2;
@@ -7364,7 +7365,8 @@ function modelFor(u, m) {
 // Tracht einer Figur: die ihres Heimatorts, sonst die der Gegend, in der sie zuerst gezeichnet wird (Reisende,
 // angeworbene Bauern); bleibt dann bei ihr
 function trachtFor(u) {
-  if (u.tracht === undefined) u.tracht = u.home && u.home.realm ? trachtOf(u.home) : trachtAt(u.x, u.y);
+  // 'ost' (Polen und Ungarn gemeinsam) gibt es seit 0.8.52 nicht mehr: aus alten Spielständen neu bestimmen
+  if (u.tracht === undefined || u.tracht === 'ost') u.tracht = u.home && u.home.realm ? trachtOf(u.home) : trachtAt(u.x, u.y);
   return u.tracht;
 }
 const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
@@ -8500,6 +8502,18 @@ function drawTierCell(c, kind, col, row, flip, color = '#808080') {
   c.restore();
   return true;
 }
+// Zahl der Schrittbilder im Bogen eines Tiers: 8 bei 14 Spalten (Schrittzyklus nach den sechs Haltungen), sonst 0
+const tierGangN = new Map();
+function tierGang(kind) {
+  let n = tierGangN.get(kind);
+  if (n === undefined) {
+    const im = ART[`tier_${kind}`], T = TIER[kind];
+    if (!im || !im.width || !T) return 0;
+    n = Math.round(im.width / T[0]) >= 14 ? 8 : 0;
+    tierGangN.set(kind, n);
+  }
+  return n;
+}
 // Blickrichtung: Zeile 0 schaut nach links unten, Zeile 1 nach rechts oben; facing > 0 heißt nach rechts
 function tierView(a) { const row = a.away ? 1 : 0; return { row, flip: row === 0 ? (a.facing || 1) > 0 : (a.facing || 1) < 0 }; }
 // Blickrichtung in Feldern für die 3D-Nahansicht: aus dem letzten Schritt, sonst aus den vier Ansichten des Bogens
@@ -8530,7 +8544,11 @@ function drawAnimal(c, a, x, y) {
     // Galopp: gestreckt (Spalte 4) und gesammelt (Schrittbilder) im Wechsel, Hirsch und Reh springen dabei; erschöpftes
     // Wild (animals.js, a.puste) galoppiert langsamer
     const gal = run ? a.anim * (1.8 + 1.2 * (a.puste ?? 1)) : 0, gp = gal % 1;
-    const col = run ? (gp < 0.45 ? 4 : gp < 0.7 ? 2 : 1) : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
+    // Gehen: Bögen mit Schrittzyklus (tools/tiere.py, Spalten 6 … 13) im Takt der 3D-Nahansicht, sonst zwei Schrittbilder
+    const gang = a.moving && !run ? tierGang(a.kind) : 0;
+    const col = run ? (gp < 0.45 ? 4 : gp < 0.7 ? 2 : 1)
+      : gang ? 6 + (Math.floor(a.anim * (NAH3D_TIER[a.kind]?.gehen || 1) * (hetz ? 1.8 : 1) * gang) % gang + gang) % gang
+      : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
     const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : run ? -Math.sin(Math.min(1, gp / 0.45) * Math.PI) * (a.kind === 'hirsch' || a.kind === 'reh' || a.kind === 'gaemse' ? 3.2 : 1.4) : 0;
     if (a.kind === 'ente') { c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2); c.stroke(); }
     c.translate(0, bob);

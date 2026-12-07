@@ -30,7 +30,7 @@ OUT = os.path.abspath(argv[0]); os.makedirs(OUT, exist_ok=True)
 opt = {}
 k = 1
 while k < len(argv):
-    if argv[k] in ('--probe', '--glb'): opt[argv[k][2:]] = True; k += 1; continue
+    if argv[k] in ('--probe', '--glb', '--gangprobe'): opt[argv[k][2:]] = True; k += 1; continue
     opt[argv[k].lstrip('-')] = argv[k + 1]; k += 2
 EINHEIT = 15.5
 V = lambda *a: Vector(a)
@@ -187,7 +187,7 @@ ARTEN = {
         farben=dict(ruecken='#e6dfcf', bauch='#d6ccb6', beine='#3b322b', schnauze='#3b322b', spitze='#e6dfcf', nase='#1a1512'),
         kopf_farbe='#3b322b', wolle=0.028, hufe=True, px_m=120),
     # Kuh: rotbraun mit weißen Flecken, kurze Hörner, Euter, Quaste am Schwanz
-    'kuh': art(name='Kuh', bx=0.17,
+    'kuh': art(name='Kuh', bx=0.17, stand=0.66, hub=0.13,
         rumpf=[(0.72, 1.02, 0.19), (0.60, 1.04, 0.34), (0.10, 1.01, 0.38), (-0.35, 1.03, 0.36), (-0.52, 1.08, 0.28)],
         hals=[(-0.68, 1.16, 0.23), (-0.84, 1.24, 0.18)],
         kopf=[(-0.92, 1.30, 0.16), (-1.02, 1.21, 0.15), (-1.14, 1.06, 0.12), (-1.20, 1.01, 0.115)],
@@ -224,7 +224,7 @@ ARTEN = {
     # ---- Regionale und um 1190 noch lebende, heute ausgestorbene Tiere
     # Auerochse (Stier): groß und hochbeinig, schwarz mit hellem Aalstrich und hellem Maul, lange helle Hörner nach vorn
     # und oben geschwungen, mit dunklen Spitzen. Polen, Litauen, Preußen, Ungarn.
-    'auerochse': art(name='Auerochse', bx=0.19,
+    'auerochse': art(name='Auerochse', bx=0.19, stand=0.66, hub=0.13,
         rumpf=[(0.85, 1.30, 0.20), (0.72, 1.33, 0.35), (0.15, 1.34, 0.40), (-0.40, 1.40, 0.42), (-0.60, 1.48, 0.33)],
         hals=[(-0.80, 1.45, 0.27), (-0.98, 1.40, 0.21)],
         kopf=[(-1.06, 1.40, 0.18), (-1.16, 1.30, 0.17), (-1.28, 1.13, 0.13), (-1.34, 1.07, 0.12)],
@@ -237,7 +237,7 @@ ARTEN = {
         aalstrich='#c4ae86', aalstrich_n=0.96, hufe=True, px_m=46, aufsatz=0.6),
     # Wisent: hoher Widerrist mit Buckel, tief getragener, mächtiger Kopf mit Bart, kurze dunkle Hörner, dunkelbraun mit
     # langem Haar vorn. Polen, Litauen, Preußen, Ungarn.
-    'wisent': art(name='Wisent', bx=0.19,
+    'wisent': art(name='Wisent', bx=0.19, stand=0.66, hub=0.13,
         rumpf=[(0.75, 1.05, 0.18), (0.62, 1.10, 0.32), (0.15, 1.24, 0.40), (-0.28, 1.42, 0.46), (-0.46, 1.46, 0.40)],
         hals=[(-0.64, 1.28, 0.32), (-0.78, 1.10, 0.26)],
         kopf=[(-0.86, 1.02, 0.22), (-0.96, 0.90, 0.20), (-1.04, 0.76, 0.15), (-1.08, 0.72, 0.13)],
@@ -1163,6 +1163,10 @@ def render_cell(sc, path, cell):
     return outline(a, cell)
 
 POSEN = ['stehen', 'gehen1', 'gehen2', 'grasen', 'rennen', 'erlegt']
+# Vierbeiner: nach den sechs Haltungen ein ganzer Schrittzyklus (ein Doppelschritt) in GANG_BILDER Bildern, dieselbe
+# Bewegung wie „gehen“ in der 3D-Nahansicht (gang_vier). Mit nur zwei Schrittbildern schien das Tier über den Boden zu
+# rutschen und mit den Beinen zu zucken.
+GANG_BILDER = 8
 
 def make(key):
     sc = reset_scene()
@@ -1181,7 +1185,7 @@ def make(key):
         if parts['schwanz']: paint(parts['schwanz'], A, 'schwanz')
         paint_ears(parts['kopf'], A)
         rig = Rig(A, parts)
-        posefn = lambda n: set_pose(rig, A, n)
+        posefn = lambda n: gang_vier(rig, A, 'gehen', int(n[4:]) / GANG_BILDER) if n.startswith('gang') else set_pose(rig, A, n)
         root = rig.arm
         height = max(z for (_, z, r) in A['kopf']) + 0.1 + A.get('aufsatz', 0)
     px_m = float(A['px_m'])
@@ -1197,8 +1201,9 @@ def make(key):
     anchor = (fx * cell, (1 - fy) * cell)
     tmp = os.path.join(OUT, f'_{key}.png')
     cells = []
-    rows = [0] if opt.get('probe') else [0, 1]
-    posen = POSEN[:1] if opt.get('probe') else POSEN
+    gang = [] if key == 'gans' or key in VOEGEL else [f'gang{i}' for i in range(GANG_BILDER)]
+    rows = [0] if opt.get('probe') or opt.get('gangprobe') else [0, 1]
+    posen = POSEN[:1] if opt.get('probe') else gang if opt.get('gangprobe') else POSEN + gang
     for row in rows:
         for pose in posen:
             posefn(pose)
@@ -1230,7 +1235,7 @@ def make(key):
     img.pixels.foreach_set(np.ascontiguousarray(sheet[::-1]).ravel())
     img.filepath_raw = os.path.join(OUT, f'{key}.png'); img.file_format = 'PNG'; img.save()
     info = {'zelle': [int(cw), int(ch), round(anchor[0] - x0, 1), round(anchor[1] - y0, 1)], 'k': round(EINHEIT / px_m, 4),
-            'px_m': px_m, 'hoehe_px': h_px, 'name': A['name']}
+            'px_m': px_m, 'hoehe_px': h_px, 'name': A['name'], 'spalten': ncol}
     print('fertig', key, info, flush=True)
     return info
 
@@ -1321,7 +1326,8 @@ def gang_vier(rig, A, name, t):
             rig.pose(pitch=-6 + 14 * u, body_dz=0.02 * math.sin(w / 2) ** 2, neck=-5 - 3 * u, feet=feet)
             return
         phase = {'hl': 0.0, 'vl': 0.25, 'hr': 0.5, 'vr': 0.75} if A['gang'] != 'pass' else {'hl': 0.0, 'vl': 0.08, 'hr': 0.5, 'vr': 0.58}
-        feet = {k: foot_path((t - ph) % 1.0, 0.6, stride, L * 0.22, F0[k]) for k, ph in phase.items()}
+        # stand: Anteil des Doppelschritts, den ein Fuß am Boden steht; hub: Fußhöhe im Schwung (Rinder schlurfen eher)
+        feet = {k: foot_path((t - ph) % 1.0, A.get('stand', 0.6), stride, L * A.get('hub', 0.22), F0[k]) for k, ph in phase.items()}
         nod = math.sin(2 * w)
         rig.pose(body_dz=-0.01 * L + 0.008 * L * math.cos(2 * w), roll=1.5 * math.sin(w), neck=2 + 3 * nod, head=1.5 * nod,
                  tail=(8 * math.sin(w), 2), feet=feet)

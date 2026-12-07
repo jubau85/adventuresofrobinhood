@@ -45,10 +45,11 @@ for k, r_, helm in [('soldat_kette', 'kette', 'nasal'), ('soldat_leder', 'leder'
 for f in ['bauer', 'bettler', 'buerger', 'frau', 'geistlicher', 'handwerker', 'jaeger', 'kind']:
     KEYS[f] = (f, 1.8, os.path.join(N, f'{f}_farbe.webp'), None, None, 1.08)
 # Trachten (tools/tracht_rendern.py): eigene Bemalung des Meshy-Modells, bei den Gälen das Cyan safrangelb umgefärbt
-THELM = {('nord', 'bauer'): 'wollmuetze', ('ost', 'bauer'): 'pelzmuetze', ('ost', 'buerger'): 'pelzmuetze',
+THELM = {('nord', 'bauer'): 'wollmuetze', ('polen', 'bauer'): 'kolpak', ('polen', 'buerger'): 'kolpak',
+         ('ungarn', 'bauer'): 'sueveg', ('ungarn', 'buerger'): 'sueveg',
          ('maur', 'bauer'): 'kaeppchen', ('maur', 'buerger'): 'turban_zivil'}
 for f in ['bauer', 'frau', 'buerger']:
-    for volk in ['gael', 'kymr', 'nord', 'ost', 'maur']:
+    for volk in ['gael', 'kymr', 'nord', 'polen', 'ungarn', 'maur']:
         if (f, volk) == ('buerger', 'kymr'): continue  # im Spiel nicht vorhanden (Bürger in Wales: Grundfigur)
         KEYS[f'{f}_{volk}'] = (f, 1.8, 'safran' if volk == 'gael' else None, f'tracht_{volk}_{f}', THELM.get((volk, f)), 1.0)
 

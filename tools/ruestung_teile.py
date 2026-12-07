@@ -15,7 +15,10 @@
 #   gael  Iren und Gälen in Schottland: gelbes Leinenhemd (léine, Grundfarbe umgefärbt), karierter Mantel (brat)
 #   kymr  Waliser: Kittel und kurzer Mantel aus ungefärbter Wolle
 #   nord  Skandinavien und Dänemark: Kittel, dunkler Wollmantel, Wollmütze
-#   ost   Ungarn und Polen: langer gegürteter Mantelrock mit Pelzsaum, Pelzmütze; Frauen im Schafpelz
+#   polen   Polen, Pommern, Preußen: knielanger gegürteter Wollrock (Bürger wadenlang mit Pelzsaum), Filzkappe mit
+#           Pelzrand (kolpak); Frauen mit kurzer Schafpelzjacke (Leder außen, Wolle an Saum und Ärmeln) über dem Kleid
+#   ungarn  Ungarn: knielanger Wickelkaftan mit schräger Borte über der Brust, Borte an Saum und Ärmeln, Gürtel,
+#           hohe Filzmütze (sueveg); Frauen mit Filzumhang, Borte an Saum und Vorderkanten
 #   maur  al-Andalus und muslimisches Sizilien: langes Gewand (jubba), Käppchen oder Turban; Frauen im weißen Umhang
 import bpy, bmesh, math
 from mathutils import Vector
@@ -110,7 +113,8 @@ def material(art):
         e[0].position, e[0].color = 0.0, (*srgb((0.07, 0.44, 0.48)), 1); e[1].position, e[1].color = 1.0, (*srgb((0.14, 0.67, 0.71)), 1)
         nt.links.new(ad.outputs[0], r.inputs[0]); nt.links.new(r.outputs[0], b.inputs['Base Color'])
         b.inputs['Roughness'].default_value = 0.95
-    elif art in ('leine', 'wollmantel', 'nordmantel', 'pelz', 'schafpelz', 'schleier', 'kaftan', 'jubba', 'schaerpe'):
+    elif art in ('leine', 'wollmantel', 'nordmantel', 'pelz', 'schafpelz', 'schleier', 'kaftan', 'jubba', 'schaerpe',
+                 'borte', 'kozuch', 'schafwolle', 'filzmantel'):
         # Stoffe ohne Muster: leichtes Rauschen in Metern, damit der Stoff nicht wie Kunststoff wirkt
         c0, c1, sc_, rau = {
             'leine': ((0.62, 0.40, 0.09), (0.80, 0.55, 0.15), 30, 0.9),           # Safran
@@ -120,6 +124,10 @@ def material(art):
             'schafpelz': ((0.46, 0.37, 0.25), (0.62, 0.52, 0.37), 120, 1.0),     # Schafpelz (gegerbt, Wolle innen)
             'schleier': ((0.80, 0.78, 0.71), (0.90, 0.88, 0.82), 25, 0.9),        # weißes Leinen
             'schaerpe': ((0.62, 0.52, 0.36), (0.74, 0.64, 0.46), 30, 0.9),
+            'borte': ((0.36, 0.05, 0.035), (0.46, 0.08, 0.05), 60, 0.85),         # gewebte Borte, krapprot
+            'kozuch': ((0.38, 0.25, 0.14), (0.47, 0.32, 0.18), 50, 0.75),         # Schafpelz, gegerbte Seite außen
+            'schafwolle': ((0.70, 0.65, 0.54), (0.82, 0.77, 0.66), 140, 1.0),     # die Wolle, an Saum und Ärmeln
+            'filzmantel': ((0.11, 0.095, 0.08), (0.16, 0.14, 0.12), 40, 0.95),   # dunkler Walkfilz
             'kaftan': ((0.11, 0.62, 0.67), (0.15, 0.68, 0.72), 40, 0.9),          # Wappenfarbe
             'jubba': ((0.11, 0.62, 0.67), (0.15, 0.68, 0.72), 40, 0.9),          # dazu feine helle Streifen
         }[art]
@@ -142,7 +150,7 @@ def material(art):
             nt.links.new(gt.outputs[0], gm.inputs[0]); nt.links.new(gm.outputs[0], mx.inputs['Fac']); nt.links.new(farbe, mx.inputs['Color1']); farbe = mx.outputs['Color']
         nt.links.new(farbe, b.inputs['Base Color'])
         b.inputs['Roughness'].default_value = rau
-        if art in ('pelz', 'schafpelz'): bump(n.outputs['Fac'], 0.9 if art == 'pelz' else 0.5, 0.01)
+        if art in ('pelz', 'schafpelz', 'schafwolle'): bump(n.outputs['Fac'], 0.9 if art == 'pelz' else 0.5, 0.01)
     return m
 
 def gruppen(body, namen):
@@ -339,7 +347,7 @@ def knochen_lage(body, name):
     b = arm.data.bones.get(name) if arm else None
     return (arm.matrix_world @ b.head_local) if b else None
 
-def mantel(body, art, unten=0.42, dicke=0.035, weite=1.12, arme=0.3, n=26):
+def mantel(body, art, unten=0.42, dicke=0.035, weite=1.12, arme=0.3, n=26, saum=None):
     """Mantel über Schultern und Rücken, vorn offen (am Hals mit einer Fibel geschlossen gedacht): ein eigenes Tuch aus
     Ringen, oben eng um den Hals, über die Schultern bis außen über die Oberarme, dann gerade hinab bis zum Saum (unten,
     Anteil der Körperhöhe), nach unten etwas weiter. Vorn bleibt eine Öffnung, oben schmal, unten breit, durch die Arme
@@ -432,17 +440,57 @@ def mantel(body, art, unten=0.42, dicke=0.035, weite=1.12, arme=0.3, n=26):
         for name, ww in w.items():
             if ww > 0: (neu.vertex_groups.get(name) or neu.vertex_groups.new(name=name)).add([i], ww, 'REPLACE')
     neu.data.materials.clear(); neu.data.materials.append(material(art))
+    if saum:
+        # Borte an der untersten Reihe und an beiden Vorderkanten (die Flächen liegen Reihe für Reihe, je n - 1)
+        neu.data.materials.append(material(saum))
+        reihen = len(neu.data.polygons) // (n - 1)
+        for i, p in enumerate(neu.data.polygons):
+            j, k = divmod(i, n - 1)
+            if j == reihen - 1 or (k in (0, n - 2) and j >= 2): p.material_index = 1
     for p in neu.data.polygons: p.use_smooth = True
     neu.name = 'ruestung_mantel_' + art
     return neu
 
-def gewand(body, art, unten, dicke=0.02, weite=1.14, saum=None, guert=None):
+def gewand(body, art, unten, dicke=0.02, weite=1.14, saum=None, guert=None, rock_dicke=0.045):
     # Gewand mit langen Ärmeln: Rumpf und Arme nachgezeichnet, unten als weiter Rock bis unten, dazu ein Gürtel. Der lange
     # Rock hängt stärker an den Beinen und ist etwas weiter, sonst stoßen beim Gehen die Knie vorn durch
     teile = [ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM, dicke, art),
-             rock(body, art, unten=unten, dicke=dicke + 0.045, weite=weite, saum=saum, saum_h=0.07, beine=0.9, bexp=0.9)]
+             rock(body, art, unten=unten, dicke=dicke + rock_dicke, weite=weite, saum=saum, saum_h=0.07, beine=0.9, bexp=0.9)]
     if guert: teile.append(guertel(body, dicke + 0.028, guert, 0.04 if guert == 'schaerpe' else 0.03))
     return teile
+
+def flaechen_stoff(neu, art, wahl):
+    # Flächen, deren Mitte (Weltlage in der Grundhaltung) wahl(p) erfüllt, bekommen den Stoff art. Eigener Stoff statt
+    # Muster im Shader: bleibt beim Bewegen fest auf dem Stoff und geht unverändert ins GLB der Nahansicht
+    mw = neu.matrix_world
+    neu.data.materials.append(material(art)); mi = len(neu.data.materials) - 1
+    for p in neu.data.polygons:
+        if wahl(mw @ p.center): p.material_index = mi
+    return neu
+
+def buendchen(body, breit=0.045):
+    # nahe an den Handgelenken: das Ende der Ärmel
+    hs = [h for h in (knochen_lage(body, 'LeftHand'), knochen_lage(body, 'RightHand')) if h is not None]
+    return lambda p: any((p - h).length < breit for h in hs)
+
+def borte_schraeg(body, breit=0.042):
+    # Wickelkaftan: der rechte Vorderteil liegt über dem linken; seine Kante läuft vorn vom Halsansatz schräg hinab bis
+    # unter die rechte Achsel
+    mw = body.matrix_world
+    la, ra, nk = knochen_lage(body, 'LeftArm'), knochen_lage(body, 'RightArm'), knochen_lage(body, 'neck')
+    cx = (la.x + ra.x) / 2; zs_ = (la.z + ra.z) / 2
+    z0 = (nk.z if nk else zs_ + 0.06) - 0.015; z1 = zs_ - 0.2
+    x1 = ra.x + (cx - ra.x) * 0.2
+    ix = gruppen(body, RUMPF)
+    rumpf = [mw @ v.co for v in body.data.vertices if sum(g.weight for g in v.groups if g.group in ix) > 0.6]
+    cy = sum(p.y for p in rumpf) / max(1, len(rumpf))
+    hb = breit * math.hypot(x1 - cx, z0 - z1) / (z0 - z1)        # waagerechte halbe Breite des schrägen Bands
+    def wahl(p):
+        if p.y > cy or not (z1 - 0.01 <= p.z <= z0 + 0.01): return False
+        if abs(p.x - cx) > abs(x1 - cx) + hb: return False
+        t = (z0 - p.z) / (z0 - z1)
+        return abs(p.x - (cx + (x1 - cx) * t)) < hb
+    return wahl
 
 def tracht(body, volk, figur):
     mann = figur != 'frau'
@@ -453,10 +501,27 @@ def tracht(body, volk, figur):
         return [mantel(body, 'wollmantel', unten=0.46 if mann else 0.40, weite=1.08)]
     if volk == 'nord':
         return [mantel(body, 'nordmantel', unten={'bauer': 0.40, 'frau': 0.34, 'buerger': 0.26}[figur])]
-    if volk == 'ost':
-        # Frauen: Schafpelz als Mantel über dem Kleid (die Schürze stieße durch einen eng anliegenden Mantelrock)
-        if figur == 'frau': return [mantel(body, 'schafpelz', unten=0.30, weite=1.1)]
-        return gewand(body, 'kaftan', unten=0.17 if figur == 'bauer' else 0.10, saum='pelz', guert='leder')
+    if volk == 'polen':
+        if figur == 'frau':
+            # kurze Schafpelzjacke bis über die Hüfte: Rumpf und Ärmel nachgezeichnet, unten abgeschnitten, Saum und
+            # Ärmelenden in der Wolle der Innenseite
+            pts = [body.matrix_world @ v.co for v in body.data.vertices]
+            lo = min(p.z for p in pts); h = max(p.z for p in pts) - lo
+            z_s = lo + h * 0.47
+            j = ueberzug(body, RUMPF | SCHULTER | OBERARM | UNTERARM, 0.028, 'kozuch', ohne=lambda p: p.z < z_s, weiten=1)
+            wb = buendchen(body, 0.06)
+            return [flaechen_stoff(j, 'schafwolle', lambda p: p.z < z_s + 0.05 or wb(p))]
+        # knielanger Wollrock mit Gürtel, die Unterschenkel bleiben frei; der Bürger wadenlang mit Pelzsaum
+        if figur == 'bauer': return gewand(body, 'kaftan', unten=0.29, weite=1.03, guert='leder', rock_dicke=0.022)
+        return gewand(body, 'kaftan', unten=0.2, weite=1.06, saum='pelz', guert='leder', rock_dicke=0.035)
+    if volk == 'ungarn':
+        if figur == 'frau':
+            return [mantel(body, 'filzmantel', unten=0.42, weite=1.06, saum='borte')]
+        teile = gewand(body, 'kaftan', unten=0.28 if figur == 'bauer' else 0.2, weite=1.03, saum='borte', guert='leder',
+                       rock_dicke=0.022 if figur == 'bauer' else 0.035)
+        sb, bb = borte_schraeg(body), buendchen(body)
+        flaechen_stoff(teile[0], 'borte', lambda p: sb(p) or bb(p))
+        return teile
     if volk == 'maur':
         if figur == 'frau':
             return [mantel(body, 'schleier', unten=0.10, weite=1.16, arme=0.4),

@@ -207,7 +207,7 @@
    "grasen": 2.0,
    "erlegt": 0.0417
   },
-  "verdichtet": 299172
+  "verdichtet": 299032
  },
  "hirsch": {
   "px_m": 60.0,
@@ -282,7 +282,7 @@
    "grasen": 2.0,
    "erlegt": 0.0417
   },
-  "verdichtet": 314800
+  "verdichtet": 314520
  },
  "wisent": {
   "px_m": 50.0,
@@ -297,7 +297,7 @@
    "grasen": 2.0,
    "erlegt": 0.0417
   },
-  "verdichtet": 282808
+  "verdichtet": 282668
  },
  "elch": {
   "px_m": 42.0,

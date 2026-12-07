@@ -1302,9 +1302,19 @@ zu tun ist. Erfahrene Spieler sollen davon nichts merken, wenn sie nicht wollen.
   (Ellipse höchstens 1,25-fach), sonst stoßen bei langen Röcken die Knie durch; `saum` legt ein Band in eigenem Stoff
   unten an (Pelz am Mantelrock). Gestreiftes Gewand: Streifen nach dem Winkel um die Körperachse (15 je Umlauf). Die
   Grundfarbe der Gälen: `tracht_textur.py` färbt das Cyan der Meshy-Bemalung gelb (`safran`, 0,70/0,52/0,20) mit derselben
-  Helligkeit. Kappen: `wollmuetze`, `pelzmuetze`, `kaeppchen`, `turban_zivil` (helme.py). Der Bürger im Norden behält die
+  Helligkeit. Kappen: `wollmuetze`, `kolpak`, `sueveg`, `kaeppchen`, `turban_zivil` (helme.py; Farben dort linear, mit
+  `lin()` aus sRGB umgerechnet, sonst werden dunkle Töne grau). Der Bürger im Norden behält die
   Gugel, Frauen ihr Kopftuch (im Süden der weiße Umhang darüber). Gepackt mit tools/ruestung_packen.py wie die
   Grundfiguren (Breite 26, Helligkeit 0,82, Sättigung ab 0,18), am Hüftpunkt der Grundfigur ausgerichtet.
+- **Polen und Ungarn getrennt (0.8.52):** Die gemeinsame Tracht `ost` (bodenlanger Mantelrock, glockig, die Beine
+  verdeckt, wirkte wie ein Kleid) ist ersetzt durch `polen` (pl, pr) und `ungarn` (hu). Röcke knielang (`gewand(…,
+  rock_dicke=0.022)`: weniger Abstand zu den Beinen, sonst steht der Saum wie ein Lampenschirm ab), Unterschenkel und
+  Stiefel frei. Muster als eigene Stoffe je Fläche (`flaechen_stoff`: Flächenmitte in der Grundhaltung), nicht im Shader,
+  damit sie beim Bewegen fest bleiben und unverändert ins GLB gehen: schräge Borte des Wickelkaftans vom Halsansatz bis
+  unter die rechte Achsel (`borte_schraeg`), Bündchen an den Handgelenken (`buendchen`), Saum über `rock(saum=…)`, beim
+  Mantel unterste Reihe und Vorderkanten (`mantel(saum=…)`). Polinnen: kurze Jacke (`ueberzug` Rumpf und Arme, unter
+  47 % der Höhe abgeschnitten) in `kozuch`, Saum und Ärmelenden `schafwolle`. Ungarinnen: Filzumhang `filzmantel` mit
+  `borte`. Alte Spielstände: `trachtFor` bestimmt `u.tracht === 'ost'` neu.
 - **Quellen:** léine und brat nach den frühen irischen Rechtstexten (Senchas Már: Gelb, Schwarz, Weiß, Braun für die
   einfachen Leute) und Gerald von Wales (Topographia Hibernica, 1188: bunte Kapuzen, Wollmäntel statt Umhängen, Hosen);
   das Safrangelb der Bilder aus dem 16. Jahrhundert ist später, ebenso der Kilt (féileadh mór). Waliser nach Gerald (Descriptio Cambriae, 1194: dünner Mantel und Hemd).
@@ -2158,7 +2168,12 @@ Reh, Huhn und Ente, die die gemalten ersetzen.
   Hörner, Geweih mit Sprossen, Euter. Vögel (Gans, Huhn, Ente) nach eigenem Bauplan mit Flügeln, Schnabel, Kamm,
   Kehllappen, Schwanzfedern und Halsring.
 - **Bögen:** 6 Spalten (stehen, gehen 1, gehen 2, grasen, rennen, erlegt) mal 2 Ansichten, gerendert wie die Figuren
-  (30° von oben, 45° gedreht). `tools/tiere_packen.py` verkleinert auf zwei Drittel, legt `assets/tiere/<tier>.webp` ab
+  (30° von oben, 45° gedreht). Seit 0.8.52 haben die Vierbeiner dahinter 8 Spalten Schrittzyklus (`gang0`–`gang7`, der
+  Schritt aus `gang_vier` wie in der 3D-Nahansicht); `drawAnimal` nimmt sie, sobald ein Bogen 14 Spalten hat (`tierGang`),
+  im selben Takt wie das 3D-Tier (`a.anim` mal `NAH3D_TIER[kind].gehen`). Vorher wechselten beim Gehen nur zwei fast
+  gleiche Bilder, die Kühe schienen zu rutschen und zu zucken. Rinder (Kuh, Auerochse, Wisent) gehen dazu im Viertakt
+  mit längerer Standphase (`stand` 0,66) und flach geführten Hufen (`hub` 0,13). Erneut rendern ohne neuen Maßstab:
+  `tools/tiere_packen.py <ordner> --k-behalten 1`; nur den Zyklus ansehen: `tools/tiere.py <ordner> --nur kuh --gangprobe`. `tools/tiere_packen.py` verkleinert auf zwei Drittel, legt `assets/tiere/<tier>.webp` ab
   und schreibt TIER und TIER_K in render.js. Maßstab 15,5 Einheiten je Meter; Katze, Hase und Gans ein Viertel größer,
   damit man sie sieht; Schaf, Kuh, Hirsch, Reh, Huhn und Ente so groß wie die gemalten vorher (`--hoehe`).
 - **3D-Nahansicht:** `tools/tiere.py --glb` gibt je Tier ein GLB mit Skelett und fünf Bewegungen aus (stehen, gehen,

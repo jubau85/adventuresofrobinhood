@@ -4,7 +4,7 @@
 # (tools/tracht_textur.py, z. B. das gelbe Leinenhemd der Iren).
 # Aufruf: python3 -I tools/tracht_rendern.py <figur> <volk> <ziel-ordner sp_…> [--probe]
 #   --probe: nur Stehen, Getroffen und Gehen mit je ein, zwei Bildern zum Prüfen
-#   volk: gael, kymr, nord, ost, maur (siehe tools/ruestung_teile.py)
+#   volk: gael, kymr, nord, polen, ungarn, maur (siehe tools/ruestung_teile.py)
 # Danach: python3 -I tools/ruestung_packen.py <ziel-ordner> <figur>_<volk>
 import subprocess, sys, os, time, shutil
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,8 +16,9 @@ QUALI = ['--ss', '2', '--samples', '32', '--entrauschen', '0', '--linie', '1.2',
          '--sonne', '4.6', '--umgebung', '0.8', '--gegenlicht', '2.5', '--ao', '0.8']
 # Kopfbedeckung je Volk und Figur (Frauen behalten ihr Kopftuch)
 # (der Bürger im Norden behält seine Gugel)
-HELM = {('nord', 'bauer'): 'wollmuetze', ('ost', 'bauer'): 'pelzmuetze',
-        ('ost', 'buerger'): 'pelzmuetze', ('maur', 'bauer'): 'kaeppchen', ('maur', 'buerger'): 'turban_zivil'}
+HELM = {('nord', 'bauer'): 'wollmuetze', ('polen', 'bauer'): 'kolpak', ('polen', 'buerger'): 'kolpak',
+        ('ungarn', 'bauer'): 'sueveg', ('ungarn', 'buerger'): 'sueveg', ('maur', 'bauer'): 'kaeppchen',
+        ('maur', 'buerger'): 'turban_zivil'}
 # Umgefärbte Grundfarbe: das Cyan der Bemalung (sonst Gewandfarbe) wird fest
 TEXTUR = {'gael': 'safran'}
 # Bewegungen der Grundfiguren: Datei -> {Meshy-Name: (Bilder, Bereich)}

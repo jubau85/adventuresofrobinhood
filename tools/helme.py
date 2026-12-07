@@ -8,7 +8,9 @@
 #   turban      runder Helm mit kleiner Spitze, um den Rand ein Turban aus Leinen (Almohaden, Sarazenen)
 # Kopfbedeckungen ohne Eisen für die Trachten (tools/ruestung_teile.py, Trachten):
 #   wollmuetze  runde Filz- oder Wollmütze, die Spitze leicht nach vorn gekippt (Norden, Skandinavien)
-#   pelzmuetze  Mütze mit breitem Pelzrand und Stoffkappe (Ungarn, Polen)
+#   pelzmuetze  Mütze mit breitem Pelzrand und Stoffkappe (früher Ungarn und Polen, nicht mehr im Spiel)
+#   kolpak      Polen: runde Filzkappe mit schmalem, hochgeschlagenem Rand aus dunklem Pelz
+#   sueveg      Ungarn: hohe Filzmütze, nach oben schmaler, die Kuppe leicht nach hinten, mit Filzrand
 #   turban_zivil  Turban aus weißem Leinen, mehrfach gewickelt, ohne Helm darunter (al-Andalus, muslimisches Sizilien)
 #   kaeppchen   kleines weißes Käppchen (al-Andalus: Turbane trugen dort vor allem Gelehrte und Richter)
 # Aufruf: /opt/blender-venv/bin/python tools/helme.py -- <ausgabe-ordner> [name ...]
@@ -36,6 +38,11 @@ FILZ = lambda: mat('filz', (0.13, 0.11, 0.09), 0.95, 0.0)
 PELZ = lambda: mat('pelz', (0.30, 0.20, 0.11), 1.0, 0.0)
 WEISS = lambda: mat('weissleinen', (0.86, 0.84, 0.78), 0.9, 0.0)
 KAPPE = lambda: mat('kappe', (0.26, 0.07, 0.05), 0.85, 0.0)
+def lin(r, g, b): return tuple((c / 255) ** 2.2 for c in (r, g, b))   # sRGB 0…255 -> linear (Blender)
+PELZ_DUNKEL = lambda: mat('pelz_dunkel', lin(96, 66, 40), 1.0, 0.0)
+TUCH_ROT = lambda: mat('tuch_rot', lin(125, 40, 30), 0.9, 0.0)
+FILZ_DUNKEL = lambda: mat('filz_dunkel', lin(52, 42, 34), 0.95, 0.0)
+FILZ_RAND = lambda: mat('filz_rand', lin(36, 29, 24), 0.95, 0.0)
 
 RX, RY = 0.122, 0.132          # Halbachsen des Kopfes am Stirnreif (breit, tief)
 
@@ -166,6 +173,20 @@ def pelzmuetze():
     # breiter Pelzrand um Stirn und Ohren, darüber eine runde Stoffkappe
     drehkoerper([(0.15, 1.12), (0.17, 1.22), (0.22, 1.26), (0.27, 1.24), (0.30, 1.16), (0.31, 1.02)], PELZ(), 'pelz')
     drehkoerper([(0.29, 0.98), (0.32, 0.92), (0.35, 0.72), (0.37, 0.3)], KAPPE(), 'kappe', deckel=True)
+
+@helm
+def kolpak():
+    # Polen: hochgeschlagener Rand aus dunklem Pelz, darüber eine runde Kappe aus krapprotem Tuch
+    drehkoerper([(0.14, 1.1), (0.152, 1.2), (0.2, 1.26), (0.255, 1.23), (0.272, 1.1)], PELZ_DUNKEL(), 'pelz')
+    drehkoerper([(0.26, 0.99), (0.29, 0.97), (0.322, 0.88), (0.346, 0.7), (0.358, 0.4)], TUCH_ROT(), 'kappe', spitze=(0.01, 0.363))
+
+@helm
+def sueveg():
+    # Ungarn: hohe Mütze aus dunklem Filz, nach oben schmaler, die Kuppe rund und leicht nach hinten; unten ein
+    # umgeschlagener Rand aus demselben Filz
+    drehkoerper([(0.16, 1.05), (0.21, 1.03), (0.26, 0.94), (0.31, 0.8), (0.36, 0.63), (0.41, 0.45), (0.45, 0.28)],
+                FILZ_DUNKEL(), 'muetze', spitze=(0.05, 0.475))
+    drehkoerper([(0.15, 1.08), (0.16, 1.13), (0.195, 1.13), (0.205, 1.07)], FILZ_RAND(), 'rand')
 
 @helm
 def turban_zivil():
