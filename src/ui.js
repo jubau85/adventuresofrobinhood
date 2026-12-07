@@ -22,6 +22,7 @@ import {
 import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
+import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -696,7 +697,10 @@ function townPanel() {
   const tabs = [['info', 'Übersicht'], ['markt', 'Markt'], ['waren', 'Ausrüster'], ['auftraege', `Aufträge (${town.quests.length + relevantQuests(site).length})`]];
   // Truppen werben (banner.js): Bauern im Dorf, Söldner in der Stadt, Geistliche in der Abtei, Ritter auf der Burg
   if (troopOffers(site)) tabs.push(['truppen', 'Truppen werben']);
+  // Eigene Betriebe (betriebe.js)
+  if (betriebOrt(site)) tabs.push(['betriebe', `Betriebe (${betriebeAt(site).length})`]);
   let body = '';
+  if (G.ui.tab === 'betriebe') body = betriebView(site);
   if (G.ui.tab === 'truppen') body = troopView(site);
   if (G.ui.tab === 'info') body = (SHIRES[site.id] ? shireCard(site.id) : '') + townInfo(site);
   if (G.ui.tab === 'markt') body = marketTable(site);
@@ -1213,6 +1217,49 @@ function marketTable(site) {
   <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>` : '<p class="hint">Aus deinem Burglager verkaufst du nur auf deinem eigenen Markt. Hier handelst du mit dem, was du dabeihast; lade Waren in der Burg auf (Burg → Lager → aufladen) oder schick einen Gefährten auf Handelsfahrt (Gefolge → Reisen &amp; Handel).</p>'}
   <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>
   ${fuhrView(site)}`;
+}
+
+// Eigene Betriebe in Städten und auf Märkten (betriebe.js): gründen, beliefern, Ware verkaufen oder mitnehmen
+function betriebView(site) {
+  const hier = betriebeAt(site), alle = betriebeAlle(), nah = betriebNah(site);
+  const roh = (art) => Object.entries(RECIPES[art].in).map(([g, q]) => `${q} ${GOODS[g].name}`).join(' und ');
+  const karte = (b) => {
+    const r = RECIPES[b.art], w = b.woche;
+    const lag = Object.entries(b.lager).filter(([, n]) => n > 0).map(([g, n]) => `${n} ${GOODS[g].name}`).join(', ') || 'leer';
+    const unterwegs = (b.fuhre || []).map((f) => `${f.n} ${GOODS[f.g].name} (in ${Math.max(1, f.tag - G.s.day)} T.)`).join(', ');
+    const fu = betrFuhreInfo(b), hatRoh = Object.keys(r.in).some((g) => (G.s.cargo[g] || 0) > 0), ware = b.lager[b.art] || 0;
+    return `<div class="notice${b.stockt ? ' bad' : ''}">
+      <p><b>${esc(r.name)}</b> · ${BETR_STUFE[b.stufe]} · macht aus ${roh(b.art)} ${r.out} ${GOODS[b.art].name}${b.stufe > 1 ? ` (mit Gesellen mehr)` : ''}</p>
+      <p class="meta">${BETR_LAEUFE[b.stufe]} Arbeitsgänge am Tag · Lohn ${BETR_LOHN[b.stufe]} Gold am Tag · ein Gang bringt hier gerade etwa ${betriebGewinn(site, b.art, b.stufe)} Gold</p>
+      <p>Lager: ${lag}${unterwegs ? ` · aus dem Burglager unterwegs: ${unterwegs}` : ''}${b.stockt ? ' · <b>steht still</b>' : ''}</p>
+      <p class="meta">Diese Woche: ${w.stueck} ${GOODS[b.art].name} gemacht, verkauft für ${w.verkauf} Gold, Einkauf ${w.kauf}, Lohn ${w.lohn}</p>
+      <div class="row">
+        <button class="btn sm" data-act="betrschalt" data-id="${b.id}" data-was="einkauf" title="Der Meister kauft, was für den Tag fehlt, auf dem Markt (ein Rest bleibt für die Leute liegen)">Rohstoffe vom Markt: ${b.einkauf ? 'ja' : 'nein'}</button>
+        <button class="btn sm" data-act="betrschalt" data-id="${b.id}" data-was="verkauf" title="Der Meister verkauft, solange die Ware hier noch gut sechs Zehntel ihres Werts bringt; sonst bleibt sie im Lager">Ware hier verkaufen: ${b.verkauf ? 'ja' : 'nein'}</button>
+        ${fu && fu.summe ? `<button class="btn sm" data-act="betrfuhre" data-id="${b.id}" title="${Object.entries(fu.menge).map(([g, n]) => `${n} ${GOODS[g].name}`).join(', ')}">Aus dem Burglager schicken (${fu.summe}, ${fu.tage} T., ${fu.lohn} Gold)</button>` : ''}
+      </div>
+      ${nah ? `<div class="row">
+        <button class="btn sm" data-act="betranliefern" data-id="${b.id}" ${hatRoh ? '' : 'disabled'}>Aus der Ladung anliefern</button>
+        <button class="btn sm" data-act="betrmit" data-id="${b.id}" ${ware ? '' : 'disabled'}>Ware mitnehmen (${ware})</button>
+        <button class="btn sm" data-act="betrverkauf" data-id="${b.id}" ${ware ? '' : 'disabled'}>Alles jetzt verkaufen</button>
+        ${b.stufe < 3 ? `<button class="btn sm" data-act="betrausbau" data-id="${b.id}" ${G.s.gold >= betriebPreis(b.art) * b.stufe ? '' : 'disabled'}>Ausbauen zu „${BETR_STUFE[b.stufe + 1]}“: ${betriebPreis(b.art) * b.stufe} Gold</button>` : ''}
+        <button class="btn sm danger" data-act="betrauf" data-id="${b.id}">Aufgeben</button>
+      </div>` : '<p class="hint">Anliefern, abholen und ausbauen kannst du nur vor Ort.</p>'}
+    </div>`;
+  };
+  const frei = betriebArten(site).filter((art) => !hier.some((b) => b.art === art));
+  const voll = alle.length >= BETRIEB_MAX || hier.length >= BETRIEB_ORT_MAX;
+  const neu = frei.map((art) => `<tr><th scope="row">${wareIcon(art)}${esc(RECIPES[art].name)}</th><td>${roh(art)} → ${RECIPES[art].out} ${GOODS[art].name}</td>
+      <td class="num">${betriebGewinn(site, art)}</td><td class="num">${BETR_LOHN[1]}</td>
+      <td class="btns"><button class="btn sm" data-act="betrkauf" data-art="${art}" ${voll || !nah || G.s.gold < betriebPreis(art) ? 'disabled' : ''}>Einrichten: ${betriebPreis(art)} Gold</button></td></tr>`).join('');
+  const anderswo = alle.filter((b) => b.site !== site.id).map((b) => { const s = siteById(b.site); return `${esc(RECIPES[b.art].name)} in ${esc(s ? s.name : b.site)}${b.stockt ? ' (steht still)' : ''}`; }).join(' · ');
+  return `<p class="lede">Setz hier einen Meister ein und gib ihm Werkstatt und Geld. Er macht, was die Handwerker dieses Ortes können, kauft die Rohstoffe auf dem Markt oder nimmt, was du anlieferst, auch aus deinem Burglager. Seine Ware verkauft er hier, oder du holst sie ab und bringst sie dorthin, wo sie mehr gilt.</p>
+  ${hier.length ? hier.map(karte).join('') : '<p class="muted">Du hast hier noch keinen Betrieb.</p>'}
+  ${frei.length ? `<h3>Betrieb einrichten</h3>
+  <div class="table-wrap"><table class="market"><thead><tr><th>Handwerk</th><th>Arbeitsgang</th><th title="Ware zum Verkaufspreis hier, weniger Rohstoffe zum Kaufpreis hier, je Arbeitsgang">Gewinn/Gang</th><th>Lohn/Tag</th><th></th></tr></thead><tbody>${neu}</tbody></table></div>
+  ${voll ? `<p class="hint">Höchstens ${BETRIEB_ORT_MAX} Betriebe in einem Ort und ${BETRIEB_MAX} insgesamt.</p>` : ''}${nah ? '' : '<p class="hint">Einrichten kannst du einen Betrieb nur vor Ort.</p>'}` : ''}
+  ${anderswo ? `<p class="meta">Deine Betriebe anderswo: ${anderswo}</p>` : ''}
+  <p class="hint">Am meisten bringt ein Betrieb, wenn die Rohstoffe billig sind: von deinem eigenen Land (Wolle, Getreide, Holz aus dem Burglager) oder dort gekauft, wo sie entstehen. Jeden Sonntag schickt dir der Meister seine Rechnung (Chronik). Mit Gesellen macht er mehr Ware aus denselben Rohstoffen.</p>`;
 }
 
 // Karren und Wagen (fuhrpark.js): beim Stellmacher in Städten und auf Märkten, daheim mit Stall
@@ -2929,6 +2976,14 @@ const ACTIONS = {
   buy: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buy(site, d.good, Number(d.n)); },
   sell: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sell(site, d.good, d.n === 'all' ? 9999 : Number(d.n)); },
   buyitem: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyItem(site, d.id); },
+  betrkauf: (d) => { kaufeBetrieb(G.ui.arg, d.art); },
+  betrausbau: (d) => { betriebAusbau(Number(d.id)); },
+  betrschalt: (d) => { betriebSchalter(Number(d.id), d.was); },
+  betranliefern: (d) => { betriebAnliefern(Number(d.id)); },
+  betrfuhre: (d) => { betriebFuhre(Number(d.id)); },
+  betrmit: (d) => { betriebMitnehmen(Number(d.id)); },
+  betrverkauf: (d) => { betriebVerkaufen(Number(d.id)); },
+  betrauf: (d) => confirmDialog('Den Betrieb aufgeben? Haus und Werkzeug bringen gut ein Drittel dessen, was du hineingesteckt hast; was im Lager liegt, geht zum Marktpreis weg.', 'Aufgeben', () => { betriebAufgeben(Number(d.id)); refreshPanel(); }),
   buyfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyFuhr(site, d.art); },
   sellfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sellFuhr(Number(d.i), site); },
   parkfuhr: (d) => { parkFuhr(Number(d.i), d.heim === '1'); },

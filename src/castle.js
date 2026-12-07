@@ -7,6 +7,7 @@ import { makeUnit, randomName, partyMembers, rebuildUnits, placeNear, computeSta
 import { isAlly, alliesCount, addRenown, changeRep, isHostileFaction } from './politics.js';
 import { cargoUsed } from './economy.js';
 import { fuhrCap, fuhrFutter } from './fuhrpark.js';
+import { betriebLohn } from './betriebe.js';
 import { setPlayerWalls, tileAt, rebuildStaticWalls, setPeerRects } from './world.js';
 import { seasonIndex } from './sim.js';
 import { refreshCastleHerd } from './animals.js';
@@ -782,6 +783,9 @@ export function dailyBalance() {
   // Karren und Wagen (fuhrpark.js): Futter für die Zugtiere, Lohn der Fuhrknechte
   const fu = fuhrFutter();
   if (fu) costs.push(['Futter und Fuhrknechte', fu]);
+  // Meister und Gesellen in deinen Betrieben (betriebe.js)
+  const bl = betriebLohn();
+  if (bl) costs.push(['Löhne deiner Betriebe', bl]);
   costs.push(...holdingCosts());
   // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft). Er wird
   // angeschrieben und einmal im Vierteljahr vom Steuereintreiber geholt (verkehr.js)
@@ -844,6 +848,8 @@ export function dailyCastle() {
   // Futter der Zugtiere und Lohn der Fuhrknechte (fuhrpark.js)
   const fuhr = costOf('Futter und Fuhrknechte');
   if (fuhr) G.s.gold = Math.max(0, G.s.gold - fuhr);
+  const betrLohn = costOf('Löhne deiner Betriebe');
+  if (betrLohn) G.s.gold = Math.max(0, G.s.gold - betrLohn);
   // Abgaben an den Vogt: angeschrieben, bis sein Steuereintreiber kommt
   if (tax) G.s.taxOwed = (G.s.taxOwed || 0) + tax;
   else if (G.s.taxOwed) G.s.taxOwed = 0;

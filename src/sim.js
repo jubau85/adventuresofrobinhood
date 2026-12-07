@@ -3,6 +3,7 @@
 import { G, log } from './state.js';
 import { DAY_LEN, DAYS_PER_SEASON, SEASONS } from './data.js';
 import { dailyEconomy, auftragTick } from './economy.js';
+import { dailyBetriebe } from './betriebe.js';
 import { dailyCastle, conSchrittPruefen } from './castle.js';
 import { dailyQuests, alliesCount } from './politics.js';
 import { botenTick, dailyBoten } from './boten.js';
@@ -109,6 +110,8 @@ function guestDay() {
   const before = seasonIndex();
   G.s.day++;
   // Eigene Grafschaften, Burgen, Lager, Sold und Verpflegung rechnet jeder selbst, ebenso Familie und Bergfried
+  // und die eigenen Betriebe in den Städten
+  dailyBetriebe();
   dailyCastle();
   dailyKeep();
   dailyFamily();
@@ -151,6 +154,7 @@ function newDay() {
   const before = seasonIndex();
   G.s.day++;
   dailyEconomy();
+  dailyBetriebe();
   dailyCastle();
   dailyKeep();
   dailyFamily();
