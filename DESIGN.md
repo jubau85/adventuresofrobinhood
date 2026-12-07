@@ -57,7 +57,7 @@ Schwellen: ab **+50** verbündet, ab **−30** feindlich (Tore zu, Patrouillen g
 - Tag und Nacht mit Lichtern, vier Jahreszeiten (Schnee, Herbstlaub)
 - Spieler und Gefolge mit Reiten, Ausrüstung, Stufen, Befehlen
 - Sechs Gruppentypen mit eigener Route und eigenem Verhalten
-- Märkte mit Angebot und Nachfrage, Ausrüster je Ortstyp
+- Märkte mit Angebot und Nachfrage, Handwerker nach Gewerk je Ort
 - Fünf Auftragsarten (Lieferung, Banditen, Wilderer, Steuerkasse, Botengang)
 - Neun Burggebäude mit je drei Stufen und Bauzeit, vier Burgstufen
 - Überfälle auf die Burg, Garnison, Wachtürme
@@ -781,6 +781,31 @@ entstehen. Einfach gehalten: nichts verdirbt, Handel zwischen Orten läuft ohne 
   Land und bei Verbündeten; ohne Gold nehmen die Wachen Ware.
 - **Spitzenausrüstung** (`ITEM_NEEDS`): Ritterschwert, Kriegshammer, Eibenbogen, Kettenhemd, Wappenschild brauchen
   Stahl, Leder, Holz, Leinen, Tuch oder Farbstoff am Ort (bei dir: Lager und Ladung); der Kauf verbraucht sie.
+- **Handwerker nach Gewerk** (0.8.52, `src/gewerke.js`): 22 Handwerke, streng um 1194 (kein Plattner, „Schreiner“
+  statt des jüngeren „Tischler“). Ausrüstung: Schwertfeger, Messerschmied, Speer- und Axtschmied, Sarwürker, Helmschmied,
+  Schilter, Gambesonnäher (Wappner), Bogner, Pfeilschnitzer, Armbruster. Ware für den Markt (`RECIPES` mit `gewerk`):
+  Grob- und Hufschmied (Werkzeug), Nagelschmied, Zimmermann (Bauholz), Schreiner (Truhen), Böttcher, Drechsler, Wagner
+  (Räder), Schneider, Schuster, Sattler, Töpfer, Goldschmied; 13 neue Waren in `GOODS`, Verbrauch in `CONSUME`.
+  `gewerkeAt(s)` gibt `{ gewerk: Stufe 1–3 }` (Meister allein, mit Gesellen, berühmte Werkstatt): Städte nach `cityR`
+  (bis 11, 12–14, ab 15; Goldschmied und Helmschmied eine Stufe darunter, Sarwürker und Armbruster erst ab Mittelstadt),
+  Märkte, Burgen, Hallen, Dörfer, Abteien und Waldlager nach `GW_ART`, manche Dorf- und Klosterhandwerker nur an manchen
+  Orten (`GW_MANCHMAL`), ein fester Zufall je Ort und Gewerk (FNV aus `id:gewerk`, −1 zu 22 %, +1 zu 12 %, nie unter 1),
+  keine Armbruster in Wales, Irland, Schottland, Skandinavien, Preußen, Polen und Ungarn, walisische Bogner mindestens 2
+  oder 3, italienische Armbruster +1, berühmte Orte (`GW_BERUEHMT`: Köln Klingen und Goldschmiede, Mailand Brünnen und
+  Helme, Genua Armbrüste, Limoges, London, Paris Goldschmiede, Córdoba Leder). Gecacht je Ortsobjekt (WeakMap).
+- **Wer was macht** (`ITEM_GEWERK`, `itemMacher` in economy.js): das erste Gewerk ab Stufe max(1, tier); die übrigen
+  (Grobschmied für Dolch, Speer, Beil; Zimmermann für Holz- und Rundschild; Schneider oder Hausarbeit für den Gambeson)
+  nur bis tier 1. Helfer (`ITEM_HELFER`) ab tier 2 mit Stufe ≥ tier − 1: Helmschmied zur Kettenrüstung, Pfeilschnitzer zu
+  Langbogen, Eibenbogen und Armbrust, Sattler zum Reitpferd ab dem Zelter. Wo ein Hammerwerk Stahl macht, arbeiten
+  Schwertfeger, Messer- und Waffenschmied eine Stufe besser. Pferde wie bisher nach Ortsart (`PFERDE_ART`, Liste aus
+  `SHOPS`). Abteien verkaufen keine Waffen. Bestellzeit aus `GEWERKE[g].tage[tier − 1]` (Sarwürker 2 und 3,5 Tage),
+  berühmte Werkstatt und voll ausgebaute eigene Schmiede × 0,75; die Warteschlange je Gewerk und Ort (`order.g`). Die
+  eigene Burg rechnet alle Gewerke mit der Schmiedestufe, Pferde und Sattler mit dem Stall. Reiter „Handwerker“ (früher
+  „Ausrüster“): Gewerke nach Gruppen mit Sternen, je Stück „beim …“, darunter, was ein besserer Meister oder ein fehlender
+  Helfer könnte (`shopBeyond`, `beyondText`). Übersicht des Ortes: Zeile „Handwerker“ (`handwerkerAt`).
+- **Werkstätten der Handwerker** laufen nur, wo das Gewerk sitzt; Läufe je Tag × Stufe / 2. Als eigener Betrieb
+  (betriebe.js) sind sie wie jede Werkstatt des Ortes wählbar. Alte Spielstände: neue Waren beginnen mit 0 und füllen
+  sich über Werkstätten und Handel.
 
 ## Bannerzubehör, Reliquien, Aberglaube und Verpflegung (0.8.19)
 

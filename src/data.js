@@ -262,6 +262,21 @@ export const GOODS = {
   seide: { name: 'Seide', base: 90, cat: 'luxus' },
   zucker: { name: 'Zucker', base: 50, cat: 'luxus' },
   gewuerze: { name: 'Pfeffer und Gewürze', base: 80, cat: 'luxus' },
+  // Handwerkswaren (0.8.52, gewerke.js): was Schmiede, Holz- und Lederhandwerker, Schneider, Töpfer und Goldschmiede für
+  // den Markt machen; Burgen und Städte brauchen sie, Dörfer ein wenig
+  werkzeug: { name: 'Werkzeug und Hufeisen', base: 42, cat: 'ware' },
+  naegel: { name: 'Nägel', base: 8, cat: 'ware' },
+  waffen: { name: 'Waffen', base: 75, cat: 'ware' },
+  balken: { name: 'Bauholz', base: 32, cat: 'ware' },
+  truhen: { name: 'Truhen und Bänke', base: 40, cat: 'ware' },
+  faesser: { name: 'Fässer', base: 24, cat: 'ware' },
+  holzgeschirr: { name: 'Schüsseln und Becher', base: 4, cat: 'ware' },
+  raeder: { name: 'Räder und Karren', base: 72, cat: 'ware' },
+  kleider: { name: 'Kleider', base: 50, cat: 'ware' },
+  schuhe: { name: 'Schuhe', base: 16, cat: 'ware' },
+  saettel: { name: 'Sättel und Zaumzeug', base: 80, cat: 'ware' },
+  toepferware: { name: 'Töpferware', base: 4, cat: 'ware' },
+  schmuck: { name: 'Schmuck und Silbergerät', base: 100, cat: 'luxus' },
   // Fernware: gibt es im Königreich nicht, nur über See aus Norwegen, Dänemark und von der Ostsee (nordsee.js)
   stockfisch: { name: 'Stockfisch', base: 16, fern: true, cat: 'nahrung' },
   teer: { name: 'Teer', base: 14, fern: true, cat: 'rohstoff' },

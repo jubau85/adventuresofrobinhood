@@ -21,10 +21,11 @@ import {
 } from './nordsee.js';
 import { werftView, flotteKaufen, flotteVerkaufen, flotteEinschiffen } from './flotte.js';
 import {
-  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
+  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, isNorthPort, itemMacher, beyondText, handwerkerAt, pferdeStufe, PFERDE_NAME, itemBlock, itemNeedText,
 } from './economy.js';
 import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
 import { WEG_STUFE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, WEG_NEU, wegBauInfo, wegAusbauen, wegZoll, bauRestTage, bauProzent, ORT_UNTERHALT, ORT_R, ortEigen, ortWegBauInfo, ortWegAusbauen, strassenVon, strassenImBau, strassenZiele, strasseBauBlock, strasseBauen } from './strassen.js';
+import { GEWERKE, GEWERK_STUFE, GEWERK_GRUPPE } from './gewerke.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -707,7 +708,7 @@ function townPanel() {
       body: `<div class="notice bad"><p>Die Wachen von ${esc(site.name)} verwehren dir den Zutritt. Die ${esc(FACTIONS[f].name)} sind dir feindlich gesinnt.</p><p>Erledige Aufträge für ihre Freunde, mach Geschenke an verbündete Höfe oder meide ihre Rivalen, damit sich das wieder ändert.</p></div><div class="actions">${letterActions(site, 'den Herrn der Stadt; die Torwache reicht ihn weiter, auch wenn sie dich nicht einlässt')}${siegeAt(site) ? siegeActions() : ''}${besiegeActions(site)}${site.port ? harbourActions(site) : ''}${blightActions(site)}${raidAction(site)}</div>`,
     };
   }
-  const tabs = [['info', 'Übersicht'], ['markt', 'Markt'], ['waren', 'Ausrüster'], ['auftraege', `Aufträge (${town.quests.length + relevantQuests(site).length})`]];
+  const tabs = [['info', 'Übersicht'], ['markt', 'Markt'], ['waren', 'Handwerker'], ['auftraege', `Aufträge (${town.quests.length + relevantQuests(site).length})`]];
   // Truppen werben (banner.js): Bauern im Dorf, Söldner in der Stadt, Geistliche in der Abtei, Ritter auf der Burg
   if (troopOffers(site)) tabs.push(['truppen', 'Truppen werben']);
   // Eigene Betriebe (betriebe.js)
@@ -728,6 +729,13 @@ function townPanel() {
   return { title: site.name, sub, tabs, body };
 }
 
+// Verarbeiter (Bäcker, Brauer …) mit Rohstoff → Ware; die Handwerker nach Gewerk stehen in einer eigenen Zeile
+function werkeOhneGw(site) { return siteEco(site).works.filter((id) => !RECIPES[id].gewerk); }
+function handwerkerZeile(site) {
+  const L = handwerkerAt(site).flatMap((h) => h.liste);
+  if (!L.length) return '';
+  return `<dt${tipAttr('handwerker')}>Handwerker</dt><dd>${L.map((x) => { const r = GEWERKE[x.g].ware && RECIPES[GEWERKE[x.g].ware]; return `<span${tipText(x.name, `${x.text}${r ? ` (${Object.keys(r.in).map((g) => GOODS[g].name).join(' + ')} → ${GOODS[GEWERKE[x.g].ware].name})` : ''}. ${GEWERK_STUFE[x.stufe]}.`)}>${esc(x.name)} ${'★'.repeat(x.stufe)}</span>`; }).join(', ')}</dd>`;
+}
 function townInfo(site) {
   const f = site.faction;
   const list = (arr) => arr.map((g) => GOODS[g].name).join(', ') || 'nichts Besonderes';
@@ -738,7 +746,8 @@ function townInfo(site) {
         <dt>Herrschaft</dt><dd>${swatch(f)}${esc(FACTIONS[f].name)}${hvLehen(site)}</dd>
         <dt>Dein Ansehen</dt><dd>${repPill(f)}</dd>
         <dt>Entsteht hier</dt><dd>${list(Object.keys(siteEco(site).raw))}</dd>
-        ${siteEco(site).works.length ? `<dt>Werkstätten</dt><dd>${siteEco(site).works.map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
+        ${werkeOhneGw(site).length ? `<dt>Werkstätten</dt><dd>${werkeOhneGw(site).map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
+        ${handwerkerZeile(site)}
         <dt>Gesucht</dt><dd>${list(siteNeeds(site).slice(0, 8))}</dd>
         ${fairAt(site) ? `<dt>Messe</dt><dd class="pos">${esc(fairAt(site).name)}: viel fremde Ware, bessere Preise</dd>` : ''}
         ${buildFact(site)}
@@ -784,7 +793,7 @@ function besiegeActions(site) {
 // Eine eroberte Burg: Kastellan, Vorgabe, Besatzung, Ausbau
 function holdingPanel(site) {
   const h = holdingOf(site), sh = SHIRES[site.id];
-  const tabs = [['info', 'Burg'], ['markt', 'Markt'], ['waren', 'Ausrüster'], ['wege', 'Wege']];
+  const tabs = [['info', 'Burg'], ['markt', 'Markt'], ['waren', 'Handwerker'], ['wege', 'Wege']];
   if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'info';
   let body = '';
   if (G.ui.tab === 'wege') body = ortWegeView(site);
@@ -1298,23 +1307,28 @@ function fuhrView(site) {
   <p class="hint">Ein Fuhrwerk trägt mehr Ware, als Pferde und Gefolge schleppen können. Der langsamste gibt das Tempo vor, und Futter und Lohn kosten jeden Tag, auch wenn es daheim steht. In der eigenen Burg lässt du die Wagen stehen, wenn du schnell sein musst; was dann nicht mehr passt, kommt ins Burglager.</p>`;
 }
 
+// Im Laden zählen die Handwerker, die Waffen, Rüstung, Schilde, Bögen und Reitzeug machen; die übrigen stehen in der Übersicht
+const GEWERK_LADEN = new Set(['schwertfeger', 'messerschmied', 'waffenschmied', 'sarwuerker', 'helmschmied', 'schilter', 'wappner', 'bogner', 'pfeilschnitzer', 'armbruster', 'sattler', 'grobschmied']);
 function shopView(site) {
   const items = shopItems(site);
   const offer = items.length ? items.map((id) => {
-    const why = itemBlock(site, id), need = itemNeedText(id), d = orderDays(site, id);
+    const why = itemBlock(site, id), need = itemNeedText(id), d = orderDays(site, id), m = site.type !== 'spieler' && itemMacher(site, id);
     const wann = d > 0 ? ` · auf Bestellung, fertig in etwa ${fmtWarte(orderReady(site, id) - nowDay())}` : '';
-    return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${need ? ` · braucht ${esc(need)}` : ''}${wann}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${d > 0 ? 'Bestellen: ' : ''}${fmt(itemBuyPrice(site, id))} Gold</button></div>`;
+    return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${m && m.g !== 'haus' && m.g !== 'pferde' ? ` · beim ${esc(GEWERKE[m.g].name)}` : ''}${need ? ` · braucht ${esc(need)}` : ''}${wann}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${d > 0 ? 'Bestellen: ' : ''}${fmt(itemBuyPrice(site, id))} Gold</button></div>`;
   }).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
   // Wer hier arbeitet, und was ein besserer Handwerker machen könnte
   const eigen = site.type === 'spieler';
-  const werker = ['schmied', 'bogner', 'pferde'].filter((a) => !eigen || a !== 'bogner').map((a) => `${eigen ? { schmied: 'Schmiede', pferde: 'Stall' }[a] : { schmied: 'Schmied', bogner: 'Bogner', pferde: 'Pferde' }[a]}: <b>${esc(WERK_NAME[a][werkStufe(site, a)])}</b>${werkStufe(site, a) ? ` (Stufe ${werkStufe(site, a)})` : ''}`).join(' · ');
-  const mehr = shopBeyond(site).map((b) => `<li>${eigen ? `${b.art === 'pferde' ? 'Stall' : 'Schmiede'} auf Stufe ${b.stufe}` : `Bei einem ${esc(WERK_NAME[b.art][b.stufe])}`}: ${b.ids.map((id) => esc(ITEMS[id].name)).join(', ')}</li>`).join('');
+  const werker = eigen ? `Schmiede: <b>Stufe ${bLevel('schmiede')}</b> · Stall: <b>Stufe ${bLevel('stall')}</b>`
+    : handwerkerAt(site).map((h) => [h.gruppe, h.liste.filter((x) => GEWERK_LADEN.has(x.g))]).filter(([, L]) => L.length)
+      .map(([gr, L]) => `${esc(gr)}: ${L.map((x) => `<span${tipText(x.name, `${x.text}. ${GEWERK_STUFE[x.stufe]}.`)}>${esc(x.name)} <i>${'★'.repeat(x.stufe)}</i></span>`).join(', ')}`)
+      .concat(pferdeStufe(site) ? [`Pferde: ${esc(PFERDE_NAME[pferdeStufe(site)])}`] : []).join('<br>') || 'Hier arbeitet niemand, der Waffen oder Rüstung macht.';
+  const mehr = shopBeyond(site).map((b) => `<li>${esc(beyondText(b))}: ${b.ids.map((id) => esc(ITEMS[id].name)).join(', ')}</li>`).join('');
   const now = nowDay(), bst = ordersAt(site);
   const bestellt = bst.length ? `<h3>Bestellt</h3><div class="items">${bst.map((o) => `<div class="item"><div><b>${ITEMS[o.item].name}</b><span class="muted">${o.ready <= now ? 'fertig' : `fertig in etwa ${fmtWarte(o.ready - now)}`} · bezahlt ${fmt(o.paid)} Gold</span></div></div>`).join('')}</div>${bst.some((o) => o.ready <= now) ? '<div class="row"><button class="btn primary" data-act="pickorder">Abholen</button></div>' : ''}` : '';
   return `<p class="meta">${werker}</p>
   <div class="cols">
     <div><h3>Angebot</h3><div class="items">${offer}</div>${mehr ? `<p class="hint">Nicht zu haben, das kann hier niemand machen:</p><ul class="hint">${mehr}</ul>` : ''}
-    <p class="hint">Einfaches liegt fertig da. Besseres wird auf Bestellung gemacht: Du bezahlst gleich, der Handwerker arbeitet ein Stück nach dem anderen, und du holst es hier ab (bist du in der Nähe, wenn es fertig wird, bekommst du es gleich).</p></div>
+    <p class="hint">Jedes Stück macht sein ${begriff('Handwerk', 'handwerker')}, je mehr Sterne, desto besser. Einfaches liegt fertig da. Besseres wird auf Bestellung gemacht: Du bezahlst gleich, der Handwerker arbeitet ein Stück nach dem anderen, und du holst es hier ab (bist du in der Nähe, wenn es fertig wird, bekommst du es gleich).</p></div>
     <div>${bestellt}<h3>Deine Truhe</h3>${chestList(true)}</div>
   </div>`;
 }
@@ -1483,9 +1497,9 @@ function castlePanel() {
   const f = G.ui.arg && G.ui.arg.focus;
   if (f === 'plot') return plotPanel(G.ui.arg.plot);
   const tabs = [['ausbau', 'Ausbau'], ['halle', 'Rittersaal'], ['gefolge', 'Gefolge'], ['lager', 'Lager']];
-  // Die Grafschaftsburg hat Markt und Ausrüster ihrer Stadt; in Ashcombe kommen sie mit Schmiede, Stall und Markt
+  // Die Grafschaftsburg hat Markt und Handwerker ihrer Stadt; in Ashcombe kommen sie mit Schmiede, Stall und Markt
   const seat = !!seatSite();
-  if (seat || bLevel('schmiede') || bLevel('stall')) tabs.push(['ruest', seat ? 'Ausrüster' : 'Rüstkammer']);
+  if (seat || bLevel('schmiede') || bLevel('stall')) tabs.push(['ruest', seat ? 'Handwerker' : 'Rüstkammer']);
   if (seat || bLevel('markt')) tabs.push(['markt', 'Markt']);
   if (G.s.castle.level >= 1) tabs.push(['bergfried', 'Bergfried']);
   tabs.push(['feste', 'Feste']);

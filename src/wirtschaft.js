@@ -12,6 +12,7 @@ import { G, log } from './state.js';
 import { GOODS, GOOD_IDS, DAYS_PER_SEASON, MAP_S, T } from './data.js';
 import { clamp } from './rng.js';
 import { cityGateDir, sitesNear } from './world.js';
+import { gewerkeAt } from './gewerke.js';
 
 // ---------------------------------------------------------------- Jahreszeiten
 // Anteil der Jahreserzeugung je Jahreszeit (Frühling, Sommer, Herbst, Winter; Mittel 1)
@@ -73,19 +74,33 @@ export const RECIPES = {
   stahl: { in: { eisen: 2, holz: 1 }, out: 1, name: 'Hammerwerk', types: ['stadt', 'markt', 'burg'], realms: ['at', 'it', 'de', 'se', 'ka', 'na'] },
   glas: { in: { holz: 2 }, out: 1, name: 'Glashütte', at: ['venedig', 'nuernberg', 'regensburg'] },
   hering: { in: { salz: 1 }, out: 3, name: 'Heringssalzer', types: ['stadt', 'markt', 'dorf'], realms: ['dk', 'se', 'no', 'nl'], port: true },
+  // Handwerkswaren (0.8.52): gemacht, wo der Handwerker arbeitet (gewerke.js), und umso mehr, je besser er ist
+  werkzeug: { in: { eisen: 1, holz: 1 }, out: 1, name: 'Grob- und Hufschmied', gewerk: 'grobschmied' },
+  naegel: { in: { eisen: 1 }, out: 4, name: 'Nagelschmied', gewerk: 'nagelschmied' },
+  waffen: { in: { eisen: 2, holz: 1 }, out: 1, name: 'Speer- und Axtschmied', gewerk: 'waffenschmied' },
+  balken: { in: { holz: 3 }, out: 1, name: 'Zimmermann', gewerk: 'zimmermann' },
+  truhen: { in: { holz: 2, naegel: 1 }, out: 1, name: 'Schreiner', gewerk: 'schreiner' },
+  faesser: { in: { holz: 2 }, out: 1, name: 'Böttcher', gewerk: 'boettcher' },
+  holzgeschirr: { in: { holz: 1 }, out: 3, name: 'Drechsler', gewerk: 'drechsler' },
+  raeder: { in: { holz: 3, eisen: 1 }, out: 1, name: 'Wagner', gewerk: 'wagner' },
+  kleider: { in: { leinen: 1, wolle: 1 }, out: 1, name: 'Schneider', gewerk: 'schneider' },
+  schuhe: { in: { leder: 1 }, out: 2, name: 'Schuster', gewerk: 'schuster' },
+  saettel: { in: { leder: 2, holz: 1 }, out: 1, name: 'Sattler', gewerk: 'sattler' },
+  toepferware: { in: { holz: 1 }, out: 4, name: 'Töpfer', gewerk: 'toepfer' },
+  schmuck: { in: { silber: 1 }, out: 1, name: 'Goldschmied', gewerk: 'goldschmied' },
 };
 export const RECIPE_IDS = Object.keys(RECIPES);
 
 // ---------------------------------------------------------------- Verbrauch
 // Am Tag, je Ortsart (große Städte essen mehr)
 const CONSUME = {
-  stadt: { brot: 4, bier: 1.5, wein: 1, fleisch: 1.2, hering: 1, salz: 0.5, holz: 2, tuch: 0.3, leinen: 0.3, leder: 0.4, kerzen: 0.3, eisen: 0.4, stahl: 0.1, glas: 0.1, gewuerze: 0.1, seide: 0.05, buecher: 0.03, oel: 0.2, met: 0.2, zucker: 0.05, pelze: 0.05, papier: 0.05, alaun: 0.1, farbstoff: 0.1 },
-  markt: { brot: 2, bier: 0.8, wein: 0.3, fleisch: 0.6, hering: 0.4, salz: 0.3, holz: 1, leder: 0.2, tuch: 0.1, leinen: 0.1, eisen: 0.2, kerzen: 0.1, oel: 0.1 },
-  dorf: { brot: 1, bier: 0.4, salz: 0.2, holz: 0.5, eisen: 0.1, hering: 0.2 },
-  halle: { brot: 1, bier: 0.5, salz: 0.2, holz: 0.5, eisen: 0.1, met: 0.2 },
-  abtei: { brot: 1.5, wein: 1, kerzen: 1, pergament: 0.3, hering: 0.6, oel: 0.1, buecher: 0.05, tuch: 0.05, gewuerze: 0.02 },
-  burg: { brot: 2, wein: 0.8, bier: 1, fleisch: 1, eisen: 0.4, stahl: 0.1, leder: 0.3, tuch: 0.1, holz: 1, stein: 0.3, kerzen: 0.2, salz: 0.3 },
-  mine: { brot: 1, bier: 0.5, holz: 1, salz: 0.2 },
+  stadt: { brot: 4, bier: 1.5, wein: 1, fleisch: 1.2, hering: 1, salz: 0.5, holz: 2, tuch: 0.3, leinen: 0.3, leder: 0.4, kerzen: 0.3, eisen: 0.4, stahl: 0.1, glas: 0.1, gewuerze: 0.1, seide: 0.05, buecher: 0.03, oel: 0.2, met: 0.2, zucker: 0.05, pelze: 0.05, papier: 0.05, alaun: 0.1, farbstoff: 0.1, werkzeug: 0.3, naegel: 0.6, balken: 0.4, truhen: 0.1, faesser: 0.3, holzgeschirr: 0.4, raeder: 0.08, kleider: 0.3, schuhe: 0.5, saettel: 0.06, toepferware: 0.6, schmuck: 0.03, waffen: 0.1 },
+  markt: { brot: 2, bier: 0.8, wein: 0.3, fleisch: 0.6, hering: 0.4, salz: 0.3, holz: 1, leder: 0.2, tuch: 0.1, leinen: 0.1, eisen: 0.2, kerzen: 0.1, oel: 0.1, werkzeug: 0.2, naegel: 0.3, faesser: 0.2, holzgeschirr: 0.2, raeder: 0.05, kleider: 0.1, schuhe: 0.3, saettel: 0.04, toepferware: 0.3 },
+  dorf: { brot: 1, bier: 0.4, salz: 0.2, holz: 0.5, eisen: 0.1, hering: 0.2, werkzeug: 0.15, naegel: 0.1, schuhe: 0.15, toepferware: 0.2, holzgeschirr: 0.1 },
+  halle: { brot: 1, bier: 0.5, salz: 0.2, holz: 0.5, eisen: 0.1, met: 0.2, werkzeug: 0.1, faesser: 0.1, waffen: 0.2 },
+  abtei: { brot: 1.5, wein: 1, kerzen: 1, pergament: 0.3, hering: 0.6, oel: 0.1, buecher: 0.05, tuch: 0.05, gewuerze: 0.02, faesser: 0.2, holzgeschirr: 0.2, kleider: 0.1, schuhe: 0.2, toepferware: 0.2, schmuck: 0.02 },
+  burg: { brot: 2, wein: 0.8, bier: 1, fleisch: 1, eisen: 0.4, stahl: 0.1, leder: 0.3, tuch: 0.1, holz: 1, stein: 0.3, kerzen: 0.2, salz: 0.3, werkzeug: 0.2, naegel: 0.3, balken: 0.3, faesser: 0.2, saettel: 0.1, waffen: 0.4, schuhe: 0.2, kleider: 0.1, schmuck: 0.02 },
+  mine: { brot: 1, bier: 0.5, holz: 1, salz: 0.2, werkzeug: 0.4, balken: 0.3 },
   spieler: { brot: 1, bier: 0.5, salz: 0.2 },
 };
 const TRADES = new Set(Object.keys(CONSUME));
@@ -112,8 +127,10 @@ export function siteEco(s) {
     }
   }
   for (const g of SPECIAL[s.id] || []) add(g, Math.max(2, rate || 2));
+  const gw = gewerkeAt(s);
   const works = RECIPE_IDS.filter((id) => {
     const r = RECIPES[id];
+    if (r.gewerk) return (gw[r.gewerk] || 0) > 0;
     if (r.at) return r.at.includes(s.id);
     if (!r.types.includes(type)) return false;
     if (r.realms && !r.realms.includes(s.realm)) return false;
@@ -192,7 +209,8 @@ export function dailyWirtschaft() {
     const runs = WORK_RUNS[s.type] || 0;
     for (const id of e.works) {
       const r = RECIPES[id];
-      let n = r.slow ? (G.s.day % 3 === 0 ? 1 : 0) : Math.max(1, Math.round(runs * (SPECIAL[s.id] && SPECIAL[s.id].includes(id) ? 2 : 1)));
+      let n = r.slow ? (G.s.day % 3 === 0 ? 1 : 0) : r.gewerk ? Math.max(1, Math.round(runs * (gewerkeAt(s)[r.gewerk] || 1) / 2))
+        : Math.max(1, Math.round(runs * (SPECIAL[s.id] && SPECIAL[s.id].includes(id) ? 2 : 1)));
       for (let k = 0; k < n; k++) {
         // Ein Rest der Zutaten bleibt für den Markt liegen (sonst gäbe es nirgends Getreide zu kaufen)
         if (!Object.entries(r.in).every(([g, q]) => (st[g] || 0) - q >= Math.round(ecoTarget(s, g) * 0.35))) break;
