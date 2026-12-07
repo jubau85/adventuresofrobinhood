@@ -7408,6 +7408,19 @@ function horseFrame(kind, anim, dir, phase, color, arms = null, ss = null) {
     sx: pts[i] * k, sy: pts[i + 1] * k, hx: hd ? hd[i] * k : null, hy: hd ? hd[i + 1] * k : null,
   };
 }
+// Zügel vom Gebiss (Kopfmitte des Pferdes, etwas zum Maul hin) in leichtem Durchhang zu den Händen des Reiters
+function drawReins(c, h, hands) {
+  if (h.hx === null) return;
+  const m = FIG3D_H / 1.8, bx = h.hx + (h.hx - h.sx) * 0.06, by = h.hy + 0.06 * m;
+  c.strokeStyle = '#2b1d12'; c.lineWidth = 0.32; c.lineCap = 'round';
+  c.beginPath();
+  for (const p of hands) {
+    const sag = Math.min(0.14 * m, Math.hypot(p.x - bx, p.y - by) * 0.18);
+    c.moveTo(p.x, p.y); c.quadraticCurveTo((p.x + bx) / 2, Math.max(p.y, by) + sag, bx, by);
+  }
+  c.stroke();
+  c.lineCap = 'butt';
+}
 function paintHorse(c, h) { c.drawImage(h.lv == null ? lodOf(h.cell, c, h.k) : h.cell, h.x0, h.y0, h.w, h.h); }
 // Von vorn und schräg vorn (Richtung 0 bis 2) stehen Kopf und Hals vor dem Reiter: nach ihm noch einmal malen,
 // beschnitten auf eine Kapsel vom Kopf ein Stück zum Sattel hin
@@ -7580,6 +7593,12 @@ function drawModel3d(c, u, L, m, key) {
     const sgn = (u.dirX ?? 0) - (u.dirY ?? 1) >= 0 ? 1 : -1;
     const rh = pt('RightHand'), lh = pt('LeftHand');
     const lance = u.lance || (u.eq && ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].lance);
+    // Zügel: von hinten gesehen hinter dem Reiter, sonst davor (und unter dem Schild). Wer eine Waffe führt, hält sie
+    // nur in der Linken, sonst in beiden Händen.
+    if (horse && !tiny && back === behind && lh) {
+      const armed = lance || (u.eq && u.eq.waffe);
+      drawReins(c, horse, armed || !rh ? [{ x: ox + lh.x, y: oy + lh.y }] : [{ x: ox + lh.x, y: oy + lh.y }, { x: ox + rh.x, y: oy + rh.y }]);
+    }
     if (tiny && !lance) return;
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
     // Waffe in der Faust, wo die Hand gemessen ist; sonst am Handgelenk in festen Winkeln
