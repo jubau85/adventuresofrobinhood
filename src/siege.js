@@ -928,7 +928,7 @@ function enterKeep(sg, tell) {
   L.keepQ = quality(all);
   L.inKeep = true;
   L.keepMen = Math.min(all.length, L.keepCap);
-  L.keepFood = Math.max(1, Math.min(Math.ceil(foodDays(sg, all.length)), home && hasRoom('vorratskeller') ? 16 : home ? 7 : randInt(4, 9)));
+  L.keepFood = Math.max(1, Math.min(Math.ceil(foodDays(sg, all.length)), home ? (G.keepFoodDays ? G.keepFoodDays() : 7) : randInt(4, 9)));
   L.keepWater = L.water === -1 || (home && hasRoom('brunnen')) ? -1 : 3;
   L.aMor += 10; L.dMor = Math.max(15, L.dMor - 10);
   // Die Wachen verschwinden im Turm; deine Garnisonsbanner stehen am Fuß des Bergfrieds (wer nicht hineinpasst, fällt)

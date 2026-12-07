@@ -866,3 +866,34 @@ p.wesen .wdot { margin-left: 0; margin-right: 5px; }
 .optionen .gfx.wrap { flex-wrap: wrap; row-gap: 6px; }
 .menu.optionen { max-width: 760px; }
 .menu.optionen .hint { max-width: 680px; }
+
+/* Bergfried im Schnitt (bergfriedbild.js) und Raumansicht */
+.kschnitt-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin: 0 0 8px; font-size: 14px; color: var(--ink); }
+.kschnitt { border: 1px solid var(--parchment-3); border-radius: 4px; overflow: hidden; background: #d8e2e4; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
+.kschnitt svg { display: block; width: 100%; height: auto; }
+.kschnitt .kz { cursor: pointer; }
+.kschnitt .kz-rand { fill: none; stroke: rgba(20, 14, 8, 0.55); stroke-width: 0.08; transition: stroke 0.12s; }
+.kschnitt .kz-luft .kz-rand { stroke: transparent; }
+.kschnitt .kz:hover .kz-rand, .kschnitt .kz:focus .kz-rand { stroke: var(--gold); stroke-width: 0.22; }
+.kschnitt .kz:hover image { filter: brightness(1.12); }
+.kschnitt .kz.kz-zu { cursor: help; }
+.kschnitt text { font-family: var(--font-ui); pointer-events: none; }
+.klink { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.klink:hover { color: var(--wax); }
+.kraum-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.kraum-nav { display: flex; gap: 6px; }
+.kraum-bild { position: relative; border: 1px solid var(--parchment-3); border-radius: 4px; overflow: hidden; background: #1c1712; line-height: 0; }
+.kraum-bild img { display: block; width: 100%; max-height: 62vh; object-fit: contain; margin: 0 auto; }
+.kraum-bild.zu img { filter: grayscale(0.5) brightness(0.55); }
+.kraum-hinweis { position: absolute; left: 10px; top: 10px; padding: 3px 9px; border-radius: 3px; background: rgba(22,17,12,0.8); color: var(--bone); font-size: 13px; line-height: 1.4; }
+.kraum-hinweis + .kraum-hinweis { top: 40px; }
+.kraum-hinweis.gold { color: var(--gold); }
+.kraum-vorschau { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 4px; }
+.kvor { padding: 0; border: 2px solid transparent; border-radius: 4px; background: #1c1712; cursor: pointer; overflow: hidden; line-height: 0; position: relative; }
+.kvor img { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; }
+.kvor span { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; background: rgba(22,17,12,0.72); color: var(--bone); font-size: 12px; line-height: 1.5; text-align: left; }
+.kvor.spaeter img { filter: grayscale(0.6) brightness(0.7); }
+.kvor.aktiv { border-color: var(--gold); }
+.kvor:hover { border-color: var(--gold-deep); }
+.ksterne .kstern { color: rgba(42,30,20,0.25); font-size: 15px; margin-right: 1px; }
+.ksterne .kstern.an { color: var(--gold-deep); }

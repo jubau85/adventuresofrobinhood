@@ -77,7 +77,8 @@ import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
 import { PVP_NAMES, pvpPlayers, pvpDeclareFeud, pvpOffer, pvpAccept, pvpDecline, pvpEndAlliance, pvpGift, GIFTS } from './pvp.js';
 import { heimParteien, family, married, ageText, childAge, kinWith, herrMatch, herrMarryBlock, marryHerr, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS, KIND_JAHR, PAGE_AGE, KNAPPE_AGE, RITTER_AGE, PAGE_AUSSTATTUNG, KLOSTER_GABE, PFLEGE_KOST, PFLEGE_RUHM, knappeBlock, sendKnappe, knappeRuhm, knappeTitel, sohnImGefolge, klosterListe, klosterBlock, sendKloster, klosterName, pflegeListe, pflegePlaetze, pflegeAngebot, pflegeBlock, pflegeAnnehmen, pflegeAblehnen, pflegeHeimschicken } from './familie.js';
-import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
+import { KEEP_FLOORS, ROOMS, ROOM_MAX, STUFE_NAME, hasRoom, roomLv, roomCon, roomBlock, roomCost, roomDays, roomNeed, roomEffText, startRoom, keepName } from './bergfried.js';
+import { keepSchnitt, keepRaumView } from './bergfriedbild.js';
 import {
   herrenAmSitz, herrPol, herrStatus, herrName, herrStufe, herrGeistlich, herrDa, herrBund, herrVasallVonDir, herrInFehde, herrGefangen, meineVasallen,
   meineVerbuendeten, herrLehnsText, herrBezirke, herrBurgen, HERR_GABE, HERR_FEST, gabeBlock, herrGeschenk, festBlock, herrFestGeben, duellBlock,
@@ -514,7 +515,7 @@ const HILFE = {
   'castle:halle': 'Im Rittersaal warten Männer, die dir als Gefährten dienen wollen. Gefährten wachsen mit Erfahrung, kosten aber jeden Tag Sold.',
   'castle:gefolge': 'Wer mit dir ins Feld zieht und wer in der Garnison bleibt. Plätze im Feld bringt die Kaserne.',
   'castle:lager': 'Das Burglager: Baustoffe, Essen und Waren deiner Burg. Hier lädst du zwischen deiner Ladung und dem Lager um. Jeder Kopf isst jeden Tag eine Ration daraus.',
-  'castle:bergfried': 'Die Räume des Bergfrieds bringen Vorteile, etwa die Schreibstube ein Zehntel mehr Einnahmen.',
+  'castle:bergfried': 'Die Räume des Bergfrieds bringen Vorteile, etwa die Schreibstube ein Zehntel mehr Einnahmen. Jeder Raum lässt sich in drei Stufen ausbauen. Ab der Steinburg siehst du den Turm im Schnitt: Klicke auf einen Raum, um ihn von innen zu sehen.',
   'castle:familie': 'Heirat, Kinder und Bündnisse durch Ehe.',
   'ruest': 'Waffen, Rüstungen und Pferde aus deiner eigenen Schmiede und deinem Stall.',
   'party:gefolge': 'Links wählst du eine Person, rechts stehen ihre Werte und ihre Ausrüstung. Fahre über einen unterstrichenen Begriff für eine Erklärung. Aus der Truhe legst du Waffen, Rüstungen, Schilde und Pferde an; grüne Zahlen heißen besser.',
@@ -564,6 +565,7 @@ export function openPanel(kind, arg = null, tab = null) {
   G.ui.panel = kind;
   G.ui.arg = arg;
   G.ui.tab = tab || DEFAULT_TAB[kind];
+  G.ui.keepRaum = null; G.ui.keepStufe = null;
   const hasHelp = !!HILFE[kind] || kind === 'town' || Object.keys(HILFE).some((h) => h.startsWith(`${kind}:`));
   G.ui.hilfe = opts().erklaer !== false && hasHelp ? !hilfeSeen(kind) : false;
   hideTip();
@@ -1325,23 +1327,27 @@ function townQuests(site) {
 }
 
 // ---------------------------------------------------------------- Bergfried von innen (bergfried.js)
-// Erst als Text: Geschosse von oben nach unten, je Raum, was er bringt und was er kostet. Später zeigt ein Klick auf
-// den Bergfried das Innere als Schnitt durch die Geschosse.
+// Ab der Steinburg ein Schnitt durch die Geschosse (bergfriedbild.js), ein Klick auf einen Raum zeigt ihn groß;
+// auf der Holzburg die Liste der Geschosse mit Stufen und Kosten.
 function keepView() {
   const C = G.s.castle, con = roomCon();
+  if (G.ui.keepRaum && ROOMS[G.ui.keepRaum]) return keepRaumView(G.ui.keepRaum, G.ui.keepStufe);
+  if (C.level >= 2) return keepSchnitt();
   const costText = (c) => Object.entries(c).map(([k, n]) => `${fmt(n)} ${k === 'gold' ? 'Gold' : GOODS[k] ? GOODS[k].name : k}`).join(', ');
   const floors = KEEP_FLOORS.map((f) => {
     const ids = Object.keys(ROOMS).filter((id) => ROOMS[id].floor === f.id);
     const rows = ids.map((id) => {
-      const r = ROOMS[id], built = hasRoom(id), busy = con && con.id === id, locked = C.level < r.lv;
-      const state = built ? '<span class="good">eingerichtet</span>' : busy ? `<span class="gold">im Bau, fertig an Tag ${con.done}</span>` : locked ? `<span class="muted">ab ${['', 'Holzburg', 'Steinburg', 'Festung'][r.lv]}</span>` : '';
-      const why = !built && !busy && !locked ? roomBlock(id) : null;
-      return `<div class="action${locked ? ' muted' : ''}"><div><b>${esc(r.name)}</b> ${state}<p>${esc(r.eff)}${!built && !busy ? ` <span class="muted">Kosten: ${esc(costText(r.cost))}, ${r.days} ${r.days === 1 ? 'Tag' : 'Tage'}.</span>` : ''}</p></div>${!built && !busy && !locked ? `<button class="btn" data-act="room" data-r="${id}" ${why ? `disabled title="${esc(why)}"` : ''}>Einrichten</button>` : ''}</div>`;
+      const r = ROOMS[id], lv = roomLv(id), busy = con && con.id === id, locked = C.level < r.lv, nx = lv + 1;
+      const offen = !busy && !locked && nx <= ROOM_MAX && C.level >= roomNeed(id, nx);
+      const state = busy ? `<span class="gold">im Bau (Stufe ${con.lv || nx}), fertig an Tag ${con.done}</span>` : lv ? `<span class="good">Stufe ${lv}, ${STUFE_NAME[lv]}</span>` : locked ? `<span class="muted">ab ${['', 'Holzburg', 'Steinburg', 'Festung'][r.lv]}</span>` : '';
+      const why = offen ? roomBlock(id) : null;
+      const naechst = nx <= ROOM_MAX ? ` <span class="muted">${lv ? `Stufe ${nx}` : 'Einrichten'}: ${esc(roomEffText(id, nx))} Kosten: ${esc(costText(roomCost(id, nx)))}, ${roomDays(id, nx)} ${roomDays(id, nx) === 1 ? 'Tag' : 'Tage'}${C.level < roomNeed(id, nx) ? `, ab der ${['', 'Holzburg', 'Steinburg', 'Festung'][roomNeed(id, nx)]}` : ''}.</span>` : '';
+      return `<div class="action${locked ? ' muted' : ''}"><div><b class="klink" data-act="kraum" data-r="${id}" title="Ansehen">${esc(r.name)}</b> ${state}<p>${lv ? esc(roomEffText(id, lv)) : esc(r.eff)}${!busy ? naechst : ''}</p></div>${offen ? `<button class="btn" data-act="room" data-r="${id}" ${why ? `disabled title="${esc(why)}"` : ''}>${lv ? 'Ausbauen' : 'Einrichten'}</button>` : ''}</div>`;
     }).join('');
     return `<h3>${esc(f.name)}</h3><p class="muted">${esc(f.text)}</p>${rows}`;
   }).join('');
   const n = Object.keys(ROOMS).filter((id) => hasRoom(id)).length;
-  return `<div class="notice"><p><b>${esc(keepName())}</b> · ${n} von ${Object.keys(ROOMS).length} Räumen. Vorbild ist der normannische Donjon von Rochester: Keller, Eingangsgeschoss hinter dem Vorbau, ein Saal über zwei Geschosse mit Galerie, darüber die Gemächer der Familie, oben Wehrgang und Ecktürme. Mit jeder Burgstufe kommen Räume dazu; gebaut wird ein Raum zur Zeit, aus Gold und dem Burglager.</p></div>${floors}`;
+  return `<div class="notice"><p><b>${esc(keepName())}</b> · ${n} von ${Object.keys(ROOMS).length} Räumen. Vorbild ist der normannische Donjon von Rochester: Keller, Eingangsgeschoss hinter dem Vorbau, ein Saal über zwei Geschosse mit Galerie, darüber die Gemächer der Familie, oben Wehrgang und Ecktürme. Mit jeder Burgstufe kommen Räume dazu, und jeder Raum lässt sich in drei Stufen ausbauen; gebaut wird ein Raum zur Zeit, aus Gold und dem Burglager. Ab der Steinburg siehst du hier den Bergfried im Schnitt.</p></div>${floors}`;
 }
 
 // ---------------------------------------------------------------- Familie (familie.js)
@@ -2922,7 +2928,7 @@ const ACTIONS = {
   pvpja: (d) => { pvpAccept(d.seat); refreshPanel(); },
   pvpnein: (d) => { pvpDecline(d.seat); refreshPanel(); },
   pvpgold: (d) => { pvpGift(d.seat, Number(d.g)); refreshPanel(); },
-  tab: (d) => { G.ui.tab = d.tab; refreshPanel(); byId('panel-body').scrollTop = 0; },
+  tab: (d) => { G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },
@@ -2950,6 +2956,9 @@ const ACTIONS = {
   pflegenein: () => { pflegeAblehnen(); refreshPanel(); },
   pflegeheim: (d) => confirmDialog('Den Knappen vor der Schwertleite heimschicken? Sein Vater nimmt es übel (Verhältnis −12).', 'Heimschicken', () => { pflegeHeimschicken(Number(d.p)); refreshPanel(); }),
   room: (d) => { startRoom(d.r); refreshPanel(); },
+  kraum: (d) => { G.ui.keepRaum = d.r; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
+  kstufe: (d) => { G.ui.keepStufe = +d.n; refreshPanel(); },
+  kzurueck: () => { G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); },
   herrfehde: (d) => confirmDialog(`${capFirst(herrName(d.b))} die Fehde ansagen? Die Hausmacht zieht gegen deine Burgen, und gilt dort Landfrieden, brichst du ihn.`, 'Fehde', () => { herrFehdeAnsagen(d.b); refreshPanel(); }),
   herrfrieden: (d) => { herrFriedenKaufen(d.b); refreshPanel(); },
   herrgo: (d) => { const l = herrById(d.b), s = l && hvSite(l.seat); if (s) { closePanel(); travelTo({ x: s.x, y: s.y + 6 }, null); } },
