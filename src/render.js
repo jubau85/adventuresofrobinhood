@@ -7642,6 +7642,69 @@ function drawModel3d(c, u, L, m, key) {
   const head = pt('Hips');
   return (head ? oy + head.y : -10) - 2;
 }
+// ---------------------------------------------------------------- Strohpuppe (Gefolge-Tafel, Taste I)
+// Statt der Figur selbst eine Übungspuppe aus Sackleinen und Stroh von vorn (tools/strohpuppe.py), die die Rüstung der
+// Person trägt; Waffe und Schild kommen aus denselben Gegenstandsbildern wie in der Welt an die Hände. Wappenfarbe
+// (Gambeson, Waffenrock, Schilde) in der Farbe der Person, auf Wappen- und Normannenschild ihr Wappen.
+// Punkte in Bildpunkten des Puppenbildes (puppe.json): Hände, Schild am linken Unterarm, Fuß; ppm Bildpunkte je Meter.
+const PUPPE = { w: 440, h: 480, ppm: 200, rechts: [91, 194], links: [349, 194], schild: [314, 212.8], fuss: [220, 465.2] };
+const PUPPE_ART = new Set(['gambeson', 'lederwams', 'kettenhemd', 'schuppenpanzer', 'kettenruestung']);
+// Pavese ohne Bild: mannshoher Setzschild aus Holz mit Wappenfarbe, neben der Puppe auf dem Boden
+function puppePavese(c, color) {
+  const k = PUPPE.ppm, bw = 0.56 * k, bh = 1.04 * k, x = PUPPE.links[0] - bw / 2 + 8, y = PUPPE.fuss[1] - bh;
+  c.save();
+  c.fillStyle = '#7a5532'; c.strokeStyle = OUTLINE; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(x, y + 18); c.quadraticCurveTo(x + bw / 2, y - 8, x + bw, y + 18); c.lineTo(x + bw, y + bh); c.lineTo(x, y + bh); c.closePath();
+  c.fill(); c.save(); c.clip();
+  c.fillStyle = color; c.fillRect(x + bw * 0.36, y - 10, bw * 0.28, bh + 10);
+  c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(x + bw * 0.66, y - 10, bw * 0.34, bh + 10);
+  c.restore(); c.stroke();
+  c.restore();
+}
+// Malt die Puppe mit der Ausrüstung von u auf c (Leinwand in der Größe des Puppenbildes). false: Bilder laden noch.
+export function strohpuppeMalen(c, u) {
+  const eq = u.eq || {}, art = PUPPE_ART.has(eq.ruestung) ? eq.ruestung : 'ohne', id = `puppe_${art}`;
+  const color = u.tunic || playerColor();
+  if (!wantArt(id)) return false;
+  const spr = figSprite(id, color);
+  if (!spr) return false;
+  const T0 = c.getTransform();
+  // Schatten am Fuß
+  const [fx, fy] = PUPPE.fuss, g = c.createRadialGradient(fx, fy, 4, fx, fy, 130);
+  g.addColorStop(0, 'rgba(40,26,14,0.34)'); g.addColorStop(1, 'rgba(40,26,14,0)');
+  c.save(); c.translate(fx, fy); c.scale(1, 0.22); c.translate(-fx, -fy);
+  c.fillStyle = g; c.beginPath(); c.arc(fx, fy, 130, 0, Math.PI * 2); c.fill(); c.restore();
+  if (eq.schild === 'pavese') puppePavese(c, color);
+  c.drawImage(spr.mips[0], 0, 0, PUPPE.w, PUPPE.h);
+  // Gegenstände: 1 Einheit des Gegenstandsbildes = UPM je Meter, hier PUPPE.ppm Bildpunkte je Meter
+  const k = PUPPE.ppm / UPM;
+  let ok = true;
+  const an = (p, sx, f) => { c.setTransform(T0); c.translate(p[0], p[1]); c.scale(k * sx, k); const r = f(); c.setTransform(T0); return r; };
+  const it = eq.waffe && ITEMS[eq.waffe];
+  const bogen = it && it.kind === 'bogen';
+  // Schild am linken Unterarm (vom Betrachter rechts), Schauseite nach vorn
+  const sg = eq.schild && SHIELD_GEG[eq.schild];
+  if (sg) ok = an(PUPPE.schild, 1, () => drawGeg(c, sg, 0, 1, color, 1, SHIELD_ARMS.has(sg) ? riderArms(u) : null)) && ok;
+  if (it) {
+    const wg = WEAPON_GEG[eq.waffe];
+    if (bogen && wg) {
+      // Bogen senkrecht in der linken Hand
+      ok = an(PUPPE.links, 1, () => drawGeg(c, wg[0], -Math.PI / 2, wg[1], null, 3)) && ok;
+    } else if (it.kind === 'lanze') {
+      // Kriegslanze aufrecht in der rechten Hand, die Spitze ragt aus dem Bild
+      const lg = GEG3.kriegslanze_0, ls = lg && wantArt('g3_kriegslanze_0') && figSprite('g3_kriegslanze_0', '#808080');
+      if (ls) an(PUPPE.rechts, 1, () => { const s = UPM / lg[3]; c.rotate(-Math.PI / 2 - 0.12); c.drawImage(ls.mips[0], -lg[0] * s, -lg[1] * s, ls.w * s, ls.h * s); return true; });
+      else ok = false;
+    } else if (wg) {
+      // rechte Hand (vom Betrachter links): Spitze oder Kopf nach oben, leicht nach außen geneigt, Schneide nach außen;
+      // die Armbrust liegt schräg; die Schleuder hängt herab (ihr Griff liegt am rechten Ende des Bildes)
+      const ang = it.kind === 'schleuder' ? -Math.PI / 2 + 0.12 : it.kind === 'armbrust' ? -Math.PI / 2 + 0.75 : -Math.PI / 2 + 0.28;
+      ok = an(PUPPE.rechts, -1, () => drawGeg(c, wg[0], ang, wg[1], null, 3)) && ok;
+    }
+  }
+  c.setTransform(T0);
+  return ok;
+}
 // Werkzeug (tools/umhang_vorlagen.cjs): eine Figur freigestellt auf eine eigene Leinwand, wie im Spiel gemalt.
 // o: unit, mounted, anim, frame, dir, w, h (Leinwand), ax, ay (Fußpunkt auf der Leinwand), s (Bildpunkte je Weltpixel),
 // cape (gezeichneter Umhang an oder aus). Gibt null zurück, solange die Bilder noch laden.

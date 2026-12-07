@@ -41,7 +41,7 @@ import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleTy
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail, laufVon } from './units.js';
 import { seasonIndex, yearOf, clockText, passHours, hourOf } from './sim.js';
 import { buffActive } from './life.js';
-import { drawMap, miniToWorld, mapLod, figureSnapshot } from './render.js';
+import { drawMap, miniToWorld, mapLod, strohpuppeMalen } from './render.js';
 import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js';
 import { landAt } from './world.js';
 import {
@@ -1759,57 +1759,27 @@ function rosterButton(u) {
 }
 
 const SLOT_SYM = { waffe: 'schwert', ruestung: 'ruestung', schild: 'schild', pferd: 'pferd' };
-// ---------------------------------------------------------------- Figur und Lebenslauf (Gefolge-Tafel, Taste I)
-// Die Figur steht so da, wie sie im Spiel gemalt wird: mit Rüstung, Waffe, Schild und, wenn gewünscht, auf ihrem Pferd.
-// Drehen mit den Knöpfen oder durch Ziehen auf dem Bild.
+// ---------------------------------------------------------------- Strohpuppe und Lebenslauf (Gefolge-Tafel, Taste I)
+// Eine Übungspuppe aus Stroh von vorn trägt die Ausrüstung der gewählten Person beispielhaft: Rüstung (mit Helm),
+// Waffe in der rechten Hand, Schild am linken Arm, Wappenfarbe und Wappen der Person (render.js strohpuppeMalen).
 function puppeHtml(u) {
-  const ride = !!(G.ui.puppePferd && u.eq.pferd);
+  const dinge = SLOTS.filter((s) => u.eq[s] && s !== 'pferd').map((s) => ITEMS[u.eq[s]].name);
+  const pferd = u.eq.pferd ? ITEMS[u.eq.pferd].name : '';
   return `<figure class="puppe-bild">
-    <canvas id="puppe-cv" width="440" height="460" role="img" aria-label="${esc(u.name)} mit ${esc(SLOTS.filter((s) => u.eq[s]).map((s) => ITEMS[u.eq[s]].name).join(', ') || 'ohne Ausrüstung')}"></canvas>
-    <figcaption class="row">
-      <button class="btn sm" data-act="puppedreh" data-d="-1" aria-label="Figur nach links drehen">⟲</button>
-      ${u.eq.pferd ? `<button class="btn sm" data-act="puppepferd" aria-pressed="${ride}">${sym('pferd')}${ride ? 'Absitzen' : 'Aufsitzen'}</button>` : ''}
-      <button class="btn sm" data-act="puppedreh" data-d="1" aria-label="Figur nach rechts drehen">⟳</button>
-    </figcaption>
+    <canvas id="puppe-cv" width="440" height="480" role="img" aria-label="Übungspuppe mit der Ausrüstung von ${esc(u.name)}: ${esc(dinge.join(', ') || 'ohne Ausrüstung')}"></canvas>
+    <figcaption class="muted">${dinge.length ? esc(dinge.join(' · ')) : 'ohne Ausrüstung'}${pferd ? `<br>${sym('pferd')}${esc(pferd)}` : ''}</figcaption>
   </figure>`;
 }
 function puppeZeichnen(u, versuch = 0) {
   const cv = byId('puppe-cv');
   if (!cv || G.ui.panel !== 'party') return;
-  const ride = !!(G.ui.puppePferd && u.eq.pferd);
-  const dir = (((G.ui.puppeDir ?? 0) % 8) + 8) % 8;
-  const W = cv.width, H = cv.height, S0 = 120 / 26;
-  // Eine Abschrift der Figur: Das Malen setzt Haltung, Blickrichtung und Sattel, die echte Figur bleibt, wie sie ist
-  const kopie = Object.assign(Object.create(Object.getPrototypeOf(u)), u, { eq: { ...u.eq }, path: null });
-  // Zu Pferd: Fußpunkt des Reiters; die Hufe stehen gut 90 Bildpunkte je Maßstab darunter
-  const k = ride ? 1.9 : 2.6;
-  const o = ride ? { s: S0 * k, ax: W / 2, ay: H * 0.5 } : { s: S0 * k, ax: W / 2, ay: H * 0.92 };
-  let r = null;
-  try { r = figureSnapshot({ unit: kopie, mounted: ride, anim: ride ? 'reiten' : 'stehen', frame: 0, dir, w: W, h: H, ax: o.ax, ay: o.ay, s: o.s, cape: u.kind === 'player' }); } catch (e) { r = null; }
-  if (!r) { if (versuch < 40) setTimeout(() => puppeZeichnen(u, versuch + 1), 150); return; }
   const c = cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, W, H);
-  // Schatten am Boden
-  const gy = ride ? o.ay + 91 * k : o.ay, rr = ride ? 175 : 105;
-  const g = c.createRadialGradient(W / 2, gy, 4, W / 2, gy, rr);
-  g.addColorStop(0, 'rgba(40,26,14,0.38)'); g.addColorStop(1, 'rgba(40,26,14,0)');
-  c.save(); c.translate(W / 2, gy); c.scale(1, 0.28); c.translate(-W / 2, -gy);
-  c.fillStyle = g; c.beginPath(); c.arc(W / 2, gy, rr, 0, Math.PI * 2); c.fill(); c.restore();
-  c.drawImage(r.cv, 0, 0);
-  if (!cv.dataset.zug) {
-    // Ziehen dreht die Figur um je eine Achtelwendung
-    cv.dataset.zug = '1';
-    let x0 = null;
-    cv.addEventListener('pointerdown', (e) => { x0 = e.clientX; cv.setPointerCapture(e.pointerId); });
-    cv.addEventListener('pointermove', (e) => {
-      if (x0 === null) return;
-      const d = Math.trunc((e.clientX - x0) / 36);
-      if (d) { G.ui.puppeDir = (G.ui.puppeDir ?? 0) + d; x0 += d * 36; puppeZeichnen(selectedUnit()); }
-    });
-    const los = () => { x0 = null; };
-    cv.addEventListener('pointerup', los); cv.addEventListener('pointercancel', los);
-  }
+  c.clearRect(0, 0, cv.width, cv.height);
+  let ok = false;
+  try { ok = strohpuppeMalen(c, u); } catch (e) { ok = false; }
+  // Bilder noch unterwegs: kurz darauf noch einmal
+  if (!ok && versuch < 40) setTimeout(() => { if (byId('puppe-cv') === cv) puppeZeichnen(u, versuch + 1); }, 150);
 }
 // Lebenslauf: was der Held oder ein Gefährte erlebt hat
 function laufHtml(u) {
@@ -3256,8 +3226,6 @@ const ACTIONS = {
   sel: (d) => { G.ui.sel = Number(d.u); },
   equip: (d) => equip(selectedUnit(), Number(d.i)),
   unequip: (d) => unequip(selectedUnit(), d.slot),
-  puppedreh: (d) => { G.ui.puppeDir = (G.ui.puppeDir ?? 0) + Number(d.d || 1); },
-  puppepferd: () => { G.ui.puppePferd = !G.ui.puppePferd; },
   status: (d) => { const u = selectedUnit(); if (u.kind !== 'player') setCompanionStatus(u, d.s); },
   dismiss: () => {
     const u = selectedUnit();

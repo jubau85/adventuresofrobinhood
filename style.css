@@ -512,9 +512,8 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 /* Figur mit Ausrüstung und Lebenslauf (Gefolge-Tafel) */
 .puppe { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: start; margin: 8px 0 4px; }
 .puppe-bild { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 6px 8px; border: 1px solid rgba(90,67,48,0.35); border-radius: 6px; background: radial-gradient(ellipse at 50% 38%, rgba(255,246,222,0.75), rgba(214,190,150,0.45) 70%, rgba(170,140,100,0.35)); }
-#puppe-cv { width: 220px; height: 230px; cursor: grab; touch-action: none; }
-#puppe-cv:active { cursor: grabbing; }
-.puppe-bild figcaption { justify-content: center; gap: 6px; }
+#puppe-cv { width: 220px; height: 240px; }
+.puppe-bild figcaption { text-align: center; font-size: 0.86em; line-height: 1.35; }
 .puppe-bild .sym { width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin-right: 3px; }
 .lauf h4 { margin: 0 0 2px; }
 .lauf > p { margin: 0 0 6px; font-size: 13px; }
