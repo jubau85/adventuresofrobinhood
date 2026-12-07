@@ -118,7 +118,7 @@ export function douse(b) {
   b.fire -= 6;
   const f = G.fires && G.fires.find((x) => x.b === b);
   if (f) f.doused++;
-  G.fx.push({ kind: 'staub', x: b.x + rand(-0.3, 0.3), y: b.y + b.wy / 2, t: 0, dur: 0.9, col: '#e8eef2' });
+  // Kein Staubwölkchen mehr: render.js sieht am kürzeren Brand, dass gelöscht wurde, und lässt Dampf aufzischen
 }
 
 // Ein Bewohner arbeitet an einem Haus: Baustelle wächst, Schaden wird ausgebessert

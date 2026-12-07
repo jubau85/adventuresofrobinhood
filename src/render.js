@@ -1307,13 +1307,10 @@ function drawDamage(c, b, part) {
   else if (part !== 'ruhe') drawHouseFlames(c, b);
 }
 function drawHouseFlames(c, b) {
-  const top = P(b.x, b.y, b.h + b.rh * 0.6);
-  for (let k = 0; k < 5; k++) {
-    const fx = top[0] + (k - 2) * 6, fl = 1 + Math.sin(G.time * 11 + k * 1.7) * 0.25;
-    c.fillStyle = '#e8762a'; c.beginPath(); c.moveTo(fx - 4, top[1]); c.quadraticCurveTo(fx, top[1] - 16 * fl, fx + 4, top[1]); c.fill();
-    c.fillStyle = '#ffd25a'; c.beginPath(); c.moveTo(fx - 2, top[1]); c.quadraticCurveTo(fx, top[1] - 9 * fl, fx + 2, top[1]); c.fill();
-  }
-  if (Math.random() < 0.35) smokeEmit(top[0], top[1] - 10, 1);
+  const top = P(b.x, b.y, b.h + b.rh * 0.6), d = Math.min(1, b.dmg || 0), herde = [];
+  for (let k = 0; k < 5; k++) herde.push([top[0] + (k - 2) * 6, top[1] + 2]);
+  loeschWasser(c, b, top[0], top[1] + b.h * 0.4);
+  feuerMalen(c, b, herde, d, 8 * (0.85 + d * 0.5), 110);
   addLight(b.x, b.y, b.h + 10, 50, 1.2);
 }
 
@@ -2195,11 +2192,11 @@ function drawFire(c, b) {
     c.fillStyle = '#4a3322';
     c.fillRect(x - 7, y - 2, 14, 3);
   }
-  const f = 1 + Math.sin(G.time * 13 + b.x) * 0.15;
-  c.fillStyle = '#e8762a';
-  c.beginPath(); c.moveTo(x - 5, y); c.quadraticCurveTo(x, y - 16 * f, x + 5, y); c.fill();
-  c.fillStyle = '#ffd25a';
-  c.beginPath(); c.moveTo(x - 2.5, y); c.quadraticCurveTo(x, y - 9 * f, x + 2.5, y); c.fill();
+  // Glut unter den Flammen, darüber Teilchenflammen wie beim Hausbrand, nur kleiner
+  const gl = 0.75 + Math.sin(uhr() * 7 + b.x) * 0.12;
+  c.fillStyle = `rgba(255,120,40,${0.55 * gl})`; c.beginPath(); c.ellipse(x, y - 0.5, 5.5, 2.2, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = `rgba(255,214,110,${0.7 * gl})`; c.beginPath(); c.ellipse(x, y - 0.8, 2.8, 1.1, 0, 0, Math.PI * 2); c.fill();
+  feuerMalen(c, b, [[x - 2, y - 1], [x + 2, y - 1], [x, y - 1.5]], 0.25, 4.6, 34, 'hell');
   if (b.camp) addLight(b.x, b.y, 6, 34, 0.85); else addLight(b.x, b.y, 6, 60, 1.3);
   b.smoke = [x, y - 14];
 }
@@ -2644,6 +2641,166 @@ function sootSprite(id) {
   return cv;
 }
 function strHashR(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// ---------------------------------------------------------------- Feuer als Teilchen (0.8.52)
+// Jede Brandstelle führt ihre Teilchen selbst (b._feuer) und malt sie in ihrem eigenen Zeichenschritt: Figuren vor dem
+// Haus stehen so auch vor dessen Flammen. Flammen steigen wiegend auf, werden kleiner und kühlen dabei von Weißgelb über
+// Orange nach Dunkelrot ab; Funken fliegen höher und treiben mit dem Wind; oben quillt dunkler Rauch ab. Wird gelöscht
+// (der Brand wird kürzer), zischt eine weiße Dampfwolke auf und die Flammen ducken sich eine Weile. Die Uhr ist die des
+// Bildschirms, nicht die Spielzeit: im Zeitraffer flackert das Feuer nicht schneller.
+const FLAMME_FARBEN = [[255, 247, 218], [255, 214, 104], [250, 148, 46], [212, 74, 24], [128, 36, 20]];
+const flammeBilder = [];
+function flammeBild(i) {
+  // Tropfen: unten rund, oben spitz ausgezogen; heißer Kern im unteren Drittel, Ränder weich
+  let cv = flammeBilder[i];
+  if (cv) return cv;
+  const S = 32, H = S * 2;
+  cv = makeCanvas(S, H);
+  const g = cv.getContext('2d'), [r, gg, bl] = FLAMME_FARBEN[i];
+  g.filter = 'blur(1.6px)';
+  const gr = g.createRadialGradient(S / 2, H * 0.7, 0, S / 2, H * 0.62, H * 0.42);
+  gr.addColorStop(0, `rgba(${r},${gg},${bl},1)`); gr.addColorStop(0.5, `rgba(${r},${gg},${bl},0.75)`); gr.addColorStop(1, `rgba(${r},${gg},${bl},0)`);
+  g.fillStyle = gr;
+  g.beginPath(); g.moveTo(S / 2, H * 0.04);
+  g.bezierCurveTo(S * 0.62, H * 0.3, S * 0.92, H * 0.5, S * 0.9, H * 0.72);
+  g.bezierCurveTo(S * 0.88, H * 0.92, S * 0.12, H * 0.92, S * 0.1, H * 0.72);
+  g.bezierCurveTo(S * 0.08, H * 0.5, S * 0.38, H * 0.3, S / 2, H * 0.04);
+  g.fill();
+  flammeBilder[i] = cv;
+  return cv;
+}
+// Rauchballen: mehrere weiche Kleckse übereinander, drei Formen, damit keine runden Scheiben entstehen; dunkel (Ruß) und
+// hell (verwehter Rauch), getönt wird über die Deckkraft
+const rauchBilder = {};
+function rauchBild(dunkel, v = 0) {
+  const k = (dunkel === 'dampf' ? 's' : dunkel ? 'd' : 'h') + v;
+  if (rauchBilder[k]) return rauchBilder[k];
+  const S = 64, cv = makeCanvas(S, S), g = cv.getContext('2d'), r = mulberry32(17 + v * 101);
+  const col = dunkel === 'dampf' ? '238,241,244' : dunkel ? '40,36,33' : '150,146,140';
+  for (let i = 0; i < 9; i++) {
+    const a = r() * Math.PI * 2, d = r() * S * 0.14, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d * 0.8, rr = S * (0.16 + r() * 0.14);
+    const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, `rgba(${col},0.55)`); gr.addColorStop(0.6, `rgba(${col},0.3)`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+  }
+  rauchBilder[k] = cv;
+  return cv;
+}
+const uhr = () => performance.now() / 1000;
+// Herde: Punkte im Bild, aus denen es brennt; staerke 0..1; gross: Breite einer Flamme in Bildpunkten
+function feuerMalen(c, b, herde, staerke, gross, rate = 70, rauch = true) {
+  const now = uhr();
+  let f = b._feuer;
+  if (!f) f = b._feuer = { t: now, p: [], dim: 0, last: b.fire, acc: 0, dampf: 0 };
+  const dt = Math.min(0.1, Math.max(0, now - f.t));
+  f.t = now;
+  if (b.fire !== undefined) { if (b.fire < f.last - 2) { f.dim = 1; f.dampf += 9; } f.last = b.fire; }
+  f.dim = Math.max(0, f.dim - dt * 0.6);
+  const ws = windScreen(), wx = ws.x * (4 + 30 * ws.str), P_ = f.p;
+  const herd = () => herde[(Math.random() * herde.length) | 0];
+  // neue Flammen, Funken und Dampf
+  f.acc += rate * (0.45 + staerke) * (1 - 0.7 * f.dim) * dt;
+  while (f.acc >= 1 && P_.length < 280) {
+    f.acc -= 1;
+    const h = herd();
+    P_.push({ k: 0, x: h[0] + (Math.random() - 0.5) * gross, y: h[1] + (Math.random() - 0.3) * gross * 0.35, vx: (Math.random() - 0.5) * gross * 0.6,
+      vy: -(1.6 + Math.random() * 1.4) * gross, age: 0, max: 0.45 + Math.random() * 0.5, s: gross * (0.7 + Math.random() * 0.6), ph: Math.random() * 6.3 });
+  }
+  if (f.acc > 1) f.acc = 1;
+  if (Math.random() < dt * (3 + 7 * staerke)) {
+    const h = herd();
+    P_.push({ k: 1, x: h[0] + (Math.random() - 0.5) * gross, y: h[1] - gross, vx: (Math.random() - 0.5) * 14, vy: -(34 + Math.random() * 36), age: 0, max: 1 + Math.random() * 1.2, s: 0.7 + Math.random() * 0.6, ph: Math.random() * 6.3 });
+  }
+  // Rauchsäule: aus den Flammenspitzen quillt stetig Rauch, um so mehr, je stärker es brennt
+  f.rauch = (f.rauch || 0) + dt * (5 + 9 * staerke) * (rauch === 'hell' ? 2 : gross / 9);
+  for (; f.rauch >= 1; f.rauch--) {
+    const h = herd();
+    smokeEmit(h[0] + (Math.random() - 0.5) * gross, h[1] - gross * (2 + Math.random()), 1, f.dim > 0.3 ? 'hell' : rauch, gross / 9);
+  }
+  for (; f.dampf > 0; f.dampf--) {
+    const h = herd();
+    P_.push({ k: 2, x: h[0] + (Math.random() - 0.5) * gross * 1.6, y: h[1] + Math.random() * gross * 0.5, vx: (Math.random() - 0.5) * 10, vy: -(22 + Math.random() * 18), age: 0, max: 0.9 + Math.random() * 0.9, s: gross * (1.2 + Math.random() * 0.9), ph: (Math.random() * 3) | 0 });
+  }
+  // Bewegen
+  for (let i = P_.length - 1; i >= 0; i--) {
+    const q = P_[i];
+    q.age += dt;
+    if (q.age >= q.max) {
+      // Oben an der Flammenspitze quillt der Rauch ab
+      P_.splice(i, 1); continue;
+    }
+    q.x += (q.vx + wx * (q.k === 1 ? 1.6 : q.k === 2 ? 1.2 : 0.8) + Math.sin(now * 9 + q.ph) * gross * (q.k === 1 ? 2 : 0.9)) * dt;
+    q.y += q.vy * dt;
+    if (q.k === 1) q.vy *= 1 - 0.6 * dt;
+  }
+  // Malen: Flammenkörper deckend, glühende Kerne und Funken leuchtend darüber, Dampf zuletzt
+  const a0 = c.globalAlpha;
+  for (const q of P_) {
+    if (q.k !== 0) continue;
+    const u = q.age / q.max, sz = q.s * (u < 0.2 ? 0.65 + 1.75 * u : 1 - (u - 0.2) * 0.85);
+    const ci = u < 0.12 ? 1 : u < 0.38 ? 2 : u < 0.7 ? 3 : 4;
+    c.globalAlpha = 0.9 * Math.sqrt(1 - u);
+    c.drawImage(flammeBild(ci), q.x - sz / 2, q.y - sz * 1.45, sz, sz * 2);
+  }
+  const op = c.globalCompositeOperation;
+  c.globalCompositeOperation = 'lighter';
+  for (const q of P_) {
+    const u = q.age / q.max;
+    if (q.k === 0 && u < 0.45) {
+      const sz = q.s * 0.62 * (1 - u * 0.8);
+      c.globalAlpha = 0.6 * (1 - u / 0.45);
+      c.drawImage(flammeBild(0), q.x - sz / 2, q.y - sz * 1.45, sz, sz * 2);
+    } else if (q.k === 1) {
+      // Funke als kurzer Glühstrich in Flugrichtung
+      c.globalAlpha = 1 - u; c.strokeStyle = u < 0.5 ? '#ffe08a' : '#ff8a30'; c.lineWidth = q.s * 0.55;
+      c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x - q.vx * 0.03, q.y - q.vy * 0.03); c.stroke();
+    }
+  }
+  c.globalCompositeOperation = op;
+  for (const q of P_) {
+    if (q.k !== 2) continue;
+    const u = q.age / q.max, sz = q.s * (0.7 + u * 1.5);
+    c.globalAlpha = 0.85 * Math.min(1, u / 0.1) * (1 - u);
+    c.drawImage(rauchBild('dampf', q.ph), q.x - sz / 2, q.y - sz / 2, sz, sz);
+  }
+  c.globalAlpha = a0;
+}
+// Löschende vor dem Haus: Wer seinen Eimer schwingt, schüttet in der zweiten Hälfte einen Wasserschwall in hohem Bogen
+// in die Flammen; am Ziel spritzt es auseinander (die Dampfwolke kommt, wenn der Brand dadurch kürzer wird)
+let loeschAt = -1, loescher = [];
+function loeschWasser(c, b, zx, zy) {
+  if (loeschAt !== G.time) { loeschAt = G.time; loescher = (G.peasants || []).filter((v) => v.act === 'loeschen' && v.task && v.task.douse && !v.hidden); }
+  for (const v of loescher) {
+    if (v.task.douse !== b) continue;
+    const ph = v.task.t / (v.task.dur || 1), q = (ph - 0.45) / 0.55;
+    if (q <= 0) continue;
+    const [ax, ay] = P(v.x, v.y, 15), bx = zx + (ax - zx) * 0.08, by = zy, hb = 10 + Math.abs(ax - bx) * 0.12;
+    const pt = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t - 4 * hb * t * (1 - t)];
+    const head = Math.min(1, q * 1.35), tail = Math.max(0, head - 0.65);
+    if (head > tail) {
+      c.lineCap = 'round';
+      for (const [lw, col] of [[3.2, 'rgba(120,170,205,0.45)'], [1.8, 'rgba(170,210,235,0.75)'], [0.7, 'rgba(240,248,255,0.9)']]) {
+        c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
+        for (let k = 0; k <= 10; k++) { const [x, y] = pt(tail + (head - tail) * (k / 10)); if (k) c.lineTo(x, y); else c.moveTo(x, y); }
+        c.stroke();
+      }
+      c.lineCap = 'butt';
+      // Tropfen am Rand des Schwalls
+      c.fillStyle = 'rgba(200,228,245,0.85)';
+      for (let k = 0; k < 6; k++) {
+        const t = tail + (head - tail) * hash2(v.id, k, 41), [x, y] = pt(t);
+        c.fillRect(x + (hash2(v.id, k, 42) - 0.5) * 5, y + (hash2(v.id, k, 43) - 0.3) * 4, 1.2, 1.2);
+      }
+    }
+    if (head >= 1) {
+      const s = Math.min(1, (q * 1.35 - 1) / 0.35);
+      c.fillStyle = `rgba(215,236,250,${0.9 * (1 - s)})`;
+      for (let k = 0; k < 9; k++) {
+        const a = -Math.PI * (0.1 + 0.8 * hash2(v.id, k, 44)), r = 3 + s * (6 + 8 * hash2(v.id, k, 45));
+        c.fillRect(bx + Math.cos(a) * r, by + Math.sin(a) * r * 0.8 + s * s * 6, 1.3, 1.3);
+      }
+    }
+  }
+}
 // part: 'ruhe' nur Ruß und Gerüst (für das Zwischenbild); 'feuer' nur Flammen, Schein und Rauch; sonst alles
 function drawPaintedDamage(c, b, hs, part) {
   const d = Math.min(1, b.dmg || 0), burning = b.fire > G.time, a = P5[hs.id], im = ART[hs.id];
@@ -2666,25 +2823,12 @@ function drawPaintedDamage(c, b, hs, part) {
     const glow = c.createRadialGradient(gx, gy, 0, gx, gy, gr);
     glow.addColorStop(0, `rgba(255,150,50,${0.32 + Math.sin(t * 13) * 0.05})`); glow.addColorStop(1, 'rgba(255,120,40,0)');
     c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = glow; c.fillRect(gx - gr, gy - gr, gr * 2, gr * 2); c.restore();
-    // Zunge: geschwungene Spitze, die im Wind pendelt; außen dunkelrot, dann orange, innen gelb
-    const tongue = (fx, fy, wd, ht, sway, col) => {
-      c.fillStyle = col; c.beginPath(); c.moveTo(fx - wd, fy);
-      c.bezierCurveTo(fx - wd * 1.1, fy - ht * 0.45, fx + sway - wd * 0.5, fy - ht * 0.7, fx + sway, fy - ht);
-      c.bezierCurveTo(fx + sway + wd * 0.4, fy - ht * 0.65, fx + wd * 1.1, fy - ht * 0.4, fx + wd, fy);
-      c.quadraticCurveTo(fx, fy + wd * 0.35, fx - wd, fy); c.fill();
-    };
-    for (let k = 0; k < n; k++) {
-      const u = 0.2 + r() * 0.6, v = 0.1 + r() * 0.32, sp = 8 + r() * 6, ph = r() * 6;
-      const fx = px + left + u * w, fy = py + top + v * h + 12;
-      const fl = 1 + Math.sin(t * sp + ph) * 0.22 + Math.sin(t * sp * 1.9 + ph) * 0.1, big = (0.8 + r() * 0.6) * (0.85 + d * 0.5);
-      const sway = Math.sin(t * 3.1 + ph) * 3 * big;
-      tongue(fx, fy, 6 * big, 26 * fl * big, sway, 'rgba(196,58,22,0.85)');
-      tongue(fx, fy, 4.4 * big, 20 * fl * big, sway * 0.8, 'rgba(240,128,38,0.92)');
-      tongue(fx, fy, 2.4 * big, 11 * fl * big, sway * 0.5, 'rgba(255,222,110,0.95)');
-      // Funken
-      if (Math.random() < 0.05) { c.fillStyle = '#ffd25a'; c.fillRect(fx + sway + (Math.random() - 0.5) * 8, fy - 30 * big - Math.random() * 14, 1.5, 1.5); }
-    }
-    if (Math.random() < 0.4) smokeEmit(px + left + (0.3 + Math.random() * 0.4) * w, py + top + h * 0.15, 1);
+    // Brandherde über die obere Hälfte des Bildes verteilt (je Haus fest), aus ihnen steigen die Flammen
+    const herde = [];
+    for (let k = 0; k < n; k++) herde.push([px + left + (0.2 + r() * 0.6) * w, py + top + (0.1 + r() * 0.32) * h + 12]);
+    const gross = Math.max(7, Math.min(15, w * 0.075)) * (0.85 + d * 0.5);
+    loeschWasser(c, b, px + left + w / 2, py + top + h * 0.45);
+    feuerMalen(c, b, herde, d, gross, 26 * n);
     addLight(b.x, b.y, b.h + 10, 50, 1.2);
     return;
   }
@@ -8526,21 +8670,52 @@ export function animalAtScreen(px, py) {
 }
 
 // ---------------------------------------------------------------- Rauch, Schnee, Vögel
-function smokeEmit(x, y, rate) {
-  // Der Rauch zieht mit dem Wind: bei Flaute steigt er fast senkrecht, im Sturm reißt er flach ab
-  const ws = windScreen();
-  if (Math.random() < rate) smoke.push({ x, y, vx: ws.x * (2 + 26 * ws.str) + (Math.random() - 0.5) * 3, vy: -12 - Math.random() * 6 + ws.y * 10 * ws.str, r: 2.5, life: 0, max: 2.5 + Math.random() });
+function smokeEmit(x, y, rate, dark = false, size = 1) {
+  // Der Rauch zieht mit dem Wind: bei Flaute steigt er fast senkrecht, im Sturm reißt er flach ab. Brandrauch (dark) ist
+  // dunkel, quillt breit auf, steigt erst schnell und dann träge und steht lange in der Luft.
+  const ws = windScreen(), wv = ws.x * (2 + 26 * ws.str);
+  if (Math.random() >= rate) return;
+  if (dark) smoke.push({ x, y, vx: wv * 0.3 + (Math.random() - 0.5) * 4, vy: -(18 + Math.random() * 10) + ws.y * 6 * ws.str, wv, r: 3 * size, grow: (6 + Math.random() * 4) * size, life: 0, max: 4.5 + Math.random() * 2.5, dark, v: (Math.random() * 3) | 0, flip: Math.random() < 0.5 });
+  else smoke.push({ x, y, vx: wv + (Math.random() - 0.5) * 3, vy: -12 - Math.random() * 6 + ws.y * 10 * ws.str, r: 2.5, life: 0, max: 2.5 + Math.random(), dark });
 }
 
 function drawSmoke(c, dt) {
+  const a0 = c.globalAlpha;
   for (let i = smoke.length - 1; i >= 0; i--) {
     const p = smoke[i];
-    p.life += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 3;
+    p.life += dt;
     if (p.life > p.max) { smoke.splice(i, 1); continue; }
-    c.fillStyle = `rgba(205,205,200,${0.38 * (1 - p.life / p.max)})`;
+    const u = p.life / p.max;
+    if (p.dark) {
+      // Auftrieb lässt nach, der Wind nimmt den Ballen mit, je höher, desto mehr
+      p.vy *= 1 - 0.35 * dt; p.vx += (p.wv - p.vx) * 0.6 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * p.grow * (1 - u * 0.5);
+      const d = p.r * 2.6, a = Math.min(1, u / 0.08) * Math.pow(1 - u, 1.2);
+      c.save(); c.translate(p.x, p.y); if (p.flip) c.scale(-1, 1);
+      if (p.dark === 'hell') {
+        // Holzrauch vom Lagerfeuer und weißgrauer Qualm beim Löschen: hell und dünner
+        c.globalAlpha = 0.36 * a; c.drawImage(rauchBild(false, p.v), -d / 2, -d / 2, d, d);
+      } else {
+        c.globalAlpha = 0.5 * a * (1 - u * 0.7);
+        c.drawImage(rauchBild(true, p.v), -d / 2, -d / 2, d, d);
+        if (u > 0.25) { c.globalAlpha = 0.45 * a * (u - 0.25); c.drawImage(rauchBild(false, p.v), -d / 2, -d / 2, d, d); }
+      }
+      // Unten, dicht über den Flammen, leuchtet der Rauch orange vom Feuer
+      if (u < 0.22) {
+        c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.3 * (1 - u / 0.22);
+        c.drawImage(flammeBild(3), -d * 0.35, -d * 0.45, d * 0.7, d * 0.9);
+        c.globalCompositeOperation = 'source-over';
+      }
+      c.restore();
+      continue;
+    }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 3;
+    c.globalAlpha = a0;
+    c.fillStyle = `rgba(205,205,200,${0.38 * (1 - u)})`;
     c.beginPath(); c.arc(p.x, p.y, p.r, 0, Math.PI * 2); c.fill();
   }
-  if (smoke.length > 300) smoke.splice(0, smoke.length - 300);
+  c.globalAlpha = a0;
+  if (smoke.length > 600) smoke.splice(0, smoke.length - 600);
 }
 
 // Wind als Richtung im Bild (Einheitsvektor) und Stärke 0..1 (weather.js: dir auf der Karte, 0 = nach Osten)
