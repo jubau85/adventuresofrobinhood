@@ -31,6 +31,7 @@ import {
   bLevel, levelName, partyCap, cargoCap, buildInfo, startBuild, hire, setCompanionStatus, dismiss,
   castleDefense, dailyBalance, storeCargo, loadCargo, castleSite, homeBase, seatSite, isHomeBase, conProgress, villageHouses, foodNeed, foodStock,
   castlePlots, castleLayout, homeBesieged, bakeCap, repairCost, startRepair, demolish, typeChangeCost, typeChangeDays, typeChangeLosses, startTypeChange, castleTypeName,
+  fernBauListe, fernBauKey, fernBauInfo, fernBauTage,
 } from './castle.js';
 import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleType } from './plots.js';
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail, laufVon } from './units.js';
@@ -41,6 +42,7 @@ import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js'
 import { landAt } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
+  dorfBauGrund, dorfBauKosten, dorfBauArt,
 } from './dynamics.js';
 import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney } from './tournament.js';
 import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
@@ -51,7 +53,7 @@ import { EXTRAS, extrasPool, extraById, extraName, freeExtras, assignExtra, clea
 import {
   holdingOf, isHeld, isOwnSite, heldSites, ORDERS, ORDER_IDS, WORKS, castellanOf, holdingEff, worksDone, nextWork, holdingDefense, holdingIncome,
   setHoldingOrder, appointCastellan, recallCastellan, repairCostHolding, repairHolding, RECRUIT, recruitHolding, workCost, payWork,
-  LEVIES, levyCost, SIEGE_GEAR, MERC_COST, siegeHelpers, besiegeBlock, startOwnSiege, counterStrength, holdingLine,
+  LEVIES, levyCost, SIEGE_GEAR, MERC_COST, siegeHelpers, besiegeBlock, startOwnSiege, counterStrength, holdingLine, burgArbeiten, BURG_ARBEIT,
 } from './holdings.js';
 import {
   trips, planTrip, startTrip, REISE_FELDER, stopRoute, recallTrip, travelCandidates, travelerTrip, tripPos, fmtDays, DELEGABLE, WAGON, nowDay, towardText,
@@ -1358,9 +1360,11 @@ const FOCUS_TAB = { halle: ['halle', 'Anwerben'], kaserne: ['gefolge', 'Gefolge'
 // Klick auf ein Gebäude: gleich die passende Tafel (Rittersaal: Anwerben, Schmiede: Rüstkammer …)
 export function castleFocusTab(i) { const b = castlePlots()[i]; return b && !b.dmg && bLevel(b.id) && FOCUS_TAB[b.id] ? FOCUS_TAB[b.id][0] : 'ausbau'; }
 function conNote(con) {
-  if (!con) return '';
+  const w = G.s.castle.bauWarten, wu = w && G.s.companions.find((x) => x.id === w.von);
+  const warte = w ? `<div class="notice"><b>Wartet:</b> ${esc(fernBauInfo(w).label)}${wu ? `, Aufsicht ${esc(wu.name)}` : ''}. Beginnt, sobald die Baumeister frei sind.</div>` : '';
+  if (!con) return warte;
   const what = con.id === 'burg' ? BUILDINGS.burg.levels[con.level].name : con.id === 'umbau' ? `Umbau zur ${CASTLE_TYPES[con.type].name}` : con.repair ? `${BUILDINGS[con.id].name} ausbessern` : `${BUILDINGS[con.id].name} Stufe ${con.level}`;
-  return `<div class="notice"><b>Im Bau:</b> ${esc(what)}, fertig an Tag ${con.done}.<div class="progress" role="progressbar" aria-valuenow="${Math.round(conProgress() * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(conProgress() * 100)}%"></span></div></div>`;
+  return `${warte}<div class="notice"><b>Im Bau:</b> ${esc(what)}${con.aufsicht && G.s.companions.find((x) => x.id === con.aufsicht) ? ` (Aufsicht: ${esc(G.s.companions.find((x) => x.id === con.aufsicht).name)})` : ''}, fertig an Tag ${con.done}.<div class="progress" role="progressbar" aria-valuenow="${Math.round(conProgress() * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(conProgress() * 100)}%"></span></div></div>`;
 }
 // Tafel eines Bauplatzes: frei (welche Gebäude passen hierher?) oder belegt (Ausbau, Ausbessern, Abreißen)
 function plotPanel(i) {
@@ -1788,6 +1792,56 @@ function questForm(q) {
     <button class="btn primary" data-act="tquest" data-q="${q.id}" ${pl.ok ? '' : 'disabled'}>Losschicken</button>
   </div>`;
 }
+// Sonderauftrag (travels.js): fern der Burg bauen lassen, in einem Ort ein Haus bauen, eine gehaltene Burg versorgen
+const kostenText = (cost) => Object.entries(cost).filter(([, v]) => v > 0).map(([k, v]) => (k === 'gold' ? `${fmt(v)} Gold` : `${v} ${GOODS[k].name}`)).join(', ') || 'umsonst';
+function sonderForm() {
+  const f = (G.ui.sf = G.ui.sf || { art: 'bau' });
+  const cand = travelCandidates();
+  if (!f.who || !cand.some((u) => String(u.id) === String(f.who))) f.who = cand[0] ? String(cand[0].id) : '';
+  if (f.e1 && (f.e1 === f.who || !cand.some((u) => String(u.id) === String(f.e1)))) f.e1 = '';
+  const u = cand.find((x) => String(x.id) === String(f.who));
+  const held = heldSites();
+  const arten = [['bau', `In ${homeName()} bauen, ausbauen oder ausbessern lassen`], ['dorf', 'In einem Ort ein Haus bauen lassen'], ...(held.length ? [['burg', 'In einer deiner Burgen nach dem Rechten sehen']] : [])];
+  if (!arten.some(([k]) => k === f.art)) f.art = 'bau';
+  let fields = '';
+  if (f.art === 'bau') {
+    const list = fernBauListe();
+    if (f.bau && !list.some((e) => e.key === f.bau && e.ok)) f.bau = '';
+    if (!f.bau) { const e = list.find((x) => x.ok); f.bau = e ? e.key : ''; }
+    const wo = (e) => (e.plot != null ? ` (Platz ${e.plot + 1}${castleLayout()[e.plot] && castleLayout()[e.plot].inner ? ', im Hof' : ', vor der Mauer'})` : '');
+    fields = `<label>Was? <select data-field="s.bau">${list.length ? '' : '<option value="">nichts zu bauen</option>'}${list.map((e) => `<option value="${e.key}" ${f.bau === e.key ? 'selected' : ''} ${e.ok ? '' : 'disabled'}>${esc(e.label)}${wo(e)}: ${e.ok ? `${kostenText(e.cost)}, ${e.days} ${e.days === 1 ? 'Tag' : 'Tage'}` : esc(e.reasons[0])}</option>`).join('')}</select></label>`;
+    const job = fernBauKey(f.bau), e = job && fernBauInfo(job);
+    if (e && e.ok && u && !e.repair) { const d = fernBauTage(e.days, u); fields += `<p class="muted">Unter der Aufsicht von ${esc(u.name)} dauert der Bau ${d} ${d === 1 ? 'Tag' : 'Tage'}${d < e.days ? ` statt ${e.days}` : ''}. Bezahlt wird aus Kasse und Burglager, nicht aus deiner Ladung.</p>`; }
+    const c = G.s.castle.construction, w = G.s.castle.bauWarten;
+    if (c) fields += `<p class="muted">Die Baumeister sind noch bis Tag ${c.done} beschäftigt. Dein Auftrag wartet dann, bis sie frei sind${w ? '; der Auftrag, der jetzt schon wartet, entfällt' : ''}.</p>`;
+  } else if (f.art === 'dorf') {
+    const p = G.s.player;
+    const near = G.world.sites.filter((s) => s.type !== 'spieler').map((s) => [s, Math.hypot(s.x - p.x, s.y - p.y)]).sort((a, b) => a[1] - b[1]);
+    const orte = [];
+    for (const [s, d] of near) { if (orte.length >= 25 || d > 1500) break; if (!isHostileFaction(s.faction) && !dorfBauGrund(s)) orte.push([s, d]); }
+    if (f.site && !orte.some(([s]) => s.id === f.site)) f.site = '';
+    if (!f.site && orte[0]) f.site = orte[0][0].id;
+    const tage = (d) => String(Math.round(d * 1.25 / REISE_FELDER.reiter * 2) / 2).replace('.', ',');
+    fields = `<label>Wo? <select data-field="s.site">${orte.length ? '' : '<option value="">kein Ort in der Nähe</option>'}${orte.map(([s, d]) => `<option value="${s.id}" ${f.site === s.id ? 'selected' : ''}>${esc(s.name)} (${tage(d)} T., ${dorfBauArt(s) === 'aufbau' ? 'Wiederaufbau' : 'neues Haus'}, ${fmt(dorfBauKosten(s))} Gold)</option>`).join('')}</select></label>
+      <p class="muted">Gibt es dort Brandstellen oder halbe Häuser, kommt der Wiederaufbau voran; sonst wird auf einem freien Bauplatz ein neues Haus begonnen. Ansehen bei den Leuten dort +3, bei der Kirche +1.</p>`;
+  } else {
+    if (!held.some((s) => s.id === f.site)) f.site = held[0].id;
+    const s = siteById(f.site), arb = burgArbeiten(s);
+    if (!arb.some((a) => a.was === f.was && !a.why)) { const a = arb.find((x) => !x.why); f.was = a ? a.was : ''; }
+    fields = `<label>Welche Burg? <select data-field="s.site">${held.map((h) => `<option value="${h.id}" ${f.site === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>
+      <label>Was? <select data-field="s.was">${arb.map((a) => `<option value="${a.was}" ${f.was === a.was ? 'selected' : ''} ${a.why ? 'disabled' : ''}>${esc(a.was === 'werk' && a.label ? `Bau: ${a.label}` : BURG_ARBEIT[a.was])}: ${a.why ? esc(a.why) : `${fmt(a.gold)} Gold`}</option>`).join('')}</select></label>`;
+  }
+  const pl = planTrip({ kind: 'sonder', who: [f.who, f.e1].filter(Boolean), art: f.art, bau: f.bau, site: f.site, was: f.was });
+  return `<div class="trip-form">
+    <p class="hint">Bist du fern der Burg, erledigt ein Gefolgsmann für dich, was sonst nur vor Ort geht. Er nimmt das Gold mit; überfallen ihn Wegelagerer, ist die Hälfte fort.</p>
+    <label>Wer geht? <select data-field="s.who">${whoOptions(f.who)}</select></label>
+    <label>Begleiter (mehr Schutz unterwegs) <select data-field="s.e1">${whoOptions(f.e1, true, [f.who])}</select></label>
+    <label>Auftrag <select data-field="s.art">${arten.map(([k, n]) => `<option value="${k}" ${f.art === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    ${fields}
+    ${planNote(pl)}
+    <button class="btn primary" data-act="tsonder" ${pl.ok ? '' : 'disabled'}>Losschicken</button>
+  </div>`;
+}
 function tradeForm() {
   const f = (G.ui.form = G.ui.form || { qty: '20', budget: '0', repeat: false });
   const cand = travelCandidates();
@@ -1837,6 +1891,8 @@ function travelView() {
     <h3>Aufträge abgeben</h3>
     ${!cand.length ? '<p class="muted">Niemand ist frei, alle sind unterwegs, verwundet oder Kastellane.</p>' : ''}
     ${qs.length ? `<div class="quests">${quests}</div>` : '<p class="muted">Keine Aufträge, die jemand für dich übernehmen könnte (Botengänge, Lieferungen und Banden).</p>'}
+    <h3>Sonderauftrag</h3>
+    ${cand.length ? sonderForm() : '<p class="muted">Niemand ist frei für einen Sonderauftrag.</p>'}
     <h3>Handelsfahrt</h3>
     ${cand.length ? tradeForm() : '<p class="muted">Niemand ist frei für eine Handelsfahrt.</p>'}
     <p class="muted">Ein Wagen lädt ${WAGON} Stück. Am ersten Ziel wird die Fracht verkauft und mit allem Geld eingekauft; ein zweites Ziel verkauft das Eingekaufte, sonst kommt es ins Burglager.</p>`;
@@ -2941,6 +2997,7 @@ const ACTIONS = {
   botab: (d) => { botenAblehnen(d.q); refreshPanel(); },
   tquest: (d) => { const f = (G.ui.qf || {})[d.q] || {}; startTrip({ kind: 'auftrag', quest: Number(d.q), who: [f.who, f.e1, f.e2].filter(Boolean) }); },
   ttrade: () => { const f = G.ui.form || {}; if (startTrip({ kind: 'handel', who: [f.who, f.e1].filter(Boolean), good: f.good, qty: f.qty === 'alle' ? 9999 : f.qty, budget: f.budget, to: f.to, buy: f.buy, to2: f.to2, repeat: f.repeat })) { G.ui.form = { qty: f.qty, budget: f.budget, repeat: false }; } },
+  tsonder: () => { const f = G.ui.sf || {}; if (startTrip({ kind: 'sonder', who: [f.who, f.e1].filter(Boolean), art: f.art, bau: f.bau, site: f.site, was: f.was })) G.ui.sf = { art: f.art }; },
   tsend: () => { openPanel('party', null, 'reisen'); },
   tstop: (d) => stopRoute(d.t),
   trecall: (d) => recallTrip(d.t),
@@ -3050,6 +3107,7 @@ export function initUI() {
     const parts = el.dataset.field.split('.');
     const val = el.type === 'checkbox' ? el.checked : el.value;
     if (parts[0] === 'f') (G.ui.form = G.ui.form || {})[parts[1]] = val;
+    else if (parts[0] === 's') { const sf = (G.ui.sf = G.ui.sf || {}); sf[parts[1]] = val; if (parts[1] === 'art') { sf.site = ''; sf.was = ''; } }
     // Banner (banner.js): Ziel beim Werben, Plan und Formation
     else if (parts[0] === 'bn') { if (parts[1] === 'to') G.ui.bnTo = val; else if (parts[1] === 'plan') setBannerPlan(parts[2], val); else if (parts[1] === 'form') setBannerForm(parts[2], val); }
     else if (parts[0] === 'q') { const qf = (G.ui.qf = G.ui.qf || {}); (qf[parts[1]] = qf[parts[1]] || {})[parts[2]] = val; }

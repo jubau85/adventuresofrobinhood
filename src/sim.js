@@ -82,10 +82,17 @@ export function passHours(h) {
   }
   passWeather(Math.round(h));
   passCommanders((h / 24) * DAY_LEN);
-  let from = G.s.time;
-  G.s.time += (h / 24) * DAY_LEN;
-  // Die Herren (herren.js) reisen Tag für Tag mit, damit Gäste eines Festes vor dessen Abrechnung ankommen
-  while (G.s.time >= DAY_LEN) { simHerrenRaffen(from, DAY_LEN); G.s.time -= DAY_LEN; from = 0; newDay(); updateTrips(); }
+  let from = G.s.time, rest = (h / 24) * DAY_LEN;
+  // Die Herren (herren.js) reisen Tag für Tag mit, damit Gäste eines Festes vor dessen Abrechnung ankommen. Reisen der
+  // Gefährten kommen am richtigen Tag an: erst bis zum Abend, dann der neue Tag (vorher rechnete updateTrips schon am
+  // ersten Tageswechsel mit der ganzen übersprungenen Zeit, und ein Bau begann zwei Tage zu früh)
+  while (from + rest >= DAY_LEN) {
+    rest -= DAY_LEN - from;
+    G.s.time = DAY_LEN - 0.001; updateTrips();
+    simHerrenRaffen(from, DAY_LEN);
+    G.s.time = 0; from = 0; newDay(); updateTrips();
+  }
+  G.s.time = from + rest;
   simHerrenRaffen(from, G.s.time);
   updateTrips();
   return true;

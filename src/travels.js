@@ -11,7 +11,9 @@ import { rand, randInt } from './rng.js';
 import { siteById, sellPrice, buyPrice } from './economy.js';
 import { changeRep, isAlly, isHostileFaction, rewardQuest } from './politics.js';
 import { rebuildUnits, grantXp, removeGroup, laufPlus } from './units.js';
-import { castleSite, homeBase } from './castle.js';
+import { castleSite, homeBase, fernBauInfo, fernBauKey, fernBauStart } from './castle.js';
+import { dorfBauGrund, dorfBauKosten, dorfBauArt, dorfBauen } from './dynamics.js';
+import { holdingOf, burgArbeiten, burgArbeit, BURG_ARBEIT } from './holdings.js';
 import { landAt } from './world.js';
 
 export function trips() { return G.s.trips || (G.s.trips = []); }
@@ -50,6 +52,7 @@ function sitePt(s) { return { x: s.x, y: s.y + 1, land: s.land, name: s.name, si
 function playerPt() { const p = G.s.player; return { x: p.x, y: p.y, land: landAt(G.world, p.x, p.y), name: 'deinem Lager' }; }
 function legDays(a, b, mode) {
   const d = Math.hypot(a.x - b.x, a.y - b.y) * DETOUR;
+  if (d < 1 && a.land === b.land) return 0;   // schon da (Bauaufsicht aus der Garnison)
   return Math.max(0.2, d / SPEED[mode] + (a.land !== b.land ? SEA_DAYS : 0));
 }
 function modeOf(us, cargo) {
@@ -114,6 +117,14 @@ export function planTrip(spec) {
       out.stops = [{ pt: { x: g.x, y: g.y, land: landAt(G.world, g.x, g.y), name: `Umgebung von ${siteById(q.from).name}` }, act: 'kampf' }];
       out.foe = g;
     }
+  } else if (spec.kind === 'sonder') {
+    out.kind = 'sonder';
+    const j = sonderJob(spec);
+    if (!j.ok) { out.why = j.why; return out; }
+    out.job = j.job; out.budget = j.gold; out.sonderLabel = j.label;
+    out.stops = [{ pt: j.pt, act: 'sonder' }];
+    // Wer schon in der Garnison sitzt, ist daheim: Nur dein Bote muss erst zur Burg reiten
+    if (j.job.art === 'bau' && fromGar && !fromParty && !atHome) out.delay = legDays(playerPt(), home, 'reiter');
   } else {
     out.kind = 'handel';
     const to = siteById(spec.to), to2 = spec.to2 ? siteById(spec.to2) : null;
@@ -143,14 +154,14 @@ export function planTrip(spec) {
     if (at.land !== st.pt.land) crossings++;
     legs.push({ to: st.pt.name, days: d, mode });
     days += d; at = st.pt;
-    if (st.act === 'bote' || st.act === 'lieferung' || st.act === 'kampf') ziel = { name: st.pt.name, days };
+    if (st.act === 'bote' || st.act === 'lieferung' || st.act === 'kampf' || st.act === 'sonder') ziel = { name: st.pt.name, days };
   }
   out.legs = legs;
-  out.days = days;
+  out.days = days + (out.delay || 0);
   // Für Aufträge zählt, wann sie am Ziel sind (nicht, wann sie wieder daheim sind), und ob das vor der Frist ist
-  if (out.quest && ziel) {
-    out.ankunft = { name: ziel.name, at: nowDay() + ziel.days, deadline: out.quest.deadline };
-    out.ankunft.spaet = out.quest.deadline != null && Math.floor(out.ankunft.at) > out.quest.deadline;
+  if ((out.quest || out.job) && ziel) {
+    out.ankunft = { name: ziel.name, at: nowDay() + ziel.days + (out.delay || 0), deadline: out.quest ? out.quest.deadline : null };
+    out.ankunft.spaet = out.ankunft.deadline != null && Math.floor(out.ankunft.at) > out.ankunft.deadline;
   }
   out.ohnePferd = us.some((u) => u.eq.pferd) ? us.filter((u) => !u.eq.pferd).map((u) => u.name) : [];
   out.cost = Math.ceil(days * FOOD_PER_DAY * us.length + crossings * FERRY * us.length);
@@ -160,7 +171,7 @@ export function planTrip(spec) {
     const S = groupStrength(out.foe);
     out.fight = { us: Math.round(partyStrength(us)), them: Math.round(S), win: chanceAtLeast(partyStrength(us) * 1.1, 0.8, 1.2, S, 0.75, 1.25) };
   }
-  if (G.s.gold < out.cost + out.budget) { out.why = `Für Zehrgeld${crossings ? ' und Fähre' : ''} fehlt dir Gold (${out.cost + out.budget}).`; return out; }
+  if (G.s.gold < out.cost + out.budget) { out.why = `Für ${out.job ? 'den Auftrag und ' : ''}Zehrgeld${crossings ? ' und Fähre' : ''} fehlt dir Gold (${out.cost + out.budget}).`; return out; }
   out.ok = true;
   return out;
 }
@@ -212,9 +223,11 @@ export function startTrip(spec, quiet = false) {
     stops: plan.stops.map((s) => ({ ...s.pt, act: s.act })), i: 0, from: plan.from, t1: nowDay(),
     cargo: { ...plan.cargo }, gold: plan.budget, plan: plan.plan || null, repeat: !!spec.repeat, spec: { ...spec },
     label: tripLabel(plan), started: G.s.day, foe: plan.foe ? plan.foe.id : null,
+    job: plan.job || null, daheim: plan.source === 'lager',
   };
   if (plan.quest) plan.quest.agent = id;
   startLeg(t, plan.from);
+  if (plan.delay) t.t1 += plan.delay;
   trips().push(t);
   rebuildUnits();
   const am = plan.ankunft ? ` Am Ziel in etwa ${fmtDays(plan.ankunft.at - nowDay())}, wieder daheim` : ' Zurück';
@@ -222,6 +235,7 @@ export function startTrip(spec, quiet = false) {
   return t;
 }
 function tripLabel(plan) {
+  if (plan.sonderLabel) return plan.sonderLabel;
   const q = plan.quest;
   if (q) return q.type === 'bote' ? `Brief nach ${siteById(q.target).name}` : q.type === 'lieferung' ? `${q.qty} ${GOODS[q.good].name} nach ${siteById(q.from).name}` : `${q.title} bei ${siteById(q.from).name}`;
   const pl = plan.plan, to = siteById(pl.to).name;
@@ -322,6 +336,11 @@ function arrive(t) {
     }
   } else if (st.act === 'kampf') tripFight(t, us, q);
   else if (st.act === 'markt1' || st.act === 'markt2') market(t, siteById(st.site), st.act === 'markt1', us);
+  else if (st.act === 'sonder') {
+    sonderAus(t, us);
+    // Wer daheim die Bauaufsicht übernimmt, ist schon da
+    if (t.job && t.job.art === 'bau' && t.stops[t.i + 1] && t.stops[t.i + 1].act === 'heim') { t.i++; return finish(t); }
+  }
   t.i++;
   startLeg(t, st);
 }
@@ -383,7 +402,7 @@ function finish(t) {
   for (const [g, n] of Object.entries(t.cargo)) if (n > 0) { G.s.castle.storage[g] = (G.s.castle.storage[g] || 0) + n; brought.push(`${n} ${GOODS[g].name}`); }
   const q = t.quest ? G.s.quests.find((x) => x.id === t.quest) : null;
   if (q && q.agent === t.id) q.agent = null;
-  log(`${who} ${pl ? 'sind' : 'ist'} zurück in ${homeName()}${t.wounded ? ', verwundet' : ''}${brought.length ? ` und ${pl ? 'bringen' : 'bringt'} ${brought.join(', ')}` : ''}.`, t.wounded ? 'bad' : 'good');
+  if (!(t.kind === 'sonder' && t.daheim && t.job && t.job.art === 'bau' && !brought.length && !t.wounded)) log(`${who} ${pl ? 'sind' : 'ist'} zurück in ${homeName()}${t.wounded ? ', verwundet' : ''}${brought.length ? ` und ${pl ? 'bringen' : 'bringt'} ${brought.join(', ')}` : ''}.`, t.wounded ? 'bad' : 'good');
   rebuildUnits();
   // Feste Route: gleich wieder los, solange Fracht und Geld reichen
   if (t.repeat && t.kind === 'handel' && !t.wounded) {
@@ -391,6 +410,50 @@ function finish(t) {
     if (again) log(`${who} ${pl ? 'fahren' : 'fährt'} die Route erneut: ${again.label}.`);
     else log(`Die Route „${t.label}“ ruht: ${planTrip({ ...t.spec, who: t.who }).why || 'es fehlt an Fracht oder Geld'}`, 'bad');
   }
+}
+
+// ---------------------------------------------------------------- Sonderaufträge
+// Bist du fern der Burg, schickst du einen Gefolgsmann mit Gold los: Er lässt in der Burg bauen, ausbauen oder
+// ausbessern (und führt die Aufsicht), baut in einem Ort ein neues Haus oder hilft beim Wiederaufbau, oder sieht in
+// einer deiner gehaltenen Burgen nach dem Rechten (instand setzen, Bauabschnitt bezahlen, Besatzung werben).
+const capW = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+export function sonderJob(spec) {
+  if (spec.art === 'bau') {
+    const job = fernBauKey(spec.bau);
+    if (!job) return { why: 'Wähle, was gebaut werden soll.' };
+    const e = fernBauInfo(job);
+    if (!e.ok) return { why: `${e.label}: ${e.reasons[0]}.` };
+    return { ok: true, job: { art: 'bau', id: e.id, plot: e.plot, repair: !!e.repair }, gold: e.gold, pt: homePt(), label: `Bauauftrag: ${e.label} in ${homeName()}` };
+  }
+  if (spec.art === 'dorf') {
+    const s = siteById(spec.site);
+    if (!s) return { why: 'Wähle einen Ort.' };
+    if (isHostileFaction(s.faction)) return { why: `In ${s.name} lassen die Wachen niemanden von dir herein.` };
+    const why = dorfBauGrund(s);
+    if (why) return { why: `${why}.` };
+    return { ok: true, job: { art: 'dorf', site: s.id }, gold: dorfBauKosten(s), pt: sitePt(s), label: `${dorfBauArt(s) === 'aufbau' ? 'Wiederaufbau' : 'Neues Haus'} in ${s.name}` };
+  }
+  if (spec.art === 'burg') {
+    const s = siteById(spec.site);
+    if (!s || !holdingOf(s)) return { why: 'Wähle eine deiner Burgen.' };
+    const a = burgArbeiten(s).find((x) => x.was === spec.was);
+    if (!a) return { why: 'Wähle, was dort geschehen soll.' };
+    if (a.why) return { why: `${s.name}: ${a.why}.` };
+    return { ok: true, job: { art: 'burg', site: s.id, was: a.was }, gold: a.gold, pt: sitePt(s), label: `${a.was === 'werk' && a.label ? `Bau: ${a.label}` : capW(BURG_ARBEIT[a.was])} in ${s.name}` };
+  }
+  return { why: 'Wähle einen Sonderauftrag.' };
+}
+function sonderAus(t, us) {
+  const j = t.job, wer = names(us);
+  if (!j) return;
+  // Das mitgebrachte Gold kommt in die Kasse und wird von dort ausgegeben
+  const mit = t.gold;
+  G.s.gold += mit; t.gold = 0;
+  // Die Bauaufsicht führt, wer den Auftrag trägt (der Erste der Reisenden)
+  const ok = j.art === 'bau' ? fernBauStart(j, us[0]) : j.art === 'dorf' ? dorfBauen(siteById(j.site), wer) : j.art === 'burg' ? burgArbeit(siteById(j.site), j.was, wer) : false;
+  // Nichts ausgegeben: Das Geld reist wieder mit heim
+  if (!ok && G.s.gold >= mit) { G.s.gold -= mit; t.gold = mit; }
+  if (ok) for (const u of us) { grantXp(u, 20); laufPlus(u, 'auftraege'); }
 }
 
 // Route beenden: Die laufende Fahrt geht noch zu Ende, dann bleiben sie daheim

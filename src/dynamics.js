@@ -388,6 +388,39 @@ export function donate(s) {
   return true;
 }
 
+// Ein Gefolgsmann lässt in einem Ort bauen (travels.js, Sonderauftrag): Er bringt Gold und Zimmerleute mit.
+// Gibt es Brandstellen oder halbe Häuser, kommt der Wiederaufbau voran wie bei einer Stiftung; sonst wird auf einem
+// freien Bauplatz ein neues Haus begonnen, das schneller wächst als von selbst.
+function freieHausPlaetze(s) { return siteHouses(s.id).filter((b) => b.cons === -2); }
+export function dorfBauArt(s) { return rebuildNeed(s) > 0 ? 'aufbau' : freieHausPlaetze(s).length ? 'neu' : null; }
+export function dorfBauKosten(s) { return dorfBauArt(s) === 'aufbau' ? donateCost(s) + 20 : 70; }
+export function dorfBauGrund(s) {
+  if (!s || !GROWING[s.type]) return 'Dort baut man keine Häuser';
+  if (isBlighted(s)) return `${s.name} ist verödet, erst Sühne zahlen`;
+  if (G.siege && G.siege.site === s) return `${s.name} wird belagert`;
+  if (!dorfBauArt(s)) return `In ${s.name} ist kein Bauplatz frei`;
+  if ((G.s.towns[s.id] || {}).donateDay > G.s.day - 3) return `In ${s.name} wird schon auf deine Kosten gebaut`;
+  return null;
+}
+export function dorfBauen(s, wer) {
+  const why = dorfBauGrund(s);
+  if (why) { log(`${wer} kann in ${s ? s.name : 'dem Ort'} nicht bauen lassen: ${why}.`, 'bad'); return false; }
+  const art = dorfBauArt(s);
+  if (G.s.towns[s.id]) G.s.towns[s.id].donateDay = G.s.day;
+  if (art === 'aufbau') {
+    ortAufbauen(s);
+    log(`${wer} lässt in ${s.name} Brandstellen räumen und halbe Häuser fertig bauen. Die Leute danken es dir.`, 'good');
+  } else {
+    const b = pick(freieHausPlaetze(s));
+    b.helped = true;
+    setCons(b, 0.25);
+    log(`${wer} lässt in ${s.name} ein neues Haus bauen. In ein, zwei Tagen zieht eine Familie ein.`, 'good');
+  }
+  changeRep(s.faction, 3);
+  if (s.faction !== 'kirche') changeRep('kirche', 1);
+  return true;
+}
+
 export function atoneCost(s) { return 120 + 25 * (G.s.slain[s.id] || 0); }
 export function atone(s) {
   const cost = atoneCost(s);

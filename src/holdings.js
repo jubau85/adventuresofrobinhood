@@ -166,30 +166,48 @@ export function recallCastellan(s, quiet = false) {
 
 // Selbst Hand anlegen: Schäden sofort ausbessern, Männer anwerben, einen Bauabschnitt bezahlen
 export function repairCostHolding(h) { return Math.round(h.dmg * 400 / 10) * 10; }
-export function repairHolding(s) {
-  const h = holdingOf(s), cost = repairCostHolding(h);
+export function repairHolding(s, wer = null) {
+  const h = holdingOf(s), cost = h ? repairCostHolding(h) : 0;
   if (!h || h.dmg <= 0 || G.s.gold < cost) return false;
   G.s.gold -= cost; h.dmg = 0;
-  log(`Zimmerleute und Maurer setzen ${s.name} instand (${cost} Gold).`, 'good');
+  log(`${wer ? `${wer} holt Zimmerleute und Maurer: Sie` : 'Zimmerleute und Maurer'} setzen ${s.name} instand (${cost} Gold).`, 'good');
   return true;
 }
 export const RECRUIT = { n: 5, cost: 110, max: 40 };
-export function recruitHolding(s) {
+export function recruitHolding(s, wer = null) {
   const h = holdingOf(s);
   if (!h || h.garrison >= RECRUIT.max || G.s.gold < RECRUIT.cost) return false;
   G.s.gold -= RECRUIT.cost;
   h.garrison = Math.min(RECRUIT.max, h.garrison + RECRUIT.n);
-  log(`${RECRUIT.n} Söldner ziehen in ${s.name} ein. Die Besatzung zählt jetzt ${h.garrison} Mann.`, 'good');
+  log(`${wer ? `${wer} wirbt ${RECRUIT.n} Söldner an, sie` : `${RECRUIT.n} Söldner`} ziehen in ${s.name} ein. Die Besatzung zählt jetzt ${h.garrison} Mann.`, 'good');
   return true;
 }
 export function workCost(h) { const w = nextWork(h); return w ? Math.round(w.need * 9 / 10) * 10 : 0; }
-export function payWork(s) {
+export function payWork(s, wer = null) {
   const h = holdingOf(s), w = h && nextWork(h), cost = h ? workCost(h) : 0;
   if (!w || h.dmg > 0 || G.s.gold < cost) return false;
   G.s.gold -= cost;
-  log(`Du bezahlst den Bau: ${w.name} in ${s.name} (${cost} Gold).`, 'good');
+  log(wer ? `${wer} bezahlt in ${s.name} den Bau: ${w.name} (${cost} Gold).` : `Du bezahlst den Bau: ${w.name} in ${s.name} (${cost} Gold).`, 'good');
   finishWork(s, h);
   return true;
+}
+// Was ein Gefolgsmann in einer gehaltenen Burg erledigen kann (travels.js, Sonderauftrag)
+export const BURG_ARBEIT = { instand: 'instand setzen', werk: 'Bauabschnitt bezahlen', besatzung: 'Besatzung werben' };
+export function burgArbeiten(s) {
+  const h = holdingOf(s);
+  if (!h) return [];
+  const w = nextWork(h);
+  return [
+    { was: 'instand', gold: repairCostHolding(h), why: h.dmg > 0 ? null : 'Nichts beschädigt' },
+    { was: 'werk', gold: workCost(h), label: w ? w.name : null, why: !w ? 'Alles gebaut' : h.dmg > 0 ? 'Erst instand setzen' : null },
+    { was: 'besatzung', gold: RECRUIT.cost, why: h.garrison >= RECRUIT.max ? `Schon ${RECRUIT.max} Mann` : null },
+  ];
+}
+export function burgArbeit(s, was, wer) {
+  if (!holdingOf(s)) { log(`${wer} kommt nach ${s ? s.name : 'der Burg'}, doch sie ist nicht mehr in deiner Hand.`, 'bad'); return false; }
+  const ok = was === 'instand' ? repairHolding(s, wer) : was === 'werk' ? payWork(s, wer) : was === 'besatzung' ? recruitHolding(s, wer) : false;
+  if (!ok) log(`${wer} kann in ${s.name} nichts ausrichten: ${(burgArbeiten(s).find((a) => a.was === was) || {}).why || 'es fehlt an Gold'}.`, 'bad');
+  return ok;
 }
 function finishWork(s, h) {
   const w = nextWork(h);

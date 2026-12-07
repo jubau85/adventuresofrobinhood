@@ -17,6 +17,7 @@ import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, castleType, ringR, outer
 import { artKnown } from './assets.js';
 import { troopWages, payTroopWages, dailyTroops, troopList, garrisonBanners } from './banner.js';
 import { dailySupply, chapelPilgrims, dailyRelics } from './reliquien.js';
+import { unitWesen, wesenWert } from './wesen.js';
 
 // Deine Heimburg: Ashcombe, im Mehrspieler die Burg deiner Grafschaft (G.s.seat). Beide sind dieselbe Burg mit
 // Bauplätzen, Bergfried, Burgart, Lager, Rittersaal, Pacht, Marktgeld und Überfällen. Die Grafschaftsburg steht schon als
@@ -439,6 +440,87 @@ export function startBuild(id, i = null) {
   return begin(con, id === 'burg' || id === 'aussenring' ? info.lv.name : `${info.def.name} Stufe ${info.next}`);
 }
 
+// ---------------------------------------------------------------- Bauauftrag aus der Ferne (travels.js)
+// Bist du fort, bringt ein Gefolgsmann den Auftrag heim und führt die Aufsicht. Bezahlt wird aus Kasse und Burglager,
+// nicht aus deiner Ladung (die ist ja bei dir). Wer Sinn fürs Bauen hat (Wesen Grün und Blau) und Erfahrung mitbringt,
+// treibt die Leute an. Sind die Baumeister noch beschäftigt, wartet der Auftrag und beginnt, sobald sie frei sind.
+export function fernBauPlatz(id) {
+  const plots = castlePlots(), lay = castleLayout();
+  const ok = lay.filter((q) => !plots[q.i] && (id === 'hafen' ? q.harbor : !q.harbor) && !(OUTER_ONLY[id] && q.inner));
+  const q = ok.find((o) => o.inner === !OUTER_ONLY[id]) || ok[0];
+  return q ? q.i : null;
+}
+export function fernBauInfo(job) {
+  const plots = castlePlots(), c = G.s.castle.construction;
+  let e;
+  if (job.repair) {
+    const p = plots[job.plot], cost = p && p.id === job.id && p.dmg ? repairCost(job.plot) : null;
+    e = { id: job.id, plot: job.plot, repair: true, cost: cost || {}, days: 1, label: `${BUILDINGS[job.id].name} ausbessern`, reasons: cost ? [] : ['Nichts auszubessern'] };
+  } else {
+    const info = buildInfo(job.id, job.plot), lv = info.lv, gross = job.id === 'burg' || job.id === 'aussenring';
+    e = {
+      id: job.id, plot: gross ? null : job.plot, level: info.next, cost: lv ? lv.cost : {}, days: lv ? lv.days : 0, max: !lv,
+      label: gross ? (lv ? lv.name : info.def.name) : `${info.def.name} ${info.cur ? `Stufe ${info.next}` : 'neu bauen'}`,
+      // Kasse und Ladung prüft die Reise selbst; beschäftigte Baumeister sind kein Hindernis, dann wartet der Auftrag
+      reasons: info.reasons.filter((r) => r !== 'Die Baumeister sind beschäftigt' && !r.startsWith('Zu wenig')),
+    };
+  }
+  if (c && (c.plot != null ? c.plot === e.plot : c.id === e.id)) e.reasons.unshift('Daran wird gerade gebaut');
+  for (const [k, v] of Object.entries(e.cost)) if (k !== 'gold' && (G.s.castle.storage[k] || 0) < v) e.reasons.push(`Im Burglager fehlen ${v - (G.s.castle.storage[k] || 0)} ${GOODS[k].name}`);
+  e.gold = e.cost.gold || 0;
+  e.key = `${e.id}:${e.plot == null ? '' : e.plot}:${e.repair ? 1 : 0}`;
+  e.ok = !e.reasons.length;
+  return e;
+}
+// Was ein Gefolgsmann in Auftrag geben kann: Bergfried, äußerer Ring, Ausbau und Ausbessern, neue Gebäude
+export function fernBauListe() {
+  const out = [], plots = castlePlots(), lay = castleLayout();
+  const add = (id, plot, repair = false) => { const e = fernBauInfo({ id, plot, repair }); if (!e.max) out.push(e); };
+  add('burg', null);
+  if (!seatSite()) add('aussenring', null);
+  plots.forEach((p, i) => { if (p && lay[i]) add(p.id, i, !!p.dmg); });
+  for (const id of Object.keys(BUILDINGS)) {
+    if (id === 'burg' || id === 'aussenring' || (!STACKABLE[id] && plots.some((q) => q && q.id === id))) continue;
+    const i = fernBauPlatz(id);
+    if (i != null) add(id, i);
+  }
+  return out.sort((a, b) => b.ok - a.ok);
+}
+export function fernBauKey(key) { const [id, plot, rep] = String(key || '').split(':'); return BUILDINGS[id] ? { id, plot: plot === '' ? null : Number(plot), repair: rep === '1' } : null; }
+// Bauzeit unter Aufsicht: Grün und Blau bauen schneller, jede Stufe Erfahrung ein wenig
+export function fernBauTage(days, u) {
+  if (!u || days <= 1) return days;
+  const k = Math.max(0.65, Math.min(1, 1.2 - 0.3 * wesenWert(unitWesen(u), 'bauen') - 0.02 * Math.min(5, (u.level || 1) - 1)));
+  return Math.max(1, Math.round(days * k));
+}
+export function fernBauStart(job, u) {
+  const name = u ? u.name : 'Dein Bote', C = G.s.castle;
+  if (C.construction) {
+    const alt = C.bauWarten;
+    C.bauWarten = { id: job.id, plot: job.plot, repair: !!job.repair, von: u ? u.id : null };
+    log(`${name} bringt den Bauauftrag nach ${homeName()}. Die Baumeister sind noch beschäftigt; sobald sie frei sind, geht es los.${alt ? ' Der Auftrag, der bisher wartete, entfällt.' : ''}`);
+    G.castleDirty = true;
+    return 'wartet';
+  }
+  const e = fernBauInfo(job);
+  if (e.gold > G.s.gold) e.reasons.push(`Es fehlen ${e.gold - G.s.gold} Gold`);
+  if (e.reasons.length) { log(`${name} kann in ${homeName()} nicht bauen lassen: ${e.reasons[0]}.`, 'bad'); return false; }
+  pay(e.cost);
+  const days = e.repair ? 1 : fernBauTage(e.days, u);
+  const con = e.repair ? { id: e.id, level: castlePlots()[e.plot].lv, plot: e.plot, repair: true, done: G.s.day + 1, days: 1 } : { id: e.id, level: e.level, done: G.s.day + days, days };
+  if (!e.repair && e.plot != null) con.plot = e.plot;
+  if (u) con.aufsicht = u.id;
+  const schneller = e.days - days;
+  return begin(con, `${e.label} (Aufsicht: ${name}${schneller > 0 ? `, ${schneller} ${schneller === 1 ? 'Tag' : 'Tage'} schneller` : ''})`);
+}
+// Ein wartender Auftrag beginnt, sobald die Baumeister frei sind
+function fernBauWeiter() {
+  const w = G.s.castle.bauWarten;
+  if (!w || G.s.castle.construction) return;
+  G.s.castle.bauWarten = null;
+  fernBauStart(w, G.s.companions.find((x) => x.id === w.von) || null);
+}
+
 // Abgebrannt: Ausbessern kostet etwas Gold und Holz und einen Tag
 export function repairCost(i) { const p = castlePlots()[i]; return p ? { gold: 20 + 25 * p.lv, holz: 6 * p.lv } : null; }
 export function startRepair(i) {
@@ -552,6 +634,7 @@ export function finishConstruction() {
   refreshCastleBlock();
   G.castleDirty = true;
   G.celebrate = { id: c.id, level: c.level, plot: c.plot, type: c.type, t0: G.time };
+  fernBauWeiter();
 }
 
 // Vor der Mauer: Belagerer und Plünderer brennen Gebäude nieder (frac: Anteil). vorburg: true nur die Vorburg (der äußere
