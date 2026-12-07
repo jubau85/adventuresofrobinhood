@@ -9,7 +9,7 @@
 # Kopfbedeckungen ohne Eisen für die Trachten (tools/ruestung_teile.py, Trachten):
 #   wollmuetze  runde Filz- oder Wollmütze, die Spitze leicht nach vorn gekippt (Norden, Skandinavien)
 #   pelzmuetze  Mütze mit breitem Pelzrand und Stoffkappe (früher Ungarn und Polen, nicht mehr im Spiel)
-#   kolpak      Polen: runde Filzkappe mit schmalem, hochgeschlagenem Rand aus dunklem Pelz
+#   kolpak      Polen: runde Kappe aus sechs Tuchbahnen mit Knopf, hochgeschlagener Rand aus zottigem dunklem Pelz
 #   sueveg      Ungarn: hohe Filzmütze, nach oben schmaler, die Kuppe leicht nach hinten, mit Filzrand
 #   turban_zivil  Turban aus weißem Leinen, mehrfach gewickelt, ohne Helm darunter (al-Andalus, muslimisches Sizilien)
 #   kaeppchen   kleines weißes Käppchen (al-Andalus: Turbane trugen dort vor allem Gelehrte und Richter)
@@ -40,9 +40,12 @@ WEISS = lambda: mat('weissleinen', (0.86, 0.84, 0.78), 0.9, 0.0)
 KAPPE = lambda: mat('kappe', (0.26, 0.07, 0.05), 0.85, 0.0)
 def lin(r, g, b): return tuple((c / 255) ** 2.2 for c in (r, g, b))   # sRGB 0…255 -> linear (Blender)
 PELZ_DUNKEL = lambda: mat('pelz_dunkel', lin(96, 66, 40), 1.0, 0.0)
-TUCH_ROT = lambda: mat('tuch_rot', lin(125, 40, 30), 0.9, 0.0)
+TUCH_ROT = lambda: mat('tuch_rot', lin(148, 38, 26), 0.85, 0.0)
 FILZ_DUNKEL = lambda: mat('filz_dunkel', lin(52, 42, 34), 0.95, 0.0)
 FILZ_RAND = lambda: mat('filz_rand', lin(36, 29, 24), 0.95, 0.0)
+PELZ_TIEF = lambda: mat('pelz_tief', lin(52, 34, 20), 1.0, 0.0)
+PELZ_SPITZE = lambda: mat('pelz_spitze', lin(128, 96, 62), 1.0, 0.0)
+TUCH_NAHT = lambda: mat('tuch_naht', lin(78, 20, 16), 0.85, 0.0)
 
 RX, RY = 0.122, 0.132          # Halbachsen des Kopfes am Stirnreif (breit, tief)
 
@@ -174,11 +177,118 @@ def pelzmuetze():
     drehkoerper([(0.15, 1.12), (0.17, 1.22), (0.22, 1.26), (0.27, 1.24), (0.30, 1.16), (0.31, 1.02)], PELZ(), 'pelz')
     drehkoerper([(0.29, 0.98), (0.32, 0.92), (0.35, 0.72), (0.37, 0.3)], KAPPE(), 'kappe', deckel=True)
 
+def _rand(seed):
+    import random
+    return random.Random(seed)
+
+def _profil(profil, z):
+    # Faktor des Drehkörpers in der Höhe z (lineare Zwischenwerte)
+    for (z0, f0), (z1, f1) in zip(profil, profil[1:]):
+        if z0 <= z <= z1: return f0 + (f1 - f0) * (z - z0) / max(z1 - z0, 1e-9)
+    return profil[-1][1] if z > profil[-1][0] else profil[0][1]
+
+def mehrfarbig(o, mats, wahl):
+    # Flächen auf mehrere Werkstoffe verteilen: wahl(i, mittelpunkt) -> Index in mats
+    o.data.materials.clear()
+    for m in mats: o.data.materials.append(m)
+    for p in o.data.polygons: p.material_index = wahl(p.index, p.center)
+
+def pelzrand(profil, mats, n=96, seed=7):
+    """Pelz als Wulst: Drehkörper mit buckeliger Oberfläche (Strähnen in Lagen) und vielen abstehenden Büscheln."""
+    rnd = _rand(seed)
+    ph = [rnd.uniform(0, 6.3) for _ in range(6)]
+    bm = bmesh.new(); ringe = []
+    for j, (z, f) in enumerate(profil):
+        aussen = 0 < j < len(profil) - 1
+        ring = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            # Strähnen: grobe Buckel und feine Rillen, an den Kanten weniger
+            welle = 0.6 + 0.4 * math.sin(3 * a + ph[4])     # mal dichter, mal flacher
+            d = (0.028 * math.sin(7 * a + ph[0] + j * 0.45) + 0.024 * math.sin(11 * a + ph[1] - j * 0.5) * welle
+                 + 0.02 * math.sin(29 * a + ph[2] + j * 0.6) + 0.012 * math.sin(43 * a + ph[3] - j * 0.3)) * (1.0 if aussen else 0.45) \
+                + rnd.uniform(-0.01, 0.01)
+            ff = f * (1 + d)
+            ring.append(bm.verts.new((RX * ff * math.cos(a), RY * ff * math.sin(a), z + rnd.uniform(-0.002, 0.002) * aussen)))
+        ringe.append(ring)
+    for a_, b_ in zip(ringe, ringe[1:]):
+        for i in range(n): bm.faces.new([a_[i], a_[(i + 1) % n], b_[(i + 1) % n], b_[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj(bm, mats[0], 'pelz')
+    def ton(i, c):
+        # Strähnen: in den Tälern dunkel, auf den Buckeln heller, die Oberkante am hellsten
+        r = math.hypot(c.x / RX, c.y / RY) / max(_profil(profil, c.z), 1e-6) + (0.025 if c.z > profil[-2][0] else 0)
+        return 0 if r < 0.995 else (1 if r < 1.045 else 2)
+    mehrfarbig(o, mats, ton)
+    # Büschel: kleine dreiseitige Spitzen, nach außen und oben gekämmt, in drei Tönen, kantig schattiert
+    bm = bmesh.new(); farbe = []
+    z0, z1 = profil[1][0], profil[-1][0]
+    for k in range(int(n * 2.8)):
+        a = 2 * math.pi * (k + rnd.uniform(-0.4, 0.4)) / (n * 2.8)
+        z = rnd.uniform(z0, z1)
+        f = _profil(profil, z) * 0.97
+        c = Vector((RX * f * math.cos(a), RY * f * math.sin(a), z))
+        nrm = Vector((math.cos(a) / RX, math.sin(a) / RY, 0)).normalized()
+        oben = (z - z0) / max(z1 - z0, 1e-6)
+        rich = (nrm * (0.55 - 0.3 * oben) + Vector((0, 0, 0.75 + 0.6 * oben)) + Vector((rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), rnd.uniform(-.1, .2)))).normalized()
+        L = rnd.uniform(0.009, 0.019); r = rnd.uniform(0.004, 0.0065)
+        t1 = rich.cross(Vector((0, 0, 1)) if abs(rich.z) < 0.9 else Vector((1, 0, 0))).normalized(); t2 = rich.cross(t1)
+        basis = [bm.verts.new(c + r * (t1 * math.cos(2 * math.pi * q / 3) + t2 * math.sin(2 * math.pi * q / 3))) for q in range(3)]
+        spitze = bm.verts.new(c + rich * L)
+        for q in range(3): bm.faces.new([basis[q], basis[(q + 1) % 3], spitze])
+        farbe += [2 if rnd.random() < 0.22 else (1 if rnd.random() < 0.7 else 0)] * 3
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    b = obj(bm, mats[0], 'pelzbueschel')
+    for p in b.data.polygons: p.use_smooth = False
+    mehrfarbig(b, mats, lambda i, c: farbe[i])
+    return o
+
+def kappe_bahnen(profil, m, naht_m, bahnen=6, n=96, spitze=0.0):
+    """Kappe aus genähten Tuchbahnen: zwischen den Nähten leicht aufgebauscht, die Nähte als feine Wülste."""
+    bm = bmesh.new(); ringe = []
+    zs = [z for z, f in profil]; zlo, zhi = zs[0], zs[-1]
+    def punkt(a, z, f, aussen=0.0):
+        h = (z - zlo) / (zhi - zlo)
+        bausch = 1 + 0.05 * abs(math.sin(bahnen * a / 2)) ** 0.7 * math.sin(math.pi * min(1, h * 1.15))
+        ff = f * bausch + aussen
+        return Vector((RX * ff * math.cos(a), RY * ff * math.sin(a), z))
+    for z, f in profil:
+        ringe.append([bm.verts.new(punkt(2 * math.pi * i / n, z, f)) for i in range(n)])
+    for a_, b_ in zip(ringe, ringe[1:]):
+        for i in range(n): bm.faces.new([a_[i], a_[(i + 1) % n], b_[(i + 1) % n], b_[i]])
+    top = bm.verts.new((0, 0, zhi + spitze))
+    for i in range(n): bm.faces.new([ringe[-1][i], ringe[-1][(i + 1) % n], top])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    k = obj(bm, m, 'kappe')
+    # Nähte: dünne Schnüre von der Pelzkante bis zum Knopf
+    bm = bmesh.new()
+    for s in range(bahnen):
+        a = 2 * math.pi * s / bahnen
+        pfad = [punkt(a, z, _profil(profil, z), 0.012) for z in [zlo + (zhi - zlo) * t / 14 for t in range(15)]]
+        pfad.append(Vector((0, 0, zhi + spitze + 0.004)))
+        ringe = []
+        for j, p in enumerate(pfad):
+            d = (pfad[min(j + 1, len(pfad) - 1)] - pfad[max(j - 1, 0)]).normalized()
+            t1 = d.cross(Vector((0, 0, 1)) if abs(d.z) < 0.95 else Vector((1, 0, 0))).normalized(); t2 = d.cross(t1)
+            ringe.append([bm.verts.new(p + 0.0042 * (t1 * math.cos(2 * math.pi * q / 6) + t2 * math.sin(2 * math.pi * q / 6))) for q in range(6)])
+        for a_, b_ in zip(ringe, ringe[1:]):
+            for q in range(6): bm.faces.new([a_[q], a_[(q + 1) % 6], b_[(q + 1) % 6], b_[q]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj(bm, naht_m, 'naehte')
+    return k
+
 @helm
 def kolpak():
-    # Polen: hochgeschlagener Rand aus dunklem Pelz, darüber eine runde Kappe aus krapprotem Tuch
-    drehkoerper([(0.14, 1.1), (0.152, 1.2), (0.2, 1.26), (0.255, 1.23), (0.272, 1.1)], PELZ_DUNKEL(), 'pelz')
-    drehkoerper([(0.26, 0.99), (0.29, 0.97), (0.322, 0.88), (0.346, 0.7), (0.358, 0.4)], TUCH_ROT(), 'kappe', spitze=(0.01, 0.363))
+    # Polen: hochgeschlagener Rand aus dunklem, zottigem Pelz (Strähnen und abstehende Büschel in drei Tönen), darüber
+    # eine runde Kappe aus krapprotem Tuch, aus sechs Bahnen genäht (die Nähte als dunkle Schnüre), oben ein Knopf
+    # aus gedrehter Schnur
+    pelzrand([(0.138, 1.08), (0.15, 1.2), (0.18, 1.27), (0.215, 1.29), (0.25, 1.26), (0.268, 1.18), (0.276, 1.06)],
+             [PELZ_TIEF(), PELZ_DUNKEL(), PELZ_SPITZE()])
+    kappe_bahnen([(0.255, 1.0), (0.282, 0.995), (0.31, 0.95), (0.335, 0.84), (0.355, 0.66), (0.368, 0.44), (0.375, 0.2)],
+                 TUCH_ROT(), TUCH_NAHT(), spitze=0.003)
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.013)
+    for v in bm.verts: v.co = Vector((v.co.x, v.co.y, v.co.z * 0.75 + 0.383))
+    obj(bm, TUCH_NAHT(), 'knopf')
 
 @helm
 def sueveg():
