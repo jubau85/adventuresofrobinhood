@@ -423,7 +423,7 @@ function dropAnimal(a, dur, by = null) {
 // Fällt ein Reiter (units.js unitDown), bleibt sein Pferd: Manchmal ist es mitgetroffen und liegt neben ihm, meist
 // scheut es und läuft ein Stück davon. Ein herrenloses Pferd kannst du einfangen (hinreiten oder -gehen): Es kommt in
 // dein Gepäck. Wer sich nicht darum kümmert, dem läuft es fort (verschwindet fern vom Helden wie anderes Wild).
-const ROSS_TIER = { klepper: 'klepper', zelter: 'klepper', schlachtross: 'schlachtross', packpferd: 'packpferd' };
+const ROSS_TIER = { klepper: 'klepper', zelter: 'klepper', renner: 'klepper', saumpferd: 'packpferd', maultier: 'packpferd', schlachtross: 'schlachtross', kastilier: 'schlachtross', packpferd: 'packpferd' };
 const LEDIG_MAX = 24;
 G.reiterFaellt = (t, killer) => {
   if (!G.animals || tierGast() || !t.eq || !t.eq.pferd) return;

@@ -32,13 +32,14 @@ import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSi
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
+import { strassenBauTick } from './strassen.js';
 import { updateCheats, cheatDo, teleport } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
 import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
 import { updateTime, passHours } from './sim.js';
 import { nah3dStats } from './nah3d.js';
-import { MINI_STUFEN, MINI_LUPE, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
+import { MINI_STUFEN, MINI_LUPE, compassHover, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
   cycleLogMode, cycleBattleBar, renderBattleBar,
@@ -1133,6 +1134,10 @@ function bindInput() {
     G.hoverAnimal = an;
     G.hoverBuilding = u || an ? null : buildingAtScreen(e.clientX - r.left, e.clientY - r.top);
     viewCanvas.style.cursor = (u && u.group) || an ? 'crosshair' : 'pointer';
+    // Über dem Kompass: der Wind in Worten
+    const wt = compassHover(e.clientX - r.left, e.clientY - r.top);
+    const tip = wt ? `Kompass · Wind: ${wt}` : '';
+    if (viewCanvas.title !== tip) viewCanvas.title = tip;
   });
   viewCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
   viewCanvas.addEventListener('wheel', (e) => { e.preventDefault(); const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; zoom(Math.exp(-Math.max(-120, Math.min(120, d)) * 0.0016)); }, { passive: false });
@@ -1211,6 +1216,7 @@ function resize() {
 function step(dt) {
   updateTime(dt);
   updateWeather(dt);
+  strassenBauTick(dt);
   updateUnits(dt);
   updateGroups(dt);
   updateCommanders(dt);

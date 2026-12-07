@@ -2151,10 +2151,15 @@ function addShores(W) {
   W.tiles.set(out);
 }
 
-const WALLED = { spieler: 6, burg: 6, halle: 5 };
+// Ummauerte Orte: WALLED sagt, wie weit südlich der Mitte die Straße ankommt, HOF die halbe Breite des Vierecks
+// (Hof samt Mauer), in dem keine Straße laufen soll. Ashcombe hält bis zum äußeren Ring der größten Burg (Festung mit
+// Vorburg, plots.js) alles frei (seit 0.8.52): Keine Straße läuft mehr an der Palisade entlang oder durch sie hindurch,
+// nur die Zufahrt führt geradeaus durch die Tore bis zum Bergfried.
+const WALLED = { spieler: 20, burg: 7, halle: 5 };
+const HOF = { spieler: 19, burg: 6, halle: 4 };
 
 function roadPoint(s) {
-  // Ummauerte Orte werden über das Tor (Südwestseite) angefahren, sonst die Ortsmitte
+  // Ummauerte Orte werden über das Tor im Süden angefahren, sonst die Ortsmitte
   if (WALLED[s.type]) return { x: s.tx, y: s.ty + WALLED[s.type] };
   return { x: s.tx, y: s.ty };
 }
@@ -2268,9 +2273,9 @@ function buildRoads(W) {
   // Innenhöfe ummauerter Orte sind für Straßen tabu
   const yard = new Uint8Array(N * N);
   for (const s of W.sites) {
-    const r = WALLED[s.type];
-    if (!r) continue;
-    for (let oy = -r + 1; oy <= r - 1; oy++) for (let ox = -r + 1; ox <= r - 1; ox++) {
+    const h = HOF[s.type];
+    if (!h) continue;
+    for (let oy = -h; oy <= h; oy++) for (let ox = -h; ox <= h; ox++) {
       const x = s.tx + ox, y = s.ty + oy;
       if (x >= 0 && y >= 0 && x < N && y < N) yard[y * N + x] = 1;
     }
@@ -2328,8 +2333,8 @@ export function strassePlanen(W, a, b) {
   if (!W._strasseMeiden) {
     const yard = new Set(), avoid = new Set();
     for (const s of W.sites) {
-      const r = WALLED[s.type];
-      if (r) for (let oy = -r + 1; oy <= r - 1; oy++) for (let ox = -r + 1; ox <= r - 1; ox++) yard.add((s.ty + oy) * N + s.tx + ox);
+      const h = HOF[s.type];
+      if (h) for (let oy = -h; oy <= h; oy++) for (let ox = -h; ox <= h; ox++) yard.add((s.ty + oy) * N + s.tx + ox);
       if (REMOTE[s.type]) for (let oy = -8; oy <= 8; oy++) for (let ox = -8; ox <= 8; ox++) if (ox * ox + oy * oy <= 64) avoid.add((s.ty + oy) * N + s.tx + ox);
     }
     W._strasseMeiden = { yard, avoid };
@@ -2365,7 +2370,7 @@ function placeDocks(W) {
     if (!s.port) continue;
     let best = null;
     const cands = [];
-    const minR = (WALLED[s.type] || 3) + 2.5;
+    const minR = ({ spieler: 6, burg: 6, halle: 5 }[s.type] || 3) + 2.5;
     for (let y = s.ty - 15; y <= s.ty + 15; y++) for (let x = s.tx - 15; x <= s.tx + 15; x++) {
       if (!water(x, y) || Math.hypot(x - s.tx, y - s.ty) < minR) continue;
       let n = 0;
@@ -2427,7 +2432,8 @@ function addFields(W, s, rng) {
   const keepR = s.type === 'halle' ? PALISADE_R + 1.4 : 0;
   for (let k = 0; k < n; k++) {
     const a = rng() * Math.PI * 2;
-    const r = (s.type === 'spieler' || s.plotSeat ? 11 : s.cityPlan ? s.clear + 1.5 : 5.5) + rng() * 3;
+    // Ashcombe: vor dem äußeren Ring der größten Burg, damit die Bauplätze davor Raum haben
+    const r = (s.type === 'spieler' ? 21 : s.plotSeat ? 11 : s.cityPlan ? s.clear + 1.5 : 5.5) + rng() * 3;
     const cx = Math.floor(s.x + Math.cos(a) * r), cy = Math.floor(s.y + Math.sin(a) * r);
     const w = 2 + Math.floor(rng() * 3), h = 2 + Math.floor(rng() * 2);
     for (let y = cy; y < cy + h; y++) for (let x = cx; x < cx + w; x++) {

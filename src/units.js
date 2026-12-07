@@ -226,7 +226,8 @@ export function unitSpeed(u, raw = false) {
   let s = u.st.speed * (t === T.WATER ? (iceAt(G.world, u.x, u.y) ? 0.6 : 0) : TERRAIN_SPEED[t]);
   // Durch die Furt watet man langsam, auch zu Pferd
   if (t === T.BRIDGE && fordAt(G.world, u.x, u.y)) s *= 0.4;
-  if (u.mounted && u.st.horse) s *= (1 + u.st.horse.speed) * (t === T.FOREST ? 0.72 : 1);
+  // Im Wald hält ein Reiter an; das Maultier geht trittsicher weiter (gelaende)
+  if (u.mounted && u.st.horse) s *= (1 + u.st.horse.speed) * (t === T.FOREST ? (u.st.horse.gelaende ? 0.92 : 0.72) : 1);
   if (u.kind !== 'peasant' && !u.run) s *= WALK;
   if (!raw && u.kind !== 'player' && (u.combatT > 0 || (G.bb && u.bnr))) s *= FIGHT_STEP;
   // Mit eigenen Karren und Wagen (fuhrpark.js) geht es auf dem Marsch langsamer, nicht im Kampf

@@ -44,6 +44,7 @@ function change(w) {
   w.until = absHours() + rand(3, 10);
   // Ein Gewitter ist heftig und kurz
   if (w.kind === 'gewitter') { w.int = rand(0.75, 1); w.until = absHours() + rand(1.5, 3.5); w.haus = 0; }
+  windZiel(w);
   if (w.kind === prev) return;
   const p = G.s;
   if (prev === 'gewitter' && Math.random() < 0.5) log('Das Gewitter zieht ab, der Donner wird leiser.');
@@ -53,10 +54,70 @@ function change(w) {
   else if (w.kind === 'nebel' && Math.random() < 0.3) log('Nebel zieht auf.');
 }
 
+// ---------------------------------------------------------------- Wind
+// Der Wind gehört zum Wetter (w.wind, mit dem Wetter für alle Mitspieler gleich): dir ist die Richtung, in die er weht
+// (Bogenmaß auf der Karte: 0 nach Osten, π/2 nach Süden), str die Stärke von 0 (Flaute) bis 1 (Sturm). Über Europa
+// wehen meist Westwinde aus West bis Südwest; im Gewitter stürmt es, bei Nebel und an klaren Tagen fällt oft Flaute ein.
+// Richtung und Stärke laufen dem Ziel des Wetters langsam nach, so dreht und frischt der Wind über Stunden.
+export const WIND_STUFEN = [[0.08, 'Flaute'], [0.3, 'schwacher Wind'], [0.55, 'frischer Wind'], [0.8, 'starker Wind'], [9, 'Sturm']];
+const WIND_HER = ['Westwind', 'Nordwestwind', 'Nordwind', 'Nordostwind', 'Ostwind', 'Südostwind', 'Südwind', 'Südwestwind'];
+function windZiel(w) {
+  const wi = w.wind || (w.wind = { dir: rand(-0.7, 0.5), str: rand(0.25, 0.55) });
+  const k = w.kind;
+  // Meist aus Westen bis Südwesten (weht nach Osten bis Nordosten), selten aus Norden oder Osten
+  const r = Math.random();
+  wi.sollDir = r < 0.62 ? rand(-0.9, 0.25) : r < 0.8 ? rand(0.25, 1.4) : r < 0.92 ? rand(2.4, 3.6) : rand(-2.2, -0.9);
+  if (k === 'gewitter') wi.sollDir = rand(-0.2, 0.8);
+  wi.soll = k === 'gewitter' ? rand(0.82, 1) : k === 'nebel' ? rand(0, 0.06) : k === 'regen' ? rand(0.35, 0.75) : k === 'schnee' ? rand(0.25, 0.65)
+    : k === 'wolken' ? rand(0.2, 0.65) : Math.random() < 0.3 ? rand(0, 0.07) : rand(0.15, 0.55);
+}
+function windStep(w, dh) {
+  if (!w.wind || w.wind.soll === undefined) windZiel(w);
+  const wi = w.wind, a = Math.min(1, dh * 0.6);
+  let d = wi.sollDir - wi.dir;
+  while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  wi.dir += d * Math.min(1, dh * 0.25) + (Math.random() - 0.5) * 0.4 * Math.min(1, dh);
+  if (wi.dir > Math.PI) wi.dir -= Math.PI * 2; else if (wi.dir < -Math.PI) wi.dir += Math.PI * 2;
+  wi.str = Math.max(0, Math.min(1, wi.str + (wi.soll - wi.str) * a + (Math.random() - 0.5) * 0.08 * Math.min(1, dh)));
+}
+// Wind jetzt: { dir, str } (ohne Wetterstand: leichter Westwind)
+export function windNow() { const wi = G.s && G.s.weather && G.s.weather.wind; return wi ? { dir: wi.dir, str: wi.str } : { dir: 0, str: 0.3 }; }
+export function windStufe(str = windNow().str) { return WIND_STUFEN.find(([g]) => str < g)[1]; }
+// Woher der Wind kommt, als Name (Westwind kommt aus Westen; auf der Karte ist Norden -y)
+export function windName(dir = windNow().dir) {
+  const a = Math.PI - Math.atan2(Math.sin(dir), -Math.cos(dir));   // Herkunft, im Uhrzeigersinn von Westen gezählt
+  return WIND_HER[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+}
+
+// Segeln und Rudern: Anteil der Höchstfahrt eines Schiffs auf Kurs h (Bogenmaß auf der Karte) bei diesem Wind.
+// th = Winkel zwischen Kurs und Windrichtung (0 = Wind von achtern, π = Wind von vorn). Ein Rahsegel (Knorr, Kogge,
+// Langschiff) läuft vor dem Wind am besten und kommt kaum höher als quer zum Wind; das Lateinersegel des Südens (Busse,
+// Galeere) kann etwas höher an den Wind. Ohne Segelwind greift die Mannschaft zu den Riemen (ruder = Anteil der
+// Höchstfahrt unter Riemen): Ruderschiffe kommen so gut voran, schwere Segler nur sehr langsam, gegen den Wind langsamer.
+const SEGEL_POLAR = {
+  rah: [[0, 0.95], [0.8, 1], [1.6, 0.82], [1.95, 0.4], [2.15, 0]],
+  latein: [[0, 0.82], [0.8, 0.95], [1.6, 0.95], [2.1, 0.45], [2.4, 0]],
+};
+function segelPolar(rigg, th) {
+  const P = SEGEL_POLAR[rigg] || SEGEL_POLAR.rah;
+  for (let k = 1; k < P.length; k++) if (th <= P[k][0]) { const [a, va] = P[k - 1], [b, vb] = P[k]; return va + (vb - va) * (th - a) / (b - a); }
+  return 0;
+}
+export function segelFahrt(h, rigg = 'rah', ruder = 0.15) {
+  const wd = windNow();
+  let th = Math.abs(h - wd.dir) % (Math.PI * 2);
+  if (th > Math.PI) th = Math.PI * 2 - th;
+  // Segelkraft: bei Flaute nichts, bei frischem Wind volle Fahrt, im Sturm etwas mehr
+  const kraft = wd.str < 0.08 ? 0 : Math.min(1.2, (wd.str - 0.04) / 0.46);
+  const sv = segelPolar(rigg, th) * kraft, rv = ruder * (1 - 0.6 * wd.str * Math.max(0, -Math.cos(th)));
+  return sv >= rv ? { f: sv, segel: true } : { f: rv, segel: false };
+}
+
 // Stündlich weiter: Schneedecke wächst bei Schneefall und schmilzt sonst je nach Jahreszeit
 function advance(dh) {
   const w = G.s.weather;
   if (absHours() >= w.until) change(w);
+  windStep(w, dh);
   const se = seasonIndex(), h = hourOf();
   const before = G.s.snow || 0;
   if (w.kind === 'schnee') G.s.snow = Math.min(1, before + dh * 0.085 * w.int);

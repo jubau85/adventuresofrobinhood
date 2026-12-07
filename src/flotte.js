@@ -18,30 +18,31 @@ import { siteById } from './economy.js';
 import { partyMembers, placeNear, inCombat } from './units.js';
 import { troopList, garrisonBanners } from './banner.js';
 import { fuhrDabei } from './fuhrpark.js';
+import { windNow, windName, windStufe, segelFahrt } from './weather.js';
 
 export const FL_ARTEN = {
   knorr: {
-    name: 'Knorr', plaetze: 30, stall: 0, v: 3.2, dreh: 1.0, preis: 450, unterhalt: 2, art: 'handel', gg: 'skandinavien', sc: 0.8,
+    name: 'Knorr', plaetze: 30, stall: 0, v: 3.2, dreh: 1.0, rigg: 'rah', ruder: 0.22, preis: 450, unterhalt: 2, art: 'handel', gg: 'skandinavien', sc: 0.8,
     see: ['skandinavien', 'nord', 'keltisch', 'atlantik'],
     text: 'Breites, hochbordiges Handelsschiff der Nordleute mit Rahsegel. Wenig Tiefgang, billig im Unterhalt.',
   },
   snekke: {
-    name: 'Langschiff', plaetze: 40, stall: 0, v: 3.6, dreh: 1.35, preis: 750, unterhalt: 3, art: 'krieg', gg: 'skandinavien', sc: 0.9,
+    name: 'Langschiff', plaetze: 40, stall: 0, v: 3.6, dreh: 1.35, rigg: 'rah', ruder: 0.55, preis: 750, unterhalt: 3, art: 'krieg', gg: 'skandinavien', sc: 0.9,
     see: ['skandinavien', 'keltisch', 'nord'],
     text: 'Schmale Snekke mit zwanzig Ruderbänken. Schnell und wendig, auch gegen den Wind, aber eng für Pferde.',
   },
   kogge: {
-    name: 'Kogge', plaetze: 60, stall: 0, v: 3.0, dreh: 0.85, preis: 1100, unterhalt: 4, art: 'handel', gg: 'nord', sc: 1.0,
+    name: 'Kogge', plaetze: 60, stall: 0, v: 3.0, dreh: 0.85, rigg: 'rah', ruder: 0.1, preis: 1100, unterhalt: 4, art: 'handel', gg: 'nord', sc: 1.0,
     see: ['nord', 'atlantik', 'skandinavien'],
     text: 'Bauchiges Frachtschiff mit flachem Boden, Heckruder und Kastellen. Viel Platz für Männer und Ladung.',
   },
   busse: {
-    name: 'Busse', plaetze: 80, stall: 40, v: 2.6, dreh: 0.75, preis: 1700, unterhalt: 6, art: 'handel', gg: 'atlantik', sc: 1.15,
+    name: 'Busse', plaetze: 80, stall: 40, v: 2.6, dreh: 0.75, rigg: 'latein', ruder: 0.1, preis: 1700, unterhalt: 6, art: 'handel', gg: 'atlantik', sc: 1.15,
     see: ['atlantik', 'mittelmeer', 'nord', 'andalus'],
     text: 'Großes Transportschiff (Nef) mit Pferdeställen im Bauch. So setzte König Richard 1190 sein Heer über.',
   },
   galeere: {
-    name: 'Galeere', plaetze: 50, stall: 0, v: 3.8, dreh: 1.3, preis: 1900, unterhalt: 9, art: 'krieg', gg: 'mittelmeer', sc: 1.05,
+    name: 'Galeere', plaetze: 50, stall: 0, v: 3.8, dreh: 1.3, rigg: 'latein', ruder: 0.62, preis: 1900, unterhalt: 9, art: 'krieg', gg: 'mittelmeer', sc: 1.05,
     see: ['mittelmeer', 'andalus'],
     text: 'Gerudertes Kriegsschiff des Mittelmeers mit Rammsporn. Die schnellste Wahl, aber die Ruderer wollen Lohn.',
   },
@@ -306,6 +307,16 @@ export function flotteKlick(x, y) {
   if (!(f.landT > G.time)) { f.landT = G.time + 4; log('Dort ist Land. Klick aufs Wasser, um Kurs zu setzen; dicht am Ufer legst du mit E an.', 'info'); }
 }
 function flWinkel(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+// Fahrt der Flotte auf Kurs h: die des langsamsten Schiffs, je Schiff Segel oder Riemen, was schneller ist
+// (Segel und Riemen je Schiffsart: weather.js segelFahrt)
+export function flFahrt(f, h) {
+  let v = 99, segel = true;
+  for (const s of f.schiffe) {
+    const A = FL_ARTEN[s.art], q = segelFahrt(h, A.rigg, A.ruder), w = A.v * q.f;
+    if (w < v) { v = w; segel = q.segel; }
+  }
+  return { v: v === 99 ? 0 : v, segel };
+}
 export function flotteTick(dt) {
   const f = flotte(), p = G.s.player;
   if (!f || !f.see || p.dead) return;
@@ -328,8 +339,10 @@ export function flotteTick(dt) {
     const st = dreh * dt * (0.4 + 0.6 * Math.min(1, f.v / Math.max(0.1, vmax) + 0.35));
     f.h = flWinkel(f.h + Math.max(-st, Math.min(st, diff)));
   }
-  // Beim scharfen Wenden nimmt das Schiff Fahrt heraus
-  const ziel = vmax * gas * (0.35 + 0.65 * Math.max(0, Math.cos(Math.min(Math.PI / 2, Math.abs(diff)))));
+  // Wind und Riemen bestimmen die Fahrt auf diesem Kurs; beim scharfen Wenden nimmt das Schiff Fahrt heraus
+  const fa = flFahrt(f, f.h);
+  f.segel = fa.segel;
+  const ziel = fa.v * gas * (0.35 + 0.65 * Math.max(0, Math.cos(Math.min(Math.PI / 2, Math.abs(diff)))));
   f.v += ziel > f.v ? Math.min(ziel - f.v, vmax * 0.22 * dt) : Math.max(ziel - f.v, -vmax * 0.5 * dt);
   if (f.v > 0.001) {
     const cx = Math.cos(f.h), cy = Math.sin(f.h), nx = L.x + cx * f.v * dt, ny = L.y + cy * f.v * dt;
@@ -364,8 +377,10 @@ export function flotteTick(dt) {
 export function flottePrompt() {
   const f = flotte();
   if (!f) return null;
-  const kn = Math.round(f.v * 2);
-  return `<b>Auf See</b> · ${f.schiffe.length > 1 ? `${f.schiffe.length} Schiffe in Kolonne` : `${FL_ARTEN[f.schiffe[0].art].name} „${flEsc(f.schiffe[0].name)}“`} · Fahrt ${kn} Knoten · <kbd>W A S D</kbd> steuern, Klick aufs Wasser: Kurs · <kbd>E</kbd> anlegen`;
+  const kn = Math.round(f.v * 2), wd = windNow(), st = windStufe(wd.str);
+  const wind = st === 'Flaute' ? 'Flaute' : `${windName(wd.dir)}, ${st}`;
+  const antrieb = f.v < 0.05 ? '' : flFahrt(f, f.h).segel ? ' · unter Segel' : ' · die Mannschaft rudert';
+  return `<b>Auf See</b> · ${f.schiffe.length > 1 ? `${f.schiffe.length} Schiffe in Kolonne` : `${FL_ARTEN[f.schiffe[0].art].name} „${flEsc(f.schiffe[0].name)}“`} · Fahrt ${kn} Knoten${antrieb} · Wind: ${wind} · <kbd>W A S D</kbd> steuern, Klick aufs Wasser: Kurs · <kbd>E</kbd> anlegen`;
 }
 
 // Täglicher Unterhalt: Mannschaft, Ruderer, Ausbesserung
@@ -436,4 +451,4 @@ export function werftView(site) {
   return html;
 }
 
-if (typeof window !== 'undefined') window.__ritterFlotte = { flotte, flotteKaufen, flotteVerkaufen, flotteEinschiffen, flotteAnlanden, flotteKlick, flotteBedarf, flotteBlock, flotteNahe, dailyFlotte, flArtenHier, flotteBilder };
+if (typeof window !== 'undefined') window.__ritterFlotte = { flotte, flotteKaufen, flotteVerkaufen, flotteEinschiffen, flotteAnlanden, flotteKlick, flotteBedarf, flotteBlock, flotteNahe, dailyFlotte, flArtenHier, flotteBilder, flFahrt, flottePrompt };

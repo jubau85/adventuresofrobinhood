@@ -1,7 +1,7 @@
 // Die eigene Burg: Ausbau, Produktion, Anwerben, Garnison, Überfälle.
 
 import { G, log, homeName, tagStaerke } from './state.js';
-import { BUILDINGS, CLASSES, GOOD_IDS, GOODS, DAY_LEN, CASTLE_BONUS, FOOD_GOODS, FOOD_PRICE, T, CASTLE_LAYOUT, CASTLE_TOWERS, CASTLE_KEEP, MAP_K, ALLY_DEFENSE } from './data.js';
+import { BUILDINGS, CLASSES, ITEMS, GOOD_IDS, GOODS, DAY_LEN, CASTLE_BONUS, FOOD_GOODS, FOOD_PRICE, T, CASTLE_LAYOUT, CASTLE_TOWERS, CASTLE_KEEP, MAP_K, ALLY_DEFENSE } from './data.js';
 import { rand, randInt, pick, mulberry32 } from './rng.js';
 import { makeUnit, randomName, partyMembers, rebuildUnits, placeNear, computeStats, grantXp, spawnPeasants } from './units.js';
 import { isAlly, alliesCount, addRenown, changeRep, isHostileFaction } from './politics.js';
@@ -367,7 +367,9 @@ export function levelName() { return BUILDINGS.burg.levels[G.s.castle.level].nam
 
 export function partyCap() { return 2 + bLevel('kaserne') * 2 + (G.s.castle.level >= 3 ? 2 : 0); }
 
-export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap() + fuhrCap(); }
+export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap() + fuhrCap() + saumLast(); }
+// Saumpferd und Maultier tragen Gepäck (ITEMS.last), wenn du oder ein Gefährte sie reitet
+function saumLast() { return [G.s.player, ...partyMembers()].reduce((a, u) => a + ((u && u.eq && ITEMS[u.eq.pferd] && ITEMS[u.eq.pferd].last) || 0), 0); }
 // Der Tross: Je drei Mann im Feld trägt einer mehr (Packpferde, Karren)
 function trossCap() {
   const L = G.s.troops;

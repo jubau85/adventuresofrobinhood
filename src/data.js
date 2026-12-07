@@ -318,21 +318,30 @@ export const ITEMS = {
   // Pavese: mannshoher Setzschild der Stadtmilizen und Armbrustschützen, schwer zu tragen
   pavese: { name: 'Pavese', slot: 'schild', kg: 12, def: 4, block: 0.5, slow: 0.08, price: 140, tier: 2 },
 
+  // Pferde um 1190 (seit 0.8.52 sieben statt drei; die Stallungen deiner Burg bieten je Stufe mehr): Saumpferd trägt
+  // Gepäck (last: mehr Ladung), das Maultier geht sicher durch Wald und Hügel (gelaende), der Renner ist das schnelle
+  // Jagd- und Kundschafterpferd, der Hengst aus Kastilien das teuerste Streitross der Zeit
   klepper: { name: 'Klepper', slot: 'pferd', kg: 380, speed: 0.45, atk: 1, def: 0, price: 120, tier: 1 },
+  saumpferd: { name: 'Saumpferd', slot: 'pferd', kg: 400, speed: 0.3, atk: 0, def: 0, last: 12, price: 90, tier: 1 },
+  maultier: { name: 'Maultier', slot: 'pferd', kg: 360, speed: 0.38, atk: 0, def: 1, last: 6, gelaende: 1, price: 160, tier: 1 },
   zelter: { name: 'Zelter', slot: 'pferd', kg: 420, speed: 0.7, atk: 1, def: 1, price: 320, tier: 2 },
+  renner: { name: 'Renner', slot: 'pferd', kg: 430, speed: 0.9, atk: 2, def: 0, price: 520, tier: 2 },
   schlachtross: { name: 'Schlachtross', slot: 'pferd', kg: 650, speed: 0.55, atk: 4, def: 3, price: 950, tier: 3 },
+  kastilier: { name: 'Hengst aus Kastilien', slot: 'pferd', kg: 620, speed: 0.68, atk: 5, def: 3, price: 1500, tier: 3 },
 };
+// Streitrösser: tragen die Schabracke in deinen Farben (render.js) und zählen beim Tjost voll
+export const ROSS = { schlachtross: 1, kastilier: 1 };
 export const SLOTS = ['waffe', 'ruestung', 'schild', 'pferd'];
 export const SLOT_NAME = { waffe: 'Waffe', ruestung: 'Rüstung', schild: 'Schild', pferd: 'Pferd' };
 
 // Was die Händler je Siedlungstyp anbieten
 export const SHOPS = {
-  stadt: ['dolch', 'kurzschwert', 'falchion', 'streitkolben', 'speer', 'wurfspeer', 'kurzbogen', 'langschwert', 'streitaxt', 'armbrust', 'gambeson', 'lederwams', 'kettenhemd', 'holzschild', 'rundschild', 'drachenschild', 'klepper', 'zelter'],
-  burg: ['langschwert', 'ritterschwert', 'streitkolben', 'kriegshammer', 'armbrust', 'kettenhemd', 'schuppenpanzer', 'kettenruestung', 'drachenschild', 'wappenschild', 'schlachtross'],
+  stadt: ['dolch', 'kurzschwert', 'falchion', 'streitkolben', 'speer', 'wurfspeer', 'kurzbogen', 'langschwert', 'streitaxt', 'armbrust', 'gambeson', 'lederwams', 'kettenhemd', 'holzschild', 'rundschild', 'drachenschild', 'klepper', 'saumpferd', 'zelter'],
+  burg: ['langschwert', 'ritterschwert', 'streitkolben', 'kriegshammer', 'armbrust', 'kettenhemd', 'schuppenpanzer', 'kettenruestung', 'drachenschild', 'wappenschild', 'renner', 'schlachtross'],
   halle: ['beil', 'speer', 'wurfspeer', 'streitaxt', 'daenenaxt', 'kurzbogen', 'langbogen', 'gambeson', 'lederwams', 'rundschild', 'klepper'],
-  dorf: ['knueppel', 'dolch', 'beil', 'schleuder', 'speer', 'kurzbogen', 'gambeson', 'holzschild', 'klepper'],
-  abtei: ['gambeson', 'lederwams', 'holzschild', 'zelter'],
-  markt: ['dolch', 'kurzschwert', 'falchion', 'langschwert', 'daenenaxt', 'gambeson', 'kettenhemd', 'rundschild', 'drachenschild', 'wappenschild', 'klepper', 'zelter', 'schlachtross'],
+  dorf: ['knueppel', 'dolch', 'beil', 'schleuder', 'speer', 'kurzbogen', 'gambeson', 'holzschild', 'klepper', 'saumpferd'],
+  abtei: ['gambeson', 'lederwams', 'holzschild', 'zelter', 'maultier'],
+  markt: ['dolch', 'kurzschwert', 'falchion', 'langschwert', 'daenenaxt', 'gambeson', 'kettenhemd', 'rundschild', 'drachenschild', 'wappenschild', 'klepper', 'saumpferd', 'maultier', 'zelter', 'renner', 'schlachtross'],
   lager: ['schleuder', 'kurzbogen', 'langbogen', 'eibenbogen', 'lederwams', 'speer', 'wurfspeer', 'beil'],
 };
 
@@ -1005,9 +1014,9 @@ export const BUILDINGS = {
   stall: {
     name: 'Stallungen', desc: 'Pferde für dein Gefolge und Packtiere für den Handel.', levels: [
       null,
-      { cost: { gold: 110, holz: 25 }, days: 1, eff: 'Klepper kaufen, +20 Ladung' },
-      { cost: { gold: 320, holz: 40, stein: 10 }, days: 2, eff: 'Zelter kaufen, +40 Ladung' },
-      { cost: { gold: 750, holz: 40, stein: 40 }, days: 3, eff: 'Schlachtrösser kaufen, +60 Ladung' },
+      { cost: { gold: 110, holz: 25 }, days: 1, eff: 'Klepper, Saumpferd und Maultier kaufen, +20 Ladung' },
+      { cost: { gold: 320, holz: 40, stein: 10 }, days: 2, eff: 'dazu Zelter und Renner, +40 Ladung' },
+      { cost: { gold: 750, holz: 40, stein: 40 }, days: 3, eff: 'dazu Schlachtross und Hengst aus Kastilien, +60 Ladung' },
     ],
   },
   holzfaeller: {

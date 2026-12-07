@@ -3,7 +3,7 @@
 // Wer ein Pferd hat und das Startgeld zahlt, reitet mit: Die Lanze im rechten Moment senken.
 
 import { G, log, homeName, playerColor } from './state.js';
-import { FACTIONS, T, CHUNK, MAP_K } from './data.js';
+import { FACTIONS, T, CHUNK, MAP_K, ROSS } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { makeUnit, rebuildUnits, partyMembers, faceDir, laufPlus } from './units.js';
 import { isoX, isoY } from './iso.js';
@@ -773,7 +773,7 @@ function rideRoute(t, u, x, y, dt, v) {
 // ---------------------------------------------------------------- Zielen (dein Durchgang)
 function playerZone() {
   const p = G.s.player;
-  const horse = p.eq.pferd === 'schlachtross' ? 0.05 : p.eq.pferd === 'klepper' ? 0 : 0.025;
+  const horse = ROSS[p.eq.pferd] ? 0.05 : p.eq.pferd === 'zelter' || p.eq.pferd === 'renner' ? 0.025 : 0;
   return clamp(0.11 + p.level * 0.012 + horse, 0.11, 0.3);
 }
 

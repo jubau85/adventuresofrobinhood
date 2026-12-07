@@ -5,7 +5,7 @@ import { G, homeName, playerColor } from './state.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { updateRiverBarges, riverBarges } from './fluss.js';
 import { flotteBilder } from './flotte.js';
-import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
+import { TW, TH, CHUNK, HMAX, T, ITEMS, ROSS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
 import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset, CATHEDRAL_K } from './world.js';
@@ -29,7 +29,7 @@ import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
 import { tourneyLayout, pavilionSpot, tourneyCore } from './tournament.js';
 import { gallowsFor, vuOffenesGrab } from './justice.js';
-import { snowLevel, lookSeason, treeSeason, weatherKind, precip, blitzLage } from './weather.js';
+import { snowLevel, lookSeason, treeSeason, weatherKind, precip, blitzLage, windNow, windName, windStufe } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
 import { herrById } from './herren.js';
@@ -43,6 +43,7 @@ import { fuhrZug } from './fuhrpark.js';
 import { campaignArrows } from './war.js';
 import { commanderMarks, commanders, cmdName } from './heerfuehrer.js';
 import { bannerFlags } from './banner.js';
+import { bautruppen } from './strassen.js';
 
 // Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
 // und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
@@ -2230,6 +2231,65 @@ function drawStones(c, x, y, n) {
     const ox = (k % 3) * 0.3 - 0.3, oy = (Math.floor(k / 3) % 2) * 0.3 - 0.15, z = Math.floor(k / 6) * 6;
     drawBox(c, x + ox, y + oy, 0.26, 0.26, 6, '#a29d90', z);
   }
+}
+
+// Straßenbautrupp (strassen.js bautruppen): tagsüber hacken Fronbauern den Weg auf, Steinsetzer klopfen Kies oder
+// Pflaster fest, ein Vorarbeiter mit Messstab schaut zu; dahinter Karren und Baustoff, vorn bei einer neuen Straße die
+// Pflöcke der Absteckung. Nachts lagert der Trupp mit Zelt und Feuer am Weg.
+const TRUPP_KITTEL = ['#8a6e4b', '#7d6a55', '#9a8461', '#6f7a55', '#94704a', '#a8946a'];
+function drawPflock(c, x, y, nx, ny) {
+  const [px, py] = P(x, y, 0), [qx, qy] = P(x, y, 9);
+  c.strokeStyle = '#5a4128'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(px, py); c.lineTo(qx, qy); c.stroke();
+  c.fillStyle = '#d8d0bc'; c.fillRect(qx - 1, qy, 2.4, 2.2);
+  // Schnur zum nächsten Pflock
+  if (nx != null) { const [rx, ry] = P(nx, ny, 7); c.strokeStyle = 'rgba(232,224,200,0.75)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(qx, qy + 2); c.lineTo(rx, ry); c.stroke(); }
+}
+function drawKieshaufen(c, x, y) {
+  const [px, py] = P(x, y, 0);
+  c.fillStyle = 'rgba(25,35,15,0.2)'; c.beginPath(); c.ellipse(px + 2, py + 1, 13, 5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#8d8676'; c.beginPath(); c.moveTo(px - 12, py); c.quadraticCurveTo(px - 2, py - 13, px + 12, py); c.closePath(); c.fill();
+  c.fillStyle = '#aaa393'; c.beginPath(); c.moveTo(px - 7, py - 3); c.quadraticCurveTo(px - 2, py - 11, px + 4, py - 5); c.closePath(); c.fill();
+  c.fillStyle = '#6e685c';
+  for (let k = 0; k < 9; k++) { const a = hash2(Math.round(x * 10), k, 51), b2 = hash2(Math.round(y * 10), k, 77); c.fillRect(px - 9 + a * 18, py - 1 - b2 * 8 * (1 - Math.abs(a - 0.5) * 1.6), 1.2, 1.2); }
+}
+function bautruppParts(b) {
+  const out = [], add = (x, y, f, dd = 0) => out.push({ x, y, d: x + y + dd, z: zAt(x, y), f });
+  const sx = -b.dy, sy = b.dx, at = (along, side) => [b.x + b.dx * along + sx * side, b.y + b.dy * along + sy * side];
+  // Karren und Baustoff stehen hinter dem Trupp am Wegrand
+  const hx = b.hinten.x + sx * 0.75, hy = b.hinten.y + sy * 0.75;
+  add(hx, hy, (c) => drawProp(c, { prop: 'karren', x: hx, y: hy, v: b.seed % 2 ? 0.9 : 0.1 }));
+  const [mx, my] = [b.hinten.x - sx * 0.8 + b.dx * 0.4, b.hinten.y - sy * 0.8 + b.dy * 0.4];
+  if (b.stufe >= 3) add(mx, my, (c) => drawStones(c, mx, my, 8));
+  else if (b.stufe === 2) add(mx, my, (c) => drawKieshaufen(c, mx, my));
+  else add(mx, my, (c) => drawLogs(c, mx, my, 4));
+  // Absteckung vor einer neuen Straße
+  for (let k = 0; k < b.vorn.length; k++) {
+    const p = b.vorn[k], q = b.vorn[k + 1];
+    for (const sd of [-0.5, 0.5]) {
+      const x = p.x + sx * sd, y = p.y + sy * sd, n = q ? [q.x + sx * sd, q.y + sy * sd] : [null, null];
+      add(x, y, (c) => drawPflock(c, x, y, n[0], n[1]));
+    }
+  }
+  if (b.nacht) {
+    // Nachtlager: Zelt und Feuer neben dem Weg
+    const [tx, ty] = at(-0.3, 1.25), [fx, fy] = at(0.5, 0.95);
+    add(tx, ty, (c) => drawTent(c, { x: tx, y: ty, wx: 0.85, wy: 0.85, site: 'feuer_trupp' }));
+    add(fx, fy, (c) => drawFire(c, { x: fx, y: fy, camp: true }));
+    const [wx, wy] = at(0.2, 1.55);
+    add(wx, wy, (c) => drawWorker(c, wx, wy, null, b.seed, { col: TRUPP_KITTEL[b.seed % 6], speed: 0.6, role: 'bauer', dir: [fx - wx, fy - wy] }));
+    return out;
+  }
+  // Arbeiter: beim Pflaster mehr Steinsetzer mit Hämmern, beim Kies und neuen Wegen mehr Hacken
+  const tools = b.stufe >= 3 ? ['hammer', 'hacke', 'hammer', 'hammer', 'hacke'] : b.stufe === 2 ? ['hacke', 'hammer', 'hacke', 'hacke'] : b.neu ? ['hacke', 'axt', 'hacke', 'hammer'] : ['hacke', 'hacke', 'hammer'];
+  tools.forEach((t, k) => {
+    const along = 0.45 - k * 0.38, side = (k % 2 ? 1 : -1) * (0.22 + (k % 3) * 0.08), [x, y] = at(along, side);
+    const snd = t === 'hammer' ? (b.stufe >= 2 ? 'meissel' : undefined) : t === 'hacke' ? 'stein' : undefined;
+    add(x, y, (c) => drawWorker(c, x, y, t, b.seed * 0.7 + k * 1.9, { col: TRUPP_KITTEL[(b.seed + k) % 6], speed: 2.6 + (k % 3) * 0.5, dir: [b.dx, b.dy], sound: snd }));
+  });
+  // Vorarbeiter mit Messstab am Rand
+  const [vx, vy] = at(0.1, 1.0);
+  add(vx, vy, (c) => drawWorker(c, vx, vy, null, b.seed + 0.4, { col: '#5d4a3a', hat: '#4a3a2a', speed: 0.8, role: 'hirte', staff: true, dir: [-sx, -sy] }));
+  return out;
 }
 
 // Kleinkram aus York: Fässer, Heuhaufen, Karren, Kisten, Sitzstamm, Kohlenmeiler; gespiegelt nach Zufall des Ortes
@@ -5533,21 +5593,20 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
 // seiner Kachel ab). So werden aus den Treppen der Wegsuche Bögen und schräge Geraden; die Kacheln selbst bleiben.
 const ROAD_DEV = 0.62;
 let roadNetW = null, roadNetCache = null;
-function roadNet(W) {
-  if (roadNetW === W) return roadNetCache;
+// Werkzeuge zum Ablaufen der Ketten; inChain merkt sich alle freien Kacheln, die schon in einer Kette liegen
+function roadNetTools(W, inChain) {
   const N = W.N, tl = W.tiles;
   const ford = W.ford || new Uint8Array(0);
   const road = (i, j) => i >= 0 && j >= 0 && i < N && j < N && (tl[j * N + i] === T.ROAD || (tl[j * N + i] === T.BRIDGE && !ford[j * N + i]));
   const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   const nbs = (i, j) => D4.filter(([dx, dy]) => road(i + dx, j + dy)).map(([dx, dy]) => [i + dx, j + dy]);
   const free = (i, j) => road(i, j) && tl[j * N + i] === T.ROAD && nbs(i, j).length === 2;
-  const seen = new Set(), chains = [], inChain = new Set();
   const walk = (a, b) => {
     // a: Anfang (Kreuzung, Ende oder Brücke), b: erste freie Kachel
     const pts = [[a[0] + 0.5, a[1] + 0.5]], tiles = [a], pin = [true];
     let prev = a, cur = b;
-    while (free(cur[0], cur[1]) && !seen.has(cur[1] * N + cur[0])) {
-      seen.add(cur[1] * N + cur[0]); inChain.add(cur[1] * N + cur[0]);
+    while (free(cur[0], cur[1]) && !inChain.has(cur[1] * N + cur[0])) {
+      inChain.add(cur[1] * N + cur[0]);
       pts.push([cur[0] + 0.5, cur[1] + 0.5]); tiles.push(cur); pin.push(false);
       const nx = nbs(cur[0], cur[1]).find((q) => q[0] !== prev[0] || q[1] !== prev[1]);
       prev = cur; cur = nx;
@@ -5560,19 +5619,23 @@ function roadNet(W) {
     if (brg(tiles[L]) && L > 0) { pts[L] = [(tiles[L][0] + tiles[L - 1][0]) / 2 + 0.5, (tiles[L][1] + tiles[L - 1][1]) / 2 + 0.5]; }
     return { pts, tiles, pin };
   };
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (!road(i, j) || free(i, j)) continue;
-    for (const q of nbs(i, j)) if (free(q[0], q[1]) && !seen.has(q[1] * N + q[0])) chains.push(walk([i, j], q));
-  }
+  // Von einer Kreuzung, einem Ende oder einer Brücke aus in jede freie Richtung
+  const vonEnde = (i, j, out) => {
+    if (!road(i, j) || free(i, j)) return;
+    for (const q of nbs(i, j)) if (free(q[0], q[1]) && !inChain.has(q[1] * N + q[0])) out.push(walk([i, j], q));
+  };
   // Geschlossene Ringe ohne Kreuzung: an einer Stelle festhalten
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (!free(i, j) || seen.has(j * N + i)) continue;
+  const ring = (i, j, out) => {
+    if (!free(i, j) || inChain.has(j * N + i)) return;
     const ch = walk([i, j], nbs(i, j)[0]);
-    seen.add(j * N + i); inChain.add(j * N + i);
+    inChain.add(j * N + i);
     ch.pts.push([i + 0.5, j + 0.5]); ch.tiles.push([i, j]); ch.pin.push(true);
-    chains.push(ch);
-  }
-  // Glätten: wiederholtes [1 2 1]-Mittel, danach die Abweichung von der eigenen Kachel begrenzen
+    out.push(ch);
+  };
+  return { vonEnde, ring };
+}
+// Glätten: wiederholtes [1 2 1]-Mittel, danach die Abweichung von der eigenen Kachel begrenzen
+function roadSmooth(chains) {
   for (const ch of chains) {
     const P = ch.pts, n = P.length, o = P.map((p) => [p[0], p[1]]);
     if (n < 3) continue;
@@ -5597,16 +5660,50 @@ function roadNet(W) {
     ch.box = [x0, y0, x1, y1];
   }
   for (const ch of chains) if (!ch.smooth) { ch.smooth = ch.pts; const xs = ch.pts.map((p) => p[0]), ys = ch.pts.map((p) => p[1]); ch.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
-  // Ketten nach Chunks
+}
+// Ketten nach Chunks (hinzufügen oder entfernen)
+function roadChunkKeys(ch) {
+  const [bx0, by0, bx1, by1] = ch.box, out = [];
+  for (let cy = Math.floor((by0 - 2) / CHUNK); cy <= Math.floor((by1 + 2) / CHUNK); cy++) for (let cx = Math.floor((bx0 - 2) / CHUNK); cx <= Math.floor((bx1 + 2) / CHUNK); cx++) out.push(cy * 100000 + cx);
+  return out;
+}
+function roadNet(W) {
+  if (roadNetW === W) return roadNetCache;
+  const N = W.N, inChain = new Set(), chains = [], { vonEnde, ring } = roadNetTools(W, inChain);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) vonEnde(i, j, chains);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) ring(i, j, chains);
+  roadSmooth(chains);
   const byChunk = new Map();
-  for (const ch of chains) {
-    const [bx0, by0, bx1, by1] = ch.box;
-    for (let cy = Math.floor((by0 - 2) / CHUNK); cy <= Math.floor((by1 + 2) / CHUNK); cy++) for (let cx = Math.floor((bx0 - 2) / CHUNK); cx <= Math.floor((bx1 + 2) / CHUNK); cx++) {
-      const k = cy * 100000 + cx; if (!byChunk.has(k)) byChunk.set(k, []); byChunk.get(k).push(ch);
-    }
-  }
+  for (const ch of chains) for (const k of roadChunkKeys(ch)) { if (!byChunk.has(k)) byChunk.set(k, []); byChunk.get(k).push(ch); }
   roadNetW = W; roadNetCache = { chains, inChain, byChunk };
   return roadNetCache;
+}
+// Neue oder geänderte Wegkacheln zur Laufzeit (strassen.js, Bautrupps): nur die Ketten in der Nähe neu ablaufen, statt das
+// ganze Netz der Karte. Gibt das Rechteck zurück, in dem sich die Linienzüge geändert haben können (oder null).
+function roadNetPatch(W, tiles) {
+  if (roadNetW !== W || !tiles.length) return null;
+  const net = roadNetCache, N = W.N;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const i of tiles) { const x = i % N, y = Math.floor(i / N); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  x0 -= 2; y0 -= 2; x1 += 2; y1 += 2;
+  const inR = (t) => t[0] >= x0 && t[0] <= x1 && t[1] >= y0 && t[1] <= y1;
+  const weg = new Set();
+  for (let cy = Math.floor(y0 / CHUNK); cy <= Math.floor(y1 / CHUNK); cy++) for (let cx = Math.floor(x0 / CHUNK); cx <= Math.floor(x1 / CHUNK); cx++) {
+    for (const ch of net.byChunk.get(cy * 100000 + cx) || []) if (!weg.has(ch) && ch.tiles.some(inR)) weg.add(ch);
+  }
+  const cand = [];
+  for (const ch of weg) {
+    for (const t of ch.tiles) { net.inChain.delete(t[1] * N + t[0]); cand.push(t); }
+    for (const k of roadChunkKeys(ch)) { const l = net.byChunk.get(k); if (l) { const r = l.filter((q) => q !== ch); if (r.length) net.byChunk.set(k, r); else net.byChunk.delete(k); } }
+  }
+  if (weg.size) net.chains = net.chains.filter((ch) => !weg.has(ch));
+  for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) cand.push([i, j]);
+  const neu = [], { vonEnde, ring } = roadNetTools(W, net.inChain);
+  for (const [i, j] of cand) vonEnde(i, j, neu);
+  for (const [i, j] of cand) ring(i, j, neu);
+  roadSmooth(neu);
+  for (const ch of neu) { net.chains.push(ch); for (const k of roadChunkKeys(ch)) { if (!net.byChunk.has(k)) net.byChunk.set(k, []); net.byChunk.get(k).push(ch); } }
+  return [x0, y0, x1, y1];
 }
 
 // Landstraßen: so viel breiter als das Pflaster der Städte (Wegdecke gut 22 Bildpunkte, mit Rand 30)
@@ -6260,7 +6357,7 @@ function drawWaterShimmer(c, minX, maxX, minY, maxY) {
 }
 
 // ---------------------------------------------------------------- Figuren
-const HORSES = { klepper: '#7a5232', zelter: '#b8b0a2', schlachtross: '#2e2925' };
+const HORSES = { klepper: '#7a5232', saumpferd: '#6b5a44', maultier: '#5a4637', zelter: '#b8b0a2', renner: '#8c4a22', schlachtross: '#2e2925', kastilier: '#d6d0c4' };
 
 function drawHorse(c, col, t, moving, look) {
   const s = moving ? Math.sin(t * 9) * 3 : 0;
@@ -6837,7 +6934,7 @@ function drawFigureBody(c, u, L, m) {
       c.beginPath(); c.moveTo(0.4, by - 7); c.lineTo(2.6, by - 3.4); c.lineTo(2, by + 2.2); c.stroke();
       c.lineCap = 'butt';
       c.fillStyle = '#2a2018'; c.fillRect(1.2, by + 1.6, 2.6, 1.5);
-    } else { drawHorse(c, HORSES[u.eq.pferd] || '#7a5232', u.anim, u.moving, u.eq.pferd === 'schlachtross' ? L : null); by = -12; }
+    } else { drawHorse(c, HORSES[u.eq.pferd] || '#7a5232', u.anim, u.moving, ROSS[u.eq.pferd] ? L : null); by = -12; }
   }
   else if (low) {
     by = 5;
@@ -7347,7 +7444,7 @@ function horseGait(u) {
 // Pferd eines Reiters: Sattelpunkt (im gespiegelten Raum der Figur) und eine Malfunktion.
 // front: Blick genau von vorn, dann steht der Kopf des Pferdes vor dem Reiter und wird nach ihm gemalt.
 function horse3dFor(u, L) {
-  const kind = u.eq.pferd === 'schlachtross' ? 'ross' : 'pferd';
+  const kind = ROSS[u.eq.pferd] ? 'ross' : 'pferd';
   if (!horseReady(kind)) return null;
   const { anim, phase } = horseGait(u);
   const color = kind === 'ross' ? (u.tunic || L.tunic || '#7a2a22') : HORSES[u.eq.pferd] || '#7a5232';
@@ -7455,7 +7552,7 @@ function drawModel3d(c, u, L, m, key) {
   // Zu Pferd: Pferd malen, Reiter mit der Hüfte auf den Sattel
   let ox = 0, oy = 0, horse = null, near = null;
   if (m) {
-    const kind = u.eq.pferd === 'schlachtross' ? 'ross' : 'pferd';
+    const kind = ROSS[u.eq.pferd] ? 'ross' : 'pferd';
     if (horseReady(kind)) {
       const { anim: ha, phase } = horseGait(u);
       const hc = kind === 'ross' ? (u.tunic || L.tunic || playerColor()) : HORSES[u.eq.pferd] || '#7a5232';
@@ -7551,7 +7648,7 @@ function drawModel3d(c, u, L, m, key) {
 export function figureSnapshot(o) {
   const u = o.unit, m = !!o.mounted;
   const key = modelFor(u, m);
-  if (!key || (m && !horseReady(u.eq.pferd === 'schlachtross' ? 'ross' : 'pferd'))) return null;
+  if (!key || (m && !horseReady(ROSS[u.eq.pferd] ? 'ross' : 'pferd'))) return null;
   modelHas(key, o.anim);   // Kampfbilder werden erst bei Bedarf geladen: hier anfordern
   u._pose = { anim: o.anim, frame: o.frame }; u._dir = o.dir; u._snap = true; u._noCape = !o.cape;
   u.facing = 1; u.moving = false; u.mounted = m;
@@ -8348,7 +8445,9 @@ export function animalAtScreen(px, py) {
 
 // ---------------------------------------------------------------- Rauch, Schnee, Vögel
 function smokeEmit(x, y, rate) {
-  if (Math.random() < rate) smoke.push({ x, y, vx: 4 + Math.random() * 4, vy: -12 - Math.random() * 6, r: 2.5, life: 0, max: 2.5 + Math.random() });
+  // Der Rauch zieht mit dem Wind: bei Flaute steigt er fast senkrecht, im Sturm reißt er flach ab
+  const ws = windScreen();
+  if (Math.random() < rate) smoke.push({ x, y, vx: ws.x * (2 + 26 * ws.str) + (Math.random() - 0.5) * 3, vy: -12 - Math.random() * 6 + ws.y * 10 * ws.str, r: 2.5, life: 0, max: 2.5 + Math.random() });
 }
 
 function drawSmoke(c, dt) {
@@ -8362,11 +8461,17 @@ function drawSmoke(c, dt) {
   if (smoke.length > 300) smoke.splice(0, smoke.length - 300);
 }
 
+// Wind als Richtung im Bild (Einheitsvektor) und Stärke 0..1 (weather.js: dir auf der Karte, 0 = nach Osten)
+function windScreen() {
+  const wd = windNow(), dx = Math.cos(wd.dir), dy = Math.sin(wd.dir);
+  const sx = (dx - dy) * HW, sy = (dx + dy) * HH, l = Math.hypot(sx, sy) || 1;
+  return { x: sx / l, y: sy / l, str: wd.str };
+}
 // Wetter über dem fertigen Bild: Schneeflocken, Regenschnüre, Wolkenschatten, Nebel
 const rain = [];
 let clouds = null;
 function drawWeather(c, w, h, dt) {
-  const kind = weatherKind(), int = precip() || (G.s.weather ? G.s.weather.int : 0);
+  const kind = weatherKind(), int = precip() || (G.s.weather ? G.s.weather.int : 0), ws = windScreen();
   // Schnee
   const nSnow = kind === 'schnee' ? Math.round(170 * int) : 0;
   while (snow.length < nSnow) snow.push({ x: Math.random() * w, y: Math.random() * h, v: 20 + Math.random() * 30, r: 1 + Math.random() * 1.6 });
@@ -8375,15 +8480,17 @@ function drawWeather(c, w, h, dt) {
     c.fillStyle = `rgba(225,230,238,${0.1 * int})`; c.fillRect(0, 0, w, h);
     c.fillStyle = 'rgba(255,255,255,0.85)';
     for (const f of snow) {
-      f.y += f.v * dt; f.x += (Math.sin(G.time + f.v) * 10 - 8 * int) * dt;
+      f.y += f.v * dt + ws.y * 30 * ws.str * dt; f.x += (Math.sin(G.time + f.v) * 10 + ws.x * (8 + 70 * ws.str)) * dt;
+      if (f.x < -6) f.x = w + 4; else if (f.x > w + 6) f.x = -4;
       if (f.y > h) { f.y = -4; f.x = Math.random() * w; }
       c.beginPath(); c.arc(f.x, f.y, f.r, 0, Math.PI * 2); c.fill();
     }
   }
   // Regen: schräge Schnüre, etwas dunkler, kleine Spritzer am Boden; im Gewitter dichter, schräger und finsterer
-  const sturm = kind === 'gewitter', sl = sturm ? 0.36 : 0.22;
+  // Schräge der Regenschnüre nach dem Wind (nach links oder rechts), im Gewitter stärker
+  const sturm = kind === 'gewitter', sl = -Math.max(-0.55, Math.min(0.55, ws.x * (0.06 + 0.5 * ws.str))) - (sturm ? 0.06 * Math.sign(ws.x || 1) : 0);
   const nRain = kind === 'regen' || sturm ? Math.round((sturm ? 340 : 240) * int) : 0;
-  while (rain.length < nRain) rain.push({ x: Math.random() * (w + 200), y: Math.random() * h, l: 10 + Math.random() * 14, v: 560 + Math.random() * 260 });
+  while (rain.length < nRain) rain.push({ x: Math.random() * (w + 400) - 200, y: Math.random() * h, l: 10 + Math.random() * 14, v: 560 + Math.random() * 260 });
   if (rain.length > nRain) rain.length = nRain;
   if (nRain) {
     c.fillStyle = sturm ? `rgba(24,30,42,${0.32 * int})` : `rgba(40,52,66,${0.18 * int})`; c.fillRect(0, 0, w, h);
@@ -8391,7 +8498,7 @@ function drawWeather(c, w, h, dt) {
     c.beginPath();
     for (const d of rain) {
       d.y += d.v * dt; d.x -= d.v * sl * dt;
-      if (d.y > h) { d.y = -d.l; d.x = Math.random() * (w + 200); }
+      if (d.y > h) { d.y = -d.l; d.x = Math.random() * (w + 400) - 200; }
       c.moveTo(d.x, d.y); c.lineTo(d.x + d.l * sl, d.y - d.l);
     }
     c.stroke();
@@ -8402,8 +8509,14 @@ function drawWeather(c, w, h, dt) {
   if (kind === 'wolken' || kind === 'regen' || kind === 'schnee' || sturm) {
     if (!clouds) clouds = [0, 1, 2, 3].map((k) => ({ x: Math.random() * w, y: Math.random() * h, r: 220 + Math.random() * 200, v: 10 + k * 4 }));
     for (const cl of clouds) {
-      cl.x += cl.v * dt; cl.y += cl.v * 0.35 * dt;
-      if (cl.x - cl.r > w || cl.y - cl.r > h) { cl.x = -cl.r; cl.y = Math.random() * h - cl.r * 0.5; }
+      // Wolken ziehen mit dem Wind, bei Sturm schnell
+      const cv = cl.v * (0.4 + 2.2 * ws.str);
+      cl.x += ws.x * cv * dt; cl.y += ws.y * cv * dt;
+      if (cl.x - cl.r > w || cl.y - cl.r > h || cl.x + cl.r < 0 || cl.y + cl.r < 0) {
+        // Auf der Seite wieder hereinkommen, von der der Wind kommt
+        if (Math.abs(ws.x) >= Math.abs(ws.y)) { cl.x = ws.x > 0 ? -cl.r : w + cl.r; cl.y = Math.random() * h; }
+        else { cl.y = ws.y > 0 ? -cl.r : h + cl.r; cl.x = Math.random() * w; }
+      }
       const g = c.createRadialGradient(cl.x, cl.y, 0, cl.x, cl.y, cl.r);
       g.addColorStop(0, `rgba(20,26,34,${kind === 'wolken' ? 0.13 : sturm ? 0.16 : 0.08})`); g.addColorStop(1, 'rgba(20,26,34,0)');
       c.fillStyle = g; c.fillRect(cl.x - cl.r, cl.y - cl.r, cl.r * 2, cl.r * 2);
@@ -8600,6 +8713,19 @@ export function onSeasonChanged() { chunkCache.clear(); partCache.clear(); minim
 G.onLookChanged = onSeasonChanged;
 // Straßen ausgebaut oder verfallen (strassen.js): Bodenkacheln mit dem neuen Belag neu malen
 G.onWegeChanged = () => { chunkCache.clear(); minimapBase = null; };
+// Bautrupps legen neue Wegkacheln oder werten sie auf (strassen.js): bei neuen Kacheln die Linienzüge dort neu ablaufen,
+// dann die Bodenkacheln im Umkreis neu malen (geglättete Wege reichen ein paar Felder weit)
+G.onWegKacheln = (tiles, gelegt) => {
+  const W = G.world;
+  if (!W || !tiles.length) return;
+  if (gelegt) roadNetPatch(W, tiles);
+  const N = W.N, CN = W.CN, R = gelegt ? 10 : 2, ks = new Set();
+  for (const i of tiles) {
+    const x = i % N, y = Math.floor(i / N);
+    for (let cy = Math.floor((y - R) / CHUNK); cy <= Math.floor((y + R) / CHUNK); cy++) for (let cx = Math.floor((x - R) / CHUNK); cx <= Math.floor((x + R) / CHUNK); cx++) if (cx >= 0 && cy >= 0 && cx < CN && cy < CN) ks.add(cy * CN + cx);
+  }
+  for (const ci of ks) for (let v = 0; v < 8; v++) chunkCache.delete(ci * 8 + v);
+};
 
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {
@@ -8865,6 +8991,8 @@ export function render() {
   for (const part of siegeGateParts()) if (inView(part.x, part.y)) objs.push(part);
   // Zollstellen: Häuschen, Schranke, zwei Wachen (wirtschaft.js)
   for (const t of tollStations()) if (inView(t.x, t.y)) objs.push(...tollParts(t));
+  // Straßenbautrupps (strassen.js)
+  for (const b of bautruppen()) if (inView(b.x, b.y)) objs.push(...bautruppParts(b));
   for (const s of W.sites) if (s.type === 'einsiedelei' && inView(s.x, s.y)) objs.push({ d: s.x + s.y + 3, z: zAt(s.x, s.y), f: (c) => drawMysticGlow(c, s) });
   for (const g of gallows) objs.push({ d: g.x + g.y, z: zAt(g.x, g.y), f: (c) => drawGallows(c, g, G.exec && G.exec.g === g && G.exec.hanged) });
   for (const f of G.fx) {
@@ -9070,10 +9198,29 @@ function drawCompass(c, w, h) {
     c.fillStyle = col;
     c.fillText(label, ux * (r + 15), uy * (r + 15));
   }
+  // Wind: hellblauer Pfeil dorthin, wohin er weht, je länger, desto stärker; bei Flaute nur ein Ring
+  const wd = windNow();
+  if (wd.str >= 0.08) {
+    const [ux, uy] = dir(Math.cos(wd.dir), Math.sin(wd.dir)), L = 7 + 14 * Math.min(1, wd.str), vx = -uy, vy = ux;
+    c.strokeStyle = 'rgba(150,200,236,0.95)'; c.fillStyle = 'rgba(150,200,236,0.95)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(-ux * L, -uy * L); c.lineTo(ux * (L - 5), uy * (L - 5)); c.stroke();
+    c.beginPath(); c.moveTo(ux * L, uy * L); c.lineTo(ux * (L - 7) + vx * 4, uy * (L - 7) + vy * 4); c.lineTo(ux * (L - 7) - vx * 4, uy * (L - 7) - vy * 4); c.closePath(); c.fill();
+    // Federn am Schaft: eine je Windstufe
+    const n = wd.str < 0.3 ? 1 : wd.str < 0.55 ? 2 : wd.str < 0.8 ? 3 : 4;
+    c.lineWidth = 1.4;
+    for (let k = 0; k < n; k++) { const t = -L + 2 + k * 3.2; c.beginPath(); c.moveTo(ux * t, uy * t); c.lineTo(ux * (t - 3) + vx * 5, uy * (t - 3) + vy * 5); c.stroke(); }
+  } else {
+    c.strokeStyle = 'rgba(150,200,236,0.7)'; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(0, 0, 7, 0, Math.PI * 2); c.stroke();
+  }
   c.fillStyle = '#d6ad4c'; c.beginPath(); c.arc(0, 0, 2.5, 0, Math.PI * 2); c.fill();
   c.restore();
   c.textBaseline = 'alphabetic';
+  compassTip = { x: cx, y: cy, r: r + 9, text: wd.str < 0.08 ? 'Flaute' : `${windName(wd.dir)}, ${windStufe(wd.str)}` };
 }
+// Für den Hinweis beim Darüberfahren (ui.js): Lage des Kompasses und der Wind in Worten
+let compassTip = null;
+export function compassHover(mx, my) { return compassTip && Math.hypot(mx - compassTip.x, my - compassTip.y) <= compassTip.r ? compassTip.text : null; }
 
 // ---------------------------------------------------------------- Minikarte
 const MINI_COL = [

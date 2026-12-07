@@ -16,6 +16,7 @@ import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
 import { passHours } from './sim.js';
 import { landParty, inCombat, partyMembers } from './units.js';
+import { segelFahrt } from './weather.js';
 
 // Tafeln öffnen und schließen über ui.js (ohne Import, sonst gibt es eine Schleife über mp.js)
 const seeOpen = (kind) => { if (G.uiPanel) G.uiPanel(kind); };
@@ -442,12 +443,16 @@ export function updateSeaCogs(dt) {
   }
   for (let k = COGS.length - 1; k >= 0; k--) {
     const c = COGS[k];
-    c.s += (c.out ? 1 : -1) * c.v * dt;
+    // Wind: vor dem Wind laufen die Koggen rasch, gegen ihn und bei Flaute kriechen sie (nie ganz still, sonst
+    // stauen sich die Bilder vor dem Hafen)
+    const fw = c.h === undefined ? 1 : Math.max(0.15, segelFahrt(c.h, 'rah', 0.12).f);
+    c.s += (c.out ? 1 : -1) * c.v * fw * dt;
     if (c.turn && c.out && c.s > c.turn) c.out = false;
     if (c.s < 0 || c.s > c.len) { COGS.splice(k, 1); continue; }
     const q = lanePos(c.pts, c.s);
     c.x = q.x; c.y = q.y;
-    c.dir = (c.out ? q.h : q.h + Math.PI) - Math.PI / 2;
+    c.h = c.out ? q.h : q.h + Math.PI;
+    c.dir = c.h - Math.PI / 2;
     // Am Kartenrand und am Hafen sanft ein- und ausblenden
     c.alpha = Math.min(1, c.s / 6, (c.len - c.s) / 12);
   }

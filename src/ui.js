@@ -24,7 +24,7 @@ import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
 import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
-import { WEG_STUFE, WEG_KOSTEN, WEG_TAGE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, WEG_NEU, wegBauInfo, wegAusbauen, wegZoll, ORT_KOSTEN, ORT_TAGE, ORT_UNTERHALT, ORT_R, ortEigen, ortWegBauInfo, ortWegAusbauen, strassenVon, strassenImBau, strassenZiele, strasseBauBlock, strasseBauen } from './strassen.js';
+import { WEG_STUFE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, WEG_NEU, wegBauInfo, wegAusbauen, wegZoll, bauRestTage, bauProzent, ORT_UNTERHALT, ORT_R, ortEigen, ortWegBauInfo, ortWegAusbauen, strassenVon, strassenImBau, strassenZiele, strasseBauBlock, strasseBauen } from './strassen.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -71,7 +71,7 @@ import { HOSTS, HOST_IDS, commanders, commander, cmdName, cmdWesen, leaderDef, s
 import { captiveList, holderName, ransomOwn, exchangeFor, swapCandidate, buyOther, breakOut, giveBack, keepCaptive, releaseHeld, kerkerGruppen, kerkerLoesegeld, kerkerWerben, kerkerFrei } from './gefangen.js';
 import { landfriedenList, LF_WAR_AT } from './landfrieden.js';
 import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, hermitAdvice, canBless, hermitBless, hermitGift } from './mines.js';
-import { WEATHER_NAME, weatherKind } from './weather.js';
+import { WEATHER_NAME, weatherKind, windNow, windName } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
 import { AUFLOESUNGEN, SCHLACHTGROESSEN, HAUSSTILE, opts, setOpt } from './optionen.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
@@ -117,8 +117,10 @@ export function updateHUD() {
   set('hud-party', `${partyMembers().length}/${partyCap()}`);
   set('hud-cargo', `${cargoUsed()}/${cargoCap()}`);
   set('hud-hp', `${Math.ceil(s.player.hp)}/${s.player.st.maxHp}`);
-  const wn = WEATHER_NAME[weatherKind()];
-  set('hud-date', `Tag ${s.day} · ${SEASONS[seasonIndex()]} ${yearOf()}${wn ? ` · ${wn}` : ''}${buffActive() ? ' · ausgeruht' : ''}`);
+  const wn = WEATHER_NAME[weatherKind()], wd = windNow();
+  // Kräftiger Wind steht oben mit (den Wind zeigt sonst der Pfeil im Kompass)
+  const wi = wd.str >= 0.8 ? `Sturm aus ${windName(wd.dir).replace('wind', 'en')}` : wd.str >= 0.55 ? `starker ${windName(wd.dir)}` : '';
+  set('hud-date', `Tag ${s.day} · ${SEASONS[seasonIndex()]} ${yearOf()}${wn ? ` · ${wn}` : ''}${wi ? ` · ${wi}` : ''}${buffActive() ? ' · ausgeruht' : ''}`);
   set('hud-clock', clockText());
   const mode = byId('hud-mode');
   const label = [G.fast ? 'Zeitraffer' : '', G.s.schutz > 0 ? `geschützt ${Math.ceil(G.s.schutz)} s` : '', anyCheat() ? 'Testmodus' : ''].filter(Boolean).join(' · ');
@@ -666,6 +668,8 @@ function itemStats(id) {
   if (it.ranged) p.push(`Reichweite ${it.range}`);
   if (it.slot === 'waffe' && !it.ranged && it.range > 1.3) p.push('lange Reichweite');
   if (it.speed) p.push(`Tempo +${Math.round(it.speed * 100)} %`);
+  if (it.last) p.push(`Ladung +${it.last}`);
+  if (it.gelaende) p.push('trittsicher im Wald');
   if (it.slow) p.push(`Tempo −${Math.round(it.slow * 100)} %`);
   if (it.durch) p.push(`gegen Rüstung +${it.durch}`);
   if (it.twoHanded) p.push('beidhändig');
@@ -2303,21 +2307,21 @@ function ortWegeView(site) {
   const info = ortWegBauInfo(site), st = info.stufe, km = Math.round(ORT_R * 0.2);
   const wirkung = (x) => `deine Leute dort ${Math.round((WEG_TEMPO[x] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[x]) * 100)} % seltener`;
   h += `<h3>Wege um ${esc(site.name)}</h3><p class="meta">${begriff('Straßen', 'strassen')} im Umkreis von ${km} km: <b>${esc(WEG_STUFE[st])}</b>${st ? ` (${wirkung(st)})` : ''}</p>`;
-  if (info.bau) h += `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, fertig in ${Math.max(1, info.bau.fertig - G.s.day)} T.</p>`;
-  else if (st < 3) {
-    const k = ORT_KOSTEN[st + 1];
-    h += `<div class="action"><div><b>Ausbauen zu ${esc(WEG_STUFE[st + 1])}</b><p>Man sieht den neuen Belag auf allen Wegen rund um den Ort: ${wirkung(st + 1)}. ${ORT_TAGE[st + 1]} Tage, danach ${ORT_UNTERHALT[st + 1]} Gold Unterhalt am Tag.</p>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}</div><button class="btn" data-act="ortweg" data-o="${esc(site.id)}" ${info.ok ? '' : 'disabled'}>${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}</button></div>`;
+  if (info.bau) h += `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, ${bauProzent(info.bau)} % geschafft, fertig in etwa ${bauRestTage(info.bau)} T. Der Bautrupp arbeitet sich von der Ortsmitte nach außen.</p>`;
+  else if (st < 3 && info.kosten) {
+    const k = info.kosten;
+    h += `<div class="action"><div><b>Ausbauen zu ${esc(WEG_STUFE[st + 1])}</b><p>${k.km} km Wege rund um den Ort. Ein Bautrupp arbeitet sich von der Mitte nach außen, hinter ihm sieht man den neuen Belag: ${wirkung(st + 1)}. Gut ${k.tage} Tage, danach ${ORT_UNTERHALT[st + 1]} Gold Unterhalt am Tag.</p>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}</div><button class="btn" data-act="ortweg" data-o="${esc(site.id)}" ${info.ok ? '' : 'disabled'}>${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}</button></div>`;
   }
   h += '<h3>Neue Straße bauen</h3>';
   for (const r of strassenImBau(site)) {
     const o = G.world.sites.find((x) => x.id === (r.a === site.id ? r.b : r.a));
-    h += `<p class="meta">Im Bau: Straße nach ${esc(o ? o.name : '?')}, fertig in ${Math.max(1, r.fertig - G.s.day)} T.</p>`;
+    h += `<p class="meta">Im Bau: Straße nach ${esc(o ? o.name : '?')}, ${bauProzent(r)} % geschafft, fertig in etwa ${bauRestTage(r)} T.</p>`;
   }
   const ziele = strassenZiele(site, 3);
   if (!ziele.length) h += '<p class="muted">In jede Richtung führt schon eine Straße, oder kein Ort liegt nah genug.</p>';
   for (const z of ziele) {
     const why = strasseBauBlock(site, z.ziel);
-    h += `<div class="action"><div><b>Nach ${esc(z.ziel.name)}</b><p>${esc(siteTypeName(z.ziel))} im ${esc(z.richtung)}, etwa ${z.km} km Weg, ${z.tage} Tage Bauzeit. Holz kommt aus dem Burglager.</p>${why ? `<p class="hint">${esc(why)}</p>` : ''}</div><button class="btn" data-act="strbau" data-o="${esc(site.id)}" data-z="${esc(z.ziel.id)}" ${why ? 'disabled' : ''}>${z.gold} Gold, ${z.holz} Holz</button></div>`;
+    h += `<div class="action"><div><b>Nach ${esc(z.ziel.name)}</b><p>${esc(siteTypeName(z.ziel))} im ${esc(z.richtung)}, etwa ${z.km} km Weg, gut ${z.tage} Tage Bauzeit${z.trupps > 1 ? ' mit zwei Trupps, einer von jedem Ende' : ''}. Holz kommt aus dem Burglager.</p>${why ? `<p class="hint">${esc(why)}</p>` : ''}</div><button class="btn" data-act="strbau" data-o="${esc(site.id)}" data-z="${esc(z.ziel.id)}" ${why ? 'disabled' : ''}>${z.gold} Gold, ${z.holz} Holz</button></div>`;
   }
   return h;
 }
@@ -2328,10 +2332,10 @@ function wegeZeile(id) {
   const wirkung = (s) => `deine Leute auf der Straße ${Math.round((WEG_TEMPO[s] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[s]) * 100)} % seltener, Wegegeld ${wegZoll(id, s)} Gold, Unterhalt ${WEG_UNTERHALT[s]} Gold am Tag${WEG_NEU[s] ? `, bis zu ${WEG_NEU[s]} neue Verbindungen zwischen den Orten` : ''}`;
   const jetzt = st ? `<b>${esc(WEG_STUFE[st])}</b> (${wirkung(st)})` : esc(WEG_STUFE[0]);
   let knopf = '';
-  if (info.bau) knopf = `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, fertig in ${Math.max(1, info.bau.fertig - G.s.day)} T.</p>`;
-  else if (st < 3) {
-    const k = WEG_KOSTEN[st + 1];
-    knopf = `<div class="row"><button class="btn sm" data-act="wegbau" data-id="${esc(id)}" title="${esc(`Danach: ${wirkung(st + 1)}`)}" ${info.ok ? '' : 'disabled'}>Ausbauen zu ${esc(WEG_STUFE[st + 1])}: ${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}, ${WEG_TAGE[st + 1]} Tage</button></div>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}`;
+  if (info.bau) knopf = `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, ${bauProzent(info.bau)} % geschafft, fertig in etwa ${bauRestTage(info.bau)} T.</p>`;
+  else if (st < 3 && info.kosten) {
+    const k = info.kosten;
+    knopf = `<div class="row"><button class="btn sm" data-act="wegbau" data-id="${esc(id)}" title="${esc(`${k.km} km Straße, ${k.trupps === 1 ? 'ein Bautrupp' : `${k.trupps} Bautrupps`}, die Bauern helfen im Frondienst. Danach: ${wirkung(st + 1)}`)}" ${info.ok ? '' : 'disabled'}>Ausbauen zu ${esc(WEG_STUFE[st + 1])}: ${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}, gut ${k.tage} Tage</button></div>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}`;
   }
   return `<p class="meta">${begriff('Straßen', 'strassen')}: ${jetzt}</p>${knopf}`;
 }

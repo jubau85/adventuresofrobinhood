@@ -12,10 +12,12 @@ import { tileAt } from './world.js';
 // ihre alte Größe (R0, inner0, outer0). Seit der doppelten Karte ist um Ashcombe Platz für eine weite Burg: Im Hof stehen
 // genug Werkstätten und Unterkünfte, und eine Besatzung von vielen Bannern hat Raum. Der äußere Ring liegt RING2 Felder
 // weiter draußen (BUILDINGS.aussenring).
+// R: Mauerring deiner Burg Ashcombe (seit 0.8.52 je ein Feld weiter, der Hof war zu eng), R0: Sitzburgen im Mehrspieler.
+// Der äußere Ring liegt RING2 weiter draußen; bis dorthin hält die Welt Ashcombe frei von Straßen (world.js HOF).
 export const CASTLE_TYPES = {
-  turm: { name: 'Turmburg', R: 6, R0: 4, inner: 6, inner0: 4, outer: 16, outer0: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
-  ring: { name: 'Ringburg', R: 8, R0: 5, inner: 12, inner0: 8, outer: 12, outer0: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
-  festung: { name: 'Festung', R: 10, R0: 6, inner: 18, inner0: 12, outer: 8, outer0: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
+  turm: { name: 'Turmburg', R: 7, R0: 4, inner: 6, inner0: 4, outer: 16, outer0: 16, def: 0, desc: 'Ein enger Mauerring um den Bergfried: wenig Platz im Hof, viel Land davor.' },
+  ring: { name: 'Ringburg', R: 9, R0: 5, inner: 12, inner0: 8, outer: 12, outer0: 10, def: 15, desc: 'Ein weiter Mauerring mit Platz für Werkstätten und Unterkünfte im Hof.' },
+  festung: { name: 'Festung', R: 11, R0: 6, inner: 18, inner0: 12, outer: 8, outer0: 4, def: 35, desc: 'Ein mächtiger Mauerring, fast alles liegt geschützt im Hof, davor bleibt wenig Land.' },
 };
 export const RING2 = 7;
 export const TYPE_IDS = Object.keys(CASTLE_TYPES);
