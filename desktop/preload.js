@@ -16,6 +16,23 @@ contextBridge.exposeInMainWorld('ritterDesktop', {
     search: () => ipcRenderer.sendSync('lan:search'),
     list: () => ipcRenderer.sendSync('lan:list'),
   },
+  // Mehrspieler über Steam (steam.js): Lobby, Einladung, Nachrichten als JSON-Text
+  steam: {
+    status: () => ipcRenderer.sendSync('steam:status'),
+    starten: () => ipcRenderer.sendSync('steam:starten'),
+    eroeffnen: (o) => ipcRenderer.invoke('steam:eroeffnen', {
+      room: String((o && o.room) || ''), build: String((o && o.build) || ''), version: String((o && o.version) || ''),
+      host: String((o && o.host) || ''), offen: !!(o && o.offen),
+    }),
+    beitreten: (id) => ipcRenderer.invoke('steam:beitreten', String(id)),
+    verlassen: () => ipcRenderer.send('steam:verlassen'),
+    einladen: () => ipcRenderer.sendSync('steam:einladen'),
+    einladungWeg: () => ipcRenderer.send('steam:einladungWeg'),
+    senden: (text, an) => ipcRenderer.send('steam:senden', String(text), an ? String(an) : ''),
+    beiNachricht: (fn) => { ipcRenderer.removeAllListeners('steam:msg'); if (fn) ipcRenderer.on('steam:msg', (e, t) => fn(t)); },
+    beiEinladung: (fn) => { ipcRenderer.removeAllListeners('steam:einladung'); if (fn) ipcRenderer.on('steam:einladung', (e, id) => fn(id)); },
+    beiLobby: (fn) => { ipcRenderer.removeAllListeners('steam:lobby'); if (fn) ipcRenderer.on('steam:lobby', (e, d) => fn(d)); },
+  },
   quit: () => ipcRenderer.send('app:quit'),
   // Protokoll zur Fehlersuche (src/protokoll.js)
   protokoll: {

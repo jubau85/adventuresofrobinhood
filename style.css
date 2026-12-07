@@ -869,6 +869,15 @@ p.wesen .wdot { margin-left: 0; margin-right: 5px; }
 .lb-lanrow .lb-sub { display: block; }
 .lb-saved { margin-top: 10px; padding: 6px 8px; width: 100%; box-sizing: border-box; background: rgba(255,247,226,0.35); border: 1px solid rgba(46,31,18,0.45); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .lb-saved h3 { margin: 0; }
+/* Lobby: Mehrspieler über Steam */
+.lb-steam { margin: 4px 0 10px; padding: 8px 10px; background: rgba(255,247,226,0.45); border: 1px solid rgba(46,31,18,0.55); display: flex; flex-direction: column; gap: 6px; }
+.lb-steam h3 { margin: 0; }
+.lb-steam .lb-sub { margin: 0; }
+.lb-steamrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.lb-codefield { flex: 1 1 220px; margin: 0; }
+.lb-invite { padding: 4px 6px; background: rgba(214,178,92,0.35); border: 1px solid rgba(120,84,20,0.6); }
+.lb-lanhead { margin: 6px 0 2px; }
+.lb-code, .mp-code { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.04em; user-select: all; }
 /* Testfeld im Startmenü: Auswahl der Probe */
 .testfeld { margin-top: 10px; padding: 10px 12px; border: 1px dashed rgba(90, 60, 30, 0.45); border-radius: 6px; background: rgba(255, 248, 230, 0.35); }
 .testfeld .hint { margin-bottom: 8px !important; }

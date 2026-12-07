@@ -1,6 +1,6 @@
 # Occidens – Europe 1194 auf Steam
 
-Stand: Version 0.8.47. Was im Projekt schon fertig ist, was nur der Inhaber des Steamworks-Kontos tun kann, und in
+Stand: Version 0.8.53. Was im Projekt schon fertig ist, was nur der Inhaber des Steamworks-Kontos tun kann, und in
 welcher Reihenfolge.
 
 ## Was fertig ist
@@ -14,8 +14,11 @@ welcher Reihenfolge.
   `hochladen.bat` lädt nichts hoch. Steamworks legt mit der App ein Depot mit der nächsten Nummer an (App-ID + 1);
   das Skript nimmt diese Nummer, wenn `depotWindows` leer ist.
 - **Keine Signatur nötig:** Steam installiert den Ordner selbst; die SmartScreen-Warnung des Setups kommt hier nicht.
-- **Keine Steam-Pflicht im Spiel:** Das Spiel läuft ohne Steamworks-Schnittstelle (kein Kopierschutz, kein
-  `steam_appid.txt`). Spielzeit, Bibliothek, Updates und Cloud-Speicher macht Steam von außen.
+- **Keine Steam-Pflicht im Spiel:** Kein Kopierschutz, kein `steam_appid.txt`. Spielzeit, Bibliothek, Updates und
+  Cloud-Speicher macht Steam von außen. Die Steamworks-Schnittstelle (steamworks.js) braucht nur der Mehrspieler über
+  Steam; läuft Steam nicht, geht alles andere wie bisher.
+- **Mehrspieler über Steam:** siehe unten. Der Steam-Build legt die App-ID aus `steam.json` als
+  `resources/steam-app.json` ins Programm; dann meldet sich das Spiel unter seiner eigenen App und das Overlay ist an.
 - **Lizenzen:** Electron und Chromium (`LICENSE.electron.txt`, `LICENSES.chromium.html` im Programmordner), three.js
   (`game/assets/vendor/three/LICENSE.txt`) und die Schriften (OFL-Texte in `game/assets/schriften/`) liegen bei.
 
@@ -58,9 +61,32 @@ Die Steamworks-Seiten sind englisch; die Namen hier folgen ihnen.
 
 ## Noch offen im Spiel (Vorschläge)
 
-- **Mehrspieler über das Internet:** Bisher findet die Lobby Partien im Heimnetz; über das Internet muss der Gastgeber
-  den Port des Relais (8765) freigeben. Mit dem Steam-Netzwerk (Freunde einladen, ohne Portfreigabe) wäre das bequemer;
-  dafür braucht das Spiel die Steamworks-Schnittstelle (etwa steamworks.js).
-- **Erfolge, Overlay, Rich Presence:** ebenfalls über die Steamworks-Schnittstelle; nicht nötig für den Start.
+- **Erfolge, Rich Presence, Cloud über die Schnittstelle:** gehen über dieselbe Steamworks-Schnittstelle wie der
+  Mehrspieler; nicht nötig für den Start.
+- **Neuere Steam-Netzwerkschnittstelle:** steamworks.js 0.4.0 nutzt die ältere P2P-Schnittstelle von Steam
+  (ISteamNetworking). Valve führt sie als veraltet, sie läuft aber weiter. Wechselt die Bibliothek auf
+  ISteamNetworkingMessages, ist nur `desktop/steam.js` anzupassen.
+
+## Mehrspieler über Steam
+
+Über das Internet ohne Portfreigabe: Der Gastgeber legt eine Steam-Lobby an, Freunde treten bei, und die Nachrichten
+des Spiels gehen über Steam direkt von Spieler zu Spieler (klappt der direkte Weg nicht, leitet Steam über Valves
+Relais-Server). Im Heimnetz geht es wie bisher auch ohne Steam (Relais auf Port 8765).
+
+- **Eröffnen:** Startmenü → „Mehrspieler …“ → „Über Steam eröffnen“. Wahl: „Nur Steam-Freunde“ oder „Alle mit dem
+  Code“. Die Lobby zeigt den Lobby-Code; „Freunde einladen“ öffnet das Steam-Overlay (nur wenn Steam das Spiel
+  gestartet hat). Auch im Spiel stehen Code und Einladung in der Tafel Menü → Mehrspieler.
+- **Beitreten:** Einladung im Steam-Chat annehmen, in der Steam-Freundesliste beim Gastgeber „Spiel beitreten“ wählen
+  oder den Code unter „Mit Code beitreten“ eintragen. Läuft das Spiel noch nicht, startet Steam es mit der Einladung
+  (`+connect_lobby`), und es tritt nach dem Vorspann bei. Mitten in einer Partie kommt nur ein Hinweis.
+- **Gleiche Version:** Die Lobby trägt die Spielversion; wer eine andere hat, bekommt das gesagt.
+- **Probebetrieb ohne eigene App-ID:** Solange `steam.json` keine App-ID hat und das Spiel nicht über Steam startet,
+  nutzt es Valves Beispiel-App 480 („Spacewar“), die jedes Steam-Konto starten darf. Beide Spieler brauchen dafür nur
+  das Setup und ein angemeldetes Steam; Steam zeigt bei Freunden dann „Spacewar“ als Spiel an. Das Overlay ist dabei
+  aus; eingeladen wird über die Freundesliste oder den Code.
+- **In Steamworks** ist für Lobbys und P2P nichts einzustellen.
+- **Technik:** `desktop/steam.js` (Hauptprozess: Lobby, Einladungen, Pakete; Nachrichten über 512 KB gehen in
+  Stücken), `desktop/preload.js` (`window.ritterDesktop.steam`), `src/net.js` (Transport `steam`), `src/lobby.js`
+  (Knöpfe). Im Protokoll stehen Lobby, Verbindungen und Fehler mit „Steam“.
 - **Steam Deck:** Die Windows-Fassung läuft dort über Proton. Das Spiel ist auf Maus und Tastatur ausgelegt; vor dem
   Start auf einem Deck oder unter Linux mit Proton prüfen, auch ob die Cloud-Spielstände ankommen.

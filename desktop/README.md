@@ -66,7 +66,15 @@ Steam bekommt den Programmordner selbst (kein Setup, keine Signatur): `release/s
 App- und Depot-ID kommen aus `steam.json`. Einstellungen in Steamworks (Startoption, Steam Cloud) und die Schritte bis
 zum Verkauf stehen in `STEAM.md`.
 
-## Mehrspieler im Heimnetz (vor Steam)
+## Mehrspieler über das Internet mit Steam
+
+Unter **Mehrspieler …** steht oben **Über Steam eröffnen** (wahlweise nur für Steam-Freunde oder für alle mit dem
+Code) und **Mit Code beitreten**. Freunde treten auch über die Steam-Freundesliste („Spiel beitreten“) oder eine
+Einladung im Steam-Chat bei. Niemand muss einen Port freigeben; Steam verbindet die Spieler direkt oder über Valves
+Relais. Steam muss laufen und angemeldet sein. Ohne eigene App-ID läuft das als Probe über Valves Beispiel-App 480
+(„Spacewar“). Einzelheiten und Technik: `STEAM.md`, Abschnitt „Mehrspieler über Steam“ (`steam.js`).
+
+## Mehrspieler im Heimnetz (ohne Steam)
 
 Im Startmenü öffnet **Mehrspieler …** die Lobby. Wer **eröffnet**, startet in der App ein kleines Relais (Port 8765)
 und ist Gastgeber. Seine Partie ruft die App jede Sekunde ins Heimnetz (UDP-Broadcast auf Port 8766, `lan.js`): Bei den

@@ -2847,12 +2847,18 @@ function optionenPanel() {
 }
 
 // Mehrspieler im Menü: Partie eröffnen (die laufende) oder die Mitspieler, Chat und Verlassen
+// Steam-Partie: Gastgeber lädt auch während des Spiels noch Freunde ein (Overlay oder Code)
+function steamInGame(mp) {
+  if (mp.kind !== 'steam' || mp.role !== 'host' || !G.mpSteam) return '';
+  return `<p class="hint">Freunde treten über die Steam-Freundesliste bei oder mit dem Lobby-Code <b class="mp-code">${esc(G.mpSteam.id)}</b>.</p>
+      <div class="row"><button class="btn sm" data-act="steamcode">Code kopieren</button><button class="btn sm" data-act="steaminvite">Freunde einladen</button></div>`;
+}
 function mpMenu() {
   const mp = G.mp;
   if (!mp) return `<div class="mp-box"><span class="label">Mehrspieler</span>
       <p class="hint">Eine Partie mit anderen beginnt im Startmenü unter „Mehrspieler …“: Dort wählt jeder Ritter, Wappen und Grafschaft.</p></div>`;
   const rows = mpRoster().map((r) => `<li><span class="dot" style="background:${esc(r.color || '#888')}"></span>${esc(r.name)}${r.you ? ' (du)' : ''}${r.host ? ' · Gastgeber' : ''} <span class="muted">${r.seat ? esc(seatName(r.seat)) : ''}</span></li>`).join('');
-  return `<div class="mp-box"><span class="label">Partie „${esc(mp.room)}“ (${mp.kind === 'relais' ? 'Relais' : 'dieser Rechner'})</span>
+  return `<div class="mp-box"><span class="label">Partie „${esc(mp.room)}“ (${mp.kind === 'steam' ? 'Steam' : mp.kind === 'relais' ? 'Relais' : 'dieser Rechner'})</span>${steamInGame(mp)}
       <ul class="mp-roster">${rows}</ul>
       <p class="hint">Mit <kbd>Enter</kbd> sprichst du zu allen in der Partie.</p>
       <div class="row"><button class="btn sm" data-act="pvpopen">Diplomatie</button><button class="btn sm danger" data-act="mpleave">Partie verlassen</button></div></div>`;
@@ -3016,6 +3022,16 @@ const ACTIONS = {
   hilfezu: () => { G.ui.hilfe = false; },
   resume: () => closePanel(),
   mpleave: () => { if (G.mpLeaveNow) G.mpLeaveNow(); refreshPanel(); },
+  steamcode: () => {
+    const id = G.mpSteam && G.mpSteam.id;
+    if (!id) return;
+    try { navigator.clipboard.writeText(id).then(() => log(`Lobby-Code ${id} kopiert.`, 'info'), () => log(`Lobby-Code: ${id}`, 'info')); } catch (e) { log(`Lobby-Code: ${id}`, 'info'); }
+  },
+  steaminvite: () => {
+    const S = window.ritterDesktop && window.ritterDesktop.steam;
+    const r = S ? S.einladen() : { ok: false, error: 'Steam gibt es nur in der Desktop-App.' };
+    if (!r.ok) log(r.error, 'info');
+  },
   pvpopen: () => openPanel('map', null, 'mitspieler'),
   pvpfehde: (d) => confirmDialog(`${(pvpPlayers().find((p) => p.seat === d.seat) || {}).name || 'Ihm'} die Fehde erklären? Dann dürft ihr einander angreifen, auch euer Gefolge.`, 'Fehde', () => pvpDeclareFeud(d.seat)),
   pvpfrieden: (d) => pvpOffer(d.seat, 'frieden'),

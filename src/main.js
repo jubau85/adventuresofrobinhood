@@ -230,9 +230,10 @@ function desktopRelay() {
   return `ws://127.0.0.1:${r.port}`;
 }
 function hostNote() {
-  if (G.mpLan && G.mpLan.length) log(`Mitspieler im Heimnetz tragen als Relais ein: ${G.mpLan.join(' oder ')} (Partie „${G.mp.room}“).`, 'gold');
+  if (G.mp && G.mp.kind === 'steam' && G.mpSteam) log(`Die Partie läuft über Steam. Freunde treten über die Steam-Freundesliste bei oder mit dem Lobby-Code ${G.mpSteam.id} (Tafel Mehrspieler).`, 'gold');
+  else if (G.mpLan && G.mpLan.length) log(`Mitspieler im Heimnetz tragen als Relais ein: ${G.mpLan.join(' oder ')} (Partie „${G.mp.room}“).`, 'gold');
 }
-G.mpLeaveNow = () => { if (G.mp && G.mp.role === 'host') mpSaveNow(false); mpLeave(); log('Du hast die Partie verlassen.', 'info'); };
+G.mpLeaveNow = () => { if (G.mp && G.mp.role === 'host') mpSaveNow(false); mpLeave(); G.mpSteam = null; log('Du hast die Partie verlassen.', 'info'); };
 G.mpChat = (t) => mpChat(t);
 
 function startWorld() {

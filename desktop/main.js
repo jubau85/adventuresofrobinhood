@@ -1,12 +1,13 @@
 // Desktop-App (Electron): lädt das Spiel aus game/ über das eigene Protokoll app:// (so funktionieren Module, fetch und
 // Bilder wie im Browser, ohne Webserver), speichert Spielstände als Dateien im Benutzerordner und schaltet mit F11 oder
-// Alt+Enter auf Vollbild. Später kommt hier die Steam-Anbindung dazu (Overlay, Cloud, Lobbys, Verbindungen).
+// Alt+Enter auf Vollbild. Mehrspieler im Heimnetz über relay.js/lan.js, über das Internet mit Steam (steam.js).
 const { app, BrowserWindow, protocol, net, ipcMain, Menu, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { startRelay, lanAddresses } = require('./relay.js');
 const lan = require('./lan.js');
+const steam = require('./steam.js');
 
 // Im fertigen Paket liegt das Spiel neben der App unter resources/game (electron-builder extraResources)
 const GAME = app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, 'game');
@@ -98,6 +99,10 @@ ipcMain.on('bericht:mail', (e, betreff, text) => {
 ipcMain.on('bericht:zeigen', (e, f) => {
   try { const dir = path.dirname(protoDatei()); if (path.dirname(path.resolve(String(f))) === dir) shell.showItemInFolder(path.resolve(String(f))); } catch (err) { /* ohne Dateimanager */ }
 });
+// Mehrspieler über Steam: Lobby, Einladung, Nachrichten (steam.js); das Overlay muss vor dem Fenster bereitstehen
+steam.vorbereiten(app, protoApp);
+steam.anbinden(ipcMain, app);
+
 // Mehrspieler ohne Steam: Wer eine Partie eröffnet, startet hier das Relais; Mitspieler im Heimnetz verbinden sich mit
 // ws://<Adresse dieses Rechners>:<port>. Läuft es schon (oder ist der Port belegt), bleibt es bei der Meldung.
 let relay = null, relayErr = null;
@@ -140,6 +145,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith('app://')) ev.preventDefault(); });
   // --ohne-intro: gleich ins Startmenü (für Tests)
+  steam.setzeFenster(win);
   win.loadURL(`app://spiel/index.html${process.argv.includes('--ohne-intro') ? '?ohneintro' : ''}`);
   return win;
 }
@@ -154,7 +160,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   createWindow();
-  app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
+  app.on('second-instance', (ev, argv) => { steam.zweiterStart(argv); const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => lan.stopAnnounce());

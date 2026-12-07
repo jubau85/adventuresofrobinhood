@@ -27,8 +27,13 @@
       "preload.js",
       "relay.js",
       "lan.js",
+      "steam.js",
       "package.json",
-      "build/icon.png"
+      "build/icon.png",
+      "!node_modules/steamworks.js/dist/osx/**",
+      "!node_modules/steamworks.js/dist/linux64/**",
+      "!node_modules/steamworks.js/dist/win64/*.lib",
+      "!node_modules/@types/**"
     ],
     "extraResources": [
       {
@@ -64,6 +69,12 @@
         "zip"
       ],
       "category": "public.app-category.games"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/steamworks.js/dist/**"
+    ]
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
   }
 }

@@ -1,7 +1,8 @@
 // Verbindungen für den Mehrspieler: eine kleine Schnittstelle, darunter wahlweise
 //  - 'kanal': BroadcastChannel, für zwei Fenster im selben Browser (Tests, ein Rechner)
 //  - 'relais': WebSocket zu tools/relay.mjs (im Heimnetz oder im Internet)
-//  - später 'steam': Lobby und Verbindungen über die Desktop-App (window.ritterDesktop.steam)
+//  - 'steam': über die Steam-Lobby der Desktop-App (window.ritterDesktop.steam, desktop/steam.js), übers Internet
+//    ohne Portfreigabe; die Lobby legt lobby.js an, bevor mp.js den Transport öffnet
 // Jede Nachricht ist ein Umschlag { f: Absender, t: Empfänger oder null für alle, y: Art, d: Daten }. Die Schicht kennt
 // keine Spielregeln; wer da ist, regelt mp.js über regelmäßige Lebenszeichen.
 // Für das Protokoll (protokoll.js) zählt die Schicht Nachrichten je Art und, beim Relais, ihre Größe.
@@ -38,6 +39,17 @@ export function openTransport({ kind = 'kanal', room = 'burg', url = '', id = ne
     ws.addEventListener('close', () => { state.open = false; state.closed = true; });
     sendRaw = (text) => { if (ws.readyState === 1) ws.send(text); else if (ws.readyState === 0) queue.push(text); };
     closeRaw = () => ws.close();
+  } else if (kind === 'steam') {
+    const S = window.ritterDesktop && window.ritterDesktop.steam;
+    if (!S) throw new Error('Steam gibt es nur in der Desktop-App');
+    S.beiNachricht((text) => {
+      let env;
+      try { env = JSON.parse(text); } catch (e) { return; /* kaputte Nachricht */ }
+      if (G.plogNetz && env && env.y && env.f !== id && (!env.t || env.t === id)) G.plogNetz(env.y, false, text.length);
+      deliver(env);
+    });
+    sendRaw = (text, to) => { if (state.open) S.senden(text, to); };
+    closeRaw = () => { S.beiNachricht(null); S.verlassen(); };
   } else {
     const ch = new BroadcastChannel(`akt-${room}`);
     ch.onmessage = (ev) => { const env = ev.data; if (G.plogNetz && env && env.y && env.f !== id && (!env.t || env.t === id)) G.plogNetz(env.y, false, 0); deliver(env); };
@@ -46,13 +58,13 @@ export function openTransport({ kind = 'kanal', room = 'burg', url = '', id = ne
   }
   const pack = (to, y, d) => {
     const env = { f: id, t: to || null, y, d };
-    const out = kind === 'relais' ? JSON.stringify(env) : env;
-    if (G.plogNetz) G.plogNetz(y, true, kind === 'relais' ? out.length : 0);
+    const out = kind === 'kanal' ? env : JSON.stringify(env);
+    if (G.plogNetz) G.plogNetz(y, true, kind === 'kanal' ? 0 : out.length);
     return out;
   };
   return {
     id, kind, room, ready, state,
-    send: (to, type, data) => sendRaw(pack(to, type, data)),
+    send: (to, type, data) => sendRaw(pack(to, type, data), to),
     broadcast: (type, data) => sendRaw(pack(null, type, data)),
     on: (fn) => handlers.push(fn),
     // Was noch im Ausgang der Verbindung liegt (Bytes): wächst es, kommt das Netz nicht hinterher

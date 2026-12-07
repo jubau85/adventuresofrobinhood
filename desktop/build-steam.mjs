@@ -58,6 +58,9 @@ const root = join(DIR, 'release', 'steam'), out = join(root, name);
 rmSync(root, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(src, join(out, 'inhalt'), { recursive: true });
+// Steam-Mehrspieler (steam.js): Die App-ID liegt dem Programm bei, damit es auch ohne Start über Steam die richtige
+// App meldet und das Steam-Overlay einschaltet. Ohne App-ID läuft der Steam-Mehrspieler im Probebetrieb (App 480).
+if (appId) writeFileSync(join(out, 'inhalt', 'resources', 'steam-app.json'), JSON.stringify({ appId: Number(appId) }));
 
 const crlf = (s) => s.replace(/\r?\n/g, '\r\n');
 // Pfade relativ zu dieser Datei (so schreibt es Valve in den Beispielen des Steamworks-SDK)

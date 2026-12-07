@@ -4,7 +4,7 @@
 // die Oberfläche. main.js reicht über initLobby die Dinge herein, die zum Spielstart gehören (Profil aus dem Startmenü
 // als Vorschlag, Welt erschaffen, als Gast einsteigen, Ladetafel).
 
-import { G } from './state.js';
+import { G, log } from './state.js';
 import { byId, esc } from './ui.js';
 import { CHARGES, CHARGE_IDS, armsSVG, chargeSVG } from './heraldry.js';
 import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView } from './mp.js';
@@ -13,10 +13,14 @@ import { START_CASTLES, START_IDS } from './castle.js';
 import { DIFFICULTY } from './lehen.js';
 
 let lbHooks = null, lbStep = 'wahl', lbStatus = '', lbProfile = null, lbSig = '', lbSigArms = '', lbNameT = null, lbHover = null, lbMapReq = 0, lbLanOn = false, lbLanGames = [];
+let lbSteamBusy = false, lbSteamOpen = false, lbSteamNote = '';
 const LOBBY_DIFF = [['leicht', 'Leicht'], ['mittel', 'Mittel'], ['schwer', 'Schwer'], ['meisterlich', 'Meisterlich']];
 // Was die Schwierigkeit für die Herren bedeutet (lehen.js)
 function diffText(d) { return (DIFFICULTY[d] || DIFFICULTY.leicht).text; }
 const isDesktop = () => !!(window.ritterDesktop && window.ritterDesktop.relay);
+// Mehrspieler über Steam (desktop/steam.js): übers Internet ohne Portfreigabe
+const desktopSteam = () => (window.ritterDesktop && window.ritterDesktop.steam) || null;
+const steamState = () => { const S = desktopSteam(); try { return S ? S.status() : null; } catch (e) { return null; } };
 
 export function initLobby(h) {
   lbHooks = h;
@@ -30,12 +34,99 @@ export function initLobby(h) {
   box.addEventListener('pointerleave', () => { if (lbHover) { lbHover = null; mapSoon(); } }, true);
   window.addEventListener('resize', () => { if (!byId('lobby').hidden) mapSoon(); });
   setInterval(lanTick, 1000);
+  // Steam-Einladung, während das Spiel läuft (Steam-Chat oder Freundesliste → „Spiel beitreten“)
+  const S = desktopSteam();
+  if (S) S.beiEinladung((id) => steamInvite(id));
+}
+
+// Einladung annehmen: im Startmenü gleich beitreten; mitten in einer Partie erst einen Hinweis geben
+function steamInvite(id) {
+  if (!id || lbSteamBusy) return;
+  if (G.mp || G.started) {
+    if (G.started) log('Eine Einladung über Steam ist angekommen. Verlass erst die laufende Partie; dann steht sie unter „Mehrspieler …“ bereit.', 'info');
+    if (!byId('lobby').hidden && lbStep === 'wahl') renderLobby();
+    return;
+  }
+  lbProfile = lbHooks.profile();
+  byId('lobby').hidden = false;
+  steamJoin(id);
+}
+// Wer über eine Einladung gestartet wurde (Steam übergibt „+connect_lobby“), landet nach dem Vorspann in der Lobby
+function steamInviteAtMenu() {
+  if (lbSteamBusy || G.mp || G.started || byId('title').hidden || !byId('intro').hidden) return;
+  const st = steamState();
+  if (st && st.einladung && byId('lobby').hidden) steamInvite(st.einladung);
+}
+
+async function steamHost(saved) {
+  const S = desktopSteam();
+  if (!S || lbSteamBusy) return;
+  const room = roomName(saved ? saved.mp.room : byId('lb-room-host').value);
+  lbSteamBusy = true; lbStatus = 'Steam-Lobby wird angelegt …'; renderLobby();
+  let r;
+  try {
+    r = await S.eroeffnen({ room, build: window.__aktBuild || 'dev', version: window.__aktVersion || '', host: (lbProfile && lbProfile.name) || '', offen: lbSteamOpen });
+  } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  lbSteamBusy = false;
+  if (!r || !r.ok) { lbStatus = (r && r.error) || 'Steam antwortet nicht.'; renderLobby(); return; }
+  G.mpSteam = { id: r.id, test: !!r.test, overlay: !!r.overlay, offen: lbSteamOpen };
+  G.mpLan = null; lbSteamNote = '';
+  mpLobbyHost({ room, kind: 'steam', lan: null }, lbProfile, lobbyEvents, saved || null);
+  lbStep = 'lobby'; lbStatus = ''; renderLobby();
+}
+
+async function steamJoin(code) {
+  const S = desktopSteam();
+  if (!S || lbSteamBusy) return;
+  lbSteamBusy = true; lbStep = 'wahl'; lbStatus = 'Trete der Steam-Lobby bei …'; renderLobby();
+  let r;
+  try { r = await S.beitreten(String(code || '')); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  lbSteamBusy = false;
+  if (!r || !r.ok) { lbStatus = (r && r.error) || 'Steam antwortet nicht.'; renderLobby(); return; }
+  const build = window.__aktBuild || 'dev';
+  if (r.build && build !== 'dev' && r.build !== build) {
+    S.verlassen();
+    lbStatus = `Der Gastgeber spielt eine andere Spielversion${r.version ? ` (${r.version})` : ''}. Ihr braucht beide dieselbe.`;
+    renderLobby(); return;
+  }
+  G.mpSteam = { id: r.id, test: !!r.test, overlay: !!r.overlay };
+  mpLobbyJoin({ room: r.room || 'burg', kind: 'steam' }, lbProfile || lbHooks.profile(), lobbyEvents);
+  lbStep = 'lobby'; lbStatus = ''; renderLobby();
+}
+
+// Steam-Block im Auswahlschritt: eröffnen, Code eingeben, offene Einladung
+function steamBox() {
+  const S = desktopSteam();
+  if (!S) return '';
+  const st = steamState() || {};
+  const test = st.test ? '<p class="lb-sub">Probebetrieb: Solange Occidens noch keine eigene Steam-Kennung hat, läuft das über Valves Beispiel-App „Spacewar“. Steam zeigt dann bei deinen Freunden „Spacewar“ als Spiel an. Ihr braucht beide die Desktop-App in derselben Version und müsst in Steam angemeldet sein.</p>' : '';
+  const inv = st.einladung ? `<div class="lb-lanrow lb-invite"><div><b>Einladung über Steam</b><span class="lb-sub">Lobby ${esc(st.einladung)}</span></div><button type="button" class="btn sm primary" data-lb="steamaccept">Annehmen</button></div>` : '';
+  return `<div class="lb-steam">
+      <h3>Über das Internet mit Steam</h3>
+      <p class="lb-sub">Ohne Portfreigabe: Steam verbindet euch direkt oder leitet über seine eigenen Server.</p>
+      ${inv}
+      <div class="lb-steamrow">
+        <button type="button" class="btn primary" data-lb="steamhost"${lbSteamBusy ? ' disabled' : ''}>Über Steam eröffnen</button>
+        <div class="seg" role="group" aria-label="Wer darf beitreten">
+          <button type="button" class="btn sm${lbSteamOpen ? '' : ' primary'}" data-lb="steamwho" data-v="freunde" aria-pressed="${!lbSteamOpen}">Nur Steam-Freunde</button>
+          <button type="button" class="btn sm${lbSteamOpen ? ' primary' : ''}" data-lb="steamwho" data-v="code" aria-pressed="${lbSteamOpen}">Alle mit dem Code</button>
+        </div>
+      </div>
+      <div class="lb-steamrow">
+        <label class="lb-field lb-codefield">Lobby-Code des Gastgebers<input id="lb-steamcode" inputmode="numeric" placeholder="z. B. 109775241031234567" autocomplete="off"></label>
+        <button type="button" class="btn" data-lb="steamjoin"${lbSteamBusy ? ' disabled' : ''}>Mit Code beitreten</button>
+      </div>
+      <p class="lb-sub">Eingeladen? Nimm die Einladung im Steam-Chat an oder klick in der Steam-Freundesliste beim Gastgeber auf „Spiel beitreten“.</p>
+      ${test}
+      ${st.fehler ? `<p class="lb-status">${esc(st.fehler)}</p>` : ''}
+    </div>`;
 }
 
 // Heimnetz (nur Desktop-App): Wer mit eigenem Relais Gastgeber ist, ruft seine Partie aus; wer die Auswahl offen hat,
 // sieht die Partien der anderen und tritt mit einem Klick bei
 const desktopLan = () => (window.ritterDesktop && window.ritterDesktop.lan) || null;
 function lanTick() {
+  steamInviteAtMenu();
   const L = desktopLan();
   if (!L) return;
   const mp = G.mp;
@@ -96,8 +187,8 @@ const lobbyEvents = {
     const prof = { ...lbProfile, ...((G.mp && G.mp.profile) || {}) };
     setTimeout(() => lbHooks.startGuest(d, prof), 30);
   },
-  onClosed: (msg) => { lbHooks.hideLoading(); lbStep = 'wahl'; lbStatus = msg; byId('lobby').hidden = false; renderLobby(); },
-  onFail: (msg) => { lbStep = 'wahl'; lbStatus = msg; renderLobby(); },
+  onClosed: (msg) => { G.mpSteam = null; lbHooks.hideLoading(); lbStep = 'wahl'; lbStatus = msg; byId('lobby').hidden = false; renderLobby(); },
+  onFail: (msg) => { G.mpSteam = null; lbStep = 'wahl'; lbStatus = msg; renderLobby(); },
 };
 
 // Gespeicherte Mehrspieler-Partie (nur der Gastgeber hat sie): fortsetzen unter demselben Namen der Partie
@@ -106,19 +197,24 @@ function savedBox() {
   if (!i) return '';
   return `<div class="lb-saved"><h3>Gespeicherte Partie</h3>
     <p class="lb-sub">„${esc(i.room)}“ · Tag ${i.day} · ${esc(i.players.join(', '))} · gespeichert ${esc(i.when)}</p>
-    <button type="button" class="btn" data-lb="hostload">Fortsetzen</button></div>`;
+    <div class="row"><button type="button" class="btn" data-lb="hostload">Fortsetzen</button>${desktopSteam() ? '<button type="button" class="btn" data-lb="steamload">Über Steam fortsetzen</button>' : ''}</div></div>`;
 }
 
 function renderLobby() {
   const card = byId('lobby-card');
   lbSig = ''; lbSigArms = '';
   if (lbStep === 'wahl') {
+    // Was schon eingetippt ist (Name der Partie, Adresse, Code), bleibt beim Neuzeichnen stehen
+    const typed = {};
+    for (const id of ['lb-room-host', 'lb-room-join', 'lb-addr', 'lb-steamcode']) { const el = byId(id); if (el) typed[id] = el.value; }
     const hint = isDesktop()
       ? 'Wer eröffnet, ist Gastgeber. Partien im Heimnetz erscheinen von selbst in der Liste: ein Klick auf „Beitreten“ genügt. Von Hand geht es mit dem Namen der Partie und der Adresse, die der Gastgeber in seiner Lobby sieht; auf demselben PC (zweites Fenster) bleibt das Adressfeld leer.'
       : 'In dieser Browser-Fassung spielen zwei Fenster im selben Browser miteinander; das Adressfeld bleibt dann leer. Mit Freunden im Netz spielt ihr über die Desktop-App.';
     card.innerHTML = `
       <h2>Mehrspieler</h2>
       <p class="lb-note">Im Mehrspieler gibt es keine Heimburg: Jeder herrscht von Anfang an über eine Grafschaft. Ritter, Wappen und Grafschaft wählst du gleich in der Lobby.</p>
+      ${steamBox()}
+      ${desktopSteam() ? '<h3 class="lb-lanhead">Im Heimnetz</h3>' : ''}
       <div class="lb-cols">
         <div class="lb-col">
           <h3>Partie eröffnen</h3>
@@ -137,6 +233,7 @@ function renderLobby() {
       <p class="lb-hint">${esc(hint)}</p>
       ${lbStatus ? `<p class="lb-status">${esc(lbStatus)}</p>` : ''}
       <div class="row"><button type="button" class="btn" data-lb="back">Zurück</button></div>`;
+    for (const [id, v] of Object.entries(typed)) { const el = byId(id); if (el) el.value = v; }
     return;
   }
   card.innerHTML = `
@@ -183,7 +280,9 @@ function renderLobbyParts() {
     return;
   }
   const me = v.me, arms = me.arms || { field: me.color, metal: 'gold', charge: 'loewe' };
-  let info = v.role === 'host'
+  let info = v.role === 'host' && v.kind === 'steam' && G.mpSteam
+    ? `Du bist Gastgeber, die Partie läuft über Steam. Freunde treten über die Steam-Freundesliste bei (bei dir auf „Spiel beitreten“) oder über deine Einladung${G.mpSteam.offen ? '; wer den Code hat, kommt auch ohne Freundschaft hinein' : ''}. Lobby-Code: <b class="lb-code">${esc(G.mpSteam.id)}</b> <button type="button" class="btn sm" data-lb="steamcopy">Code kopieren</button> <button type="button" class="btn sm" data-lb="steaminvite">Freunde einladen</button>${lbSteamNote ? `<br><span class="lb-sub">${esc(lbSteamNote)}</span>` : ''}`
+    : v.role === 'host'
     ? (v.lan && v.lan.length ? `Du bist Gastgeber. Mitspieler tragen ein: Partie <b>${esc(v.room)}</b>, Adresse <b>${esc(v.lan.map((a) => a.replace(/^ws:\/\//, '').replace(/:8765$/, '')).join(' oder '))}</b>.`
       : `Du bist Gastgeber. Mitspieler treten der Partie <b>${esc(v.room)}</b> bei.`)
     : 'Stell deinen Ritter ein, wähl deine Grafschaft und melde dich bereit. Der Gastgeber startet das Spiel.';
@@ -289,6 +388,37 @@ function onLobbyClick(e) {
     mpLobbyHost({ room: roomName(byId('lb-room-host').value), kind: url ? 'relais' : 'kanal', url, lan: G.mpLan || null }, lbProfile, lobbyEvents);
     lbStep = 'lobby'; lbStatus = ''; renderLobby();
     lanTick();
+  } else if (act === 'steamhost') {
+    lbProfile = lbHooks.profile();
+    steamHost(null);
+  } else if (act === 'steamwho') {
+    lbSteamOpen = b.dataset.v === 'code';
+    for (const x of document.querySelectorAll('[data-lb="steamwho"]')) {
+      const on = (x.dataset.v === 'code') === lbSteamOpen;
+      x.classList.toggle('primary', on); x.setAttribute('aria-pressed', String(on));
+    }
+  } else if (act === 'steamjoin') {
+    lbProfile = lbHooks.profile();
+    const code = String(byId('lb-steamcode').value || '').replace(/\D/g, '');
+    if (!code) { lbStatus = 'Trag den Lobby-Code ein, den dir der Gastgeber gibt.'; renderLobby(); return; }
+    steamJoin(code);
+  } else if (act === 'steamaccept') {
+    const st = steamState();
+    if (st && st.einladung) { lbProfile = lbHooks.profile(); steamJoin(st.einladung); }
+  } else if (act === 'steamload') {
+    const data = lbHooks.readMpSave && lbHooks.readMpSave();
+    if (!data) { lbStatus = 'Der Spielstand lässt sich nicht lesen.'; renderLobby(); return; }
+    lbProfile = { ...lbHooks.profile(), name: data.s.player.name, color: data.s.color, arms: data.s.arms, female: !!data.s.player.female };
+    steamHost(data);
+  } else if (act === 'steamcopy') {
+    const id = G.mpSteam && G.mpSteam.id;
+    if (id) {
+      try { navigator.clipboard.writeText(id).then(() => { lbSteamNote = 'Code kopiert.'; renderLobbyParts(); }, () => {}); } catch (e) { /* ohne Zwischenablage */ }
+    }
+  } else if (act === 'steaminvite') {
+    const S = desktopSteam();
+    const r = S ? S.einladen() : { ok: false, error: '' };
+    lbSteamNote = r.ok ? '' : r.error; renderLobbyParts();
   } else if (act === 'hostload') {
     const data = lbHooks.readMpSave && lbHooks.readMpSave();
     if (!data) { lbStatus = 'Der Spielstand lässt sich nicht lesen.'; renderLobby(); return; }
@@ -325,7 +455,7 @@ function onLobbyClick(e) {
     closeLobby();
     if (saved) { lbHooks.startHostSaved(saved); return; }
     lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat, seed });
-  } else if (act === 'leave') { mpLobbyLeave(); lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
+  } else if (act === 'leave') { mpLobbyLeave(); G.mpSteam = null; lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }
 

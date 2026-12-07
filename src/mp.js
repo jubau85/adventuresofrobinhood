@@ -801,7 +801,12 @@ export function mpLobbyJoin(opts, profile, ev = {}) {
   let tries = 0;
   const knock = () => {
     if (G.mp !== mp || mp.inLobby || mp.welcomed) return;
-    if (++tries > 12) { G.mp = null; mp.tr.close(); if (ev.onFail) ev.onFail('Keine Partie mit diesem Namen gefunden. Stimmen Name und Adresse?'); return; }
+    // Über Steam braucht die erste Verbindung länger (Durchstich durch die Router, sonst Umweg über Valves Relais)
+    if (++tries > (mp.kind === 'steam' ? 45 : 12)) {
+      G.mp = null; mp.tr.close();
+      if (ev.onFail) ev.onFail(mp.kind === 'steam' ? 'Der Gastgeber antwortet über Steam nicht. Läuft seine Partie noch, habt ihr dieselbe Spielversion?' : 'Keine Partie mit diesem Namen gefunden. Stimmen Name und Adresse?');
+      return;
+    }
     mp.tr.broadcast('hallo', mp.join);
     setTimeout(knock, 700);
   };
