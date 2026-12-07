@@ -2,7 +2,7 @@
 // Alles ist deterministisch aus dem Seed, daher muss nur der Seed gespeichert werden.
 
 import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP, MAP_S } from './data.js';
-import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS } from './geo.js';
+import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS, ALP_KAMM, ALP_PAESSE } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
 
 // ---------------------------------------------------------------- A*
@@ -1035,7 +1035,7 @@ function* worldSteps(seed, opts) {
 
   const W = { N, seed, tiles, elev, extraCost, sea, sites: [], buildings: [], obstTrees: [], CN: N / CHUNK, roads: [], roadPaths: [], solid: new Uint8Array(N * N) };
   yield [0.3, 'Flüsse'];
-  carveRivers(W, nR);
+  connectMouths(W, poly, carveRivers(W, nR), nR);
   W.landId = labelLand(W);
   yield [0.36, 'Städte und Burgen'];
   placeSettlements(W, rng);
@@ -1404,6 +1404,7 @@ function influenceGrid(N, step, list) {
 function carveRivers(W, nR) {
   const N = W.N;
   W.riverLines = [];
+  const mouths = [];
   RIVERS.forEach((r, ri) => {
     const P = toTilePts(r.pts);
     const ship = !r.lake && SHIP_RIVERS.has(r.name);
@@ -1432,7 +1433,116 @@ function carveRivers(W, nR) {
       acc += len;
     }
     if (line && line.pts.length > 4) W.riverLines.push(line);
+    // Ende des Flusses (oder das Tief eines Haffs) für connectMouths merken. Verlässt der Fluss die Karte (der
+    // Guadalquivir im Süden), zählt die Stelle, an der er den Rand erreicht
+    if (r.lake && !r.tief) return;
+    let E = r.tief ? geoToTile(r.tief[0], r.tief[1]) : P[P.length - 1], A = P[Math.max(0, P.length - 2)], rand = false;
+    const lo = 3, hi = N - 4, drin = (q) => q.x >= lo && q.y >= lo && q.x <= hi && q.y <= hi;
+    if (!r.tief && !drin(E)) {
+      for (let k = P.length - 1; k > 0; k--) {
+        if (!drin(P[k - 1])) continue;
+        const a0 = P[k - 1], b0 = P[k];
+        let t = 1;
+        for (const [v0, v1] of [[a0.x, b0.x], [a0.y, b0.y]]) { if (v1 < lo) t = Math.min(t, (lo - v0) / (v1 - v0)); if (v1 > hi) t = Math.min(t, (hi - v0) / (v1 - v0)); }
+        A = a0; E = { x: a0.x + (b0.x - a0.x) * t, y: a0.y + (b0.y - a0.y) * t }; rand = true;
+        break;
+      }
+    }
+    const dl = Math.hypot(E.x - A.x, E.y - A.y) || 1;
+    const wEnd = r.tief ? 1.6 : r.w[1] * (1 + (GEO_SCALE / MAP_S - 1) * 0.35) * (ship ? 2 : 1);
+    mouths.push({ r, ri, E, wEnd, rand, dx: r.tief ? 0 : (E.x - A.x) / dl, dy: r.tief ? 0 : (E.y - A.y) / dl, line: line && line.pts.length > 4 ? line : null });
   });
+  return mouths;
+}
+
+// Mündungen: Die Küste wird je Welt verwirbelt, die Flüsse enden aber an festen Punkten. So konnte die Mündung eines
+// Flusses ein Stück im Land liegen (die Weichsel endete als See vor der Danziger Bucht), und Schiffe kamen nicht aufs
+// Meer. Flüsse, die in Wirklichkeit ins Meer münden (unverwirbelter Umriss: Meer nahe am Ende), bekommen hier eine
+// Rinne bis zum nächsten Meer, bevorzugt in Fließrichtung; die Haffe (r.tief) ihr Tief durch die Nehrung.
+const MOUTH_REAL = 40, MOUTH_MAX = 110;
+function connectMouths(W, poly, mouths, nR) {
+  const N = W.N, sea = W.sea, tiles = W.tiles;
+  const inMap = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
+  for (const m of mouths) {
+    const ex = Math.floor(m.E.x), ey = Math.floor(m.E.y);
+    if (!inMap(ex, ey)) continue;
+    // Flüsse, die in ein Haff münden (r.into): bis in den See führen
+    if (m.r.into) { intoLake(W, m, nR); continue; }
+    // Mündet der Fluss in Wirklichkeit ins Meer? (Am Kartenrand: ja, er fließt jenseits davon hinein)
+    if (!m.r.tief && !m.rand) {
+      let real = false;
+      for (let y = ey - MOUTH_REAL; y <= ey + MOUTH_REAL && !real; y += 2) for (let x = ex - MOUTH_REAL; x <= ex + MOUTH_REAL; x += 2) if (inMap(x, y) && !poly[y * N + x]) { real = true; break; }
+      if (!real) continue;
+    }
+    // Schon verbunden? Vom Ende aus übers Süßwasser (begrenzt) suchen, ob es ans Meer stößt
+    const R0 = m.r.tief ? 90 : Math.ceil(m.wEnd) + 5;
+    const seen = new Set(), st = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = ex + dx, y = ey + dy; if (inMap(x, y) && tiles[y * N + x] === T.WATER) st.push(y * N + x); }
+    let linked = false;
+    while (st.length && !linked) {
+      const i = st.pop();
+      if (seen.has(i)) continue;
+      seen.add(i);
+      if (sea[i]) { linked = true; break; }
+      const x = i % N, y = (i / N) | 0;
+      if (Math.abs(x - ex) > R0 || Math.abs(y - ey) > R0) continue;
+      for (const j of [i - 1, i + 1, i - N, i + N]) if (j >= 0 && j < N * N && !seen.has(j) && tiles[j] === T.WATER) st.push(j);
+    }
+    if (linked) continue;
+    // Nächstes Meer, Umwege quer zur Fließrichtung kosten mehr
+    let best = null, bs = Infinity;
+    for (let y = ey - MOUTH_MAX; y <= ey + MOUTH_MAX; y++) for (let x = ex - MOUTH_MAX; x <= ex + MOUTH_MAX; x++) {
+      if (!inMap(x, y) || !sea[y * N + x]) continue;
+      const vx = x + 0.5 - m.E.x, vy = y + 0.5 - m.E.y, d = Math.hypot(vx, vy);
+      if (d > MOUTH_MAX) continue;
+      const c = d ? (vx * m.dx + vy * m.dy) / d : 1;
+      const sc = d * (1 + 0.7 * (1 - c) * (m.dx || m.dy ? 1 : 0));
+      if (sc < bs) { bs = sc; best = { x: x + 0.5, y: y + 0.5, d }; }
+    }
+    if (!best) continue;
+    // Rinne graben: leicht geschwungen, zwei Felder ins Meer hinein. Am Kartenrand erst die Punkte jenseits des Rands
+    // aus der Mittellinie nehmen (die Kähne fahren ihr nach)
+    if (m.rand && m.line) { const q = m.line.pts; while (q.length && !(q[q.length - 1][0] >= 3 && q[q.length - 1][1] >= 3 && q[q.length - 1][0] <= N - 4 && q[q.length - 1][1] <= N - 4)) q.pop(); }
+    carveChannel(W, m, best.x, best.y, best.d, 2, nR);
+  }
+}
+// Rinne vom Flussende (m.E) in Richtung (tx, ty) über d Felder, `over` Felder darüber hinaus
+function carveChannel(W, m, tx, ty, d, over, nR) {
+  const N = W.N, tiles = W.tiles;
+  const L = d + over, ux = (tx - m.E.x) / d, uy = (ty - m.E.y) / d, nx = -uy, ny = ux;
+  const steps = Math.ceil(L / 0.3), w = m.wEnd;
+  for (let st = 1; st <= steps; st++) {
+    const dd = (st / steps) * L, amp = Math.min(1.3 * GEO_SCALE * 0.5, dd / 3, Math.max(0, d - dd) / 3);
+    const off = (nR(dd * 0.09 / GEO_SCALE, m.ri * 7.3 + 41) - 0.5) * 2 * amp;
+    const cx = m.E.x + ux * dd + nx * off, cy = m.E.y + uy * dd + ny * off;
+    for (let y = Math.floor(cy - w); y <= Math.ceil(cy + w); y++) for (let x = Math.floor(cx - w); x <= Math.ceil(cx + w); x++) {
+      if (x >= 0 && y >= 0 && x < N && y < N && Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= w) tiles[y * N + x] = T.WATER;
+    }
+    if (m.line && st % 3 === 0) m.line.pts.push([cx, cy, w, 1]);
+  }
+  (W.mouthChannels || (W.mouthChannels = [])).push({ name: m.r.name, len: Math.round(d) });
+}
+// Fluss bis in sein Haff: zum nächsten Punkt der Mittellinie des Sees, bis man sicher im Seewasser ist
+function intoLake(W, m, nR) {
+  const lake = RIVERS.find((r) => r.lake && r.name === m.r.into);
+  if (!lake) return;
+  const P = toTilePts(lake.pts);
+  let L = 0;
+  for (let k = 0; k + 1 < P.length; k++) L += Math.hypot(P[k + 1].x - P[k].x, P[k + 1].y - P[k].y);
+  let best = null, acc = 0;
+  for (let k = 0; k + 1 < P.length; k++) {
+    const p = P[k], q = P[k + 1], len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len < 1e-6) continue;
+    let t = ((m.E.x - p.x) * (q.x - p.x) + (m.E.y - p.y) * (q.y - p.y)) / (len * len);
+    t = Math.max(0, Math.min(1, t));
+    const x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t, d = Math.hypot(m.E.x - x, m.E.y - y);
+    const f = (acc + t * len) / (L || 1), lw = (lake.w[0] + (lake.w[1] - lake.w[0]) * f) * GEO_SCALE;
+    if (!best || d - lw < best.gap) best = { x, y, d, gap: d - lw };
+    acc += len;
+  }
+  // Schon im See (oder daran)? Sonst bis gut zwei Felder in den See hinein graben
+  if (!best || best.gap <= m.wEnd + 0.5 || best.d < 1) return;
+  carveChannel(W, m, best.x, best.y, best.d, -(best.d - best.gap) + 3, nR);
 }
 
 // ---------------------------------------------------------------- Furten
@@ -1455,7 +1565,13 @@ function placeFords(W) {
     const pts = line.pts;
     let next = 30 + rng() * 60;
     let run = 0;
-    for (let k = 2; k < pts.length - 2; k++) {
+    // Unterhalb eines Hafens keine Furt: sonst kommen die Schiffe von dort nicht aufs Meer
+    let portK = pts.length;
+    for (const s of W.sites) {
+      if (!s.dock) continue;
+      for (let k = 0; k < portK; k++) if (Math.abs(pts[k][0] - s.dock.x) < 40 && Math.hypot(pts[k][0] - s.dock.x, pts[k][1] - s.dock.y) < pts[k][2] + 8) { portK = k; break; }
+    }
+    for (let k = 2; k < Math.min(pts.length - 2, portK - 8); k++) {
       run += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
       if (run < next) continue;
       const [cx, cy, w] = pts[k];

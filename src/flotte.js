@@ -99,8 +99,9 @@ export function flotteBlock() {
 function flWasser(x, y) {
   const W = G.world, i = Math.floor(x), j = Math.floor(y);
   if (i < 1 || j < 1 || i >= W.N - 1 || j >= W.N - 1) return false;
-  const k = j * W.N + i;
-  return W.tiles[k] === T.WATER && !iceTile(W, k);
+  const k = j * W.N + i, t = W.tiles[k];
+  // Unter Brücken hindurch (nicht über Furten): sonst sperrt jede Brücke den Weg flussab zum Meer
+  return (t === T.WATER || (t === T.BRIDGE && !(W.ford && W.ford[k]))) && !iceTile(W, k);
 }
 // Punkt im Abstand d hinter dem ersten Schiff, entlang der Spur (älteste Punkte vorn, der jüngste ist das erste Schiff)
 function flSpurPunkt(spur, d) {
