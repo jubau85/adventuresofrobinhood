@@ -5343,7 +5343,11 @@ function roadTex(W, i, j, look) {
   }
   if (look === 3) return warmAt(W, i + 0.5, j + 0.5) ? 'weg' : 'weg_winter';
   if (cityStreet.has(j * W.N + i)) return 'pflaster';
-  return look === 2 || look === 4 ? 'weg_matsch' : 'weg';
+  // Ausgebaute Straßen (strassen.js): Kies, Steinpflaster; ausgebessert bleibt der Weg im Herbst ohne Schlamm
+  const aus = G.wegLook ? G.wegLook(i, j) : 0;
+  if (aus >= 3) return 'steinweg';
+  if (aus === 2) return 'kies';
+  return (look === 2 || look === 4) && !aus ? 'weg_matsch' : 'weg';
 }
 
 let tileSnow = 0;
@@ -5760,7 +5764,9 @@ function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
   const byTex = new Map();
   for (const g of ground) { const k = g.tex || ''; if (!byTex.has(k)) byTex.set(k, { segs: [], pcs: [] }); byTex.get(k).segs.push(g); }
   for (const pc of pieces) { const k = pc.tex || ''; if (!byTex.has(k)) byTex.set(k, { segs: [], pcs: [] }); byTex.get(k).pcs.push(pc); }
-  const art = (k) => (k ? texPattern(c, k, ox, oy) : null);
+  // Steinstraßen über Land: das Pflaster der Städte, aber so breit wie ein Fuhrweg
+  const texId = (k) => (k === 'steinweg' ? 'pflaster' : k);
+  const art = (k) => (k ? texPattern(c, texId(k), ox, oy) : null);
   const rc = pal.road;
   // Landstraßen sind breiter als das Pflaster der Städte: ein Fuhrweg, auf dem zwei Karren knapp aneinander vorbeikommen
   const K = (k) => (k === 'pflaster' ? 1 : ROAD_K);
@@ -5769,10 +5775,10 @@ function drawRoads(c, W, x0, y0, ox, oy, pal, season) {
     for (const [k, grp] of byTex) { trace(grp.segs, 9 * K(k), grp.pcs); c.strokeStyle = 'rgba(40,28,14,0.16)'; c.lineWidth = 19.5 * K(k) + (k === 'pflaster' ? 0 : 5); c.stroke(); }
     // Stichproben entlang der Wege (in Kachelkoordinaten, damit benachbarte Chunks dieselben Flecken zeichnen)
     const samp = new Map();
-    for (const [k, grp] of byTex) if (k && k !== 'pflaster') samp.set(k, roadSamples(W, grp, x0, y0, at));
+    for (const [k, grp] of byTex) if (k && k !== 'pflaster' && k !== 'steinweg') samp.set(k, roadSamples(W, grp, x0, y0, at));
     // Rand: dieselbe Wegtextur, dunkler, mit unebenen Ausbuchtungen
     for (const [k, grp] of byTex) {
-      const dpat = k ? texPatternDark(c, k, ox, oy) : null;
+      const dpat = k ? texPatternDark(c, texId(k), ox, oy) : null;
       trace(grp.segs, 8.5 * K(k), grp.pcs); c.strokeStyle = dpat || shade(rc, 0.62); c.lineWidth = 17 * K(k); c.stroke();
       if (!dpat) { trace(grp.segs, 8.5); c.fillStyle = shade(rc, 0.62); c.fill(); }
       const sm = samp.get(k);
@@ -8523,6 +8529,8 @@ export function releaseRender() {
 export function onSeasonChanged() { chunkCache.clear(); partCache.clear(); minimapBase = null; G.castleDirty = true; G.staticDirty = true; partLook = ''; }
 // Optionen: andere Häuser (Baukasten oder gemalt) - alle Hausbilder neu zeichnen
 G.onLookChanged = onSeasonChanged;
+// Straßen ausgebaut oder verfallen (strassen.js): Bodenkacheln mit dem neuen Belag neu malen
+G.onWegeChanged = () => { chunkCache.clear(); minimapBase = null; };
 
 // Neue gemalte Grafik geladen: Bäume und Boden neu aufbauen
 onArt((id) => {

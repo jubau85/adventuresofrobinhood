@@ -23,6 +23,7 @@ import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
 import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
+import { WEG_STUFE, WEG_KOSTEN, WEG_TAGE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, wegBauInfo, wegAusbauen, wegZoll } from './strassen.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -2213,9 +2214,23 @@ function shireCard(id, withSeat = false) {
     <div class="shire-head"><b>${esc(sh.name)}</b>${withSeat && seat ? `<span class="muted">Sitz: ${esc(seat.name)}</span>` : ''}<span>${ownerSwatch(own)}Herr: ${esc(ownerName(own))}</span></div>
     <p>${esc(sh.text)}</p>
     <p class="muted">Orte: ${placeList}. Abgaben für den Herrn: ${shireTax(id)} Gold am Tag.</p>
+    ${own === 'spieler' ? wegeZeile(id) : ''}
     ${seat && isHeld(seat) ? `<p class="goal">${esc(seat.name)}: ${esc(holdingLine(seat))}</p>` : ''}
     ${home && own !== 'spieler' && !G.s.seat ? `<p class="goal">Dein Erbe ${esc(homeName())} liegt in dieser Grafschaft. Erobere ${esc(seat ? seat.name : 'den Sitz')} zurück, dann gehört das West Riding dir.</p>` : ''}
   </div>`;
+}
+// Straßen einer eigenen Grafschaft ausbauen (strassen.js)
+function wegeZeile(id) {
+  const info = wegBauInfo(id), st = info.stufe;
+  const wirkung = (s) => `deine Leute auf der Straße ${Math.round((WEG_TEMPO[s] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[s]) * 100)} % seltener, Wegegeld ${wegZoll(id, s)} Gold, Unterhalt ${WEG_UNTERHALT[s]} Gold am Tag`;
+  const jetzt = st ? `<b>${esc(WEG_STUFE[st])}</b> (${wirkung(st)})` : esc(WEG_STUFE[0]);
+  let knopf = '';
+  if (info.bau) knopf = `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, fertig in ${Math.max(1, info.bau.fertig - G.s.day)} T.</p>`;
+  else if (st < 3) {
+    const k = WEG_KOSTEN[st + 1];
+    knopf = `<div class="row"><button class="btn sm" data-act="wegbau" data-id="${esc(id)}" title="${esc(`Danach: ${wirkung(st + 1)}`)}" ${info.ok ? '' : 'disabled'}>Ausbauen zu ${esc(WEG_STUFE[st + 1])}: ${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}, ${WEG_TAGE[st + 1]} Tage</button></div>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}`;
+  }
+  return `<p class="meta">Straßen: ${jetzt}</p>${knopf}`;
 }
 function shiresList() {
   const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10, de: 11, dk: 12, pl: 13, pr: 14, nl: 15, se: 16, no: 17, at: 18, ch: 19, hu: 20,
@@ -2986,6 +3001,7 @@ const ACTIONS = {
   betrauf: (d) => confirmDialog('Den Betrieb aufgeben? Haus und Werkzeug bringen gut ein Drittel dessen, was du hineingesteckt hast; was im Lager liegt, geht zum Marktpreis weg.', 'Aufgeben', () => { betriebAufgeben(Number(d.id)); refreshPanel(); }),
   buyfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyFuhr(site, d.art); },
   sellfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sellFuhr(Number(d.i), site); },
+  wegbau: (d) => { wegAusbauen(d.id); },
   parkfuhr: (d) => { parkFuhr(Number(d.i), d.heim === '1'); },
   pickorder: () => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; pickOrder(site); },
   sellitem: (d) => sellItem(Number(d.i)),

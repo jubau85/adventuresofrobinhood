@@ -15,6 +15,7 @@ import { castleSite, homeBase, fernBauInfo, fernBauKey, fernBauStart } from './c
 import { dorfBauGrund, dorfBauKosten, dorfBauArt, dorfBauen } from './dynamics.js';
 import { holdingOf, burgArbeiten, burgArbeit, BURG_ARBEIT } from './holdings.js';
 import { landAt } from './world.js';
+import { wegSchutzAt } from './strassen.js';
 
 export function trips() { return G.s.trips || (G.s.trips = []); }
 export function nowDay() { return G.s.day + G.s.time / DAY_LEN; }
@@ -74,8 +75,9 @@ const robberBase = () => tagStaerke(20, 130);
 function robberStrength() { return robberBase() * rand(0.6, 1.4); }
 function cargoValue(cargo, gold = 0) { return gold + Object.entries(cargo || {}).reduce((a, [g, n]) => a + GOODS[g].base * n, 0); }
 // Chance, auf einer Strecke von days Tagen überfallen zu werden, und wie gut die Reisenden dann dastehen
-export function riskOf(days, us, value) {
-  const p = 1 - Math.pow(1 - dangerPerDay(value), days);
+// schutz: ausgebaute Straßen in deinen Grafschaften (strassen.js) machen Überfälle seltener
+export function riskOf(days, us, value, schutz = 1) {
+  const p = (1 - Math.pow(1 - dangerPerDay(value), days)) * schutz;
   const win = chanceAtLeast(partyStrength(us), 0.8, 1.2, robberBase(), 0.6, 1.4);
   return { p, win };
 }
@@ -166,7 +168,8 @@ export function planTrip(spec) {
   out.ohnePferd = us.some((u) => u.eq.pferd) ? us.filter((u) => !u.eq.pferd).map((u) => u.name) : [];
   out.cost = Math.ceil(days * FOOD_PER_DAY * us.length + crossings * FERRY * us.length);
   out.mode = legs[0].mode;
-  out.risk = riskOf(days, us, cargoValue(out.cargo, out.budget));
+  const pts = [from, ...out.stops.map((st) => st.pt)];
+  out.risk = riskOf(days, us, cargoValue(out.cargo, out.budget), pts.reduce((a, q) => a + wegSchutzAt(q.x, q.y), 0) / pts.length);
   if (out.kind === 'kampf') {
     const S = groupStrength(out.foe);
     out.fight = { us: Math.round(partyStrength(us)), them: Math.round(S), win: chanceAtLeast(partyStrength(us) * 1.1, 0.8, 1.2, S, 0.75, 1.25) };
@@ -255,7 +258,7 @@ function startLeg(t, from) {
   const days = legDays(from, to, loaded ? 'wagen' : modeOf(us, {}));
   t.from = { x: from.x, y: from.y, land: from.land, name: from.name };
   t.t0 = t.t1; t.t1 = t.t0 + days;
-  const r = riskOf(days, us, cargoValue(t.cargo, t.gold));
+  const r = riskOf(days, us, cargoValue(t.cargo, t.gold), (wegSchutzAt(from.x, from.y) + wegSchutzAt(to.x, to.y)) / 2);
   t.ambushAt = Math.random() < r.p ? t.t0 + days * rand(0.2, 0.8) : null;
 }
 // „nach York“, „in die Umgebung von York“

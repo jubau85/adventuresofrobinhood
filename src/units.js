@@ -230,6 +230,8 @@ export function unitSpeed(u, raw = false) {
   if (!raw && u.kind !== 'player' && (u.combatT > 0 || (G.bb && u.bnr))) s *= FIGHT_STEP;
   // Mit eigenen Karren und Wagen (fuhrpark.js) geht es auf dem Marsch langsamer, nicht im Kampf
   if (u.kind === 'player' && G.fuhrTempo && G.s && u === G.s.player && !(u.combatT > 0) && !u.attackTarget) s *= G.fuhrTempo();
+  // Ausgebaute Straßen in deinen Grafschaften (strassen.js): deine Leute kommen dort schneller voran
+  if (u.team === 'player' && G.wegTempo && (t === T.ROAD || t === T.BRIDGE) && !(u.combatT > 0)) s *= G.wegTempo(u.x, u.y);
   return s;
 }
 

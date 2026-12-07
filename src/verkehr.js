@@ -18,6 +18,7 @@ import { changeRep, addRenown, isAlly, rewardQuest } from './politics.js';
 import { castleSite } from './castle.js';
 import { SHIRES, HOME_SHIRE, shireOwner, shireTax, ownsHomeShire, shireOfSite } from './shires.js';
 import { ringR } from './plots.js';
+import { wegSchutzAt } from './strassen.js';
 import { confirmDialog } from './ui.js';
 
 const verkehrGast = () => !!(G.mp && G.mp.role === 'guest');
@@ -107,6 +108,8 @@ function wegAmbush() {
     && humanDist(g.x, g.y) > 16 && humanDist(g.x, g.y) < 42);
   if (!victims.length) return;
   const v = pickOne(victims);
+  // Auf ausgebauten Straßen deiner Grafschaften (strassen.js) lauert seltener jemand
+  if (Math.random() > wegSchutzAt(v.x, v.y)) return;
   const b = spawnGroup('banditen', { near: { x: v.x, y: v.y, r: 6, rMin: 3 } });
   if (!b) return;
   b.ambushOf = v.id;

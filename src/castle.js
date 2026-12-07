@@ -8,6 +8,7 @@ import { isAlly, alliesCount, addRenown, changeRep, isHostileFaction } from './p
 import { cargoUsed } from './economy.js';
 import { fuhrCap, fuhrFutter } from './fuhrpark.js';
 import { betriebLohn } from './betriebe.js';
+import { wegeBilanz, dailyWege } from './strassen.js';
 import { setPlayerWalls, tileAt, rebuildStaticWalls, setPeerRects } from './world.js';
 import { seasonIndex } from './sim.js';
 import { refreshCastleHerd } from './animals.js';
@@ -774,6 +775,9 @@ export function dailyBalance() {
   // Die Reliquie in der Kapelle (reliquien.js)
   const pil = chapelPilgrims();
   if (pil) income.push(['Opfergeld der Pilger', pil]);
+  // Ausgebaute Straßen in deinen Grafschaften (strassen.js): Wegegeld der Reisenden, Unterhalt
+  const wege = wegeBilanz();
+  if (wege.zoll) income.push(['Wegegeld', wege.zoll]);
   const costs = [];
   const wages = G.s.companions.reduce((a, c) => a + (c.wage || 0), 0);
   if (wages) costs.push(['Sold', wages]);
@@ -786,6 +790,7 @@ export function dailyBalance() {
   // Meister und Gesellen in deinen Betrieben (betriebe.js)
   const bl = betriebLohn();
   if (bl) costs.push(['Löhne deiner Betriebe', bl]);
+  if (wege.unterhalt) costs.push(['Unterhalt der Straßen', wege.unterhalt]);
   costs.push(...holdingCosts());
   // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft). Er wird
   // angeschrieben und einmal im Vierteljahr vom Steuereintreiber geholt (verkehr.js)
@@ -850,6 +855,11 @@ export function dailyCastle() {
   if (fuhr) G.s.gold = Math.max(0, G.s.gold - fuhr);
   const betrLohn = costOf('Löhne deiner Betriebe');
   if (betrLohn) G.s.gold = Math.max(0, G.s.gold - betrLohn);
+  // Straßen: Unterhalt; fehlt das Geld zu lange, verfallen sie. Fertige Bauten werden hier übergeben.
+  const wegU = costOf('Unterhalt der Straßen');
+  const wegPleite = wegU > 0 && G.s.gold < wegU;
+  if (wegU) G.s.gold = Math.max(0, G.s.gold - wegU);
+  dailyWege(wegPleite);
   // Abgaben an den Vogt: angeschrieben, bis sein Steuereintreiber kommt
   if (tax) G.s.taxOwed = (G.s.taxOwed || 0) + tax;
   else if (G.s.taxOwed) G.s.taxOwed = 0;
