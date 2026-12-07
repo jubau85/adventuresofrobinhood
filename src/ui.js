@@ -1254,7 +1254,7 @@ function betriebView(site) {
       <td class="num">${betriebGewinn(site, art)}</td><td class="num">${BETR_LOHN[1]}</td>
       <td class="btns"><button class="btn sm" data-act="betrkauf" data-art="${art}" ${voll || !nah || G.s.gold < betriebPreis(art) ? 'disabled' : ''}>Einrichten: ${betriebPreis(art)} Gold</button></td></tr>`).join('');
   const anderswo = alle.filter((b) => b.site !== site.id).map((b) => { const s = siteById(b.site); return `${esc(RECIPES[b.art].name)} in ${esc(s ? s.name : b.site)}${b.stockt ? ' (steht still)' : ''}`; }).join(' · ');
-  return `<p class="lede">Setz hier einen Meister ein und gib ihm Werkstatt und Geld. Er macht, was die Handwerker dieses Ortes können, kauft die Rohstoffe auf dem Markt oder nimmt, was du anlieferst, auch aus deinem Burglager. Seine Ware verkauft er hier, oder du holst sie ab und bringst sie dorthin, wo sie mehr gilt.</p>
+  return `<p class="lede">Setz hier einen Meister ein und gib ihm Werkstatt und Geld (${begriff('eigener Betrieb', 'betrieb')}). Er macht, was die Handwerker dieses Ortes können, kauft die Rohstoffe auf dem Markt oder nimmt, was du anlieferst, auch aus deinem Burglager. Seine Ware verkauft er hier, oder du holst sie ab und bringst sie dorthin, wo sie mehr gilt.</p>
   ${hier.length ? hier.map(karte).join('') : '<p class="muted">Du hast hier noch keinen Betrieb.</p>'}
   ${frei.length ? `<h3>Betrieb einrichten</h3>
   <div class="table-wrap"><table class="market"><thead><tr><th>Handwerk</th><th>Arbeitsgang</th><th title="Ware zum Verkaufspreis hier, weniger Rohstoffe zum Kaufpreis hier, je Arbeitsgang">Gewinn/Gang</th><th>Lohn/Tag</th><th></th></tr></thead><tbody>${neu}</tbody></table></div>
@@ -2230,7 +2230,7 @@ function wegeZeile(id) {
     const k = WEG_KOSTEN[st + 1];
     knopf = `<div class="row"><button class="btn sm" data-act="wegbau" data-id="${esc(id)}" title="${esc(`Danach: ${wirkung(st + 1)}`)}" ${info.ok ? '' : 'disabled'}>Ausbauen zu ${esc(WEG_STUFE[st + 1])}: ${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}, ${WEG_TAGE[st + 1]} Tage</button></div>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}`;
   }
-  return `<p class="meta">Straßen: ${jetzt}</p>${knopf}`;
+  return `<p class="meta">${begriff('Straßen', 'strassen')}: ${jetzt}</p>${knopf}`;
 }
 function shiresList() {
   const realmRank = { en: 0, wa: 1, sc: 2, ir: 3, nd: 4, fr: 5, fl: 6, aq: 7, ok: 8, rh: 9, ko: 10, de: 11, dk: 12, pl: 13, pr: 14, nl: 15, se: 16, no: 17, at: 18, ch: 19, hu: 20,
