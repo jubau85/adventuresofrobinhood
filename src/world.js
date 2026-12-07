@@ -2238,14 +2238,31 @@ function placeCemetery(W, s, kirchen) {
     }
     return true;
   };
+  const setze = (x, y) => {
+    s.cemetery = { x, y, wx, wy, old: 2 + Math.floor(hash2(Math.round(x), Math.round(y), 5) * 6) };
+    markSolid(W, x, y, wx, wy);
+    W.buildings.push({ kind: 'friedhof', x, y, wx, wy, site: s.id, noCost: true, label: `Friedhof von ${s.name}` });
+  };
   for (const strict of [true, false]) for (let r = 0; r <= (strict ? 10 : 6); r += 0.5) {
     const n = Math.max(1, Math.round(r * 8));
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2, x = pref.x + Math.cos(a) * r, y = pref.y + Math.sin(a) * r;
       if (!footprintFree(W, x, y, wx, wy, 0.3) || (strict && !clearOf(x, y))) continue;
-      s.cemetery = { x, y, wx, wy, old: 2 + Math.floor(hash2(Math.round(x), Math.round(y), 5) * 6) };
-      markSolid(W, x, y, wx, wy);
-      W.buildings.push({ kind: 'friedhof', x, y, wx, wy, site: s.id, noCost: true, label: `Friedhof von ${s.name}` });
+      setze(x, y);
+      return;
+    }
+  }
+  // Große Städte: In den Mauern ist kein Platz mehr, der Friedhof liegt dann vor der Stadt (wie die Friedhöfe vor den
+  // Toren vieler Städte um 1190); ganz außerhalb des Grundrisses, mit einem Feld Abstand zur Mauer
+  if (s.type !== 'stadt') return;
+  const draussen = (x, y) => ![[-1, -1], [1, -1], [-1, 1], [1, 1]].some(([i, j]) => cityInside(s, x + i * (wx / 2 + 1), y + j * (wy / 2 + 1)));
+  const R0 = (s.clear || 8) + 1;
+  for (let r = R0; r <= R0 + 16; r += 0.75) {
+    const n = Math.max(12, Math.round(r * 6));
+    for (let k = 0; k < n; k++) {
+      const a = 0.4 + (k / n) * Math.PI * 2, x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+      if (!draussen(x, y) || !footprintFree(W, x, y, wx, wy, 0.5) || !clearOf(x, y)) continue;
+      setze(x, y);
       return;
     }
   }

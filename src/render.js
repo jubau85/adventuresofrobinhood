@@ -28,7 +28,7 @@ import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
 import { tourneyLayout, pavilionSpot, tourneyCore } from './tournament.js';
-import { gallowsFor } from './justice.js';
+import { gallowsFor, vuOffenesGrab } from './justice.js';
 import { snowLevel, lookSeason, treeSeason, weatherKind, precip, blitzLage } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
@@ -8844,6 +8844,8 @@ export function render() {
     else if (f.kind === 'treffer' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + (f.art === 'staub' ? -0.2 : 0.12), z: zAt(f.x, f.y), f: (c) => drawHitFx(c, f) });
   }
   for (const g of funeralProps()) if (inView(g.x, g.y)) objs.push({ d: g.x + g.y - 0.4, z: zAt(g.x, g.y), f: (c) => drawOpenGrave(c, g) });
+  const vuGrab = vuOffenesGrab();
+  if (vuGrab && inView(vuGrab.x, vuGrab.y)) objs.push({ d: vuGrab.x + vuGrab.y - 0.4, z: zAt(vuGrab.x, vuGrab.y), f: (c) => drawOpenGrave(c, vuGrab) });
   for (const f of G.fx) if (f.kind === 'staub' && inView(f.x, f.y)) objs.push({ d: f.x + f.y + 1, z: zAt(f.x, f.y), f: (c) => { const k = f.t / f.dur, [px, py] = P(f.x, f.y, 10); c.globalAlpha = Math.max(0, 0.7 * (1 - k)); c.fillStyle = f.col || '#8a7a66'; c.beginPath(); c.arc(px, py - k * 14, 8 + k * 22, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } });
   for (const part of castleParts) if (inView(part.x, part.y)) objs.push(part);
   let nFig = 0;
