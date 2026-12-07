@@ -321,7 +321,8 @@ export function ledgerDay(sg, ctx) {
   } else { L.food -= 1; starving = L.food <= 0; L.food = Math.max(0, L.food); }
   if (L.water > 0) {
     L.water -= 1;
-    if (weatherKind() === 'regen') L.water = Math.min(10, L.water + 2);
+    const wk = weatherKind();
+    if (wk === 'regen' || wk === 'gewitter') L.water = Math.min(10, L.water + (wk === 'gewitter' ? 3 : 2));
     if (L.water === 0) say('Die Zisternen sind leer. Die Besatzung leidet Durst.');
   }
   L.hunger = starving ? L.hunger + 1 : 0;

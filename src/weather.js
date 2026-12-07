@@ -1,4 +1,4 @@
-// Wetter: Wolken, Regen, Nebel und Schneefall je nach Jahreszeit. Schnee bleibt liegen und taut
+// Wetter: Wolken, Regen, Gewitter, Nebel und Schneefall je nach Jahreszeit. Schnee bleibt liegen und taut
 // nach und nach wieder. So gehen die Jahreszeiten fließend ineinander über: Der Winter beginnt
 // grau und kahl, der erste Schnee bleibt in Flecken liegen, im Frühling taut er im Regen weg.
 
@@ -6,8 +6,11 @@ import { G, log } from './state.js';
 import { DAY_LEN, DAYS_PER_SEASON } from './data.js';
 import { seasonIndex, hourOf, yearOf } from './sim.js';
 import { rand } from './rng.js';
+import { sfxFern } from './audio.js';
+import { screenToWorld } from './iso.js';
+import { siteHouses, standing, igniteHouse } from './dynamics.js';
 
-export const WEATHER_NAME = { klar: '', wolken: 'bewölkt', regen: 'Regen', schnee: 'Schneefall', nebel: 'Nebel' };
+export const WEATHER_NAME = { klar: '', wolken: 'bewölkt', regen: 'Regen', gewitter: 'Gewitter', schnee: 'Schneefall', nebel: 'Nebel' };
 
 const absHours = () => G.s.day * 24 + (G.s.time / DAY_LEN) * 24;
 const dayInSeason = () => (G.s.day - 1) % DAYS_PER_SEASON;
@@ -16,9 +19,9 @@ function chooseWeather() {
   const se = seasonIndex(), d = dayInSeason(), h = hourOf();
   let table;
   // Im Frühling schneit es nicht mehr (das Spiel beginnt am ersten Frühlingstag); Schnee vom Winter taut nur noch weg
-  if (se === 0) table = { klar: 4, wolken: 3, regen: d < 2 ? 4 : 2.5, nebel: h < 10 ? 1.4 : 0 };
-  else if (se === 1) table = { klar: 7, wolken: 2, regen: 1.5, nebel: 0 };
-  else if (se === 2) table = { klar: 3, wolken: 3, regen: 3.4, nebel: h < 11 ? 2 : 0.4, schnee: d >= 4 ? 1.2 : 0 };
+  if (se === 0) table = { klar: 4, wolken: 3, regen: d < 2 ? 4 : 2.5, nebel: h < 10 ? 1.4 : 0, gewitter: d >= 4 && h >= 12 ? 0.5 : 0 };
+  else if (se === 1) table = { klar: 7, wolken: 2, regen: 1.5, nebel: 0, gewitter: h >= 12 && h < 21 ? 1.4 : 0.35 };
+  else if (se === 2) table = { klar: 3, wolken: 3, regen: 3.4, nebel: h < 11 ? 2 : 0.4, schnee: d >= 4 ? 1.2 : 0, gewitter: d < 2 && h >= 11 ? 0.5 : 0 };
   else table = { klar: 3, wolken: 2.5, schnee: d === 0 ? 1.4 : 4, regen: d === DAYS_PER_SEASON - 1 ? 1.2 : 0.3, nebel: 0.6 };
   let sum = 0;
   for (const v of Object.values(table)) sum += v;
@@ -39,9 +42,13 @@ function change(w) {
   w.kind = chooseWeather();
   w.int = rand(0.35, 1);
   w.until = absHours() + rand(3, 10);
+  // Ein Gewitter ist heftig und kurz
+  if (w.kind === 'gewitter') { w.int = rand(0.75, 1); w.until = absHours() + rand(1.5, 3.5); w.haus = 0; }
   if (w.kind === prev) return;
   const p = G.s;
+  if (prev === 'gewitter' && Math.random() < 0.5) log('Das Gewitter zieht ab, der Donner wird leiser.');
   if (w.kind === 'schnee' && (p.snow || 0) < 0.05) log(seasonIndex() === 3 ? 'Es schneit. Der erste Schnee bleibt liegen.' : 'Ein paar Schneeflocken fallen.', 'gold');
+  else if (w.kind === 'gewitter') log('Ein Gewitter zieht auf! Schwarze Wolken, Wind und die ersten schweren Tropfen.', 'gold');
   else if (w.kind === 'regen' && Math.random() < 0.3) log(w.int > 0.75 ? 'Ein Wolkenbruch! Es schüttet wie aus Eimern.' : 'Es fängt an zu regnen.');
   else if (w.kind === 'nebel' && Math.random() < 0.3) log('Nebel zieht auf.');
 }
@@ -55,7 +62,7 @@ function advance(dh) {
   if (w.kind === 'schnee') G.s.snow = Math.min(1, before + dh * 0.085 * w.int);
   else {
     let melt = [0.05, 0.3, 0.035, 0.004][se];
-    if (w.kind === 'regen') melt *= 2.2;
+    if (regnetEs()) melt *= 2.2;
     if (w.kind === 'klar' && h > 10 && h < 16) melt *= 1.4;
     G.s.snow = Math.max(0, before - dh * melt);
   }
@@ -63,7 +70,7 @@ function advance(dh) {
   // Eis auf Flüssen und Seen: wächst bei Frost im Winter (in drei, vier Tagen trägt es), Regen und Frühling tauen es.
   // Ab einer halben Eisdecke trägt es Mensch und Pferd (world.js, W.frozen)
   const ice0 = G.s.ice || 0;
-  if (se === 3) G.s.ice = Math.max(0, Math.min(1, ice0 + dh * (w.kind === 'regen' ? -0.03 : w.kind === 'schnee' ? 0.018 : (h < 8 || h > 18 ? 0.016 : 0.008))));
+  if (se === 3) G.s.ice = Math.max(0, Math.min(1, ice0 + dh * (regnetEs() ? -0.03 : w.kind === 'schnee' ? 0.018 : (h < 8 || h > 18 ? 0.016 : 0.008))));
   else G.s.ice = Math.max(0, ice0 - dh * (se === 0 ? 0.03 : 0.2));
   syncIce();
 }
@@ -83,7 +90,54 @@ export function syncIce() {
 export function updateWeather(dt) {
   if (!G.s.weather) initWeather();
   advance((dt / DAY_LEN) * 24);
+  updateGewitter();
 }
+
+// Gewitter: Blitze in unregelmäßigen Abständen, der Donner folgt je nach Entfernung später (Schall ist langsamer
+// als Licht). Gezählt wird in echter Zeit, damit der Zeitraffer kein Dauerfeuer macht. Blitz und Donner sind nur
+// Bild und Klang, jeder Rechner hat seine eigenen; ein naher Blitz kann ein Dach in Brand setzen, das aber nur beim
+// Gastgeber (oder allein), denn der Schaden gehört zur gemeinsamen Welt. render.js zeichnet Schein und Strahl.
+export const blitzLage = { t: -99, stark: 0, x: 0.5, wx: null, wy: null, seed: 1 };
+let blitzT = 3, blitzReal = 0;
+const donnerQ = [];
+export function updateGewitter() {
+  const now = performance.now() / 1000;
+  const rdt = Math.min(0.25, Math.max(0, now - (blitzReal || now)));
+  blitzReal = now;
+  for (let i = donnerQ.length - 1; i >= 0; i--) {
+    const d = donnerQ[i];
+    if (now < d.at) continue;
+    donnerQ.splice(i, 1);
+    sfxFern('NAT-027', d.vol, d.fern, (Math.random() - 0.5) * 0.6);
+  }
+  if (weatherKind() !== 'gewitter') { blitzT = Math.max(blitzT, 3); return; }
+  blitzT -= rdt;
+  if (blitzT > 0) return;
+  const w = G.s.weather;
+  blitzT = rand(5, 16) / (0.6 + 0.4 * w.int);
+  const r = Math.random(), nah = r < 0.22, mittel = !nah && r < 0.6;
+  Object.assign(blitzLage, { t: now, stark: nah ? 1 : mittel ? 0.6 : 0.3, x: rand(0.12, 0.88), wx: null, wy: null, seed: Math.floor(Math.random() * 1e6) + 1 });
+  if (nah) blitzEinschlag(w);
+  donnerQ.push({ at: now + (nah ? rand(0.1, 0.45) : mittel ? rand(1.2, 2.8) : rand(3.5, 6.5)), vol: nah ? 1 : mittel ? 0.75 : 0.5, fern: nah ? 0.1 : mittel ? 0.45 : 0.85 });
+}
+// Höchstens ein Einschlag je Gewitter, in ein Haus nahe der Bildmitte
+function blitzEinschlag(w) {
+  if ((G.mp && G.mp.role === 'guest') || w.haus || G.siege || G.raid || !G.world || !G.view || Math.random() > 0.15) return;
+  const c = screenToWorld(G.view.w / 2, G.view.h / 2, G.cam, G.view.w, G.view.h);
+  const cand = [];
+  for (const s of G.world.sites) {
+    if (s.type === 'spieler' || Math.abs(s.x - c.x) > 26 || Math.abs(s.y - c.y) > 26) continue;
+    for (const b of siteHouses(s.id)) if (standing(b) && !b.tavern && !(b.fire > G.time) && Math.hypot(b.x - c.x, b.y - c.y) < 18) cand.push([b, s]);
+  }
+  if (!cand.length) return;
+  const [b, s] = cand[Math.floor(Math.random() * cand.length)];
+  w.haus = 1;
+  igniteHouse(b, rand(30, 50));
+  blitzLage.wx = b.x; blitzLage.wy = b.y;
+  log(`Ein Blitz fährt in ein Dach in ${s.name}! Trotz des Regens schlagen Flammen hoch.`, 'bad');
+}
+// Für Tests: sofort einen Blitz (nah = mit Strahl und Einschlagchance)
+export function blitzJetzt() { blitzT = 0; return blitzLage.t; }
 
 // Für Zeitsprünge (Rasten, Übernachten): in Stundenschritten
 export function passWeather(hours) {
@@ -110,7 +164,9 @@ export function treeSeason() {
 
 export function precip() {
   const w = G.s && G.s.weather;
-  return w && (w.kind === 'regen' || w.kind === 'schnee') ? w.int : 0;
+  return w && (w.kind === 'regen' || w.kind === 'gewitter' || w.kind === 'schnee') ? w.int : 0;
 }
+// Regen fällt (auch im Gewitter)
+export function regnetEs() { const k = weatherKind(); return k === 'regen' || k === 'gewitter'; }
 
 export function weatherKind() { return (G.s && G.s.weather && G.s.weather.kind) || 'klar'; }

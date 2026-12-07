@@ -770,6 +770,62 @@ export function setTempObstacles(W, key, rects) {
   if (W.blockStatic) setPlayerWalls(W, !!W.playerWalls);
 }
 
+// ---------------------------------------------------------------- Sichtlinie (Fernkampf)
+// Liegt zwischen Schütze und Ziel ein gesperrtes Feld (Mauer, Palisade, geschlossenes Tor, Haus, Bergfried), sieht der
+// Schütze sein Ziel nicht und kann nur im hohen Bogen darüber schießen (units.js: indirektes Feuer). Ausnahmen: Wer an
+// der Innenseite einer Mauer steht, steht auf dem Wehrgang und schießt über die Brüstung; wer drinnen dicht an der
+// Mauer steht, zeigt sich über den Zinnen und bleibt treffbar. Innen und außen bestimmt der Mittelpunkt des nächsten
+// ummauerten Ortes. Häuser sperren immer, nur nicht das Feld, an dem man selbst oder das Ziel steht.
+// Wer vom Wehrgang hinausschießen kann, ist von draußen auch zu treffen: beide Ausnahmen reichen gleich weit
+const LOS_NAH = 0.75, LOS_WEHR = 2.2, LOS_ZIEL = LOS_WEHR, LOS_ZELLE = 32;
+let losOrte = null;
+function losMitte(W, x, y) {
+  if (!losOrte || losOrte.W !== W) {
+    const g = new Map();
+    for (const s of W.sites) {
+      if (!(s.cityWall || s.palisade || s.type === 'spieler' || (s.type === 'burg' && (s.castleLevel ?? 2) >= 1))) continue;
+      const k = Math.floor(s.x / LOS_ZELLE) * 4096 + Math.floor(s.y / LOS_ZELLE);
+      if (!g.has(k)) g.set(k, []);
+      g.get(k).push(s);
+    }
+    losOrte = { W, g };
+  }
+  let best = null, bd = 40;
+  const cx = Math.floor(x / LOS_ZELLE), cy = Math.floor(y / LOS_ZELLE);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (const s of losOrte.g.get((cx + i) * 4096 + cy + j) || []) { const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = s; } }
+  }
+  return best;
+}
+export function sichtFrei(W, x0, y0, x1, y1) {
+  if (!W || !W.block) return true;
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+  if (L < 1.2) return true;
+  const N = W.N, steps = Math.ceil(L / 0.3);
+  let last = -1;
+  for (let k = 1; k < steps; k++) {
+    const f = k / steps, x = x0 + dx * f, y = y0 + dy * f;
+    if (x < 0 || y < 0 || x >= N || y >= N) continue;
+    const i = Math.floor(y) * N + Math.floor(x);
+    if (i === last) continue;
+    last = i;
+    if (!W.block[i]) continue;
+    const da = f * L, dz = (1 - f) * L;
+    if (da < LOS_NAH || dz < LOS_NAH) continue;
+    // Mauer, Palisade, Tor (kein Haus): Wehrgang und Zinnen
+    if (!(W.bcount && W.bcount[i])) {
+      const s = losMitte(W, x, y);
+      if (s) {
+        const dw = Math.hypot(x - s.x, y - s.y) - 0.3;
+        if (da < LOS_WEHR && Math.hypot(x0 - s.x, y0 - s.y) < dw) continue;
+        if (dz < LOS_ZIEL && Math.hypot(x1 - s.x, y1 - s.y) < dw) continue;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+
 // Liegt hier eine Furt? (flaches Wasser: begehbar, aber langsam)
 export function fordAt(W, x, y) { return !!(W.ford && W.ford[Math.floor(y) * W.N + Math.floor(x)]); }
 export function isBlockedTile(W, x, y) {

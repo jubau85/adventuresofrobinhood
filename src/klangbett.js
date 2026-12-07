@@ -13,7 +13,7 @@ import { G } from './state.js';
 import { T } from './data.js';
 import { sitesNear, cityInside, fordAt, iceAt } from './world.js';
 import { hourOf, seasonIndex, darkness } from './sim.js';
-import { precip, weatherKind, snowLevel } from './weather.js';
+import { precip, weatherKind, snowLevel, regnetEs } from './weather.js';
 import { bodenAnteile } from './boden.js';
 import { screenToWorld } from './iso.js';
 import { sfx, sfxAt, loopAt, setBeds, hatAufnahme } from './audio.js';
@@ -70,7 +70,7 @@ function kbLageNeu() {
   return {
     x: c.x, y: c.y, wald: wald / n, wasser: wasser / n, meer: meer / n, huegel: huegel / n,
     ort, ortD: od, inStadt, moor: z.moor, trocken: z.trocken, weide: z.weide, steppe: z.steppe,
-    h, jz: seasonIndex(), nacht: darkness() > 0.35, regen: weatherKind() === 'regen' ? precip() : 0,
+    h, jz: seasonIndex(), nacht: darkness() > 0.35, regen: regnetEs() ? precip() : 0, gewitter: weatherKind() === 'gewitter',
     schneit: weatherKind() === 'schnee' ? precip() : 0, nebel: weatherKind() === 'nebel', schnee: snowLevel(),
     kampf: kbKampf(),
   };
@@ -133,7 +133,8 @@ function kbBetten(L) {
   if (L.jz === 1 && L.trocken > 0.5 && L.h >= 10 && L.h < 18 && L.regen < 0.2) out.push(['WLD-032', 0.6]);
   if ((L.jz === 1 || L.jz === 0) && L.wasser > 0.03 && L.meer < 0.1 && (zt === 'abend' || L.nacht)) out.push(['WLD-034', 0.35]);
   // Wetter
-  if (L.regen > 0.85) { out.push(['NAT-031', 0.8]); if (L.jz === 1) out.push(['NAT-026', 0.8]); }
+  if (L.gewitter) out.push(['NAT-026', 0.85], [L.regen > 0.9 ? 'NAT-031' : 'NAT-023', 0.65]);
+  else if (L.regen > 0.85) out.push(['NAT-031', 0.8]);
   else if (L.regen > 0.55) out.push(['NAT-023', 0.75]);
   else if (L.regen > 0.15) out.push(['NAT-022', 0.6]);
   if (L.schneit > 0.75) out.push(['NAT-037', 0.8]);
@@ -156,7 +157,6 @@ function kbKaempfer(L) {
 // Einzelne Rufe der Umgebung: [Kennung, Gewicht], nach der Lage gewählt
 function kbRufe(L) {
   const r = [], zt = kbZeit(L), winter = L.jz === 3, land = !L.inStadt, nass = L.regen > 0.5;
-  if (L.regen > 0.85) { r.push(['NAT-027', 2], ['NAT-028', 3]); }
   if (nass) return r;
   if (!L.nacht && !winter && land) {
     if (zt === 'morgen' || zt === 'abend') r.push(['WLD-022', 4]);

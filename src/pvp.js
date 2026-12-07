@@ -346,7 +346,7 @@ G.onRemoteHit = (a, t, ranged, ox, oy, charge) => {
   const pm = G.bb && (a.bnr || a === G.s.player) && G.bannerPace ? G.bannerPace : 0;
   // Aus welchem Banner, und steht der Mann in Formation? Der Empfänger rechnet damit die Formation des Angreifers (bannerHit)
   const bs = G.bb && a.bnr && !a.bnr.gone && a.bnr.side === 0 && a.bnr.sid != null ? a.bnr.sid : null;
-  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name, pm, bs, fi: bs != null && a.inForm ? 1 : 0 });
+  mpSendTo(peer, 'treffer', { rid, aid: ridOf(a) || 'h', atk: Math.round(a.st.atk * 10) / 10, hatk: a.mounted && a.st.horse ? a.st.horse.atk : 0, x: +ox.toFixed(2), y: +oy.toFixed(2), r: ranged === 'ind' ? 2 : ranged ? 1 : 0, c: charge === 'lanze' ? 2 : charge ? 1 : 0, ak, by: G.s.player.name, pm, bs, fi: bs != null && a.inForm ? 1 : 0 });
 };
 mpOn('treffer', (mp, from, d) => {
   if (!d || typeof d.rid !== 'string' || !G.s) return;

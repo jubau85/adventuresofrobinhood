@@ -76,7 +76,7 @@ import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, h
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
 import { PVP_NAMES, pvpPlayers, pvpDeclareFeud, pvpOffer, pvpAccept, pvpDecline, pvpEndAlliance, pvpGift, GIFTS } from './pvp.js';
-import { heimParteien, family, married, ageText, childAge, kinWith, herrMatch, herrMarryBlock, marryHerr, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS } from './familie.js';
+import { heimParteien, family, married, ageText, childAge, kinWith, herrMatch, herrMarryBlock, marryHerr, dowryOf, houseMatch, houseMarryBlock, marryHouse, wardBlock, sendWard, recallWard, betrothBlock, betroth, BRAUTGABE, WARD_AGE, YEAR_DAYS, KIND_JAHR, PAGE_AGE, KNAPPE_AGE, RITTER_AGE, PAGE_AUSSTATTUNG, KLOSTER_GABE, PFLEGE_KOST, PFLEGE_RUHM, knappeBlock, sendKnappe, knappeRuhm, knappeTitel, sohnImGefolge, klosterListe, klosterBlock, sendKloster, klosterName, pflegeListe, pflegePlaetze, pflegeAngebot, pflegeBlock, pflegeAnnehmen, pflegeAblehnen, pflegeHeimschicken } from './familie.js';
 import { KEEP_FLOORS, ROOMS, hasRoom, roomCon, roomBlock, startRoom, keepName } from './bergfried.js';
 import {
   herrenAmSitz, herrPol, herrStatus, herrName, herrStufe, herrGeistlich, herrDa, herrBund, herrVasallVonDir, herrInFehde, herrGefangen, meineVasallen,
@@ -1345,7 +1345,57 @@ function keepView() {
 }
 
 // ---------------------------------------------------------------- Familie (familie.js)
-const STATE_TEXT = { daheim: 'daheim', pfand: 'als Pfand am Hof von', verlobt: 'verlobt mit dem Haus von', geisel: 'Geisel bei' };
+const STATE_TEXT = { daheim: 'daheim', pfand: 'als Pfand am Hof von', verlobt: 'verlobt mit dem Haus von', geisel: 'Geisel bei', knappe: 'im Dienst am Hof von', kloster: 'im Kloster' };
+// Was ein Kind gerade tut, in einem Satz
+function kindLage(c) {
+  const a = childAge(c), tag = (n) => `Tag ${fmt(c.born + n)}`;
+  if (c.state === 'knappe') return `${knappeTitel(c)} am Hof von ${herrName(c.at)}${a < KNAPPE_AGE ? `, Knappe ab ${tag(KNAPPE_AGE)}` : ''}, Schwertleite an ${tag(RITTER_AGE)}.`;
+  if (c.state === 'kloster') return `${c.abt ? (c.female ? 'Äbtissin' : 'Abt') : c.gelobt ? (c.female ? 'Nonne' : 'Mönch') : (c.female ? 'Novizin' : 'Novize')} in ${klosterName(c)}${c.gelobt ? '' : `, Gelübde an Tag ${fmt(c.profess || 0)}`}.`;
+  if (c.ritter) { const u = sohnImGefolge(c); return `Ritter seit Tag ${fmt(c.ritter)}${u ? (u.status === 'party' ? ', reitet in deinem Gefolge' : u.status === 'garnison' ? ', in deiner Garnison' : '') : ''}.`; }
+  if (c.state === 'daheim') {
+    const ab = [];
+    if (a < WARD_AGE) ab.push(`als Pfand ab ${tag(WARD_AGE)}`);
+    if (a < PAGE_AGE) ab.push(`${c.female ? '' : 'als Page oder '}ins Kloster ab ${tag(PAGE_AGE)}`);
+    return `daheim${ab.length ? ` (${ab.join(', ')})` : ''}.`;
+  }
+  return `${STATE_TEXT[c.state] || c.state}${c.at ? ` ${herrName(c.at)}` : ''}.`;
+}
+// Höfe, an die ein Sohn als Page gehen kann: weltliche Herren, die dich wenigstens etwas schätzen, die mächtigsten zuerst
+function knappenHoefe() {
+  return herren().filter((l) => herrDa(l.id) && !herrGeistlich(l) && !herrInFehde(l.id) && herrHeldRel(l.id) >= 10)
+    .sort((a, b) => herrStufe(b) - herrStufe(a) || herrHeldRel(b.id) - herrHeldRel(a.id)).slice(0, 16);
+}
+function erziehungHtml(f) {
+  const daheim = f.children.filter((c) => c.state === 'daheim' && !c.ritter);
+  if (!daheim.length) return '';
+  const F = G.ui.form || {};
+  const hoefe = knappenHoefe(), kl = klosterListe();
+  const hof = hoefe.find((l) => l.id === F.knHof) || hoefe[0], ks = kl.find((s) => s.id === F.klOrt) || kl[0];
+  const hofSel = hoefe.length ? `<select data-field="f.knHof">${hoefe.map((l) => `<option value="${esc(l.id)}" ${l === hof ? 'selected' : ''}>${esc(capFirst(herrDisplayName(l)))} (${['', 'kleiner Herr', 'Graf', 'Fürst'][herrStufe(l)]}, Verhältnis ${herrHeldRel(l.id)}, Ruhm +${knappeRuhm(l.id)})</option>`).join('')}</select>` : '<span class="muted">Kein Herr schätzt dich genug (Verhältnis ab 10).</span>';
+  const klSel = kl.length ? `<select data-field="f.klOrt">${kl.map((s) => `<option value="${esc(s.id)}" ${s === ks ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : '';
+  const rows = daheim.map((c) => {
+    const kn = c.female ? null : `<button class="btn" data-act="fknappe" data-c="${c.id}" data-b="${esc(hof ? hof.id : '')}" ${!hof || knappeBlock(c, hof.id) ? `disabled title="${esc(hof ? knappeBlock(c, hof.id) : 'Kein Hof zur Wahl.')}"` : ''}>Als ${childAge(c) >= KNAPPE_AGE ? 'Knappe' : 'Page'}</button>`;
+    const kw = ks ? klosterBlock(c, ks.id) : 'Kein Kloster in der Nähe.';
+    return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span></div>${kn || ''}<button class="btn" data-act="fkloster" data-c="${c.id}" data-s="${esc(ks ? ks.id : '')}" ${kw ? `disabled title="${esc(kw)}"` : ''}>Ins Kloster</button></div>`;
+  }).join('');
+  return `<h3>Erziehung</h3>
+    <p class="muted">Ein Sohn ab sieben Jahren kann an den Hof eines Herrn gehen: erst als Page, ab vierzehn als Knappe, mit einundzwanzig empfängt er dort die Schwertleite und reitet als Ritter in dein Gefolge. Pferd, Kleider und Waffen kosten ${PAGE_AUSSTATTUNG} Gold. Je mächtiger der Herr, desto mehr Ruhm; dazu Verhältnis +15 (und weiter steigend) und Ansehen bei seiner Partei +5.
+    Ein Kind ab sieben kann mit einer Gabe von ${KLOSTER_GABE} Gold ins Kloster gehen: Ansehen bei der Kirche +12, danach alle vier Tage +1, mit den Gelübden +3; wird es später Abt oder Äbtissin, noch einmal +10 und Ruhm. Vor den Gelübden kannst du es heimholen (Kirche −8).</p>
+    <div class="action"><div><b>An den Hof von</b><p>${hofSel}</p></div></div>
+    ${kl.length ? `<div class="action"><div><b>In das Kloster</b><p>${klSel}</p></div></div>` : ''}${rows}`;
+}
+function pflegeHtml() {
+  const L = pflegeListe(), plaetze = pflegePlaetze(), a = pflegeAngebot();
+  const rows = L.map((p) => {
+    const jahre = Math.floor((G.s.day - p.born) / KIND_JAHR), ritter = p.born + RITTER_AGE;
+    return `<div class="action"><div><b>${esc(p.name)}</b> <span class="muted">Sohn von ${esc(herrName(p.from))}, ${jahre} Jahre</span><p>${jahre >= 14 ? 'Knappe' : 'Page'} an deinem Hof seit Tag ${fmt(p.since)}. Schwertleite an Tag ${fmt(ritter)}. Kost ${PFLEGE_KOST} Gold am Tag; sein Vater sagt dir keine Fehde an.</p></div><button class="btn sm" data-act="pflegeheim" data-p="${p.id}">Heimschicken</button></div>`;
+  }).join('');
+  const why = a ? pflegeBlock() : null;
+  const angebot = a ? `<div class="notice good"><p><b>${esc(capFirst(herrName(a.from)))}</b> bietet dir seinen Sohn <b>${esc(a.name)}</b> (${a.jahre} Jahre) als Knappen an (bis Tag ${fmt(a.until)}). Verhältnis +15, Ruhm +2; zur Schwertleite noch einmal Verhältnis +20 und Ruhm.</p></div>
+    <div class="action"><div><b>Angebot</b>${why ? `<p class="warn">${esc(why)}</p>` : ''}</div><button class="btn primary" data-act="pflegeja" ${why ? 'disabled' : ''}>Aufnehmen</button><button class="btn" data-act="pflegenein">Ablehnen</button></div>` : '';
+  const hint = `Herren geben dir ihre Söhne zur Erziehung, wenn dein Ruhm groß genug ist (kleine Herren ab ${PFLEGE_RUHM[1]}, Grafen ab ${PFLEGE_RUHM[2]}, Fürsten ab ${PFLEGE_RUHM[3]}) und sie dich schätzen (Verhältnis ab 15). Platz hast du für so viele Knappen wie die Stufe deiner Burg (jetzt ${plaetze}).`;
+  return `<h3>Knappen an deinem Hof</h3>${angebot}${rows || `<p class="muted">Noch keine.</p>`}<p class="hint">${esc(hint)}${family().pflegeRitter ? ` Schon ${family().pflegeRitter} zum Ritter gegürtet.` : ''}</p>`;
+}
 function familyView() {
   const f = family(), p = G.s.player;
   const sp = f.spouse;
@@ -1353,13 +1403,14 @@ function familyView() {
     : `<div class="notice"><p>Du bist noch nicht verheiratet. Eine Heirat bindet Häuser aneinander: Um ein Kind eines Herrn wirbst du an seinem Hof (Audienz an seinem Sitz, ab einem Verhältnis von 25). Hier kannst du um eine Braut oder einen Bräutigam aus einem der großen Häuser werben. Brautgabe ${BRAUTGABE} Gold, die andere Seite gibt eine Mitgift.</p></div>
       ${heimParteien().map((fid) => { const m = houseMatch(fid), why = houseMarryBlock(fid); return `<div class="action"><div><b>${esc(m.name)} ${esc(m.house)}</b><p>${esc(FACTIONS[fid].name)}: Ansehen bei den ${esc(FACTIONS[fid].short)} +15, Ruhm +4.</p></div><button class="btn" data-act="fmarry" data-f="${fid}" ${why ? `disabled title="${esc(why)}"` : ''}>Werben</button></div>`; }).join('')}`;
   const kids = f.children.length ? f.children.map((c) => {
-    const where = c.at ? ` ${esc(herrName(c.at))}` : '';
-    const act = c.state === 'pfand' ? `<button class="btn sm" data-act="frecall" data-c="${c.id}">Heimholen</button>` : '';
-    return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>${esc(STATE_TEXT[c.state] || c.state)}${where}${c.state === 'daheim' && childAge(c) < WARD_AGE ? ` (als Pfand ab einem halben Jahr)` : ''}</p></div>${act}</div>`;
+    const heim = c.state === 'pfand' || c.state === 'knappe' || (c.state === 'kloster' && !c.gelobt);
+    const act = heim ? `<button class="btn sm" data-act="frecall" data-c="${c.id}" title="${c.state === 'kloster' ? 'Vor den Gelübden; die Kirche sieht es ungern (−8)' : 'Das Verhältnis kühlt ab (−10)'}">Heimholen</button>` : '';
+    return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>${esc(kindLage(c))}</p></div>${act}</div>`;
   }).join('') : `<p class="muted">${sp ? 'Noch keine Kinder. Sie kommen mit der Zeit (in der Kemenate des Bergfrieds öfter).' : 'Kinder kommen, wenn du verheiratet bist.'}</p>`;
   const kin = [...new Set([f.spouse && f.spouse.from, ...f.children.map((c) => c.at)].filter(Boolean))].filter((id) => kinWith(id)).map((id) => capFirst(herrName(id)));
   return `${spouse}${sp ? gesandtHtml(sp) : ''}<h3>Kinder</h3>${kids}
-    <p class="hint">Ein Jahr hat ${YEAR_DAYS} Tage. Ein Kind kann als Pfand des Friedens an den Hof eines Herrn gehen oder mit seinem Haus verlobt werden (Audienz an seinem Sitz). Verschwägerte Herren sagen dir keine Fehde an und schließen schon ab einem Verhältnis von 25 ein Bündnis. Sagst du einem Herrn die Fehde an, während dein Kind als Pfand bei ihm lebt, wird es seine Geisel.${kin.length ? ` Verschwägert mit: ${esc(kin.join(', '))}.` : ''}</p>`;
+    <p class="hint">Ein Jahr hat ${YEAR_DAYS} Tage; Kinder wachsen schneller als der Kalender, ein Spieljahr sind für sie ${YEAR_DAYS / KIND_JAHR} Lebensjahre. Ein Kind kann als Pfand des Friedens an den Hof eines Herrn gehen oder mit seinem Haus verlobt werden (Audienz an seinem Sitz). Verschwägerte Herren sagen dir keine Fehde an und schließen schon ab einem Verhältnis von 25 ein Bündnis. Sagst du einem Herrn die Fehde an, während dein Kind als Pfand oder Page bei ihm lebt, wird es seine Geisel.${kin.length ? ` Verschwägert mit: ${esc(kin.join(', '))}.` : ''}</p>
+    ${erziehungHtml(f)}${G.s.castle && G.s.castle.level >= 1 ? pflegeHtml() : ''}`;
 }
 // Gesandtschaft (gesandte.js): Gemahlin oder Gemahl reist in der Kutsche mit Leibwache an einen Hof
 // (über G.gesandt, damit ui.js gesandte.js nicht einbinden muss: sonst ändert sich die Ladereihenfolge der Module)
@@ -1394,9 +1445,12 @@ function hvFamilie(l) {
   if (f.spouse && f.spouse.from === id) h += `<p class="good">${esc(f.spouse.name)} ist ${f.spouse.female ? 'deine Frau' : 'dein Mann'}: Ihr seid verschwägert.</p>`;
   else if (!married() && m) h += `<div class="action"><div><b>Um ${esc(m.name)} werben</b><p>${esc(m.house)}. Brautgabe ${BRAUTGABE} Gold, Mitgift etwa ${fmt(dowryOf(id))} Gold. Verhältnis +25, Ruhm +6; verschwägert sagt ${esc(Nm)} dir keine Fehde an.</p></div>${btn('hheirat', 'Werben', herrMarryBlock(id))}</div>`;
   for (const c of f.children.filter((x) => x.state === 'daheim')) {
-    h += `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>Als Pfand an diesen Hof: Verhältnis +20 und weiter steigend, der Herr hält Frieden. Oder mit dem Haus verloben: Verhältnis +25, ihr seid verschwägert.</p></div>${btn('hpfand', 'Als Pfand', wardBlock(c, id), `data-c="${c.id}"`)}${btn('hverlob', 'Verloben', betrothBlock(c, id), `data-c="${c.id}"`)}</div>`;
+    const kn = c.female || c.ritter ? '' : btn('hknappe', childAge(c) >= KNAPPE_AGE ? 'Als Knappe' : 'Als Page', knappeBlock(c, id), `data-c="${c.id}"`);
+    h += `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span><p>Als Pfand an diesen Hof: Verhältnis +20 und weiter steigend, der Herr hält Frieden. Oder mit dem Haus verloben: Verhältnis +25, ihr seid verschwägert.${kn ? ` Oder als Page und Knappe in seinen Dienst (${PAGE_AUSSTATTUNG} Gold): Verhältnis +15, Ruhm +${knappeRuhm(id)}, mit einundzwanzig die Schwertleite.` : ''}</p></div>${btn('hpfand', 'Als Pfand', wardBlock(c, id), `data-c="${c.id}"`)}${btn('hverlob', 'Verloben', betrothBlock(c, id), `data-c="${c.id}"`)}${kn}</div>`;
   }
-  for (const c of f.children.filter((x) => x.at === id && x.state !== 'daheim')) h += `<p class="muted">${esc(c.name)}: ${esc(STATE_TEXT[c.state])} ${esc(herrDisplayName(l))}.</p>`;
+  for (const c of f.children.filter((x) => x.at === id && x.state !== 'daheim')) h += `<p class="muted">${esc(c.name)}: ${esc(c.state === 'knappe' ? `${knappeTitel(c)} am Hof von` : STATE_TEXT[c.state])} ${esc(herrDisplayName(l))}.</p>`;
+  const pf = pflegeListe().find((p) => p.from === id);
+  if (pf) h += `<p class="good">Sein Sohn ${esc(pf.name)} lebt als Knappe an deinem Hof.</p>`;
   return h ? `<h3>Familie</h3>${h}` : '';
 }
 
@@ -2656,6 +2710,8 @@ function optionenPanel() {
       <p class="hint">${esc((HAUSSTILE.find(([k]) => k === o.haeuser) || HAUSSTILE[0])[2])}. Zum Vergleichen: Testfeld „Bauweisen“ im Startmenü.</p>
       <div class="gfx" role="group" aria-label="3D-Figuren in der Nähe"><span class="label">3D-Figuren beim Heranzoomen</span>${onoff('nah3d')}</div>
       <p class="hint">Zoomst du nah heran (ab Zoom 3), sind die Figuren zu Fuß echte 3D-Modelle: stufenlos gedreht und bewegt statt acht Richtungen und acht Bilder. Kostet etwas Grafikleistung; aus, wenn es ruckelt.</p>
+      <div class="gfx" role="group" aria-label="Helle Blitze"><span class="label">Helle Blitze im Gewitter</span>${onoff('blitze')}</div>
+      <p class="hint">Bei jedem Blitz leuchtet das ganze Bild auf und flackert. Aus: nur ein ruhiger, schwacher Schein, für alle, denen Lichtblitze nicht guttun.</p>
       <div class="gfx" role="group" aria-label="Vollbild"><span class="label">Vollbild</span>
         <button class="btn sm${fs ? ' primary' : ''}" data-act="vollbild" aria-pressed="${fs}">${fs ? 'an' : 'aus'}</button></div>
       <h3>Ton</h3>
@@ -2708,7 +2764,7 @@ function cheatPanel() {
   return {
     title: 'Testmodus', sub: 'Cheats zum Ausprobieren. Taste F9 öffnet und schließt diese Tafel.', tabs: [],
     body: `<div class="cheat-toggles">${toggles}</div>
-      ${grp('Zeit und Wetter', [['h6', '+6 Stunden'], ['tag', '+1 Tag'], ['saison', 'Nächste Jahreszeit'], ['klar', 'Klar'], ['regen', 'Regen'], ['nebel', 'Nebel'], ['schnee', 'Schneefall'], ['snow0', 'Kein Schnee'], ['snow50', 'Halbe Schneedecke'], ['snow100', 'Volle Schneedecke']])}
+      ${grp('Zeit und Wetter', [['h6', '+6 Stunden'], ['tag', '+1 Tag'], ['saison', 'Nächste Jahreszeit'], ['klar', 'Klar'], ['regen', 'Regen'], ['gewitter', 'Gewitter'], ['nebel', 'Nebel'], ['schnee', 'Schneefall'], ['snow0', 'Kein Schnee'], ['snow50', 'Halbe Schneedecke'], ['snow100', 'Volle Schneedecke']])}
       ${grp('Ereignisse', [['turnier', 'Turnier heute'], ['galgen', 'Hinrichtung jetzt'], ['feuer', 'Feuer in der Nähe'], ['belagerung', 'Belagerung starten'], ['schlacht', 'Schlacht starten'], ['grafschaft', 'Grafschaft hier übernehmen']])}
       ${grp('Proben: Heer, Feldschlacht, Belagerung', [['heer', 'Heer mit Zubehör aufstellen'], ['feldschlacht', 'Feldschlacht gegen dich'], ['belagertwerden', 'Deine Burg wird belagert'], ['belagern', 'Du belagerst eine Burg']])}
       ${grp('Held und Burg', [['ausruestung', 'Beste Ausrüstung'], ['stufe', 'Stufe +1 (alle)'], ['ruhm', 'Ruhm +50'], ['burg', 'Burg voll ausbauen'], ['repplus', 'Ansehen +25 (alle)'], ['repminus', 'Ansehen −25 (alle)']])}
@@ -2887,6 +2943,12 @@ const ACTIONS = {
   fmarry: (d) => { marryHouse(d.f); refreshPanel(); },
   gsend: (d) => G.gesandt && G.gesandt.sendGesandtschaft(d.z, Number(d.w), d.g === '1'),
   frecall: (d) => { recallWard(Number(d.c)); refreshPanel(); },
+  hknappe: (d) => { sendKnappe(Number(d.c), d.b); refreshPanel(); },
+  fknappe: (d) => { if (d.b) sendKnappe(Number(d.c), d.b); refreshPanel(); },
+  fkloster: (d) => { if (d.s) confirmDialog(`${family().children.find((c) => c.id === Number(d.c))?.name || 'Das Kind'} ins Kloster geben? Nach den Gelübden bleibt es ein Leben lang dort.`, `Gabe ${KLOSTER_GABE} Gold`, () => { sendKloster(Number(d.c), d.s); refreshPanel(); }); },
+  pflegeja: () => { pflegeAnnehmen(); refreshPanel(); },
+  pflegenein: () => { pflegeAblehnen(); refreshPanel(); },
+  pflegeheim: (d) => confirmDialog('Den Knappen vor der Schwertleite heimschicken? Sein Vater nimmt es übel (Verhältnis −12).', 'Heimschicken', () => { pflegeHeimschicken(Number(d.p)); refreshPanel(); }),
   room: (d) => { startRoom(d.r); refreshPanel(); },
   herrfehde: (d) => confirmDialog(`${capFirst(herrName(d.b))} die Fehde ansagen? Die Hausmacht zieht gegen deine Burgen, und gilt dort Landfrieden, brichst du ihn.`, 'Fehde', () => { herrFehdeAnsagen(d.b); refreshPanel(); }),
   herrfrieden: (d) => { herrFriedenKaufen(d.b); refreshPanel(); },

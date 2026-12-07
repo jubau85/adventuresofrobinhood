@@ -22,7 +22,7 @@ export const HAUSSTILE = [
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
 // nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js)
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true };
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true };
 
 export function opts() {
   if (!G.opt) {
@@ -45,6 +45,8 @@ export function showLifeBars() { return !!opts().lebensbalken; }
 export function showHitNumbers() { return !!opts().trefferzahlen; }
 // Bildraten-Anzeige oben links (F3)
 export function showFps() { return !!opts().fps; }
+// Gewitter: Blitze hellen das ganze Bild auf und flackern; aus = ruhiger, schwacher Schein
+export function helleBlitze() { return opts().blitze !== false; }
 export function houseStyle() { return opts().haeuser === 'alt' ? 'alt' : 'neu'; }
 // Faktor der Schlachtgröße: 1 normal, 2,5 groß, 5 riesig
 export function battleScale() { return { gross: 2.5, riesig: 5 }[opts().schlacht] || 1; }

@@ -11,19 +11,33 @@
 //   kühlt das Verhältnis ab. Sagst du ihm die Fehde an, solange dein Kind bei ihm ist, wird es seine Geisel: Erst
 //   Frieden oder die Eroberung seiner Burg bringen es heim, und dein Wortbruch kostet Ruhm.
 // - Verlobung: Ein Kind kann mit dem Haus eines Herrn verlobt werden: Ihr seid verschwägert wie nach einer Heirat.
+// - Page und Knappe: Ein Sohn ab sieben Jahren geht an den Hof eines Herrn, erst als Page, ab vierzehn als Knappe, mit
+//   einundzwanzig empfängt er dort die Schwertleite und reitet als Ritter in dein Gefolge. Je mächtiger der Herr, desto
+//   mehr Ruhm; das Verhältnis zu ihm und das Ansehen bei seiner Partei steigen.
+// - Pflegesöhne: Hast du Ruhm und eine Burg, bieten dir Herren ihre Söhne als Knappen zur Erziehung an. Solange ein
+//   Sohn bei dir lebt, sagt sein Vater dir keine Fehde an; schlägst du ihn zum Ritter, ist dir das Haus verbunden.
+// - Kloster: Ein Kind ab sieben Jahren kann mit einer Gabe in ein Kloster gehen (Oblate). Das hebt dein Ansehen bei der
+//   Kirche, mit den Gelübden und wenn es später Abt oder Äbtissin wird, noch mehr.
+// Kinder wachsen schneller als der Kalender, sonst erlebte man sie kaum groß: Ein Spieljahr (24 Tage) sind vier
+// Lebensjahre, ein Lebensjahr also sechs Tage.
 // Die Herren (herren.js) heißen hier mit ihrer Kennung ('g:…', 'b:…'); ihr Haus lebt über den Tod des Herrn hinaus.
 import { G, log } from './state.js';
-import { FACTIONS } from './data.js';
+import { FACTIONS, CLASSES } from './data.js';
 import { pick } from './rng.js';
 import { addRenown, changeRep } from './politics.js';
-import { herrById, herrState } from './herren.js';
+import { herrById, herrState, herren } from './herren.js';
 import { hnErfinde } from './herren_namen.js';
 import { herrHeldRel, changeHerrRel } from './fehden.js';
-import { herrKasse } from './lehen.js';
+import { herrKasse, herrPartei, ortHalter } from './lehen.js';
+import { makeUnit, partyMembers, placeNear, rebuildUnits } from './units.js';
+import { partyCap } from './castle.js';
 import { herrDa, herrInFehde, herrName, herrStufe, herrGeistlich } from './herrpolitik.js';
 
 export const YEAR_DAYS = 24;
-export const BRAUTGABE = 150, WARD_AGE = 12, MAX_CHILDREN = 6;
+export const BRAUTGABE = 150, MAX_CHILDREN = 6;
+// Lebensjahr in Tagen; Pfand ab zwei Jahren, Page und Kloster ab sieben, Knappe ab vierzehn, Schwertleite mit einundzwanzig
+export const KIND_JAHR = 6, WARD_AGE = 2 * KIND_JAHR, PAGE_AGE = 7 * KIND_JAHR, KNAPPE_AGE = 14 * KIND_JAHR, RITTER_AGE = 21 * KIND_JAHR;
+export const PAGE_AUSSTATTUNG = 60, KLOSTER_GABE = 100, PFLEGE_KOST = 1;
 // Edle Häuser der Parteien: Name der Familie, Töchter, Söhne (Namen, wie sie um 1190 in der Gegend üblich waren).
 // Angeboten werden die Häuser der Parteien, die um deine Burg herrschen (heimHaeuser).
 const HOUSES = {
@@ -110,10 +124,11 @@ export function family() {
 }
 export function married() { return !!family().spouse; }
 export function childAge(c) { return Math.max(0, G.s.day - c.born); }
+export function lebensJahre(c) { return Math.floor(childAge(c) / KIND_JAHR); }
 export function ageText(c) {
-  const d = childAge(c), y = Math.floor(d / YEAR_DAYS);
+  const d = childAge(c), y = Math.floor(d / KIND_JAHR);
   if (y >= 1) return `${y} ${y === 1 ? 'Jahr' : 'Jahre'}`;
-  const m = Math.max(1, Math.floor(d / (YEAR_DAYS / 12)));
+  const m = Math.max(1, Math.floor(d / (KIND_JAHR / 12)));
   return `${m} ${m === 1 ? 'Monat' : 'Monate'}`;
 }
 // Verschwägert mit diesem Herrn: Ehe, Verlobung eines Kindes oder ein Kind als Pfand an seinem Hof
@@ -194,10 +209,13 @@ export function dailyFamily() {
   if (f.spouse && !f.reise && f.children.length < MAX_CHILDREN && G.s.day - (f.lastBirth || f.spouse.day) >= 10 && Math.random() < 0.09 * keepBonus().births) birth();
   // Pfand: Das Verhältnis zum Herrn steigt langsam weiter
   for (const c of f.children) {
+    if (c.state === 'knappe') { dailyKnappe(c); continue; }
     if (c.state !== 'pfand' || !c.at) continue;
     if (!herrById(c.at)) { c.state = 'daheim'; c.at = null; log(`${c.name} kommt heim: Der Hof, an dem ${c.female ? 'sie' : 'er'} als Pfand lebte, ist nicht mehr.`); continue; }
     if (G.s.day % 2 === 0 && herrHeldRel(c.at) < 75) changeHerrRel(c.at, 1);
   }
+  dailyKloster(f);
+  dailyPflege(f);
 }
 export function birth(female = Math.random() < 0.5) {
   const f = family(), taken = new Set(f.children.map((c) => c.name));
@@ -236,6 +254,8 @@ export function sendWard(childId, id) {
 }
 export function recallWard(childId) {
   const c = family().children.find((x) => x.id === childId);
+  if (c && c.state === 'knappe') return recallKnappe(c);
+  if (c && c.state === 'kloster') return recallKloster(c);
   if (!c || c.state !== 'pfand') return false;
   const id = c.at;
   c.state = 'daheim'; c.at = null;
@@ -266,6 +286,9 @@ export function betroth(childId, id) {
 }
 // Fehde gegen einen Herrn, an dessen Hof dein Kind als Pfand lebt: Es wird seine Geisel (herrpolitik.js)
 G.familyFeud = (id) => {
+  pflegeFehde(id);
+  const k = family().children.find((x) => x.at === id && x.state === 'knappe');
+  if (k) { k.state = 'geisel'; log(`${k.name} diente als ${k.knappe ? 'Knappe' : 'Page'} an seinem Hof und ist nun Geisel von ${herrName(id)}. Erst Frieden oder seine Burg bringen ihn heim.`, 'bad'); }
   const c = wardAt(id);
   if (!c) return;
   c.state = 'geisel';
@@ -278,5 +301,231 @@ G.familyFree = (id, why) => {
 };
 export function herrKinName(id) { return partnerOf(id); }
 
+// ---------------------------------------------------------------- Page und Knappe an einem fremden Hof
+// Ruhm je nach Rang des Herrn: kleiner Herr 3, Graf 5, großer Fürst 7
+export function knappeRuhm(id) { const l = herrById(id); return 1 + (l ? herrStufe(l) : 1) * 2; }
+export function knappeTitel(c) { return childAge(c) >= KNAPPE_AGE ? 'Knappe' : 'Page'; }
+export function knappeBlock(c, id) {
+  if (!c || c.state !== 'daheim') return 'Dieses Kind ist nicht daheim.';
+  if (c.female) return 'Als Page und Knappe gehen nur Söhne an einen fremden Hof.';
+  if (c.ritter) return `${c.name} hat die Schwertleite schon empfangen.`;
+  if (childAge(c) < PAGE_AGE) return `Noch zu jung (als Page ab sieben Jahren, das ist Tag ${c.born + PAGE_AGE}).`;
+  const l = herrById(id);
+  if (!l || !herrDa(id) || herrGeistlich(l)) return 'An diesem Hof gibt es keinen Ritterdienst zu lernen.';
+  if (herrInFehde(id)) return 'Mitten in einer Fehde nimmt er deinen Sohn nicht auf.';
+  if (family().children.some((x) => x.at === id && x.state === 'knappe')) return 'An seinem Hof dient schon ein Sohn von dir.';
+  const rel = herrHeldRel(id);
+  if (rel < 10) return `Er schätzt dich noch nicht genug (Verhältnis ${rel}, nötig 10).`;
+  if (G.s.gold < PAGE_AUSSTATTUNG) return `Für Pferd, Kleider und Waffen fehlt dir Gold (${PAGE_AUSSTATTUNG}).`;
+  return null;
+}
+export function sendKnappe(childId, id) {
+  const c = family().children.find((x) => x.id === childId);
+  if (knappeBlock(c, id)) return false;
+  G.s.gold -= PAGE_AUSSTATTUNG;
+  c.state = 'knappe'; c.at = id; c.since = G.s.day; c.knappe = childAge(c) >= KNAPPE_AGE;
+  const titel = knappeTitel(c), partei = herrPartei(herrById(id));
+  changeHerrRel(id, 15, `${c.name} dient an seinem Hof als ${titel}`);
+  if (partei && FACTIONS[partei]) changeRep(partei, 5);
+  addRenown(knappeRuhm(id));
+  log(`${c.name} reitet mit Pferd und Kleidern (${PAGE_AUSSTATTUNG} Gold) an den Hof von ${herrName(id)} und dient dort als ${titel}. Mit einundzwanzig empfängt er die Schwertleite.`, 'good');
+  return true;
+}
+function recallKnappe(c) {
+  const id = c.at;
+  c.state = 'daheim'; c.at = null; c.knappe = false;
+  changeHerrRel(id, -10, `Du holst ${c.name} aus seinem Dienst zurück`);
+  log(`${c.name} kommt zurück nach Hause, ohne Schwertleite.`);
+  return true;
+}
+function dailyKnappe(c) {
+  const id = c.at;
+  if (!id || !herrById(id)) { c.state = 'daheim'; c.at = null; log(`${c.name} kommt heim: Der Hof, an dem er diente, ist nicht mehr.`); return; }
+  if (G.s.day % 2 === 0 && herrHeldRel(id) < 70) changeHerrRel(id, 1);
+  if (G.s.day > c.since && (G.s.day - c.since) % 8 === 0) { addRenown(1); log(`Vom Hof ${herrName(id)} hört man Gutes über ${c.name}.`); }
+  if (!c.knappe && childAge(c) >= KNAPPE_AGE) { c.knappe = true; log(`${c.name} ist jetzt Knappe von ${herrName(id)}: Er trägt Schild und Lanze seines Herrn und reitet mit ihm aus.`, 'good'); }
+  if (childAge(c) >= RITTER_AGE) schwertleite(c);
+}
+// Mit einundzwanzig: Schwertleite am fremden Hof, dann reitet er als Ritter in dein Gefolge
+function schwertleite(c) {
+  const id = c.at;
+  c.state = 'daheim'; c.at = null; c.knappe = false; c.ritter = G.s.day;
+  changeHerrRel(id, 10, `Er hat ${c.name} das Schwert umgegürtet`);
+  addRenown(6);
+  const u = sohnInsGefolge(c);
+  const wo = u ? (u.status === 'party' ? ' und reitet in dein Gefolge' : ' und geht in deine Garnison (im Gefolge ist kein Platz)') : '';
+  const txt = `Schwertleite am Hof von ${herrName(id)}: ${c.name} wird zum Ritter gegürtet${wo}. Ruhm +6.`;
+  log(txt, 'gold');
+  if (G.onKunde) G.onKunde(`${c.name} ist Ritter!`, txt);
+}
+function sohnInsGefolge(c) {
+  if (!G.s.companions || !CLASSES.ritter) return null;
+  const u = makeUnit({ kind: 'companion', cls: 'ritter', level: 3, eq: { ...CLASSES.ritter.start }, name: c.name, female: false, status: 'party' });
+  u.cost = 0; u.wage = 0; u.title = 'Dein Sohn'; u.sohn = c.id;
+  u.status = partyMembers().length < partyCap() ? 'party' : 'garnison';
+  u.lauf = { ...(u.lauf || {}), seit: G.s.day };
+  G.s.companions.push(u);
+  if (u.status === 'party') placeNear(u, G.s.player.x, G.s.player.y, 1.5);
+  rebuildUnits();
+  return u;
+}
+export function sohnImGefolge(c) { return (G.s.companions || []).find((u) => u.sohn === c.id) || null; }
+
+// ---------------------------------------------------------------- Kloster
+// Die nächsten Abteien um deine Burg
+export function klosterListe(n = 5) {
+  const home = (G.homeSeat && G.homeSeat()) || G.s.player;
+  if (!home || !G.world) return [];
+  return G.world.sites.filter((s) => s.type === 'abtei').map((s) => [s, Math.hypot(s.x - home.x, s.y - home.y)]).sort((a, b) => a[1] - b[1]).slice(0, n).map(([s]) => s);
+}
+const klSite = (id) => (G.world && G.world.sites.find((s) => s.id === id)) || null;
+export function klosterName(c) { const s = klSite(c.kloster); return s ? (c.female ? `dem Frauenkloster bei ${s.name}` : s.name) : 'einem Kloster'; }
+export function klosterBlock(c, sid) {
+  if (!c || c.state !== 'daheim') return 'Dieses Kind ist nicht daheim.';
+  if (c.ritter) return `${c.name} ist Ritter und dient dir mit dem Schwert.`;
+  if (childAge(c) < PAGE_AGE) return `Noch zu jung (ab sieben Jahren, das ist Tag ${c.born + PAGE_AGE}).`;
+  const s = klSite(sid);
+  if (!s || s.type !== 'abtei') return 'Dieses Kloster gibt es nicht.';
+  if (G.s.gold < KLOSTER_GABE) return `Für die Gabe ans Kloster fehlt dir Gold (${KLOSTER_GABE}).`;
+  return null;
+}
+export function sendKloster(childId, sid) {
+  const c = family().children.find((x) => x.id === childId);
+  if (klosterBlock(c, sid)) return false;
+  const s = klSite(sid);
+  G.s.gold -= KLOSTER_GABE;
+  c.state = 'kloster'; c.at = null; c.kloster = sid; c.since = G.s.day; c.gelobt = false;
+  // Die Gelübde mit vierzehn, wer älter eintritt, nach einem Jahr als Novize
+  c.profess = Math.max(G.s.day + KIND_JAHR, c.born + KNAPPE_AGE);
+  changeRep('kirche', 12);
+  addRenown(2);
+  const h = ortHalter(s);
+  if (h && herrById(h)) changeHerrRel(h, 8, `${c.name} tritt in ${s.name} ein`);
+  log(`${c.name} tritt als ${c.female ? 'Novizin in das Frauenkloster bei' : 'Novize in'} ${s.name} ein. Deine Gabe: ${KLOSTER_GABE} Gold. Von nun an wird dort für dein Haus gebetet.`, 'good');
+  if (G.sfx) G.sfx('KIR-002', 0.7);
+  return true;
+}
+function recallKloster(c) {
+  if (c.gelobt) return false;
+  c.state = 'daheim'; c.kloster = null;
+  changeRep('kirche', -8);
+  log(`Du holst ${c.name} vor den Gelübden aus dem Kloster. Die Kirche sieht das ungern.`, 'bad');
+  return true;
+}
+function dailyKloster(f) {
+  let plus = 0;
+  for (const c of f.children) {
+    if (c.state !== 'kloster') continue;
+    if (!c.gelobt && G.s.day >= (c.profess || 0)) { c.gelobt = true; plus += 3; log(`${c.name} legt in ${klosterName(c)} die Gelübde ab und bleibt ein Leben lang im Kloster.`, 'good'); }
+    if (G.s.day % 4 === 0) plus += 1;
+    if (c.abt && G.s.day % 3 === 0) plus += 1;
+    if (c.gelobt && !c.abt && childAge(c) >= RITTER_AGE && (G.s.rep.kirche ?? 0) >= 40 && Math.random() < 0.03) {
+      c.abt = G.s.day; plus += 10;
+      addRenown(5);
+      const txt = `Die ${c.female ? 'Schwestern' : 'Brüder'} wählen ${c.name} zum ${c.female ? 'Äbtissin' : 'Abt'} von ${klosterName(c)}. Ruhm +5, Ansehen bei der Kirche +10.`;
+      log(txt.replace('zum Äbtissin', 'zur Äbtissin'), 'gold');
+    }
+  }
+  if (plus && (G.s.rep.kirche ?? 0) < 80) changeRep('kirche', plus);
+}
+
+// ---------------------------------------------------------------- Pflegesöhne: fremde Knappen an deinem Hof
+// So viele Pflegesöhne wie die Burgstufe (Holzburg 1, Steinburg 2, Festung 3). Angebote kommen ab 30 Ruhm von kleinen
+// Herren, ab 80 Ruhm von Grafen, ab 150 von großen Fürsten; das Verhältnis muss mindestens 15 sein.
+export const PFLEGE_RUHM = [0, 30, 80, 150];
+export function pflegePlaetze() { return Math.max(0, Math.min(3, (G.s.castle && G.s.castle.level) || 0)); }
+export function pflegeListe() { const f = family(); return f.pflege || (f.pflege = []); }
+export function pflegeVon(id) { return pflegeListe().find((p) => p.from === id) || null; }
+G.familyPflege = (id) => !!pflegeVon(id);
+function pflegeKandidaten() {
+  const have = new Set(pflegeListe().map((p) => p.from));
+  return herren().filter((l) => herrDa(l.id) && !herrGeistlich(l) && !have.has(l.id) && !herrInFehde(l.id) && herrHeldRel(l.id) >= 15 && (G.s.renown || 0) >= PFLEGE_RUHM[herrStufe(l)]);
+}
+export function pflegeAngebot() {
+  const f = family(), a = f.angebot;
+  if (a && (a.until < G.s.day || !herrDa(a.from))) f.angebot = null;
+  return f.angebot || null;
+}
+// Ein Herr bietet dir seinen Sohn an (Test: force)
+export function pflegeAnbieten(force = false) {
+  const f = family();
+  if (pflegeAngebot() || pflegeListe().length >= pflegePlaetze()) return null;
+  if (!force && ((G.s.renown || 0) < PFLEGE_RUHM[1] || Math.random() > 0.07)) return null;
+  const cand = pflegeKandidaten();
+  if (!cand.length) return null;
+  let sum = 0;
+  for (const l of cand) sum += 1 + herrHeldRel(l.id) / 20;
+  let r = Math.random() * sum, l = cand[0];
+  for (const x of cand) { r -= 1 + herrHeldRel(x.id) / 20; if (r <= 0) { l = x; break; } }
+  const seat = G.world.sites.find((s) => s.id === l.seat);
+  const n = (f.pflegeZahl || 0) + 1;
+  const name = seat ? hnErfinde(seat, `${l.id}#${herrState(l).gen || 0}#knappe${n}`, false, false) : pick(KIND_NAMEN.england.m);
+  const jahre = 10 + Math.floor(Math.random() * 5);
+  f.angebot = { from: l.id, name, jahre, until: G.s.day + 6 };
+  const txt = `Ein Bote von ${herrName(l.id)}: Er möchte seinen Sohn ${name} (${jahre} Jahre) als Knappen an deinen Hof geben, damit er bei dir das Reiten, Fechten und die Sitten lernt. Unter Burg, Reiter „Familie“, nimmst du ihn auf (bis Tag ${f.angebot.until}).`;
+  log(txt, 'gold');
+  if (G.onKunde) G.onKunde('Ein Knappe wird dir angeboten', txt);
+  return f.angebot;
+}
+export function pflegeBlock() {
+  const a = pflegeAngebot();
+  if (!a) return 'Kein Angebot.';
+  if (pflegeListe().length >= pflegePlaetze()) return `An deinem Hof ist kein Platz mehr (${pflegePlaetze()} Knappen je nach Burgstufe).`;
+  if (herrInFehde(a.from)) return 'Mit seinem Vater liegst du in Fehde.';
+  return null;
+}
+export function pflegeAnnehmen() {
+  if (pflegeBlock()) return false;
+  const f = family(), a = f.angebot;
+  f.angebot = null; f.pflegeZahl = (f.pflegeZahl || 0) + 1;
+  pflegeListe().push({ id: f.nextId++, from: a.from, name: a.name, born: G.s.day - a.jahre * KIND_JAHR, since: G.s.day });
+  changeHerrRel(a.from, 15, `Du nimmst seinen Sohn ${a.name} als Knappen an deinen Hof`);
+  addRenown(2);
+  log(`${a.name} kommt mit einem Knecht und zwei Pferden an deinen Hof. Kost und Ausbildung kosten dich ${PFLEGE_KOST} Gold am Tag; solange er bei dir lebt, sagt sein Vater dir keine Fehde an.`, 'good');
+  return true;
+}
+export function pflegeAblehnen() {
+  const a = pflegeAngebot();
+  if (!a) return false;
+  family().angebot = null;
+  changeHerrRel(a.from, -3, `Du lehnst seinen Sohn ${a.name} als Knappen ab`);
+  return true;
+}
+export function pflegeHeimschicken(pid) {
+  const L = pflegeListe(), p = L.find((x) => x.id === pid);
+  if (!p) return false;
+  L.splice(L.indexOf(p), 1);
+  changeHerrRel(p.from, -12, `Du schickst seinen Sohn ${p.name} vor der Schwertleite heim`);
+  return true;
+}
+function pflegeFehde(id) {
+  const L = pflegeListe(), p = L.find((x) => x.from === id);
+  if (!p) return;
+  L.splice(L.indexOf(p), 1);
+  G.s.renown = Math.max(0, (G.s.renown || 0) - 3);
+  log(`${p.name} reitet heim zu seinem Vater. Einem Herrn die Fehde anzusagen, dessen Sohn du erziehst, gilt als Treuebruch. Ruhm −3.`, 'bad');
+}
+function dailyPflege(f) {
+  const L = pflegeListe();
+  for (const p of L.slice()) {
+    if (!herrById(p.from)) { L.splice(L.indexOf(p), 1); log(`${p.name} reitet heim: Sein Vaterhaus ist nicht mehr.`); continue; }
+    if (G.s.gold >= PFLEGE_KOST) G.s.gold -= PFLEGE_KOST;
+    else changeHerrRel(p.from, -1, `Sein Sohn ${p.name} darbt an deinem Hof`);
+    if (G.s.day % 2 === 0 && herrHeldRel(p.from) < 75) changeHerrRel(p.from, 1);
+    if (G.s.day - p.born >= RITTER_AGE) {
+      L.splice(L.indexOf(p), 1);
+      const l = herrById(p.from), ruhm = 3 + (l ? herrStufe(l) : 1) * 2, partei = herrPartei(l);
+      changeHerrRel(p.from, 20, `Du hast seinem Sohn ${p.name} das Schwert umgegürtet`);
+      if (partei && FACTIONS[partei]) changeRep(partei, 5);
+      addRenown(ruhm);
+      f.pflegeRitter = (f.pflegeRitter || 0) + 1;
+      const txt = `Schwertleite in ${G.s.castleName || 'deiner Burg'}: Du gürtest ${p.name}, dem Sohn von ${herrName(p.from)}, das Schwert um. Er reitet als Ritter heim, sein Haus ist dir verbunden. Ruhm +${ruhm}.`;
+      log(txt, 'gold');
+      if (G.onKunde) G.onKunde(`${p.name} ist Ritter!`, txt);
+    }
+  }
+  if (G.s.castle && G.s.castle.level >= 1) pflegeAnbieten();
+}
+
 // Für Tests
-if (typeof window !== 'undefined') window.__ritterFamilie = { family, birth, sendWard, recallWard, betroth, marryHerr, marryHouse, kinWith };
+if (typeof window !== 'undefined') window.__ritterFamilie = { family, birth, sendWard, recallWard, betroth, marryHerr, marryHouse, kinWith, sendKnappe, knappeBlock, sendKloster, klosterBlock, klosterListe, pflegeAnbieten, pflegeAnnehmen, pflegeAblehnen, pflegeHeimschicken, pflegeListe, dailyFamily, KIND_JAHR, RITTER_AGE, KNAPPE_AGE, PAGE_AGE };

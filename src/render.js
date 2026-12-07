@@ -21,14 +21,14 @@ import { nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt } from './boden.js';
-import { showLifeBars, showHitNumbers, houseStyle } from './optionen.js';
+import { showLifeBars, showHitNumbers, houseStyle, helleBlitze } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
 import { tourneyLayout, pavilionSpot, tourneyCore } from './tournament.js';
 import { gallowsFor } from './justice.js';
-import { snowLevel, lookSeason, treeSeason, weatherKind, precip } from './weather.js';
+import { snowLevel, lookSeason, treeSeason, weatherKind, precip, blitzLage } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
 import { herrById } from './herren.js';
@@ -8354,31 +8354,32 @@ function drawWeather(c, w, h, dt) {
       c.beginPath(); c.arc(f.x, f.y, f.r, 0, Math.PI * 2); c.fill();
     }
   }
-  // Regen: schräge Schnüre, etwas dunkler, kleine Spritzer am Boden
-  const nRain = kind === 'regen' ? Math.round(240 * int) : 0;
+  // Regen: schräge Schnüre, etwas dunkler, kleine Spritzer am Boden; im Gewitter dichter, schräger und finsterer
+  const sturm = kind === 'gewitter', sl = sturm ? 0.36 : 0.22;
+  const nRain = kind === 'regen' || sturm ? Math.round((sturm ? 340 : 240) * int) : 0;
   while (rain.length < nRain) rain.push({ x: Math.random() * (w + 200), y: Math.random() * h, l: 10 + Math.random() * 14, v: 560 + Math.random() * 260 });
   if (rain.length > nRain) rain.length = nRain;
   if (nRain) {
-    c.fillStyle = `rgba(40,52,66,${0.18 * int})`; c.fillRect(0, 0, w, h);
+    c.fillStyle = sturm ? `rgba(24,30,42,${0.32 * int})` : `rgba(40,52,66,${0.18 * int})`; c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(200,214,228,0.45)'; c.lineWidth = 1;
     c.beginPath();
     for (const d of rain) {
-      d.y += d.v * dt; d.x -= d.v * 0.22 * dt;
+      d.y += d.v * dt; d.x -= d.v * sl * dt;
       if (d.y > h) { d.y = -d.l; d.x = Math.random() * (w + 200); }
-      c.moveTo(d.x, d.y); c.lineTo(d.x + d.l * 0.22, d.y - d.l);
+      c.moveTo(d.x, d.y); c.lineTo(d.x + d.l * sl, d.y - d.l);
     }
     c.stroke();
     c.fillStyle = 'rgba(220,232,240,0.45)';
     for (let k = 0; k < 18 * int; k++) { const x = Math.random() * w, y = Math.random() * h; c.fillRect(x - 1.5, y, 3, 1); }
   }
   // Wolkenschatten ziehen über das Land
-  if (kind === 'wolken' || kind === 'regen' || kind === 'schnee') {
+  if (kind === 'wolken' || kind === 'regen' || kind === 'schnee' || sturm) {
     if (!clouds) clouds = [0, 1, 2, 3].map((k) => ({ x: Math.random() * w, y: Math.random() * h, r: 220 + Math.random() * 200, v: 10 + k * 4 }));
     for (const cl of clouds) {
       cl.x += cl.v * dt; cl.y += cl.v * 0.35 * dt;
       if (cl.x - cl.r > w || cl.y - cl.r > h) { cl.x = -cl.r; cl.y = Math.random() * h - cl.r * 0.5; }
       const g = c.createRadialGradient(cl.x, cl.y, 0, cl.x, cl.y, cl.r);
-      g.addColorStop(0, `rgba(20,26,34,${kind === 'wolken' ? 0.13 : 0.08})`); g.addColorStop(1, 'rgba(20,26,34,0)');
+      g.addColorStop(0, `rgba(20,26,34,${kind === 'wolken' ? 0.13 : sturm ? 0.16 : 0.08})`); g.addColorStop(1, 'rgba(20,26,34,0)');
       c.fillStyle = g; c.fillRect(cl.x - cl.r, cl.y - cl.r, cl.r * 2, cl.r * 2);
     }
   }
@@ -8388,6 +8389,44 @@ function drawWeather(c, w, h, dt) {
     g.addColorStop(0, `rgba(220,224,226,${0.18 * int})`); g.addColorStop(1, `rgba(228,232,234,${0.42 * int})`);
     c.fillStyle = g; c.fillRect(0, 0, w, h);
   }
+  drawBlitz(c, w, h);
+}
+
+// Blitz: greller Schein über dem ganzen Bild, der zweimal zuckt und verglimmt; nahe und mittlere Blitze zeigen
+// den gezackten Strahl mit Verästelungen, beim Einschlag genau auf das getroffene Dach (weather.js blitzLage)
+function drawBlitz(c, w, h) {
+  const b = blitzLage, a = performance.now() / 1000 - b.t;
+  if (!b.stark || a < 0 || a > 0.9) return;
+  // Ohne helle Blitze (Optionen): ein ruhiger, schwacher Schein, der an- und abschwillt, ohne zu flackern
+  const hell = helleBlitze();
+  const f = !hell ? 0.5 * Math.sin(Math.PI * (a / 0.9)) : a < 0.07 ? 1 : a < 0.12 ? 0.2 : a < 0.2 ? 0.8 : 0.55 * (1 - (a - 0.2) / 0.7);
+  c.fillStyle = `rgba(226,234,255,${((hell ? 0.42 : 0.14) * b.stark * f).toFixed(3)})`;
+  c.fillRect(0, 0, w, h);
+  if (b.stark < 0.6 || a > 0.3) return;
+  let tx = b.x * w, ty = h * (0.4 + ((b.seed % 97) / 97) * 0.35);
+  if (b.wx !== null) { const sp = toScreen(b.wx, b.wy); tx = sp.x; ty = sp.y - 18 * G.cam.zoom; }
+  const r = mulberry32(b.seed), n = 14, pts = [];
+  let x = tx + (r() - 0.5) * w * 0.25;
+  for (let k = 0; k <= n; k++) {
+    x = k === n ? tx : x + (tx - x) / (n - k + 1) + (r() - 0.5) * 38;
+    pts.push([x, -10 + (ty + 10) * (k / n)]);
+  }
+  c.save();
+  c.lineJoin = 'round'; c.shadowColor = 'rgba(170,195,255,0.95)'; c.shadowBlur = 16;
+  c.strokeStyle = `rgba(248,250,255,${f.toFixed(3)})`; c.lineWidth = 2.6;
+  c.beginPath();
+  pts.forEach(([px, py], k) => (k ? c.lineTo(px, py) : c.moveTo(px, py)));
+  c.stroke();
+  c.lineWidth = 1.2;
+  for (let k = 2; k < n - 2; k += 3) {
+    if (r() < 0.45) continue;
+    let [bx, by] = pts[k];
+    const dir = r() < 0.5 ? -1 : 1;
+    c.beginPath(); c.moveTo(bx, by);
+    for (let m = 0; m < 4; m++) { bx += dir * (8 + r() * 22); by += 10 + r() * 22; c.lineTo(bx, by); }
+    c.stroke();
+  }
+  c.restore();
 }
 
 // Vogelschwärme hoch über der Landschaft: in Weltkoordinaten (ziehen beim Scrollen nicht mit), wachsen mit dem
@@ -8845,7 +8884,8 @@ export function render() {
     const k = pr.t / pr.dur;
     const x = pr.x + (pr.tx - pr.x) * k, y = pr.y + (pr.ty - pr.y) * k;
     const d = Math.hypot(pr.tx - pr.x, pr.ty - pr.y);
-    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.bolt ? 1.5 : pr.pk === 'speer' ? 2.6 : pr.pk === 'stein' ? 2.2 : 4) + zAt(x, y);
+    // Indirektes Feuer (units.js, ohne Sichtlinie) steigt in einem hohen Bogen über Mauer oder Dach
+    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.ind ? 9 : pr.bolt ? 1.5 : pr.pk === 'speer' ? 2.6 : pr.pk === 'stein' ? 2.2 : 4) + zAt(x, y);
     const sx = isoX(x, y), sy = isoY(x, y) - zz;
     const dx = isoX(pr.tx, pr.ty) - isoX(pr.x, pr.y), dy = isoY(pr.tx, pr.ty) - isoY(pr.x, pr.y);
     const l = Math.hypot(dx, dy) || 1;
@@ -8855,7 +8895,7 @@ export function render() {
       continue;
     }
     // Pfeil 0,75 m, Wurfspeer 1,4 m mit Eisenspitze; der Bogen der Flugbahn kippt Spitze und Ende
-    const len = pr.pk === 'speer' ? 18 : 7, tilt = (k - 0.5) * (pr.pk === 'speer' ? 7 : 4);
+    const len = pr.pk === 'speer' ? 18 : 7, tilt = (k - 0.5) * (pr.pk === 'speer' ? 7 : pr.ind ? 10 : 4);
     const ex = sx - (dx / l) * len, ey = sy - (dy / l) * len + tilt;
     wc.strokeStyle = pr.pk === 'speer' ? '#6b4a2a' : '#3a2a1a'; wc.lineWidth = pr.pk === 'speer' ? 1.3 : 1.4;
     wc.beginPath(); wc.moveTo(ex, ey); wc.lineTo(sx, sy); wc.stroke();

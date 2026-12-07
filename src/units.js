@@ -7,7 +7,7 @@ import {
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA, MAP_S,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -571,9 +571,11 @@ export function attack(u, t) {
   u.combatT = 5; t.combatT = 5;
   if (u.st.ranged) {
     const pk = shotKind(u);
+    // Sichtlinie (world.js): Steht eine Mauer oder ein Haus dazwischen, geht der Schuss im hohen Bogen darüber (indirekt)
+    const ind = G.world && !sichtFrei(G.world, u.x, u.y, t.x, t.y) ? 1 : 0;
     sfxAt(schussKlang(pk)[0], u.x, u.y, 0.8);
     salve('ab', u.x, u.y, 'FRN-006');
-    G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)), bolt: pk === 'bolzen', pk });
+    G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)) * (ind ? 1.4 : 1), bolt: pk === 'bolzen', pk, ind });
     // Mehrspieler: Die anderen sehen den Pfeil fliegen
     if (G.onShot) G.onShot(u, t);
   } else {
@@ -704,6 +706,19 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   const hs = G.hitStats || (G.hitStats = { vorn: 0, seite: 0, hinten: 0, ansturm: 0, schild: 0, vorbei: 0, pariert: 0 });
   hs[face === 1 ? 'vorn' : face ? 'seite' : 'hinten']++; if (charge) hs.ansturm++;
   const show = a.team === 'player' || t.team === 'player';
+  // Indirektes Feuer (keine Sichtlinie, world.js sichtFrei): blind im hohen Bogen über Mauer oder Dach. Viele Pfeile
+  // gehen fehl, und wer einen Schild trägt, hält ihn über den Kopf: Er fängt 90 bis 100 % ab, ganz gleich, woher es kommt
+  if (ranged === 'ind') {
+    if (Math.random() < 0.35) { hs.vorbei = (hs.vorbei || 0) + 1; hs.indirekt = (hs.indirekt || 0) + 1; if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'vorbei', color: '#c8d0d8', t: 0, dur: 0.7 }); return; }
+    if (sh > 0 && Math.random() < Math.min(1, 0.9 + (t.st.block || 0) * 0.2)) {
+      sfxAt(schussKlang(shotKind(a))[1], t.x, t.y, 0.7);
+      t.combatT = 5; hs.schild++; hs.indirekt = (hs.indirekt || 0) + 1;
+      t.guardK = 'abwehr'; t.guardAt = G.time;
+      spawnHitFx(t, ox, oy, 'splitter', 0.6);
+      if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
+      return;
+    }
+  }
   // Lockere Ordnung: manch ein Pfeil fliegt durch die Lücken
   if (ranged && bm && bm.dodge && Math.random() < bm.dodge) { hs.vorbei = (hs.vorbei || 0) + 1; if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'vorbei', color: '#c8d0d8', t: 0, dur: 0.7 }); return; }
   // Der Schild fängt Treffer von vorn ab, von der Seite seltener: ein großer Schild öfter als ein kleiner, im Schildwall
@@ -790,7 +805,7 @@ export function updateProjectiles(dt) {
         else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.1) { sfxAt(schussKlang(p.pk)[3], tg.x, tg.y, 0.7); hitAnimal(tg, p.dmg, p.att); }
         else sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6);
       } else if (p.visual) { /* nur zu sehen: der Pfeil eines Mitspielers */ }
-      else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.2) { salve('ein', p.tx, p.ty, 'FRN-007'); applyHit(p.att, tg, true, p.x, p.y); }
+      else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.2) { salve('ein', p.tx, p.ty, 'FRN-007'); applyHit(p.att, tg, p.ind ? 'ind' : true, p.x, p.y); }
       else { salve('ein', p.tx, p.ty, 'FRN-007'); sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6); }
       G.projectiles.splice(i, 1);
     }
@@ -808,7 +823,7 @@ export function applyRemoteHit(t, info) {
     bnr: info.bnr || null, inForm: !!info.fi, src: info.src || null };
   if (t.group) { engageGroup(t.group, info.seat || '?'); t.group.byRemote = true; }
   t.lastRemote = info.by || null;
-  applyHit(a, t, !!info.r, a.x, a.y, info.c === 2 ? 'lanze' : !!info.c);
+  applyHit(a, t, info.r === 2 ? 'ind' : !!info.r, a.x, a.y, info.c === 2 ? 'lanze' : !!info.c);
 }
 
 // Eine Gruppe greift an. Im Mehrspieler merkt sie sich, gegen wen (foes: 'ich' der Gastgeber, sonst Plätze der Gäste);

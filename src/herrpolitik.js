@@ -91,8 +91,8 @@ G.herrRelGeaendert = (id) => {
   const p = G.s.hPol && G.s.hPol[id];
   if (p && p.bund && !p.vasall && herrHeldRel(id) < hpBundBoden(id)) { p.bund = false; log(`${herrNameGross(id)} kündigt das Bündnis mit dir auf.`, 'bad'); }
 };
-// Wer verbündet, verschwägert oder dein Vasall ist, sagt dir keine Fehde an (fehden.js)
-G.herrFriedlich = (id) => herrBund(id) || herrVasallVonDir(id) || !!(G.familyKin && G.familyKin(id));
+// Wer verbündet, verschwägert oder dein Vasall ist oder seinen Sohn bei dir erziehen lässt, sagt dir keine Fehde an (fehden.js)
+G.herrFriedlich = (id) => herrBund(id) || herrVasallVonDir(id) || !!(G.familyKin && G.familyKin(id)) || !!(G.familyPflege && G.familyPflege(id));
 
 // Wessen Vasall unter den Menschen ist er? Du ('spieler' oder 'p:<Sitz>') oder ein Mitspieler nach seiner Meldung
 // (G.s.lehen.mensch, mpherren.js); sonst null

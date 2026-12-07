@@ -142,6 +142,7 @@ const CHEAT_ACTIONS = {
   saison: () => passHours((DAYS_PER_SEASON - ((G.s.day - 1) % DAYS_PER_SEASON)) * 24),
   klar: () => setWeather('klar'),
   regen: () => setWeather('regen'),
+  gewitter: () => setWeather('gewitter'),
   nebel: () => setWeather('nebel'),
   schnee: () => setWeather('schnee'),
   snow0: () => { G.s.snow = 0; },

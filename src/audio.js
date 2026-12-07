@@ -825,6 +825,8 @@ const SFX = {
 
 // Geräusch ohne Ort (Bedienung, Münzen)
 export function sfx(kind, vol = 1) { playSfx(kind, vol, 0, 0); }
+// Ohne Ort, aber fern (0..1, mit Hall und ab 0,55 der fernen Fassung) und zur Seite (Donner)
+export function sfxFern(kind, vol = 1, far = 0.5, pan = 0) { playSfx(kind, vol, pan, far); }
 
 // Für Tests und Hörproben: Geräusche nacheinander in eine Tonspur rechnen. list: [[art, lautstärke, abstand s], ...]
 export async function renderSfx(list, sr = 44100) {
