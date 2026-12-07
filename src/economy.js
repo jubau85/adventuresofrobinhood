@@ -1,7 +1,7 @@
 // Märkte, Preise, Ladung, Ausrüstungshandel.
 
 import { G, log } from './state.js';
-import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS, DAYS_PER_SEASON, ALLY_TRADE } from './data.js';
+import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS, DAYS_PER_SEASON, ALLY_TRADE, DAY_LEN } from './data.js';
 import { clamp } from './rng.js';
 import { isAlly } from './politics.js';
 import { cargoCap, bLevel } from './castle.js';
@@ -170,17 +170,99 @@ export function dailyEconomy() {
 }
 
 // ---------------------------------------------------------------- Ausrüstung
-export function shopItems(site) {
-  if (site.type === 'spieler') {
-    const out = [];
-    const sm = bLevel('schmiede'), st = bLevel('stall');
-    for (const [id, it] of Object.entries(ITEMS)) {
-      if (it.tier === 0) continue;
-      if (it.slot === 'pferd' ? it.tier <= st : it.tier <= sm) out.push(id);
-    }
-    return out;
-  }
+// Was ein Ort an Ausrüstung hat, hängt an seinen Handwerkern (0.8.48): Ein Dorfschmied macht Messer, Speere und
+// Kurzschwerter; Langschwerter und Kettenhemden schmiedet erst ein Meister mit Gesellen, Ritterschwerter und
+// Kettenrüstungen nur ein Waffenschmied (in großen Städten, auf Burgen, wo ein Hammerwerk Stahl macht). Bögen schnitzt
+// der Bogner (die besten bei den Waldleuten), Pferde gibt es nach Zucht: Klepper überall, Zelter beim Pferdehändler,
+// Schlachtrösser aus einem Marstall. In der eigenen Burg zählen Schmiede und Stall.
+export const WERK_NAME = {
+  schmied: ['kein Schmied', 'Dorfschmied', 'Meisterschmied mit Gesellen', 'Waffenschmied'],
+  bogner: ['kein Bogner', 'Bogenschnitzer', 'Bogner', 'Meisterbogner'],
+  pferde: ['keine Pferde', 'Bauernpferde', 'Pferdehändler', 'Marstall'],
+};
+// [Schmied, Pferde] je Ortsart
+const WERK_ART = { dorf: [1, 1], halle: [2, 1], lager: [1, 0], abtei: [1, 2], markt: [2, 2], stadt: [2, 2], burg: [3, 3] };
+export function itemWerk(id) { const it = ITEMS[id]; return it.slot === 'pferd' ? 'pferde' : it.kind === 'bogen' ? 'bogner' : 'schmied'; }
+export function werkStufe(site, art) {
+  if (site.type === 'spieler') return art === 'pferde' ? bLevel('stall') : bLevel('schmiede');
+  const [sm, pf] = WERK_ART[site.type] || [0, 0];
+  if (art === 'pferde') return pf;
+  if (art === 'bogner' && site.type === 'lager') return 3;
+  if ((site.type === 'stadt' || site.type === 'markt') && (siteEco(site).works.includes('stahl') || (site.cityR || 0) >= 15)) return 3;
+  return sm;
+}
+function kannMachen(site, id) { return ITEMS[id].tier <= werkStufe(site, itemWerk(id)); }
+function shopSortiment(site) {
+  if (site.type === 'spieler') return Object.keys(ITEMS).filter((id) => ITEMS[id].tier > 0);
   return SHOPS[site.type] || [];
+}
+export function shopItems(site) { return shopSortiment(site).filter((id) => kannMachen(site, id)); }
+// Was es hier gäbe, wenn die Handwerker besser wären: [{ art, stufe, ids }]
+export function shopBeyond(site) {
+  const out = {};
+  for (const id of shopSortiment(site)) {
+    if (kannMachen(site, id)) continue;
+    const w = itemWerk(id), art = site.type === 'spieler' && w === 'bogner' ? 'schmied' : w, k = `${art}:${ITEMS[id].tier}`;
+    (out[k] || (out[k] = { art, stufe: ITEMS[id].tier, ids: [] })).ids.push(id);
+  }
+  return Object.values(out).sort((a, b) => a.stufe - b.stufe);
+}
+
+// ---------------------------------------------------------------- Bestellungen
+// Einfaches liegt fertig im Laden; Besseres wird auf Bestellung gemacht: bezahlen, warten, abholen. Der Handwerker
+// arbeitet ein Stück nach dem anderen. Arbeitszeit in Tagen nach Stufe (Pferde: von der Weide holen und einreiten).
+const MACH_TAGE = { schmied: [0, 0, 1, 2], bogner: [0, 0, 0.5, 1.5], pferde: [0, 0, 0.5, 1] };
+function tagJetzt() { return G.s.day + G.s.time / DAY_LEN; }
+function bestellListe() { return G.s.orders || (G.s.orders = []); }
+export function ordersAt(site) { return bestellListe().filter((o) => o.site === site.id); }
+export function orderDays(site, id) {
+  const art = itemWerk(id);
+  let d = MACH_TAGE[art][ITEMS[id].tier] || 0;
+  // In der eigenen Burg arbeitet ein Handwerker in einer voll ausgebauten Werkstatt schneller
+  if (d && site.type === 'spieler' && werkStufe(site, art) >= 3) d *= 0.75;
+  return d;
+}
+export function orderReady(site, id) {
+  const art = itemWerk(id), now = tagJetzt();
+  const frei = ordersAt(site).filter((o) => itemWerk(o.item) === art).reduce((a, o) => Math.max(a, o.ready), now);
+  return frei + orderDays(site, id);
+}
+export function fmtWarte(d) {
+  const h = Math.max(1, Math.round(d * 24));
+  return h < 20 ? `${h} Stunden` : d < 1.25 ? 'einen Tag' : `${String(Math.round(d * 2) / 2).replace('.', ',')} Tage`;
+}
+function orderLabel(o, site) { return `${ITEMS[o.item].name} beim ${WERK_NAME[itemWerk(o.item)][werkStufe(site, itemWerk(o.item))]} ${site.type === 'spieler' ? 'deiner Burg' : `in ${site.name}`}`; }
+// Fertige Stücke abholen (wer vor Ort ist)
+export function pickOrder(site) {
+  const now = tagJetzt(), fertig = ordersAt(site).filter((o) => o.ready <= now);
+  if (!fertig.length) return 0;
+  G.s.orders = bestellListe().filter((o) => !fertig.includes(o));
+  for (const o of fertig) G.s.inventory.push(o.item);
+  log(`Abgeholt: ${fertig.map((o) => ITEMS[o.item].name).join(', ')}. ${fertig.length > 1 ? 'Sie liegen' : 'Es liegt'} jetzt in deiner Truhe; anlegen kannst du unter „Gefolge“.`, 'good');
+  return fertig.length;
+}
+// Nah genug, um selbst abzuholen?
+function orderNah(site) {
+  const p = G.s.player;
+  if (!p || !site) return false;
+  return Math.hypot(p.x - site.x, p.y - site.y) < (site.cityR || 6) + 14;
+}
+// Jede Weile: Fertiges melden; ist der Held gerade dort, nimmt er es gleich mit
+let orderNext = 0;
+export function auftragTick() {
+  const L = G.s && G.s.orders;
+  if (!L || !L.length || !G.world) return;
+  const now = tagJetzt();
+  if (now < orderNext && orderNext - now < 0.05) return;   // (ein neuer Spielstand fängt früher an)
+  orderNext = now + 0.02;
+  for (const o of L) {
+    if (o.ready > now || o.told) continue;
+    const site = siteById(o.site);
+    if (!site) { o.told = true; continue; }
+    if (orderNah(site)) { pickOrder(site); return; }
+    o.told = true;
+    log(`Fertig: ${orderLabel(o, site)}. Hol es dort ab.`, 'gold');
+  }
 }
 
 // Spitzenausrüstung braucht Werkstoffe: Der Waffenschmied verarbeitet Stahl aus der Steiermark oder der Lombardei,
@@ -196,6 +278,7 @@ function needStock(site) {
 }
 export function itemNeedText(id) { const n = ITEM_NEEDS[id]; return n ? Object.entries(n).map(([g, k]) => `${k} ${GOODS[g].name}`).join(', ') : ''; }
 export function itemBlock(site, id) {
+  if (!kannMachen(site, id)) return site.type === 'spieler' ? `Dafür muss ${itemWerk(id) === 'pferde' ? 'der Stall' : 'die Schmiede'} auf Stufe ${ITEMS[id].tier}` : `Das kann der ${WERK_NAME[itemWerk(id)][werkStufe(site, itemWerk(id))]} hier nicht`;
   const need = ITEM_NEEDS[id];
   if (!need) return null;
   const have = needStock(site), miss = Object.entries(need).filter(([g, n]) => have(g) < n).map(([g]) => GOODS[g].name);
@@ -229,6 +312,14 @@ export function buyItem(site, id) {
   if (why) { log(`${ITEMS[id].name}: ${why}.`, 'bad'); return false; }
   useNeeds(site, id);
   G.s.gold -= p;
+  const d = orderDays(site, id);
+  if (d > 0) {
+    const ready = orderReady(site, id), vor = ordersAt(site).filter((o) => itemWerk(o.item) === itemWerk(id)).length;
+    bestellListe().push({ id: (G.s.orderSeq = (G.s.orderSeq || 0) + 1), item: id, site: site.id, ready, paid: p });
+    const wer = WERK_NAME[itemWerk(id)][werkStufe(site, itemWerk(id))];
+    log(`Bestellt: ${ITEMS[id].name} für ${p} Gold. Der ${wer} ${itemWerk(id) === 'pferde' ? 'holt es von der Weide und reitet es ein' : 'macht es dir'}${vor ? ` (vorher noch ${vor} ${vor > 1 ? 'Aufträge' : 'Auftrag'})` : ''}; fertig in etwa ${fmtWarte(ready - tagJetzt())}. Abholen hier im Laden.`, 'good');
+    return true;
+  }
   G.s.inventory.push(id);
   log(`Gekauft: ${ITEMS[id].name} für ${p} Gold. Anlegen kannst du es unter „Gefolge“.`, 'good');
   return true;

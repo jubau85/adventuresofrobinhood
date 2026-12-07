@@ -2,7 +2,7 @@
 
 import { G, log } from './state.js';
 import { DAY_LEN, DAYS_PER_SEASON, SEASONS } from './data.js';
-import { dailyEconomy } from './economy.js';
+import { dailyEconomy, auftragTick } from './economy.js';
 import { dailyCastle, conSchrittPruefen } from './castle.js';
 import { dailyQuests, alliesCount } from './politics.js';
 import { botenTick, dailyBoten } from './boten.js';
@@ -69,6 +69,7 @@ export function updateTime(dt) {
   festTick(dt);
   conSchrittPruefen();
   botenTick(dt);
+  auftragTick();
 }
 
 // Im Mehrspieler springt die Zeit nicht: Sie läuft für alle gleich (die Uhr hat der Gastgeber). Übernachten und Rasten

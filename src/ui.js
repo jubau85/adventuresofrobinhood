@@ -20,7 +20,7 @@ import {
   buyKogge, sellKogge, stowAll, unloadAll, holdOf, holdFree, holdLoad, osGoods, osMarket, osBuyPrice, osSellPrice, osBuy, osSell, osHave, osFree,
 } from './nordsee.js';
 import {
-  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, isNorthPort, itemBlock, itemNeedText,
+  buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -1215,10 +1215,22 @@ function marketTable(site) {
 
 function shopView(site) {
   const items = shopItems(site);
-  const offer = items.length ? items.map((id) => { const why = itemBlock(site, id), need = itemNeedText(id); return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${need ? ` · braucht ${esc(need)}` : ''}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${fmt(itemBuyPrice(site, id))} Gold</button></div>`; }).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
-  return `<div class="cols">
-    <div><h3>Angebot</h3><div class="items">${offer}</div></div>
-    <div><h3>Deine Truhe</h3>${chestList(true)}</div>
+  const offer = items.length ? items.map((id) => {
+    const why = itemBlock(site, id), need = itemNeedText(id), d = orderDays(site, id);
+    const wann = d > 0 ? ` · auf Bestellung, fertig in etwa ${fmtWarte(orderReady(site, id) - nowDay())}` : '';
+    return `<div class="item"><div><b>${ITEMS[id].name}</b><span class="muted">${SLOT_NAME[ITEMS[id].slot]} · ${itemStats(id)}${need ? ` · braucht ${esc(need)}` : ''}${wann}</span>${why ? `<span class="warn">${esc(why)}</span>` : ''}</div><button class="btn" data-act="buyitem" data-id="${id}" ${G.s.gold >= itemBuyPrice(site, id) && !why ? '' : 'disabled'}>${d > 0 ? 'Bestellen: ' : ''}${fmt(itemBuyPrice(site, id))} Gold</button></div>`;
+  }).join('') : '<p class="muted">Hier gibt es nichts zu kaufen.</p>';
+  // Wer hier arbeitet, und was ein besserer Handwerker machen könnte
+  const eigen = site.type === 'spieler';
+  const werker = ['schmied', 'bogner', 'pferde'].filter((a) => !eigen || a !== 'bogner').map((a) => `${eigen ? { schmied: 'Schmiede', pferde: 'Stall' }[a] : { schmied: 'Schmied', bogner: 'Bogner', pferde: 'Pferde' }[a]}: <b>${esc(WERK_NAME[a][werkStufe(site, a)])}</b>${werkStufe(site, a) ? ` (Stufe ${werkStufe(site, a)})` : ''}`).join(' · ');
+  const mehr = shopBeyond(site).map((b) => `<li>${eigen ? `${b.art === 'pferde' ? 'Stall' : 'Schmiede'} auf Stufe ${b.stufe}` : `Bei einem ${esc(WERK_NAME[b.art][b.stufe])}`}: ${b.ids.map((id) => esc(ITEMS[id].name)).join(', ')}</li>`).join('');
+  const now = nowDay(), bst = ordersAt(site);
+  const bestellt = bst.length ? `<h3>Bestellt</h3><div class="items">${bst.map((o) => `<div class="item"><div><b>${ITEMS[o.item].name}</b><span class="muted">${o.ready <= now ? 'fertig' : `fertig in etwa ${fmtWarte(o.ready - now)}`} · bezahlt ${fmt(o.paid)} Gold</span></div></div>`).join('')}</div>${bst.some((o) => o.ready <= now) ? '<div class="row"><button class="btn primary" data-act="pickorder">Abholen</button></div>' : ''}` : '';
+  return `<p class="meta">${werker}</p>
+  <div class="cols">
+    <div><h3>Angebot</h3><div class="items">${offer}</div>${mehr ? `<p class="hint">Nicht zu haben, das kann hier niemand machen:</p><ul class="hint">${mehr}</ul>` : ''}
+    <p class="hint">Einfaches liegt fertig da. Besseres wird auf Bestellung gemacht: Du bezahlst gleich, der Handwerker arbeitet ein Stück nach dem anderen, und du holst es hier ab (bist du in der Nähe, wenn es fertig wird, bekommst du es gleich).</p></div>
+    <div>${bestellt}<h3>Deine Truhe</h3>${chestList(true)}</div>
   </div>`;
 }
 
@@ -2899,6 +2911,7 @@ const ACTIONS = {
   buy: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buy(site, d.good, Number(d.n)); },
   sell: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sell(site, d.good, d.n === 'all' ? 9999 : Number(d.n)); },
   buyitem: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyItem(site, d.id); },
+  pickorder: () => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; pickOrder(site); },
   sellitem: (d) => sellItem(Number(d.i)),
   campbuy: (d) => buyAtCamp(G.ui.arg, d.good, Number(d.n)),
   camphire: (d) => hireAtCamp(G.ui.arg, Number(d.i)),
