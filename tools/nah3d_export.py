@@ -37,7 +37,7 @@ for v, helm in [('gambeson', None), ('leder', None), ('kette', 'nasal'), ('schup
     KEYS[f'held_{v}'] = ('held', 1.8, HT, v, helm, 1.0 if v == 'ritter' else 1.08)
     KEYS[f'ritterin_{v}'] = ('ritterin', 1.7, WT, v, helm, 1.0 if v == 'ritter' else 1.08)
 KEYS['ritterin'] = ('ritterin', 1.7, os.path.join(N, 'ritterin_farbe.webp'), None, None, 1.08)
-KEYS['soldat'] = ('soldat', 1.8, os.path.join(N, 'soldat_farbe.webp'), None, None, 1.0)
+KEYS['soldat'] = ('soldat', 1.8, ST, None, None, 1.0)
 for k, r_, helm in [('soldat_kette', 'kette', 'nasal'), ('soldat_leder', 'leder', 'nasal'), ('soldat_schuppe', 'schuppe', 'spitz'),
                     ('soldat_nord', None, 'spangen'), ('soldat_kette_nord', 'kette', 'spangen'), ('soldat_ungarn', None, 'spitz'),
                     ('soldat_kette_ungarn', 'kette', 'spitz'), ('soldat_sarazen', None, 'turban'), ('soldat_kette_sarazen', 'kette', 'turban')]:
