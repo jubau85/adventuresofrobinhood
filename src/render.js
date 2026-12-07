@@ -1309,8 +1309,8 @@ function drawDamage(c, b, part) {
 function drawHouseFlames(c, b) {
   const top = P(b.x, b.y, b.h + b.rh * 0.6), d = Math.min(1, b.dmg || 0), herde = [];
   for (let k = 0; k < 5; k++) herde.push([top[0] + (k - 2) * 6, top[1] + 2]);
-  loeschWasser(c, b, top[0], top[1] + b.h * 0.4);
   feuerMalen(c, b, herde, d, 8 * (0.85 + d * 0.5), 110);
+  loeschWasser(c, b, top[0], top[1] + b.h * 0.4, 30);
   addLight(b.x, b.y, b.h + 10, 50, 1.2);
 }
 
@@ -2693,7 +2693,7 @@ function feuerMalen(c, b, herde, staerke, gross, rate = 70, rauch = true) {
   if (!f) f = b._feuer = { t: now, p: [], dim: 0, last: b.fire, acc: 0, dampf: 0 };
   const dt = Math.min(0.1, Math.max(0, now - f.t));
   f.t = now;
-  if (b.fire !== undefined) { if (b.fire < f.last - 2) { f.dim = 1; f.dampf += 9; } f.last = b.fire; }
+  if (b.fire !== undefined) { if (b.fire < f.last - 2) { f.dim = 1; f.dampf += 12; } f.last = b.fire; }
   f.dim = Math.max(0, f.dim - dt * 0.6);
   const ws = windScreen(), wx = ws.x * (4 + 30 * ws.str), P_ = f.p;
   const herd = () => herde[(Math.random() * herde.length) | 0];
@@ -2758,48 +2758,103 @@ function feuerMalen(c, b, herde, staerke, gross, rate = 70, rauch = true) {
   c.globalCompositeOperation = op;
   for (const q of P_) {
     if (q.k !== 2) continue;
-    const u = q.age / q.max, sz = q.s * (0.7 + u * 1.5);
-    c.globalAlpha = 0.85 * Math.min(1, u / 0.1) * (1 - u);
-    c.drawImage(rauchBild('dampf', q.ph), q.x - sz / 2, q.y - sz / 2, sz, sz);
+    // Dampf blendet weich ein und steigt als hoher, lockerer Schleier auf (keine runden Bällchen)
+    const u = q.age / q.max, sz = q.s * (1.1 + u * 1.7);
+    c.globalAlpha = 0.5 * Math.min(1, u / 0.25) * (1 - u) ** 1.3;
+    c.drawImage(rauchBild('dampf', q.ph), q.x - sz / 2, q.y - sz * 0.7, sz, sz * 1.35);
   }
   c.globalAlpha = a0;
 }
-// Löschende vor dem Haus: Wer seinen Eimer schwingt, schüttet in der zweiten Hälfte einen Wasserschwall in hohem Bogen
-// in die Flammen; am Ziel spritzt es auseinander (die Dampfwolke kommt, wenn der Brand dadurch kürzer wird)
-let loeschAt = -1, loescher = [];
-function loeschWasser(c, b, zx, zy) {
+// Löschwasser als Eimerwurf: zum Wurf verlässt ein Schwall den Eimer, jedes Teilchen auf seiner eigenen Wurfbahn (aus den
+// Startwerten gerechnet, nach Spielzeit, damit der Schwall genau dann ankommt, wenn douse() das Feuer kürzt und in
+// feuerMalen der Dampf aufzischt). Der Kern sind weiche, ineinanderfließende Wassertropfen mit Glanzlicht, die sich im Flug
+// in die Länge ziehen; feine Spritzer lösen sich ab; an der Wand spritzt es auf, ein Hauch Nebel steigt, Wasser rinnt herab.
+let loeschAt = -1, loescher = [], wasserCv = null;
+const eimerGeworfen = new WeakSet(), WASSER_G = 300;
+function wasserBild() {
+  if (wasserCv) return wasserCv;
+  const S = 32, cv = makeCanvas(S, S), g = cv.getContext('2d');
+  const gr = g.createRadialGradient(S * 0.45, S * 0.42, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, 'rgba(238,244,248,0.95)'); gr.addColorStop(0.35, 'rgba(186,204,218,0.8)');
+  gr.addColorStop(0.75, 'rgba(132,154,172,0.45)'); gr.addColorStop(1, 'rgba(120,145,165,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  wasserCv = cv;
+  return cv;
+}
+// ein Wassertropfen, entlang der Flugrichtung gestreckt; m ist die Grundmatrix der Zeichenfläche
+function wasserTropfen(c, m, x, y, vx, vy, s, al) {
+  const v = Math.hypot(vx, vy), len = s * (1 + Math.min(1.6, v / 140)), im = wasserBild();
+  c.globalAlpha = al;
+  if (v < 1) { c.drawImage(im, x - s / 2, y - s / 2, s, s); return; }
+  c.transform(vx / v, vy / v, -vy / v, vx / v, x, y);
+  c.drawImage(im, -len * 0.7, -s / 2, len, s);
+  c.setTransform(m);
+}
+function loeschWasser(c, b, zx, zy, breite = 24) {
   if (loeschAt !== G.time) { loeschAt = G.time; loescher = (G.peasants || []).filter((v) => v.act === 'loeschen' && v.task && v.task.douse && !v.hidden); }
+  const jetzt = G.time;
   for (const v of loescher) {
-    if (v.task.douse !== b) continue;
-    const ph = v.task.t / (v.task.dur || 1), q = (ph - 0.45) / 0.55;
-    if (q <= 0) continue;
-    const [ax, ay] = P(v.x, v.y, 15), bx = zx + (ax - zx) * 0.08, by = zy, hb = 10 + Math.abs(ax - bx) * 0.12;
-    const pt = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t - 4 * hb * t * (1 - t)];
-    const head = Math.min(1, q * 1.35), tail = Math.max(0, head - 0.65);
-    if (head > tail) {
-      c.lineCap = 'round';
-      for (const [lw, col] of [[3.2, 'rgba(120,170,205,0.45)'], [1.8, 'rgba(170,210,235,0.75)'], [0.7, 'rgba(240,248,255,0.9)']]) {
-        c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
-        for (let k = 0; k <= 10; k++) { const [x, y] = pt(tail + (head - tail) * (k / 10)); if (k) c.lineTo(x, y); else c.moveTo(x, y); }
-        c.stroke();
-      }
-      c.lineCap = 'butt';
-      // Tropfen am Rand des Schwalls
-      c.fillStyle = 'rgba(200,228,245,0.85)';
-      for (let k = 0; k < 6; k++) {
-        const t = tail + (head - tail) * hash2(v.id, k, 41), [x, y] = pt(t);
-        c.fillRect(x + (hash2(v.id, k, 42) - 0.5) * 5, y + (hash2(v.id, k, 43) - 0.3) * 4, 1.2, 1.2);
-      }
-    }
-    if (head >= 1) {
-      const s = Math.min(1, (q * 1.35 - 1) / 0.35);
-      c.fillStyle = `rgba(215,236,250,${0.9 * (1 - s)})`;
-      for (let k = 0; k < 9; k++) {
-        const a = -Math.PI * (0.1 + 0.8 * hash2(v.id, k, 44)), r = 3 + s * (6 + 8 * hash2(v.id, k, 45));
-        c.fillRect(bx + Math.cos(a) * r, by + Math.sin(a) * r * 0.8 + s * s * 6, 1.3, 1.3);
-      }
+    const t = v.task;
+    if (t.douse !== b || eimerGeworfen.has(t)) continue;
+    const [hx, hy] = P(v.x, v.y, 13), ax = hx + Math.sign(zx - hx) * 3, ay = hy;
+    const bx = zx + (ax - zx) * 0.08, by = zy;
+    const T = Math.min(0.75, Math.max(0.4, 0.3 + Math.hypot(bx - ax, by - ay) / 260));
+    if ((t.dur || 1) - t.t > T + 0.05) continue;
+    eimerGeworfen.add(t);
+    const w = b._wasser || (b._wasser = []), R = Math.random;
+    for (let i = 0; i < 40; i++) {
+      // 0..21 Kern (vorn dicht und groß, hinten kleiner), 22..39 feine Spritzer mit mehr Streuung
+      const kern = i < 22, f = kern ? i / 22 : R(), vorn = i < 8;
+      const st = kern ? (vorn ? 0.45 : 0.9) : 1.15;
+      const tx = bx + (R() - 0.5) * breite * st, ty = by + (R() - 0.5) * breite * 0.4 * st + (kern && !vorn ? R() * 6 : 0);
+      const Ti = T * (kern ? 0.95 + R() * 0.12 : 0.85 + R() * 0.35), x0 = ax + (R() - 0.5) * 2.5, y0 = ay + (R() - 0.5) * 2;
+      const vx = (tx - x0) / Ti, vy = (ty - y0) / Ti - 0.5 * WASSER_G * Ti, zur = -Math.sign(vx) * 0.45;
+      w.push({
+        x0, y0, vx, vy, t0: jetzt + f * 0.16, T: Ti, hx: tx, hy: ty, kern, vorn,
+        s: kern ? (vorn ? 4.2 + R() * 2.2 : 2.4 + R() * 1.8) : 1 + R() * 0.9,
+        sa: [-Math.PI / 2 + zur + (R() - 0.5) * 2.4, -Math.PI / 2 + zur + (R() - 0.5) * 2.4], ss: [26 + R() * 34, 22 + R() * 28],
+        rinnt: kern && R() < 0.4, nebel: i === 0 || i === 5, nv: (R() * 3) | 0,
+      });
     }
   }
+  const w = b._wasser;
+  if (!w || !w.length) return;
+  c.save();
+  const m = c.getTransform();
+  let n = 0;
+  for (const q of w) {
+    const a = jetzt - q.t0;
+    if (a > q.T + 0.6 || a < -2) continue;
+    w[n++] = q;
+    if (a < 0) continue;
+    if (a < q.T) {
+      const x = q.x0 + q.vx * a, y = q.y0 + q.vy * a + 0.5 * WASSER_G * a * a, vy = q.vy + WASSER_G * a;
+      // eben aus dem Eimer noch ein dichter Schwall, dann zieht er sich auseinander
+      const auf = Math.min(1, a / 0.12), s = q.s * (q.kern ? 1.25 - 0.35 * auf : 1);
+      wasserTropfen(c, m, x, y, q.vx, vy, s, q.kern ? 0.78 : 0.9);
+      if (q.vorn && s > 3) { c.globalAlpha = 0.75; c.fillStyle = '#f4faff'; c.fillRect(x - s * 0.22, y - s * 0.3, s * 0.22, s * 0.16); }
+      continue;
+    }
+    // Aufprall an der Wand
+    const u = a - q.T;
+    if (q.nebel && u < 0.45) {
+      const r = 5 + u * 30;
+      c.globalAlpha = 0.34 * (1 - u / 0.45); c.drawImage(rauchBild('dampf', q.nv), q.hx - r, q.hy - r * 0.8, r * 2, r * 1.6);
+    }
+    if (u < 0.3) {
+      const al = 0.9 * (1 - u / 0.3);
+      for (let j = 0; j < (q.kern ? 2 : 1); j++) {
+        const sp = q.ss[j], dx = Math.cos(q.sa[j]) * sp * u, dy = Math.sin(q.sa[j]) * sp * u + 0.8 * WASSER_G * u * u;
+        wasserTropfen(c, m, q.hx + dx, q.hy + dy, Math.cos(q.sa[j]) * sp, Math.sin(q.sa[j]) * sp + 1.6 * WASSER_G * u, j ? 1.3 : 1.8, al);
+      }
+    }
+    if (q.rinnt && u < 0.6) {
+      const y = q.hy + 12 * u + 24 * u * u;
+      wasserTropfen(c, m, q.hx, y, 0, 40 + 50 * u, 1.5, 0.6 * (1 - u / 0.6));
+    }
+  }
+  w.length = n;
+  c.restore();
 }
 // part: 'ruhe' nur Ruß und Gerüst (für das Zwischenbild); 'feuer' nur Flammen, Schein und Rauch; sonst alles
 function drawPaintedDamage(c, b, hs, part) {
@@ -2827,8 +2882,8 @@ function drawPaintedDamage(c, b, hs, part) {
     const herde = [];
     for (let k = 0; k < n; k++) herde.push([px + left + (0.2 + r() * 0.6) * w, py + top + (0.1 + r() * 0.32) * h + 12]);
     const gross = Math.max(7, Math.min(15, w * 0.075)) * (0.85 + d * 0.5);
-    loeschWasser(c, b, px + left + w / 2, py + top + h * 0.45);
     feuerMalen(c, b, herde, d, gross, 26 * n);
+    loeschWasser(c, b, px + left + w / 2, py + top + h * 0.45, Math.min(46, w * 0.3));
     addLight(b.x, b.y, b.h + 10, 50, 1.2);
     return;
   }
@@ -8252,7 +8307,6 @@ function drawVillagerGear(c, u, yb) {
     c.save(); c.translate(5, yb - 12 - up * 4); c.rotate(-up * 1.2);
     c.fillStyle = '#7a6a55'; c.fillRect(-1.5, -2, 4, 4.4); c.fillStyle = '#5f86a0'; c.fillRect(-1.1, -2, 3.2, 1);
     c.restore();
-    if (up > 0.7) { c.strokeStyle = 'rgba(150,200,235,0.85)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(7, yb - 18); c.quadraticCurveTo(14, yb - 24, 19, yb - 12); c.stroke(); }
   }
   if (u.act === 'eimer' || u.act === 'schoepfen') {
     const by = yb - 5 - lift * 7;
