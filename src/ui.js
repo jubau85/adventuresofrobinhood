@@ -19,6 +19,7 @@ import {
   OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
   buyKogge, sellKogge, stowAll, unloadAll, holdOf, holdFree, holdLoad, osGoods, osMarket, osBuyPrice, osSellPrice, osBuy, osSell, osHave, osFree,
 } from './nordsee.js';
+import { werftView, flotteKaufen, flotteVerkaufen, flotteEinschiffen } from './flotte.js';
 import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
@@ -502,7 +503,7 @@ const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
   map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
-  sonst: 'feder', fahrt: 'schiff', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
 const HILFE = {
@@ -510,6 +511,7 @@ const HILFE = {
   'markt': 'Kaufen und verkaufen. „Vorrat“ ist, was der Ort hat, „Kauf“ und „Verkauf“ sind die Preise je Stück. Was der Ort selbst erzeugt („von hier“), ist billig, was er braucht („gefragt“), bringt mehr. Gekauftes kommt in deine Ladung; was in deinem Burglager liegt, verkaufst du direkt von dort.',
   'waren': 'Waffen, Rüstungen, Schilde und Pferde. Gekauftes liegt in deiner Truhe, anlegen kannst du es in der Gefolge-Tafel (I). Bessere Stücke brauchen teils Waren wie Eisen oder Leder.',
   'auftraege': 'Aufträge des Ortes. Bis zu sechs kannst du zugleich annehmen. Sie bringen Gold, Ruhm und Ansehen bei der Partei des Ortes. Fehlt dir die Zeit, schickst du einen Gefährten („Jemanden schicken“).',
+  'werft': 'Die Werft des Hafens. Hier kaufst du Schiffe der Seegegend und gehst mit Gefolge, Bannern, Pferden und Karren an Bord. Reicht der Platz nicht, kauf ein weiteres Schiff: Alle fahren als Kolonne hinter dem ersten. Auf See steuerst du mit W A S D oder einem Klick aufs Wasser, mit E legst du in einem Hafen oder an einer Küste an.',
   'truppen': 'Hier wirbst du Männer für deine Banner: Handgeld sofort, danach jeden Tag Sold. Im Feld essen je acht Mann eine Ration am Tag aus deiner Ladung.',
   'castle:ausbau': 'Deine Burg wächst Stufe um Stufe. Auf den Bauplätzen errichtest du Gebäude: Holzfäller und Steinbruch liefern Baustoff, Felder und Schafzucht Essen, Kaserne und Stall mehr Gefolge und Tragkraft. Jeder Bau braucht Gold, Holz oder Stein und einige Tage.',
   'castle:halle': 'Im Rittersaal warten Männer, die dir als Gefährten dienen wollen. Gefährten wachsen mit Erfahrung, kosten aber jeden Tag Sold.',
@@ -702,7 +704,10 @@ function townPanel() {
   if (troopOffers(site)) tabs.push(['truppen', 'Truppen werben']);
   // Eigene Betriebe (betriebe.js)
   if (betriebOrt(site)) tabs.push(['betriebe', `Betriebe (${betriebeAt(site).length})`]);
+  // Werft im Hafen: eigene Schiffe kaufen, an Bord gehen (flotte.js)
+  if (site.port && site.dock) tabs.push(['werft', 'Werft']);
   let body = '';
+  if (G.ui.tab === 'werft') body = werftView(site);
   if (G.ui.tab === 'betriebe') body = betriebView(site);
   if (G.ui.tab === 'truppen') body = troopView(site);
   if (G.ui.tab === 'info') body = (SHIRES[site.id] ? shireCard(site.id) : '') + townInfo(site);
@@ -2802,7 +2807,7 @@ function chronikPanel() {
 
 // Hilfe: Erste Schritte (Ziel, Leisten, Ratgeber), Steuerung nach Gruppen, Tipps und das Lexikon aller Begriffe
 const KEYS = [
-  ['stiefel', 'Bewegen', [['Klick', 'Gehen, Gegner angreifen, Orte ansteuern'], ['Shift + Klick', 'Laufen statt gehen'], ['W A S D', 'Direkt laufen'], ['R', 'Auf- und absitzen'], ['E', 'Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors'], ['B', 'Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)'], ['T', 'Zeitraffer auf Reisen']]],
+  ['stiefel', 'Bewegen', [['Klick', 'Gehen, Gegner angreifen, Orte ansteuern'], ['Shift + Klick', 'Laufen statt gehen'], ['W A S D', 'Direkt laufen; auf See die Schiffe steuern (ein Klick aufs Wasser setzt Kurs)'], ['R', 'Auf- und absitzen'], ['E', 'Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors; an Bord deiner Schiffe gehen und auf See anlegen'], ['B', 'Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)'], ['T', 'Zeitraffer auf Reisen']]],
   ['schwert', 'Kampf', [['Leertaste', 'Nächsten Feind angreifen, beim Tjost die Lanze senken'], ['F oder 1 2 3', 'Gefolge: folgen, Stellung halten, angreifen'], ['Klick auf Tier', 'Mit dem Bogen jagen: Fleisch und Felle'], ['Klick auf Bettler', 'Almosen geben (3 Gold)'], ['Tab', 'Schlachtleiste: voll, klein oder aus']]],
   ['tafel', 'Tafeln', [['I', 'Gefolge & Ausrüstung'], ['J', 'Aufträge'], ['P', 'Politik'], ['M', 'Karte'], ['N', 'Chronik: alle Meldungen zum Nachlesen'], ['H', 'Diese Hilfe'], ['Esc', 'Tafel schließen, Menü']]],
   ['auge', 'Anzeige und Ton', [['Mausrad, + −', 'Zoomen'], ['V', 'Meldungen: alle, nur wichtige oder aus'], ['G', 'Grafik wechseln: klar, Pixel, Retro (Amiga-Stil)'], ['L', 'Musik an und aus'], ['K', 'Geräusche an und aus'], ['F3', 'Bildrate anzeigen'], ['Enter', 'Im Mehrspieler zu allen sprechen'], ['F9', 'Testmodus mit Cheats']]],
@@ -3004,6 +3009,9 @@ const ACTIONS = {
   osbuy: (d) => { const r = osBuy(d.good, Number(d.n)); if (r.bought) log(`Gekauft: ${r.bought} ${GOODS[d.good].name} für ${fmt(r.spent)} Gold.`); },
   ossell: (d) => { const r = osSell(d.good, d.n === 'all' ? 9999 : Number(d.n)); if (r.sold) log(`Verkauft: ${r.sold} ${GOODS[d.good].name} für ${fmt(r.earned)} Gold.`, 'gold'); },
   kbuy: () => buyKogge(G.ui.arg),
+  fkauf: (d) => { flotteKaufen(G.ui.arg, d.art); refreshPanel(); },
+  fverk: (d) => { flotteVerkaufen(G.ui.arg, +d.i); refreshPanel(); },
+  fbord: () => { if (flotteEinschiffen()) closePanel(); else refreshPanel(); },
   ksell: () => { const site = G.ui.arg; confirmDialog(`Deine Kogge für ${KOGGE.sell} Gold verkaufen?`, 'Verkaufen', () => { sellKogge(site); refreshPanel(); }); },
   kstow: () => { const n = stowAll(); if (n) log(`${n} Ladungen an Bord gebracht.`); },
   kunload: () => { const n = unloadAll(); log(n ? `${n} Ladungen ausgeladen.` : 'Im Gepäck ist kein Platz mehr.', n ? '' : 'bad'); },

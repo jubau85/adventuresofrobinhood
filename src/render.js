@@ -4,6 +4,7 @@
 import { G, homeName, playerColor } from './state.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { updateRiverBarges, riverBarges } from './fluss.js';
+import { flotteBilder } from './flotte.js';
 import { TW, TH, CHUNK, HMAX, T, ITEMS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
@@ -8814,6 +8815,8 @@ export function render() {
   for (const k of riverBarges()) if (k.alpha > 0.02 && inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => { c.globalAlpha = Math.max(0, k.alpha); drawShip(c, k); c.globalAlpha = 1; } });
   const ownK = ownKoggeSpot();
   if (ownK && inView(ownK.x, ownK.y)) objs.push({ d: ownK.x + ownK.y, z: 0, f: (c) => drawShip(c, { ...ownK, color: playerColor() }) });
+  // Deine Flotte und die der Mitspieler (flotte.js): auf See in Kolonne, sonst im Hafen oder vor der Küste
+  for (const k of flotteBilder()) if (inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => drawShip(c, k) });
   if (G.siege) {
     const sg = G.siege;
     if (sg.stage !== 'anmarsch') {

@@ -27,6 +27,7 @@ import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 import { truceBreach } from './reliquien.js';
+import { flotteAnBord, flotteTick } from './flotte.js';
 import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest, bannerRearSpot } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
@@ -1067,7 +1068,8 @@ export function updateUnits(dt) {
     G.awake = G.units.filter((u) => u.team === 'player' || u.bnr || (u.group && (u.group.engaged || u.group.feud)) || nearHero(u));
   }
   // Alle, die gerade kämpfen können: nur sie kommen als Gegner in Frage
-  G.combatants = G.awake.filter((o) => !o.dead && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
+  // Wer an Bord ist (flotte.js), steht nicht zum Kampf bereit
+  G.combatants = G.awake.filter((o) => !o.dead && !o.hidden && (o.team === 'player' || o.bnr || (o.group && (o.group.engaged || o.group.feud))));
   // Helden, Gefolge und Auftrags-Banden der Mitspieler (pvp.js)
   if (G.remoteUnits && G.remoteUnits.length) for (const o of G.remoteUnits) if (!o.dead && !o.hidden) G.combatants.push(o);
   buildCombatGrid();
@@ -1099,7 +1101,9 @@ export function updateUnits(dt) {
   if (G.s.schutz > 0) { G.s.schutz -= dt; if (G.s.schutz <= 0) schutzEnde(false); }
 
   const px0 = p.x, py0 = p.y;
-  updatePlayer(p, dt);
+  // Auf See (flotte.js) steuert der Held die Schiffe; Gefolge und Banner sind an Bord
+  const anBord = flotteAnBord();
+  if (anBord) flotteTick(dt); else updatePlayer(p, dt);
   // Geschwindigkeit des Helden: ihr folgt das Gefolge gleichmäßig
   if (dt > 0) { const vx = (p.x - px0) / dt, vy = (p.y - py0) / dt; G.playerVel = Math.hypot(vx, vy) > 8 ? { x: 0, y: 0 } : { x: vx, y: vy }; }
   if (!G.pHead) G.pHead = { x: p.dirX || 0.7, y: p.dirY || 0.7 };
@@ -1109,8 +1113,10 @@ export function updateUnits(dt) {
     const l = Math.hypot(h.x, h.y) || 1; h.x /= l; h.y /= l;
   }
   const party = partyMembers();
-  party.forEach((c, k) => { if (!c.dead) updateCompanion(c, k, dt); });
-  updateTroops(dt);
+  if (!anBord) {
+    party.forEach((c, k) => { if (!c.dead) updateCompanion(c, k, dt); });
+    updateTroops(dt);
+  }
   const others = !!(G.remoteUnits && G.remoteUnits.length);
   for (const g of G.groups) {
     // Gespiegelte Gruppen (beim Gast) bewegt der Gastgeber (mpwelt.js); im Mehrspieler zählen alle Menschen in der Nähe

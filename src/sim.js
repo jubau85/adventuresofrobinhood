@@ -28,6 +28,7 @@ import { dailyHaeuser } from './haeuser.js';
 import { dailyHerrsinnHeld } from './herrsinn.js';   // lädt auch den Rat der Herren (G.herrSinnTag, 0.8.45)
 import { dailyFamily } from './familie.js';
 import { dailyNordsee } from './nordsee.js';
+import { dailyFlotte } from './flotte.js';
 import { dailyKeep } from './bergfried.js';
 import { dailyWesen } from './wesen.js';
 
@@ -118,6 +119,7 @@ function guestDay() {
   dailyWesen();
   if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
+  dailyFlotte();
   dailyHoldings(false);
   dailyQuests();
   dailyBoten();
@@ -161,6 +163,7 @@ function newDay() {
   dailyWesen();
   if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
+  dailyFlotte();
   if (G.dailyTraffic) G.dailyTraffic();
   dailyHoldings();
   dailyWar();

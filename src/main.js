@@ -35,6 +35,7 @@ import { initWeather, updateWeather, precip } from './weather.js';
 import { updateCheats, cheatDo } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
 import { abroadCheck } from './nordsee.js';
+import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
 import { updateTime, passHours } from './sim.js';
 import { nah3dStats } from './nah3d.js';
 import { initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
@@ -633,10 +634,13 @@ function nearestForestCamp() {
   return best;
 }
 function interactHere() {
+  // Auf See: anlegen (flotte.js)
+  if (flotteAnBord()) { flotteAnlanden(); return; }
   if (posternNear()) { usePostern(); return; }
   G.pendingPostern = null;
   const s = nearestSite();
   if (s) enterSite(s);
+  else if (flotteNahe() && !inCombat()) flotteEinschiffen();
   else if (nearSiegeCamp()) { G.pendingCamp = false; G.s.player.path = null; openPanel('siege'); }
   else { const fc = nearestForestCamp(); if (fc && !inCombat()) { G.s.player.path = null; openPanel('camp', fc); } }
 }
@@ -677,6 +681,7 @@ function checkNearSite() {
   const pa = G.pendingAlms;
   if (pa && (pa.dead || !G.s.player.path) && Math.hypot(pa.x - G.s.player.x, pa.y - G.s.player.y) >= 2.6) G.pendingAlms = null;
   else if (pa && Math.hypot(pa.x - G.s.player.x, pa.y - G.s.player.y) < 2.6) { G.pendingAlms = null; G.s.player.path = null; giveAlms(pa); }
+  if (flotteAnBord()) { G.nearSite = null; showPrompt(flottePrompt()); return; }
   const s = nearestSite();
   G.nearSite = s;
   const ts = tourneyStatus();
@@ -700,6 +705,8 @@ function checkNearSite() {
   const pf = posternNear();
   if (pf) {
     showPrompt(`<kbd>E</kbd> ${pf.inside ? 'Durch die Pforte hinaus' : 'An die Pforte klopfen und hinein'}${battleText(' · ')}`);
+  } else if (!s && flotteNahe() && !inCombat()) {
+    showPrompt(`<kbd>E</kbd> An Bord gehen und ablegen${battleText(' · ')}`);
   } else if (!s && nearSiegeCamp() && !inCombat()) {
     const sg = siegeStatus();
     showPrompt(`<kbd>E</kbd> Feldlager vor ${esc(sg.name)}${sg.side ? '' : ': Seite wählen'}${battleText(' · ')}`);
@@ -837,6 +844,8 @@ function clickWorld(px, py, dbl = false) {
   if (!G.started || panelOpen() || dialogOpen()) return;
   if (joustPress() || (G.tour && G.tour.lock)) return;
   G.pendingBuild = null;
+  // Auf See setzt ein Klick aufs Wasser den Kurs der Flotte (flotte.js)
+  if (flotteAnBord()) { const w = screenToGround(px, py); flotteKlick(w.x, w.y); return; }
   const u = unitAtScreen(px, py);
   if (u && clickUnit(u)) return;
   const an = animalAtScreen(px, py);

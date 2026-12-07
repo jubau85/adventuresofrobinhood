@@ -8,6 +8,7 @@
 // Geht der Gastgeber, übernimmt der Gast mit der kleinsten Kennung mit dem zuletzt empfangenen Weltstand.
 // Die Verbindung selbst liegt in net.js (Browser-Kanal, Relais, später Steam).
 
+import { flotteMp } from './flotte.js';
 import { G, log } from './state.js';
 import { townsKompakt, townsVoll } from './economy.js';
 import { openTransport, netId } from './net.js';
@@ -176,7 +177,9 @@ function heroState() {
     eq: { waffe: p.eq.waffe, ruestung: p.eq.ruestung, schild: p.eq.schild, pferd: p.eq.pferd }, fem: !!p.female, col: G.s.color, name: p.name,
     hp: Math.round(p.hp), mhp: Math.round(p.st.maxHp), lv: p.level,
     // Wem du feind bist (für die Gruppen beim Gastgeber, mpwelt.js)
-    fe: FACTION_IDS.filter((f) => isHostileFaction(f)), wa: isAlly('waldleute') ? 1 : 0 };
+    fe: FACTION_IDS.filter((f) => isHostileFaction(f)), wa: isAlly('waldleute') ? 1 : 0,
+    // Auf See: die eigenen Schiffe (flotte.js), damit die anderen sie fahren sehen
+    sh: flotteMp() };
 }
 
 function sendWorld(mp, force, to = null) {
@@ -654,7 +657,7 @@ function moveHeroes(dt) {
     u.seat = p.seat;
     const eqKey = JSON.stringify(h.eq || {});
     if (u._eqKey !== eqKey || u.level !== (h.lv || 1)) { u._eqKey = eqKey; u.eq = { ...u.eq, ...h.eq }; u.level = h.lv || 1; computeStats(u); }
-    u.name = h.name || p.name; u.tunic = h.col || p.color; u.female = !!h.fem; u.mounted = !!h.m; u.run = !!h.run; u.dead = !!h.dead; u.hidden = !!h.cap;
+    u.name = h.name || p.name; u.tunic = h.col || p.color; u.female = !!h.fem; u.mounted = !!h.m; u.run = !!h.run; u.dead = !!h.dead; u.hidden = !!h.cap || !!h.sh; u.flotte = Array.isArray(h.sh) ? h.sh : null;
     u.feinde = Array.isArray(h.fe) ? h.fe.filter((f) => FACTIONS[f]) : []; u.waldAlly = !!h.wa;
     if (h.mhp) { u.st.maxHp = h.mhp; u.hp = Math.max(0, Math.min(h.mhp, h.hp ?? h.mhp)); }
     if (h.sw && !(u.swing > 0)) u.swing = 0.3;
