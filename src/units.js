@@ -228,6 +228,8 @@ export function unitSpeed(u, raw = false) {
   if (u.mounted && u.st.horse) s *= (1 + u.st.horse.speed) * (t === T.FOREST ? 0.72 : 1);
   if (u.kind !== 'peasant' && !u.run) s *= WALK;
   if (!raw && u.kind !== 'player' && (u.combatT > 0 || (G.bb && u.bnr))) s *= FIGHT_STEP;
+  // Mit eigenen Karren und Wagen (fuhrpark.js) geht es auf dem Marsch langsamer, nicht im Kampf
+  if (u.kind === 'player' && G.fuhrTempo && G.s && u === G.s.player && !(u.combatT > 0) && !u.attackTarget) s *= G.fuhrTempo();
   return s;
 }
 

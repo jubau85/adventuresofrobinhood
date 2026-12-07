@@ -38,6 +38,7 @@ import { drawShires } from './shires.js';
 import { drawHerrschaften, drawHerrschaftNamen } from './herrschaften.js';
 import { siteColor } from './holdings.js';
 import { tripPos } from './travels.js';
+import { fuhrZug } from './fuhrpark.js';
 import { campaignArrows } from './war.js';
 import { commanderMarks, commanders, cmdName } from './heerfuehrer.js';
 import { bannerFlags } from './banner.js';
@@ -8796,6 +8797,11 @@ export function render() {
     if (u.hidden || (u.dead && u.kind !== 'player') || !inView(u.x, u.y)) continue;
     nFig++;
     objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y), true), box: [u.x - 0.15, u.x + 0.15, u.y - 0.15, u.y + 0.15] });
+  }
+  // Eigene Karren und Wagen hinter dem Zug (fuhrpark.js)
+  for (const u of fuhrZug()) {
+    if (!inView(u.x, u.y)) continue;
+    objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y), true), box: [u.x - 0.3, u.x + 0.3, u.y - 0.3, u.y + 0.3] });
   }
   // Helden der Mitspieler (mp.js)
   for (const u of G.remoteUnits || []) {

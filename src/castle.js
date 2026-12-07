@@ -6,6 +6,7 @@ import { rand, randInt, pick, mulberry32 } from './rng.js';
 import { makeUnit, randomName, partyMembers, rebuildUnits, placeNear, computeStats, grantXp, spawnPeasants } from './units.js';
 import { isAlly, alliesCount, addRenown, changeRep, isHostileFaction } from './politics.js';
 import { cargoUsed } from './economy.js';
+import { fuhrCap, fuhrFutter } from './fuhrpark.js';
 import { setPlayerWalls, tileAt, rebuildStaticWalls, setPeerRects } from './world.js';
 import { seasonIndex } from './sim.js';
 import { refreshCastleHerd } from './animals.js';
@@ -364,7 +365,7 @@ export function levelName() { return BUILDINGS.burg.levels[G.s.castle.level].nam
 
 export function partyCap() { return 2 + bLevel('kaserne') * 2 + (G.s.castle.level >= 3 ? 2 : 0); }
 
-export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap(); }
+export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap() + fuhrCap(); }
 // Der Tross: Je drei Mann im Feld trägt einer mehr (Packpferde, Karren)
 function trossCap() {
   const L = G.s.troops;
@@ -778,6 +779,9 @@ export function dailyBalance() {
   // Sold der Truppen in deinen Bannern (banner.js), mit Verpflegung
   const tw = troopWages();
   if (tw) costs.push(['Sold der Truppen', tw]);
+  // Karren und Wagen (fuhrpark.js): Futter für die Zugtiere, Lohn der Fuhrknechte
+  const fu = fuhrFutter();
+  if (fu) costs.push(['Futter und Fuhrknechte', fu]);
   costs.push(...holdingCosts());
   // Solange Prinz Johns Vogt in Pontefract sitzt, will er seinen Anteil (nicht vom Herrn einer Grafschaft). Er wird
   // angeschrieben und einmal im Vierteljahr vom Steuereintreiber geholt (verkehr.js)

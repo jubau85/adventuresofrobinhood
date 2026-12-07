@@ -22,6 +22,7 @@ import {
 import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
+import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
   deliverLetter, abandonQuest, questTarget, refreshTownQuests, giftCost, giveGift, ALLY_AT, HOSTILE_AT,
@@ -1210,7 +1211,24 @@ function marketTable(site) {
   </table></div>
   ${eigen ? `<div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
   <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>` : '<p class="hint">Aus deinem Burglager verkaufst du nur auf deinem eigenen Markt. Hier handelst du mit dem, was du dabeihast; lade Waren in der Burg auf (Burg → Lager → aufladen) oder schick einen Gefährten auf Handelsfahrt (Gefolge → Reisen &amp; Handel).</p>'}
-  <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>`;
+  <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>
+  ${fuhrView(site)}`;
+}
+
+// Karren und Wagen (fuhrpark.js): beim Stellmacher in Städten und auf Märkten, daheim mit Stall
+function fuhrView(site) {
+  const L = fuhrAlle(), markt = fuhrMarkt(site), heim = nahHeim();
+  if (!markt && !L.length) return '';
+  const kauf = markt ? Object.entries(FUHR).map(([art, f]) => `<tr><th scope="row">${f.name}</th><td>${esc(f.text)}</td><td class="num">+${f.cap}</td><td class="num">${Math.round((1 - f.speed) * 100)} %</td><td class="num">${f.futter}</td>
+      <td class="btns"><button class="btn sm" data-act="buyfuhr" data-art="${art}" ${L.length >= FUHR_MAX || G.s.gold < fuhrPreis(art, site) ? 'disabled' : ''}>Kaufen: ${fuhrPreis(art, site)} Gold</button></td></tr>`).join('') : '';
+  const eigene = L.map((f, i) => `<li><b>${FUHR[f.art].name}</b> · ${f.daheim ? 'steht in der Burg' : `fährt mit, Laderaum +${FUHR[f.art].cap}`}
+      ${heim ? `<button class="btn sm" data-act="parkfuhr" data-i="${i}" data-heim="${f.daheim ? 0 : 1}">${f.daheim ? 'anspannen' : 'in der Burg lassen'}</button>` : ''}
+      ${markt ? `<button class="btn sm" data-act="sellfuhr" data-i="${i}" title="Der Stellmacher nimmt ihn für die Hälfte zurück">verkaufen: ${fuhrRueck(f.art)} Gold</button>` : ''}</li>`).join('');
+  const tempo = fuhrTempo();
+  return `<h3>Karren und Wagen</h3>
+  ${L.length ? `<p class="meta">Dein Fuhrpark: ${L.length}/${FUHR_MAX}${tempo < 1 ? ` · ihr reist ${Math.round((1 - tempo) * 100)} % langsamer` : ''} · Futter und Fuhrknechte ${fuhrFutter()} Gold am Tag</p><ul class="list">${eigene}</ul>` : ''}
+  ${kauf ? `<div class="table-wrap"><table class="market"><thead><tr><th>Fuhrwerk</th><th></th><th>Laderaum</th><th>langsamer</th><th>Gold/Tag</th><th></th></tr></thead><tbody>${kauf}</tbody></table></div>` : ''}
+  <p class="hint">Ein Fuhrwerk trägt mehr Ware, als Pferde und Gefolge schleppen können. Der langsamste gibt das Tempo vor, und Futter und Lohn kosten jeden Tag, auch wenn es daheim steht. In der eigenen Burg lässt du die Wagen stehen, wenn du schnell sein musst; was dann nicht mehr passt, kommt ins Burglager.</p>`;
 }
 
 function shopView(site) {
@@ -2911,6 +2929,9 @@ const ACTIONS = {
   buy: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buy(site, d.good, Number(d.n)); },
   sell: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sell(site, d.good, d.n === 'all' ? 9999 : Number(d.n)); },
   buyitem: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyItem(site, d.id); },
+  buyfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyFuhr(site, d.art); },
+  sellfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sellFuhr(Number(d.i), site); },
+  parkfuhr: (d) => { parkFuhr(Number(d.i), d.heim === '1'); },
   pickorder: () => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; pickOrder(site); },
   sellitem: (d) => sellItem(Number(d.i)),
   campbuy: (d) => buyAtCamp(G.ui.arg, d.good, Number(d.n)),
