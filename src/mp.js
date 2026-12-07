@@ -225,6 +225,9 @@ function onMessage(mp, env) {
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
   switch (type) {
     case 'da':
+      // Ein Gast ist fertig geladen: den Stand der Herren gleich noch einmal schicken. Was vorher kam, fiel in die Zeit, in
+      // der er seine Welt erst erschuf, und steht die Welt zu Beginn still, ändert sich daran 20 Sekunden lang nichts.
+      if (mp.role === 'host' && d.ok && !p.ok && G.mpHerrenBald) G.mpHerrenBald();
       Object.assign(p, { name: d.name, color: d.color, arms: d.arms, female: d.female, seat: d.seat });
       p.ok = !!d.ok; p.lade = !!d.lade;
       // Wer noch lädt, rechnet in langen Stücken und meldet sich seltener
