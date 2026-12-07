@@ -116,7 +116,8 @@ export function astar(N, sx, sy, tx, ty, costAt, opts = {}) {
 // ---------------------------------------------------------------- Abfragen
 export function tileAt(W, x, y) {
   const i = Math.floor(x), j = Math.floor(y);
-  if (i < 0 || j < 0 || i >= W.N || j >= W.N) return T.WATER;
+  // NaN-fest: Ein Punkt ohne gültige Lage gilt als Wasser (sonst liefe eine Figur mit kaputter Lage überall durch)
+  if (!(i >= 0 && j >= 0 && i < W.N && j < W.N)) return T.WATER;
   return W.tiles[j * W.N + i];
 }
 
@@ -137,7 +138,7 @@ const openWater = (W, i) => W.tiles[i] === T.WATER && !iceTile(W, i);
 // Kann eine Figur hier stehen? Wasser (außer Eis), Mauern und gesperrte Felder nicht, Gebäude genau geprüft.
 // animal: Weidetiere dürfen in ihren Pferch.
 export function isWalkable(W, x, y, animal = false) {
-  if (x < 0.3 || y < 0.3 || x > W.N - 0.3 || y > W.N - 0.3) return false;
+  if (!(x >= 0.3 && y >= 0.3 && x <= W.N - 0.3 && y <= W.N - 0.3)) return false;
   const i = Math.floor(y) * W.N + Math.floor(x);
   if (openWater(W, i)) return false;
   if (W.block[i] && !(animal && W.penTile && W.penTile[i])) return false;

@@ -850,14 +850,17 @@ export function sfxAt(kind, x, y, vol = 1, range = 22) {
   if (!ac || !sfxOn || !G.s) return;
   const c = screenToWorld(G.view.w / 2, G.view.h / 2, G.cam, G.view.w, G.view.h);
   const d = Math.hypot(x - c.x, y - c.y);
-  if (d > range) return;
+  if (!(d <= range)) return;   // auch bei NaN (Figur oder Tier ohne gültige Lage)
   const k = 1 - d / range;
   const pan = Math.max(-1, Math.min(1, ((isoX(x, y) - G.cam.x) * G.cam.zoom) / (G.view.w / 2))) * 0.75;
   playSfx(kind, vol * Math.pow(k, 1.3), pan, d / range);
 }
 
 function playSfx(kind, vol, pan, far) {
-  if (!ac || !sfxOn || vol < 0.02) return;
+  // Eine ungültige Zahl an einem AudioParam wirft einen Fehler: dann lieber still
+  if (!ac || !sfxOn || !(vol >= 0.02) || !Number.isFinite(vol)) return;
+  if (!Number.isFinite(pan)) pan = 0;
+  if (!Number.isFinite(far)) far = 0;
   let e = GERAEUSCHE[kind];
   // Weit weg die ferne Fassung (Hahn in der Ferne), wenn es für sie eine Aufnahme gibt oder für beide keine
   if (e && e.f && far > 0.55 && (GERAEUSCH_DATEIEN[e.f] || !GERAEUSCH_DATEIEN[kind])) { kind = e.f; e = GERAEUSCHE[kind]; }

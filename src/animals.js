@@ -126,6 +126,7 @@ let animalSeq = 0;
 G.animalKinds = ANIMAL_INFO;
 
 function animalOk(kind, x, y) {
+  if (!(x >= 0 && y >= 0)) return false;   // NaN-fest (sonst gälte ein kaputter Punkt für Enten als Wasser)
   const t = tileAt(G.world, x, y);
   if (kind === 'ente') return t === T.WATER;
   return t !== T.WATER && t !== T.ROAD && t !== T.BRIDGE && isWalkable(G.world, x, y, true);
@@ -657,6 +658,20 @@ function hundWacht(a, p, d) {
   tierBlick(a, ziel.x - a.x, ziel.y - a.y);
 }
 
+// Sicherung: Ein Tier ohne gültige Lage (NaN) wird entfernt und einmal ins Protokoll geschrieben, statt später den Ton
+// oder die Zeichnung zu stören
+let tierLageGemeldet = 0;
+function tierLageOk() {
+  let kaputt = null;
+  for (const a of G.animals) if (!(Number.isFinite(a.x) && Number.isFinite(a.y))) (kaputt || (kaputt = [])).push(a);
+  if (!kaputt) return;
+  if (tierLageGemeldet++ < 5 && G.plog) {
+    const a = kaputt[0], hm = a.home || {};
+    G.plog('warnung', `Tier ohne gültige Lage entfernt (${kaputt.length})`, { art: a.kind, ort: a.site, lokal: a.lokal, ziel: a.goal, herde: { x: hm.x, y: hm.y, bx: hm.bx, by: hm.by, ziel: hm.ziel } });
+  }
+  const weg = new Set(kaputt);
+  G.animals = G.animals.filter((a) => !weg.has(a));
+}
 export function updateAnimals(dt) {
   animalVoices(dt);
   // Beim Gast gleiten die Tiere des Gastgebers (mpdorf.js); hier nur das Aufblitzen nach einem Treffer und wer angreift
@@ -670,6 +685,7 @@ export function updateAnimals(dt) {
   wildUmHelden(dt, heroes);
   const ang = [], raeuber = [];
   rudelZ = rudelNeu; rudelNeu = new Map();
+  tierLageOk();
   for (const a of G.animals) {
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;
