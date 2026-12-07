@@ -1,7 +1,7 @@
 {
   "name": "a-knights-tale",
   "productName": "Occidens Europe 1194",
-  "version": "0.8.53",
+  "version": "0.8.54",
   "description": "Mittelalterliches Ritter-Aufbauspiel (Desktop-Fassung)",
   "main": "main.js",
   "private": true,
