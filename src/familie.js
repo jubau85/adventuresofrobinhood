@@ -172,6 +172,8 @@ export function marryHerr(id) {
   addRenown(6);
   weddingBonus();
   log(`Hochzeit an seinem Hof: Du heiratest ${m.name}, ${m.house}. Brautgabe ${BRAUTGABE} Gold, Mitgift ${dowry} Gold. ${herrName(id)} ist nun dein Schwiegervater und sagt dir keine Fehde mehr an. Ruhm +6.`, 'gold');
+  // Das Hochzeitsfest in der nächsten Jahreszeit (hochzeit.js)
+  if (G.onHochzeit) G.onHochzeit(family().spouse);
   return true;
 }
 export function houseMatch(fid) {
@@ -197,6 +199,7 @@ export function marryHouse(fid) {
   addRenown(4);
   weddingBonus();
   log(`Hochzeit in der Burgkapelle: Du heiratest ${m.name} ${m.house}. Brautgabe ${BRAUTGABE} Gold, Mitgift ${dowry} Gold. Die ${FACTIONS[fid].short} sehen dich nun als einen der Ihren (Ansehen +15). Ruhm +4.`, 'gold');
+  if (G.onHochzeit) G.onHochzeit(family().spouse);
   return true;
 }
 let onWedding = () => {};

@@ -15,6 +15,7 @@ import { replenishAnimals } from './animals.js';
 import { dailyDynamics } from './dynamics.js';
 import { dailyTourney, dailyHostedTourney } from './tournament.js';
 import { dailyFest, festTick } from './feste.js';
+import { dailyHochzeit, hochzeitTick } from './hochzeit.js';
 import { dailyJustice } from './justice.js';
 import { passWeather } from './weather.js';
 import { dailyMines } from './mines.js';
@@ -69,6 +70,7 @@ export function updateTime(dt) {
   }
   updateTrips();
   festTick(dt);
+  hochzeitTick(dt);
   conSchrittPruefen();
   botenTick(dt);
   auftragTick();
@@ -125,6 +127,7 @@ function guestDay() {
   dailyBoten();
   dailyHostedTourney();
   dailyFest();
+  dailyHochzeit();
   dailyHeerfolge();
   // Dein Verhältnis zu den Herren: Fehden mit dir, Tribut deiner Vasallen, Heerzüge gegen deine Burgen (die Welt der
   // Herren rechnet der Gastgeber, mpherren.js)
@@ -187,6 +190,7 @@ function newDay() {
   dailyHostedTourney();
   dailyTourney();
   dailyFest();
+  dailyHochzeit();
   // Groll, Fehden, Acht und Bann der Herren (fehden.js, von main.js zuletzt geladen)
   if (G.dailyFehden) G.dailyFehden();
   dailyJustice();

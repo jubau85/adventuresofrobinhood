@@ -44,6 +44,7 @@ export function festSperre(size) {
   const cfg = FEST_ARTEN[size];
   if (!cfg) return 'Unbekanntes Fest.';
   if (!festHome()) return 'Ohne eigene Burg kannst du kein Fest geben.';
+  if (G.s.hochzeit) return `Erst kommt das Hochzeitsfest im ${G.s.hochzeit.jz} (Burg, Reiter „Feste“, oben).`;
   if (G.s.fest) { const a = FEST_ARTEN[G.s.fest.size]; return `${festGross(a.der)} ${a.name} am Tag ${G.s.fest.day} ist schon angesagt.`; }
   if (G.s.lastFest && G.s.day - G.s.lastFest < FEST_PAUSE) return `Das letzte Fest ist erst ${G.s.day - G.s.lastFest} Tage her. Ab Tag ${G.s.lastFest + FEST_PAUSE} wieder.`;
   const k = festKosten(size);

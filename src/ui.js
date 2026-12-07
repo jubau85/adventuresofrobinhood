@@ -50,6 +50,7 @@ import {
 } from './dynamics.js';
 import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney } from './tournament.js';
 import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
+import { hochzeit, hochzeitView, hochzeitBild, hzTagWahl, hzStufeWahl, hzGastWahl, hzZukaufWahl, hzEinladen } from './hochzeit.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
 import { SIEGE_WORKS, SIEGE_WORK_IDS, ENTRY_NAME } from './belagerung.js';
 import { siteEco, siteMakes, siteNeeds, RECIPES, fairAt, fairsNow } from './wirtschaft.js';
@@ -519,6 +520,7 @@ const HILFE = {
   'castle:lager': 'Das Burglager: Baustoffe, Essen und Waren deiner Burg. Hier lädst du zwischen deiner Ladung und dem Lager um. Jeder Kopf isst jeden Tag eine Ration daraus.',
   'castle:bergfried': 'Die Räume des Bergfrieds bringen Vorteile, etwa die Schreibstube ein Zehntel mehr Einnahmen. Jeder Raum lässt sich in drei Stufen ausbauen. Ab der Steinburg siehst du den Turm im Schnitt: Klicke auf einen Raum, um ihn von innen zu sehen.',
   'castle:familie': 'Heirat, Kinder und Bündnisse durch Ehe.',
+  'castle:feste': 'Feste und Turniere auf deiner Burg. Ein Fest bringt Ruhm und Ansehen bei den Parteien der Gäste. Nach einer Hochzeit schuldest du ein Hochzeitsfest in der nächsten Jahreszeit: Wähle Tag, Pracht und Würdenträger, sende die Boten aus und bring die Waren bis zum Festabend ins Lager.',
   'ruest': 'Waffen, Rüstungen und Pferde aus deiner eigenen Schmiede und deinem Stall.',
   'party:gefolge': 'Links wählst du eine Person, rechts stehen ihre Werte und ihre Ausrüstung. Fahre über einen unterstrichenen Begriff für eine Erklärung. Aus der Truhe legst du Waffen, Rüstungen, Schilde und Pferde an; grüne Zahlen heißen besser.',
   'party:banner': 'Deine Truppen in Bannern. Jedes Banner hat einen Führer, eine Formation und ein Verhalten in der Schlacht. Neue Männer wirbst du in Orten unter „Truppen werben“.',
@@ -631,6 +633,7 @@ function renderPanel() {
   const hb = byId('panel-hilfe');
   if (hb) { hb.hidden = !hilfeKey(); hb.classList.toggle('on', !!G.ui.hilfe); hb.setAttribute('aria-pressed', String(!!G.ui.hilfe)); }
   if (out.after) out.after();
+  for (const cv of byId('panel-body').querySelectorAll('canvas[data-bild="hochzeit"]')) hochzeitBild(cv);
   tipCheck();
 }
 
@@ -1410,7 +1413,8 @@ function pflegeHtml() {
 function familyView() {
   const f = family(), p = G.s.player;
   const sp = f.spouse;
-  const spouse = sp ? `<div class="notice good"><p><b>${esc(sp.name)}</b>, ${esc(sp.house)} · verheiratet seit Tag ${sp.day}${sp.from ? ` · ${esc(capFirst(herrName(sp.from)))} ist ${herrById(sp.from) && herrById(sp.from).female ? 'deine Schwiegermutter' : 'dein Schwiegervater'} und sagt dir keine Fehde an` : ''}.</p></div>`
+  const hz = hochzeit();
+  const spouse = sp ? `<div class="notice good hz-paar"><canvas class="hz-bild klein" data-bild="hochzeit" width="240" height="340" role="img" aria-label="Bild des Paares"></canvas><p><b>${esc(sp.name)}</b>, ${esc(sp.house)} · verheiratet seit Tag ${sp.day}${sp.from ? ` · ${esc(capFirst(herrName(sp.from)))} ist ${herrById(sp.from) && herrById(sp.from).female ? 'deine Schwiegermutter' : 'dein Schwiegervater'} und sagt dir keine Fehde an` : ''}.${hz ? ` <b>Das Hochzeitsfest steht noch aus:</b> im ${esc(hz.jz)}, ${hz.geladen ? `am Tag ${hz.day}` : `Tag ${hz.von} bis ${hz.bis}`} (Reiter „Feste“).` : ''}</p></div>`
     : `<div class="notice"><p>Du bist noch nicht verheiratet. Eine Heirat bindet Häuser aneinander: Um ein Kind eines Herrn wirbst du an seinem Hof (Audienz an seinem Sitz, ab einem Verhältnis von 25). Hier kannst du um eine Braut oder einen Bräutigam aus einem der großen Häuser werben. Brautgabe ${BRAUTGABE} Gold, die andere Seite gibt eine Mitgift.</p></div>
       ${heimParteien().map((fid) => { const m = houseMatch(fid), why = houseMarryBlock(fid); return `<div class="action"><div><b>${esc(m.name)} ${esc(m.house)}</b><p>${esc(FACTIONS[fid].name)}: Ansehen bei den ${esc(FACTIONS[fid].short)} +15, Ruhm +4.</p></div><button class="btn" data-act="fmarry" data-f="${fid}" ${why ? `disabled title="${esc(why)}"` : ''}>Werben</button></div>`; }).join('')}`;
   const kids = f.children.length ? f.children.map((c) => {
@@ -1705,7 +1709,7 @@ function festeView(site) {
       <button class="btn${why ? '' : ' primary'}" data-act="hosttj" data-size="${k}" ${why ? 'disabled' : ''}>Turnier ausrufen</button>
     </article>`;
   }).join('')}</div>`;
-  return `<h3>Fest geben</h3>${plan}<div class="bgrid">${festCards}</div>
+  return `${hochzeitView()}<h3>Fest geben</h3>${plan}<div class="bgrid">${festCards}</div>
     <h3>Turnier ausrichten</h3>${tjCards}
     <p class="hint">Gäste kommen nur, wenn sie rechtzeitig da sein können: Beim Hausfest die nächsten Nachbarn, zum Hoftag auch Grafen und Bischöfe von weiter her.</p>`;
 }
@@ -3067,6 +3071,11 @@ const ACTIONS = {
   },
   hosttj: (d) => hostTourney(d.size),
   fest: (d) => planFest(d.size),
+  hztag: (d) => hzTagWahl(+d.day),
+  hzstufe: (d) => hzStufeWahl(d.stufe),
+  hzgast: (d) => hzGastWahl(d.id),
+  hzzukauf: () => hzZukaufWahl(),
+  hzladen: () => hzEinladen(),
   buy: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buy(site, d.good, Number(d.n)); },
   sell: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sell(site, d.good, d.n === 'all' ? 9999 : Number(d.n)); },
   buyitem: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyItem(site, d.id); },
@@ -3244,10 +3253,14 @@ export function initUI() {
   const kunde = byId('kunde');
   if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });
   let kundeT = null;
-  G.onKunde = (titel, text) => {
+  G.onKunde = (titel, text, opt = null) => {
     if (!kunde) return;
     byId('kunde-titel').textContent = titel; byId('kunde-text').textContent = text; kunde.hidden = false;
-    clearTimeout(kundeT); kundeT = setTimeout(() => { kunde.hidden = true; }, 30000);
+    // Mit Bild (Hochzeit): bleibt länger stehen
+    const cv = byId('kunde-bild'), bild = opt && opt.bild;
+    if (cv) { cv.hidden = !bild; if (bild === 'hochzeit') hochzeitBild(cv); }
+    kunde.classList.toggle('mit-bild', !!bild);
+    clearTimeout(kundeT); kundeT = setTimeout(() => { kunde.hidden = true; }, bild ? 60000 : 30000);
   };
   // Schlachtleiste (banner.js): sofort beim Drücken, weil sie sich laufend erneuert
   const bar = byId('battlebar');

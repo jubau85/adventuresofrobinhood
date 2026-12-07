@@ -680,3 +680,210 @@ export function drawKnightPlate(c, w, h, arms, t = 0, opt = {}) {
   c.beginPath(); c.moveTo(92, 218); c.quadraticCurveTo(64, 246, 38, 236); c.strokeStyle = MS.rot; c.lineWidth = 1.6; c.stroke();
   c.restore();
 }
+
+// ---------------------------------------------------------------- Hochzeit als Buchmalerei (Kunde, Familie)
+// Dieselbe Handschriftenseite wie der Ritter im Startmenü: Unter einem Rundbogen auf gepunztem Blattgold reichen sich
+// Braut und Bräutigam die rechte Hand, der Priester legt die Stola über die Hände und segnet sie; oben schwebt die
+// Taube. Der Mann steht links, die Frau rechts. Wer der Held ist, trägt dessen Farben und Wappenbilder im Gewand, der
+// andere Teil die Farben seines Hauses (oder eine Farbe, die dazu passt). In den Zwickeln hängen die beiden Schilde.
+// opt: { female (der Held ist die Frau), spouseArms, title }
+const HZ_KLEID = ['#2c5d9c', '#b8321f', '#3f7d37', '#7a3f8e'];
+function hzRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function hzFern(hex) {
+  const a = hzRgb(hex);
+  let best = HZ_KLEID[0], bd = -1;
+  for (const k of HZ_KLEID) { const b = hzRgb(k), d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2; if (d > bd) { bd = d; best = k; } }
+  return best;
+}
+function hzTracht(arms, fallback) {
+  if (!arms) return { arms: null, field: fallback, metal: MS.gold };
+  const field = arms.field && arms.field[0] === '#' ? arms.field : fieldHex(arms);
+  return { arms, field, metal: (METALS[arms.metal] || METALS.gold).color };
+}
+// Gesicht im Dreiviertelprofil, zur Seite s (1 = nach rechts) gewandt: Augen, Nase, Mund und rote Wangen
+function hzGesicht(c, x, y, s) {
+  c.beginPath(); c.ellipse(x, y, 8.6, 10.6, 0, 0, Math.PI * 2); msInk(c, '#f3dccb', 1);
+  c.fillStyle = 'rgba(214,92,80,0.38)';
+  c.beginPath(); c.arc(x + s * 4.8, y + 4, 2.3, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(x - s * 2.6, y + 4.2, 1.9, 0, Math.PI * 2); c.fill();
+  c.fillStyle = INK;
+  for (const dx of [-1.4, 4.2]) { c.beginPath(); c.ellipse(x + s * dx, y - 0.6, 1.1, 0.8, 0, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = INK; c.lineWidth = 0.7;
+  c.beginPath(); c.moveTo(x + s * -3.2, y - 3.4); c.quadraticCurveTo(x + s * -1.4, y - 4.6, x + s * 0.4, y - 3.6); c.moveTo(x + s * 2.8, y - 3.6); c.quadraticCurveTo(x + s * 4.4, y - 4.6, x + s * 6, y - 3.4); c.stroke();
+  c.beginPath(); c.moveTo(x + s * 1.6, y - 1.6); c.quadraticCurveTo(x + s * 3.4, y + 2.6, x + s * 2, y + 3.4); c.stroke();
+  c.strokeStyle = '#a2392c'; c.lineWidth = 1.1;
+  c.beginPath(); c.moveTo(x + s * -0.4, y + 6.4); c.quadraticCurveTo(x + s * 1.6, y + 7.4, x + s * 3.4, y + 6.2); c.stroke();
+}
+// Hermelinfutter: weißes Band mit schwarzen Schwänzchen entlang eines Linienzugs
+function hzHermelin(c, pts, w) {
+  c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) c.lineTo(p[0], p[1]);
+  c.strokeStyle = INK; c.lineWidth = w + 1.4; c.stroke(); c.strokeStyle = '#f6f2e8'; c.lineWidth = w; c.stroke();
+  c.fillStyle = INK;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 9));
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; c.beginPath(); c.moveTo(x, y - 1.6); c.lineTo(x - 0.9, y + 1.4); c.lineTo(x + 0.9, y + 1.4); c.closePath(); c.fill(); }
+  }
+}
+// Gewand mit Feld, gestreuten Wappenbildern und gemalten Falten
+function hzGewand(c, path, tr, spots, folds) {
+  path(); c.fillStyle = tr.field; c.fill();
+  c.save(); path(); c.clip();
+  const wash = c.createLinearGradient(0, 110, 0, 296);
+  wash.addColorStop(0, 'rgba(255,255,255,0.14)'); wash.addColorStop(0.6, 'rgba(255,255,255,0)'); wash.addColorStop(1, 'rgba(0,0,0,0.16)');
+  c.fillStyle = wash; c.fillRect(30, 100, 190, 200);
+  if (tr.arms) for (const [x, y] of spots) drawCharge(c, tr.arms, x, y, 12);
+  msFolds(c, msShade(tr.field, 0.55), folds);
+  c.restore();
+  path(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
+}
+function hzHand(c, x, y, a) {
+  c.save(); c.translate(x, y); c.rotate(a);
+  c.beginPath(); c.moveTo(-4, -3); c.quadraticCurveTo(3, -4.4, 6.4, -1.6); c.quadraticCurveTo(7.4, 0.6, 5, 1.8); c.quadraticCurveTo(0, 3.6, -4, 3); c.closePath();
+  msInk(c, '#f3dccb', 0.8);
+  c.restore();
+}
+
+export function drawWeddingPlate(c, w, h, arms, opt = {}) {
+  const k = Math.min(w / PLATE_W, h / PLATE_H);
+  c.save();
+  c.translate((w - PLATE_W * k) / 2, (h - PLATE_H * k) / 2); c.scale(k, k);
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  const held = hzTracht(arms, '#2c5d9c');
+  const sp = hzTracht(opt.spouseArms || null, hzFern(held.field));
+  const mann = opt.female ? sp : held, frau = opt.female ? held : sp;
+  msTitle(c, opt.title);
+  const [ix0, iy0, ix1, iy1] = msFrame(c, true);
+  c.save(); c.beginPath(); c.rect(ix0, iy0, ix1 - ix0, iy1 - iy0); c.clip();
+
+  // Zwickel: Blau mit weißen Dreipunkten
+  const AX = 120, AY = 136, AR = 92;
+  c.fillStyle = MS.blau; c.fillRect(ix0, iy0, ix1 - ix0, AY - iy0 + 2);
+  c.fillStyle = 'rgba(255,255,255,0.7)';
+  for (let y = iy0 + 6, r = 0; y < AY; y += 9, r++) for (let x = ix0 + 5 + (r % 2) * 4.5; x < ix1; x += 9) {
+    for (const [dx, dy] of [[0, -1.1], [-1, 0.7], [1, 0.7]]) { c.beginPath(); c.arc(x + dx, y + dy, 0.75, 0, Math.PI * 2); c.fill(); }
+  }
+  // Blattgold unter dem Bogen, gepunzt im Rautenmuster
+  const bogen = () => { c.beginPath(); c.moveTo(AX - AR, 300); c.lineTo(AX - AR, AY); c.arc(AX, AY, AR, Math.PI, 0); c.lineTo(AX + AR, 300); c.closePath(); };
+  bogen();
+  const gg = c.createLinearGradient(40, 50, 210, 300); gg.addColorStop(0, '#f0cf6a'); gg.addColorStop(0.4, '#d8a83a'); gg.addColorStop(0.6, '#f2d684'); gg.addColorStop(1, '#b8892c');
+  c.fillStyle = gg; c.fill();
+  c.save(); bogen(); c.clip();
+  c.strokeStyle = 'rgba(120,78,18,0.32)'; c.lineWidth = 0.6;
+  c.beginPath();
+  for (let d = -260; d < 300; d += 14) { c.moveTo(AX - AR + d, 40); c.lineTo(AX - AR + d + 260, 300); c.moveTo(AX + AR - d, 40); c.lineTo(AX + AR - d - 260, 300); }
+  c.stroke();
+  c.fillStyle = 'rgba(120,78,18,0.4)';
+  for (let y = 47; y < 300; y += 14) for (let x = AX - AR + ((y - 47) / 14 % 2) * 7; x < AX + AR; x += 14) { c.beginPath(); c.arc(x, y, 0.9, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+  // Bogen: Rot und Gold mit Tintenrand; Säulen mit Ringen, Kapitell und Basis
+  c.beginPath(); c.arc(AX, AY, AR + 3, Math.PI, 0); c.strokeStyle = INK; c.lineWidth = 9; c.stroke();
+  c.beginPath(); c.arc(AX, AY, AR + 3, Math.PI, 0); c.strokeStyle = MS.rot; c.lineWidth = 7; c.stroke();
+  c.beginPath(); c.arc(AX, AY, AR + 3, Math.PI, 0); c.strokeStyle = MS.gold; c.lineWidth = 2; c.stroke();
+  for (const sx of [AX - AR - 3, AX + AR + 3]) {
+    c.beginPath(); c.rect(sx - 4.5, AY, 9, 160); msInk(c, '#e6dcc4', 1);
+    c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(sx + 1.5, AY, 3, 160);
+    for (const ry of [AY + 52, AY + 104]) { c.beginPath(); c.rect(sx - 5.5, ry, 11, 4); msInk(c, MS.blau, 0.8); }
+    c.beginPath(); c.moveTo(sx - 8, AY - 2); c.lineTo(sx + 8, AY - 2); c.lineTo(sx + 5, AY + 8); c.lineTo(sx - 5, AY + 8); c.closePath(); msInk(c, MS.gold, 0.9);
+    c.beginPath(); c.moveTo(sx - 5, 288); c.lineTo(sx + 5, 288); c.lineTo(sx + 8, 296); c.lineTo(sx - 8, 296); c.closePath(); msInk(c, '#cfc3a6', 0.9);
+  }
+  // Die Schilde in den Zwickeln; ohne Wappen des anderen Hauses eine Rose
+  const schild = (tr, x) => { if (tr.arms) drawArms(c, tr.arms, x, 46, 22); else msRoseBig(c, x, 60, 8); };
+  schild(mann, ix0 + 18); schild(frau, ix1 - 18);
+  // Boden: grüner Hügel mit Blümchen
+  c.beginPath(); c.moveTo(ix0, 296); c.bezierCurveTo(70, 286, 170, 286, ix1, 296); c.lineTo(ix1, iy1); c.lineTo(ix0, iy1); c.closePath(); msInk(c, '#5f8a44', 1);
+  c.strokeStyle = 'rgba(30,60,20,0.55)'; c.lineWidth = 0.7;
+  for (let x = ix0 + 6; x < ix1; x += 7) { const y = 300 + ((x * 7) % 17); c.beginPath(); c.moveTo(x, y + 4); c.lineTo(x - 1.5, y); c.moveTo(x, y + 4); c.lineTo(x + 1.8, y - 0.5); c.stroke(); }
+  for (let i = 0; i < 9; i++) { const x = ix0 + 14 + i * 22, y = 304 + ((i * 11) % 13); c.fillStyle = i % 2 ? '#f4efe2' : MS.rose; for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2; c.beginPath(); c.arc(x + Math.cos(a) * 1.6, y + Math.sin(a) * 1.6, 1.2, 0, Math.PI * 2); c.fill(); } c.fillStyle = '#ecc23e'; c.beginPath(); c.arc(x, y, 0.9, 0, Math.PI * 2); c.fill(); }
+
+  // Taube mit Nimbus über dem Paar, im Sturzflug
+  c.beginPath(); c.arc(AX, 64, 11, 0, Math.PI * 2); msInk(c, '#f5dc86', 0.8);
+  c.strokeStyle = MS.rot; c.lineWidth = 0.9; c.beginPath(); c.moveTo(AX - 11, 64); c.lineTo(AX + 11, 64); c.moveTo(AX, 53); c.lineTo(AX, 75); c.stroke();
+  c.beginPath(); c.moveTo(AX, 74); c.bezierCurveTo(AX - 3, 70, AX - 3, 62, AX, 58); c.bezierCurveTo(AX + 3, 62, AX + 3, 70, AX, 74); c.closePath(); msInk(c, '#ffffff', 0.8);
+  c.beginPath(); c.moveTo(AX - 1, 63); c.bezierCurveTo(AX - 9, 56, AX - 17, 58, AX - 21, 52); c.bezierCurveTo(AX - 16, 63, AX - 8, 66, AX - 1, 67); c.closePath(); msInk(c, '#ffffff', 0.8);
+  c.beginPath(); c.moveTo(AX + 1, 63); c.bezierCurveTo(AX + 9, 56, AX + 17, 58, AX + 21, 52); c.bezierCurveTo(AX + 16, 63, AX + 8, 66, AX + 1, 67); c.closePath(); msInk(c, '#ffffff', 0.8);
+  c.beginPath(); c.moveTo(AX - 2, 57); c.lineTo(AX, 54); c.lineTo(AX + 2, 57); c.closePath(); msInk(c, '#ffffff', 0.6);
+  c.strokeStyle = 'rgba(255,250,220,0.8)'; c.lineWidth = 0.6;
+  for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(AX + i * 3, 76); c.lineTo(AX + i * 9, 100); c.stroke(); }
+
+  // Priester hinter dem Paar: Albe, rote Kasel mit goldenem Gabelkreuz, die Rechte erhoben zum Segen
+  c.beginPath(); c.moveTo(106, 200); c.lineTo(134, 200); c.lineTo(138, 292); c.lineTo(102, 292); c.closePath(); msInk(c, '#f6f2e6', 1);
+  c.strokeStyle = 'rgba(120,110,90,0.45)'; c.lineWidth = 0.8; for (const x of [112, 120, 128]) { c.beginPath(); c.moveTo(x, 206); c.lineTo(x + (x - 120) * 0.2, 290); c.stroke(); }
+  c.beginPath(); c.ellipse(112, 293, 4, 2, 0, 0, Math.PI * 2); c.ellipse(128, 293, 4, 2, 0, 0, Math.PI * 2); msInk(c, '#2b2420', 0.7);
+  const kasel = () => { c.beginPath(); c.moveTo(111, 110); c.quadraticCurveTo(120, 115, 129, 110); c.bezierCurveTo(142, 114, 148, 124, 148, 152); c.bezierCurveTo(148, 182, 140, 206, 120, 212); c.bezierCurveTo(100, 206, 92, 182, 92, 152); c.bezierCurveTo(92, 124, 98, 114, 111, 110); c.closePath(); };
+  kasel(); c.fillStyle = MS.rot; c.fill();
+  c.save(); kasel(); c.clip();
+  msFolds(c, msShade(MS.rot, 0.55), [[100, 130, 98, 200, -3], [140, 130, 142, 200, 3]]);
+  c.strokeStyle = INK; c.lineWidth = 7.4; c.beginPath(); c.moveTo(102, 112); c.lineTo(120, 140); c.lineTo(138, 112); c.moveTo(120, 140); c.lineTo(120, 214); c.stroke();
+  c.strokeStyle = MS.gold; c.lineWidth = 5.6; c.stroke();
+  c.fillStyle = MS.rot; for (const [x, y] of [[120, 160], [120, 186]]) { c.fillRect(x - 0.8, y - 2.4, 1.6, 4.8); c.fillRect(x - 2.4, y - 0.8, 4.8, 1.6); }
+  c.restore();
+  kasel(); c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke();
+  c.beginPath(); c.rect(116, 100, 8, 11); msInk(c, '#f3dccb', 0.8);
+  c.beginPath(); c.moveTo(112, 110); c.quadraticCurveTo(120, 106, 128, 110); c.lineTo(126, 113); c.quadraticCurveTo(120, 110, 114, 113); c.closePath(); msInk(c, '#f6f2e6', 0.8);
+  hzGesicht(c, 120, 92, 0.15);
+  // Tonsur: Haarkranz um den kahlen Scheitel
+  c.beginPath(); c.moveTo(111.6, 95); c.bezierCurveTo(109, 86, 112, 81, 116, 80.6); c.lineTo(117, 84); c.bezierCurveTo(114, 85, 113.6, 90, 114, 95); c.closePath(); msInk(c, '#8a8278', 0.7);
+  c.beginPath(); c.moveTo(128.4, 95); c.bezierCurveTo(131, 86, 128, 81, 124, 80.6); c.lineTo(123, 84); c.bezierCurveTo(126, 85, 126.4, 90, 126, 95); c.closePath(); msInk(c, '#8a8278', 0.7);
+  // Segenshand: aus dem weißen Ärmel, zwei Finger erhoben
+  msLimb(c, [[140, 166], [138, 152], [134, 142]], [8, 7, 6]); msInk(c, '#f6f2e6', 0.8);
+  c.beginPath(); c.moveTo(131, 142); c.lineTo(131, 133); c.quadraticCurveTo(132.4, 131, 133.6, 133); c.lineTo(133.8, 138); c.lineTo(134.8, 131); c.quadraticCurveTo(136.2, 129.4, 137.2, 131.4); c.lineTo(137, 142); c.quadraticCurveTo(134, 145, 131, 142); c.closePath(); msInk(c, '#f3dccb', 0.8);
+
+  // Bräutigam links: Mantel mit Hermelinfutter über der linken Schulter, langer Rock, Gürtel
+  const mantelM = () => { c.beginPath(); c.moveTo(66, 116); c.bezierCurveTo(56, 120, 52, 132, 50, 150); c.bezierCurveTo(46, 200, 42, 250, 38, 292); c.quadraticCurveTo(50, 296, 62, 293); c.bezierCurveTo(60, 240, 60, 190, 62, 140); c.lineTo(72, 118); c.closePath(); };
+  mantelM(); msInk(c, msShade(hzFern(mann.field), 0.8), 1.1);
+  c.save(); mantelM(); c.clip(); msFolds(c, 'rgba(0,0,0,0.6)', [[50, 160, 44, 280, -3]]); c.restore();
+  const rockM = () => { c.beginPath(); c.moveTo(70, 113); c.quadraticCurveTo(78, 118, 86, 113); c.bezierCurveTo(93, 116, 97, 120, 97, 129); c.lineTo(93, 168); c.bezierCurveTo(98, 210, 103, 250, 107, 291); c.quadraticCurveTo(82, 297, 58, 292); c.bezierCurveTo(60, 250, 61, 210, 63, 168); c.lineTo(60, 129); c.bezierCurveTo(60, 120, 64, 116, 70, 113); c.closePath(); };
+  hzGewand(c, rockM, mann, [[70, 140], [86, 150], [72, 196], [92, 210], [70, 244], [92, 258], [80, 280]], [[72, 178, 66, 286, -3], [86, 178, 92, 288, 3], [79, 200, 79, 290, 0]]);
+  c.beginPath(); c.ellipse(70, 294, 6, 2.6, 0, 0, Math.PI * 2); c.ellipse(95, 294, 6.5, 2.6, 0, 0, Math.PI * 2); msInk(c, '#2b2420', 0.7);
+  c.beginPath(); c.moveTo(62, 166); c.quadraticCurveTo(78, 172, 94, 166); c.lineTo(94, 170); c.quadraticCurveTo(78, 176, 62, 170); c.closePath(); msInk(c, MS.gold, 0.8);
+  c.beginPath(); c.moveTo(68, 171); c.quadraticCurveTo(66, 190, 70, 206); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke(); c.strokeStyle = MS.gold; c.lineWidth = 1.6; c.stroke();
+  hzHermelin(c, [[72, 118], [62, 140], [61, 190], [62, 292]], 4.4);
+  c.strokeStyle = MS.gold; c.lineWidth = 1.4; c.beginPath(); c.moveTo(66, 124); c.quadraticCurveTo(78, 130, 92, 124); c.stroke();
+  c.beginPath(); c.arc(79, 128, 2.6, 0, Math.PI * 2); msInk(c, MS.gold, 0.7);
+  // Arm zur Mitte, Hand in der Hand der Braut
+  const armM = () => msLimb(c, [[92, 126], [100, 152], [107, 174], [113, 188]], [12, 11, 9, 7]);
+  armM(); c.fillStyle = mann.field; c.fill(); c.save(); armM(); c.clip(); msFolds(c, msShade(mann.field, 0.55), [[96, 132, 108, 180, 2]]); c.restore(); armM(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+  c.beginPath(); c.moveTo(108, 183); c.lineTo(116, 187); c.strokeStyle = MS.gold; c.lineWidth = 2.6; c.stroke();
+  // Kopf: Hals, Gesicht nach rechts, halblanges Haar mit goldenem Reif
+  c.beginPath(); c.rect(74, 106, 8, 9); msInk(c, '#f3dccb', 0.8);
+  hzGesicht(c, 79, 100, 1);
+  c.beginPath(); c.moveTo(70.6, 106); c.bezierCurveTo(66, 96, 68, 86, 79, 85.4); c.bezierCurveTo(88, 85.6, 90.4, 91, 88.4, 96); c.quadraticCurveTo(81, 91, 74, 95); c.quadraticCurveTo(73, 104, 75.4, 111); c.quadraticCurveTo(71.6, 110.4, 70.6, 106); c.closePath(); msInk(c, '#6b4423', 0.8);
+  c.strokeStyle = 'rgba(40,20,8,0.5)'; c.lineWidth = 0.5; for (const d of [0, 2.4, 4.8]) { c.beginPath(); c.moveTo(72 + d * 0.3, 92 + d); c.quadraticCurveTo(71, 100 + d, 73 + d * 0.2, 108); c.stroke(); }
+  c.beginPath(); c.moveTo(69.6, 93); c.quadraticCurveTo(79, 88.6, 88.8, 92.4); c.strokeStyle = INK; c.lineWidth = 3; c.stroke(); c.strokeStyle = MS.gold; c.lineWidth = 2; c.stroke();
+
+  // Braut rechts: Mantel über der rechten Schulter, Kleid mit Schleppe, tief sitzender Gürtel, Hängeärmel
+  const mantelF = () => { c.beginPath(); c.moveTo(174, 116); c.bezierCurveTo(184, 120, 188, 132, 190, 150); c.bezierCurveTo(194, 200, 200, 250, 205, 292); c.quadraticCurveTo(192, 296, 180, 293); c.bezierCurveTo(180, 240, 180, 190, 178, 140); c.lineTo(168, 118); c.closePath(); };
+  mantelF(); msInk(c, msShade(hzFern(frau.field), 0.8), 1.1);
+  c.save(); mantelF(); c.clip(); msFolds(c, 'rgba(0,0,0,0.6)', [[190, 160, 198, 280, 3]]); c.restore();
+  const rockF = () => { c.beginPath(); c.moveTo(154, 113); c.quadraticCurveTo(162, 118, 170, 113); c.bezierCurveTo(177, 116, 181, 120, 181, 129); c.lineTo(178, 168); c.bezierCurveTo(182, 214, 186, 258, 196, 292); c.quadraticCurveTo(160, 299, 132, 292); c.bezierCurveTo(137, 250, 143, 210, 148, 168); c.lineTo(144, 129); c.bezierCurveTo(144, 120, 148, 116, 154, 113); c.closePath(); };
+  hzGewand(c, rockF, frau, [[154, 140], [170, 150], [152, 200], [172, 214], [148, 250], [168, 262], [186, 280], [150, 282]], [[156, 186, 140, 288, -4], [168, 186, 172, 290, 1], [176, 180, 190, 288, 4]]);
+  c.beginPath(); c.moveTo(146, 176); c.quadraticCurveTo(162, 184, 180, 178); c.lineTo(180, 182); c.quadraticCurveTo(162, 188, 146, 180); c.closePath(); msInk(c, MS.gold, 0.8);
+  c.beginPath(); c.moveTo(164, 184); c.quadraticCurveTo(162, 214, 166, 244); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke(); c.strokeStyle = MS.gold; c.lineWidth = 1.6; c.stroke();
+  hzHermelin(c, [[168, 118], [178, 140], [179, 190], [180, 292]], 4.4);
+  c.strokeStyle = MS.gold; c.lineWidth = 1.4; c.beginPath(); c.moveTo(148, 124); c.quadraticCurveTo(162, 130, 174, 124); c.stroke();
+  c.beginPath(); c.arc(161, 128, 2.6, 0, Math.PI * 2); msInk(c, MS.gold, 0.7);
+  // Langes offenes Haar über den Rücken (wie bei Bräuten üblich)
+  c.beginPath(); c.moveTo(170, 92); c.bezierCurveTo(178, 104, 180, 124, 186, 150); c.quadraticCurveTo(180, 154, 174, 150); c.bezierCurveTo(172, 132, 170, 116, 165, 104); c.closePath(); msInk(c, '#c99a4c', 0.8);
+  c.strokeStyle = 'rgba(110,70,20,0.55)'; c.lineWidth = 0.6; for (const d of [0, 3, 6]) { c.beginPath(); c.moveTo(169 + d * 0.4, 98 + d); c.bezierCurveTo(174 + d * 0.3, 112, 176 + d * 0.4, 128, 179 + d * 0.3, 148); c.stroke(); }
+  // Hängeärmel (innen in Metall) und Arm zur Mitte
+  c.beginPath(); c.moveTo(141, 158); c.bezierCurveTo(132, 180, 126, 210, 132, 240); c.quadraticCurveTo(142, 244, 150, 236); c.bezierCurveTo(148, 212, 150, 186, 149, 164); c.closePath(); msInk(c, frau.field, 1);
+  c.beginPath(); c.moveTo(132, 240); c.quadraticCurveTo(142, 244, 150, 236); c.lineTo(148, 230); c.quadraticCurveTo(140, 236, 133, 233); c.closePath(); msInk(c, frau.metal, 0.7);
+  const armF = () => msLimb(c, [[148, 126], [140, 152], [133, 174], [127, 188]], [12, 11, 8, 6.4]);
+  armF(); c.fillStyle = frau.field; c.fill(); armF(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
+  // Kopf: Gesicht nach links, Rosenkranz im Haar
+  c.beginPath(); c.rect(158, 106, 8, 9); msInk(c, '#f3dccb', 0.8);
+  hzGesicht(c, 161, 100, -1);
+  c.beginPath(); c.moveTo(152.4, 96); c.bezierCurveTo(152, 88, 156, 85, 162, 85); c.bezierCurveTo(169, 85, 172, 90, 171, 98); c.quadraticCurveTo(167, 92, 160, 92); c.quadraticCurveTo(155, 92, 152.4, 96); c.closePath(); msInk(c, '#c99a4c', 0.8);
+  for (let i = 0; i < 6; i++) { const a = Math.PI * (1.08 + i * 0.17); msRose(c, 162 + Math.cos(a) * 10.4, 94 + Math.sin(a) * 8.6, 1.9); }
+
+  // Die rechten Hände ineinander, darüber die Stola des Priesters
+  hzHand(c, 115, 190, 0.25);
+  hzHand(c, 125, 191, Math.PI - 0.2);
+  c.beginPath(); c.moveTo(108, 180); c.bezierCurveTo(116, 186, 122, 196, 128, 206); c.lineTo(122, 210); c.bezierCurveTo(116, 200, 110, 190, 103, 185); c.closePath(); msInk(c, MS.gold, 0.8);
+  c.fillStyle = MS.rot; for (const [x, y] of [[110, 186], [119, 197]]) { c.fillRect(x - 0.7, y - 2.2, 1.4, 4.4); c.fillRect(x - 2.2, y - 0.7, 4.4, 1.4); }
+  c.beginPath(); c.moveTo(122, 210); c.lineTo(128, 206); c.lineTo(131, 222); c.lineTo(125, 224); c.closePath(); msInk(c, MS.gold, 0.8);
+  c.strokeStyle = MS.gold; c.lineWidth = 0.9; for (const x of [126, 128, 130]) { c.beginPath(); c.moveTo(x - 0.4, 223); c.lineTo(x, 228); c.stroke(); }
+
+  c.restore();
+  c.restore();
+}

@@ -187,6 +187,19 @@ body.felder-fest #battlebar .grip { display: none; }
 #kunde b { display: block; font-family: var(--font-head); font-weight: 400; font-size: 22px; margin-bottom: 4px; }
 #kunde p { margin: 0 0 6px; font-size: 15px; line-height: 1.4; }
 #kunde .muted { font-size: 12px; }
+#kunde canvas { display: block; width: 168px; height: 238px; margin: 2px auto 8px; }
+#kunde.mit-bild { width: min(400px, calc(100% - 24px)); }
+/* Hochzeit (hochzeit.js): Bild des Paares, Warenliste */
+.hz-kopf { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 8px; }
+.hz-kopf p { margin: 0 0 6px; }
+canvas.hz-bild { width: 120px; height: 170px; flex: none; }
+.hz-paar { display: flex; gap: 12px; align-items: flex-start; }
+canvas.hz-bild.klein { width: 84px; height: 119px; }
+.hz-waren { border-collapse: collapse; margin: 4px 0 6px; font-size: 14px; }
+.hz-waren th, .hz-waren td { padding: 2px 10px 2px 0; text-align: left; }
+.hz-waren th { font-weight: 400; opacity: 0.75; }
+.hz-waren tr.bad td { color: #9a3326; font-weight: 600; }
+.hz-waren tr.good td:last-child { opacity: 0.6; }
 #prompt kbd { color: var(--gold); opacity: 1; margin-right: 4px; }
 #prompt .warn { color: #ff9a80; }
 
