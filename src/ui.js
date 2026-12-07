@@ -24,7 +24,7 @@ import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, werkStufe, itemWerk, WERK_NAME, isNorthPort, itemBlock, itemNeedText,
 } from './economy.js';
 import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
-import { WEG_STUFE, WEG_KOSTEN, WEG_TAGE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, wegBauInfo, wegAusbauen, wegZoll } from './strassen.js';
+import { WEG_STUFE, WEG_KOSTEN, WEG_TAGE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, WEG_NEU, wegBauInfo, wegAusbauen, wegZoll, ORT_KOSTEN, ORT_TAGE, ORT_UNTERHALT, ORT_R, ortEigen, ortWegBauInfo, ortWegAusbauen, strassenVon, strassenImBau, strassenZiele, strasseBauBlock, strasseBauen } from './strassen.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
@@ -504,7 +504,7 @@ const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
   map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
-  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
 const HILFE = {
@@ -512,6 +512,7 @@ const HILFE = {
   'markt': 'Kaufen und verkaufen. „Vorrat“ ist, was der Ort hat, „Kauf“ und „Verkauf“ sind die Preise je Stück. Was der Ort selbst erzeugt („von hier“), ist billig, was er braucht („gefragt“), bringt mehr. Gekauftes kommt in deine Ladung; was in deinem Burglager liegt, verkaufst du direkt von dort.',
   'waren': 'Waffen, Rüstungen, Schilde und Pferde. Gekauftes liegt in deiner Truhe, anlegen kannst du es in der Gefolge-Tafel (I). Bessere Stücke brauchen teils Waren wie Eisen oder Leder.',
   'auftraege': 'Aufträge des Ortes. Bis zu sechs kannst du zugleich annehmen. Sie bringen Gold, Ruhm und Ansehen bei der Partei des Ortes. Fehlt dir die Zeit, schickst du einen Gefährten („Jemanden schicken“).',
+  'wege': 'Straßen und Wege des Ortes. In deinen eigenen Grafschaften und um deine Burg baust du hier neue Straßen zu Nachbarorten, in deren Richtung noch keine führt, und richtest die Wege rund um den Ort in drei Stufen her: ausgebessert, Kies mit Gräben, Steinpflaster. Den neuen Belag sieht man auf allen Wegen im Umkreis. Holz und Stein kommen aus dem Burglager.',
   'werft': 'Die Werft des Hafens. Hier kaufst du Schiffe der Seegegend und gehst mit Gefolge, Bannern, Pferden und Karren an Bord. Reicht der Platz nicht, kauf ein weiteres Schiff: Alle fahren als Kolonne hinter dem ersten. Auf See steuerst du mit W A S D oder einem Klick aufs Wasser, mit E legst du in einem Hafen oder an einer Küste an.',
   'truppen': 'Hier wirbst du Männer für deine Banner: Handgeld sofort, danach jeden Tag Sold. Im Feld essen je acht Mann eine Ration am Tag aus deiner Ladung.',
   'castle:ausbau': 'Deine Burg wächst Stufe um Stufe. Auf den Bauplätzen errichtest du Gebäude: Holzfäller und Steinbruch liefern Baustoff, Felder und Schafzucht Essen, Kaserne und Stall mehr Gefolge und Tragkraft. Jeder Bau braucht Gold, Holz oder Stein und einige Tage.',
@@ -709,7 +710,10 @@ function townPanel() {
   if (betriebOrt(site)) tabs.push(['betriebe', `Betriebe (${betriebeAt(site).length})`]);
   // Werft im Hafen: eigene Schiffe kaufen, an Bord gehen (flotte.js)
   if (site.port && site.dock) tabs.push(['werft', 'Werft']);
+  // Straßen und Wege in den eigenen Grafschaften (strassen.js)
+  if (ortEigen(site)) tabs.push(['wege', 'Wege']);
   let body = '';
+  if (G.ui.tab === 'wege') body = ortWegeView(site);
   if (G.ui.tab === 'werft') body = werftView(site);
   if (G.ui.tab === 'betriebe') body = betriebView(site);
   if (G.ui.tab === 'truppen') body = troopView(site);
@@ -776,9 +780,10 @@ function besiegeActions(site) {
 // Eine eroberte Burg: Kastellan, Vorgabe, Besatzung, Ausbau
 function holdingPanel(site) {
   const h = holdingOf(site), sh = SHIRES[site.id];
-  const tabs = [['info', 'Burg'], ['markt', 'Markt'], ['waren', 'Ausrüster']];
+  const tabs = [['info', 'Burg'], ['markt', 'Markt'], ['waren', 'Ausrüster'], ['wege', 'Wege']];
   if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'info';
   let body = '';
+  if (G.ui.tab === 'wege') body = ortWegeView(site);
   if (G.ui.tab === 'info') body = holdingInfo(site, h);
   if (G.ui.tab === 'markt') body = marketTable(site);
   if (G.ui.tab === 'waren') body = shopView(site);
@@ -1484,8 +1489,10 @@ function castlePanel() {
   const site = castleSite();
   // Aufgebot aus den eigenen Dörfern, Sergeanten und Ritter, wenn die Burg groß genug ist (banner.js)
   if (site && troopOffers(site)) tabs.push(['truppen', 'Truppen']);
+  if (site) tabs.push(['wege', 'Wege']);
   let body = '';
   switch (G.ui.tab) {
+    case 'wege': body = ortWegeView(site); break;
     case 'truppen': body = troopView(site); break;
     case 'ausbau': body = homeShireNote() + gateAction() + castleBuild(); break;
     case 'bergfried': body = keepView(); break;
@@ -2288,10 +2295,37 @@ function shireCard(id, withSeat = false) {
     ${home && own !== 'spieler' && !G.s.seat ? `<p class="goal">Dein Erbe ${esc(homeName())} liegt in dieser Grafschaft. Erobere ${esc(seat ? seat.name : 'den Sitz')} zurück, dann gehört das West Riding dir.</p>` : ''}
   </div>`;
 }
+// Je Ort (strassen.js): welche Straßen abgehen, neue Straßen zu Nachbarorten, die Wege um den Ort ausbauen
+function ortWegeView(site) {
+  const von = strassenVon(site);
+  let h = `<p class="lede">Von ${esc(site.name)} ${von.length === 1 ? 'führt eine Straße' : `führen ${von.length} Straßen`} ab${von.length ? `: nach ${esc(von.map((o) => o.name).join(', '))}` : ''}.</p>`;
+  if (!ortEigen(site)) return h + '<div class="notice"><p>Straßen bauen und Wege ausbauen kannst du in deinen eigenen Grafschaften und um deine Burg.</p></div>';
+  const info = ortWegBauInfo(site), st = info.stufe, km = Math.round(ORT_R * 0.2);
+  const wirkung = (x) => `deine Leute dort ${Math.round((WEG_TEMPO[x] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[x]) * 100)} % seltener`;
+  h += `<h3>Wege um ${esc(site.name)}</h3><p class="meta">${begriff('Straßen', 'strassen')} im Umkreis von ${km} km: <b>${esc(WEG_STUFE[st])}</b>${st ? ` (${wirkung(st)})` : ''}</p>`;
+  if (info.bau) h += `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, fertig in ${Math.max(1, info.bau.fertig - G.s.day)} T.</p>`;
+  else if (st < 3) {
+    const k = ORT_KOSTEN[st + 1];
+    h += `<div class="action"><div><b>Ausbauen zu ${esc(WEG_STUFE[st + 1])}</b><p>Man sieht den neuen Belag auf allen Wegen rund um den Ort: ${wirkung(st + 1)}. ${ORT_TAGE[st + 1]} Tage, danach ${ORT_UNTERHALT[st + 1]} Gold Unterhalt am Tag.</p>${info.ok ? '' : `<p class="hint">${esc(info.why || '')}</p>`}</div><button class="btn" data-act="ortweg" data-o="${esc(site.id)}" ${info.ok ? '' : 'disabled'}>${k.gold} Gold, ${k.holz} Holz${k.stein ? `, ${k.stein} Stein` : ''}</button></div>`;
+  }
+  h += '<h3>Neue Straße bauen</h3>';
+  for (const r of strassenImBau(site)) {
+    const o = G.world.sites.find((x) => x.id === (r.a === site.id ? r.b : r.a));
+    h += `<p class="meta">Im Bau: Straße nach ${esc(o ? o.name : '?')}, fertig in ${Math.max(1, r.fertig - G.s.day)} T.</p>`;
+  }
+  const ziele = strassenZiele(site, 3);
+  if (!ziele.length) h += '<p class="muted">In jede Richtung führt schon eine Straße, oder kein Ort liegt nah genug.</p>';
+  for (const z of ziele) {
+    const why = strasseBauBlock(site, z.ziel);
+    h += `<div class="action"><div><b>Nach ${esc(z.ziel.name)}</b><p>${esc(siteTypeName(z.ziel))} im ${esc(z.richtung)}, etwa ${z.km} km Weg, ${z.tage} Tage Bauzeit. Holz kommt aus dem Burglager.</p>${why ? `<p class="hint">${esc(why)}</p>` : ''}</div><button class="btn" data-act="strbau" data-o="${esc(site.id)}" data-z="${esc(z.ziel.id)}" ${why ? 'disabled' : ''}>${z.gold} Gold, ${z.holz} Holz</button></div>`;
+  }
+  return h;
+}
+
 // Straßen einer eigenen Grafschaft ausbauen (strassen.js)
 function wegeZeile(id) {
   const info = wegBauInfo(id), st = info.stufe;
-  const wirkung = (s) => `deine Leute auf der Straße ${Math.round((WEG_TEMPO[s] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[s]) * 100)} % seltener, Wegegeld ${wegZoll(id, s)} Gold, Unterhalt ${WEG_UNTERHALT[s]} Gold am Tag`;
+  const wirkung = (s) => `deine Leute auf der Straße ${Math.round((WEG_TEMPO[s] - 1) * 100)} % schneller, Überfälle ${Math.round((1 - WEG_SCHUTZ[s]) * 100)} % seltener, Wegegeld ${wegZoll(id, s)} Gold, Unterhalt ${WEG_UNTERHALT[s]} Gold am Tag${WEG_NEU[s] ? `, bis zu ${WEG_NEU[s]} neue Verbindungen zwischen den Orten` : ''}`;
   const jetzt = st ? `<b>${esc(WEG_STUFE[st])}</b> (${wirkung(st)})` : esc(WEG_STUFE[0]);
   let knopf = '';
   if (info.bau) knopf = `<p class="meta">Im Bau: ${esc(WEG_STUFE[info.bau.ziel])}, fertig in ${Math.max(1, info.bau.fertig - G.s.day)} T.</p>`;
@@ -3103,6 +3137,8 @@ const ACTIONS = {
   buyfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; buyFuhr(site, d.art); },
   sellfuhr: (d) => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; sellFuhr(Number(d.i), site); },
   wegbau: (d) => { wegAusbauen(d.id); },
+  ortweg: (d) => { const o = G.world.sites.find((x) => x.id === d.o); if (o) ortWegAusbauen(o); refreshPanel(); },
+  strbau: (d) => { const o = G.world.sites.find((x) => x.id === d.o), z = G.world.sites.find((x) => x.id === d.z); if (o && z) strasseBauen(o, z); refreshPanel(); },
   parkfuhr: (d) => { parkFuhr(Number(d.i), d.heim === '1'); },
   pickorder: () => { const site = G.ui.panel === 'castle' ? castleSite() : G.ui.arg; pickOrder(site); },
   sellitem: (d) => sellItem(Number(d.i)),

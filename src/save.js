@@ -6,6 +6,7 @@ import { prepareSeatLayouts } from './castle.js';
 import { G } from './state.js';
 import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
+import { wegeNachLaden } from './strassen.js';
 import { makeUnit, spawnGroup, rebuildUnits, spawnPeasants } from './units.js';
 import { ensureTownStock, townsKompakt, townsVoll } from './economy.js';
 import { troopSaveData, bannerSaveData, restoreTroops } from './banner.js';
@@ -83,6 +84,8 @@ export function deserialize(json) {
   ensureTownStock();
   spawnPeasants();
   rebuildUnits();
+  // Neue Straßen (strassen.js) wieder in die frisch erzeugte Welt legen
+  wegeNachLaden();
 }
 
 // Mehrspieler-Gast: der eigene Stand (Held, Gefolge, Truppen, Burg, Gold, Aufträge …) kommt vom Gastgeber zurück
@@ -98,6 +101,7 @@ export function restoreStand(st, w, extra) {
   // Truppen erst jetzt: Sie tragen die Farbe des Herrn (G.s.color)
   G.s.troops = restoreTroops(s.troops);
   G.nextId = Math.max(G.nextId, st.nextId || 1);
+  wegeNachLaden();
 }
 
 // Orte, die es in dieser Fassung nicht mehr gibt: Aufträge, Turnier und Urteil dort verfallen

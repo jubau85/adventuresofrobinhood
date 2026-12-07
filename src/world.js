@@ -1821,6 +1821,52 @@ function paveRoad(W, idx) {
   for (const i of idx) W.tiles[i] = W.tiles[i] === T.WATER || W.tiles[i] === T.BRIDGE ? T.BRIDGE : T.ROAD;
 }
 
+// Knotenorte (seit 0.8.52): Eine Stadt, ein Markt oder eine Burg hat Straßen in mehrere Richtungen, jedes Dorf
+// mindestens zwei. Bis dahin hingen Danzig, Posen oder Paris nur an einer einzigen Straße (Spannbaum). Gewählt wird je
+// Ort der nächste Nachbar in einer Richtung, in die noch keine Straße führt; ein Knotenort zieht seine Straßen lieber
+// zu Orten von Gewicht als ins nächste Dorf.
+const KNOTEN = { stadt: 5, markt: 4, burg: 3, spieler: 3, abtei: 2, halle: 2, dorf: 2 };
+const KNOTEN_RANG = { stadt: 0, markt: 1, burg: 2, spieler: 2, abtei: 3, halle: 3, dorf: 4 };
+function knotWinkel(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return Math.abs(a); }
+export function knotenWunsch(s) { return s.klein ? 2 : KNOTEN[s.type] || 0; }
+function knotenKanten(sites, base) {
+  const key = (a, b) => (a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id);
+  const paar = new Set(base.map((e) => key(e.a, e.b)));
+  const dirs = new Map(sites.map((s) => [s.id, []]));
+  const add = (a, b) => { dirs.get(a.id).push(Math.atan2(b.ty - a.ty, b.tx - a.tx)); dirs.get(b.id).push(Math.atan2(a.ty - b.ty, a.tx - b.tx)); };
+  for (const e of base) add(e.a, e.b);
+  // Raster für die Nachbarsuche
+  const C = 64 * MAP_S, grid = new Map();
+  for (const s of sites) { const k = ((s.tx / C) | 0) * 4096 + ((s.ty / C) | 0); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); }
+  const rank = (s) => (s.klein ? 9 : KNOTEN_RANG[s.type] ?? 5);
+  const order = sites.slice().sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : 1));
+  const out = [];
+  for (const s of order) {
+    const want = knotenWunsch(s), ds = dirs.get(s.id);
+    if (ds.length >= want) continue;
+    const R = (s.klein ? 22 : 36) * GEO_SCALE, cr = Math.ceil(R / C), cx = (s.tx / C) | 0, cy = (s.ty / C) | 0;
+    const cand = [];
+    for (let gy = cy - cr; gy <= cy + cr; gy++) for (let gx = cx - cr; gx <= cx + cr; gx++) for (const t of grid.get(gx * 4096 + gy) || []) {
+      if (t === s) continue;
+      const d = Math.hypot(t.tx - s.tx, t.ty - s.ty);
+      if (d <= R) cand.push({ t, d, w: d * (!s.klein && t.klein ? 1.6 : 1) });
+    }
+    cand.sort((p, q) => p.w - q.w || (p.t.id < q.t.id ? -1 : 1));
+    for (const c of cand) {
+      if (ds.length >= want) break;
+      const t = c.t;
+      if (paar.has(key(s, t))) continue;
+      const a = Math.atan2(t.ty - s.ty, t.tx - s.tx);
+      if (ds.some((b) => knotWinkel(a - b) < Math.PI / 4)) continue;
+      // nicht dicht neben einer Straße, die schon am Ziel ankommt
+      const at = Math.atan2(s.ty - t.ty, s.tx - t.tx);
+      if (dirs.get(t.id).some((b) => knotWinkel(at - b) < Math.PI / 6)) continue;
+      paar.add(key(s, t)); add(s, t); out.push({ a: s, b: t, d: c.d });
+    }
+  }
+  return out;
+}
+
 function buildRoads(W) {
   const N = W.N;
   // Je Landmasse ein minimaler Spannbaum (Prim) plus ein paar Querverbindungen
@@ -1858,6 +1904,7 @@ function buildRoads(W) {
     const quer = extra.filter((e) => !e.a.klein && !e.b.klein).slice(0, Math.round(gross / 3));
     const feld = extra.filter((e) => e.a.klein || e.b.klein).slice(0, Math.round(klein / 12));
     edges.push(...own, ...quer, ...feld);
+    edges.push(...knotenKanten(sites, [...own, ...quer, ...feld]));
   }
 
   // Innenhöfe ummauerter Orte sind für Straßen tabu
@@ -1914,6 +1961,42 @@ function buildRoads(W) {
       if (idx) for (const i of idx) if (W.tiles[i] === T.WATER) W.tiles[i] = T.BRIDGE;
     }
   }
+}
+
+// Neue Straße im laufenden Spiel (strassen.js): wie beim Erzeugen, aber um Häuser, Mauern und Wasser herum (neue
+// Brücken baut man so nicht; bestehende Brücken und Straßen nimmt der Weg gern mit). Felder des Wegs oder null.
+export function strassePlanen(W, a, b) {
+  const N = W.N;
+  if (!W._strasseMeiden) {
+    const yard = new Set(), avoid = new Set();
+    for (const s of W.sites) {
+      const r = WALLED[s.type];
+      if (r) for (let oy = -r + 1; oy <= r - 1; oy++) for (let ox = -r + 1; ox <= r - 1; ox++) yard.add((s.ty + oy) * N + s.tx + ox);
+      if (REMOTE[s.type]) for (let oy = -8; oy <= 8; oy++) for (let ox = -8; ox <= 8; ox++) if (ox * ox + oy * oy <= 64) avoid.add((s.ty + oy) * N + s.tx + ox);
+    }
+    W._strasseMeiden = { yard, avoid };
+  }
+  const { yard, avoid } = W._strasseMeiden;
+  const cost = (i) => {
+    const t = W.tiles[i];
+    if (W.sea[i] || t === T.WATER) return 1e9;
+    if (t !== T.ROAD && t !== T.BRIDGE && !isWalkable(W, (i % N) + 0.5, ((i / N) | 0) + 0.5)) return 1e9;
+    if (yard.has(i)) return 60;
+    if (avoid.has(i)) return 40;
+    return t === T.FIELD ? 4 : t === T.FOREST ? 3.4 : ROAD_COST[t] ?? 1;
+  };
+  const pa = roadPoint(a), pb = roadPoint(b);
+  const idx = astar(N, pa.x, pa.y, pb.x, pb.y, cost, { diag: false, maxIter: 500000, hMul: 0.6 });
+  if (!idx) return null;
+  for (const i of idx) if (cost(i) >= 1e9) return null;
+  return idx;
+}
+export function strasseLegen(W, a, b, idx) {
+  for (const i of idx) if (W.tiles[i] !== T.BRIDGE && W.tiles[i] !== T.WATER) W.tiles[i] = T.ROAD;
+  W.roads.push([a.id, b.id]);
+  W.roadPaths.push({ a: a.id, b: b.id, idx: Int32Array.from(idx), neu: true });
+  W._roadGraph = null;
+  W.roadsVer = (W.roadsVer || 0) + 1;
 }
 
 // Häfen: ein Liegeplatz im Wasser, ein Kai an Land und ein Weg vom Ort dorthin

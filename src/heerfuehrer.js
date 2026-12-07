@@ -369,7 +369,7 @@ function allowedSite(H, s, homes) {
 function graph(h) {
   const W = G.world;
   let gr = GRAPH[h];
-  if (gr && gr.W === W) return gr;
+  if (gr && gr.W === W && gr.ver === (W.roadsVer || 0)) return gr;
   const H = HOSTS[h], homes = homeSites(H);
   const nodes = W.sites.filter((s) => allowedSite(H, s, homes));
   const adj = new Map(nodes.map((s) => [s.id, []]));
@@ -385,7 +385,7 @@ function graph(h) {
     if (Math.hypot(A.x - B.x, A.y - B.y) < 100 * MAP_S) add(A, B, false);
   }
   for (const f of FERRIES) if (adj.has(f.a) && adj.has(f.b)) add(siteById(f.a), siteById(f.b), true);
-  gr = { W, adj, nodes, ids: new Set(nodes.map((s) => s.id)) };
+  gr = { W, ver: W.roadsVer || 0, adj, nodes, ids: new Set(nodes.map((s) => s.id)) };
   GRAPH[h] = gr;
   return gr;
 }
