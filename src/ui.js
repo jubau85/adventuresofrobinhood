@@ -98,6 +98,10 @@ import { unitWesen, wesenPunkt, wesenText, wesenName, wesenBekannt, wesenEindruc
 import { SHIRES, HOME_SHIRE, shireOfSite, shireName, shireSites, shireOwner, ownerName, ownerPhrase, ownerColor, shireTax } from './shires.js';
 import { sym, symInstall, symFill } from './symbole.js';
 import { initTips, tipCheck, hideTip, begriff, tipAttr, tipText, LEX } from './erklaer.js';
+import {
+  leuteHerrschaften, leuteWert, leuteWort, leuteFleiss, leuteZiel, leuteLasten, leuteAufstand, leuteKeyOf, leuteBesuch, leuteLastSetzen,
+  leuteNachgeben, leuteFreikaufen, leuteFreikaufKosten, leuteNiederschlagen, leuteNiederGrund, LEUTE_ABGABE, LEUTE_FRON,
+} from './stimmung.js';
 import { SCHRITTE, initRatgeber, renderRatgeber, ratgeberMark, ratgeberDone, ratgeberReset, ratgeberState } from './ratgeber.js';
 
 export function byId(id) { return document.getElementById(id); }
@@ -748,6 +752,7 @@ function townInfo(site) {
         <dt>Entsteht hier</dt><dd>${list(Object.keys(siteEco(site).raw))}</dd>
         ${werkeOhneGw(site).length ? `<dt>Werkstätten</dt><dd>${werkeOhneGw(site).map((id) => `${esc(RECIPES[id].name)} (${esc(Object.keys(RECIPES[id].in).map((g) => GOODS[g].name).join(' + '))} → ${esc(GOODS[id].name)})`).join(', ')}</dd>` : ''}
         ${handwerkerZeile(site)}
+        ${leuteZeile(site)}
         <dt>Gesucht</dt><dd>${list(siteNeeds(site).slice(0, 8))}</dd>
         ${fairAt(site) ? `<dt>Messe</dt><dd class="pos">${esc(fairAt(site).name)}: viel fremde Ware, bessere Preise</dd>` : ''}
         ${buildFact(site)}
@@ -1504,6 +1509,8 @@ function castlePanel() {
   if (G.s.castle.level >= 1) tabs.push(['bergfried', 'Bergfried']);
   tabs.push(['feste', 'Feste']);
   tabs.push(['familie', 'Familie']);
+  // Die Leute deiner Herrschaften: Stimmung, Abgaben, Frondienst, Aufstand (stimmung.js)
+  tabs.push(['leute', 'Leute']);
   const site = castleSite();
   // Aufgebot aus den eigenen Dörfern, Sergeanten und Ritter, wenn die Burg groß genug ist (banner.js)
   if (site && troopOffers(site)) tabs.push(['truppen', 'Truppen']);
@@ -1515,6 +1522,7 @@ function castlePanel() {
     case 'ausbau': body = homeShireNote() + gateAction() + castleBuild(); break;
     case 'bergfried': body = keepView(); break;
     case 'familie': body = familyView(); break;
+    case 'leute': body = leuteView(); break;
     case 'feste': body = festeView(site); break;
     case 'halle': body = botenHtml() + castleHall() + kerkerHtml(); break;
     case 'gefolge': body = partyView(true); break;
@@ -1708,6 +1716,50 @@ function castleHall() {
 }
 
 // Feste und Turniere auf der eigenen Burg (feste.js, tournament.js)
+// ---------------------------------------------------------------- Leute deiner Herrschaften (stimmung.js)
+function leuteFarbe(v) { return v < 20 ? '#a3362c' : v < 35 ? '#c06a2b' : v < 50 ? '#b5953a' : v < 65 ? '#8c9a4c' : '#4f8a3c'; }
+function leuteBalken(v) {
+  return `<span class="leute-bar" style="display:inline-block;width:140px;height:9px;border-radius:5px;background:rgba(60,40,20,.18);vertical-align:middle;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(v)}%;background:${leuteFarbe(v)}"></i></span>`;
+}
+function leuteView() {
+  const hs = leuteHerrschaften();
+  if (!hs.length) return '<p class="muted">Du hast noch keine Leute, die dir Abgaben schulden.</p>';
+  const intro = `<p class="muted">Die Bauern, Pächter und Bürger deiner Herrschaften. Zufriedene Leute arbeiten fleißiger und zahlen mehr, wer sie zu lange drückt, bekommt einen Aufstand. Abgaben bringen Gold, der Frondienst Korn, Holz und Waren vom Herrenland.</p>`;
+  return intro + hs.map((h) => {
+    const k = h.key, v = leuteWert(k), la = leuteLasten(k), auf = leuteAufstand(k), { z, gr } = leuteZiel(h);
+    const fl = Math.round(leuteFleiss(k) * 100);
+    const knopf = (art, i, name, cur) => `<button class="btn${cur === i ? ' primary' : ''}" data-act="leutelast" data-k="${esc(k)}" data-art="${art}" data-n="${i}" ${cur === i ? 'disabled' : ''}>${esc(name)}</button>`;
+    const gruende = gr.length ? `<ul class="small">${gr.sort((a, b) => a[0] - b[0]).map(([n, t]) => `<li><span class="${n < 0 ? 'neg' : 'pos'}">${n > 0 ? '+' : '−'}${Math.abs(n)}</span> ${esc(t)}</li>`).join('')}</ul>` : '';
+    let aufH = '';
+    if (auf) {
+      const kost = leuteFreikaufKosten(k), nw = leuteNiederGrund(k), s = G.world.sites.find((x) => x.id === auf.site);
+      aufH = `<div class="notice bad"><p><b>Aufstand seit ${G.s.day - auf.seit} ${G.s.day - auf.seit === 1 ? 'Tag' : 'Tagen'}.</b> Keine Abgaben, kein Frondienst. ${nw && nw.startsWith('Der Haufen') ? `Der Bauernhaufen steht bei ${esc(s ? s.name : h.name)}: Zieh selbst hin und schlag ihn nieder.` : ''}</p>
+        <div class="row">
+          <button class="btn" data-act="leutenach" data-k="${esc(k)}" ${tipText('Nachgeben', 'Milde Abgaben, geringer Frondienst. Die Leute gehen zufrieden heim (Stimmung steigt deutlich).')}>Nachgeben</button>
+          <button class="btn" data-act="leutekauf" data-k="${esc(k)}" ${G.s.gold < kost ? 'disabled' : ''} ${tipText('Beschwichtigen', `Korn und Silber für ${kost} Gold. Die Lasten bleiben, wie sie sind.`)}>Beschwichtigen (${fmt(kost)} Gold)</button>
+          ${nw && nw.startsWith('Der Haufen') ? '' : `<button class="btn" data-act="leutenieder" data-k="${esc(k)}" ${nw ? `disabled title="${esc(nw)}"` : ''} ${tipText('Niederschlagen', 'Deine Truppen treiben den Haufen auseinander. Für eine Weile Ruhe, aber der Groll bleibt.')}>Niederschlagen lassen</button>`}
+        </div></div>`;
+    }
+    return `<article class="bcard">
+      <header><b>${esc(h.heim ? `${h.name} (Burg und Pächter)` : `Grafschaft ${h.name}`)}</b><span class="lvl">${h.heim ? '' : `${h.sites.length} ${h.sites.length === 1 ? 'Ort' : 'Orte'}`}</span></header>
+      ${aufH}
+      <p><span class="label"${tipAttr('stimmung')}>Stimmung</span> ${leuteBalken(v)} <b style="color:${leuteFarbe(v)}">${Math.round(v)}</b> ${esc(leuteWort(v))} <span class="muted small">(strebt zu ${Math.round(z)})</span></p>
+      <p><span class="label">Fleiß</span> ${fl} % <span class="muted small">${auf ? 'im Aufstand ruht die Arbeit' : fl > 100 ? 'mehr Abgaben und Waren als üblich' : fl < 100 ? 'weniger Abgaben und Waren als üblich' : ''}</span></p>
+      <p><span class="label">Abgaben</span> ${LEUTE_ABGABE.map((a, i) => knopf('a', i, a.name, la.a)).join(' ')} <span class="muted small">×${LEUTE_ABGABE[la.a].k} Gold</span></p>
+      <p><span class="label">Frondienst</span> ${LEUTE_FRON.map((a, i) => knopf('f', i, a.name, la.f)).join(' ')} <span class="muted small">×${LEUTE_FRON[la.f].k} Waren</span></p>
+      ${gruende}
+    </article>`;
+  }).join('');
+}
+// Eine Zeile in der Tafel eines eigenen Orts; wer die Tafel öffnet, steht vor ihnen (Besuch des Herrn)
+function leuteZeile(site) {
+  const k = leuteKeyOf(site);
+  if (!k) return '';
+  leuteBesuch(site);
+  const v = leuteWert(k), auf = leuteAufstand(k);
+  return `<dt${tipAttr('stimmung')}>Deine Leute</dt><dd><span style="color:${leuteFarbe(v)}">${esc(leuteWort(v))} (${Math.round(v)})</span>, Fleiß ${Math.round(leuteFleiss(k) * 100)} %${auf ? ' · <b class="neg">Aufstand!</b>' : ''}</dd>`;
+}
+
 function festeView(site) {
   const f = G.s.fest;
   const plan = f ? `<div class="notice"><p><b>${esc(FEST_ARTEN[f.size].name)} am Tag ${f.day}${f.day === G.s.day ? ' (heute Abend)' : ''}.</b> ${f.names.length ? `Geladen: ${esc(f.names.join(', '))}. Sie reiten mit ihrem Gefolge zur Burg und bleiben bis zum Morgen danach.` : 'Ihr feiert unter euch.'} Sei am Abend in der Burg, sonst feiert der Kastellan ohne dich.</p></div>` : '';
@@ -3106,6 +3158,10 @@ const ACTIONS = {
   },
   hosttj: (d) => hostTourney(d.size),
   fest: (d) => planFest(d.size),
+  leutelast: (d) => leuteLastSetzen(d.k, d.art, +d.n),
+  leutenach: (d) => leuteNachgeben(d.k),
+  leutekauf: (d) => leuteFreikaufen(d.k),
+  leutenieder: (d) => leuteNiederschlagen(d.k),
   hztag: (d) => hzTagWahl(+d.day),
   hzstufe: (d) => hzStufeWahl(d.stufe),
   hzgast: (d) => hzGastWahl(d.id),

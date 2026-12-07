@@ -314,6 +314,8 @@ function plunder(s) {
     if (G.mpPlunder) G.mpPlunder(s);
   } else plunderShared(s);
   G.s.flags.raids = (G.s.flags.raids || 0) + 1;
+  // Die eigenen Leute plündern: Das vergessen sie lange nicht (stimmung.js)
+  if (G.leuteSchock) G.leuteSchock(s, -45);
   log(`Ihr plündert ${s.name}: ${loot.join(', ')}. Rauch steigt über den Dächern auf, die Bewohner fliehen mit dem, was sie tragen können. ${s.name} ist verlassen.`, 'bad');
 }
 
@@ -338,6 +340,7 @@ export function villagerKilled(v) {
   const s = v.home;
   if (!s) return;
   slainShared(s);
+  if (G.leuteSchock) G.leuteSchock(s, -8);
   if (s.faction) changeRep(s.faction, -3);
   changeRep('kirche', -1);
 }
@@ -382,6 +385,7 @@ export function donate(s) {
   G.s.gold -= cost;
   G.s.towns[s.id].donateDay = G.s.day;
   ortAufbauen(s);
+  if (G.leuteSchock) G.leuteSchock(s, 10);
   log(`Du stiftest ${cost} Gold für den Wiederaufbau von ${s.name}. Zimmerleute und Dachdecker machen sich ans Werk.`, 'good');
   changeRep(s.faction, 4);
   if (s.faction !== 'kirche') changeRep('kirche', 1);
@@ -407,6 +411,7 @@ export function dorfBauen(s, wer) {
   if (why) { log(`${wer} kann in ${s ? s.name : 'dem Ort'} nicht bauen lassen: ${why}.`, 'bad'); return false; }
   const art = dorfBauArt(s);
   if (G.s.towns[s.id]) G.s.towns[s.id].donateDay = G.s.day;
+  if (G.leuteSchock) G.leuteSchock(s, 8);
   if (art === 'aufbau') {
     ortAufbauen(s);
     log(`${wer} lässt in ${s.name} Brandstellen räumen und halbe Häuser fertig bauen. Die Leute danken es dir.`, 'good');

@@ -760,7 +760,8 @@ export function dailyBalance() {
   const lvl = G.s.castle.level, home = !!castleSite();
   // Pacht und Marktgeld der Heimburg (Ashcombe oder, im Mehrspieler, die Burg deiner Grafschaft)
   const income = home ? [
-    ['Pacht der Bauern', 20 + lvl * 15],
+    // Pacht nach Abgaben und Fleiß deiner Pächter (stimmung.js; im Aufstand nichts)
+    ['Pacht der Bauern', Math.round((20 + lvl * 15) * (G.leuteAbgabe ? G.leuteAbgabe('heim') : 1))],
     ['Marktgeld', homeGateClosed() ? 0 : [0, 15, 35, 60][bLevel('markt')]],
   ] : [];
   if (isAlly('gilde')) income.push(['Handelsanteile der Gilde', 15]);
@@ -810,6 +811,9 @@ export function dailyBalance() {
     hering: bSum('hafen', [0, 4, 8, 12]),
   };
   if (season === 3) { prod.holz = Math.floor(prod.holz / 2); prod.stein = Math.floor(prod.stein / 2); prod.wolle = Math.floor(prod.wolle / 2); }
+  // Das Herrenland bestellen die Pächter im Frondienst: mehr oder weniger nach Fron und Fleiß (stimmung.js)
+  const fron = home && G.leuteWaren ? G.leuteWaren('heim') : 1;
+  if (fron !== 1) for (const k of Object.keys(prod)) prod[k] = Math.round(prod[k] * fron);
   // Vorzüge eigener Grafschaften (Wolle aus dem West Riding, Caen-Stein …)
   for (const [g, n] of Object.entries(shireGoods())) prod[g] = (prod[g] || 0) + n;
   // Holz aus den Forsten eroberter Grafschaften (Vorgabe „Holz erzeugen“)

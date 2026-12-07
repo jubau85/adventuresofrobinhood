@@ -123,6 +123,7 @@ function guestDay() {
   dailyNordsee();
   dailyFlotte();
   dailyHoldings(false);
+  if (G.dailyStimmung) G.dailyStimmung();
   dailyQuests();
   dailyBoten();
   dailyHostedTourney();
@@ -169,6 +170,8 @@ function newDay() {
   dailyFlotte();
   if (G.dailyTraffic) G.dailyTraffic();
   dailyHoldings();
+  // Stimmung der Leute in deinen Herrschaften, Aufstände (stimmung.js, von ui.js geladen)
+  if (G.dailyStimmung) G.dailyStimmung();
   dailyWar();
   dailyHerrpolitik();
   dailyLehen();

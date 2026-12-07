@@ -505,6 +505,11 @@ export const NPC_TYPES = {
   // Verkehr auf den Wegen (verkehr.js): Bauern mit dem Karren auf dem Weg zum Markt, Pilger zu Abteien und Kathedralen
   bauer_karren: { cls: 'zivil', name: 'Bauer mit Karren', eq: { pferd: 'klepper' }, lv: [1, 1], look: 'bauer', wagon: 'karren' },
   bauer_weg: { cls: 'zivil', name: 'Bauer', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'bauer' },
+  // Aufständische Bauern deiner Herrschaften (stimmung.js)
+  aufruehrer: { cls: 'bandit', name: 'Aufständischer Bauer', eq: { waffe: 'knueppel' }, lv: [1, 2], look: 'bauer' },
+  aufruehrer_speer: { cls: 'bandit', name: 'Aufständischer mit Spieß', eq: { waffe: 'speer' }, lv: [1, 2], look: 'bauer' },
+  aufruehrer_schleuder: { cls: 'bandit', name: 'Aufständischer Schleuderer', eq: { waffe: 'schleuder' }, lv: [1, 2], look: 'bauer' },
+  aufruehrer_fuehrer: { cls: 'bandit', name: 'Rädelsführer', eq: { waffe: 'beil', ruestung: 'lederwams' }, lv: [2, 3], look: 'bauer' },
   pilger: { cls: 'zivil', name: 'Pilger', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'pilger' },
   wache: { cls: 'soldat', name: 'Söldnerwache', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, lv: [1, 2], look: 'wache' },
   waldmann: { cls: 'waldlaeufer', name: 'Waldmann', eq: { waffe: 'langbogen', ruestung: 'lederwams' }, lv: [1, 3], look: 'wald' },
@@ -632,6 +637,13 @@ export const GROUP_TYPES = {
     gold: [40, 120], renown: 1, count: 0, spawn: 'herr', speed: 0.8, talk: true,
   },
   // Verkehr in der Nähe der Helden (verkehr.js, count 0: nicht über maintainGroups)
+  // Ein Bauernhaufen aus deinen eigenen Dörfern (stimmung.js, count 0: nur bei einem Aufstand)
+  aufstand: {
+    name: 'Aufständische Bauern', nom: 'Die aufständischen Bauern', acc: 'die aufständischen Bauern', pl: true, faction: null, hostile: true,
+    members: [['aufruehrer', 3, 5], ['aufruehrer_speer', 1, 2], ['aufruehrer_schleuder', 1, 2], ['aufruehrer_fuehrer', 1, 1]],
+    gold: [5, 20], itemChance: 0.1, renown: 0, count: 0, spawn: 'wild', speed: 1.05, aufstand: true,
+    kill: { kirche: -2 },
+  },
   bauern: {
     name: 'Bauern auf dem Weg zum Markt', nom: 'Die Bauern', acc: 'die Bauern', pl: true, faction: null, members: [['bauer_karren', 1, 1], ['bauer_weg', 0, 2]],
     gold: [3, 12], goods: true, renown: 0, count: 0, spawn: 'local', speed: 0.9, talk: true, civil: true,

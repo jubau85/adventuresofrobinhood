@@ -113,7 +113,8 @@ export function holdingDefense(h) {
 // Für die Tagesabrechnung der Burg: Abgaben abzüglich des Anteils, den der Kastellan behält, Lohn der Burgvögte,
 // Holz aus den Forsten
 export function holdingIncome(id) {
-  const h = holdingOf(id), tax = shireTax(id);
+  // Abgaben nach Lasten und Fleiß der Leute (stimmung.js; 0 im Aufstand)
+  const h = holdingOf(id), tax = Math.round(shireTax(id) * (G.leuteAbgabe ? G.leuteAbgabe(id) : 1));
   if (!h) return tax;
   // Blau wirtschaftet genau, Rot gibt für Waffen aus, Gelb für Feste
   const w = castellanW(h), k = w ? 1 + wesenAnteil(w, 'blau') * 0.15 + wesenAnteil(w, 'gruen') * 0.05 - wesenAnteil(w, 'rot') * 0.1 - wesenAnteil(w, 'gelb') * 0.05 : 1;

@@ -202,7 +202,8 @@ export function dailyWirtschaft() {
   for (const s of W.sites) {
     const e = siteEco(s), town = towns[s.id];
     if (!e.trades || !town) continue;
-    const st = town.stock, cut = blocked(s) ? 0.3 : 1;
+    // Fleiß der Leute in deinen eigenen Orten (stimmung.js)
+    const st = town.stock, cut = (blocked(s) ? 0.3 : 1) * (G.fleissOrt ? G.fleissOrt(s) : 1);
     // Rohstoffe nach Jahreszeit
     for (const [g, n] of Object.entries(e.raw)) st[g] = (st[g] || 0) + roundRnd(n * seasonFactor(g, season) * cut);
     // Werkstätten, solange die Zutaten reichen (Tuch braucht Wolle und Farbstoff, Brot braucht Getreide)

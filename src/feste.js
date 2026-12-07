@@ -114,6 +114,8 @@ export function dailyFest() {
   const halb = !f.seen;
   const ruhm = Math.max(1, Math.round((cfg.renown + da.length) * (halb ? 0.5 : 1)));
   addRenown(ruhm);
+  // Die eigenen Leute feiern mit (stimmung.js)
+  if (G.leuteFest) G.leuteFest(f.size === 'hoftag');
   const rep = {};
   for (const g of da) {
     const fac = g.faction || (g.kind === 'bischof' || g.kind === 'abt' ? 'kirche' : null);

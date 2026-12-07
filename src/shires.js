@@ -316,8 +316,9 @@ const GRAIN_SEASON = [0, 0, 4, 0];
 export function shireGoods() {
   const out = {}, se = Math.floor(((G.s.day - 1) / DAYS_PER_SEASON) % 4);
   for (const id of ownedShires()) for (const [g, n] of Object.entries(SHIRES[id].goods || {})) {
-    const k = g === 'getreide' ? GRAIN_SEASON[se] : 1;
-    if (k) out[g] = (out[g] || 0) + n * k;
+    // Frondienst und Fleiß der Leute (stimmung.js; im Aufstand nichts)
+    const k = (g === 'getreide' ? GRAIN_SEASON[se] : 1) * (G.leuteWaren ? G.leuteWaren(id) : 1);
+    if (k) out[g] = (out[g] || 0) + Math.round(n * k);
   }
   return out;
 }

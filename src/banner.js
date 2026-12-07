@@ -268,6 +268,8 @@ export function hireTroops(site, id, n, bid) {
   }
   if (k) {
     const t = TROOPS[id];
+    // Wer in den eigenen Dörfern wirbt, nimmt den Familien die Arbeitskraft (stimmung.js)
+    if (G.leuteSchock) G.leuteSchock(site, -Math.ceil(k / 4));
     log(`${k === 1 ? `Ein ${t.one}` : `${k} ${t.pl || t.name}`} ${k === 1 ? 'folgt' : 'folgen'} jetzt ${b.lead === 'held' ? 'deinem Banner' : bannerName(b).replace('Banner von', 'dem Banner von')}. Handgeld ${spent} Gold, Sold ${k * t.wage} Gold am Tag.`, 'good');
     rebuildUnits();
   }
