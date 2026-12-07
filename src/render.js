@@ -7647,7 +7647,7 @@ function drawModel3d(c, u, L, m, key) {
 // Person trägt; Waffe und Schild kommen aus denselben Gegenstandsbildern wie in der Welt an die Hände. Wappenfarbe
 // (Gambeson, Waffenrock, Schilde) in der Farbe der Person, auf Wappen- und Normannenschild ihr Wappen.
 // Punkte in Bildpunkten des Puppenbildes (puppe.json): Hände, Schild am linken Unterarm, Fuß; ppm Bildpunkte je Meter.
-const PUPPE = { w: 440, h: 480, ppm: 200, rechts: [91, 194], links: [349, 194], schild: [314, 212.8], fuss: [220, 465.2] };
+const PUPPE = { w: 440, h: 480, ppm: 200, rechts: [91, 194], links: [349, 194], schild: [349, 202], fuss: [220, 465.2] };
 const PUPPE_ART = new Set(['gambeson', 'lederwams', 'kettenhemd', 'schuppenpanzer', 'kettenruestung']);
 // Pavese ohne Bild: mannshoher Setzschild aus Holz mit Wappenfarbe, neben der Puppe auf dem Boden
 function puppePavese(c, color) {
