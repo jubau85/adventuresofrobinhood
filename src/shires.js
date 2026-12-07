@@ -7,7 +7,7 @@
 import { G, log, homeName, playerColor } from './state.js';
 import { FACTIONS, GEO, DAYS_PER_SEASON, MAP_S } from './data.js';
 import { landAt } from './world.js';
-import { ortHalter, setOrtHalter, isHerrHalter, halterPartei, halterName, herrFarbe } from './lehen.js';
+import { ortHalter, setOrtHalter, isHerrHalter, halterPartei, halterName, herrFarbe, ortErtrag } from './lehen.js';
 import { herrById } from './herren.js';
 
 // Sitz (Burg) → Name der Grafschaft, Vorzug für ihren Herrn und Erklärung
@@ -304,13 +304,19 @@ function darken(col) {
 export function ownerColor(o) { return o === 'spieler' ? playerColor() : isHumanOwner(o) ? humanInfo(o).color : o && FACTIONS[o] ? FACTIONS[o].color : '#8a8070'; }
 
 // Abgaben einer Grafschaft am Tag (Grundbetrag und je Ort)
-export function shireTax(id) {
+// Überfallene Orte zahlen weniger (lehen.js ortErtrag); voll = ohne diesen Abzug
+export function shireTax(id, voll = false) {
   let g = 10;
-  for (const s of shireSites(id)) g += TAX[s.type] || 0;
-  return g + (SHIRES[id].gold || 0);
+  for (const s of shireSites(id)) g += (TAX[s.type] || 0) * (voll ? 1 : ortErtrag(s));
+  return Math.round(g + (SHIRES[id].gold || 0));
 }
-// Für die Tagesabrechnung der Burg
-export function shireIncome() { return ownedShires().map((id) => [`Abgaben ${SHIRES[id].name}`, shireTax(id)]); }
+// Für die Tagesabrechnung der Burg; was die Überfälle kosten, steht dabei
+export function shireIncome() {
+  return ownedShires().map((id) => {
+    const t = shireTax(id), v = shireTax(id, true);
+    return [`Abgaben ${SHIRES[id].name}${v > t ? ` (Überfälle −${v - t})` : ''}`, t];
+  });
+}
 // Getreide aus den Grafschaften kommt nur zur Ernte im Herbst, dann viermal so viel (übers Jahr wie vorher)
 const GRAIN_SEASON = [0, 0, 4, 0];
 export function shireGoods() {

@@ -23,7 +23,7 @@ import { werftView, flotteKaufen, flotteVerkaufen, flotteEinschiffen } from './f
 import {
   buy, sell, sellStored, storedSellPrice, buyPrice, sellPrice, cargoUsed, shopItems, itemBuyPrice, itemSellPrice, buyItem, sellItem, siteById, shopBeyond, ordersAt, orderDays, orderReady, pickOrder, fmtWarte, isNorthPort, itemMacher, beyondText, handwerkerAt, pferdeStufe, PFERDE_NAME, itemBlock, itemNeedText,
 } from './economy.js';
-import { betriebeAlle, betriebeAt, betriebOrt, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
+import { betriebeAlle, betriebeAt, betriebOrt, betriebEigenLand, betriebArten, betriebPreis, betriebGewinn, betriebNah, kaufeBetrieb, betriebAusbau, betriebAufgeben, betriebSchalter, betriebAnliefern, betrFuhreInfo, betriebFuhre, betriebMitnehmen, betriebVerkaufen, BETR_STUFE, BETR_LAEUFE, BETR_LOHN, BETRIEB_MAX, BETRIEB_ORT_MAX } from './betriebe.js';
 import { WEG_STUFE, WEG_UNTERHALT, WEG_TEMPO, WEG_SCHUTZ, WEG_NEU, wegBauInfo, wegAusbauen, wegZoll, bauRestTage, bauProzent, ORT_UNTERHALT, ORT_R, ortEigen, ortWegBauInfo, ortWegAusbauen, strassenVon, strassenImBau, strassenZiele, strasseBauBlock, strasseBauen } from './strassen.js';
 import { GEWERKE, GEWERK_STUFE, GEWERK_GRUPPE } from './gewerke.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
@@ -42,9 +42,9 @@ import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleTy
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail, laufVon } from './units.js';
 import { seasonIndex, yearOf, clockText, passHours, hourOf } from './sim.js';
 import { buffActive } from './life.js';
-import { drawMap, miniToWorld, mapLod, strohpuppeMalen } from './render.js';
+import { drawMap, miniToWorld, mapLod, strohpuppeMalen, ORTSZEICHEN, drawOrtszeichen, ortszeichenArt } from './render.js';
 import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js';
-import { landAt } from './world.js';
+import { landAt, flussVereist } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
   dorfBauGrund, dorfBauKosten, dorfBauArt,
@@ -790,9 +790,9 @@ function besiegeActions(site) {
       ${home ? `<p><b>Hier sitzt Prinz Johns Vogt.</b> Pontefract ist der Sitz deiner Grafschaft. Nimmst du die Burg, gehört dir das ${esc(sh.name)} wieder, und die Abgaben an den Vogt entfallen.</p>` : ''}
       <p>Mit einem Aufgebot aus Söldnern und deinem Gefolge ziehst du vor ${esc(site.name)}.${help} Das Trebuchet bricht eine Bresche in die Mauer, auf dein Zeichen wird gestürmt. Die Besatzung zählt rund ${garrisonGuess()} Mann.</p>
       <p>Fällt die Burg, gehören dir Burg und Grafschaft <b>${esc(sh.name)}</b> mit ${fmt(shireTax(site.id))} Gold Abgaben am Tag. ${esc(sh.text)} Die überlebenden Söldner bleiben als Besatzung. Ansehen bei den ${esc(fs)} −25 sofort und −15 beim Fall, ihre Feinde freut es.</p>
-      ${why ? `<p class="muted">${esc(why)}</p>` : ''}
+      ${why ? `<p class="warn"><b>Noch nicht möglich:</b> ${esc(why)}</p>` : ''}
     </div>
-    ${LEVIES.map((l) => `<div class="action"><div><b>${esc(l.name)}: ${l.n} Söldner</b><p>Handgeld für ${l.n} Mann (je ${MERC_COST} Gold) und das Belagerungsgerät mit Trebuchet (${SIEGE_GEAR} Gold).</p></div><button class="btn danger" data-act="besiege" data-n="${l.n}" ${besiegeBlock(site, l.n) ? 'disabled' : ''}>${fmt(levyCost(l.n))} Gold</button></div>`).join('')}`;
+    ${LEVIES.map((l) => `<div class="action"><div><b>${esc(l.name)}: ${l.n} Söldner</b><p>Handgeld für ${l.n} Mann (je ${MERC_COST} Gold) und das Belagerungsgerät mit Trebuchet (${SIEGE_GEAR} Gold).</p></div><button class="btn danger" data-act="besiege" data-n="${l.n}" ${besiegeBlock(site, l.n) ? `disabled title="${esc(besiegeBlock(site, l.n))}"` : ''}>${fmt(levyCost(l.n))} Gold</button></div>`).join('')}`;
 }
 
 // Eine eroberte Burg: Kastellan, Vorgabe, Besatzung, Ausbau
@@ -1135,7 +1135,7 @@ function harbourActions(site) {
   const routes = ferryRoutes(site.id).filter((r) => r.river || site.port);
   const north = isNorthPort(site);
   // Zugefrorener Fluss: Die Kähne liegen fest (ferryRoutes lässt sie weg)
-  const iced = G.world.frozen && (G.world.riverRoutes || []).some((r) => r.a === site.id || r.b === site.id);
+  const iced = flussVereist(G.world, site.x, site.y) && (G.world.riverRoutes || []).some((r) => r.a === site.id || r.b === site.id);
   if (!routes.length && !north) return iced ? '<h3>Anlegestelle</h3><p class="muted">Der Fluss ist zugefroren, die Kähne liegen im Eis fest. Übers Eis kommst du jetzt aber zu Fuß.</p>' : '';
   const sea = routes.filter((r) => !r.river), river = routes.filter((r) => r.river);
   const row = (r) => {
@@ -1282,16 +1282,16 @@ function betriebView(site) {
     </div>`;
   };
   const frei = betriebArten(site).filter((art) => !hier.some((b) => b.art === art));
-  const voll = alle.length >= BETRIEB_MAX || hier.length >= BETRIEB_ORT_MAX;
+  const voll = alle.length >= BETRIEB_MAX || hier.length >= BETRIEB_ORT_MAX, eigenLand = betriebEigenLand(site);
   const neu = frei.map((art) => `<tr><th scope="row">${wareIcon(art)}${esc(RECIPES[art].name)}</th><td>${roh(art)} → ${RECIPES[art].out} ${GOODS[art].name}</td>
       <td class="num">${betriebGewinn(site, art)}</td><td class="num">${BETR_LOHN[1]}</td>
-      <td class="btns"><button class="btn sm" data-act="betrkauf" data-art="${art}" ${voll || !nah || G.s.gold < betriebPreis(art) ? 'disabled' : ''}>Einrichten: ${betriebPreis(art)} Gold</button></td></tr>`).join('');
+      <td class="btns"><button class="btn sm" data-act="betrkauf" data-art="${art}" ${voll || !nah || !eigenLand || G.s.gold < betriebPreis(art) ? 'disabled' : ''}>Einrichten: ${betriebPreis(art)} Gold</button></td></tr>`).join('');
   const anderswo = alle.filter((b) => b.site !== site.id).map((b) => { const s = siteById(b.site); return `${esc(RECIPES[b.art].name)} in ${esc(s ? s.name : b.site)}${b.stockt ? ' (steht still)' : ''}`; }).join(' · ');
   return `<p class="lede">Setz hier einen Meister ein und gib ihm Werkstatt und Geld (${begriff('eigener Betrieb', 'betrieb')}). Er macht, was die Handwerker dieses Ortes können, kauft die Rohstoffe auf dem Markt oder nimmt, was du anlieferst, auch aus deinem Burglager. Seine Ware verkauft er hier, oder du holst sie ab und bringst sie dorthin, wo sie mehr gilt.</p>
   ${hier.length ? hier.map(karte).join('') : '<p class="muted">Du hast hier noch keinen Betrieb.</p>'}
   ${frei.length ? `<h3>Betrieb einrichten</h3>
   <div class="table-wrap"><table class="market"><thead><tr><th>Handwerk</th><th>Arbeitsgang</th><th title="Ware zum Verkaufspreis hier, weniger Rohstoffe zum Kaufpreis hier, je Arbeitsgang">Gewinn/Gang</th><th>Lohn/Tag</th><th></th></tr></thead><tbody>${neu}</tbody></table></div>
-  ${voll ? `<p class="hint">Höchstens ${BETRIEB_ORT_MAX} Betriebe in einem Ort und ${BETRIEB_MAX} insgesamt.</p>` : ''}${nah ? '' : '<p class="hint">Einrichten kannst du einen Betrieb nur vor Ort.</p>'}` : ''}
+  ${voll ? `<p class="hint">Höchstens ${BETRIEB_ORT_MAX} Betriebe in einem Ort und ${BETRIEB_MAX} insgesamt.</p>` : ''}${nah ? '' : '<p class="hint">Einrichten kannst du einen Betrieb nur vor Ort.</p>'}${eigenLand ? '' : `<p class="notice bad">Neue Betriebe richtest du nur in deinen eigenen Grafschaften ein: Dort gibst du als Herr das Marktrecht und schützt den Meister. ${esc(site.name)} gehört nicht zu deinem Land.</p>`}` : ''}
   ${anderswo ? `<p class="meta">Deine Betriebe anderswo: ${anderswo}</p>` : ''}
   <p class="hint">Am meisten bringt ein Betrieb, wenn die Rohstoffe billig sind: von deinem eigenen Land (Wolle, Getreide, Holz aus dem Burglager) oder dort gekauft, wo sie entstehen. Jeden Sonntag schickt dir der Meister seine Rechnung (Chronik). Mit Gesellen macht er mehr Ware aus denselben Rohstoffen.</p>`;
 }
@@ -1532,7 +1532,8 @@ function castlePanel() {
     default: body = castleBuild();
   }
   const cb = CASTLE_BONUS[G.s.castle.level];
-  return { title: `Burg ${homeName()}`, sub: `${G.s.arms ? `<span class="arms-mini">${armsSVG(G.s.arms, 22, 'Dein Wappen')}</span>` : ''}${esc(levelName())} · Verteidigung ${castleDefense()} · In den Mauern +${Math.round(cb.atk * 100)} % Angriff, +${Math.round(cb.def * 100)} % Abwehr · Ruhm ${fmt(G.s.renown)}`, tabs, body };
+  return { title: `Burg ${homeName()}`, sub: `${G.s.arms ? `<span class="arms-mini">${armsSVG(G.s.arms, 22, 'Dein Wappen')}</span>` : ''}${esc(levelName())} · Verteidigung ${castleDefense()} · In den Mauern +${Math.round(cb.atk * 100)} % Angriff, +${Math.round(cb.def * 100)} % Abwehr · Ruhm ${fmt(G.s.renown)}`, tabs, body,
+    after: G.ui.tab === 'gefolge' ? () => puppeZeichnen(selectedUnit()) : null };
 }
 
 // Ein einzelnes Burggebäude (Klick auf Gebäude oder Bauplatz in der Burg)
@@ -1574,7 +1575,8 @@ function plotPanel(i) {
       if (!b) body += '<div class="row"><button class="btn" data-act="castleall">Ganze Burg</button></div>';
     }
   }
-  return { title: b ? BUILDINGS[b.id].name : 'Freier Bauplatz', sub: `Burg ${esc(homeName())} · ${where}${b ? ` · Stufe ${b.lv}/3${b.dmg ? ' · abgebrannt' : ''}` : ''}`, tabs, body };
+  return { title: b ? BUILDINGS[b.id].name : 'Freier Bauplatz', sub: `Burg ${esc(homeName())} · ${where}${b ? ` · Stufe ${b.lv}/3${b.dmg ? ' · abgebrannt' : ''}` : ''}`, tabs, body,
+    after: G.ui.tab === 'gefolge' ? () => puppeZeichnen(selectedUnit()) : null };
 }
 
 // Burgtor: von Hand öffnen und schließen
@@ -1776,7 +1778,9 @@ function festeView(site) {
     </article>`;
   }).join('');
   const tr = site && tourneyAt(site);
-  const tjCards = tr ? tourneyAction(site) : `<div class="bgrid">${Object.entries(TJ_AUSRICHTEN).map(([k, c]) => {
+  const ht = G.s.hostedTourney;
+  const tjCards = tr ? tourneyAction(site) : ht && site && ht.site === site.id && ht.day >= G.s.day
+    ? `<div class="notice"><p>Deine Herolde haben das Turnier ausgerufen: am Tag ${ht.day} vor ${esc(site.name)}. Die Ritter sind schon unterwegs.</p></div>` : `<div class="bgrid">${Object.entries(TJ_AUSRICHTEN).map(([k, c]) => {
     const why = hostTourneyBlock(k);
     return `<article class="bcard">
       <header><b>${esc(c.name)}</b><span class="lvl">in ${c.days} Tagen</span></header>
@@ -1838,7 +1842,7 @@ function puppeHtml(u) {
 }
 function puppeZeichnen(u, versuch = 0) {
   const cv = byId('puppe-cv');
-  if (!cv || G.ui.panel !== 'party') return;
+  if (!cv) return;
   const c = cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, cv.width, cv.height);
@@ -2397,6 +2401,20 @@ const WAREN_BILD = {
   getreide: 'assets/waren/getreidesack.webp', holz: 'assets/waren/holz.webp', stein: 'assets/waren/steinblock.webp', eisen: 'assets/waren/eisenbarren.webp',
   wolle: 'assets/waren/wollballen.webp', bier: 'assets/waren/bierfass.webp', salz: 'assets/waren/salzsack.webp', wein: 'assets/waren/weinfass.webp',
   fleisch: 'assets/waren/fleisch.webp', felle: 'assets/waren/felle.webp', blei: 'assets/waren/bleibarren.webp',
+  // Aus dem Blender-Baukasten (tools/waren_baukasten.py, umgewandelt mit tools/waren.py --bilder)
+  tuch: 'assets/waren/tuchballen.webp', alaun: 'assets/waren/alaun.webp', balken: 'assets/waren/balken.webp',
+  bernstein: 'assets/waren/bernstein.webp', brot: 'assets/waren/brot.webp', buecher: 'assets/waren/buecher.webp',
+  faesser: 'assets/waren/faesser.webp', farbstoff: 'assets/waren/farbstoff.webp', flachs: 'assets/waren/flachs.webp',
+  gerfalke: 'assets/waren/gerfalke.webp', gewuerze: 'assets/waren/gewuerze.webp', glas: 'assets/waren/glas.webp', haeute: 'assets/waren/haeute.webp',
+  hering: 'assets/waren/hering.webp', holzgeschirr: 'assets/waren/holzgeschirr.webp', honig: 'assets/waren/honig.webp',
+  kerzen: 'assets/waren/kerzen.webp', kleider: 'assets/waren/kleider.webp', kupfer: 'assets/waren/kupfer.webp', leder: 'assets/waren/leder.webp',
+  leinen: 'assets/waren/leinen.webp', met: 'assets/waren/met.webp', naegel: 'assets/waren/naegel.webp', oel: 'assets/waren/oel.webp',
+  papier: 'assets/waren/papier.webp', pergament: 'assets/waren/pergament.webp', pelze: 'assets/waren/pelze.webp', raeder: 'assets/waren/raeder.webp',
+  saettel: 'assets/waren/saettel.webp', schmuck: 'assets/waren/schmuck.webp', schuhe: 'assets/waren/schuhe.webp', seide: 'assets/waren/seide.webp',
+  silber: 'assets/waren/silber.webp', stahl: 'assets/waren/stahl.webp', stockfisch: 'assets/waren/stockfisch.webp', teer: 'assets/waren/teer.webp',
+  toepferware: 'assets/waren/toepferware.webp', truhen: 'assets/waren/truhen.webp', wachs: 'assets/waren/wachs.webp',
+  waffen: 'assets/waren/waffen.webp', walrosszahn: 'assets/waren/walrosszahn.webp', werkzeug: 'assets/waren/werkzeug.webp',
+  zinn: 'assets/waren/zinn.webp', zucker: 'assets/waren/zucker.webp',
 };
 function wareIcon(g) { return WAREN_BILD[g] ? `<img class="ware-bild" src="${WAREN_BILD[g]}" alt="" loading="lazy">` : '<span class="ware-bild"></span>'; }
 
@@ -2668,7 +2686,7 @@ function mapPanel() {
     body: `<div class="maplayer" role="group" aria-label="Färbung der Karte"><span class="label">Färbung</span>${MAP_LAYERS.map(([k, n, t]) => `<button class="btn sm${mapState.layer === k ? ' primary' : ''}" data-act="maplayer" data-l="${k}" title="${esc(t)}" aria-pressed="${mapState.layer === k}">${n}</button>`).join('')}<span class="muted maplod" id="maplod"></span></div>
       <div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte des Abendlandes"></canvas>
       <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" aria-label="Hineinzoomen">+</button><button class="btn sm" data-act="mapzoom" data-d="-1" aria-label="Herauszoomen">−</button><button class="btn sm" data-act="mapzoom" data-d="home" aria-label="Zu dir springen">◎</button></div></div></div>
-      <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p><div class="mapinfo" id="mapinfo">${mapInfoHtml()}</div>${eventList()}`,
+      <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p><p class="legend ortsarten" aria-label="Kartenzeichen der Orte">${ORTSZEICHEN.map(([a, n]) => `<span><canvas class="oz" data-oz="${a}" width="36" height="36" aria-hidden="true"></canvas>${esc(n)}</span>`).join('')}</p><div class="mapinfo" id="mapinfo">${mapInfoHtml()}</div>${eventList()}`,
     after: () => {
       const cv = byId('bigmap');
       const wrap = cv.closest('.mapwrap');
@@ -2679,6 +2697,11 @@ function mapPanel() {
       c.scale(2, 2);
       const p = G.s.player;
       if (mapState.cx === null) { mapState.cx = p.x; mapState.cy = p.y; }
+      // Legende der Ortsarten mit denselben Zeichen wie auf der Karte
+      for (const oc of document.querySelectorAll('canvas.oz')) {
+        const ox = oc.getContext('2d'); ox.clearRect(0, 0, 36, 36);
+        drawOrtszeichen(ox, oc.dataset.oz, 18, 19, 7, oc.dataset.oz === 'einsiedelei' ? '#d8f0a8' : '#c9b48a');
+      }
       const lodEl = byId('maplod');
       const draw = () => {
         mapView = drawMap(c, w, w, { big: true, zoom: mapState.zoom, cx: mapState.cx, cy: mapState.cy, layer: mapState.layer });
@@ -2694,7 +2717,22 @@ function mapPanel() {
       let drag = null;
       cv.onpointerdown = (e) => { drag = { ...at(e), cx: mapState.cx, cy: mapState.cy, moved: false }; cv.setPointerCapture(e.pointerId); };
       cv.onpointermove = (e) => {
-        if (!drag) return;
+        if (!drag) {
+          // Mauszeiger über einem Ort: Name und Art als Hinweis (ab der Stufe mit Städten und Burgen)
+          const q = at(e);
+          let best = null, bd = 10;
+          if (mapLod(mapState.zoom) >= 2) {
+            const wp = miniToWorld(q.x, q.y, mapView), rad = bd / mapView.s;
+            for (const s of G.world.sites) {
+              if (Math.abs(s.x - wp.x) > rad || Math.abs(s.y - wp.y) > rad) continue;
+              const d = Math.hypot(s.x - wp.x, s.y - wp.y) * mapView.s;
+              if (d < bd) { bd = d; best = s; }
+            }
+          }
+          const tip = best ? `${best.name} · ${best.klein ? 'Weiler' : siteTypeName(best)}` : '';
+          if (cv.title !== tip) cv.title = tip;
+          return;
+        }
         const q = at(e), dx = q.x - drag.x, dy = q.y - drag.y;
         if (Math.hypot(dx, dy) > 5) drag.moved = true;
         if (drag.moved) { mapState.cx = drag.cx - dx / mapView.s; mapState.cy = drag.cy - dy / mapView.s; draw(); }
@@ -2824,6 +2862,9 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
       <div class="gfx" role="group" aria-label="Bildrate"><span class="label">Bildrate (F3)</span>${onoff('fps')}</div>
+      <h3>Kampf</h3>
+      <div class="gfx" role="group" aria-label="Held wehrt sich selbst"><span class="label">Held greift von selbst an</span>${onoff('selbstwehr')}</div>
+      <p class="hint">Aus (Standard): Dein Held kämpft nur, wenn du einen Gegner anklickst oder die Leertaste drückst. An: Er stellt sich Gegnern in seiner Nähe und schlägt zu, sobald einer in Reichweite ist.</p>
       <h3>Hilfen</h3>
       <div class="gfx" role="group" aria-label="Erklärungen in Tafeln"><span class="label">Erklärung beim ersten Öffnen einer Tafel</span>${onoff('erklaer')}</div>
       <div class="gfx" role="group" aria-label="Ratgeber"><span class="label">Ratgeber „Erste Schritte“</span>${onoff('ratgeber')}</div>
@@ -2904,7 +2945,7 @@ function chronikPanel() {
 
 // Hilfe: Erste Schritte (Ziel, Leisten, Ratgeber), Steuerung nach Gruppen, Tipps und das Lexikon aller Begriffe
 const KEYS = [
-  ['stiefel', 'Bewegen', [['Klick', 'Gehen, Gegner angreifen, Orte ansteuern'], ['Shift + Klick', 'Laufen statt gehen'], ['W A S D', 'Direkt laufen; auf See die Schiffe steuern (ein Klick aufs Wasser setzt Kurs)'], ['R', 'Auf- und absitzen'], ['E', 'Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors; an Bord deiner Schiffe gehen und auf See anlegen'], ['B', 'Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)'], ['T', 'Zeitraffer auf Reisen']]],
+  ['stiefel', 'Bewegen', [['Klick', 'Gehen, Gegner angreifen, Orte ansteuern'], ['Shift + Klick', 'Laufen statt gehen'], ['Z', 'Umschalten zwischen Gehen und Laufen (bleibt, bis du wieder Z drückst)'], ['Num', 'Autolauf: geradeaus weiter, lenken mit W A S D'], ['W A S D', 'Direkt laufen; auf See die Schiffe steuern (ein Klick aufs Wasser setzt Kurs)'], ['R', 'Auf- und absitzen'], ['E', 'Siedlung oder Burg betreten, durch die Pforte eines geschlossenen Tors; an Bord deiner Schiffe gehen und auf See anlegen'], ['B', 'Burgtor deiner Burg schließen oder öffnen (in der Nähe, ab der Holzburg)'], ['T', 'Zeitraffer auf Reisen']]],
   ['schwert', 'Kampf', [['Leertaste', 'Nächsten Feind angreifen, beim Tjost die Lanze senken'], ['F oder 1 2 3', 'Gefolge: folgen, Stellung halten, angreifen'], ['Klick auf Tier', 'Mit dem Bogen jagen: Fleisch und Felle'], ['Klick auf Bettler', 'Almosen geben (3 Gold)'], ['Tab', 'Schlachtleiste: voll, klein oder aus']]],
   ['tafel', 'Tafeln', [['I', 'Gefolge & Ausrüstung'], ['J', 'Aufträge'], ['P', 'Politik'], ['M', 'Karte'], ['N', 'Chronik: alle Meldungen zum Nachlesen'], ['H', 'Diese Hilfe'], ['Esc', 'Tafel schließen, Menü']]],
   ['auge', 'Anzeige und Ton', [['Mausrad, + −', 'Zoomen'], ['V', 'Meldungen: alle, nur wichtige oder aus'], ['G', 'Grafik wechseln: klar, Pixel, Retro (Amiga-Stil)'], ['L', 'Musik an und aus'], ['K', 'Geräusche an und aus'], ['F3', 'Bildrate anzeigen'], ['Enter', 'Im Mehrspieler zu allen sprechen'], ['F9', 'Testmodus mit Cheats']]],
@@ -3267,6 +3308,9 @@ const ACTIONS = {
   hire: (d) => hire(Number(d.i)),
   besiege: (d) => {
     const site = G.ui.arg, n = Number(d.n);
+    // Hat sich seit dem Öffnen der Tafel etwas geändert (Kampf in der Nähe, Gold), sagt es die Tafel deutlich
+    const block = besiegeBlock(site, n);
+    if (block) { log(block, 'bad'); refreshPanel(); return; }
     const bh = burgHerr(site);
     confirmDialog(bh ? `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold. Fällt die Burg, zahlt ${herrName(bh)} Lösegeld und wird dein Vasall.${herrInFehde(bh) ? '' : ' Ohne Fehdebrief gilt das als Überfall: Er sagt dir die Fehde an.'}` : `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold, und die ${FACTIONS[site.faction].short} werden dir das nicht verzeihen (Ansehen −25 sofort).`, 'Belagern', () => { if (startOwnSiege(site, n)) closePanel(); else refreshPanel(); });
   },

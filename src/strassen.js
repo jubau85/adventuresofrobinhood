@@ -13,7 +13,7 @@
 import { G, log } from './state.js';
 import { T, GEO_SCALE, DAY_LEN, CHUNK } from './data.js';
 import { SHIRES, shireAt, shireState, shireSites } from './shires.js';
-import { strassePlanen, strasseLegen, knotenWunsch } from './world.js';
+import { strassePlanen, strasseLegen, knotenWunsch, strassenFeld, brueckenFelder } from './world.js';
 
 export const WEG_STUFE = ['unbefestigte Wege', 'ausgebesserte Wege', 'Kieswege mit Gräben', 'Steinstraßen mit Brücken'];
 // Was ein Feld Straße (1 Feld ≈ 200 m) auf der Stufe kostet, auf die gebaut wird: Lohn der Fronbauern und Steinsetzer,
@@ -293,6 +293,8 @@ function himmelsrichtung(a) {
 }
 // Kosten nach der Länge: Straßen machen Umwege, daher gut ein Viertel mehr als die Luftlinie. Lange Straßen bauen zwei
 // Trupps, einer von jedem Ende
+// Aufpreis je Brückenfeld (≈ 200 m Holzbrücke auf Pfählen)
+const BRUECKE_HOLZ = 12, BRUECKE_GOLD = 8;
 export function strassenKosten(d) {
   const len = d * 1.25;
   return wegBauKosten(1, len, len > 160 ? 2 : 1, 40);
@@ -322,13 +324,20 @@ export function strasseBauen(site, ziel) {
   const W = G.world, idx = strassePlanen(W, site, ziel);
   const p = idx && wegPacken(W.N, idx);
   if (!p) { log(`Nach ${ziel.name} findet sich kein Landweg: Wasser, Mauern oder Häuser stehen im Weg.`, 'bad'); return false; }
-  // Bezahlt wird, was angeschlagen war; nur die Bauzeit richtet sich nach dem vermessenen Weg
+  // Bezahlt wird, was angeschlagen war; nur die Bauzeit richtet sich nach dem vermessenen Weg. Führt er über einen
+  // Fluss (oder eine Furt), schlägt der Trupp eine hölzerne Brücke: Balken, Zimmerleute und ein paar Tage mehr
   const k = strassenKosten(Math.hypot(ziel.tx - site.tx, ziel.ty - site.ty)), m = wegBauKosten(1, idx.length, k.trupps);
   k.tage = Math.max(k.tage, m.tage); k.km = m.km;
+  const br = brueckenFelder(W, idx);
+  if (br) {
+    k.holz += BRUECKE_HOLZ * br; k.gold += BRUECKE_GOLD * br; k.tage += Math.ceil(br / 2);
+    const fehlt = lagerFehlt(k);
+    if (fehlt) { log(`Die Straße nach ${ziel.name} braucht eine Brücke über den Fluss (${br} Feld${br === 1 ? '' : 'er'}). ${fehlt}`, 'bad'); return false; }
+  }
   lagerZahlen(k);
   (G.s.strassenNeu || (G.s.strassenNeu = [])).push({ a: site.id, b: ziel.id, s: p.s, w: p.w, ...bauNeu(1, k) });
   neuGezeichnet();
-  log(`Fronbauern stecken die Straße von ${site.name} nach ${ziel.name} ab, ${k.trupps === 1 ? 'ein Bautrupp beginnt' : 'von beiden Enden beginnt je ein Bautrupp'}: ${k.km} km, gut ${k.tage} Tage (${k.gold} Gold, ${k.holz} Holz).`, 'gold');
+  log(`Fronbauern stecken die Straße von ${site.name} nach ${ziel.name} ab, ${k.trupps === 1 ? 'ein Bautrupp beginnt' : 'von beiden Enden beginnt je ein Bautrupp'}: ${k.km} km, gut ${k.tage} Tage (${k.gold} Gold, ${k.holz} Holz).${br ? ` Über den Fluss schlagen Zimmerleute eine Holzbrücke (${br * 200} m, darin ${BRUECKE_HOLZ * br} Holz und ${BRUECKE_GOLD * br} Gold).` : ''}`, 'gold');
   return true;
 }
 export function strassenImBau(site) { return (G.s.strassenNeu || []).filter((r) => !r.done && (r.a === site.id || r.b === site.id)); }
@@ -369,7 +378,8 @@ function grafschaftVerbinden(id, n) {
     for (const z of strassenZiele(s, 2)) {
       const idx = strassePlanen(G.world, s, z.ziel), p = idx && wegPacken(G.world.N, idx);
       if (!p) continue;
-      const k = wegBauKosten(1, idx.length, idx.length > 160 ? 2 : 1);
+      const k = wegBauKosten(1, idx.length, idx.length > 160 ? 2 : 1), br = brueckenFelder(G.world, idx);
+      if (br) k.tage += Math.ceil(br / 2);
       (G.s.strassenNeu || (G.s.strassenNeu = [])).push({ a: s.id, b: z.ziel.id, s: p.s, w: p.w, ...bauNeu(1, k) });
       namen.push(`${s.name}–${z.ziel.name}`);
       break;
@@ -563,7 +573,7 @@ function bauWeiter() {
       const t = [];
       for (let k = Math.max(a, war[j] ?? a); k < cur; k++) {
         const i = b.L[k];
-        if (b.art === 'neu' && W.tiles[i] !== T.BRIDGE && W.tiles[i] !== T.WATER && W.tiles[i] !== T.ROAD) { W.tiles[i] = T.ROAD; feldRoden(W, i); }
+        if (b.art === 'neu' && W.tiles[i] !== T.ROAD) { const land = W.tiles[i] !== T.WATER && W.tiles[i] !== T.BRIDGE; strassenFeld(W, i); if (land) feldRoden(W, i); }
         t.push(i);
       }
       if (t.length) neu.push([t, b.art === 'neu']);

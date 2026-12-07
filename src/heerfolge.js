@@ -325,7 +325,7 @@ export function vasallenRufen() {
     for (let i = 0; i < n; i++) {
       const b = bannerList().filter((x) => !x.garnison && !x.probe && bannerRoom(x.id) > 0).sort((a, c) => bannerRoom(c.id) - bannerRoom(a.id))[0];
       if (!b) break;
-      const u = makeTroop(pickKind(), { banner: b.id });
+      const u = makeTroop(pickKind(), { banner: b.id, site: seat });
       u.wage = 0; u.lehn = l.id; u.lehnBis = G.s.day + HF_TAGE;
       placeNear(u, G.s.player.x, G.s.player.y, 2.5);
       troopList().push(u);

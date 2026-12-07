@@ -161,3 +161,21 @@ export function bodenZone(W, i, j) {
 // Warmer Süden: Anteil der Mittelmeerzone (dort bleibt kein Schnee liegen)
 export function warmAnteil(W, x, y) { return bodenAnteile(W, x, y).trocken; }
 export function warmAt(W, x, y) { return bodenAnteile(W, x, y).trocken > 0.5; }
+// Schneegrenze im warmen Süden (W.elev, Hundertstel): sie steigt nach Süden an. Auf der Kastilischen Hochfläche und im
+// mittleren Apennin (ab 41° N) liegt ab 62 Schnee, in Andalusien, Kalabrien und auf Sizilien (37° N) erst ab 96:
+// Granada und Cosenza bleiben grün, die Gipfel der Sierra Nevada, der Sila und der Ätna werden weiß
+export function schneeGrenze(y) {
+  const lat = GEO.latN - y * GEO.dLat;
+  return 62 + Math.max(0, Math.min(1, (41 - lat) / 4)) * 34;
+}
+function erhebung(W, x, y) {
+  const i = Math.floor(x), j = Math.floor(y), N = W.N;
+  return W.elev && i >= 0 && j >= 0 && i < N && j < N ? W.elev[j * N + i] : 0;
+}
+// Bleibt hier kein Schnee liegen? Im warmen Süden nicht, außer hoch im Gebirge
+export function schneefreiAt(W, x, y) { return warmAt(W, x, y) && erhebung(W, x, y) <= schneeGrenze(y); }
+// Wie winterlich es an einer Stelle wird: 0 an der Mittelmeerküste, 1 im Norden und hoch im Gebirge
+export function winterKaelte(W, x, y) {
+  const berg = Math.max(0, Math.min(1, (erhebung(W, x, y) - (schneeGrenze(y) - 4)) / 8));
+  return Math.max(1 - bodenAnteile(W, x, y).trocken, berg);
+}

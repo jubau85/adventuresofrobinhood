@@ -23,7 +23,8 @@ import { FACTIONS } from './data.js';
 import { changeRep, addRenown } from './politics.js';
 import { herren, herrState, herrDisplayName, herrById } from './herren.js';
 import { KINGDOMS, kingdomOfRealm, kingOf, activeAt } from './landfrieden.js';
-import { difficulty, herrKasse } from './lehen.js';
+import { difficulty, herrKasse, halterOrte } from './lehen.js';
+import { ownedShires, shireSites } from './shires.js';
 
 const FH_FEHDE_AB = -45;     // so tief, dann droht die Fehde
 const FH_TROTZ_AB = -75;     // so tief, dann auch im Landfrieden
@@ -90,6 +91,13 @@ export function fehdeZwischen(a, b) {
 }
 // Eine Nachricht aus der Welt der Herren: Du hörst sie, wenn sie dich angeht; im Mehrspieler hören die Mitspieler sie nach
 // ihrem Ort (mpherren.js). ohne: der Platz, der sie schon selbst gemeldet hat
+// Welches Dorf eine Fehde trifft: offenes Land (Dörfer, Märkte, Weiler), nicht gerade erst überfallen; es zahlt danach
+// eine Weile weniger (lehen.js ortErtrag)
+function fhOpferOrt(orte) {
+  const day = G.s.day, raided = G.s.raided || (G.s.raided = {});
+  const frei = orte.filter((s) => s && (s.type === 'dorf' || s.type === 'markt' || s.klein) && !((raided[s.id] ?? -99) > day - 10));
+  return frei.length ? frei[Math.floor(Math.random() * frei.length)] : null;
+}
 function fhKunde(text, ids, kind = 'info', ohne = null) {
   if (ohne !== 'ich' && !(ohne && G.mp && ohne === G.mp.seat) && fhHoert(...ids)) log(text, kind);
   if (G.mpHerrKunde) G.mpHerrKunde(text, ids, kind, ohne);
@@ -225,7 +233,9 @@ export function herrWeltAnwenden(op, ohne = null) {
 // Die Herren der Gegend für ein Turnier: weltlich, nicht geächtet; sie werden eingeladen und reiten hin
 G.herrenTurnierRitter = (site, day, n = 3, r = 380) => {
   if (!G.herrenNahe || fhGast() || !(n > 0)) return [];
-  const lords = G.herrenNahe(site.x, site.y, r, true).filter((x) => !herrFreiwild(x.id)).slice(0, n);
+  // Zum Turnier der Christen reiten keine Herren des Kalifen (und umgekehrt)
+  const islam = site.faction === 'almohaden';
+  const lords = G.herrenNahe(site.x, site.y, r, true).filter((x) => !herrFreiwild(x.id) && ((herrById(x.id) || {}).faction === 'almohaden') === islam).slice(0, n);
   if (G.herrenEinladen) G.herrenEinladen(lords.map((x) => x.id), site.id, day);
   return lords.map((x) => {
     const l = herrById(x.id), o = herrState(l);
@@ -412,7 +422,11 @@ function fhWeltTag() {
       const [x, y] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
       fhEhre(y, -1); fhAddRel(x, y, -3);
       if (Math.random() < 0.04 && !herrState(herrById(x)).bann) fhBann(x, `Seine Leute haben in der Fehde gegen ${fhName(y)} Kirchengut geplündert`);
-      else if (Math.random() < 0.35) fhKunde(`In der Fehde zwischen ${fhName(f.a)} und ${fhName(f.b)} brennen Dörfer: ${fhCap(fhName(x))} verheert das Land von ${fhName(y)}.`, [x, y]);
+      else {
+        const ort = fhOpferOrt(halterOrte(y));
+        if (ort) G.s.raided[ort.id] = day;
+        if (Math.random() < 0.35) fhKunde(`In der Fehde zwischen ${fhName(f.a)} und ${fhName(f.b)} brennen Dörfer${ort ? ` um ${ort.name}` : ''}: ${fhCap(fhName(x))} verheert das Land von ${fhName(y)}.`, [x, y]);
+      }
     }
     // Ein Treffen in der Ferne kann einen das Leben kosten (nicht, wenn er gerade leibhaftig in der Nähe eines Menschen reitet)
     if (Math.random() < 0.02) {
@@ -469,7 +483,9 @@ function fhHeldTag() {
     if (G.s.castle && Math.random() < 0.12 && !f.vonHeld) {
       const verlust = Math.min(G.s.gold, 15 + Math.floor(Math.random() * 30));
       G.s.gold -= verlust;
-      log(`Leute von ${fhName(f.a)} haben deine Bauern überfallen und Vieh weggetrieben (−${verlust} Gold an Abgaben).`, 'bad');
+      const ort = fhOpferOrt(ownedShires().flatMap((id) => shireSites(id)));
+      if (ort) G.s.raided[ort.id] = day;
+      log(`Leute von ${fhName(f.a)} haben ${ort ? `${ort.name} überfallen` : 'deine Bauern überfallen'} und Vieh weggetrieben (−${verlust} Gold).${ort ? ` ${ort.name} zahlt eine Weile weniger Abgaben.` : ''}`, 'bad');
     }
     if (day - f.seit > 20 && Math.random() < 0.05) fhFehdeEnde(f, `${fhCap(fhName(f.a))} ist der Fehde müde und lässt dir Frieden anbieten. Die Fehde ist beendet.`);
   }

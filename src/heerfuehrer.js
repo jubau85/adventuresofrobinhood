@@ -290,7 +290,7 @@ export const HOSTS = {
     army: 'heer_almohaden', faction: 'almohaden', th: null, title: 'Die Heerführer des Kalifen',
     realms: ['an', 'ka', 'pt', 'ar'], home: ['an'], border: { ka: 220 * MAP_S, pt: 220 * MAP_S, ar: 180 * MAP_S }, rec: 1.3, qual: 1,
     leaders: [
-      { id: 'mansur', name: 'Kalif al-Mansur', trait: 'bedacht', text: 'Abu Yusuf Yaqub, der Siegreiche, Herr von Marrakesch und Sevilla, der Moscheen baut und Heere sammelt.' },
+      { id: 'mansur', name: 'Abd al-Wahid', trait: 'bedacht', text: 'Abu Muhammad Abd al-Wahid, Sohn des Abu Hafs und Bruder des Abu Yahya, führt das Heer des Kalifen. Der Kalif selbst hält in Sevilla Hof und stößt zum Heer, wenn es in die große Schlacht geht.' },
       { id: 'abu_yahya', name: 'Abu Yahya', trait: 'kuehn', text: 'Ein Scheich der Hintata aus dem Haus des Abu Hafs, der die Vorhut des Kalifen führt.' },
       { id: 'sanadid', name: 'Ibn Sanadid', trait: 'raeuber', text: 'Ein andalusischer Feldherr, der jeden Pass der Sierra Morena kennt und die Grenzlande der Christen plündert.' },
     ],

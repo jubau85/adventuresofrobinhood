@@ -19,6 +19,8 @@ export const HN_GLEICH = {
 
 // Amtsinhaber um 1194: { n: Name in der Landessprache, t: Titel (sonst der aus der Karte), f: weiblich }
 export const HN_FIX = {
+  // Al-Andalus und die Balearen: der Kalif der Almohaden und der Emir der Banu Ghaniya
+  'g:andalus': { t: 'Kalif', n: 'Abu Yusuf Yaqub al-Mansur' }, 'g:mallorca': { t: 'Emir', n: 'Abd Allah ibn Ishaq ibn Ghaniya' },
   // England, Wales, Schottland, Irland
   'b:york': { n: 'Geoffrey Plantagenet' }, 'b:durham': { n: 'Hugh du Puiset' }, 'b:lincoln': { n: 'Hugh of Avalon' },
   'b:worcester': { n: 'Henry de Sully' }, 'b:standrews': { n: 'Roger de Beaumont', t: 'Bischof' },
@@ -148,7 +150,7 @@ export const HN_FIX = {
 const HN_REALM = {
   en: 'en', wa: 'en', sc: 'en', ir: 'en', nd: 'fr', aq: 'fr', fr: 'fr', fl: 'fr', ok: 'oc', rh: 'fr', ch: 'de', de: 'de', at: 'de',
   nl: 'nl', dk: 'nord', se: 'nord', no: 'nord', pl: 'pl', hu: 'hu', it: 'it', si: 'it', ko: 'it', ka: 'es', le: 'es', na: 'es',
-  ar: 'ca', pt: 'pt',
+  ar: 'ca', pt: 'pt', an: 'arab',
 };
 const HN_ORT = { strassburg: 'de', genf: 'fr', lausanne: 'fr', sitten: 'fr', prag: 'cs', albarracin: 'es', trient: 'it' };
 export function hnSprache(site) { return HN_ORT[site.id] || HN_REALM[site.realm] || 'de'; }
@@ -211,7 +213,7 @@ export function hnRegional(full, lang) {
 
 // Ein Name aus der Gegend (fest für denselben Schlüssel): Vorname, beim weltlichen Herrn mit Sitz
 const HN_POOL = { en: 'england', fr: 'franken', oc: 'franken', it: 'italien', es: 'iberien', ca: 'iberien', pt: 'iberien', nl: 'niederlande',
-  nord: 'nord', pl: 'polen', cs: 'polen', hu: 'ungarn', de: 'reich' };
+  nord: 'nord', pl: 'polen', cs: 'polen', hu: 'ungarn', de: 'reich', arab: 'andalus' };
 const HN_REALM_POOL = { sc: 'schotten', ir: 'iren' };
 function hnHash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 export function hnErfinde(site, key, female = false, weltlich = false) {
@@ -220,6 +222,8 @@ export function hnErfinde(site, key, female = false, weltlich = false) {
   const list = female ? pool.f : pool.m;
   const v = list[hnHash(key) % list.length];
   if (!weltlich) return v;
+  // Im Land der Almohaden: Rufname und Vatersname (Yusuf ibn Umar)
+  if (lang === 'arab') { const w = list.filter((x) => x !== v); return `${v} ibn ${w[hnHash(key + 'v') % w.length]}`; }
   const von = HN_VON[lang] || 'von';
   const ort = site.name;
   return /^[AEIOUÉÈÂÎÔ]/.test(ort) && (lang === 'fr' || lang === 'oc' || lang === 'en') ? `${v} d’${ort}` : `${v} ${von} ${ort}`;

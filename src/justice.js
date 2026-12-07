@@ -76,6 +76,8 @@ function vuGegend(s) {
   if (s.realm === 'pr' && (s.lon || 20) < 19.5 && (s.lat || 54) > 56.5) return 'sv';
   return VU_REICH[s.realm] || 'en';
 }
+// Rufname eines Mannes aus der Gegend um den Ort s (für Veteranen mit Beinamen aus dem Feld)
+export function leuteVorname(s) { return pick((VU_NAMEN[vuGegend(s)] || VU_NAMEN.en).m); }
 export function vuAmt(s) { return VU_AMT[s && s.realm] || 'Vogt'; }
 // Name eines Verurteilten aus der Gegend um den Ort s
 export function vuName(s) {

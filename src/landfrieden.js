@@ -30,6 +30,8 @@ export const KINGDOMS = {
   aragon: { name: 'Aragón', in: 'in Aragón', realms: ['ar'], faction: 'aragon', king: 'König Alfons von Aragón' },
   navarra: { name: 'Navarra', in: 'in Navarra', realms: ['na'], faction: 'navarra', king: 'König Sancho' },
   portugal: { name: 'Portugal', in: 'in Portugal', realms: ['pt'], faction: 'portugal', king: 'König Sancho von Portugal' },
+  // Im Kalifat gibt es keinen Landfrieden der Christen, aber einen Herrscher, der die Acht verhängt und Krieg erklärt
+  andalus: { name: 'Al-Andalus', in: 'in al-Andalus', realms: ['an'], faction: 'almohaden', king: 'der Kalif al-Mansur', keinLf: true },
 };
 const POINTS = { angriff: 1, pvp: 1, belagerung: 2, fehde: 2, kerker: 2 };
 const WAR_AT = 3;
@@ -64,7 +66,7 @@ G.dailyLandfrieden = (world) => {
         warLog(`Der Landfrieden ${K.in} ist abgelaufen. Fehden sind wieder erlaubt.`, 'info');
         continue;
       }
-      if (cur) continue;
+      if (cur || K.keinLf) continue;
       // Wo der Krieg um das Land noch tobt, ruft niemand Landfrieden aus
       if (K.theater && !warEnded(K.theater)) continue;
       if (Math.random() < 0.012) {

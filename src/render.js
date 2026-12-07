@@ -22,7 +22,7 @@ import { nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
-import { bodenZone, bodenAnteile, warmAt } from './boden.js';
+import { bodenZone, bodenAnteile, warmAt, schneefreiAt, schneeGrenze } from './boden.js';
 import { showLifeBars, showHitNumbers, houseStyle, helleBlitze } from './optionen.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
@@ -30,7 +30,7 @@ import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
 import { tourneyLayout, pavilionSpot, tourneyCore } from './tournament.js';
 import { gallowsFor, vuOffenesGrab } from './justice.js';
-import { snowLevel, lookSeason, treeSeason, weatherKind, precip, blitzLage, windNow, windName, windStufe } from './weather.js';
+import { snowLevel, lookSeason, treeSeason, objSeason, snowHier, weatherKind, precip, blitzLage, windNow, windName, windStufe } from './weather.js';
 import { abandonedId } from './dynamics.js';
 import { homeGateClosed, homeSite } from './siege.js';
 import { herrById } from './herren.js';
@@ -117,6 +117,26 @@ let cacheSeason = -1;
 let partLook = '';                 // Aussehen (Schnee ja/nein, Bäume), mit dem Burgen und Häuser zuletzt gebaut wurden
 let sprites = null, spriteSeason = -1;
 let staticParts = [];
+// Raster über die festen Teile (Felder zu je SG_N × SG_N): Das Bild sucht nur die Fächer im Ausschnitt ab, statt bei
+// jedem Bild alle Teile der Welt (über 50000) dreimal durchzugehen
+const SG_N = 16;
+let staticGrid = new Map();
+function indexStatic() {
+  const m = new Map();
+  for (const part of staticParts) {
+    const k = (Math.floor(part.x / SG_N) + 2) * 8192 + Math.floor(part.y / SG_N) + 2;
+    const l = m.get(k);
+    if (l) l.push(part); else m.set(k, [part]);
+  }
+  staticGrid = m;
+}
+// Fächer, die das Rechteck (mit Rand r Felder) berühren
+function staticIn(x0, x1, y0, y1, r = 0) {
+  const out = [];
+  const gx0 = Math.floor((x0 - r) / SG_N) + 2, gx1 = Math.floor((x1 + r) / SG_N) + 2, gy0 = Math.floor((y0 - r) / SG_N) + 2, gy1 = Math.floor((y1 + r) / SG_N) + 2;
+  for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const l = staticGrid.get(gx * 8192 + gy); if (l) out.push(l); }
+  return out;
+}
 let castleParts = [];
 let lights = [];
 let smoke = [];
@@ -211,7 +231,7 @@ const FIG = 0.72;
 // Höhe einer 1,8 m großen 3D-Figur in Figureneinheiten (vor FIG); sie sind schlanker als die gezeichneten, daher etwas größer
 const FIG3D_H = 26;
 
-function winterize(col) { const lv = snowLevel(); return lv > 0 ? mix(col, '#f0f4f4', 0.68 * lv) : col; }
+function winterize(col) { const lv = snowHier(); return lv > 0 ? mix(col, '#f0f4f4', 0.68 * lv) : col; }
 
 function addLight(x, y, z, r = 26, strength = 1) { lights.push({ x, y, z: z + baseZ, r, s: strength }); }
 
@@ -854,21 +874,21 @@ function tourneyParts() {
 const TH_P5 = {"th_schranke_y":[34.0,33.4,0.3333],"th_schranke_y_winter":[34.0,33.4,0.3333],"th_tribuene_x":[89.5,83.12,0.3333],"th_tribuene_x_winter":[89.38,83.06,0.3333],"th_tribuene_y":[90.0,83.12,0.3333],"th_tribuene_y_winter":[90.0,83.0,0.3333],"th_zelt_eckig":[39.75,72.0,0.3333],"th_zelt_eckig_winter":[39.62,72.31,0.3333],"th_zelt_koenig":[48.25,79.75,0.3333],"th_zelt_koenig_winter":[48.12,79.44,0.3333],"th_zelt_lang":[52.25,49.38,0.3333],"th_zelt_lang_winter":[52.25,49.5,0.3333],"th_zelt_rund":[40.0,78.5,0.3333],"th_zelt_rund_winter":[39.88,78.94,0.3333],"th_aufsteigeblock":[14.12,20.44,0.3333],"th_aufsteigeblock_winter":[14.0,20.12,0.3333],"th_faesser":[21.38,23.81,0.3333],"th_faesser_winter":[21.5,23.5,0.3333],"th_fahne":[34.25,87.0,0.3333],"th_fahne_winter":[33.38,87.31,0.3333],"th_herold":[30.88,36.19,0.3333],"th_herold_winter":[30.75,36.25,0.3333],"th_lanzenbock":[23.25,24.5,0.3333],"th_lanzenbock_winter":[23.5,24.5,0.3333],"th_lanzenstaender":[21.0,49.75,0.3333],"th_lanzenstaender_winter":[20.88,49.31,0.3333],"th_preistisch":[17.0,19.25,0.3333],"th_preistisch_winter":[16.88,18.94,0.3333],"th_ruestungsstaender":[8.88,36.31,0.3333],"th_ruestungsstaender_winter":[8.88,36.69,0.3333],"th_schildbaum":[21.5,44.5,0.3333],"th_schildbaum_winter":[21.5,44.5,0.3333],"th_schranke_x":[34.0,33.4,0.3333],"th_schranke_x_winter":[34.0,33.4,0.3333],"th_anker":[16.5,28.38,0.3333],"th_anker_winter":[16.5,28.38,0.3333],"th_boot_x":[34.62,45.06,0.3333],"th_boot_x_winter":[34.25,45.0,0.3333],"th_boot_y":[33.75,55.62,0.3333],"th_boot_y_winter":[33.88,55.56,0.3333],"th_kogge_x":[76.88,133.69,0.3333],"th_kogge_x_2":[84.62,143.56,0.3333],"th_kogge_x_2_winter":[84.62,143.19,0.3333],"th_kogge_x_winter":[83.38,130.44,0.3333],"th_kogge_y":[88.75,139.62,0.3333],"th_kogge_y_2":[83.75,153.12,0.3333],"th_kogge_y_2_winter":[83.75,153.12,0.3333],"th_kogge_y_winter":[84.38,144.44,0.3333],"th_kran":[64.88,77.19,0.3333],"th_kran_winter":[64.88,77.19,0.3333],"th_ladung":[21.25,30.88,0.3333],"th_ladung_winter":[21.25,30.88,0.3333],"th_poller":[12.25,21.75,0.3333],"th_poller_winter":[12.12,21.69,0.3333],"th_ruderboot":[31.38,36.81,0.3333],"th_ruderboot_winter":[31.5,36.88,0.3333],"th_steg_x":[34.0,48.6,0.3333],"th_steg_x_winter":[34.0,48.6,0.3333],"th_steg_y":[34.0,48.6,0.3333],"th_steg_y_winter":[34.0,48.6,0.3333]};
 // Paket Orte (tools/orte.py): Anker in Weltpixeln, Mitte der Grundfläche
 const ORTE_P5 = {"ort_baumstumpf_axt":[17.39,31.8,0.3333],"ort_baumstumpf_axt_winter":[17.39,31.8,0.3333],"ort_erzhaufen":[25.27,46.55,0.3333],"ort_erzhaufen_winter":[25.27,46.55,0.3333],"ort_feuerstelle":[25.99,32.3,0.3333],"ort_feuerstelle_winter":[25.99,32.3,0.3333],"ort_steinkreuz":[11.85,34.48,0.3333],"ort_steinkreuz_winter":[11.85,34.48,0.3333],"ort_votivbaum":[47.08,76.35,0.3333],"ort_votivbaum_winter":[47.08,76.35,0.3333],"ort_wegschrein":[10.99,36.2,0.3333],"ort_wegschrein_winter":[10.99,36.2,0.3333]};
-function ortPick(n) { const w = `ort_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `ort_${n}`; if (!P5[id] && ORTE_P5[id]) P5[id] = ORTE_P5[id]; return ORTE_P5[id] && wantArt(id) ? id : null; }
+function ortPick(n) { const w = `ort_${n}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `ort_${n}`; if (!P5[id] && ORTE_P5[id]) P5[id] = ORTE_P5[id]; return ORTE_P5[id] && wantArt(id) ? id : null; }
 // Stadtmauer-Baukasten (tools/stadtmauer.py): Anker auf der Feldmitte, Weltpixel
 const SM_P5 = {"sm_stadtmauer_ecke_nw_no":[37.0,60.25,0.3333],"sm_stadtmauer_ecke_nw_no_schaden_1":[37.0,60.25,0.3333],"sm_stadtmauer_ecke_nw_no_schaden_1_winter":[36.0,60.25,0.3333],"sm_stadtmauer_ecke_nw_no_schaden_2":[36.5,52.25,0.3333],"sm_stadtmauer_ecke_nw_no_schaden_2_winter":[36.0,52.25,0.3333],"sm_stadtmauer_ecke_nw_no_winter":[36.0,60.25,0.3333],"sm_stadtmauer_ecke_nw_sw":[37.75,61.0,0.3333],"sm_stadtmauer_ecke_nw_sw_schaden_1":[37.75,61.0,0.3333],"sm_stadtmauer_ecke_nw_sw_schaden_1_winter":[37.5,60.0,0.3333],"sm_stadtmauer_ecke_nw_sw_schaden_2":[41.0,52.25,0.3333],"sm_stadtmauer_ecke_nw_sw_schaden_2_winter":[41.25,52.25,0.3333],"sm_stadtmauer_ecke_nw_sw_winter":[37.5,60.0,0.3333],"sm_stadtmauer_ecke_so_no":[30.25,60.25,0.3333],"sm_stadtmauer_ecke_so_no_schaden_1":[30.25,60.25,0.3333],"sm_stadtmauer_ecke_so_no_schaden_1_winter":[29.0,60.25,0.3333],"sm_stadtmauer_ecke_so_no_schaden_2":[29.75,52.25,0.3333],"sm_stadtmauer_ecke_so_no_schaden_2_winter":[29.25,52.25,0.3333],"sm_stadtmauer_ecke_so_no_winter":[29.0,60.25,0.3333],"sm_stadtmauer_ecke_so_sw":[35.5,54.75,0.3333],"sm_stadtmauer_ecke_so_sw_schaden_1":[35.5,49.5,0.3333],"sm_stadtmauer_ecke_so_sw_schaden_1_winter":[35.5,49.5,0.3333],"sm_stadtmauer_ecke_so_sw_schaden_2":[37.0,38.0,0.3333],"sm_stadtmauer_ecke_so_sw_schaden_2_winter":[36.75,38.0,0.3333],"sm_stadtmauer_ecke_so_sw_winter":[35.5,54.75,0.3333],"sm_stadtmauer_x":[35.5,60.0,0.3333],"sm_stadtmauer_x_schaden_1":[35.5,60.0,0.3333],"sm_stadtmauer_x_schaden_1_winter":[35.5,60.0,0.3333],"sm_stadtmauer_x_schaden_2":[35.5,52.25,0.3333],"sm_stadtmauer_x_schaden_2_winter":[35.5,52.25,0.3333],"sm_stadtmauer_x_winter":[35.5,60.0,0.3333],"sm_stadtmauer_y":[35.5,61.5,0.3333],"sm_stadtmauer_y_schaden_1":[35.5,54.75,0.3333],"sm_stadtmauer_y_schaden_1_winter":[35.5,54.75,0.3333],"sm_stadtmauer_y_schaden_2":[37.0,52.25,0.3333],"sm_stadtmauer_y_schaden_2_winter":[37.0,52.25,0.3333],"sm_stadtmauer_y_winter":[35.5,60.25,0.3333],"sm_stadttor_x":[49.75,89.12,0.3333],"sm_stadttor_x_schaden_1":[49.75,89.12,0.3333],"sm_stadttor_x_schaden_1_winter":[49.25,89.12,0.3333],"sm_stadttor_x_schaden_2":[49.75,89.12,0.3333],"sm_stadttor_x_schaden_2_winter":[49.25,89.12,0.3333],"sm_stadttor_x_winter":[49.25,89.12,0.3333],"sm_stadttor_x_zu":[51.25,89.12,0.3333],"sm_stadttor_x_zu_winter":[50.75,91.88,0.3333],"sm_stadttor_y":[46.0,89.12,0.3333],"sm_stadttor_y_schaden_1":[46.25,89.12,0.3333],"sm_stadttor_y_schaden_1_winter":[46.25,90.38,0.3333],"sm_stadttor_y_schaden_2":[46.25,89.12,0.3333],"sm_stadttor_y_schaden_2_winter":[46.25,89.12,0.3333],"sm_stadttor_y_winter":[46.0,90.38,0.3333],"sm_stadttor_y_zu":[45.5,89.12,0.3333],"sm_stadttor_y_zu_winter":[44.75,89.12,0.3333],"sm_stadtturm":[43.75,81.62,0.3333],"sm_stadtturm_dach":[41.75,106.62,0.3333],"sm_stadtturm_dach_schaden_1":[41.75,106.62,0.3333],"sm_stadtturm_dach_schaden_1_winter":[41.75,106.62,0.3333],"sm_stadtturm_dach_schaden_2":[43.0,82.62,0.3333],"sm_stadtturm_dach_schaden_2_winter":[43.0,82.62,0.3333],"sm_stadtturm_dach_winter":[41.75,106.62,0.3333],"sm_stadtturm_schaden_1":[43.75,81.62,0.3333],"sm_stadtturm_schaden_1_winter":[43.0,81.62,0.3333],"sm_stadtturm_schaden_2":[40.5,80.88,0.3333],"sm_stadtturm_schaden_2_winter":[40.75,80.88,0.3333],"sm_stadtturm_winter":[43.0,81.62,0.3333]};
 // Holzburg-Baukasten (tools/holzburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
 const HB_P5 = {"hb_motte_treppe_so":[106.75,222.45,0.3333],"hb_motte_treppe_so_schaden_1":[106.75,222.45,0.3333],"hb_motte_treppe_so_schaden_1_winter":[92.5,222.45,0.3333],"hb_motte_treppe_so_schaden_2":[106.75,206.45,0.3333],"hb_motte_treppe_so_schaden_2_winter":[92.5,206.45,0.3333],"hb_motte_treppe_so_winter":[92.5,222.45,0.3333],"hb_motte_treppe_sw":[106.75,222.45,0.3333],"hb_motte_treppe_sw_schaden_1":[106.75,222.45,0.3333],"hb_motte_treppe_sw_schaden_1_winter":[92.5,222.45,0.3333],"hb_motte_treppe_sw_schaden_2":[106.75,207.7,0.3333],"hb_motte_treppe_sw_schaden_2_winter":[92.5,207.7,0.3333],"hb_motte_treppe_sw_winter":[92.5,222.45,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen":[32.75,59.75,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1":[32.75,59.5,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_1_winter":[33.0,59.5,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2":[39.0,60.25,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_schaden_2_winter":[39.0,60.25,0.3333],"hb_palisade_ecke_nw_no_aussen_aussen_winter":[32.5,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen":[44.25,60.0,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1":[43.75,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_1_winter":[43.75,59.75,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2":[42.5,59.5,0.3333],"hb_palisade_ecke_nw_no_innen_innen_schaden_2_winter":[41.75,59.5,0.3333],"hb_palisade_ecke_nw_no_innen_innen_winter":[43.75,60.0,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen":[38.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1":[39.5,59.75,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_1_winter":[40.5,59.75,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2":[36.5,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_schaden_2_winter":[36.75,59.25,0.3333],"hb_palisade_ecke_nw_sw_aussen_innen_winter":[39.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen":[47.75,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1":[48.0,59.75,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_1_winter":[48.0,59.75,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2":[46.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_schaden_2_winter":[46.0,59.25,0.3333],"hb_palisade_ecke_nw_sw_innen_aussen_winter":[47.75,59.25,0.3333],"hb_palisade_ecke_so_no_aussen_innen":[17.0,59.5,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1":[17.25,59.5,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_1_winter":[17.25,59.5,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2":[18.0,58.75,0.3333],"hb_palisade_ecke_so_no_aussen_innen_schaden_2_winter":[17.75,58.75,0.3333],"hb_palisade_ecke_so_no_aussen_innen_winter":[17.0,59.5,0.3333],"hb_palisade_ecke_so_no_innen_aussen":[32.0,59.5,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1":[32.0,59.5,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_1_winter":[32.0,59.5,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2":[21.0,58.75,0.3333],"hb_palisade_ecke_so_no_innen_aussen_schaden_2_winter":[21.0,58.75,0.3333],"hb_palisade_ecke_so_no_innen_aussen_winter":[32.0,59.5,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen":[44.5,53.0,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1":[44.5,52.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_1_winter":[44.5,52.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2":[41.25,47.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_schaden_2_winter":[41.25,47.75,0.3333],"hb_palisade_ecke_so_sw_aussen_aussen_winter":[44.5,53.0,0.3333],"hb_palisade_ecke_so_sw_innen_innen":[31.5,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1":[31.5,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_1_winter":[31.5,52.5,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2":[31.5,48.25,0.3333],"hb_palisade_ecke_so_sw_innen_innen_schaden_2_winter":[31.75,48.25,0.3333],"hb_palisade_ecke_so_sw_innen_innen_winter":[31.5,52.5,0.3333],"hb_palisade_x_aussen":[34.5,59.0,0.3333],"hb_palisade_x_aussen_schaden_1":[35.0,59.25,0.3333],"hb_palisade_x_aussen_schaden_1_winter":[34.5,59.25,0.3333],"hb_palisade_x_aussen_schaden_2":[32.75,59.75,0.3333],"hb_palisade_x_aussen_schaden_2_winter":[32.5,59.75,0.3333],"hb_palisade_x_aussen_winter":[34.5,59.0,0.3333],"hb_palisade_x_innen":[46.0,59.0,0.3333],"hb_palisade_x_innen_schaden_1":[46.0,59.5,0.3333],"hb_palisade_x_innen_schaden_1_winter":[46.0,59.5,0.3333],"hb_palisade_x_innen_schaden_2":[43.0,59.0,0.3333],"hb_palisade_x_innen_schaden_2_winter":[43.0,59.0,0.3333],"hb_palisade_x_innen_winter":[46.0,59.0,0.3333],"hb_palisade_y_aussen":[46.0,59.0,0.3333],"hb_palisade_y_aussen_schaden_1":[46.0,58.75,0.3333],"hb_palisade_y_aussen_schaden_1_winter":[46.0,58.75,0.3333],"hb_palisade_y_aussen_schaden_2":[43.0,59.75,0.3333],"hb_palisade_y_aussen_schaden_2_winter":[43.0,59.75,0.3333],"hb_palisade_y_aussen_winter":[46.0,59.0,0.3333],"hb_palisade_y_innen":[32.75,59.0,0.3333],"hb_palisade_y_innen_schaden_1":[34.5,59.75,0.3333],"hb_palisade_y_innen_schaden_1_winter":[34.5,59.75,0.3333],"hb_palisade_y_innen_schaden_2":[31.75,60.0,0.3333],"hb_palisade_y_innen_schaden_2_winter":[31.75,60.0,0.3333],"hb_palisade_y_innen_winter":[32.75,59.0,0.3333],"hb_palisadentor_x":[62.25,107.88,0.3333],"hb_palisadentor_x_schaden_1":[62.25,107.88,0.3333],"hb_palisadentor_x_schaden_1_winter":[61.75,107.88,0.3333],"hb_palisadentor_x_schaden_2":[61.0,91.88,0.3333],"hb_palisadentor_x_schaden_2_winter":[61.0,91.88,0.3333],"hb_palisadentor_x_winter":[61.75,107.88,0.3333],"hb_palisadentor_x_zu":[62.5,107.88,0.3333],"hb_palisadentor_x_zu_winter":[61.75,107.88,0.3333],"hb_palisadentor_y":[62.5,107.88,0.3333],"hb_palisadentor_y_schaden_1":[62.5,107.88,0.3333],"hb_palisadentor_y_schaden_1_winter":[61.5,107.88,0.3333],"hb_palisadentor_y_schaden_2":[62.0,91.88,0.3333],"hb_palisadentor_y_schaden_2_winter":[61.0,91.88,0.3333],"hb_palisadentor_y_winter":[61.5,107.88,0.3333],"hb_palisadentor_y_zu":[62.5,107.88,0.3333],"hb_palisadentor_y_zu_winter":[61.5,107.88,0.3333],"hb_palisadenturm":[62.25,107.88,0.3333],"hb_palisadenturm_schaden_1":[62.25,107.88,0.3333],"hb_palisadenturm_schaden_1_winter":[61.0,107.88,0.3333],"hb_palisadenturm_schaden_2":[61.0,91.88,0.3333],"hb_palisadenturm_schaden_2_winter":[61.0,91.88,0.3333],"hb_palisadenturm_winter":[61.0,107.88,0.3333]};
-function hbPick(n) { const w = `hb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `hb_${n}`; if (!P5[id] && HB_P5[id]) P5[id] = HB_P5[id]; return HB_P5[id] && wantArt(id) ? id : null; }
+function hbPick(n) { const w = `hb_${n}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `hb_${n}`; if (!P5[id] && HB_P5[id]) P5[id] = HB_P5[id]; return HB_P5[id] && wantArt(id) ? id : null; }
 // Steinburg-Baukasten (tools/steinburg.py): Anker auf der Mitte des (unteren) Feldes, Weltpixel
 const SB_P5 = {"sb_burgmauer_x_aussen":[38.0,83.38,0.3333],"sb_burgmauer_x_aussen_schaden_1":[38.0,83.38,0.3333],"sb_burgmauer_x_aussen_schaden_1_winter":[37.25,83.38,0.3333],"sb_burgmauer_x_aussen_schaden_2":[36.75,75.38,0.3333],"sb_burgmauer_x_aussen_schaden_2_winter":[36.5,75.38,0.3333],"sb_burgmauer_x_aussen_winter":[37.25,83.38,0.3333],"sb_burgmauer_x_innen":[38.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1":[38.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_1_winter":[37.0,88.38,0.3333],"sb_burgmauer_x_innen_schaden_2":[41.0,80.62,0.3333],"sb_burgmauer_x_innen_schaden_2_winter":[41.0,80.62,0.3333],"sb_burgmauer_x_innen_winter":[37.0,88.38,0.3333],"sb_burgmauer_y_aussen":[35.0,83.12,0.3333],"sb_burgmauer_y_aussen_schaden_1":[35.0,83.12,0.3333],"sb_burgmauer_y_aussen_schaden_1_winter":[35.0,83.12,0.3333],"sb_burgmauer_y_aussen_schaden_2":[36.25,75.38,0.3333],"sb_burgmauer_y_aussen_schaden_2_winter":[36.25,75.38,0.3333],"sb_burgmauer_y_aussen_winter":[35.0,83.12,0.3333],"sb_burgmauer_y_innen":[36.0,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1":[36.0,88.38,0.3333],"sb_burgmauer_y_innen_schaden_1_winter":[35.75,88.38,0.3333],"sb_burgmauer_y_innen_schaden_2":[37.75,80.62,0.3333],"sb_burgmauer_y_innen_schaden_2_winter":[35.0,80.62,0.3333],"sb_burgmauer_y_innen_winter":[35.75,88.38,0.3333],"sb_burgtor_x":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_1_winter":[48.75,134.38,0.3333],"sb_burgtor_x_schaden_2":[49.0,134.38,0.3333],"sb_burgtor_x_schaden_2_winter":[49.0,134.38,0.3333],"sb_burgtor_x_winter":[48.75,134.38,0.3333],"sb_burgtor_x_zu":[49.0,134.38,0.3333],"sb_burgtor_x_zu_winter":[48.75,134.38,0.3333],"sb_burgtor_y":[46.0,135.38,0.3333],"sb_burgtor_y_schaden_1":[46.0,135.38,0.3333],"sb_burgtor_y_schaden_1_winter":[46.0,135.38,0.3333],"sb_burgtor_y_schaden_2":[46.0,135.38,0.3333],"sb_burgtor_y_schaden_2_winter":[46.0,135.38,0.3333],"sb_burgtor_y_winter":[44.75,135.38,0.3333],"sb_burgtor_y_zu":[44.5,134.38,0.3333],"sb_burgtor_y_zu_winter":[44.5,134.38,0.3333],"sb_burgturm":[46.25,132.0,0.3333],"sb_burgturm_schaden_1":[46.5,132.0,0.3333],"sb_burgturm_schaden_1_winter":[46.25,132.0,0.3333],"sb_burgturm_schaden_2":[48.75,133.25,0.3333],"sb_burgturm_schaden_2_winter":[46.25,132.0,0.3333],"sb_burgturm_winter":[46.25,132.0,0.3333],"sb_donjon":[131.0,298.0,0.3333],"sb_donjon_schaden_1":[131.0,298.0,0.3333],"sb_donjon_schaden_1_winter":[128.75,298.0,0.3333],"sb_donjon_schaden_2":[131.0,298.0,0.3333],"sb_donjon_schaden_2_winter":[128.75,298.0,0.3333],"sb_donjon_winter":[128.75,298.0,0.3333],"sb_festungsturm":[39.5,150.38,0.3333],"sb_festungsturm_schaden_1":[39.5,150.38,0.3333],"sb_festungsturm_schaden_1_winter":[40.5,150.38,0.3333],"sb_festungsturm_schaden_2":[42.75,150.38,0.3333],"sb_festungsturm_schaden_2_winter":[42.0,150.38,0.3333],"sb_festungsturm_winter":[40.5,150.38,0.3333]};
 function sbPick(n, stil) {
   if (stil) { const r = bsPick(stil, n); if (r !== undefined) return r; }
-  const w = `sb_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null;
+  const w = `sb_${n}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `sb_${n}`; if (!P5[id] && SB_P5[id]) P5[id] = SB_P5[id]; return SB_P5[id] && wantArt(id) ? id : null;
 }
 function smPick(n, stil) {
   if (stil) { const r = bsPick(stil, n); if (r !== undefined) return r; }
-  const w = `sm_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null;
+  const w = `sm_${n}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `sm_${n}`; if (!P5[id] && SM_P5[id]) P5[id] = SM_P5[id]; return SM_P5[id] && wantArt(id) ? id : null;
 }
 // Bauweise der Steinburgen und Stadtmauern nach dem Reich des Ortes (tools/burg_baukasten.py --stil, src/burgstile.js).
 // England, Wales, Schottland, Irland, Normandie, Aquitanien und Flandern behalten den normannischen Baukasten; die
@@ -888,13 +908,13 @@ export function burgStil(site) {
 function bsPick(stil, n) {
   const b = `bs_${stil}_${n}`;
   if (!BURGSTIL_P5[b] || !artKnown(b)) return undefined;
-  const w = `${b}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : b;
+  const w = `${b}_winter`, id = objSeason() === 3 && artKnown(w) ? w : b;
   if (!P5[id]) P5[id] = BURGSTIL_P5[id];
   return wantArt(id) ? id : null;
 }
 // Grundbild eines Teils für artPending: das regionale, wenn es das gibt
 function bsBase(pre, stil, n) { const b = `bs_${stil}_${n}`; return stil && BURGSTIL_P5[b] && artKnown(b) ? b : `${pre}_${n}`; }
-function thPick(n) { const w = `th_${n}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `th_${n}`; if (!P5[id] && TH_P5[id]) P5[id] = TH_P5[id]; return wantArt(id) ? id : null; }
+function thPick(n) { const w = `th_${n}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `th_${n}`; if (!P5[id] && TH_P5[id]) P5[id] = TH_P5[id]; return wantArt(id) ? id : null; }
 // Tribüne: das Bild längs x, Zuschauer auf drei Bankreihen
 function drawTribune(c, x, y, col, crowd) {
   const id = thPick('tribuene_x');
@@ -1042,7 +1062,7 @@ function drawGallows(c, g, hanged) {
 // bisher gezeichnet (onArt baut die Teile dann neu).
 const STAETTEN_P5 = {"abtei_brand":[161.33,173.1,0.3333],"abtei_brand_winter":[160.33,173.1,0.3333],"balkenstapel":[31.33,20.33,0.3333],"balkenstapel_winter":[30.67,20.33,0.3333],"belagerungsturm":[66.33,155.47,0.3333],"belagerungsturm_bruecke":[66.0,135.8,0.3333],"belagerungsturm_bruecke_winter":[65.67,135.8,0.3333],"belagerungsturm_winter":[66.33,155.47,0.3333],"brueckturm":[113.67,180.83,0.3333],"brueckturm_winter":[113.67,180.83,0.3333],"cashel":[65.0,186.6,0.3333],"cashel_winter":[63.33,186.6,0.3333],"eibe":[67.33,77.47,0.3333],"eibe_winter":[67.0,77.47,0.3333],"felsenburg":[101.0,148.8,0.3333],"felsenburg_winter":[92.33,148.8,0.3333],"fischerboot_d0":[21.67,14.8,0.3333],"fischerboot_d0_winter":[21.67,14.8,0.3333],"fischerboot_d1":[20.0,16.47,0.3333],"fischerboot_d1_winter":[20.0,16.47,0.3333],"fischerboot_d2":[23.67,15.13,0.3333],"fischerboot_d2_winter":[23.67,15.13,0.3333],"fischerboot_d3":[27.0,14.47,0.3333],"fischerboot_d3_winter":[26.67,14.47,0.3333],"fischerboot_d4":[24.0,13.8,0.3333],"fischerboot_d4_winter":[23.33,13.8,0.3333],"fischerboot_d5":[20.33,16.47,0.3333],"fischerboot_d5_winter":[20.33,16.47,0.3333],"fischerboot_d6":[23.0,14.13,0.3333],"fischerboot_d6_winter":[23.0,14.13,0.3333],"fischerboot_d7":[25.0,14.47,0.3333],"fischerboot_d7_winter":[25.0,14.47,0.3333],"grab":[50.33,27.83,0.3333],"grab_winter":[50.33,27.83,0.3333],"hafenturm":[82.0,189.83,0.3333],"hafenturm_winter":[82.0,189.83,0.3333],"halde":[49.0,29.1,0.3333],"halde_eisen":[49.0,29.1,0.3333],"halde_eisen_winter":[49.33,29.1,0.3333],"halde_salz":[48.67,29.1,0.3333],"halde_salz_winter":[49.33,29.1,0.3333],"halde_winter":[49.33,29.1,0.3333],"hoehle":[64.0,67.17,0.3333],"hoehle_winter":[57.0,67.17,0.3333],"klause":[46.0,44.17,0.3333],"klause_winter":[44.67,44.17,0.3333],"leiter_steil":[16.33,59.27,0.3333],"leiter_steil_winter":[16.33,59.27,0.3333],"leitern":[34.33,24.73,0.3333],"leitern_winter":[34.0,24.73,0.3333],"louvre_bau":[105.67,112.5,0.3333],"louvre_bau_winter":[105.67,112.5,0.3333],"messehalle":[117.0,143.63,0.3333],"messehalle_winter":[117.0,143.63,0.3333],"mineneingang_1":[42.0,33.7,0.3333],"mineneingang_1_winter":[41.0,33.7,0.3333],"mineneingang_2":[42.0,33.7,0.3333],"mineneingang_2_winter":[40.0,33.7,0.3333],"pfaehle_d0":[25.67,23.37,0.3333],"pfaehle_d0_winter":[25.33,23.37,0.3333],"pfaehle_d1":[23.0,18.03,0.3333],"pfaehle_d1_winter":[23.0,18.03,0.3333],"pfaehle_d2":[15.67,23.37,0.3333],"pfaehle_d2_winter":[15.0,23.37,0.3333],"pfaehle_d3":[8.33,30.03,0.3333],"pfaehle_d3_winter":[5.67,30.03,0.3333],"pfaehle_d4":[16.0,33.37,0.3333],"pfaehle_d4_winter":[13.67,33.37,0.3333],"pfaehle_d5":[22.67,33.7,0.3333],"pfaehle_d5_winter":[23.0,33.7,0.3333],"pfaehle_d6":[25.67,33.37,0.3333],"pfaehle_d6_winter":[24.67,33.37,0.3333],"pfaehle_d7":[24.67,30.37,0.3333],"pfaehle_d7_winter":[22.33,30.37,0.3333],"pferchzaun":[58.0,37.4,0.3333],"pferchzaun_winter":[57.67,37.4,0.3333],"quelle":[42.0,26.83,0.3333],"quelle_winter":[42.0,26.83,0.3333],"ramme_d0":[54.0,47.43,0.3333],"ramme_d0_winter":[54.0,47.43,0.3333],"ramme_d1":[41.67,52.77,0.3333],"ramme_d1_winter":[41.33,52.77,0.3333],"ramme_d2":[54.0,47.77,0.3333],"ramme_d2_winter":[54.0,47.77,0.3333],"ramme_d3":[56.33,43.1,0.3333],"ramme_d3_winter":[56.0,43.1,0.3333],"ramme_d4":[54.0,47.43,0.3333],"ramme_d4_winter":[54.0,47.43,0.3333],"ramme_d5":[41.67,52.77,0.3333],"ramme_d5_winter":[41.33,52.77,0.3333],"ramme_d6":[54.0,47.77,0.3333],"ramme_d6_winter":[54.0,47.77,0.3333],"ramme_d7":[60.0,43.1,0.3333],"ramme_d7_winter":[58.67,43.1,0.3333],"reginald":[72.67,180.5,0.3333],"reginald_winter":[72.67,180.5,0.3333],"rundturm_ir":[56.67,170.37,0.3333],"rundturm_ir_winter":[56.67,170.37,0.3333],"schranke":[66.67,18.63,0.3333],"schranke_winter":[66.67,18.63,0.3333],"steine":[54.33,44.5,0.3333],"steine_winter":[53.0,44.5,0.3333],"stollen":[69.33,61.57,0.3333],"stollen_eisen":[70.33,61.57,0.3333],"stollen_eisen_winter":[62.33,61.57,0.3333],"stollen_salz":[65.67,61.57,0.3333],"stollen_salz_winter":[62.67,61.57,0.3333],"stollen_winter":[62.67,61.57,0.3333],"stonehenge":[104.33,69.5,0.3333],"stonehenge_winter":[104.33,69.5,0.3333],"tor_huegel":[134.33,136.87,0.3333],"tor_huegel_winter":[133.67,136.87,0.3333],"white_tower":[93.0,185.47,0.3333],"white_tower_winter":[93.67,185.47,0.3333],"zollhaus":[47.0,43.23,0.3333],"zollhaus_winter":[47.0,43.23,0.3333]};
 function staettePick(n) {
-  const w = `${n}_winter`, nm = lookSeason() === 3 && STAETTEN_P5[w] ? w : n, id = `staette_${nm}`;
+  const w = `${n}_winter`, nm = objSeason() === 3 && STAETTEN_P5[w] ? w : n, id = `staette_${nm}`;
   if (!STAETTEN_P5[nm]) return null;
   if (!P5[id]) P5[id] = STAETTEN_P5[nm];
   return wantArt(id) ? id : null;
@@ -1058,7 +1078,7 @@ function drawStollen(c, b) {
   drawShadow(c, b.x, b.y, b.wx, b.wy, 30, 0.18);
   drawBox(c, b.x, b.y, b.wx, b.wy, 20, rock, 0, 'stone');
   drawBox(c, b.x + 0.3, b.y - 0.25, b.wx * 0.6, b.wy * 0.55, 10, '#918779', 20, 'stone');
-  if (lookSeason() !== 3) { const [gx, gy] = P(b.x, b.y, 30); c.fillStyle = 'rgba(95,140,60,0.75)'; c.beginPath(); c.ellipse(gx + 4, gy + 2, 16, 5, 0, 0, Math.PI * 2); c.fill(); }
+  if (objSeason() !== 3) { const [gx, gy] = P(b.x, b.y, 30); c.fillStyle = 'rgba(95,140,60,0.75)'; c.beginPath(); c.ellipse(gx + 4, gy + 2, 16, 5, 0, 0, Math.PI * 2); c.fill(); }
   // Mundloch an der Vorderseite
   const L = (u, z) => facePoint(b.x, b.y, b.wx, b.wy, 'L', u, z);
   const q = [L(0.32, 0), L(0.62, 0), L(0.62, 13), L(0.32, 13)];
@@ -1084,7 +1104,7 @@ function drawHalde(c, b) {
   c.fillStyle = shade(base, 1.15); c.beginPath(); c.ellipse(x - 5, y - 11, 13, 6, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = shade(base, 0.6);
   for (let k = 0; k < 18; k++) { const ox = ((k * 29) % 44) - 22, oy = ((k * 17) % 16) - 9; c.fillRect(x + ox, y + oy - 2, 2.2, 1.6); }
-  if (lookSeason() === 3) { c.fillStyle = 'rgba(240,244,244,0.85)'; c.beginPath(); c.ellipse(x - 5, y - 13, 11, 4.5, 0, 0, Math.PI * 2); c.fill(); }
+  if (objSeason() === 3) { c.fillStyle = 'rgba(240,244,244,0.85)'; c.beginPath(); c.ellipse(x - 5, y - 13, 11, 4.5, 0, 0, Math.PI * 2); c.fill(); }
 }
 
 // ---------------------------------------------------------------- Einsiedelei
@@ -1126,13 +1146,13 @@ function drawMystic(c, b) {
       const a = (k / 9) * Math.PI * 2, sx = b.x + Math.cos(a) * 1.15, sy = b.y + Math.sin(a) * 0.95;
       const h = 13 + r() * 9;
       drawBox(c, sx, sy, 0.22, 0.16, h, k % 2 ? '#8e8a80' : '#9c978b', 0, 'stone');
-      if (lookSeason() !== 3) { const [mx, my] = P(sx, sy, h * 0.4); c.fillStyle = 'rgba(100,130,70,0.6)'; c.fillRect(mx - 3, my, 3, 3); }
+      if (objSeason() !== 3) { const [mx, my] = P(sx, sy, h * 0.4); c.fillStyle = 'rgba(100,130,70,0.6)'; c.fillRect(mx - 3, my, 3, 3); }
     }
     drawBox(c, b.x, b.y, 0.5, 0.3, 4, '#8a857a', 0, 'stone');
   } else if (f === 'grab') {
     // Langes Hügelgrab mit Steinportal
     const [x, y] = P(b.x, b.y, 0);
-    const g = lookSeason() === 3 ? '#e3e9e9' : '#5f8a3a';
+    const g = objSeason() === 3 ? '#e3e9e9' : '#5f8a3a';
     c.fillStyle = shade(g, 0.8); c.beginPath(); c.ellipse(x - 4, y - 2, 34, 13, -0.46, 0, Math.PI * 2); c.fill();
     c.fillStyle = g; c.beginPath(); c.ellipse(x - 6, y - 6, 28, 10, -0.46, 0, Math.PI * 2); c.fill();
     for (const [dx, dy, h] of [[0.7, 0.75, 16], [1.05, 0.45, 18], [0.35, 1.0, 14]]) drawBox(c, b.x + dx, b.y + dy, 0.24, 0.2, h, '#9a958a', 0, 'stone');
@@ -1318,7 +1338,7 @@ function drawHouseFlames(c, b) {
 // Friedhof: hintere Hälfte mit Gräbern, vordere Zaunhälfte getrennt
 // Gemalter Friedhof (tools/friedhof.py): Gräber, Friedhofskreuz, Zaunstücke und Tor, je mit Winterbild; dazu die Gefallenen.
 // Fußpunkte in Weltpixeln (Gefallene in Figureneinheiten), Maßstab 1/3.
-const fhId = (name) => { const w = `fh_${name}_winter`; return lookSeason() === 3 && ART[w] ? w : `fh_${name}`; };
+const fhId = (name) => { const w = `fh_${name}_winter`; return objSeason() === 3 && ART[w] ? w : `fh_${name}`; };
 const ZAUN_LEN = 0.51, TOR_LEN = 0.58;
 // Zaun von (ax, ay) nach (bx, by), längs x oder y: Stücke gleicher Länge, von hinten nach vorn gezeichnet.
 // Das Bild läuft vom linken Pfosten nach rechts oben (längs −y); gespiegelt läuft es nach links oben (längs −x).
@@ -1785,7 +1805,7 @@ function drawMotte(c, b) {
   const mh = 26, R = 1.45;
   const g = P(b.x, b.y, 0), t = P(b.x, b.y, mh);
   const RX = R * 45, RY = R * 22.6, rx = R * 0.5 * 45, ry = R * 0.5 * 22.6;
-  const grass = lookSeason() === 3 ? '#dfe5e4' : lookSeason() >= 2 ? '#8f8a48' : '#6f9b45';
+  const grass = objSeason() === 3 ? '#dfe5e4' : objSeason() >= 2 ? '#8f8a48' : '#6f9b45';
   c.fillStyle = 'rgba(40,50,30,0.25)'; c.beginPath(); c.ellipse(g[0] + 6, g[1] + 2, RX + 8, RY + 4, 0, 0, Math.PI * 2); c.fill();
   const grad = c.createLinearGradient(g[0] - RX, 0, g[0] + RX, 0);
   grad.addColorStop(0, shade(grass, 1.12)); grad.addColorStop(1, shade(grass, 0.72));
@@ -1887,7 +1907,7 @@ function drawTor(c, b) {
   const mh = 70, R = 2.5;
   const g = P(b.x, b.y, 0), t = P(b.x, b.y, mh);
   const RX = R * 45, RY = R * 22.6;
-  const grass = lookSeason() === 3 ? '#dfe5e4' : lookSeason() >= 2 ? '#8f8a48' : '#6f9b45';
+  const grass = objSeason() === 3 ? '#dfe5e4' : objSeason() >= 2 ? '#8f8a48' : '#6f9b45';
   const grad = c.createLinearGradient(g[0] - RX, 0, g[0] + RX, 0);
   grad.addColorStop(0, shade(grass, 1.15)); grad.addColorStop(1, shade(grass, 0.68));
   c.fillStyle = grad;
@@ -1967,7 +1987,7 @@ function drawWallRuin(c, o) {
   const [px, py] = P(o.x, o.y, o.h);
   c.fillStyle = shade(col, 0.8);
   c.fillRect(px - 3, py - 2, 3, 2); c.fillRect(px + 4, py - 1, 2, 1);
-  if (lookSeason() !== 3) { c.fillStyle = 'rgba(90,120,50,0.6)'; c.fillRect(px - 6, py + 1, 5, 2); }
+  if (objSeason() !== 3) { c.fillStyle = 'rgba(90,120,50,0.6)'; c.fillRect(px - 6, py + 1, 5, 2); }
 }
 
 function drawLonghall(c, b) {
@@ -2214,14 +2234,58 @@ function drawFence(c, b) {
   c.beginPath(); c.moveTo(a, bb); c.lineTo(d, e); c.moveTo(a, bb + 4); c.lineTo(d, e + 4); c.stroke();
 }
 
+// Rundholz-Stapel: unten drei Stämme, darüber zwei, ganz oben einer (mehr als sechs: ein zweiter Stapel daneben).
+// Jeder Stamm ist etwas anders lang, dick und versetzt, hat Rinde mit Licht oben und Schatten unten, ein paar
+// Risse und Astlöcher und an der sichtbaren Stirnseite helles Hirnholz mit Jahresringen und dunklem Rindenrand.
+const LOG_ROWS = [[0, 0.2, 0.4], [0.1, 0.3], [0.2]];
 function drawLogs(c, x, y, n) {
-  for (let k = 0; k < n; k++) {
-    const yy = y + (k % 3) * 0.22, z = Math.floor(k / 3) * 5;
-    drawBox(c, x, yy, 1.0, 0.18, 4, '#7a5636', z);
-    const [ex, ey] = P(x + 0.5, yy, z + 2);
-    c.fillStyle = '#c9a274'; c.beginPath(); c.ellipse(ex, ey, 2, 2.4, 0, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#8a6a44'; c.lineWidth = 0.6; c.beginPath(); c.ellipse(ex, ey, 1, 1.2, 0, 0, Math.PI * 2); c.stroke();
+  let k = 0;
+  for (let st = 0; k < n; st++) {
+    const sy = y + st * 0.62;
+    for (let row = 0; row < LOG_ROWS.length && k < n; row++) {
+      for (const oy of LOG_ROWS[row]) { if (k >= n) break; drawStamm(c, x, sy + oy, row, Math.round(x * 37 + y * 91) + k * 13); k++; }
+    }
   }
+}
+function drawStamm(c, x, y, row, seed) {
+  const h1 = hash2(seed, 1, 71), h2 = hash2(seed, 2, 71), h3 = hash2(seed, 3, 71);
+  const r = 2.1 + h1 * 0.8;                                  // Halbmesser in Bildpunkten
+  const rw = r / HW;                                         // derselbe Halbmesser quer in Feldern
+  const len = 0.9 + h2 * 0.2, off = (h3 - 0.5) * 0.14;
+  const x0 = x - len / 2 + off, x1 = x + len / 2 + off;
+  const zc = r + row * r * 1.75;                             // liegt auf der Reihe darunter
+  const A = P(x0, y, zc), B = P(x1, y, zc);
+  const bark = winterize('#5b432d');
+  // Körper: dunkle Unterseite, Rinde, helle Oberkante (wo das Licht von oben fällt)
+  c.lineCap = 'butt';
+  c.strokeStyle = shade('#5b432d', 0.62); c.lineWidth = r * 2.5;
+  c.beginPath(); c.moveTo(A[0], A[1] + 0.4); c.lineTo(B[0], B[1] + 0.4); c.stroke();
+  c.strokeStyle = bark; c.lineWidth = r * 2.0;
+  c.beginPath(); c.moveTo(A[0], A[1] - 0.3); c.lineTo(B[0], B[1] - 0.3); c.stroke();
+  c.strokeStyle = winterize('#86684a'); c.lineWidth = r * 0.8;
+  c.beginPath(); c.moveTo(A[0], A[1] - r * 0.85); c.lineTo(B[0], B[1] - r * 0.85); c.stroke();
+  // Rindenrisse längs und zwei Astlöcher
+  c.strokeStyle = 'rgba(35,24,14,0.55)'; c.lineWidth = 0.5;
+  c.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const t0 = hash2(seed, 10 + i, 33) * 0.7, t1 = t0 + 0.12 + hash2(seed, 20 + i, 33) * 0.18, dv = (hash2(seed, 30 + i, 33) - 0.5) * r * 1.4;
+    c.moveTo(A[0] + (B[0] - A[0]) * t0, A[1] + (B[1] - A[1]) * t0 + dv); c.lineTo(A[0] + (B[0] - A[0]) * t1, A[1] + (B[1] - A[1]) * t1 + dv);
+  }
+  c.stroke();
+  c.fillStyle = 'rgba(40,27,16,0.7)';
+  for (let i = 0; i < 2; i++) {
+    const t = 0.2 + hash2(seed, 40 + i, 33) * 0.55, dv = (hash2(seed, 50 + i, 33) - 0.6) * r;
+    c.beginPath(); c.ellipse(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t + dv, 0.9, 0.6, 0, 0, Math.PI * 2); c.fill();
+  }
+  // Stirnseite am vorderen Ende: Querschnitt in der y-z-Ebene, also schräg gestellt
+  const ring = (f) => { c.beginPath(); for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI * 2, q = P(x1, y + rw * f * Math.cos(a), zc + r * f * Math.sin(a)); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); } c.closePath(); };
+  ring(1.12); c.fillStyle = shade('#5b432d', 0.8); c.fill();
+  ring(0.92); c.fillStyle = winterize('#d4b07e'); c.fill();
+  c.strokeStyle = 'rgba(150,110,62,0.85)'; c.lineWidth = 0.45;
+  ring(0.62); c.stroke(); ring(0.33); c.stroke();
+  // Trockenriss vom Kern nach außen
+  const m = P(x1, y, zc), e = P(x1, y + rw * 0.8 * Math.cos(h1 * 6), zc + r * 0.8 * Math.sin(h1 * 6));
+  c.strokeStyle = 'rgba(90,60,30,0.7)'; c.lineWidth = 0.5; c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(e[0], e[1]); c.stroke();
 }
 
 function drawStones(c, x, y, n) {
@@ -2250,42 +2314,75 @@ function drawKieshaufen(c, x, y) {
   c.fillStyle = '#6e685c';
   for (let k = 0; k < 9; k++) { const a = hash2(Math.round(x * 10), k, 51), b2 = hash2(Math.round(y * 10), k, 77); c.fillRect(px - 9 + a * 18, py - 1 - b2 * 8 * (1 - Math.abs(a - 0.5) * 1.6), 1.2, 1.2); }
 }
+// Ein trockener Platz nahe (x, y) für Lager, Karren und Baustoff des Bautrupps: nicht im Fluss, nicht in der Furt und
+// nicht auf der Brücke, mit etwas Abstand zum Ufer (der Uferrand ist schon halb Wasser). Arbeiter dürfen auf die fertigen
+// Brückenfelder (brueckeOk), aber nicht in die Furt. Ringweise gesucht; nichts gefunden → null (dann weglassen).
+function trockenBei(x, y, brueckeOk = false, r = 3) {
+  const W = G.world;
+  if (!W) return [x, y];
+  const N = W.N, rand = brueckeOk ? 0 : 0.45;
+  const nassAt = (px, py) => {
+    const i = Math.floor(py) * N + Math.floor(px), t = W.tiles[i];
+    return t === T.WATER || (t === T.BRIDGE && (!brueckeOk || !!(W.ford && W.ford[i])));
+  };
+  const nass = (px, py) => nassAt(px, py) || (rand > 0 && (nassAt(px + rand, py) || nassAt(px - rand, py) || nassAt(px, py + rand) || nassAt(px, py - rand)));
+  if (!nass(x, y)) return [x, y];
+  for (let rr = 0.5; rr <= r; rr += 0.5) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4, px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      if (!nass(px, py)) return [px, py];
+    }
+  }
+  return null;
+}
 function bautruppParts(b) {
   const out = [], add = (x, y, f, dd = 0) => out.push({ x, y, d: x + y + dd, z: zAt(x, y), f });
   const sx = -b.dy, sy = b.dx, at = (along, side) => [b.x + b.dx * along + sx * side, b.y + b.dy * along + sy * side];
-  // Karren und Baustoff stehen hinter dem Trupp am Wegrand
-  const hx = b.hinten.x + sx * 0.75, hy = b.hinten.y + sy * 0.75;
-  add(hx, hy, (c) => drawProp(c, { prop: 'karren', x: hx, y: hy, v: b.seed % 2 ? 0.9 : 0.1 }));
-  const [mx, my] = [b.hinten.x - sx * 0.8 + b.dx * 0.4, b.hinten.y - sy * 0.8 + b.dy * 0.4];
-  if (b.stufe >= 3) add(mx, my, (c) => drawStones(c, mx, my, 8));
-  else if (b.stufe === 2) add(mx, my, (c) => drawKieshaufen(c, mx, my));
-  else add(mx, my, (c) => drawLogs(c, mx, my, 4));
-  // Absteckung vor einer neuen Straße
+  // Karren und Baustoff stehen hinter dem Trupp am Wegrand, an der Furt oder Brücke auf dem trockenen Ufer
+  const hk = trockenBei(b.hinten.x + sx * 0.75, b.hinten.y + sy * 0.75);
+  if (hk) { const [hx, hy] = hk; add(hx, hy, (c) => drawProp(c, { prop: 'karren', x: hx, y: hy, v: b.seed % 2 ? 0.9 : 0.1 })); }
+  const mk = trockenBei(b.hinten.x - sx * 0.8 + b.dx * 0.4, b.hinten.y - sy * 0.8 + b.dy * 0.4);
+  if (mk) {
+    const [mx, my] = mk;
+    if (b.stufe >= 3) add(mx, my, (c) => drawStones(c, mx, my, 8));
+    else if (b.stufe === 2) add(mx, my, (c) => drawKieshaufen(c, mx, my));
+    else add(mx, my, (c) => drawLogs(c, mx, my, 4));
+  }
+  // Absteckung vor einer neuen Straße (im Fluss und in der Furt steckt keiner Pflöcke)
+  const W = G.world, imWasser = (x, y) => { if (!W) return false; const i = Math.floor(y) * W.N + Math.floor(x); return W.tiles[i] === T.WATER || (W.tiles[i] === T.BRIDGE && !!(W.ford && W.ford[i])); };
   for (let k = 0; k < b.vorn.length; k++) {
     const p = b.vorn[k], q = b.vorn[k + 1];
     for (const sd of [-0.5, 0.5]) {
-      const x = p.x + sx * sd, y = p.y + sy * sd, n = q ? [q.x + sx * sd, q.y + sy * sd] : [null, null];
+      const x = p.x + sx * sd, y = p.y + sy * sd, n = q && !imWasser(q.x + sx * sd, q.y + sy * sd) ? [q.x + sx * sd, q.y + sy * sd] : [null, null];
+      if (imWasser(x, y)) continue;
       add(x, y, (c) => drawPflock(c, x, y, n[0], n[1]));
     }
   }
   if (b.nacht) {
-    // Nachtlager: Zelt und Feuer neben dem Weg
-    const [tx, ty] = at(-0.3, 1.25), [fx, fy] = at(0.5, 0.95);
-    add(tx, ty, (c) => drawTent(c, { x: tx, y: ty, wx: 0.85, wy: 0.85, site: 'feuer_trupp' }));
-    add(fx, fy, (c) => drawFire(c, { x: fx, y: fy, camp: true }));
-    const [wx, wy] = at(0.2, 1.55);
-    add(wx, wy, (c) => drawWorker(c, wx, wy, null, b.seed, { col: TRUPP_KITTEL[b.seed % 6], speed: 0.6, role: 'bauer', dir: [fx - wx, fy - wy] }));
+    // Nachtlager: Zelt und Feuer neben dem Weg, immer an Land
+    const tk = trockenBei(...at(-0.3, 1.25)), fk = trockenBei(...at(0.5, 0.95));
+    if (tk) { const [tx, ty] = tk; add(tx, ty, (c) => drawTent(c, { x: tx, y: ty, wx: 0.85, wy: 0.85, site: 'feuer_trupp' })); }
+    if (fk) {
+      const [fx, fy] = fk;
+      add(fx, fy, (c) => drawFire(c, { x: fx, y: fy, camp: true }));
+      const wk = trockenBei(fx + sx * 0.6 - b.dx * 0.3, fy + sy * 0.6 - b.dy * 0.3);
+      if (wk) { const [wx, wy] = wk; add(wx, wy, (c) => drawWorker(c, wx, wy, null, b.seed, { col: TRUPP_KITTEL[b.seed % 6], speed: 0.6, role: 'bauer', dir: [fx - wx, fy - wy] })); }
+    }
     return out;
   }
   // Arbeiter: beim Pflaster mehr Steinsetzer mit Hämmern, beim Kies und neuen Wegen mehr Hacken
   const tools = b.stufe >= 3 ? ['hammer', 'hacke', 'hammer', 'hammer', 'hacke'] : b.stufe === 2 ? ['hacke', 'hammer', 'hacke', 'hacke'] : b.neu ? ['hacke', 'axt', 'hacke', 'hammer'] : ['hacke', 'hacke', 'hammer'];
   tools.forEach((t, k) => {
-    const along = 0.45 - k * 0.38, side = (k % 2 ? 1 : -1) * (0.22 + (k % 3) * 0.08), [x, y] = at(along, side);
+    const along = 0.45 - k * 0.38, side = (k % 2 ? 1 : -1) * (0.22 + (k % 3) * 0.08), pk = trockenBei(...at(along, side), true, 1.5);
+    if (!pk) return;
+    const [x, y] = pk;
     const snd = t === 'hammer' ? (b.stufe >= 2 ? 'meissel' : undefined) : t === 'hacke' ? 'stein' : undefined;
     add(x, y, (c) => drawWorker(c, x, y, t, b.seed * 0.7 + k * 1.9, { col: TRUPP_KITTEL[(b.seed + k) % 6], speed: 2.6 + (k % 3) * 0.5, dir: [b.dx, b.dy], sound: snd }));
   });
   // Vorarbeiter mit Messstab am Rand
-  const [vx, vy] = at(0.1, 1.0);
+  const vk = trockenBei(...at(0.1, 1.0));
+  if (!vk) return out;
+  const [vx, vy] = vk;
   add(vx, vy, (c) => drawWorker(c, vx, vy, null, b.seed + 0.4, { col: '#5d4a3a', hat: '#4a3a2a', speed: 0.8, role: 'hirte', staff: true, dir: [-sx, -sy] }));
   return out;
 }
@@ -2324,7 +2421,7 @@ function drawProp(c, b) {
     if (po[3]) return;
   }
   const [x, y] = P(b.x, b.y, 0);
-  const winter = lookSeason() === 3;
+  const winter = objSeason() === 3;
   c.fillStyle = 'rgba(25,35,15,0.2)';
   c.beginPath(); c.ellipse(x + 3, y, 8, 3.5, 0, 0, Math.PI * 2); c.fill();
   switch (b.prop) {
@@ -2518,7 +2615,7 @@ function p5(c, id, x, y, sc = 1, flip = false, color = null, z = 0) {
 Object.assign(P5, {bau_langhaus_rotherwood:[85.12,98.7,0.3333],bau_langhaus_rotherwood_winter:[89.16,93.79,0.3333],bau_langhaus:[85.12,114.16,0.3333],bau_langhaus_winter:[84.83,111.85,0.3333],bau_kate_a:[33.79,48.53,0.3333],bau_kate_a_winter:[36.11,48.95,0.3333],bau_kate_b:[34.32,49.26,0.3333],bau_kate_b_winter:[36.63,49.89,0.3333],bau_taverne:[45.26,53.05,0.3333],bau_taverne_winter:[45.26,59.79,0.3333],bau_galgen:[34.95,47.07,0.3333],bau_galgen_besetzt:[33.69,47.07,0.3333],bau_galgen_winter:[34.65,50.71,0.3333],bau_galgen_besetzt_winter:[34.6,50.61,0.3333]});
 const BAU_FLAECHE = {langhaus_rotherwood:[3.3,1.6],langhaus:[1.6,3.3],kate_a:[0.95,0.95],kate_b:[0.95,0.95],taverne:[1.3,0.94],galgen:[1.2,0.9],galgen_besetzt:[1.2,0.9]};
 // Im Schnee das Winterbild, wenn es geladen ist
-function bauId(name) { const w = `bau_${name}_winter`; return lookSeason() === 3 && ART[w] ? w : `bau_${name}`; }
+function bauId(name) { const w = `bau_${name}_winter`; return objSeason() === 3 && ART[w] ? w : `bau_${name}`; }
 // ---------------------------------------------------------------- Paket York (tools/york.py)
 // Häuser, Kirchen, Kloster, Langhalle, Burghügel, Brücken, Marktstände, Zelte, Brunnen und Kleinkram, je mit
 // Winterbild. YORK: Grundfläche beim Maßstab 1 (Kacheln entlang x und y) und die Seite mit der Tür (L heißt vorn
@@ -2527,7 +2624,7 @@ Object.assign(P5, {"york_holz_1":[38.0,66.5,0.3333],"york_holz_1_winter":[38.0,6
 const YORK = {"holz_1":[0.77,0.95,"L"],"holz_2":[0.95,0.77,"R"],"stein_1":[1.31,0.72,"L"],"stein_2":[1.45,0.92,"R"],"stein_3":[0.9,0.72,"L"],"stroh_2":[0.74,0.99,"R"],"stroh_3":[0.76,1.74,"R"],"stroh_4":[1.15,1.15,"L"],"ziegel_1":[0.77,1.0,"L"],"ziegel_2":[0.74,1.09,"R"],"ziegel_3":[0.69,0.7,"L"],"ziegel_4":[0.66,0.73,"L"],"kathedrale":[1.25,4.27,"L"],"kirche_dorf":[1.41,2.16,"L"],"kloster":[1.71,1.56,"L"],"langhalle":[1.02,4.14,"R"],"brunnen":[0.54,0.54,"L"],"marktstand_1":[1.0,0.36,"L"],"marktstand_2":[0.93,0.46,"L"],"zelt_markt":[0.92,0.92,"L"],"zelt_lager":[0.76,0.61,"L"],"kohlenmeiler":[0.82,0.82,"L"],"fass":[0.28,0.28,"L"],"heu":[0.43,0.43,"L"],"karren":[0.55,0.55,"L"],"kisten":[0.39,0.39,"L"],"feuerstelle":[0.5,0.5,"L"],"sitzstamm":[0.61,0.61,"L"],"bruecke_x":[0.76,0.76,"L"],"bruecke_y":[0.76,0.76,"L"],"bruecke_ecke_nw_no":[0.76,0.76,"L"],"bruecke_ecke_nw_sw":[0.64,0.64,"L"],"bruecke_ecke_so_no":[0.64,0.64,"L"],"bruecke_ecke_so_sw":[0.77,0.77,"L"],"burghuegel":[3.65,3.65,"R"]};
 // Schornsteine im Bild (Weltpixel): dort steigt Rauch auf
 const YORK_RAUCH = { stein_1: [58.75, 7], stein_3: [55.5, 5.5], stroh_2: [24.25, 5.5], stroh_3: [43, 18.75], ziegel_1: [26.25, 12], ziegel_2: [57, 7.5], ziegel_3: [49.5, 5.5], ziegel_4: [54.5, 6.25] };
-function yorkId(name) { const w = `york_${name}_winter`; return lookSeason() === 3 && ART[w] ? w : `york_${name}`; }
+function yorkId(name) { const w = `york_${name}_winter`; return objSeason() === 3 && ART[w] ? w : `york_${name}`; }
 // Ein gemalter Bau auf der Grundfläche wx × wy: gespiegelt, damit die Tür vorn links liegt, oder wenn sonst die lange
 // Seite quer stünde. Maßstab nach der Fläche, ohne weit über die Grundfläche hinauszuragen; die Bilder haben Türen in
 // Menschengröße, darum höchstens maxSc größer
@@ -2902,14 +2999,14 @@ function drawPaintedDamage(c, b, hs, part) {
 let repairPre = -1;
 function preloadRepairArt() {
   if (G.loadingArt || (G.time || 0) < 6) return;
-  const se = lookSeason() === 3 ? 3 : 0;
+  const se = objSeason() === 3 ? 3 : 0;
   if (repairPre === se) return;
   repairPre = se;
   const w = se === 3 ? '_winter' : '';
   for (const id of [`eigen_steinquader_2${w}`, `eigen_bauholz_1${w}`, `sm_stadtmauer_ecke_nw_no_schaden_1${w}`, `hb_motte_treppe_so_schaden_1${w}`]) if (artKnown(id)) wantArt(id);
 }
 // Lose Baustoffe aus Paket 6 (Steinquader, Bauholz), bei Bedarf geladen
-function eigenLoose(name) { const w = `eigen_${name}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `eigen_${name}`; return P5[id] && wantArt(id) ? id : null; }
+function eigenLoose(name) { const w = `eigen_${name}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `eigen_${name}`; return P5[id] && wantArt(id) ? id : null; }
 function drawHouseSprite(c, b, hs) {
   // Baukasten-Häuser bringen ihren Schatten im Bild mit
   if (!hs.kit) drawShadow(c, b.x, b.y, b.wx, b.wy, b.h + b.rh * 0.7);
@@ -2928,7 +3025,7 @@ function drawHouseSprite(c, b, hs) {
 // den Orten Flanderns (realm 'fl') und auf dem Land ringsum. FLAND: Grundfläche beim Maßstab 1 und Türseite wie YORK.
 Object.assign(P5, {"fl_backhaus":[49.38,86.75,0.3333],"fl_backhaus_winter":[49.38,86.75,0.3333],"fl_fachwerk":[45.12,103.12,0.3333],"fl_fachwerk_winter":[45.12,103.12,0.3333],"fl_giebel_1":[39.62,115.12,0.3333],"fl_giebel_1_winter":[39.62,115.12,0.3333],"fl_giebel_2":[40.25,118.62,0.3333],"fl_giebel_2_winter":[40.25,118.62,0.3333],"fl_giebel_3":[38.0,110.5,0.3333],"fl_giebel_3_winter":[38.0,110.5,0.3333],"fl_gildehaus":[61.0,106.25,0.3333],"fl_gildehaus_winter":[61.0,106.25,0.3333],"fl_godshuis":[78.5,84.5,0.3333],"fl_godshuis_winter":[78.5,84.5,0.3333],"fl_hof":[72.5,80.38,0.3333],"fl_hof_winter":[72.5,80.38,0.3333],"fl_kate":[42.38,74.25,0.3333],"fl_kate_winter":[42.38,74.25,0.3333],"fl_scheune":[62.0,89.75,0.3333],"fl_scheune_winter":[62.0,89.75,0.3333],"fl_speicher":[40.62,128.88,0.3333],"fl_speicher_winter":[40.62,128.88,0.3333],"fl_weberhaus":[48.38,69.25,0.3333],"fl_weberhaus_winter":[48.38,69.25,0.3333],"fl_belfried":[24.62,211.12,0.3333],"fl_belfried_winter":[24.62,211.12,0.3333],"fl_tuchhalle":[106.0,142.25,0.3333],"fl_tuchhalle_winter":[106.0,142.25,0.3333],"fl_kirche":[105.62,215.75,0.3333],"fl_kirche_winter":[105.62,215.75,0.3333],"fl_tretkran":[40.0,93.0,0.3333],"fl_tretkran_winter":[40.0,93.0,0.3333],"fl_gravensteen":[111.5,183.19,0.3333],"fl_gravensteen_winter":[111.5,183.19,0.3333],"fl_windmuehle":[67.5,139.12,0.3333],"fl_windmuehle_winter":[67.5,139.12,0.3333],"fl_tuchstand":[29.38,36.06,0.3333],"fl_tuchstand_winter":[29.5,36.12,0.3333],"fl_tuchrahmen":[50.25,41.62,0.3333],"fl_tuchrahmen_winter":[50.38,41.69,0.3333],"fl_bierfaesser":[20.5,26.12,0.3333],"fl_bierfaesser_winter":[20.38,26.19,0.3333],"fl_faerbebottiche":[24.88,23.81,0.3333],"fl_faerbebottiche_winter":[24.88,23.81,0.3333],"fl_flachs":[18.5,25.0,0.3333],"fl_flachs_winter":[18.38,24.94,0.3333],"fl_netzgestell":[29.5,28.62,0.3333],"fl_netzgestell_winter":[29.62,28.56,0.3333],"fl_wollballen":[22.5,26.88,0.3333],"fl_wollballen_winter":[22.5,26.88,0.3333],"fl_lastkahn":[50.38,28.44,0.3333],"fl_lastkahn_winter":[50.5,28.5,0.3333],"fl_kaimauer_x":[44.0,37.0,0.3333],"fl_kaimauer_x_winter":[44.0,37.0,0.3333],"fl_kaimauer_y":[44.0,37.0,0.3333],"fl_kaimauer_y_winter":[44.0,37.0,0.3333],"fl_kaimauer_ecke":[44.0,37.0,0.3333],"fl_kaimauer_ecke_winter":[44.0,37.0,0.3333],"fl_kaimauer_x_rand":[44.0,37.0,0.3333],"fl_kaimauer_x_rand_winter":[44.0,37.0,0.3333],"fl_kaimauer_y_rand":[44.0,37.0,0.3333],"fl_kaimauer_y_rand_winter":[44.0,37.0,0.3333],"fl_steinbruecke_x":[44.0,37.0,0.3333],"fl_steinbruecke_x_winter":[44.0,37.0,0.3333],"fl_steinbruecke_y":[44.0,37.0,0.3333],"fl_steinbruecke_y_winter":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_nw_no":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_nw_no_winter":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_nw_sw":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_nw_sw_winter":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_so_no":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_so_no_winter":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_so_sw":[44.0,37.0,0.3333],"fl_steinbruecke_ecke_so_sw_winter":[44.0,37.0,0.3333]});
 const FLAND = {"backhaus":[1.3,1.38,"L"],"fachwerk":[1.21,0.62,"R"],"giebel_1":[1.3,0.83,"L"],"giebel_2":[1.44,0.73,"L"],"giebel_3":[1.27,0.74,"L"],"gildehaus":[2.62,0.74,"L"],"godshuis":[3.44,0.84,"L"],"hof":[3.02,0.85,"L"],"kate":[1.38,0.75,"L"],"scheune":[2.07,1.15,"L"],"speicher":[1.53,0.63,"L"],"weberhaus":[1.67,0.76,"L"],"belfried":[0.66,0.66,"L"],"tuchhalle":[4.7,1.17,"L"],"kirche":[1.26,4.64,"L"],"tretkran":[0.9,0.96,"L"],"gravensteen":[4.4,4.4,"L"],"windmuehle":[0.83,0.83,"L"],"tuchstand":[0.81,0.81,"L"],"tuchrahmen":[1.4,1.4,"L"],"bierfaesser":[0.55,0.55,"L"],"faerbebottiche":[0.68,0.68,"L"],"flachs":[0.48,0.48,"L"],"netzgestell":[0.8,0.8,"L"],"wollballen":[0.62,0.62,"L"],"lastkahn":[1.39,1.39,"L"],"kaimauer_x":[1.0,1.0,"L"],"kaimauer_y":[1.0,1.0,"L"],"kaimauer_ecke":[1.0,1.0,"L"],"kaimauer_x_rand":[1.0,1.0,"L"],"kaimauer_y_rand":[1.0,1.0,"L"],"steinbruecke_x":[1.0,1.0,"L"],"steinbruecke_y":[1.0,1.0,"L"],"steinbruecke_ecke_nw_no":[1.0,1.0,"L"],"steinbruecke_ecke_nw_sw":[1.0,1.0,"L"],"steinbruecke_ecke_so_no":[1.0,1.0,"L"],"steinbruecke_ecke_so_sw":[1.0,1.0,"L"]};
-function flId(name) { const w = `fl_${name}_winter`; return lookSeason() === 3 && ART[w] ? w : `fl_${name}`; }
+function flId(name) { const w = `fl_${name}_winter`; return objSeason() === 3 && ART[w] ? w : `fl_${name}`; }
 const flFit = (name, wx, wy, maxSc, minSc) => fitTo(FLAND, name, wx, wy, maxSc, minSc);
 // Schornsteine im Bild (Weltpixel)
 const FL_RAUCH = { backhaus: [58, 8], fachwerk: [58.25, 8], giebel_1: [28, 10], giebel_2: [32.5, 13], giebel_3: [50, 10.5], gildehaus: [52.5, 8.75], godshuis: [56.75, 18], hof: [55, 10.5], kate: [53.75, 6.75], weberhaus: [61.75, 6.25], speicher: [34.5, 13] };
@@ -3031,7 +3128,7 @@ export function kitHousesOf(r) { return Object.keys(KIT).filter((k) => k.startsW
 // dabei angefordert
 function kitId(key) {
   const w = `haus_${key}_winter`;
-  if (lookSeason() !== 3) return `haus_${key}`;
+  if (objSeason() !== 3) return `haus_${key}`;
   if (ART[w]) return w;
   if (artKnown(w)) wantArt(w);
   return `haus_${key}`;
@@ -3039,7 +3136,7 @@ function kitId(key) {
 // Kathedralen und Pfarrkirchen laden erst bei Bedarf (in der Webfassung ein Paket je Baustil): solange das Bild der
 // Jahreszeit unterwegs ist, lieber nichts zeichnen als kurz die Ersatzkirche
 function kitWait(key) {
-  const w = `haus_${key}_winter`, id = lookSeason() === 3 && artKnown(w) ? w : `haus_${key}`;
+  const w = `haus_${key}_winter`, id = objSeason() === 3 && artKnown(w) ? w : `haus_${key}`;
   if (ART[id] && ART[`haus_${key}`]) return false;
   wantArt(`haus_${key}`); wantArt(id);
   return artPending(id) || artPending(`haus_${key}`);
@@ -3154,7 +3251,7 @@ function drawHouseGround(c, b) {
   const sp = earthSprite(), [px, py] = P(b.x, b.y, 0), rx = b.wx / 2 + 0.5, ry = b.wy / 2 + 0.5;
   const door = hs.flip ? [1, 0] : [0, 1];
   c.save();
-  if (lookSeason() === 3) c.globalAlpha = 0.7;
+  if (objSeason() === 3) c.globalAlpha = 0.7;
   // Einheitskreis in der Ebene: x längs (32, 16), y längs (−32, 16) Weltpixel je Kachel
   c.transform(32 * rx, 16 * rx, -32 * ry, 16 * ry, px, py);
   c.drawImage(sp, -1, -1, 2, 2);
@@ -3689,7 +3786,7 @@ function drawStake(c, x, y, h, k) {
 // Gemalter Pfahl (Sommer oder Winter), etwas breiter als gemalt, damit die Palisade dicht wirkt; f: Anteil der Höhe
 // (Schaden: oben abgebrochen)
 function drawStakeArt(c, x, y, k, f = 1) {
-  const win = lookSeason() === 3 && ART.pal_pfahl_1_winter, n = PAL_N[win ? 1 : 0];
+  const win = objSeason() === 3 && ART.pal_pfahl_1_winter, n = PAL_N[win ? 1 : 0];
   const id = `pal_pfahl_${1 + (k % n)}${win ? '_winter' : ''}`, a = P5[id];
   if (!a || !ART[id]) return false;
   const [px, py] = P(x, y);
@@ -3703,7 +3800,7 @@ function drawStakeArt(c, x, y, k, f = 1) {
 }
 // Palisadentor schräg in die Richtung der Mauer gelegt (die Lücke liegt im Süden, die Mauer läuft dort längs x)
 function drawPalisadeGate(c, x, y) {
-  const id = lookSeason() === 3 && ART.pal_palisade_tor_winter ? 'pal_palisade_tor_winter' : 'pal_palisade_tor', a = P5[id];
+  const id = objSeason() === 3 && ART.pal_palisade_tor_winter ? 'pal_palisade_tor_winter' : 'pal_palisade_tor', a = P5[id];
   const spr = a && ART[id] ? figSprite(id, '#808080') : null;
   if (!spr) return;
   const [px, py] = P(x, y);
@@ -4298,14 +4395,15 @@ function addCastleBuilding(add, id, L, p, s) {
 // Acker als flache Fläche: Furchen und Feldfrucht je nach Jahreszeit
 // Gemalte Saat in Reihen je Jahreszeit: Furchen, junge Saat, halbhohes und reifes Korn, Winterfurchen;
 // nach der Ernte im Herbst Garben. Fehlt die y-Fassung, nimmt es das gespiegelte x-Bild.
-function fieldSprite(ori) {
-  const st = fieldStage(), se = lookSeason();
+function fieldSprite(ori, o) {
+  // Im warmen Süden liegt im Winter kein Schnee auf dem Acker: Er liegt brach
+  const st0 = fieldStage(), st = st0 === 'acker_winter' && o && schneefreiAt(G.world, o.x, o.y) ? 'acker_brach' : st0, se = lookSeason();
   const base = st === 'acker_winter' ? 'feld_winter' : st === 'acker_reif' ? 'feld_reif' : st === 'acker_jung' ? (se === 1 ? 'feld_hoch' : 'feld_jung') : 'feld_brach';
   return ART[`${base}_${ori}`] ? [`${base}_${ori}`, false] : [`${base}_x`, ori === 'y'];
 }
 const harvestTime = () => lookSeason() === 2 && fieldStage() === 'acker_brach';
 function drawFieldObj(c, o) {
-  const [id, flip] = fieldSprite(o.ori);
+  const [id, flip] = fieldSprite(o.ori, o);
   p5(c, id, o.x, o.y, 1, flip);
   if (harvestTime() && o.v < 0.32) p5(c, o.v < 0.16 ? 'garben_1' : 'garben_2', o.x + (o.v - 0.16) * 2, o.y + 0.1, 1);
 }
@@ -4313,11 +4411,11 @@ function drawFieldObj(c, o) {
 function drawCropField(c, f) {
   const se = seasonIndex();
   const x0 = f.x - f.wx / 2, x1 = f.x + f.wx / 2, y0 = f.y - f.wy / 2, y1 = f.y + f.wy / 2;
-  poly(c, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], se === 3 ? '#e4e9e8' : '#7a5a38');
+  poly(c, [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)], se === 3 && !schneefreiAt(G.world, f.x, f.y) ? '#e4e9e8' : '#7a5a38');
   // Gemalt: die Fläche in Zellen von etwa einem Feld, je Zelle ein Saatbild
   if (ART.feld_brach_x) {
     const nx = Math.max(1, Math.round(f.wx)), ny = Math.max(1, Math.round(f.wy)), cw = f.wx / nx, ch = f.wy / ny;
-    const ori = f.wx >= f.wy ? 'x' : 'y', [id, flip] = fieldSprite(ori);
+    const ori = f.wx >= f.wy ? 'x' : 'y', [id, flip] = fieldSprite(ori, f);
     for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) p5(c, id, x0 + (a + 0.5) * cw, y0 + (b + 0.5) * ch, Math.min(cw, ch), flip);
     if (harvestTime()) { const r = mulberry32(Math.round(f.x * 31 + f.y * 17)); for (let k = 0; k < 3; k++) p5(c, k % 2 ? 'garben_1' : 'garben_2', x0 + 0.3 + r() * (f.wx - 0.6), y0 + 0.3 + r() * (f.wy - 0.6)); }
     return;
@@ -4548,7 +4646,7 @@ const eigenGroup = (n) => n.replace(/_(schaden_\d|winter|fruehling|herbst)/g, ''
 // Bild eines Platzes wählen und anfordern: Schnee, Jahreszeit der Felder, Schaden. Noch nicht geladen: null (der Platz
 // wird gezeichnet wie bisher, bis das Bild da ist; dann baut onArt die Burg neu)
 function eigenCands(base, dmg = 0) {
-  const se = lookSeason(), d = dmg ? `_schaden_${dmg}` : '', cands = [];
+  const se = objSeason(), d = dmg ? `_schaden_${dmg}` : '', cands = [];
   if (se === 3) cands.push(`${base}${d}_winter`);
   if (!dmg && base.startsWith('felder')) { if (se === 0) cands.push(`${base}_fruehling`); if (se === 2 || se === 4) cands.push(`${base}_herbst`); }
   cands.push(`${base}${d}`);
@@ -5342,7 +5440,7 @@ function treeSeeAlpha(o, left, top, w, h) {
   return lo + (1 - lo) * u * u * (3 - 2 * u);
 }
 function drawTreeObj(c, o) {
-  const S = spriteSeason === 3 && warmAt(G.world, o.x, o.y) ? bareSprites() : sprites;
+  const S = spriteSeason === 3 && schneefreiAt(G.world, o.x, o.y) ? bareSprites() : sprites;
   const set = o.kind in S ? S[o.kind] : S.laub;
   if (!set) return;
   const sp = set[treeIndex(o, set.length)];
@@ -5577,7 +5675,7 @@ function ortsMaske(W, ci, cj) {
 function groundTex(W, t, look, i, j) {
   const N = W.N, k = j * N + i;
   const land = t === T.GRASS || t === T.ROAD || t === T.FOREST || t === T.HILLS || t === T.FIELD;
-  const z = land ? bodenZone(W, i, j) : 'gruen', warm = z === 'trocken' || z === 'karg';
+  const z = land ? bodenZone(W, i, j) : 'gruen', warm = (z === 'trocken' || z === 'karg') && W.elev[k] <= schneeGrenze(j);
   // Zugefrorene Flüsse und Seen: geschlossenes Eis (das Meer friert nicht zu)
   if ((t === T.WATER || t === T.BRIDGE) && W.frozen && !W.sea[k] && ART.eis) return 'eis';
   if (t === T.WATER || t === T.BRIDGE) return W.sea[k] ? 'wasser_meer' : look >= 3 && !warmAt(W, i + 0.5, j + 0.5) ? 'wasser_winter' : 'wasser_fluss';
@@ -5625,7 +5723,7 @@ function roadTex(W, i, j, look) {
     cityStreetWorld = W; cityStreet = new Set();
     for (const s of W.sites) if (s.cityWall) { const R = s.clear + 2; for (let y = Math.floor(s.y - R); y <= s.y + R; y++) for (let x = Math.floor(s.x - R); x <= s.x + R; x++) if (cityInside(s, x + 0.5, y + 0.5, -1)) cityStreet.add(y * W.N + x); }
   }
-  if (look === 3) return warmAt(W, i + 0.5, j + 0.5) ? 'weg' : 'weg_winter';
+  if (look === 3) return schneefreiAt(W, i + 0.5, j + 0.5) ? 'weg' : 'weg_winter';
   if (cityStreet.has(j * W.N + i)) return 'pflaster';
   // Ausgebaute Straßen (strassen.js): Kies, Steinpflaster; ausgebessert bleibt der Weg im Herbst ohne Schlamm
   const aus = G.wegLook ? G.wegLook(i, j) : 0;
@@ -5642,7 +5740,7 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
   const M = W.M, vh = W.vh, N = W.N;
   const t = W.tiles[j * N + i];
   // Im warmen Süden liegt kein Schnee: dort zählt der verschneite Winter als kahler (grüner) Winter
-  const warmHere = season === 3 && warmAt(W, i + 0.5, j + 0.5);
+  const warmHere = season === 3 && schneefreiAt(W, i + 0.5, j + 0.5);
   const hT = vh[j * M + i], hR = vh[j * M + i + 1], hB = vh[(j + 1) * M + i + 1], hL = vh[(j + 1) * M + i];
   const sx = isoX(i, j) + ox, sy = isoY(i, j) + oy;
   const tp = (u, v) => {
@@ -5706,7 +5804,7 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
   }
 
   // Liegengebliebener Schnee in Flecken, je mehr, desto dichter die Decke (die gemalten Winterböden haben ihn schon)
-  if (tileSnow > 0 && tileSnow < 1 && !isWater && !(grassArt && season === 3) && !warmAt(W, i + 0.5, j + 0.5)) {
+  if (tileSnow > 0 && tileSnow < 1 && !isWater && !(grassArt && season === 3) && !schneefreiAt(W, i + 0.5, j + 0.5)) {
     const n = Math.floor(hash2(i, j, 41) * 4 * tileSnow + tileSnow * 3.2);
     c.fillStyle = 'rgba(242,246,246,0.92)';
     for (let k = 0; k < n; k++) {
@@ -6367,7 +6465,7 @@ function drawBodenkram(c, W, x0, y0, ox, oy, season) {
     const kp = keep ? keep[k] : 0;
     if (kp === 2) continue;
     const h0 = hash2(i, j, 4711);
-    const warm = warmAt(W, i + 0.5, j + 0.5);
+    const warm = schneefreiAt(W, i + 0.5, j + 0.5);
     const look = season === 3 && warm ? 4 : season;
     const schnee = season === 3 && !warm && tileSnow > 0.5;
     const tex = groundTex(W, t, season, i, j);
@@ -9020,7 +9118,7 @@ export function resetRender() {
   chunkCache.clear();
   cacheSeason = -1;
   sprites = null;
-  staticParts = buildStaticParts();
+  staticParts = buildStaticParts(); indexStatic();
   G.castleDirty = true;
   minimapBase = null;
   smoke = [];
@@ -9191,15 +9289,15 @@ export function render() {
   if (!G.world || !G.s) return;
   ensureSprites();
   nah3dNeuesBild();
-  if (cacheSeason !== lookKey()) {
-    chunkCache.clear(); cacheSeason = lookKey();
-    // Schnee kommt oder geht (auch mitten in der Jahreszeit): Burgen, Häuser und Palisaden mit oder ohne Schnee neu bauen,
-    // sonst bleiben die Winterbilder bis zum nächsten Jahreszeitenwechsel stehen
-    const look = `${lookSeason()}|${treeSeason()}`;
-    if (look !== partLook) { partLook = look; partCache.clear(); G.castleDirty = true; G.staticDirty = true; minimapBase = null; }
+  if (cacheSeason !== lookKey()) { chunkCache.clear(); cacheSeason = lookKey(); minimapBase = null; }
+  {
+    // Schnee kommt oder geht (auch mitten in der Jahreszeit, oder beim Blick vom Norden in den warmen Süden): Burgen,
+    // Häuser und Palisaden mit oder ohne Schnee neu bauen, sonst bleiben die Winterbilder stehen
+    const look = `${objSeason()}|${treeSeason()}`;
+    if (look !== partLook) { partLook = look; partCache.clear(); G.castleDirty = true; G.staticDirty = true; }
   }
   if (G.castleDirty) { castleParts = buildPlayerCastle(); G.castleDirty = false; }
-  if (G.staticDirty) { staticParts = buildStaticParts(); G.staticDirty = false; }
+  if (G.staticDirty) { staticParts = buildStaticParts(); indexStatic(); G.staticDirty = false; }
   lights = [];
 
   // Welt zeichnen (im Pixel- und Retro-Modus in halber Auflösung)
@@ -9254,7 +9352,8 @@ export function render() {
   drawSlab(wc, minX, maxX, minY, maxY);
   drawWaterShimmer(wc, minX, maxX, minY, maxY);
   // Erde um die Häuser (Bodenanschluss), unter allem anderen
-  for (const part of staticParts) { const b = part.b; if (b && b.kind === 'house' && !(b.cons < 1) && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY) drawHouseGround(wc, b); }
+  const sgView = staticIn(minX, maxX, minY, maxY, 4);
+  for (const fach of sgView) for (const part of fach) { const b = part.b; if (b && b.kind === 'house' && !(b.cons < 1) && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY) drawHouseGround(wc, b); }
 
   // Wegmarken
   const p = G.s.player;
@@ -9294,7 +9393,7 @@ export function render() {
       else objs.push({ d: o.x + o.y, z: 0, f: (c) => drawTreeObj(c, o), box: o.box || (o.box = [o.x - 0.25, o.x + 0.25, o.y - 0.25, o.y + 0.25]) });
     }
   }
-  for (const part of staticParts) if (inView(part.x, part.y)) objs.push(part);
+  for (const fach of sgView) for (const part of fach) if (inView(part.x, part.y)) objs.push(part);
   // Handelskoggen auf See und deine eigene Kogge am Liegeplatz (nordsee.js)
   updateSeaCogs(dt);
   for (const k of seaCogs()) if (k.x != null && inView(k.x, k.y)) objs.push({ d: k.x + k.y, z: 0, f: (c) => { c.globalAlpha = Math.max(0, k.alpha); drawShip(c, k); c.globalAlpha = 1; } });
@@ -9370,7 +9469,7 @@ export function render() {
   for (const o of sortObjects(objs)) { baseZ = o.z || 0; o.f(wc); }
   baseZ = 0;
 
-  for (const part of staticParts) if (part.b && part.b.smoke && inView(part.x, part.y)) smokeEmit(part.b.smoke[0], part.b.smoke[1], 0.04);
+  for (const fach of sgView) for (const part of fach) if (part.b && part.b.smoke && inView(part.x, part.y)) smokeEmit(part.b.smoke[0], part.b.smoke[1], 0.04);
   drawSmoke(wc, dt);
   for (const b of greifHoch) { const gx = isoX(b.x, b.y), gy = isoY(b.x, b.y) - zAt(b.x, b.y); drawGreifSchatten(wc, b, gx, gy); drawGreif(wc, b, gx, gy, b.h); }
 
@@ -9790,6 +9889,96 @@ export function miniToWorld(mx, my, v) {
   return { x: (mx - v.dx) / v.s + v.ox, y: (my - v.dy) / v.s + v.oy };
 }
 
+// Kartenzeichen je Ortsart, damit man Stadt, Burg, Kloster, Markt und Dorf auf einen Blick unterscheidet:
+// Stadt = Mauerring mit Türmen, Burg = Turm mit Zinnen, Abtei = Kreuz, Marktflecken = Haus, Halle = Langhaus,
+// Dorf = Punkt (Weiler kleiner), Lager = Zelt, Erzgrube = Schlägel und Eisen, mystischer Ort = Stern.
+// col ist die Farbe des Herrn, k die Grundgröße in Bildpunkten. Gibt die halbe Ausdehnung zurück (für die Namen).
+export const ORTSZEICHEN = [['stadt', 'Stadt'], ['burg', 'Burg'], ['abtei', 'Abtei, Kloster'], ['markt', 'Marktflecken'], ['halle', 'Halle, Hof'], ['dorf', 'Dorf'], ['weiler', 'Weiler'], ['lager', 'Lager'], ['mine', 'Erzgrube'], ['einsiedelei', 'Mystischer Ort']];
+export function drawOrtszeichen(c, art, x, y, k, col) {
+  const ink = '#1d140c', lw = Math.max(1.2, k * 0.32);
+  c.lineJoin = 'round';
+  const fillStroke = () => { c.fillStyle = col; c.fill(); c.strokeStyle = ink; c.lineWidth = lw; c.stroke(); };
+  if (art === 'stadt' || art === 'spieler_stadt') {
+    // Mauerring mit sechs Türmen, innen ein heller Platz
+    const r = k * 1.25;
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); fillStroke();
+    const t = k * 0.42;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2, tx = x + Math.cos(a) * r, ty = y + Math.sin(a) * r;
+      c.beginPath(); c.rect(tx - t, ty - t, t * 2, t * 2); fillStroke();
+    }
+    c.fillStyle = ink; c.beginPath(); c.arc(x, y, k * 0.45, 0, Math.PI * 2); c.fill();
+    return r + t;
+  }
+  if (art === 'burg' || art === 'spieler') {
+    // Turm mit drei Zinnen und dunklem Tor; die eigene Burg trägt einen Wimpel
+    const bw = k * 0.95, bh = k * 1.05, m = bw * 2 / 5;
+    c.beginPath();
+    c.moveTo(x - bw, y + bh); c.lineTo(x - bw, y - bh + m * 0.2);
+    c.lineTo(x - bw, y - bh - m); c.lineTo(x - bw + m, y - bh - m); c.lineTo(x - bw + m, y - bh);
+    c.lineTo(x - m / 2, y - bh); c.lineTo(x - m / 2, y - bh - m); c.lineTo(x + m / 2, y - bh - m); c.lineTo(x + m / 2, y - bh);
+    c.lineTo(x + bw - m, y - bh); c.lineTo(x + bw - m, y - bh - m); c.lineTo(x + bw, y - bh - m);
+    c.lineTo(x + bw, y + bh); c.closePath(); fillStroke();
+    c.fillStyle = ink; c.beginPath(); c.rect(x - k * 0.28, y + bh * 0.15, k * 0.56, bh * 0.85); c.fill();
+    if (art === 'spieler') {
+      c.strokeStyle = ink; c.lineWidth = lw; c.beginPath(); c.moveTo(x, y - bh - m); c.lineTo(x, y - bh - m - k * 1.3); c.stroke();
+      c.fillStyle = '#ffd65a'; c.beginPath(); c.moveTo(x, y - bh - m - k * 1.3); c.lineTo(x + k * 1.1, y - bh - m - k * 1.0); c.lineTo(x, y - bh - m - k * 0.7); c.closePath(); c.fill();
+    }
+    return Math.max(bw, bh + m);
+  }
+  if (art === 'abtei') {
+    // Lateinisches Kreuz
+    const a = k * 0.42, h = k * 1.35;
+    c.beginPath();
+    c.moveTo(x - a, y - h); c.lineTo(x + a, y - h); c.lineTo(x + a, y - h * 0.45); c.lineTo(x + h * 0.85, y - h * 0.45); c.lineTo(x + h * 0.85, y + a - h * 0.45 + a);
+    c.lineTo(x + a, y + a - h * 0.45 + a); c.lineTo(x + a, y + h); c.lineTo(x - a, y + h); c.lineTo(x - a, y + a - h * 0.45 + a);
+    c.lineTo(x - h * 0.85, y + a - h * 0.45 + a); c.lineTo(x - h * 0.85, y - h * 0.45); c.lineTo(x - a, y - h * 0.45); c.closePath(); fillStroke();
+    return h;
+  }
+  if (art === 'markt' || art === 'halle') {
+    // Haus mit Giebel; die Halle ist ein breites, niedriges Langhaus
+    const bw = art === 'halle' ? k * 1.3 : k * 0.95, bh = art === 'halle' ? k * 0.55 : k * 0.75, rh = art === 'halle' ? k * 0.75 : k * 0.95;
+    c.beginPath();
+    c.moveTo(x - bw, y + bh); c.lineTo(x - bw, y - bh * 0.2); c.lineTo(x, y - bh * 0.2 - rh); c.lineTo(x + bw, y - bh * 0.2); c.lineTo(x + bw, y + bh); c.closePath(); fillStroke();
+    if (art === 'markt') { c.fillStyle = ink; c.beginPath(); c.arc(x, y + bh * 0.25, k * 0.3, 0, Math.PI * 2); c.fill(); }
+    return Math.max(bw, bh + rh);
+  }
+  if (art === 'lager') {
+    // Zelt mit Eingang
+    const r = k * 1.15;
+    c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath(); fillStroke();
+    c.fillStyle = ink; c.beginPath(); c.moveTo(x, y - r * 0.05); c.lineTo(x + r * 0.32, y + r * 0.8); c.lineTo(x - r * 0.32, y + r * 0.8); c.closePath(); c.fill();
+    return r;
+  }
+  if (art === 'mine') {
+    // Schlägel und Eisen: zwei gekreuzte Werkzeuge
+    const r = k * 1.15;
+    c.lineCap = 'round';
+    for (const sgn of [1, -1]) {
+      c.strokeStyle = ink; c.lineWidth = lw + k * 0.5; c.beginPath(); c.moveTo(x - r * sgn, y + r); c.lineTo(x + r * 0.7 * sgn, y - r * 0.7); c.stroke();
+      c.strokeStyle = col; c.lineWidth = k * 0.5; c.beginPath(); c.moveTo(x - r * sgn, y + r); c.lineTo(x + r * 0.7 * sgn, y - r * 0.7); c.stroke();
+    }
+    for (const sgn of [1, -1]) {
+      c.save(); c.translate(x + r * 0.7 * sgn, y - r * 0.7); c.rotate(sgn * Math.PI / 4);
+      c.beginPath(); c.rect(-k * 0.75, -k * 0.38, k * 1.5, k * 0.76); fillStroke(); c.restore();
+    }
+    c.lineCap = 'butt';
+    return r * 1.2;
+  }
+  if (art === 'einsiedelei') {
+    const r = k * 1.1;
+    c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    c.closePath(); c.fillStyle = '#d8f0a8'; c.fill(); c.strokeStyle = ink; c.lineWidth = lw; c.stroke();
+    return r;
+  }
+  // Dorf (Punkt) und Weiler (kleinerer Punkt); alles Unbekannte ebenso
+  const r = art === 'weiler' ? k * 0.5 : k * 0.72;
+  c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); fillStroke();
+  return r;
+}
+export function ortszeichenArt(s) { return s.klein ? 'weiler' : s.type; }
+
 // Minikarte: drei Zoomstufen (Bildpunkte je Feld: weit, mittel, nah) und die Lupe unten rechts, die sie umschaltet
 export const MINI_STUFEN = [1.1, 2.6, 5.5];
 export const MINI_LUPE = { w: 44, h: 22 };
@@ -9931,21 +10120,10 @@ export function drawMap(c, w, h, opts = {}) {
     const q = miniPos(s.x, s.y, v);
     if (q.x < -20 || q.y < -20 || q.x > w + 20 || q.y > h + 20) continue;
     const col = abandonedId(s.id) ? '#7a7468' : siteColor(s) || '#ffd65a';
-    const r = s.klein ? (big ? 2.5 : 2) : big ? (s.type === 'stadt' || s.type === 'spieler' ? 4.5 : 3.5) : 3;
-    if (s.type === 'einsiedelei') {
-      // Mystischer Ort: kleiner heller Stern
-      c.fillStyle = '#1d140c'; c.beginPath(); c.arc(q.x, q.y, r + 1.2, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#d8f0a8'; c.beginPath();
-      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 - Math.PI / 2, rr = k % 2 ? r * 0.45 : r * 1.05; c.lineTo(q.x + Math.cos(a) * rr, q.y + Math.sin(a) * rr); }
-      c.closePath(); c.fill();
-    } else if (s.type === 'mine') {
-      // Grube: dunkles Dreieck wie eine Halde
-      c.fillStyle = '#1d140c'; c.beginPath(); c.moveTo(q.x, q.y - r - 2); c.lineTo(q.x + r + 2, q.y + r + 1); c.lineTo(q.x - r - 2, q.y + r + 1); c.closePath(); c.fill();
-      c.fillStyle = col; c.beginPath(); c.moveTo(q.x, q.y - r); c.lineTo(q.x + r, q.y + r * 0.85); c.lineTo(q.x - r, q.y + r * 0.85); c.closePath(); c.fill();
-    } else {
-      c.fillStyle = '#1d140c'; c.fillRect(q.x - r - 1, q.y - r - 1, r * 2 + 2, r * 2 + 2);
-      c.fillStyle = col; c.fillRect(q.x - r, q.y - r, r * 2, r * 2);
-    }
+    // Kartenzeichen je Ortsart (drawOrtszeichen); Städte und Burgen etwas größer, damit sie hervortreten
+    const art = ortszeichenArt(s);
+    const k = (big ? 4.6 : 3.1) * (art === 'stadt' || art === 'spieler' ? 1.15 : art === 'weiler' ? 0.85 : 1);
+    const r = drawOrtszeichen(c, art, q.x, q.y, k, col);
     placed.push({ x0: q.x - r - 1, y0: q.y - r - 1, x1: q.x + r + 1, y1: q.y + r + 1 });
     // Minikarte: Namen der größeren Orte, nicht der Weiler
     if (!big && (s.klein || v.s < 1.6)) continue;

@@ -9,6 +9,7 @@ import { GOODS } from './data.js';
 import { RECIPES, siteEco, ecoTarget } from './wirtschaft.js';
 import { buyPrice, sellPrice, cargoFree, addCargo, siteById } from './economy.js';
 import { castleSite } from './castle.js';
+import { shireOfSite, shireOwner } from './shires.js';
 
 export const BETRIEB_MAX = 6, BETRIEB_ORT_MAX = 2;
 export const BETR_STUFE = ['', 'Werkstatt', 'Werkstatt mit Gesellen', 'Großer Betrieb'];
@@ -20,6 +21,9 @@ const BETR_BONUS = [0, 1, 1.25, 1.5];          // mehr Hände, Arbeitsteilung: m
 function betrListe() { return G.s.betriebe || (G.s.betriebe = []); }
 export function betriebeAlle() { return betrListe(); }
 export function betriebeAt(site) { return betrListe().filter((b) => b.site === site.id); }
+// Neue Betriebe nur in deinen eigenen Grafschaften: Dort bist du Herr, gibst das Marktrecht und schützt den Meister.
+// Was du vorher anderswo eingerichtet hast, läuft weiter.
+export function betriebEigenLand(site) { const sh = site && shireOfSite(site); return !!sh && shireOwner(sh) === 'spieler'; }
 export function betriebOrt(site) { return !!site && (site.type === 'stadt' || site.type === 'markt') && !!(G.s.towns && G.s.towns[site.id]); }
 // Was hier betrieben werden kann: die Werkstätten des Ortes
 export function betriebArten(site) { return betriebOrt(site) ? siteEco(site).works.filter((id) => RECIPES[id] && GOODS[id]) : []; }
@@ -42,6 +46,7 @@ function betrName(b) { const s = siteById(b.site); return `${RECIPES[b.art].name
 // ---------------------------------------------------------------- Gründen, ausbauen, aufgeben
 export function kaufeBetrieb(site, art) {
   if (!betriebArten(site).includes(art) || !betriebNah(site)) return false;
+  if (!betriebEigenLand(site)) { log(`Einen Betrieb richtest du nur in deinen eigenen Grafschaften ein. ${site.name} gehört nicht zu deinem Land.`, 'bad'); return false; }
   if (betrListe().length >= BETRIEB_MAX) { log(`Mehr als ${BETRIEB_MAX} Betriebe kannst du nicht im Blick behalten.`, 'bad'); return false; }
   if (betriebeAt(site).length >= BETRIEB_ORT_MAX) { log(`Mehr als ${BETRIEB_ORT_MAX} Betriebe in einem Ort lassen die Zünfte nicht zu.`, 'bad'); return false; }
   if (betriebeAt(site).some((b) => b.art === art)) { log('Diesen Betrieb hast du hier schon.', 'bad'); return false; }

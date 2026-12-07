@@ -7,7 +7,7 @@
 import { G, log } from './state.js';
 import { byId, esc } from './ui.js';
 import { CHARGES, CHARGE_IDS, armsSVG, chargeSVG } from './heraldry.js';
-import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView } from './mp.js';
+import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView, mpLaufendBeitreten, lobbySeatInfo, seatIds } from './mp.js';
 import { drawLobbyMap, lobbyMapPick, lobbyMapSeatPos } from './shiremap.js';
 import { START_CASTLES, START_IDS } from './castle.js';
 import { DIFFICULTY } from './lehen.js';
@@ -187,6 +187,8 @@ const lobbyEvents = {
     const prof = { ...lbProfile, ...((G.mp && G.mp.profile) || {}) };
     setTimeout(() => lbHooks.startGuest(d, prof), 30);
   },
+  // Die Partie läuft schon: freie Grafschaften zur Wahl (mp.js schickt sie statt gleich die erste freie zu vergeben)
+  onLaufend: (d) => { lbLauf = d; lbLaufWahl = (d.frei || [])[0] || null; lbStep = 'laufend'; lbStatus = ''; byId('lobby').hidden = false; renderLobby(); },
   onClosed: (msg) => { G.mpSteam = null; lbHooks.hideLoading(); lbStep = 'wahl'; lbStatus = msg; byId('lobby').hidden = false; renderLobby(); },
   onFail: (msg) => { G.mpSteam = null; lbStep = 'wahl'; lbStatus = msg; renderLobby(); },
 };
@@ -200,9 +202,49 @@ function savedBox() {
     <div class="row"><button type="button" class="btn" data-lb="hostload">Fortsetzen</button>${desktopSteam() ? '<button type="button" class="btn" data-lb="steamload">Über Steam fortsetzen</button>' : ''}</div></div>`;
 }
 
+let lbLauf = null, lbLaufWahl = null;
+function laufView() {
+  const d = lbLauf || { frei: [] }, frei = d.frei || [];
+  return { d, frei, seats: frei.map((id) => ({ id, free: true, by: null, ...lobbySeatInfo(id) })) };
+}
+let lbLaufOben = false;
+function renderLauf() {
+  const card = byId('lobby-card'), { d, seats } = laufView();
+  // Beim ersten Zeigen oben anfangen: Die Lobby davor war vielleicht nach unten gerollt, dann fehlte die Überschrift
+  if (!lbLaufOben) { lbLaufOben = true; requestAnimationFrame(() => { card.scrollTop = 0; }); }
+  const realms = [...new Set(seats.map((x) => x.realm))];
+  const s = seats.find((x) => x.id === lbLaufWahl);
+  card.innerHTML = `
+    <h2>Die Partie läuft schon</h2>
+    <p class="lb-note">„${esc(d.room || '')}“ ist bei Tag ${Number(d.tag) || 1}. Such dir eine freie Grafschaft aus: Dort beginnst du als ihr Herr, mitten in der laufenden Welt. Grau sind die Grafschaften, die schon jemand hält.</p>
+    <div class="lb-cols">
+      <section class="lb-col" aria-label="Freie Grafschaften">
+        <div class="lb-map"><canvas id="lb-map" role="img" aria-label="Karte der Grafschaften: Klick wählt eine freie Grafschaft"></canvas></div>
+        <p class="lb-maptip" id="lb-maptip">Klick auf die Karte wählt eine freie Grafschaft.</p>
+      </section>
+      <section class="lb-col" aria-label="Deine Grafschaft">
+        <label class="lb-field">Hier beginnst du als Herr<select id="lb-laufseat">${realms.map((r) => `<optgroup label="${esc(r)}">${seats.filter((x) => x.realm === r).map((x) => `<option value="${esc(x.id)}"${x.id === lbLaufWahl ? ' selected' : ''}>${esc(x.name)} · Burg ${esc(x.castle)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <div class="lb-seatinfo">${s ? `<p><b>${esc(s.name)}</b>, Sitz auf der Burg ${esc(s.castle)} (${esc(s.realm)}).</p><p>${esc(s.text)}</p>` : '<p>Keine Grafschaft ist mehr frei.</p>'}</div>
+        <div class="row"><button type="button" class="btn" data-lb="laufgo"${s ? '' : ' disabled'}>Beitreten</button><button type="button" class="btn" data-lb="leave">Zurück</button></div>
+      </section>
+    </div>
+    <p class="lb-status">${esc(lbStatus)}</p>`;
+  drawLaufMap();
+}
+function drawLaufMap() {
+  const cv = byId('lb-map');
+  if (!cv || lbStep !== 'laufend') return;
+  const { frei, seats } = laufView(), fs = new Set(frei);
+  const taken = seatIds().filter((id) => !fs.has(id)).map((id) => ({ id, by: 'vergeben', color: '#7a7468', arms: null }));
+  drawLobbyMap(cv, { seats: taken, mine: lbLaufWahl, hover: lbHover });
+  const tip = byId('lb-maptip'), h = lbHover && (seats.find((x) => x.id === lbHover) || (fs.has(lbHover) ? null : { id: lbHover, ...lobbySeatInfo(lbHover), by: 'vergeben' }));
+  if (tip) tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${h.id === lbLaufWahl ? ' · deine Wahl' : h.by ? ' · schon vergeben' : ' · frei, Klick wählt'}` : 'Klick auf die Karte wählt eine freie Grafschaft.';
+}
+
 function renderLobby() {
   const card = byId('lobby-card');
   lbSig = ''; lbSigArms = '';
+  if (lbStep === 'laufend') { renderLauf(); return; }
   if (lbStep === 'wahl') {
     // Was schon eingetippt ist (Name der Partie, Adresse, Code), bleibt beim Neuzeichnen stehen
     const typed = {};
@@ -362,7 +404,7 @@ function drawLobbyMapNow(v) {
 }
 function mapSoon() {
   if (lbMapReq) return;
-  lbMapReq = requestAnimationFrame(() => { lbMapReq = 0; if (lbStep === 'lobby' && !byId('lobby').hidden) drawLobbyMapNow(lobbyView()); });
+  lbMapReq = requestAnimationFrame(() => { lbMapReq = 0; if (byId('lobby').hidden) return; if (lbStep === 'lobby') drawLobbyMapNow(lobbyView()); else if (lbStep === 'laufend') drawLaufMap(); });
 }
 window.__lobbyMapPos = (id) => { const cv = byId('lb-map'); return cv ? lobbyMapSeatPos(cv, id) : null; };
 function mapPoint(e) { const cv = byId('lb-map'), r = cv.getBoundingClientRect(); return lobbyMapPick(cv, e.clientX - r.left, e.clientY - r.top); }
@@ -374,6 +416,11 @@ function onMapMove(e) {
 }
 
 function onLobbyClick(e) {
+  if (e.target.id === 'lb-map' && lbStep === 'laufend') {
+    const id = mapPoint(e);
+    if (id && laufView().frei.includes(id)) { lbLaufWahl = id; renderLauf(); }
+    return;
+  }
   if (e.target.id === 'lb-map') {
     const id = mapPoint(e), v = lobbyView(), s = id && v && v.seats.find((x) => x.id === id);
     if (s && !v.me.fixed && (s.free || id === v.me.seat)) mpLobbyChoose({ seat: id });
@@ -455,12 +502,18 @@ function onLobbyClick(e) {
     closeLobby();
     if (saved) { lbHooks.startHostSaved(saved); return; }
     lbHooks.startHost({ ...lbProfile, ...r.profile, difficulty: r.difficulty, start: r.start, seat: r.seat, seed });
+  } else if (act === 'laufgo') {
+    if (!lbLaufWahl) return;
+    lbStatus = `Trete als Herr von ${lobbySeatInfo(lbLaufWahl).name} bei …`;
+    mpLaufendBeitreten(lbLaufWahl);
+    renderLauf();
   } else if (act === 'leave') { mpLobbyLeave(); G.mpSteam = null; lbStep = 'wahl'; lbStatus = ''; renderLobby(); }
   else if (act === 'back') { if (G.mp && G.mp.phase === 'lobby') mpLobbyLeave(); closeLobby(); }
 }
 
 function onLobbyChange(e) {
   // Neu zeichnen lassen: Ist die Grafschaft schon vergeben, springt die Auswahl auf die eigene zurück
+  if (e.target.id === 'lb-laufseat') { lbLaufWahl = e.target.value; e.target.blur(); renderLauf(); return; }
   if (e.target.id === 'lb-seat') { mpLobbyChoose({ seat: e.target.value }); e.target.blur(); lbSig = ''; }
   if (e.target.id === 'lb-name') sendName(e.target.value);
 }

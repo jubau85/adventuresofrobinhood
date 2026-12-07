@@ -81,13 +81,15 @@ export const KIND_NAMEN = {
   ungarn: { f: ['Ilona', 'Margit', 'Anna', 'Katalin', 'Ágnes', 'Ilka'], m: ['Béla', 'Imre', 'András', 'Lőrinc', 'Gyula', 'Péter'] },
   italien: { f: ['Costanza', 'Sibylla', 'Berta', 'Giovanna', 'Margherita', 'Adelasia'], m: ['Guglielmo', 'Ruggero', 'Ottone', 'Enrico', 'Tancredi', 'Uberto'] },
   iberien: { f: ['Sancha', 'Urraca', 'Elvira', 'Teresa', 'Berenguela', 'Mafalda'], m: ['Alfonso', 'Sancho', 'Fernando', 'Pedro', 'Rodrigo', 'Nuño'] },
+  andalus: { f: ['Zaynab', 'Aisha', 'Fatima', 'Maryam', 'Safiyya', 'Hafsa', 'Ruqayya', 'Umm Kulthum'],
+    m: ['Yusuf', 'Yaqub', 'Ali', 'Umar', 'Abd Allah', 'Muhammad', 'Ibrahim', 'Ishaq', 'Idris', 'Abd al-Rahman', 'Musa', 'Uthman', 'Abd al-Wahid', 'Hasan'] },
 };
 const NAMEN_GEGEND = {
   sachsen: 'england', normannen: 'england', franken: 'franken', schotten: 'schotten', iren: 'iren', kaiser: 'reich', welfen: 'reich',
   babenberger: 'reich', zaehringer: 'reich', savoyen: 'franken', daenen: 'nord', schweden: 'nord', norweger: 'nord',
   kleinpolen: 'polen', grosspolen: 'polen', balten: 'polen', holland: 'niederlande', brabant: 'niederlande', ungarn: 'ungarn',
   lombarden: 'italien', venedig: 'italien', sizilien: 'italien', kastilien: 'iberien', leon: 'iberien', aragon: 'iberien',
-  navarra: 'iberien', portugal: 'iberien', almohaden: 'iberien',
+  navarra: 'iberien', portugal: 'iberien', almohaden: 'andalus',
 };
 // Parteien, die um deine Burg herrschen (die zwei häufigsten der Orte ringsum, ohne Kirche, Gilde und Waldleute);
 // in England wie bisher Sachsen und Normannen

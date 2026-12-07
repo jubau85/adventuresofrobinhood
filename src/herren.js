@@ -51,13 +51,22 @@ const HERR_MAT_R = 90;        // so nah muss ein Held sein, damit der Herr leibh
 const HERR_GONE_R = 125;      // so weit weg verschwindet er wieder in die Rechnung
 const HERR_MAT_MAX = 6;       // höchstens so viele zugleich
 const HERR_SPEED = 0.45;      // Felder je Sekunde, wenn nur gerechnet wird (etwa wie die Gruppe zu Pferd)
+// Fremde Länder, deren Herrscher hier als Herr auftritt (Kalif in Sevilla, Emir auf Mallorca)
+const HERR_FREMD = new Set(['andalus', 'mallorca']);
+// Länder mit Statthaltern in den großen Orten (Ortsarten, an denen einer sitzt)
+const HERR_STATTHALTER = { andalus: ['stadt', 'burg'] };
+// Fester Sitz eines Herrn (sonst die stärkste Burg seines Gebiets)
+const HERR_SITZ = { andalus: 'sevilla' };
+// Herren, die selbst Herrscher sind (ALLEGIANCE-Schlüssel in war.js): sie haben keinen Lehnsherrn über sich
+const HERR_HERRSCHER = { 'g:andalus': 'kalif' };
+let HERR_ORT = null;
 let HERR_LIST = null, HERR_BY_ID = null, HERR_LIST_W = null, herrTickT = 0, herrCleaned = false;
 // Die Figur eines leibhaftigen Herrn (Herr-ID → Einheit): nicht im Spielstand, sonst hinge die Gruppe daran (Zirkel)
 const HERR_LEAD = new Map();
 
 const herrBischof = (l) => l.kind === 'bischof';
 // Titel, die im Namen der Karte vorn stehen (sonst heißt der Mann nur mit Namen, etwa „William Marshal“)
-const HERR_TITEL_RE = /^(Graf|Gräfin|Herzog|Herzogin|Markgraf|Pfalzgraf|Landgraf|Vizegraf|Fürst|Fürstin|Herr|Ban|König|Prinz|Jarl|Dauphin|Richter|Erzbischof|Bischof|Abt|Äbtissin|Fürstabt|Fürstäbtissin|Prior|Meister)$/;
+const HERR_TITEL_RE = /^(Graf|Gräfin|Herzog|Herzogin|Markgraf|Pfalzgraf|Landgraf|Vizegraf|Fürst|Fürstin|Herr|Ban|König|Prinz|Jarl|Dauphin|Richter|Erzbischof|Bischof|Abt|Äbtissin|Fürstabt|Fürstäbtissin|Prior|Meister|Kalif|Emir|Wali|Sayyid)$/;
 const HN_TITEL_ZEIGEN = { test: (n) => HERR_TITEL_RE.test(String(n).split(' ')[0]) };
 // Keine Bischofssitze, obwohl dort eine große Kirche steht; Abteien mit Abt statt Bischof
 const HERR_KEIN_SITZ = new Set(['aachen']);
@@ -137,12 +146,12 @@ function herrBuildList() {
   const gebiete = HR_GEBIETE.filter((g) => !HN_GLEICH[g.id]).concat(HR_GEBIETE.filter((g) => HN_GLEICH[g.id]));
   for (const g of gebiete) {
     const geistlich = g.art === 'geistlich';
-    if (!(g.art === 'weltlich' || geistlich || (g.art === 'krone' && /^ein Sheriff/.test(g.herr || '')))) continue;
+    if (!(g.art === 'weltlich' || geistlich || (g.art === 'krone' && /^ein Sheriff/.test(g.herr || '')) || (g.art === 'fremd' && HERR_FREMD.has(g.id)))) continue;
     const h = herrAusGebiet(g);
     if (!h || taken(h.name)) continue;
     const cand = (byGebiet.get(g.id) || []).filter((s) => usable(s) && !s.klein).sort((a, b) => herrSeatScore(a, geistlich) - herrSeatScore(b, geistlich));
     if (!cand.length) continue;
-    const seat = cand[0];
+    const seat = (HERR_SITZ[g.id] && cand.find((s) => s.id === HERR_SITZ[g.id])) || cand[0];
     // Lehen (lehen.js): weltliche und geistliche Gebiete hält ihr Herr, Krongebiete (Sheriffs) die Krone
     const same = HN_GLEICH[g.id] && byId.get(HN_GLEICH[g.id]);
     if (same) { addSeat(same, seat); if (g.art !== 'krone') same.lehen.push(g.id); continue; }
@@ -169,7 +178,29 @@ function herrBuildList() {
     const l = { id, kind, title, name: full, female, seat: seat.id, gebiet: g.id, gebietName: g.name,
       lehen: g.art === 'krone' ? [] : [g.id], partei: herrLordFaction(seat, W),
       faction: geistlich ? 'kirche' : herrLordFaction(seat, W), color: kind === 'graf' || kind === 'sheriff' ? `rgb(${c[0]},${c[1]},${c[2]})` : '#e8dcb0', range: 600 };
+    if (HERR_HERRSCHER[id]) l.herrscher = HERR_HERRSCHER[id];
     out.push(l); byId.set(id, l); byName.set(full, l);
+  }
+  // Al-Andalus: Der Kalif hält das Land, in den übrigen großen Städten und Festungen sitzen seine Statthalter (Walis).
+  // Jeder Ort dort gehört dem nächsten Statthalter oder dem Kalifen selbst (startHalter in lehen.js über herrOrtHerr).
+  HERR_ORT = new Map();
+  for (const [gid, typen] of Object.entries(HERR_STATTHALTER)) {
+    const ober = byId.get(`g:${gid}`);
+    if (!ober) continue;
+    const oSeat = siteOf.get(ober.seat), sitze = [ober];
+    for (const s of (byGebiet.get(gid) || []).filter((x) => usable(x) && typen.includes(x.type) && x !== oSeat && !bishopSeats.has(x.id))) {
+      const id = `g:wali_${s.id}`, fix = HN_FIX[id];
+      const title = (fix && fix.t) || 'Wali', name = fix ? fix.n : hnErfinde(s, id, false, true);
+      const l = { id, kind: 'graf', title, name: `${title} ${name}`, female: false, seat: s.id, gebiet: gid, gebietName: ober.gebietName,
+        lehen: [], partei: ober.partei, faction: ober.faction, color: ober.color, range: 600, statthalter: ober.id };
+      out.push(l); byId.set(id, l); byName.set(l.name, l); sitze.push(l);
+    }
+    if (sitze.length < 2) continue;
+    for (const s of byGebiet.get(gid) || []) {
+      let best = null, bd = Infinity;
+      for (const l of sitze) { const q = siteOf.get(l.seat); const d = Math.hypot(q.x - s.x, q.y - s.y); if (d < bd) { bd = d; best = l; } }
+      if (best) HERR_ORT.set(s.id, best.id);
+    }
   }
   // Ziele: die nächsten Orte auf derselben Landmasse, beim weltlichen Herrn im eigenen Gebiet; reicht das nicht, die
   // nächsten ringsum (ein Feld sind 200 m, die Orte liegen oft 20 bis 60 km auseinander)
@@ -190,6 +221,8 @@ export function herren() {
   return HERR_LIST || [];
 }
 
+// Der Statthalter (oder Oberherr), dem ein Ort in einem Land mit Statthaltern gehört; sonst null
+export function herrOrtHerr(siteId) { herren(); return (HERR_ORT && HERR_ORT.get(siteId)) || null; }
 export function herrById(id) { herren(); return (HERR_BY_ID && HERR_BY_ID.get(id)) || null; }
 
 function herrNow() { return (G.s.day || 1) * DAY_LEN + (G.s.time || 0); }

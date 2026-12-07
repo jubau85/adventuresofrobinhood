@@ -9,6 +9,28 @@ import { rand } from './rng.js';
 import { sfxFern } from './audio.js';
 import { screenToWorld } from './iso.js';
 import { siteHouses, standing, igniteHouse } from './dynamics.js';
+import { winterKaelte } from './boden.js';
+
+// Das Wetter gilt für die ganze Karte (im Mehrspieler für alle gleich), aber nicht jede Gegend kennt Schnee: Im warmen
+// Süden (Mittelmeerzone, boden.js) fällt statt Schnee Regen und kein Dach wird weiß, außer hoch im Gebirge. Wie
+// winterlich es ist, richtet sich nach der Stelle, auf die man gerade schaut (Mitte des Bildes); die Schneedecke selbst
+// (G.s.snow) wächst und taut für den kalten Norden. Der Boden prüft jedes Feld selbst (render.js, schneefreiAt).
+let kalt = 1, kaltReal = 0, winterHier = true;
+export function kaltHier() {
+  const now = performance.now();
+  if (now - kaltReal < 250) return kalt;
+  kaltReal = now;
+  const W = G.world;
+  if (!W || !W.elev || !G.view || !G.cam || !G.view.w) return kalt;
+  const c = screenToWorld(G.view.w / 2, G.view.h / 2, G.cam, G.view.w, G.view.h);
+  if (Number.isFinite(c.x) && Number.isFinite(c.y)) kalt = winterKaelte(W, c.x, c.y);
+  // Mit etwas Spielraum, damit am Rand der Zone nichts hin und her springt
+  if (winterHier && kalt < 0.4) winterHier = false;
+  else if (!winterHier && kalt > 0.6) winterHier = true;
+  return kalt;
+}
+// Schneit es hier, und tragen Dächer und Bäume hier Schnee?
+export function schneeHier() { kaltHier(); return winterHier; }
 
 export const WEATHER_NAME = { klar: '', wolken: 'bewölkt', regen: 'Regen', gewitter: 'Gewitter', schnee: 'Schneefall', nebel: 'Nebel' };
 
@@ -46,12 +68,12 @@ function change(w) {
   if (w.kind === 'gewitter') { w.int = rand(0.75, 1); w.until = absHours() + rand(1.5, 3.5); w.haus = 0; }
   windZiel(w);
   if (w.kind === prev) return;
-  const p = G.s;
+  const p = G.s, kind = weatherKind();
   if (prev === 'gewitter' && Math.random() < 0.5) log('Das Gewitter zieht ab, der Donner wird leiser.');
-  if (w.kind === 'schnee' && (p.snow || 0) < 0.05) log(seasonIndex() === 3 ? 'Es schneit. Der erste Schnee bleibt liegen.' : 'Ein paar Schneeflocken fallen.', 'gold');
-  else if (w.kind === 'gewitter') log('Ein Gewitter zieht auf! Schwarze Wolken, Wind und die ersten schweren Tropfen.', 'gold');
-  else if (w.kind === 'regen' && Math.random() < 0.3) log(w.int > 0.75 ? 'Ein Wolkenbruch! Es schüttet wie aus Eimern.' : 'Es fängt an zu regnen.');
-  else if (w.kind === 'nebel' && Math.random() < 0.3) log('Nebel zieht auf.');
+  if (kind === 'schnee' && (p.snow || 0) < 0.05) log(seasonIndex() === 3 ? 'Es schneit. Der erste Schnee bleibt liegen.' : 'Ein paar Schneeflocken fallen.', 'gold');
+  else if (kind === 'gewitter') log('Ein Gewitter zieht auf! Schwarze Wolken, Wind und die ersten schweren Tropfen.', 'gold');
+  else if (kind === 'regen' && Math.random() < 0.3) log(w.int > 0.75 ? 'Ein Wolkenbruch! Es schüttet wie aus Eimern.' : 'Es fängt an zu regnen.');
+  else if (kind === 'nebel' && Math.random() < 0.3) log('Nebel zieht auf.');
 }
 
 // ---------------------------------------------------------------- Wind
@@ -123,15 +145,15 @@ function advance(dh) {
   if (w.kind === 'schnee') G.s.snow = Math.min(1, before + dh * 0.085 * w.int);
   else {
     let melt = [0.05, 0.3, 0.035, 0.004][se];
-    if (regnetEs()) melt *= 2.2;
+    if (w.kind === 'regen' || w.kind === 'gewitter') melt *= 2.2;
     if (w.kind === 'klar' && h > 10 && h < 16) melt *= 1.4;
     G.s.snow = Math.max(0, before - dh * melt);
   }
-  if (before >= 0.3 && G.s.snow < 0.3 && se === 0 && G.s.flags.thaw !== yearOf()) { G.s.flags.thaw = yearOf(); log('Tauwetter: Der Schnee schmilzt, die Bäche schwellen an.', 'gold'); }
+  if (before >= 0.3 && G.s.snow < 0.3 && se === 0 && G.s.flags.thaw !== yearOf() && schneeHier()) { G.s.flags.thaw = yearOf(); log('Tauwetter: Der Schnee schmilzt, die Bäche schwellen an.', 'gold'); }
   // Eis auf Flüssen und Seen: wächst bei Frost im Winter (in drei, vier Tagen trägt es), Regen und Frühling tauen es.
   // Ab einer halben Eisdecke trägt es Mensch und Pferd (world.js, W.frozen)
   const ice0 = G.s.ice || 0;
-  if (se === 3) G.s.ice = Math.max(0, Math.min(1, ice0 + dh * (regnetEs() ? -0.03 : w.kind === 'schnee' ? 0.018 : (h < 8 || h > 18 ? 0.016 : 0.008))));
+  if (se === 3) G.s.ice = Math.max(0, Math.min(1, ice0 + dh * (w.kind === 'regen' || w.kind === 'gewitter' ? -0.03 : w.kind === 'schnee' ? 0.018 : (h < 8 || h > 18 ? 0.016 : 0.008))));
   else G.s.ice = Math.max(0, ice0 - dh * (se === 0 ? 0.03 : 0.2));
   syncIce();
 }
@@ -144,7 +166,7 @@ export function syncIce() {
   const frozen = (G.s.ice || 0) >= ICE_HOLDS;
   if (!!W.frozen === frozen) return;
   W.frozen = frozen;
-  if (frozen) log('Die Flüsse sind zugefroren! Das Eis trägt jetzt Mensch und Pferd, nur das Meer bleibt offen.', 'gold');
+  if (frozen) log(schneeHier() ? 'Die Flüsse sind zugefroren! Das Eis trägt jetzt Mensch und Pferd, nur das Meer bleibt offen.' : 'Aus dem Norden kommt Kunde: Dort sind die Flüsse zugefroren. Hier im Süden fließen sie weiter.', 'gold');
   else { log('Das Eis auf den Flüssen bricht auf. Wer jetzt noch drüber will, braucht eine Brücke, eine Furt oder ein Boot.', 'info'); if (G.onThaw) G.onThaw(); }
 }
 
@@ -216,6 +238,14 @@ export function lookSeason() {
   return se === 3 ? 4 : se;
 }
 
+// Aussehen der Dinge an der Stelle, auf die man schaut (Häuser, Burgen, Zäune): Im Süden bleibt der Winter kahl
+export function objSeason() {
+  const l = lookSeason();
+  return l === 3 && !schneeHier() ? 4 : l;
+}
+// Schneedecke auf den Dingen hier (für das Weißen der Farben)
+export function snowHier() { return schneeHier() ? snowLevel() : 0; }
+
 // Bäume tragen schon ab der halben Schneedecke Schnee
 export function treeSeason() {
   const lv = snowLevel(), se = seasonIndex();
@@ -230,4 +260,8 @@ export function precip() {
 // Regen fällt (auch im Gewitter)
 export function regnetEs() { const k = weatherKind(); return k === 'regen' || k === 'gewitter'; }
 
-export function weatherKind() { return (G.s && G.s.weather && G.s.weather.kind) || 'klar'; }
+// Wetter hier: Im warmen Süden regnet es, wo es im Norden schneit
+export function weatherKind() {
+  const k = (G.s && G.s.weather && G.s.weather.kind) || 'klar';
+  return k === 'schnee' && !schneeHier() ? 'regen' : k;
+}

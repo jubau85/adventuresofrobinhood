@@ -69,6 +69,7 @@ export function gesandtBlock() {
   const f = family();
   if (!f.spouse) return 'Du bist nicht verheiratet.';
   if (reise()) return `${f.spouse.name} ist schon unterwegs.`;
+  if (G.s.hochzeit) return `Erst wird Hochzeit gefeiert: ${f.spouse.name} bleibt bis zum Fest auf ${homeName()}.`;
   if (!castleSite()) return 'Ohne Burg kein Hof, von dem eine Gesandtschaft aufbrechen kann.';
   return null;
 }
@@ -162,6 +163,18 @@ function homecoming(r, g) {
 export function dailyGesandte() {
   const r = reise();
   if (!r) return;
+  // Steht die Hochzeit an (ältere Spielstände), bricht sie die Reise ab und ist spätestens am Vortag des Festes daheim
+  const hz = G.s.hochzeit, fam = family();
+  if (hz && fam.spouse) {
+    const gg = r.abstrakt ? null : groupOf(r), heim = castleSite();
+    if (hz.day != null && G.s.day >= hz.day - 1) { r.failed = null; r.result = r.result || 'Die Reise endet vor der Zeit'; homecoming(r, gg); return; }
+    if (r.phase !== 'heim') {
+      r.phase = 'heim';
+      if (r.abstrakt) r.ankunft = G.s.day + 1;
+      else if (gg && heim) { gg.wait = 0; gg.path = null; gg.forced = { x: heim.x + 0.5, y: heim.y + (ringR() || 4) + 2 }; }
+      log(`${fam.spouse.name} bricht die Reise ab und kehrt heim: Die Hochzeit steht an.`, 'info');
+    }
+  }
   if (r.abstrakt) { gsReiseTag(r); return; }
   const g = groupOf(r), home = castleSite(), f = family();
   if (!g || !g.members.some((m) => !m.dead && m.npcType === 'gemahlin')) {

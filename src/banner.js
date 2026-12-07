@@ -43,6 +43,8 @@ import { cmdOfGroup, leaderDef, cmdWesen } from './heerfuehrer.js';
 import { herrById, herrDisplayName } from './herren.js';
 import { herrWesen, herrFarbe } from './lehen.js';
 import { unitWesen, wesenAusPers, persAusWesen, wesenWert, wesenAnteil, wesenHaupt, omenFuer, WESEN_WERTE, wesenLerne, wesenNeu, wesenBekannt, wesenName } from './wesen.js';
+import { vuName, leuteVorname } from './justice.js';
+import { siteById } from './economy.js';
 import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
 export const BN_MAX = 24;         // so viele Männer stehen in einem Banner
@@ -246,6 +248,7 @@ export function makeTroop(id, opts = {}) {
   troopDress(u, id);
   u.banner = opts.banner ?? 1;
   if (opts.probe) u.probe = true;
+  if (opts.site) u.herkunft = opts.site.id;
   return u;
 }
 
@@ -261,7 +264,7 @@ export function hireTroops(site, id, n, bid) {
     if (bannerRoom(b.id) <= 0) { if (!k) log(`${bannerName(b)} ist voll (${BN_MAX} Mann). Gib einem Gefährten ein eigenes Banner.`, 'bad'); break; }
     if (G.s.gold < o.cost) { if (!k) log('Nicht genug Gold für das Handgeld.', 'bad'); break; }
     G.s.gold -= o.cost; spent += o.cost; stock[id]--;
-    const u = makeTroop(id, { banner: b.id });
+    const u = makeTroop(id, { banner: b.id, site });
     placeNear(u, G.s.player.x, G.s.player.y, 2.2);
     troopList().push(u);
     k++;
@@ -463,7 +466,27 @@ export function troopGain(u, xp, quiet = false) {
     if (!quiet) log(`Ein ${was} hat sich in vielen Kämpfen bewährt. Man nennt ihn jetzt ${u.name}.`, 'good');
   } else if (!quiet && r1 === 3) log(`${u.name} gehört jetzt zur Kerntruppe deines Heeres.`, 'good');
 }
-function vetName(u) { if (!u.vname) { u.name = `${pick(NAMES_M)} ${pick(VET_EPITHETS)}`; u.vname = true; } }
+// Veteranen heißen wie die Leute ihrer Gegend: aus dem Ort, in dem sie geworben wurden, sonst aus dem nächsten Ort.
+// Manchmal trägt einer statt Vater, Handwerk oder Dorf einen Beinamen, den er sich im Feld verdient hat.
+function vetOrt(u) {
+  const s = u.herkunft && siteById(u.herkunft);
+  if (s) return s;
+  const W = G.world, x = u.x || (G.s && G.s.player.x) || 0, y = u.y || (G.s && G.s.player.y) || 0;
+  if (!W) return null;
+  let best = null, bd = Infinity;
+  for (const o of W.sites) {
+    if (Math.abs(o.x - x) > bd || Math.abs(o.y - y) > bd) continue;
+    const d = Math.hypot(o.x - x, o.y - y);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+function vetName(u) {
+  if (u.vname) return;
+  const s = vetOrt(u);
+  u.name = !s ? `${pick(NAMES_M)} ${pick(VET_EPITHETS)}` : Math.random() < 0.35 ? `${leuteVorname(s)} ${pick(VET_EPITHETS)}` : vuName(s);
+  u.vname = true;
+}
 // Beförderung: aus dem Bauern wird ein Speerknecht, aus dem Speerknecht ein Sergeant, aus dem Sergeant (Kerntruppe) ein
 // Ritter. Die neue Ausrüstung stellst du; sie gehört dir und kommt zurück, wenn er geht.
 export function promoteInfo(u) {
@@ -669,7 +692,14 @@ function troopMarch(u, slot, dt, k = 0) {
   u.mounted = !!u.st.horse;
   // Beim Rückzug in die Burg (units.js rueckzugGehen) bleiben sie dort, auch wenn der Held weiterzieht
   const heim = order === 'rueckzug' ? rueckzugZiel(u, k) : null;
-  if (!heim && Math.hypot(u.x - p.x, u.y - p.y) > 32) { placeNear(u, p.x, p.y, 2.5); u.chase = null; return; }
+  // Ganz abgehängt (Fähre, Seereise, Heimkehr): an den eigenen Platz in der Kolonne, nicht neben den Helden. Gemessen
+  // wird am Platz, denn eine lange Kolonne reicht weiter als 32 Felder hinter den Helden (sonst sprangen die Letzten
+  // im Zug immer wieder nach vorn und liefen zurück)
+  const ref = slot || p;
+  if (!heim && Math.hypot(u.x - ref.x, u.y - ref.y) > 32) {
+    if (slot && isWalkable(G.world, slot.x, slot.y)) { u.x = slot.x; u.y = slot.y; } else placeNear(u, p.x, p.y, 2.5);
+    u.chase = null; return;
+  }
   if (!u.priest) {
     const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
     if (e) { troopEngage(u, e, dt); return; }

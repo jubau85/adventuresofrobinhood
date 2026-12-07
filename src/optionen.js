@@ -22,7 +22,7 @@ export const HAUSSTILE = [
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
 // nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js)
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true };
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false };
 
 export function opts() {
   if (!G.opt) {
@@ -47,6 +47,9 @@ export function showHitNumbers() { return !!opts().trefferzahlen; }
 export function showFps() { return !!opts().fps; }
 // Gewitter: Blitze hellen das ganze Bild auf und flackern; aus = ruhiger, schwacher Schein
 export function helleBlitze() { return opts().blitze !== false; }
+// Held greift von selbst an (Gegner in Reichweite, wer ihn bedrängt)? Standard aus: Er kämpft nur, wenn du es sagst
+// (Klick auf den Gegner oder Leertaste)
+export function heldWehrtSich() { return !!opts().selbstwehr; }
 export function houseStyle() { return opts().haeuser === 'alt' ? 'alt' : 'neu'; }
 // Faktor der Schlachtgröße: 1 normal, 2,5 groß, 5 riesig
 export function battleScale() { return { gross: 2.5, riesig: 5 }[opts().schlacht] || 1; }

@@ -22,7 +22,7 @@
 
 import { G } from './state.js';
 import { FACTIONS, DAYS_PER_SEASON } from './data.js';
-import { herren, herrById, herrState, herrDisplayName } from './herren.js';
+import { herren, herrById, herrState, herrDisplayName, herrOrtHerr } from './herren.js';
 import { siteGebiet } from './herrschaften.js';
 import { ALLEGIANCE, OATH_BY_REALM, THEATERS, theaterOf } from './war.js';
 import { HOSTS } from './heerfuehrer.js';
@@ -74,6 +74,8 @@ const LH_OHNE = new Set(['mine', 'einsiedelei', 'lager', 'spieler']);
 export function ortHatHalter(s) { return !!s && !LH_OHNE.has(s.type); }
 export function startHalter(s) {
   if (!ortHatHalter(s)) return null;
+  const w = herrOrtHerr(s.id);
+  if (w) return w;
   const g = siteGebiet(s, G.world), l = g && gebietHerr(g.id);
   return l ? l.id : s.faction || null;
 }
@@ -134,7 +136,7 @@ export function herrscherVon(partei, site) {
 }
 const lhSite = (id) => G.world.sites.find((s) => s.id === id) || null;
 // Lehnsherr eines Herrn: der Herrscher seiner Partei in seinem Land
-export function lehnsherr(l) { return l ? herrscherVon(herrPartei(l), lhSite(l.seat)) : null; }
+export function lehnsherr(l) { return l && !l.herrscher ? herrscherVon(herrPartei(l), lhSite(l.seat)) : null; }
 export function herrscherName(k) { return ALLEGIANCE[k] ? ALLEGIANCE[k].name : ''; }
 // Alle Vasallen eines Herrschers (lebende Herren, Sheriffs eingeschlossen)
 export function vasallenVon(k) { return herren().filter((l) => lehnsherr(l) === k); }
@@ -169,10 +171,17 @@ export const LH_SOLD = 0.8;          // Gold je Mann und Tag (Ritter mehr, Knech
 // Ein verheerter Ort zahlt weniger (dynamics.js G.s.damage, G.s.raided)
 // Kleine Dörfer in den Lücken (doerfer.js) zahlen nur wenig
 export function abgabeWert(s) { return s.klein ? 1 : ORT_ABGABE[s.type] || 0; }
-export function ortAbgabe(s) {
-  const b = abgabeWert(s);
-  const hurt = (G.s.raided && G.s.raided[s.id] > G.s.day) || (G.s.damage && G.s.damage[s.id] > 0.3);
-  return hurt ? b * 0.5 : b;
+export function ortAbgabe(s) { return abgabeWert(s) * ortErtrag(s); }
+// Was ein Ort nach einem Überfall noch zahlt (dynamics.js G.s.raided, G.s.blight; fehden.js): gleich danach knapp ein
+// Drittel, dann in ORT_ERHOLUNG Tagen wieder voll; solange er verödet ist, höchstens die Hälfte
+export const ORT_ERHOLUNG = 20;
+export function ortErtrag(s) {
+  if (!s || !G.s) return 1;
+  let k = 1;
+  const r = G.s.raided && G.s.raided[s.id];
+  if (r != null && G.s.day - r < ORT_ERHOLUNG) k = Math.min(k, 0.3 + 0.7 * Math.max(0, G.s.day - r) / ORT_ERHOLUNG);
+  if (G.s.blight && (G.s.blight[s.id] || 0) > G.s.day) k = Math.min(k, 0.5);
+  return k;
 }
 // Gold am Tag aus allen Orten eines Halters
 export function halterEinkommen(h) {

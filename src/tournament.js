@@ -383,7 +383,12 @@ export function hostTourney(size) {
     G.s.hostedTourney = { site: site.id, day: r.day, size };
     log(`Deine Herolde reiten aus: In ${r.day - G.s.day} Tagen (Tag ${r.day}) hältst du vor ${site.name} ein ${cfg.name.replace(/^\S+ /, (w) => w.toLowerCase())}. Preis ${cfg.prize} Gold, Startgeld ${cfg.fee} Gold. Du kannst selbst mitreiten (E an der Burg) oder zusehen.`, 'gold');
   };
-  if (G.mp) { mpCommand('turnierAusrichten', args, done); return true; }
+  if (G.mp) {
+    let fertig = false;
+    mpCommand('turnierAusrichten', args, (r) => { fertig = true; done(r); });
+    setTimeout(() => { if (!fertig) log('Vom Gastgeber kommt noch keine Antwort auf dein Turnier. Die Herolde warten; versuch es gleich noch einmal, wenn nichts geschieht.', 'bad'); }, 8000);
+    return true;
+  }
   done(tourneyHost('solo', args));
   return true;
 }

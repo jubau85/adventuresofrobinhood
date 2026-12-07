@@ -1,13 +1,13 @@
 // Einheiten, Gefolge, KI-Gruppen und Kampf.
 
 import { G, uid, log, homeName, playerColor } from './state.js';
-import { battleScale } from './optionen.js';
+import { battleScale, heldWehrtSich } from './optionen.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA, MAP_S,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei, flussVereist } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -210,7 +210,7 @@ function wantsRun(u) {
   // Im Banner läuft nur, wer muss (Ansturm, Flucht, zurück an seinen Platz): sonst marschiert die Reihe im Schritt
   if (u.bnr) return !!u.bnRun || !!u.catchUp;
   if (u.combatT > 0 || u.attackTarget) return true;
-  if (u.kind === 'player') return (!!u.runClick || !!G.input.shift) && (!!u.path || !!G.input.dx || !!G.input.dy);
+  if (u.kind === 'player') return (!!u.runClick || !!G.input.shift || !!G.laufen) && (!!u.path || !!G.input.dx || !!G.input.dy);
   if (u.kind === 'companion') return !!G.s.player.run || !!u.catchUp;
   if (u.group && u.group.tac) return !!u.tacRun || !!u.catchUp;
   if (u.group) return !!(u.group.engaged || u.group.feud) || !!u.catchUp;
@@ -443,8 +443,13 @@ export function nearestEnemy(u, radius, from = u) {
   return best;
 }
 
+// Ein Kampf in deiner Nähe (nicht irgendwo auf der Welt): Überfälle und Gefechte der Heerführer weit weg sperren
+// weder Belagerung noch Zeitraffer, Ortsbetreten oder Einschiffen
+export const KAMPF_NAH = 45;
 export function inCombat() {
-  return G.groups.some((g) => g.engaged);
+  const p = G.s && G.s.player;
+  if (!p) return G.groups.some((g) => g.engaged);
+  return G.groups.some((g) => g.engaged && Math.abs(g.x - p.x) < KAMPF_NAH && Math.abs(g.y - p.y) < KAMPF_NAH && Math.hypot(g.x - p.x, g.y - p.y) < KAMPF_NAH);
 }
 
 // ---------------------------------------------------------------- Kampf
@@ -1198,15 +1203,18 @@ function updatePlayer(p, dt) {
     if (d > p.st.range * 0.9) chaseTo(p, t.x, t.y, dt, p.st.range * 0.85);
   } else if (p.path) {
     followPath(p, dt);
-  } else {
-    // Wer still steht, stellt sich Gegnern in der Nähe (auch einem Wolf oder Bären, der angreift)
+  } else if (heldWehrtSich()) {
+    // Nur mit der Option „Held greift von selbst an“: Wer still steht, stellt sich Gegnern in der Nähe (auch einem Wolf
+    // oder Bären, der angreift)
     const t = nearestEnemy(p, 4.5) || nearestBeast(p, 4.5);
     if (t) p.attackTarget = t;
   }
-  // Automatischer Angriff auf Gegner in Reichweite
+  // Angriff: auf das gewählte Ziel (Klick, Leertaste), sobald es in Reichweite ist; andere Gegner in Reichweite nur mit
+  // der Option „Held greift von selbst an“
   if (p.cd <= 0) {
     let t = p.attackTarget;
-    if (!t || Math.hypot(t.x - p.x, t.y - p.y) > p.st.range + 0.2) t = nearestEnemy(p, p.st.range + 0.2) || nearestBeast(p, p.st.range + 0.2);
+    if (t && Math.hypot(t.x - p.x, t.y - p.y) > p.st.range + 0.2) t = null;
+    if (!t && heldWehrtSich()) t = nearestEnemy(p, p.st.range + 0.2) || nearestBeast(p, p.st.range + 0.2);
     if (t) attack(p, t);
   }
 }
@@ -1712,11 +1720,15 @@ function landLine(W, x0, y0, x1, y1) {
   }
   return true;
 }
+function pathZeit(t0) { G.pathMs = (G.pathMs || 0) + performance.now() - t0; if (G.pathMs > 4) G.pathBudget = 0; }
 export function updateGroups(dt) {
   const p = G.s.player;
   // In einer Bannerschlacht suchen die übrigen Gruppen der Welt seltener neue Wege (eine Wegsuche kostet einige ms)
   G.pathTick = ((G.pathTick || 0) + 1) % 3;
   G.pathBudget = G.bb ? (G.pathTick === 0 ? 1 : 0) : 2;
+  // Dazu eine Zeitgrenze: Hat eine Wegsuche in diesem Bild schon 4 ms gekostet, warten die übrigen aufs nächste Bild
+  // (eine lange Suche über das Straßennetz kann sonst mehrere hundert ms dauern und das Bild ruckeln lassen)
+  G.pathMs = 0;
   // Verkehr auf den Wegen in der Nähe der Helden (verkehr.js)
   if (G.trafficTick) G.trafficTick(dt);
   // Grafen und Bischöfe auf ihren Reisen (herren.js)
@@ -1783,14 +1795,16 @@ export function updateGroups(dt) {
     if (g.escort && G.escortWait && G.escortWait(g)) continue;
     if (!g.path) {
       if (g.wait > 0) { g.wait -= dt; continue; }
-      if (G.pathBudget > 0) { G.pathBudget--; chooseDest(g); }
+      if (G.pathBudget > 0) { G.pathBudget--; const t0 = performance.now(); chooseDest(g); pathZeit(t0); }
       continue;
     }
     if (g.rough && humanDist(g.x, g.y) < ROUGH_PATH - 30 && g.dest) {
       if (G.pathBudget <= 0) continue;
       G.pathBudget--;
       g.rough = false;
+      const t0 = performance.now();
       g.path = findPath(G.world, g.x, g.y, g.dest.x, g.dest.y, 90000, true); g.pathI = 0;
+      pathZeit(t0);
       if (!g.path) { g.wait = rand(2, 4); continue; }
     }
     const target = g.path[g.pathI];
@@ -1848,7 +1862,8 @@ export function spawnPeasants() { spawnVillagers(); }
 // Fähren übers Meer und Flussschiffe auf den großen Flüssen (world.js, buildRiverRoutes)
 // Fähren übers Meer und Flussschiffe (auf zugefrorenen Flüssen fährt kein Kahn)
 export function ferryRoutes(siteId) {
-  const river = G.world && !G.world.frozen ? G.world.riverRoutes || [] : [];
+  const s = siteById(siteId), W = G.world;
+  const river = W && !(s && flussVereist(W, s.x, s.y)) ? W.riverRoutes || [] : [];
   return [...FERRIES, ...river].filter((f) => f.a === siteId || f.b === siteId).map((f) => ({ ...f, to: f.a === siteId ? f.b : f.a }));
 }
 // Tauwetter: Wer auf dem Eis steht, rettet sich ans nächste Ufer (weather.js)

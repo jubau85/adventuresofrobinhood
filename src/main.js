@@ -1027,7 +1027,8 @@ function onKey(e) {
   switch (k) {
     case 'e': interactHere(); break;
     case 'r': toggleRide(); break;
-    case 'z': case 'numlock': toggleAutoLauf(); break;
+    case 'z': toggleLaufen(); break;
+    case 'numlock': toggleAutoLauf(); break;
     case ' ': if (!joustPress()) attackNearest(); e.preventDefault(); break;
     case 'f': cycleOrder(); break;
     case '1': setOrder('folgen'); break;
@@ -1055,6 +1056,11 @@ function onKey(e) {
   updateHUD();
 }
 
+// Z: Laufen statt Gehen dauerhaft ein und aus (wie die gehaltene Umschalttaste, auch für Klicks und den Autolauf)
+function toggleLaufen() {
+  G.laufen = !G.laufen;
+  log(G.laufen ? 'Laufen: Der Held läuft jetzt, bis du wieder Z drückst (zu Pferd: Galopp).' : 'Gehen: Der Held geht wieder (laufen mit Z, Umschalt oder Doppelklick).', 'info');
+}
 // Autolauf ein und aus: Richtung aus den gedrückten Tasten, sonst die Blickrichtung des Helden
 function toggleAutoLauf() {
   if (G.autoLauf) { G.autoLauf = null; log('Autolauf aus.', 'info'); return; }
@@ -1064,7 +1070,7 @@ function toggleAutoLauf() {
   const l = Math.hypot(dx, dy) || 1;
   G.autoLauf = { dx: dx / l, dy: dy / l };
   p.path = null; p.attackTarget = null; p.huntTarget = null;
-  log('Autolauf: Der Held geht geradeaus weiter. Lenken mit W A S D, aus mit Z (oder Num) oder einem Klick auf den Boden.', 'info');
+  log('Autolauf: Der Held geht geradeaus weiter. Lenken mit W A S D, aus mit Num oder einem Klick auf den Boden; Z schaltet zwischen Gehen und Laufen.', 'info');
 }
 
 function readInput() {
@@ -1076,7 +1082,7 @@ function readInput() {
   const l = Math.hypot(dx, dy);
   G.input.dx = l ? dx / l : 0;
   G.input.dy = l ? dy / l : 0;
-  // Autolauf (Z oder Num): Der Held geht weiter in die zuletzt gewählte Richtung, bis man ihn abschaltet, auf den Boden
+  // Autolauf (Num): Der Held geht weiter in die zuletzt gewählte Richtung, bis man ihn abschaltet, auf den Boden
   // klickt oder stirbt. Gedrückte Richtungstasten lenken ihn um; die neue Richtung bleibt.
   const al = G.autoLauf;
   if (al) {

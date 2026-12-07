@@ -219,7 +219,15 @@ function onMessage(mp, env) {
   if (G.mp !== mp) return;
   const { f: from, y: type, d } = env;
   if (mp.phase === 'lobby') return lobbyMessage(mp, from, type, d);
-  if (mp.role === 'host' && type === 'hallo') return welcome(mp, from, d);
+  if (mp.role === 'host' && type === 'hallo') {
+    // Wer in die laufende Partie kommt und noch keine Grafschaft gewählt hat, bekommt erst die freien zur Wahl
+    // (wer schon einen Platz hat oder unter seinem Namen einen gespeicherten Stand, kommt gleich wieder hinein)
+    if (!d.want && !d.alt && !Object.values(mp.seats).includes(from) && !standSeat(mp, d.name)) {
+      const frei = seatOrder().filter((id) => seatFree(mp, id, null));
+      if (frei.length) { mp.tr.send(from, 'laufend', { frei, tag: G.s ? G.s.day : 1, room: mp.room }); return; }
+    }
+    return welcome(mp, from, d);
+  }
   if (type === 'willkommen') return mp.role === 'guest' && !mp.welcomed ? welcomed(mp, from, d) : null;
   if (mp.role === 'guest' && !mp.welcomed) return;
   // Beim Wiederbeitritt ist der Spielstand kurz leer: Uhr, Welt und Märkte erst, wenn er wieder da ist
@@ -800,7 +808,7 @@ export function mpLobbyJoin(opts, profile, ev = {}) {
   G.mp = mp;
   let tries = 0;
   const knock = () => {
-    if (G.mp !== mp || mp.inLobby || mp.welcomed) return;
+    if (G.mp !== mp || mp.inLobby || mp.welcomed || mp.waehlt) return;
     // Über Steam braucht die erste Verbindung länger (Durchstich durch die Router, sonst Umweg über Valves Relais)
     if (++tries > (mp.kind === 'steam' ? 45 : 12)) {
       G.mp = null; mp.tr.close();
@@ -811,7 +819,17 @@ export function mpLobbyJoin(opts, profile, ev = {}) {
     setTimeout(knock, 700);
   };
   mp.tr.ready.then((ok) => { if (!ok) { G.mp = null; if (ev.onFail) ev.onFail('Keine Verbindung zum Gastgeber. Stimmt die Adresse, läuft seine Partie?'); return; } knock(); });
+  mp.knock = () => { tries = 0; knock(); };
   return mp;
+}
+// Gast vor einer laufenden Partie: mit der gewählten Grafschaft beitreten (ist sie inzwischen vergeben, nimmt der
+// Gastgeber die nächste freie)
+export function mpLaufendBeitreten(seat) {
+  const mp = G.mp;
+  if (!mp || mp.role !== 'guest' || mp.welcomed || !mp.waehlt) return;
+  mp.join = { ...mp.join, want: seat || null, alt: !seat };
+  mp.waehlt = false;
+  if (mp.knock) mp.knock();
 }
 
 // Grafschaft, Profil, Bereit (Gast) oder Schwierigkeit und Anfangsburg (Gastgeber) ändern
@@ -929,6 +947,13 @@ function lobbyMessage(mp, from, type, d) {
     mp.lastHost = now + 180;   // der Gastgeber erschafft jetzt die Welt und schweigt eine Weile
     mp.phase = 'game';
     if (mp.ev.onStart) mp.ev.onStart(Number.isFinite(d.seed) ? d.seed : null);
+  } else if (type === 'laufend') {
+    // Die Partie läuft schon: erst eine Grafschaft wählen (lobby.js), dann mit dem Wunsch noch einmal anklopfen
+    if (mp.welcomed) return;
+    mp.hostId = from; mp.lastHost = now; mp.laufend = d;
+    const neu = !mp.waehlt;
+    mp.waehlt = true;
+    if (neu && mp.ev.onLaufend) mp.ev.onLaufend(d);
   } else if (type === 'willkommen') {
     mp.phase = 'game';
     if (!mp.welcomed) welcomed(mp, from, d);

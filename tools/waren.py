@@ -1,14 +1,19 @@
 # Warenbilder aus den Gegenstands-Vorlagen (<name>_vorne.png, 1280 × 1280, transparent): auf den Inhalt zuschneiden,
 # premultipliziert auf höchstens 128 Bildpunkte verkleinern und als assets/waren/<name>.webp ablegen.
 # Aufruf: python3 -I tools/waren.py <vorlagen-ordner> <ziel-ordner>
+#         python3 -I tools/waren.py --bilder <ordner> <ziel-ordner>   (Renders aus tools/waren_baukasten.py: <ordner>/<ware>.png)
 import sys, os, glob
 import numpy as np
 from PIL import Image
-SRC, DST = sys.argv[1], sys.argv[2]
+if sys.argv[1] == '--bilder':
+    SRC, DST = sys.argv[2], sys.argv[3]
+    QUELLEN = [(os.path.basename(f)[:-4], f) for f in sorted(glob.glob(os.path.join(SRC, '*.png')))]
+else:
+    SRC, DST = sys.argv[1], sys.argv[2]
+    QUELLEN = [(os.path.basename(f)[:-len('_vorne.png')], f) for f in sorted(glob.glob(os.path.join(SRC, '**', 'waren', '*_vorne.png'), recursive=True))]
 os.makedirs(DST, exist_ok=True)
 MAXPX = 128
-for f in sorted(glob.glob(os.path.join(SRC, '**', 'waren', '*_vorne.png'), recursive=True)):
-    name = os.path.basename(f)[:-len('_vorne.png')]
+for name, f in QUELLEN:
     im = Image.open(f).convert('RGBA')
     im = im.crop(im.getbbox())
     a = np.asarray(im).astype(np.float32) / 255

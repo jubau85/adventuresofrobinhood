@@ -5,7 +5,7 @@
 
 import { G } from './state.js';
 import { T } from './data.js';
-import { tileAt, fordAt } from './world.js';
+import { tileAt, fordAt, flussVereist } from './world.js';
 
 const BARGES = [];
 let bargeT = 0;
@@ -18,7 +18,7 @@ export function updateRiverBarges(dt) {
   const W = G.world, p = G.s && G.s.player;
   if (!W || !p || !W.riverLines) return;
   // Auf dem Eis fährt kein Kahn
-  if (W.frozen) { BARGES.length = 0; return; }
+  if (flussVereist(W, p.x, p.y)) { BARGES.length = 0; return; }
   bargeT -= dt;
   if (bargeT <= 0) {
     bargeT = 2.5;

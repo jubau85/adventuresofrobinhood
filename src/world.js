@@ -4,6 +4,7 @@
 import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP, MAP_S } from './data.js';
 import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS, ALP_KAMM, ALP_PAESSE } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
+import { warmAt } from './boden.js';
 
 // ---------------------------------------------------------------- A*
 export class MinHeap {
@@ -131,7 +132,10 @@ export function groundZ(W, x, y) {
 }
 
 // Eis: Im Winter frieren Flüsse und Seen zu (weather.js setzt W.frozen), das Meer nicht. Dann trägt das Eis.
-export function iceTile(W, i) { return !!W.frozen && W.tiles[i] === T.WATER && !W.sea[i]; }
+// Im warmen Süden (boden.js) frieren die Flüsse nicht zu.
+export function iceTile(W, i) { return !!W.frozen && W.tiles[i] === T.WATER && !W.sea[i] && !warmAt(W, (i % W.N) + 0.5, Math.floor(i / W.N) + 0.5); }
+// Liegt der Fluss an dieser Stelle im Eis (Kähne fahren nicht)?
+export function flussVereist(W, x, y) { return !!(W && W.frozen) && !warmAt(W, x, y); }
 export function iceAt(W, x, y) { const i = Math.floor(x), j = Math.floor(y); return i >= 0 && j >= 0 && i < W.N && j < W.N && iceTile(W, j * W.N + i); }
 const openWater = (W, i) => W.tiles[i] === T.WATER && !iceTile(W, i);
 
@@ -886,7 +890,7 @@ export function findPath(W, fx, fy, tx, ty, maxIter = 60000, roads = false) {
   const hMul = far > 140 ? 0.95 : far > 70 ? 0.8 : 0.6;
   // Übers Eis geht es langsam und vorsichtig, aber es geht
   const ice = !!W.frozen, sea = W.sea;
-  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : ice && tiles[i] === T.WATER && !sea[i] ? 2.2 : TERRAIN_COST[tiles[i]] + extra[i] * 0.5), { hMul, maxIter });
+  const idx = astar(N, sx, sy, gx, gy, (i) => (block[i] ? 1e9 : ice && tiles[i] === T.WATER && !sea[i] && iceTile(W, i) ? 2.2 : TERRAIN_COST[tiles[i]] + extra[i] * 0.5), { hMul, maxIter });
   if (!idx) return null;
   const pts = idxToPoints(N, idx);
   if (pts.length) pts[pts.length - 1] = { x: tx, y: ty };
@@ -915,11 +919,27 @@ function roadGraph(W) {
   });
   return (W._roadGraph = adj);
 }
+function roadSitesOn(W, land, adj) {
+  const m = W._roadSitesByLand || (W._roadSitesByLand = new Map());
+  let l = m.get(land);
+  if (!l) { l = W.sites.filter((s) => adj.has(s.id) && W.landId[s.ty * W.N + s.tx] === land); m.set(land, l); }
+  return l;
+}
 function longPath(W, sx, sy, gx, gy, tx, ty) {
   const N = W.N, land = W.landId[sy * N + sx], adj = roadGraph(W);
   const byId = new Map(W.sites.map((s) => [s.id, s]));
-  const near = (x, y) => W.sites.filter((s) => adj.has(s.id) && W.landId[s.ty * N + s.tx] === land)
-    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 4);
+  // Die vier nächsten Orte am Netz auf derselben Landmasse (Liste je Landmasse einmal gebaut, dann nur die vier
+  // kleinsten Abstände heraussuchen statt alle Orte der Welt bei jeder Suche zu sortieren)
+  const onLand = roadSitesOn(W, land, adj);
+  const near = (x, y) => {
+    const best = [];
+    for (const s of onLand) {
+      const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+      if (best.length < 4) { best.push({ s, d }); best.sort((a, b) => a.d - b.d); }
+      else if (d < best[3].d) { best[3] = { s, d }; best.sort((a, b) => a.d - b.d); }
+    }
+    return best.map((q) => q.s);
+  };
   // Erster Abschnitt: vom Start zu einem nahen Ort am Netz
   let A = null, head = null;
   for (const s of near(sx, sy)) { const rp = roadPoint(s); head = findPath(W, sx + 0.5, sy + 0.5, rp.x + 0.5, rp.y + 0.5, 120000); if (head) { A = s; break; } }
@@ -2326,8 +2346,12 @@ function buildRoads(W) {
   }
 }
 
-// Neue Straße im laufenden Spiel (strassen.js): wie beim Erzeugen, aber um Häuser, Mauern und Wasser herum (neue
-// Brücken baut man so nicht; bestehende Brücken und Straßen nimmt der Weg gern mit). Felder des Wegs oder null.
+// Neue Straße im laufenden Spiel (strassen.js): wie beim Erzeugen, aber um Häuser und Mauern herum. Bestehende Brücken
+// und Straßen nimmt der Weg gern mit; über einen Fluss schlägt der Bautrupp eine Brücke (teuer, also lieber an der
+// schmalsten Stelle), eine Furt auf dem Weg wird zur Brücke. Übers Meer und über Seen (lange Brücken) geht es nicht.
+// Felder des Wegs oder null.
+export const BRUECKE_MAX = 8;
+export function brueckenFelder(W, idx) { return idx.filter((i) => (W.tiles[i] === T.WATER && !W.sea[i]) || (W.tiles[i] === T.BRIDGE && W.ford && W.ford[i])).length; }
 export function strassePlanen(W, a, b) {
   const N = W.N;
   if (!W._strasseMeiden) {
@@ -2342,7 +2366,8 @@ export function strassePlanen(W, a, b) {
   const { yard, avoid } = W._strasseMeiden;
   const cost = (i) => {
     const t = W.tiles[i];
-    if (W.sea[i] || t === T.WATER) return 1e9;
+    if (W.sea[i]) return 1e9;
+    if (t === T.WATER) return 24;
     if (t !== T.ROAD && t !== T.BRIDGE && !isWalkable(W, (i % N) + 0.5, ((i / N) | 0) + 0.5)) return 1e9;
     if (yard.has(i)) return 60;
     if (avoid.has(i)) return 40;
@@ -2351,14 +2376,26 @@ export function strassePlanen(W, a, b) {
   const pa = roadPoint(a), pb = roadPoint(b);
   const idx = astar(N, pa.x, pa.y, pb.x, pb.y, cost, { diag: false, maxIter: 500000, hMul: 0.6 });
   if (!idx) return null;
-  for (const i of idx) if (cost(i) >= 1e9) return null;
+  let lauf = 0;
+  for (const i of idx) {
+    if (cost(i) >= 1e9) return null;
+    lauf = W.tiles[i] === T.WATER ? lauf + 1 : 0;
+    if (lauf > BRUECKE_MAX) return null;
+  }
   return idx;
 }
+// Ein Feld der neuen Straße legen: Wasser wird Brücke, eine Furt wird zur Brücke ausgebaut, sonst Straße
+export function strassenFeld(W, i) {
+  const t = W.tiles[i];
+  if (t === T.WATER) { if (W.sea[i]) return; W.tiles[i] = T.BRIDGE; if (W.ford) W.ford[i] = 0; }
+  else if (t === T.BRIDGE) { if (W.ford && W.ford[i]) { W.ford[i] = 0; if (W.extraCost) W.extraCost[i] = Math.max(0, W.extraCost[i] - 5); } }
+  else W.tiles[i] = T.ROAD;
+}
 export function strasseLegen(W, a, b, idx) {
-  for (const i of idx) if (W.tiles[i] !== T.BRIDGE && W.tiles[i] !== T.WATER) W.tiles[i] = T.ROAD;
+  for (const i of idx) strassenFeld(W, i);
   W.roads.push([a.id, b.id]);
   W.roadPaths.push({ a: a.id, b: b.id, idx: Int32Array.from(idx), neu: true });
-  W._roadGraph = null;
+  W._roadGraph = null; W._roadSitesByLand = null;
   W.roadsVer = (W.roadsVer || 0) + 1;
 }
 
