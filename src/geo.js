@@ -484,8 +484,8 @@ export const RIVERS = [
 
 // Hochgebirge (world.js markHighAlps): Entlang des Alpenhauptkamms liegt ein Gürtel aus Fels und Firn, den man nur über
 // die Pässe der Zeit überquert. Der Gotthard fehlt mit Absicht: Erst die Brücke durch die Schöllenen (um 1220) machte
-// ihn gangbar. Je Pass die Scharte im Kamm (lon, lat).
-export const ALP_KAMM = [[7.55, 44.12], [7.15, 44.25], [6.85, 44.5], [6.95, 44.85], [6.95, 45.2], [7.0, 45.5], [6.92, 45.82], [7.3, 45.93], [7.75, 45.97], [8.1, 46.28], [8.5, 46.5], [9.0, 46.52], [9.5, 46.45], [9.95, 46.4], [10.4, 46.62], [10.9, 46.85], [11.5, 47.0], [12.1, 47.07], [12.8, 47.1], [13.4, 47.22], [13.9, 47.3]];
+// ihn gangbar. Die Kammlinie führt über jeden Pass; je Pass die Scharte im Kamm (lon, lat).
+export const ALP_KAMM = [[7.85, 44.13], [7.57, 44.15], [7.15, 44.25], [6.85, 44.5], [6.95, 44.8], [6.75, 44.93], [6.93, 45.25], [7.0, 45.5], [6.88, 45.68], [6.92, 45.82], [7.17, 45.87], [7.3, 45.93], [7.75, 45.97], [8.03, 46.25], [8.1, 46.3], [8.5, 46.5], [8.8, 46.55], [9.0, 46.52], [9.33, 46.5], [9.5, 46.45], [9.63, 46.43], [9.95, 46.4], [10.4, 46.62], [10.52, 46.75], [10.9, 46.85], [11.5, 47.0], [12.1, 47.07], [12.8, 47.1], [13.42, 47.25], [13.9, 47.3]];
 export const ALP_PAESSE = [
   { name: 'Col de Tende', pt: [7.57, 44.15] },
   { name: 'Montgenèvre', pt: [6.75, 44.93] },

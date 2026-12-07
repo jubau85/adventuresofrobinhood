@@ -454,6 +454,8 @@ export function rebuildStaticWalls(W) { buildStaticWalls(W); }
 function buildStaticWalls(W) {
   W.wallStatic = new Uint8Array(W.N * W.N);
   markWalls(W, W.wallStatic);
+  // Fels der Hochalpen (Bit 2): sperrt wie eine Mauer, ist aber keine (Minikarte, Sichtlinien)
+  if (W.rockIdx) for (const i of W.rockIdx) W.wallStatic[i] |= 2;
   // Bergfriede der Burgen auch genau als Hindernis
   W.keepObs = W.sites.filter((s) => s.type === 'burg').map((s) => { const k = burgKeep(s), o = keepOffset(s); return makeObstacle(s.x + o[0] + k.dx, s.y + o[1] + k.dy, k.w, k.w); });
   // Halle, Kapelle, Stall und Brunnen im Hof der Burgen mit eigenem Grundriss
@@ -1037,8 +1039,12 @@ function* worldSteps(seed, opts) {
   yield [0.3, 'Flüsse'];
   connectMouths(W, poly, carveRivers(W, nR), nR);
   W.landId = labelLand(W);
+  yield [0.34, 'Hochalpen'];
+  let alp = markHighAlps(W);
   yield [0.36, 'Städte und Burgen'];
-  placeSettlements(W, rng);
+  placeSettlements(W, rng, alp);
+  openAlpSites(W, alp);
+  alp = null;
   for (const s of W.sites) clearAround(W, s);
   addShores(W);
   for (const s of W.sites) if (s.type === 'stadt') planCity(W, s);
@@ -1072,6 +1078,7 @@ function* worldSteps(seed, opts) {
   flattenSites(W);
   yield [0.96, 'Bäume'];
   prepareChunkObjs(W);
+  W.rockIdx = collectAlpRock(W);
   buildStaticWalls(W);
   // Die Erhebung braucht nach der Erzeugung nur noch Hundertstel: ein Byte je Feld statt vier
   const e8 = new Uint8Array(N * N);
@@ -1079,7 +1086,7 @@ function* worldSteps(seed, opts) {
   W.elev = e8;
   // Nur für die Erzeugung gebraucht
   delete W.solid; delete W.vwater;
-  delete W._bgrid;
+  delete W._bgrid; delete W._alpBox;
   return W;
 }
 
@@ -1653,6 +1660,234 @@ function labelLand(W) {
   return id;
 }
 
+// ---------------------------------------------------------------- Hochalpen
+// Entlang des Alpenhauptkamms (geo.js ALP_KAMM) liegt ein Gürtel aus Fels und Firn, 10 bis 18 km breit. Man quert ihn
+// nur über die Pässe von 1194 (ALP_PAESSE): schmale Hochtäler mit Matten. Felsfelder sind Hügel mit großer Erhebung,
+// beim Erzeugen in W.solid mit 2 belegt (darauf entsteht nichts, Straßen meiden sie), im Spiel sperrt sie wallStatic
+// (Bit 2, buildStaticWalls). Die Höhen wachsen dort weit über HMAX (computeHeights, alpSlopes).
+const ALP_HW = 22, ALP_HW_VAR = 26, ALP_RAND = 4, ALP_ENDE = 150, ALP_E = 0.95, ALP_HMAX = 240, ALP_STEIL = 14;
+// Flusstäler im Gürtel bleiben offen (ALP_TAL Felder zu beiden Seiten des Wassers), nur nicht am Kamm selbst: Dort trennt
+// die Wasserscheide (ALP_SCHEIDE Felder zu jeder Seite) die Täler, sonst wären zwei Täler zusammen ein Pass
+const ALP_TAL = 5, ALP_SCHEIDE = 8;
+// Abstandsfeld in halben Feldern (gerade 2, schräg 3) über einem Rechteck, 0 = Quelle, höchstens 255
+function chamfer8(a, BW, BH) {
+  const relax = (k, kk, w) => { const v = a[kk] + w; if (v < a[k]) a[k] = v; };
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+    const k = y * BW + x;
+    if (x > 0) relax(k, k - 1, 2);
+    if (y > 0) { relax(k, k - BW, 2); if (x > 0) relax(k, k - BW - 1, 3); if (x < BW - 1) relax(k, k - BW + 1, 3); }
+  }
+  for (let y = BH - 1; y >= 0; y--) for (let x = BW - 1; x >= 0; x--) {
+    const k = y * BW + x;
+    if (x < BW - 1) relax(k, k + 1, 2);
+    if (y < BH - 1) { relax(k, k + BW, 2); if (x < BW - 1) relax(k, k + BW + 1, 3); if (x > 0) relax(k, k + BW - 1, 3); }
+  }
+}
+function markHighAlps(W) {
+  const N = W.N, nA = makeNoise(W.seed * 29 + 7);
+  const pts = ALP_KAMM.map(([lon, lat]) => geoToTile(lon, lat));
+  const WARP = 22, R = ALP_HW + ALP_HW_VAR + WARP + 2, LP = ALP_HW + ALP_HW_VAR + WARP + 10;
+  let bx0 = N, by0 = N, bx1 = 0, by1 = 0;
+  for (const p of pts) { bx0 = Math.min(bx0, p.x); by0 = Math.min(by0, p.y); bx1 = Math.max(bx1, p.x); by1 = Math.max(by1, p.y); }
+  const x0 = Math.max(2, Math.floor(bx0 - LP - 16)), y0 = Math.max(2, Math.floor(by0 - LP - 16));
+  const x1 = Math.min(N - 3, Math.ceil(bx1 + LP + 16)), y1 = Math.min(N - 3, Math.ceil(by1 + LP + 16));
+  const BW = x1 - x0 + 1, BH = y1 - y0 + 1;
+  const dist = new Float32Array(BW * BH).fill(1e9), along = new Float32Array(BW * BH);
+  // Länge des Kamms bis zu jedem Knick und ein Punkt auf dem Kamm nach seiner Lage
+  const cumL = [0];
+  for (let s = 0; s + 1 < pts.length; s++) cumL.push(cumL[s] + Math.hypot(pts[s + 1].x - pts[s].x, pts[s + 1].y - pts[s].y));
+  const ridgeAt = (a) => {
+    a = Math.max(0, Math.min(cumL[cumL.length - 1], a));
+    let s = 0;
+    while (s < pts.length - 2 && cumL[s + 1] < a) s++;
+    const t = (a - cumL[s]) / ((cumL[s + 1] - cumL[s]) || 1);
+    return { x: pts[s].x + (pts[s + 1].x - pts[s].x) * t, y: pts[s].y + (pts[s + 1].y - pts[s].y) * t };
+  };
+  // Abstand jedes Feldes zum Kamm und die Lage entlang des Kamms (für die schmalen Enden)
+  let cum = 0;
+  for (let s = 0; s + 1 < pts.length; s++) {
+    const a = pts[s], b = pts[s + 1], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, L = Math.sqrt(L2);
+    const sx0 = Math.max(x0, Math.floor(Math.min(a.x, b.x) - R)), sx1 = Math.min(x1, Math.ceil(Math.max(a.x, b.x) + R));
+    const sy0 = Math.max(y0, Math.floor(Math.min(a.y, b.y) - R)), sy1 = Math.min(y1, Math.ceil(Math.max(a.y, b.y) + R));
+    for (let y = sy0; y <= sy1; y++) for (let x = sx0; x <= sx1; x++) {
+      const px = x + 0.5 - a.x, py = y + 0.5 - a.y;
+      const t = Math.max(0, Math.min(1, (px * dx + py * dy) / L2));
+      const d = Math.hypot(px - t * dx, py - t * dy), k = (y - y0) * BW + x - x0;
+      if (d < dist[k]) { dist[k] = d; along[k] = cum + t * L; }
+    }
+    cum += L;
+  }
+  const total = cum;
+  // Seitlich verwirbelt: Der Gürtel schlängelt sich um den Kamm, statt ihm wie ein Band zu folgen
+  const dw = new Float32Array(BW * BH), aw = new Float32Array(BW * BH);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const k = (y - y0) * BW + x - x0;
+    const sx = Math.max(x0, Math.min(x1, Math.round(x + (fbm(nA, x / 90 + 11, y / 90 + 5, 3) - 0.5) * 2 * WARP)));
+    const sy = Math.max(y0, Math.min(y1, Math.round(y + (fbm(nA, x / 90 + 41, y / 90 + 77, 3) - 0.5) * 2 * WARP)));
+    const kk = (sy - y0) * BW + sx - x0;
+    dw[k] = dist[kk]; aw[k] = along[kk];
+  }
+  const hwAt = (x, y, k) => (ALP_HW + ALP_HW_VAR * fbm(nA, x / 60, y / 60, 3)) * Math.max(0, Math.min(1, aw[k] / ALP_ENDE, (total - aw[k]) / ALP_ENDE));
+  // Pässe: quer zum Kamm ein geschwungenes Hochtal; cd = Abstand zum Talrand (für die Flanken)
+  const corr = new Uint8Array(BW * BH), cd = new Uint8Array(BW * BH).fill(255);
+  ALP_PAESSE.forEach((ps, pi) => {
+    const p = geoToTile(ps.pt[0], ps.pt[1]);
+    // Richtung des Kamms am Pass, gemittelt über 25 Felder zu beiden Seiten (die Pässe liegen auf Knicken der Linie)
+    let best = null;
+    for (let s = 0; s + 1 < pts.length; s++) {
+      const a = pts[s], b = pts[s + 1], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2));
+      const d = Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+      if (!best || d < best.d) best = { d, at: cumL[s] + t * Math.sqrt(L2) };
+    }
+    const q0 = ridgeAt(best.at - 25), q1 = ridgeAt(best.at + 25), ql = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1;
+    best.tx = (q1.x - q0.x) / ql; best.ty = (q1.y - q0.y) / ql;
+    const nx = -best.ty, ny = best.tx;
+    for (let u = -LP; u <= LP; u += 0.5) {
+      const off = (fbm(nA, u / 22 + pi * 17.3, pi * 5.1 + 3, 2) - 0.5) * 16;
+      const cw = 3.2 + 1.6 * fbm(nA, u / 9 + pi * 7.7, pi * 3.3 + 9, 2);
+      const cx = p.x + nx * u + best.tx * off, cy = p.y + ny * u + best.ty * off, rr = cw + 12;
+      for (let y = Math.floor(cy - rr); y <= cy + rr; y++) for (let x = Math.floor(cx - rr); x <= cx + rr; x++) {
+        if (x < x0 || y < y0 || x > x1 || y > y1) continue;
+        const k = (y - y0) * BW + x - x0, d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        if (d <= cw) corr[k] = 1;
+        else if (d < rr) cd[k] = Math.min(cd[k], Math.ceil(d - cw));
+      }
+    }
+  });
+  // Abstand zum nächsten Fluss oder See (nicht zum Meer)
+  const wd = new Uint8Array(BW * BH).fill(255);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * N + x, t = W.tiles[i];
+    if ((t === T.WATER || t === T.BRIDGE) && !W.sea[i]) wd[(y - y0) * BW + x - x0] = 0;
+  }
+  chamfer8(wd, BW, BH);
+  // Fels, Rand, Passtäler und Flusstäler eintragen
+  let rock = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const k = (y - y0) * BW + x - x0, d = dw[k];
+    if (d >= ALP_HW + ALP_HW_VAR) continue;
+    const hw = hwAt(x, y, k);
+    if (d >= hw) continue;
+    const i = y * N + x, t = W.tiles[i];
+    if (W.sea[i] || t === T.WATER || t === T.BRIDGE) continue;
+    if (corr[k]) {
+      // Passtal: Almmatten über der Baumgrenze
+      if (t === T.FOREST) W.tiles[i] = T.GRASS;
+      W.elev[i] = Math.max(0.8, Math.min(0.92, W.elev[i]));
+      continue;
+    }
+    if (wd[k] <= 2 * ALP_TAL && dist[k] >= ALP_SCHEIDE) {
+      // Flusstal im Gebirge: begehbar, steile Hänge zu beiden Seiten
+      W.elev[i] = Math.max(0.78, Math.min(0.9, W.elev[i]));
+      continue;
+    }
+    const core = hw - ALP_RAND;
+    if (d >= core) {
+      if (t === T.GRASS) W.tiles[i] = T.HILLS;
+      W.elev[i] = Math.max(W.elev[i], 0.8 + 0.12 * (hw - d) / ALP_RAND);
+      continue;
+    }
+    const f = 1 - d / core;
+    const pk = 0.55 * fbm(nA, x / 8 + 300, y / 8 + 300, 3) + 0.45 * (1 - Math.abs(2 * fbm(nA, x / 18 + 600, y / 18 + 600, 3) - 1));
+    W.elev[i] = Math.min(ALP_E + Math.pow(f, 0.8) * (0.2 + 0.4 * pk), ALP_E + 0.035 * cd[k]);
+    W.tiles[i] = T.HILLS;
+    W.solid[i] = 2;
+    rock++;
+  }
+  // Abstand zum nächsten Fels (halbe Felder, höchstens 127 Felder): Orte weichen dem Fels aus (placeSettlements)
+  const rd = new Uint8Array(BW * BH).fill(255);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (W.solid[y * N + x] === 2) rd[(y - y0) * BW + x - x0] = 0;
+  chamfer8(rd, BW, BH);
+  // Wasser, das den Kamm quert (sollte es nicht geben): zur Prüfung merken
+  W.alpWaterOnRidge = 0;
+  for (let k = 0; k < BW * BH; k++) if (wd[k] === 0 && dist[k] < 2) W.alpWaterOnRidge++;
+  W._alpBox = { x0, y0, x1, y1 };
+  W.alpRock = rock;
+  return { x0, y0, x1, y1, BW, BH, dist, dw, hwAt, rd };
+}
+// Abstand eines Feldes zum nächsten Felsfeld der Hochalpen (in Feldern; außerhalb weit weg)
+function alpRockDist(alp, x, y) {
+  if (!alp || x < alp.x0 || y < alp.y0 || x > alp.x1 || y > alp.y1) return 1e9;
+  return alp.rd[(y - alp.y0) * alp.BW + x - alp.x0] / 2;
+}
+// Orte, die trotzdem am Fels liegen (kein Platz in der Nähe): Fels ringsum weg und ein Tal hinaus aus dem Gürtel
+function openAlpSites(W, alp) {
+  const N = W.N;
+  const clearRock = (cx, cy, r) => {
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= N || y >= N || Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > r) continue;
+      const i = y * N + x;
+      if (W.solid[i] !== 2) continue;
+      W.solid[i] = 0;
+      W.elev[i] = Math.min(W.elev[i], 0.9);
+    }
+  };
+  let opened = 0;
+  for (const s of W.sites) {
+    if (alpRockDist(alp, s.tx, s.ty) >= s.clear + 3) continue;
+    opened++;
+    clearRock(s.x, s.y, s.clear + 3);
+    // Bergauf vom Kamm weg (der Abstand zum Kamm wächst), bis der Gürtel endet
+    let x = s.tx, y = s.ty;
+    for (let step = 0; step < 160; step++) {
+      const k = (y - alp.y0) * alp.BW + x - alp.x0;
+      if (x <= alp.x0 || y <= alp.y0 || x >= alp.x1 || y >= alp.y1 || alp.dw[k] >= alp.hwAt(x, y, k)) break;
+      let bx = x, by = y, bd = alp.dist[k];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const kk = (y + dy - alp.y0) * alp.BW + x + dx - alp.x0;
+        if (alp.dist[kk] > bd) { bd = alp.dist[kk]; bx = x + dx; by = y + dy; }
+      }
+      if (bx === x && by === y) break;
+      x = bx; y = by;
+      clearRock(x + 0.5, y + 0.5, 2.6);
+    }
+  }
+  W.alpOpened = opened;
+}
+// Hänge der Hochalpen: Nirgends steigt das Gelände neben begehbarem Land oder Wasser steiler als ALP_STEIL Bildpunkte je
+// Feld an. Sonst verdeckte ein Felsen davor Figuren, Bäume und Häuser, die erst nach dem Boden gezeichnet werden.
+function alpSlopes(W, vh) {
+  const b = W._alpBox, N = W.N, M = W.M;
+  const VW = b.x1 - b.x0 + 2, VH = b.y1 - b.y0 + 2;
+  const cap = new Float32Array(VW * VH);
+  const rockT = (tx, ty) => tx >= 0 && ty >= 0 && tx < N && ty < N && W.solid[ty * N + tx] === 2;
+  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) {
+    const vx = b.x0 + x, vy = b.y0 + y;
+    const allRock = rockT(vx - 1, vy - 1) && rockT(vx, vy - 1) && rockT(vx - 1, vy) && rockT(vx, vy);
+    cap[y * VW + x] = allRock ? 1e9 : vh[vy * M + vx];
+  }
+  const S = ALP_STEIL, D = ALP_STEIL * Math.SQRT2;
+  const relax = (k, kk, w) => { const v = cap[kk] + w; if (v < cap[k]) cap[k] = v; };
+  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) {
+    const k = y * VW + x;
+    if (x > 0) relax(k, k - 1, S);
+    if (y > 0) { relax(k, k - VW, S); if (x > 0) relax(k, k - VW - 1, D); if (x < VW - 1) relax(k, k - VW + 1, D); }
+  }
+  for (let y = VH - 1; y >= 0; y--) for (let x = VW - 1; x >= 0; x--) {
+    const k = y * VW + x;
+    if (x < VW - 1) relax(k, k + 1, S);
+    if (y < VH - 1) { relax(k, k + VW, S); if (x < VW - 1) relax(k, k + VW + 1, D); if (x > 0) relax(k, k + VW - 1, D); }
+  }
+  let top = HMAX + 16;
+  for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) {
+    const kk = (b.y0 + y) * M + b.x0 + x;
+    if (cap[y * VW + x] < vh[kk]) vh[kk] = cap[y * VW + x];
+    if (vh[kk] > top) top = vh[kk];
+  }
+  W.hTop = Math.ceil(top);
+}
+// Felsfelder für wallStatic (bleiben nach der Erzeugung, auch wenn W.solid fort ist)
+function collectAlpRock(W) {
+  const b = W._alpBox, N = W.N, out = [];
+  if (!b) return null;
+  for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) {
+    const i = y * N + x;
+    if (W.solid[i] === 2 && W.tiles[i] === T.HILLS) out.push(i);
+  }
+  return Int32Array.from(out);
+}
+
 // Höhen an den Kachelecken: Wasser liegt auf 0, Land steigt mit der Erhebung an
 function computeHeights(W) {
   const N = W.N, M = N + 1;
@@ -1660,12 +1895,13 @@ function computeHeights(W) {
   const vh = new (typeof Float16Array === 'function' ? Float16Array : Float32Array)(M * M), vwater = new Uint8Array(M * M);
   const nD = makeNoise(W.seed * 11 + 3);
   for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) {
-    let s = 0, n = 0, water = false;
+    let s = 0, n = 0, water = false, rc = 0;
     for (let dy = -1; dy <= 0; dy++) for (let dx = -1; dx <= 0; dx++) {
       const tx = x + dx, ty = y + dy;
       if (tx < 0 || ty < 0 || tx >= N || ty >= N) continue;
       const i = ty * N + tx;
       if (W.tiles[i] === T.WATER || W.tiles[i] === T.BRIDGE) water = true;
+      if (W.solid[i] === 2) rc++;
       s += W.elev[i]; n++;
     }
     const k = y * M + x;
@@ -1675,7 +1911,9 @@ function computeHeights(W) {
     // Grundform plus Kuppen und Rücken im Hügelland
     const hill = Math.max(0, Math.min(1, (e - 0.52) / 0.16));
     const bumps = hill > 0 ? (fbm(nD, x / 5.5, y / 5.5, 3) - 0.5) * 58 * hill : 0;
-    vh[k] = Math.min(HMAX + 16, Math.max(1, Math.pow(t, 1.4) * HMAX * 0.8 + bumps + 2 + (hash2(x, y, 4242) - 0.5) * 0.8));
+    const h = Math.min(HMAX + 16, Math.max(1, Math.pow(t, 1.4) * HMAX * 0.8 + bumps + 2 + (hash2(x, y, 4242) - 0.5) * 0.8));
+    // Hochalpen (markHighAlps): Fels und Firn ragen weit über das übrige Land
+    vh[k] = rc && e > ALP_E ? Math.min(ALP_HMAX, h + (e - ALP_E) * 300 * rc / 4) : h;
   }
   // Kleine Hügel im Flachland: sanfte Kuppen abseits von Orten, Höfen und Gebäuden
   const busy = new Uint8Array(N * N);
@@ -1738,6 +1976,7 @@ function computeHeights(W) {
     queue = next;
   }
   W.M = M; W.vh = vh; W.vwater = vwater;
+  if (W._alpBox) alpSlopes(W, vh);
 }
 
 // Orte stehen auf ebenem Grund, Burgen etwas erhöht
@@ -1806,7 +2045,7 @@ function siteRadius(def) {
 // ein gutes Stück entfernt von Städten, Burgen und Dörfern.
 const REMOTE = { mine: 1, einsiedelei: 1 };
 const REMOTE_GAP = 17;
-function placeSettlements(W, rng) {
+function placeSettlements(W, rng, alp = null) {
   const N = W.N;
   // Mehrspieler: keine Heimburg Ashcombe
   const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler') : SETTLEMENTS;
@@ -1832,6 +2071,8 @@ function placeSettlements(W, rng) {
           if (x < margin || y < margin || x >= N - margin || y >= N - margin) continue;
           const i = y * N + x;
           if (W.tiles[i] === T.WATER || W.landId[i] !== home) continue;
+          // Nicht im Fels der Hochalpen: Die Orte rücken ins Tal oder an den Rand des Gürtels
+          if (alp && alpRockDist(alp, x, y) < def.clear + 3) continue;
           if (nearSites.some((s) => Math.hypot(s.tx - x, s.ty - y) < siteGap(s, def))) continue;
           const waterR = def.port ? (def.type === 'burg' || def.type === 'stadt' ? 5 : 4) : def.type === 'lager' ? 3 : def.type === 'stadt' || def.type === 'markt' ? 4 : Math.min(6, Math.max(4, def.clear - 2));
           if (countAround(W, x, y, waterR, T.WATER) > 0) continue;
@@ -1925,6 +2166,7 @@ function makeRoadCost(W, yard, avoid) {
   const cb = W._cityBlock;
   return (i) => {
     if (W.sea[i]) return 1e9;
+    if (W.solid && W.solid[i] === 2) return 1e9;
     if (cb && cb[i] === 2) return 1e9;
     if (yard && yard[i]) return 60;
     if (avoid && avoid[i]) return 40;
@@ -2070,7 +2312,7 @@ function buildRoads(W) {
       if (!nearest || d < nearest.d) nearest = { s, d };
     }
     if (!nearest) continue;
-    const walk = (i) => (W.tiles[i] === T.WATER ? 1e9 : TERRAIN_COST[W.tiles[i]]);
+    const walk = (i) => (W.tiles[i] === T.WATER || W.solid[i] === 2 ? 1e9 : TERRAIN_COST[W.tiles[i]]);
     const ok = astar(N, camp.tx, camp.ty, nearest.s.tx, nearest.s.ty, walk, { maxIter: 250000, hMul: 0.6 });
     if (!ok) {
       const idx = astar(N, camp.tx, camp.ty, nearest.s.tx, nearest.s.ty, roadCost, { diag: false, maxIter: 400000, hMul: 0.45 });
@@ -3441,6 +3683,11 @@ function genChunkObjs(W, ci) {
     if (t === T.FOREST) { n = rng() < 0.55 ? 2 : 1; if (rng() < 0.22) kind = 'mix'; }
     else if (t === T.GRASS && rng() < 0.03) n = 1;
     else if ((t === T.GRASS || t === T.SAND) && rng() < 0.045) { n = 1; kind = 'busch'; }
+    else if (t === T.HILLS && W.wallStatic && (W.wallStatic[y * N + x] & 2)) {
+      // Hochalpen: über der Baumgrenze nur Felsbrocken, darunter am Rand des Felsgürtels vereinzelt Zirben
+      const e = W.elev[y * N + x];
+      if (rng() < (e > 128 ? 0.05 : 0.1)) { n = 1; kind = 'fels'; } else if (e < 100 && rng() < 0.05) { n = 1; kind = 'nadel'; }
+    }
     else if (t === T.HILLS) { if (rng() < 0.12) { n = 1; kind = 'fels'; } else if (rng() < 0.08) { n = 1; kind = 'nadel'; } }
     for (let k = 0; k < n; k++) {
       const ox = x + 0.15 + rng() * 0.7, oy = y + 0.15 + rng() * 0.7;

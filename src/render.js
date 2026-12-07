@@ -124,6 +124,22 @@ let minimapBase = null, minimapSeason = -1, miniGen = 0, nahKarte = null;
 let patchNoise = null;
 let baseZ = 0;            // Geländehöhe unter dem gerade gezeichneten Objekt
 const PAD_TOP = HMAX + 22;
+// Höchste Ecke eines Chunks (Hochalpen, world.js markHighAlps): Dort braucht die Bodenkachel oben mehr Platz als PAD_TOP.
+// Je Chunk einmal ausgerechnet und in einem Byte gemerkt (0 = noch nicht berechnet, sonst halbe Bildpunkte + 1).
+let chunkTopOf = null, chunkTopMemo = null;
+function chunkPad(W, cx, cy) {
+  if (!W.hTop || W.hTop <= HMAX + 16) return PAD_TOP;
+  if (chunkTopOf !== W.vh) { chunkTopOf = W.vh; chunkTopMemo = new Uint8Array(W.CN * W.CN); }
+  const key = cy * W.CN + cx;
+  let q = chunkTopMemo[key];
+  if (!q) {
+    const M = W.M, vh = W.vh;
+    let top = 0;
+    for (let j = cy * CHUNK; j <= cy * CHUNK + CHUNK; j++) for (let i = cx * CHUNK; i <= cx * CHUNK + CHUNK; i++) top = Math.max(top, vh[j * M + i]);
+    q = chunkTopMemo[key] = Math.min(255, Math.ceil(top / 2) + 1);
+  }
+  return Math.max(PAD_TOP, (q - 1) * 2 + 22);
+}
 const SLAB = 96;          // Dicke der Erdscholle am Kartenrand
 const OUTLINE = 'rgba(28,18,10,0.55)';
 
@@ -5137,7 +5153,9 @@ function vertexLightAt(W, L, k) {
       dx += w * (h(x + 1, y + kk) - h(x - 1, y + kk));
       dy += w * (h(x + kk, y + 1) - h(x + kk, y - 1));
     }
-    q = L[k] = Math.max(1, Math.min(255, Math.round((slopeLight(dx / 8, dy / 8) - 0.6) * 400) + 1));
+    // Hochgebirge (über der höchsten gewöhnlichen Höhe): steilere Hänge, kräftigeres Licht und tiefere Schatten
+    const l = vh[k] > HMAX + 8 ? 1 + Math.max(-0.4, Math.min(0.23, (dx - dy) / 8 / 20)) : slopeLight(dx / 8, dy / 8);
+    q = L[k] = Math.max(1, Math.min(255, Math.round((l - 0.6) * 400) + 1));
   }
   return (q - 1) / 400 + 0.6;
 }
@@ -5185,6 +5203,9 @@ function makeSlopeTint(lite, dark, max) {
 }
 const slopeTint = makeSlopeTint('255,246,216', '28,36,16', 0.3);
 const slopeTintSnow = makeSlopeTint('255,252,240', '58,74,110', 0.26);
+// Fels und Firn der Hochalpen: kühle, tiefe Schatten, damit Grate und Flanken hervortreten
+const slopeTintFels = makeSlopeTint('255,250,236', '30,34,52', 0.52);
+const slopeTintFirn = makeSlopeTint('255,255,255', '62,80,124', 0.5);
 
 // Gemalte Böden als Muster: ein Bild deckt 4 × 4 Kacheln, schräg wie der Boden
 const GRASS_TILES = 4;
@@ -5308,6 +5329,8 @@ function groundTex(W, t, look, i, j) {
     if (coast && W.elev[k] > 50) return chalkAt(i, j) ? 'klippe_kreide' : 'klippe';
     return hash2(i >> 2, j >> 2, 611) < 0.3 ? 'kies' : 'sand';
   }
+  // Firn auf den Gipfeln der Hochalpen, das ganze Jahr
+  if (t === T.HILLS && W.elev[k] > FIRN_E8 && ART.schnee) return 'schnee';
   if (t === T.HILLS && W.elev[k] > 78) return look === 3 ? 'fels_winter' : 'fels';
   if ((t === T.GRASS || t === T.FOREST) && nearCamp(W, i, j)) return look === 3 && !warm ? TEX[3][t] : 'schlamm';
   if ((t === T.GRASS || t === T.ROAD) && !warm && ortsTritt(W, i, j)) { const id = ORTSBODEN[look]; if (id && ART[id]) return id; }
@@ -5415,7 +5438,7 @@ function drawTile(c, W, i, j, ox, oy, pal, season, noise, phase = 1) {
     // Hänge auch auf der gemalten Wiese sichtbar machen: Lichtseite heller, Schattenseite dunkler, weich verlaufend
     if (!isWater && Math.max(Math.abs(lT - 1), Math.abs(lR - 1), Math.abs(lB - 1), Math.abs(lL - 1)) > 0.01) {
       c.globalAlpha = 1;
-      const tint = season === 3 && !warmHere ? slopeTintSnow : slopeTint;
+      const tint = t === T.HILLS && felsTile(W, j * N + i) ? (texId === 'schnee' ? slopeTintFirn : slopeTintFels) : season === 3 && !warmHere ? slopeTintSnow : slopeTint;
       triFill(c, Tp, Bp, Lp, lT, lB, lL, tint);
       triFill(c, Tp, Rp, Bp, lT, lR, lB, tint);
     }
@@ -6055,6 +6078,7 @@ function drawBodenkram(c, W, x0, y0, ox, oy, season) {
     let liste, n;
     if (kp === 1) { if (t !== T.GRASS || h0 > 0.22) continue; liste = BK.haus; n = 1; }
     else if (tex === 'fels' || tex === 'fels_winter') { liste = BK.fels; n = h0 < 0.5 ? 1 : 0; }
+    else if (tex === 'schnee') { liste = BK.fels; n = h0 < 0.18 ? 1 : 0; }
     else if (t === T.FOREST) { liste = W.elev[k] > 56 || hash2(i >> 1, j >> 1, 4713) < 0.25 ? BK.nadel : BK.wald; n = h0 < 0.6 ? 1 : 2; }
     else if (warm || bodenZone(W, i, j) === 'karg') { liste = BK.trocken; n = h0 < 0.32 ? 1 : 0; }
     else if (t === T.HILLS) { liste = BK.huegel; n = h0 < 0.5 ? 1 : 0; }
@@ -6081,11 +6105,12 @@ function renderChunk(cx, cy, cs = 1) {
   const season = lookSeason();
   const pal = lookPal();
   tileSnow = snowLevel();
-  const cvs = makeCanvas(Math.ceil(CHUNK * TW * cs), Math.ceil((CHUNK * TH + PAD_TOP + 4) * cs));
+  const pad = chunkPad(W, cx, cy);
+  const cvs = makeCanvas(Math.ceil(CHUNK * TW * cs), Math.ceil((CHUNK * TH + pad + 4) * cs));
   const c = cvs.getContext('2d');
   c.scale(cs, cs);
   const x0 = cx * CHUNK, y0 = cy * CHUNK;
-  const ox = -isoX(x0, y0 + CHUNK), oy = -isoY(x0, y0) + PAD_TOP;
+  const ox = -isoX(x0, y0 + CHUNK), oy = -isoY(x0, y0) + pad;
   const noise = getPatchNoise();
   texBatch = new Map();
   for (let j = y0; j < y0 + CHUNK; j++) for (let i = x0; i < x0 + CHUNK; i++) drawTile(c, W, i, j, ox, oy, pal, season, noise, 1);
@@ -6103,7 +6128,7 @@ function renderChunk(cx, cy, cs = 1) {
   drawRoads(c, W, x0, y0, ox, oy, pal, season);
   drawFords(c, W, x0, y0, ox, oy, season);
   drawQuays(c, W, x0, y0, ox, oy);
-  return { cvs, x: -ox, y: -oy, s: cs, w: CHUNK * TW, h: CHUNK * TH + PAD_TOP + 4 };
+  return { cvs, x: -ox, y: -oy, s: cs, w: CHUNK * TW, h: CHUNK * TH + pad + 4 };
 }
 
 // Furten (world.js, placeFords): flaches, helles Wasser über einer Kiesbank, zwei Reihen Trittsteine von Ufer zu Ufer und
@@ -8742,8 +8767,10 @@ export function render() {
   const minX = Math.min(c1.x, c2.x, c3.x, c4.x) - 3, maxX = Math.max(c1.x, c2.x, c3.x, c4.x) + 6;
   const minY = Math.min(c1.y, c2.y, c3.y, c4.y) - 3, maxY = Math.max(c1.y, c2.y, c3.y, c4.y) + 7;
   const W = G.world, CN = W.CN;
-  const cx0 = Math.max(0, Math.floor(minX / CHUNK)), cx1 = Math.min(CN - 1, Math.floor(maxX / CHUNK));
-  const cy0 = Math.max(0, Math.floor(minY / CHUNK)), cy1 = Math.min(CN - 1, Math.floor(maxY / CHUNK));
+  // Hohe Berge unterhalb des Bildes ragen ins Bild (Hochalpen): so viele Felder mehr nach vorn
+  const vorn = W.hTop > HMAX + 16 ? Math.ceil((W.hTop + 22 - PAD_TOP) / 16) : 0;
+  const cx0 = Math.max(0, Math.floor(minX / CHUNK)), cx1 = Math.min(CN - 1, Math.floor((maxX + vorn) / CHUNK));
+  const cy0 = Math.max(0, Math.floor(minY / CHUNK)), cy1 = Math.min(CN - 1, Math.floor((maxY + vorn) / CHUNK));
   const isoL = cam.x - w / 2 / z - 80, isoR = cam.x + w / 2 / z + 80, isoT = cam.y - h / 2 / z - 140, isoB = cam.y + h / 2 / z + 120;
 
   const cs = low ? 1 : Math.max(1, Math.min(3, Math.ceil(z * dpr - 0.15)));
@@ -8758,10 +8785,12 @@ export function render() {
   const glv = low ? 0 : z * dpr < 0.31 ? 2 : z * dpr < 0.62 ? 1 : 0;
   // Nur Kacheln im Bild malen und bauen: Das Rechteck der Kachelnummern deckt in der Schrägsicht rund doppelt so viel
   // Fläche ab, wie zu sehen ist (Lage wie in renderChunk)
-  const chW = CHUNK * TW, chH = CHUNK * TH + PAD_TOP + 4;
+  const chW = CHUNK * TW;
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-    const gx = isoX(cx * CHUNK, cy * CHUNK + CHUNK), gy = isoY(cx * CHUNK, cy * CHUNK) - PAD_TOP;
-    if (gx > isoR || gx + chW < isoL || gy > isoB || gy + chH < isoT) continue;
+    const gx = isoX(cx * CHUNK, cy * CHUNK + CHUNK);
+    if (gx > isoR || gx + chW < isoL) continue;
+    const pad = chunkPad(W, cx, cy), gy = isoY(cx * CHUNK, cy * CHUNK) - pad;
+    if (gy > isoB || gy + CHUNK * TH + pad + 4 < isoT) continue;
     const ch = glv ? getChunkLod(cx, cy, glv) : getChunk(cx, cy, cs);
     nVis++;
     wc.drawImage(ch.cvs, ch.x, ch.y, ch.w, ch.h);
@@ -9094,9 +9123,12 @@ function miniFeld(W, k, i, j, mix, cols) {
   if (t === T.WATER) f = W.sea[k] ? 0.86 : 1.08;
   else f = 1 + Math.max(-0.28, Math.min(0.26, (W.vh[j * W.M + i] - W.vh[(j + 1) * W.M + i + 1]) / 14));
   // Zugefrorene Flüsse und Seen hell wie Eis
-  const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : t === T.GRASS ? mix[1] : t === T.FOREST ? mix[2] : t === T.HILLS ? mix[3] : cols[t];
+  const col = t === T.WATER && W.frozen && !W.sea[k] ? ICE_MINI : t === T.GRASS ? mix[1] : t === T.FOREST ? mix[2] : t === T.HILLS ? (felsTile(W, k) ? (W.elev[k] > FIRN_E8 ? MINI_FIRN : MINI_FELS) : mix[3]) : cols[t];
   return { t, f, col };
 }
+// Fels der Hochalpen (world.js markHighAlps, wallStatic Bit 2): grau, oben Firn
+const MINI_FELS = [158, 152, 142], MINI_FIRN = [232, 236, 240], FIRN_E8 = 128;
+function felsTile(W, k) { return W.wallStatic && (W.wallStatic[k] & 2); }
 function buildMinimap() {
   const W = G.world, N = W.N, S = Math.max(1, Math.ceil(N / 3100)), n = Math.ceil(N / S);
   const cv = makeCanvas(n, n);
@@ -9182,7 +9214,7 @@ function nahAufbau(cx, cy, key) {
     const t = W.tiles[k];
     let { col } = miniFeld(W, k, Math.min(N - 2, tx), Math.min(N - 2, ty), z.mix, cols);
     // Hügel sind in der Nähe grün wie die Wiese, das Relief zeigt sie
-    if (t === T.HILLS) { const a = z.mix[1], h = z.mix[3]; col = [a[0] + (h[0] - a[0]) * 0.4, a[1] + (h[1] - a[1]) * 0.4, a[2] + (h[2] - a[2]) * 0.4]; }
+    if (t === T.HILLS && !felsTile(W, k)) { const a = z.mix[1], h = z.mix[3]; col = [a[0] + (h[0] - a[0]) * 0.4, a[1] + (h[1] - a[1]) * 0.4, a[2] + (h[2] - a[2]) * 0.4]; }
     const wet = t === T.WATER, weg = t === T.ROAD || t === T.BRIDGE;
     const wt = erde && !wet && !weg ? tritt[j * K + i] : 0;
     const quer = ((tx >> 2) + (ty >> 2)) & 1;
@@ -9210,7 +9242,7 @@ function nahAufbau(cx, cy, key) {
   // Mauern: Stadtmauern, Mauerringe und Bergfriede der Burgen, Palisaden
   if (W.wallStatic) {
     g.fillStyle = winter ? '#77736c' : '#5e5850';
-    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) if (W.wallStatic[(y0 + j) * N + x0 + i]) g.fillRect(i * P, j * P, P, P);
+    for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) if (W.wallStatic[(y0 + j) * N + x0 + i] & 1) g.fillRect(i * P, j * P, P, P);
   }
   // Ring deiner Burg (Palisade oder Mauer) und der äußere Ring
   const home = W.playerWalls && W.sites.find((x) => x.type === 'spieler');
