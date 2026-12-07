@@ -53,7 +53,7 @@ import { mpSaveNow, mpSendStand, mpAskSave } from './mpsave.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
+import { bannerOrder, bannerGoto, troopsHoldAt, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -902,14 +902,33 @@ function setOrder(o) {
   // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
   // In der Bannerschlacht gilt er den gewählten Bannern (ohne Auswahl deinem); ob sie gehorchen, entscheiden ihre Führer
   if (G.bb) { bannerOrder(o); renderBattleBar(true); return; }
-  log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!' }[o]);
+  log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!', rueckzug: 'Gefolge: Rückzug! Greift niemanden an, wehrt euch nur. Ist die Burg nah, zurück in den Hof.' }[o]);
+}
+
+// Rechtsklick: Gefolge und Truppen ziehen dorthin und halten den Platz; in der Schlacht die gewählten Banner
+function orderDorthin(px, py) {
+  if (!G.started || panelOpen() || dialogOpen()) return;
+  const wp = screenToGround(px, py);
+  if (!isWalkable(G.world, wp.x, wp.y)) { log('Dorthin kommen deine Leute nicht.', 'bad'); return; }
+  if (G.bb) { if (bannerGoto(wp.x, wp.y)) renderBattleBar(true); return; }
+  const party = partyMembers().filter((c) => !c.dead);
+  party.forEach((c, k) => {
+    const gx = wp.x + ((k % 8) - 3.5) * 0.85, gy = wp.y - 0.85;
+    c.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x: wp.x, y: wp.y };
+  });
+  const n = party.length + troopsHoldAt(wp.x, wp.y, 0);
+  if (!n) { log('Niemand folgt dir, dem du das befehlen könntest.', 'bad'); return; }
+  G.s.order = 'halten';
+  G.fx.push({ kind: 'text', x: wp.x, y: wp.y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
+  log('Gefolge: Dorthin und Stellung halten!');
+  updateHUD();
 }
 
 G.setOrder = setOrder;
 
 function cycleOrder() {
-  const o = ['folgen', 'halten', 'angriff'];
-  setOrder(o[(o.indexOf(G.s.order) + 1) % 3]);
+  const o = ['folgen', 'halten', 'angriff', 'rueckzug'];
+  setOrder(o[(o.indexOf(G.s.order) + 1) % o.length]);
 }
 
 function toggleFast() {
@@ -1004,6 +1023,8 @@ function onKey(e) {
     case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); renderBattleBar(true); break;
     // Bannerschlacht: Fliehenden nachsetzen, alle Banner wählen
     case '8': if (!G.bb) return; bannerOrder('verfolgen'); renderBattleBar(true); break;
+    // Rückzug: Gefolge, Truppen und (in der Schlacht) die gewählten Banner lösen sich vom Feind
+    case '9': setOrder('rueckzug'); break;
     case '0': if (!G.bb) return; bannerSelectAll(); renderBattleBar(true); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
@@ -1057,7 +1078,8 @@ function bindInput() {
     if (!down) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     down = null;
-    if (moved < 10) {
+    if (moved < 10 && e.button === 2) { const r = viewCanvas.getBoundingClientRect(); orderDorthin(e.clientX - r.left, e.clientY - r.top); return; }
+    if (moved < 10 && e.button === 0) {
       const r = viewCanvas.getBoundingClientRect();
       // Zweiter Klick kurz danach an fast derselben Stelle: Doppelklick, der Held läuft
       const now = performance.now();

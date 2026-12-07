@@ -29,6 +29,7 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
+  notwehrFeind, rueckzugZiel, rueckzugGehen,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
@@ -577,6 +578,17 @@ export function troopsScatter() {
 }
 // Befehl „Halten“: alle Truppen bleiben, wo sie stehen
 export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; }
+// Rechtsklick (main.js): Truppen ziehen an einen Punkt und halten ihn, in Reihen zu acht ab dem Platz k0
+export function troopsHoldAt(x, y, k0 = 0) {
+  let k = k0;
+  for (const u of troopList()) {
+    if (u.dead) continue;
+    const gx = x + ((k % 8) - 3.5) * 0.85, gy = y + Math.floor(k / 8) * 0.85;
+    u.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x, y };
+    k++;
+  }
+  return k - k0;
+}
 
 // ---------------------------------------------------------------- Marsch
 // In Kolonne auf deinem Weg: Die Spur des Helden wird mitgeschrieben, jedes Banner zieht zu zweit (große zu dritt,
@@ -618,9 +630,11 @@ export function updateTroops(dt) {
   const gar = new Set(garrisonBanners().map((b) => b.id));
   if (gar.size) for (const u of L) if (!u.dead && gar.has(u.banner) && !u.bnr) garrisonTick(u, dt);
   if (G.bb) {
-    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt); }
+    let rk = partyMembers().length;
+    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt, rk++); }
     return;
   }
+  let rk = partyMembers().length;
   const p = G.s.player;
   const banners = bannerList().filter((b) => !b.garnison).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead) })).filter((x) => x.list.length);
   const start = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
@@ -637,19 +651,22 @@ export function updateTroops(dt) {
       // quer zur Marschrichtung; liegt der Platz im Hindernis, geht er auf der Spur selbst
       let sx = q.x - q.dy * col * COL_GAP, sy = q.y + q.dx * col * COL_GAP;
       if (col && !isWalkable(G.world, sx, sy)) { sx = q.x; sy = q.y; }
-      troopMarch(u, { x: sx, y: sy }, dt);
+      troopMarch(u, { x: sx, y: sy }, dt, rk++);
     });
     back += Math.ceil(order.length / w) * ROW_GAP + BANNER_GAP;
   }
 }
-function troopMarch(u, slot, dt) {
+function troopMarch(u, slot, dt, k = 0) {
   const p = G.s.player, order = G.s.order;
   u.mounted = !!u.st.horse;
-  if (Math.hypot(u.x - p.x, u.y - p.y) > 32) { placeNear(u, p.x, p.y, 2.5); u.chase = null; return; }
+  // Beim Rückzug in die Burg (units.js rueckzugGehen) bleiben sie dort, auch wenn der Held weiterzieht
+  const heim = order === 'rueckzug' ? rueckzugZiel(u, k) : null;
+  if (!heim && Math.hypot(u.x - p.x, u.y - p.y) > 32) { placeNear(u, p.x, p.y, 2.5); u.chase = null; return; }
   if (!u.priest) {
-    const e = order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
+    const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
     if (e) { troopEngage(u, e, dt); return; }
   }
+  if (heim) { rueckzugGehen(u, heim, dt); return; }
   if (order === 'halten' && u.holdPos) { chaseTo(u, u.holdPos.x, u.holdPos.y, dt, 0.3); return; }
   const s = slot || { x: p.x, y: p.y };
   const d = Math.hypot(s.x - u.x, s.y - u.y);
@@ -1653,7 +1670,7 @@ function bnThink(b, bb) {
   if (b.state === 'kampf') b.fightT += BN_THINK; else b.fightT = 0;
   // Dein Banner folgt deinen Befehlen
   if (b.key === 'eigen') {
-    b.mode = b.order === 'halten' ? 'halten' : b.order === 'verfolgen' ? 'sturm' : b.order === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
+    b.mode = b.order === 'halten' ? 'halten' : b.order === 'rueckzug' ? 'rueckzug' : b.order === 'verfolgen' ? 'sturm' : b.order === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
     return;
   }
   if (b.deployT > 0) { b.deployT -= BN_THINK; if (b.key === 'gefolge') b.spot = bnPlanSpot(b, own, bb); b.mode = 'stellung'; if (b.deployT > 0 && d > 12) return; }
@@ -1665,9 +1682,9 @@ function bnThink(b, bb) {
   // Ruhmsüchtige mit wenig Zucht stürmen ohne Befehl los
   // (Ritter sind ungeduldiger als Fußknechte: Wer auf Ruhm aus ist, wartet nicht gern auf ein Zeichen)
   const hot = Math.min(1, P.ruhm + (bnQual(b) > 0.75 ? 0.12 : 0));
-  if (!b.committed && !b.selfWill && hot > 0.55 && P.zucht < 0.5 && d < 30 && Math.random() < hot * (1 - P.zucht) * (b.ord === 'halten' || b.ord === 'folgen' ? 0.06 : 0.12)) {
+  if (!b.committed && !b.selfWill && hot > 0.55 && P.zucht < 0.5 && d < 30 && Math.random() < hot * (1 - P.zucht) * (b.ord === 'rueckzug' ? 0.02 : b.ord === 'halten' || b.ord === 'folgen' ? 0.06 : 0.12)) {
     b.selfWill = true; b.committed = true;
-    if (b.ord === 'halten' || b.ord === 'folgen') { b.ord = null; b.pend = null; bnSay(b, 'vorb', `${b.leadName} hält es nicht mehr aus und stürmt los, obwohl du Halten befohlen hast!`, 'bad'); bnTag(b, 'stürmt los!', '#ff9a5a'); }
+    if (b.ord === 'halten' || b.ord === 'folgen' || b.ord === 'rueckzug') { const rz = b.ord === 'rueckzug'; b.ord = null; b.pend = null; bnSay(b, 'vorb', `${b.leadName} hält es nicht mehr aus und stürmt los, obwohl du ${rz ? 'den Rückzug' : 'Halten'} befohlen hast!`, 'bad'); bnTag(b, 'stürmt los!', '#ff9a5a'); }
     if (b.key === 'gefolge') bnSay(b, 'vor', `${b.leadName} prescht mit seinem Banner vor, ohne auf dich zu warten. Er will den Ruhm für sich!`, 'bad');
     else bnSay(b, 'vor', `${b.name} prescht ungestüm vor!`);
   }
@@ -1871,7 +1888,8 @@ function bnMove(b, dt, bb) {
     }
     case 'rueckzug': {
       mv = b.spot; want = toT(); speed *= 0.9;
-      if (!b.spot || Math.hypot(b.spot.x - b.ax, b.spot.y - b.ay) < 1) { b.mode = 'halten'; b.hx = b.ax; b.hy = b.ay; if (b.role === 'schuetze') b.mode = 'abstand'; }
+      // Befohlener Rückzug: am Ziel stehen bleiben (nicht wieder auf Schussweite heran)
+      if ((!b.spot || Math.hypot(b.spot.x - b.ax, b.spot.y - b.ay) < 1) && !bnRueckzugBefohlen(b)) { b.mode = 'halten'; b.hx = b.ax; b.hy = b.ay; if (b.role === 'schuetze') b.mode = 'abstand'; }
       break;
     }
     default: break;
@@ -1907,6 +1925,12 @@ export function updateBannerMember(m, dt) {
   if (m.priest) {
     const e = nearestEnemy(m, 2.6);
     if (e) { m.bnRun = true; moveToward(m, m.x - (e.x - m.x) * 3, m.y - (e.y - m.y) * 3, dt, 0.05); return; }
+    bnHold(m, b, s, ds, dt); return;
+  }
+  if (bnRueckzugBefohlen(b)) {
+    // Nur wer eben getroffen wurde, wehrt sich (gegen den, der vor ihm steht); sonst geht es zurück in die Reihe
+    const hb = m.hitBy;
+    if (hb && !hb.dead && G.bb.t - (m.hitByT ?? -99) < 3 && isEnemy(m, hb) && Math.hypot(hb.x - m.x, hb.y - m.y) < m.st.range + 0.8) { m.tgt = hb; bnStrike(m, hb, dt); return; }
     bnHold(m, b, s, ds, dt); return;
   }
   if (m.st.ranged) {
@@ -2376,7 +2400,7 @@ function bnObeyChance(b, o) {
   if (o === 'angriff' || o === 'verfolgen') {
     if (b.selfWill || (b.state === 'kampf' && o === 'angriff')) return { p: 1, fear, tg };
     p = 0.5 + P.zucht * 0.3 + P.mut * 0.25 + P.ruhm * 0.15 + (b.morale - 50) / 120 - fear * 0.8 + (o === 'verfolgen' ? 0.15 : 0);
-  } else if (o === 'folgen' || o === 'halten') {
+  } else if (o === 'folgen' || o === 'halten' || o === 'rueckzug') {
     // Wer schon kämpft und gewinnt (oder ohnehin eigenmächtig losgestürmt ist), lässt ungern ab, wenn er Ruhm sucht
     const hot = b.selfWill || (b.state === 'kampf' && b.morale > 45 && (!tg || bnPow(b) > bnPow(tg)));
     const greed = hot ? Math.min(1, P.ruhm + (bnQual(b) > 0.75 ? 0.12 : 0)) * (1 - P.zucht) : 0;
@@ -2388,7 +2412,9 @@ function bnObeyChance(b, o) {
 function bnApplyOrder(b, o) {
   const bb = G.bb;
   b.pend = null; b.ord = o; b.pursue = o === 'verfolgen'; b.selfWill = false;
-  if (o === 'halten') { b.plan = 'halten'; b.committed = false; b.hx = b.ax; b.hy = b.ay; b.spot = { x: b.ax, y: b.ay }; b.mode = 'halten'; }
+  const z = b.zielPt; b.zielPt = null;
+  if (o === 'halten') { b.plan = 'halten'; b.committed = false; b.hx = z ? z.x : b.ax; b.hy = z ? z.y : b.ay; b.spot = { x: b.hx, y: b.hy }; b.mode = 'halten'; }
+  else if (o === 'rueckzug') { b.plan = 'halten'; b.committed = false; b.resting = false; b.state = 'bereit'; b.mode = 'rueckzug'; b.spot = bnRueckzugSpot(b, bb); }
   else if (o === 'folgen') { b.plan = 'mitte'; b.committed = false; b.resting = false; b.mode = 'stellung'; b.spot = bnPlanSpot(b, ownBanner(), bb); }
   else {
     b.plan = 'sturm'; b.committed = true; b.resting = false;
@@ -2433,6 +2459,11 @@ function bnRetryOrder(b, bb) {
 }
 // Ein befolgter Befehl gilt, bis ein neuer kommt (der Plan ist nur, was der Führer ohne Befehl tut)
 function bnFollowOrder(b, bb, own, flanked) {
+  if (b.ord === 'rueckzug') {
+    b.committed = false;
+    if (b.mode !== 'rueckzug') { b.mode = 'rueckzug'; b.spot = bnRueckzugSpot(b, bb); }
+    return true;
+  }
   if (b.ord === 'halten') {
     if (!b.hx && !b.hy) { b.hx = b.ax; b.hy = b.ay; }
     b.committed = false; b.mode = 'halten';
@@ -2447,14 +2478,27 @@ function bnFollowOrder(b, bb, own, flanked) {
   b.committed = true;
   return false;
 }
-const ORDER_SAY = { folgen: 'Folgt mir!', halten: 'Stellung halten!', angriff: 'Vorwärts, greift an!', verfolgen: 'Setzt ihnen nach!' };
-const ORDER_TAG = { folgen: 'Folgen', halten: 'Halten!', angriff: 'Vorwärts!', verfolgen: 'Nachsetzen!' };
+const ORDER_SAY = { folgen: 'Folgt mir!', halten: 'Stellung halten!', angriff: 'Vorwärts, greift an!', verfolgen: 'Setzt ihnen nach!', rueckzug: 'Zurück, löst euch vom Feind!' };
+const ORDER_TAG = { folgen: 'Folgen', halten: 'Halten!', angriff: 'Vorwärts!', verfolgen: 'Nachsetzen!', rueckzug: 'Rückzug!' };
+// Befehl „Rückzug“ (Spieltest: „direkte Bannersteuerung ist nötig und passives Verhalten von allen“): Das Banner löst
+// sich vom Feind, zieht ein Stück weit von ihm weg und bleibt dort stehen. Gekämpft wird nur noch in Notwehr.
+function bnRueckzugBefohlen(b) { return b.key === 'eigen' ? b.order === 'rueckzug' : b.ord === 'rueckzug' && !b.selfWill; }
+function bnRueckzugSpot(b, bb) {
+  let x = 0, y = 0, n = 0;
+  for (const o of bb.banners) if (o.side !== b.side && bnActive(o)) { x += o.ax; y += o.ay; n++; }
+  let dx = n ? b.ax - x / n : -b.fx, dy = n ? b.ay - y / n : -b.fy;
+  const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+  for (const k of [18, 12, 7]) { const sx = b.ax + dx * k, sy = b.ay + dy * k; if (isWalkable(G.world, sx, sy)) return { x: sx, y: sy }; }
+  return { x: b.ax, y: b.ay };
+}
 function bnOwnOrder(b, o) {
   // Im Lärm hört keiner Befehle; man richtet sich nach dem Banner. Liegt es am Boden, kommt kein Befehl an.
   if (b.flag !== 'oben') return { ok: false, text: b.flag === 'unten' ? 'Dein Banner liegt am Boden: Im Lärm sieht niemand, was du willst. Erst wenn es wieder steht, folgen sie.' : 'Dein Banner ist verloren: Deine Leute sehen nicht mehr, wohin es geht.' };
   b.order = o; b.pursue = o === 'verfolgen';
-  if (o === 'halten') { b.hx = b.ax; b.hy = b.ay; }
-  b.mode = o === 'halten' ? 'halten' : o === 'verfolgen' ? 'sturm' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
+  const z = b.zielPt; b.zielPt = null;
+  if (o === 'halten') { b.hx = z ? z.x : b.ax; b.hy = z ? z.y : b.ay; }
+  if (o === 'rueckzug') { b.spot = bnRueckzugSpot(b, G.bb); b.state = 'bereit'; }
+  b.mode = o === 'halten' ? 'halten' : o === 'rueckzug' ? 'rueckzug' : o === 'verfolgen' ? 'sturm' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
   if (o === 'angriff' || o === 'verfolgen') { const foes = G.bb.banners.filter((x) => x.side === 1 && (bnActive(x) || (b.pursue && bnRunning(x)))); b.tgt = bnPickTarget(b, foes, null) || b.tgt; }
   return { ok: true };
 }
@@ -2469,12 +2513,42 @@ export function bannerOrder(o) {
   if (!list.length) return;
   const no = [];
   for (const b of list) {
+    b.zielPt = null;
     const r = b.key === 'eigen' ? bnOwnOrder(b, o) : bnGiveOrder(b, o);
     if (r.ok) { if (b.key !== 'eigen') bnTag(b, ORDER_TAG[o], '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
   }
   const okN = list.length - no.length;
   log(`${bnSelWho(list)}: ${ORDER_SAY[o]}${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
   for (const r of no) if (r.text) log(r.text, 'bad');
+}
+// Rechtsklick in der Schlacht: Die gewählten Banner ziehen dorthin und halten den Platz (nebeneinander, quer zum Weg)
+export function bannerGoto(x, y) {
+  if (!G.bb) return false;
+  const list = bannerSelected();
+  if (!list.length) return false;
+  const c = { x: list.reduce((a, b) => a + b.ax, 0) / list.length, y: list.reduce((a, b) => a + b.ay, 0) / list.length };
+  let dx = x - c.x, dy = y - c.y;
+  const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  // von links nach rechts, wie sie jetzt quer zum Weg stehen
+  const quer = (b) => (b.ax - c.x) * -dy + (b.ay - c.y) * dx;
+  const sorted = list.slice().sort((a, b) => quer(a) - quer(b));
+  const w = sorted.reduce((a, b) => a + b.halfW * 2 + 2, 0);
+  let l = -w / 2;
+  const no = [];
+  for (const b of sorted) {
+    l += b.halfW + 1;
+    let tx = x - dy * l, ty = y + dx * l;
+    if (!isWalkable(G.world, tx, ty)) { tx = x; ty = y; }
+    l += b.halfW + 1;
+    b.zielPt = { x: tx, y: ty };
+    const r = b.key === 'eigen' ? bnOwnOrder(b, 'halten') : bnGiveOrder(b, 'halten');
+    if (r.ok) { if (b.key !== 'eigen') bnTag(b, 'Dorthin', '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
+  }
+  const okN = list.length - no.length;
+  log(`${bnSelWho(list)}: Dorthin und Stellung halten!${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
+  for (const r of no) if (r.text) log(r.text, 'bad');
+  G.fx.push({ kind: 'text', x, y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
+  return true;
 }
 function bnOwnForm(b, f) {
   if (b.flag !== 'oben') return { ok: false, text: 'Ohne Banner sieht niemand dein Zeichen, die Formation zu wechseln.' };

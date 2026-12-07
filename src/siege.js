@@ -566,9 +566,9 @@ export function usePostern() {
 }
 
 // Ziel hinter einem geschlossenen Tor: erst zur Pforte, von dort weiter. Gibt den Punkt vor der Pforte zurück.
-// Bei zwei Ringen zuerst das Tor, das zwischen dir und dem Ziel als Erstes kommt.
-export function posternRoute(tx, ty) {
-  const p = G.s.player, sg = G.siege;
+// Bei zwei Ringen zuerst das Tor, das zwischen dir und dem Ziel als Erstes kommt. u: wer geht (sonst du selbst)
+export function posternRoute(tx, ty, u = null) {
+  const p = u || G.s.player, sg = G.siege;
   const gates = [];
   if (sg && sg.walls && sg.gatesClosed && !isHome(sg.site) && (isOwnSite(sg.site) || (sg.side !== 'att' && !isHostileFaction(sg.site.faction)))) gates.push({ site: sg.site, tiles: sg.walls.gates, inside: sg.walls.inside });
   const s = homeSite();
@@ -582,7 +582,35 @@ export function posternRoute(tx, ty) {
     if (pin === tin || !g.tiles.length) continue;
     const [gx, gy] = g.tiles[Math.floor(g.tiles.length / 2)];
     const x = gx + 0.5, y = gy + 0.5, dx = g.site.x - x, dy = g.site.y - y, l = Math.hypot(dx, dy) || 1, k = pin ? 1.5 : -1.5;
-    return walkPt(x + (dx / l) * k, y + (dy / l) * k);
+    const at = walkPt(x + (dx / l) * k, y + (dy / l) * k);
+    // die andere Seite der Pforte (für pforteFuer)
+    at.durch = walkPt(x - (dx / l) * k * 1.2, y - (dy / l) * k * 1.2);
+    return at;
+  }
+  return null;
+}
+// Eigene Leute auf dem Rückzug (units.js, banner.js): Vor dem geschlossenen Tor deiner Burg lassen die Wachen sie durch
+// die Pforte. Gibt den nächsten Wegpunkt zurück (die Pforte) oder null, wenn kein Tor im Weg ist.
+export function pforteFuer(u, tx, ty) {
+  const at = posternRoute(tx, ty, u);
+  if (!at) return null;
+  if (Math.hypot(at.x - u.x, at.y - u.y) > 1.3) return at;
+  u.x = at.durch.x; u.y = at.durch.y; u.path = null; u.chase = null;
+  return null;
+}
+// Ein Platz im Hof deiner Burg (Kernburg): Reihen zu acht vor dem Bergfried, dann hinter und neben ihm. Für den Rückzug
+// deiner Leute und für dich, wenn Bauern dich nach einem Fall heimbringen. null, wenn es keine Burg oder keinen Platz gibt.
+export function hofPlatz(k = 0) {
+  const s = homeSite();
+  if (!s || !G.world) return null;
+  const rs = homeRingRs(), ins = insideR(s, rs[rs.length - 1]);
+  const col = k % 8, row = Math.floor(k / 8) % 6, off = -2.8 + col * 0.8, d = 2.2 + row * 0.8;
+  const cand = [[s.x + off, s.y + d], [s.x + off, s.y - d], [s.x + d, s.y + off], [s.x - d, s.y + off]];
+  const turn = Math.floor(k / 48) % 4;
+  for (let i = 0; i < 4; i++) { const [x, y] = cand[(i + turn) % 4]; if (isWalkable(G.world, x, y) && ins(x, y)) return { x, y }; }
+  for (let r = 2; r <= 6; r++) {
+    const n = nearestWalkable(G.world, Math.floor(s.x + ((k * 7) % 5) - 2), Math.floor(s.y + r), 3);
+    if (n && ins(n.x + 0.5, n.y + 0.5)) return { x: n.x + 0.5, y: n.y + 0.5 };
   }
   return null;
 }

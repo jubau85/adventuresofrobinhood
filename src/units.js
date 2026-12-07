@@ -17,7 +17,7 @@ import { castleSite, homeBase, bLevel, castleBonusAt, workingPlots } from './cas
 import { hourOf, passHours } from './sim.js';
 import { hitAnimal, takeAnimal } from './animals.js';
 import { spawnVillagers, updateVillager, updateSayings, buffActive } from './life.js';
-import { countDead, updateSiege } from './siege.js';
+import { countDead, updateSiege, pforteFuer, hofPlatz } from './siege.js';
 import { raidVictim, villagerKilled } from './dynamics.js';
 import { companionWatch } from './tournament.js';
 import { cheatOn } from './cheats.js';
@@ -681,6 +681,8 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
     if (G.onRemoteHit) G.onRemoteHit(a, t, ranged, ox, oy, charge);
     return;
   }
+  // Wer getroffen wird, merkt sich von wem (Notwehr beim Befehl „Rückzug“)
+  if (t.team === 'player') { t.notwehrVon = a.src || a; t.notwehrT = G.time; }
   if (t.team === 'player' && cheatOn('god')) { t.flash = 0.12; G.fx.push({ kind: 'text', x: t.x, y: t.y, text: '0', color: '#c8d8e8', t: 0, dur: 0.8 }); return; }
   const face = shieldFacing(t, ox, oy), sh = t.st.shield || 0;
   // Bannerschlacht (banner.js): Formation, Führer, Moral, Speer gegen Reiter, Schildwall gegen Ansturm
@@ -1183,6 +1185,29 @@ export function duelStep(u, t, d, dt) {
   faceDir(u, t.x - u.x, t.y - u.y);
 }
 
+// Befehl „Rückzug“ (Spieltest: „passives Verhalten von allen“, „der andere Spieler hat gar keine Möglichkeit, seine
+// Leute zurückzuziehen“): Gefolge und Truppen greifen niemanden mehr an und wehren sich nur gegen den, der sie eben
+// getroffen hat. Ist die eigene Burg nah genug, ziehen sie sich in ihren Hof zurück (bei geschlossenem Tor durch die
+// Pforte), sonst bleiben sie beim Helden.
+const RUECKZUG_WEIT = 60;
+export function notwehrFeind(u) {
+  const v = u.notwehrVon;
+  if (!v || v.dead || G.time - (u.notwehrT ?? -99) > 3) return null;
+  if (v.team !== 'remote' && !isEnemy(u, v)) return null;
+  return Math.hypot(v.x - u.x, v.y - u.y) <= u.st.range + (u.st.ranged ? 0.5 : 1.2) ? v : null;
+}
+export function rueckzugZiel(u, k) {
+  const c = castleSite();
+  if (!c || Math.hypot(c.x - u.x, c.y - u.y) > RUECKZUG_WEIT) return null;
+  return hofPlatz(k);
+}
+export function rueckzugGehen(u, h, dt) {
+  const z = pforteFuer(u, h.x, h.y) || h;
+  const d = Math.hypot(z.x - u.x, z.y - u.y);
+  u.catchUp = d > 3;
+  if (d > 0.3) chaseTo(u, z.x, z.y, dt, 0.3, d > 3 ? 1.3 : 1);
+}
+
 function updateCompanion(u, k, dt) {
   const p = G.s.player;
   const order = G.s.order;
@@ -1192,13 +1217,16 @@ function updateCompanion(u, k, dt) {
   if (u.bnr && G.bb) { u.mounted = !!u.st.horse; updateBannerMember(u, dt); return; }
   u.mounted = p.mounted && !!u.st.horse;
   let enemy = null;
-  if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5) || nearestBeast(u, u.st.range + 1.5);
+  if (order === 'rueckzug') enemy = notwehrFeind(u);
+  else if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5) || nearestBeast(u, u.st.range + 1.5);
   else enemy = nearestEnemy(u, order === 'angriff' ? 16 : 9, p) || nearestEnemy(u, u.st.range + 0.5) || nearestBeast(u, 12);
   if (enemy) { engage(u, enemy, dt); return; }
   // Bogenschützen im Gefolge schießen bei der Jagd mit
   const prey = p.huntTarget;
   if (prey && !prey.dead && u.st.ranged && u.cd <= 0 && Math.hypot(prey.x - u.x, prey.y - u.y) <= u.st.range) shootAnimal(u, prey);
   if (order === 'halten' && u.holdPos) { chaseTo(u, u.holdPos.x, u.holdPos.y, dt, 0.3); return; }
+  const heim = order === 'rueckzug' ? rueckzugZiel(u, k) : null;
+  if (heim) { rueckzugGehen(u, heim, dt); return; }
   const slot = formationSlot(k);
   const d = Math.hypot(slot.x - u.x, slot.y - u.y);
   if (d > 24) { placeNear(u, p.x, p.y, 1.5); return; }

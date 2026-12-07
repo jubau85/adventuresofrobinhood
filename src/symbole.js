@@ -21,6 +21,7 @@ const SYM_PFADE = {
   folgen: '<ellipse cx="8" cy="8.2" rx="2.6" ry="4.2"/><path d="M5.8 16h4.4"/><ellipse cx="16" cy="11.8" rx="2.6" ry="4.2"/><path d="M13.8 19.6h4.4"/>',
   halten: '<path d="M12 3l7.5 2.6v6c0 4.5-3.2 7.8-7.5 9.4-4.3-1.6-7.5-4.9-7.5-9.4v-6z"/><path d="M12 3v18"/>',
   angriff: '<path d="M5 4l9.3 9.3M19 4l-9.3 9.3"/><path d="M5 4h2.6M5 4v2.6M19 4h-2.6M19 4v2.6"/><path d="M11.6 15.8l4.4-4.4M8 11.4l4.4 4.4"/><path d="M15.3 14.7l3.2 3.2M8.7 14.7l-3.2 3.2"/><circle cx="19.3" cy="18.9" r="1.2"/><circle cx="4.7" cy="18.9" r="1.2"/>',
+  rueckzug: '<path d="M19.5 19v-4.5a5.5 5.5 0 0 0-5.5-5.5H5"/><path d="M9.2 4.8L5 9l4.2 4.2"/>',
   zeitraffer: '<path d="M6.5 3h11M6.5 21h11"/><path d="M7.5 3c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M16.5 3c0 5-4.5 6-4.5 9s4.5 4 4.5 9"/><path d="M9.6 18.4h4.8"/>',
   musik: '<path d="M9 18V5.2l11-2.2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M9 9l11-2.2"/>',
   ton: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11"/>',
