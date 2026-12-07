@@ -841,6 +841,9 @@ export function dailyCastle() {
   // Lohn der Burgvögte in eroberten Burgen ohne Kastellan
   const stewards = bal.costs.filter(([n]) => n.startsWith('Burgvogt')).reduce((a, [, v]) => a + v, 0);
   if (stewards) G.s.gold = Math.max(0, G.s.gold - stewards);
+  // Futter der Zugtiere und Lohn der Fuhrknechte (fuhrpark.js)
+  const fuhr = costOf('Futter und Fuhrknechte');
+  if (fuhr) G.s.gold = Math.max(0, G.s.gold - fuhr);
   // Abgaben an den Vogt: angeschrieben, bis sein Steuereintreiber kommt
   if (tax) G.s.taxOwed = (G.s.taxOwed || 0) + tax;
   else if (G.s.taxOwed) G.s.taxOwed = 0;
