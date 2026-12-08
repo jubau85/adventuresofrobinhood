@@ -8,7 +8,7 @@
 // Messen: die sechs Champagnemessen reihum, die Schonischen Märkte im Herbst, St. Giles in Winchester.
 // Zollstationen an Brücken und vor Stadttoren: Wer mit Ladung vorbeikommt, zahlt.
 
-import { G, log } from './state.js';
+import { G, log, ortBelagert } from './state.js';
 import { GOODS, GOOD_IDS, DAYS_PER_SEASON, MAP_S, T } from './data.js';
 import { clamp } from './rng.js';
 import { cityGateDir, sitesNear } from './world.js';
@@ -262,11 +262,17 @@ function fairSite(f) { for (const id of f.at) { const s = G.world.sites.find((x)
 export function fairsNow() {
   if (!G.world || !G.s) return [];
   const season = seasonNow(), half = ((G.s.day - 1) % DAYS_PER_SEASON) < DAYS_PER_SEASON / 2 ? 0 : 1;
-  return FAIRS.filter((f) => f.season === season && f.half === half).map((f) => ({ ...f, site: fairSite(f) })).filter((f) => f.site);
+  return FAIRS.filter((f) => f.season === season && f.half === half).map((f) => ({ ...f, site: fairSite(f) })).filter((f) => f.site && !ortBelagert(f.site));
 }
 export function fairAt(s) { return fairsNow().find((f) => f.site === s) || null; }
 // Der Messe-Ort bekommt viel Ware; zum Beginn wird ausgerufen
 export function dailyFairs() {
+  // F5: Liegt ein Heer vor dem Messeort, bleiben die Kaufleute weg
+  const season = seasonNow(), half = ((G.s.day - 1) % DAYS_PER_SEASON) < DAYS_PER_SEASON / 2 ? 0 : 1, first = ((G.s.day - 1) % DAYS_PER_SEASON) % (DAYS_PER_SEASON / 2) === 0;
+  if (first) for (const f of FAIRS) {
+    const s = f.season === season && f.half === half && fairSite(f);
+    if (s && ortBelagert(s)) log(`Die ${f.name} fällt aus: ${s.name} wird belagert, die Kaufleute bleiben fern.`, 'info');
+  }
   for (const f of fairsNow()) {
     const town = G.s.towns[f.site.id];
     if (!town) continue;

@@ -2,7 +2,7 @@
 // Jeder Bewohner hat eine Rolle und folgt einem Tagesablauf: morgens zum Brunnen, tagsüber
 // aufs Feld, an den Amboss oder hinter den Marktstand, mittags ein Schwatz, abends nach Hause.
 
-import { G, homeName, log } from './state.js';
+import { G, homeName, log, ortBelagert } from './state.js';
 import { nahListe, nahRaus } from './naehe.js';
 import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
@@ -444,7 +444,7 @@ function chooseTask(v) {
   if (ph === 'mittag' && tav && Math.random() < 0.2 && v.role !== 'kind') { goTo(v, { x: tav.x + rand(-1, 1.4), y: tav.y + rand(0.1, 1.1) }, 'trinken', rand(12, 22)); return; }
   // Beschädigte Häuser werden wieder aufgebaut
   // Beschädigte Häuser ausbessern und neue bauen
-  if (ph === 'arbeit' && ['handwerker', 'bauer', 'baeuerin', 'magd', 'buerger'].includes(v.role) && !isBlighted(s)) {
+  if (ph === 'arbeit' && ['handwerker', 'bauer', 'baeuerin', 'magd', 'buerger'].includes(v.role) && !isBlighted(s) && !ortBelagert(s)) {
     const pool = s.type === 'spieler' ? (s.villageSpots || []) : siteHouses(s.id);
     const broken = pool.filter((b) => ((b.dmg > 0 && standing(b)) || underConstruction(b)) && !(b.fire > G.time));
     if (broken.length && Math.random() < (v.role === 'handwerker' ? 0.85 : 0.5)) {

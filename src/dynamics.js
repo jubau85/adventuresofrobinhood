@@ -2,7 +2,7 @@
 // anderswo brennt eines ab, verfällt oder wird vom Sturm abgedeckt und später neu errichtet.
 // Wer einen Ort überfällt, legt ihn lahm: Dort wird eine Weile nichts gebaut, die Leute haben Angst.
 
-import { G, log } from './state.js';
+import { G, log, ortBelagert } from './state.js';
 import { FACTIONS, GOODS, MAP_K } from './data.js';
 import { rand, randInt, pick } from './rng.js';
 import { changeRep } from './politics.js';
@@ -144,11 +144,12 @@ export function dailyDynamics() {
     if (!GROWING[s.type]) continue;
     const hs = siteHouses(s.id);
     if (!hs.length) continue;
-    const blight = isBlighted(s), sieged = G.siege && G.siege.site === s;
+    const blight = isBlighted(s), sieged = ortBelagert(s);
     const calm = !blight && !sieged;
     // Ausgebrannte Häuser stürzen ein und werden später neu gebaut
     for (const b of hs) {
-      if (standing(b) && b.dmg >= 0.9 && !(b.fire > G.time)) {
+      // F8: Während einer Belagerung löscht und flickt niemand: Was schwer gebrannt hat, fällt in sich zusammen
+      if (standing(b) && b.dmg >= (sieged ? 0.55 : 0.9) && !(b.fire > G.time)) {
         b.dmg = 0; delete G.s.damage[b.idx];
         setCons(b, -1);
         note(s, `In ${s.name} ist ein ausgebranntes Haus eingestürzt.`);

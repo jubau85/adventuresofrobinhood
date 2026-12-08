@@ -5,7 +5,7 @@
 // - Am Morgen danach: Ruhm, Ansehen bei den Parteien der Gäste, manchmal ein Freundschaftsschwur oder ein Segen.
 //   Wer selbst nicht da ist, lässt den Kastellan feiern: halber Ruhm.
 // Im Mehrspieler lädt jeder für seine eigene Burg; die Herren rechnet der Gastgeber (festEinladen, mpturnier.js).
-import { G, log, homeName } from './state.js';
+import { G, log, homeName, ortBelagert } from './state.js';
 import { GOODS, FACTIONS } from './data.js';
 import { changeRep, addRenown } from './politics.js';
 import { hourOf } from './sim.js';
@@ -44,6 +44,7 @@ export function festSperre(size) {
   const cfg = FEST_ARTEN[size];
   if (!cfg) return 'Unbekanntes Fest.';
   if (!festHome()) return 'Ohne eigene Burg kannst du kein Fest geben.';
+  if (ortBelagert(festHome())) return 'Der Feind liegt vor deiner Burg. Solange sie belagert wird, kommt kein Gast durch.';
   if (G.s.hochzeit) return `Erst kommt das Hochzeitsfest im ${G.s.hochzeit.jz} (Burg, Reiter „Feste“, oben).`;
   if (G.s.fest) { const a = FEST_ARTEN[G.s.fest.size]; return `${festGross(a.der)} ${a.name} am Tag ${G.s.fest.day} ist schon angesagt.`; }
   if (G.s.lastFest && G.s.day - G.s.lastFest < FEST_PAUSE) return `Das letzte Fest ist erst ${G.s.day - G.s.lastFest} Tage her. Ab Tag ${G.s.lastFest + FEST_PAUSE} wieder.`;
@@ -103,6 +104,13 @@ export function festTick(dt) {
 export function dailyFest() {
   const f = G.s.fest;
   if (!f) return;
+  // F5: Belagert am Festtag? Die Gäste kehren um, die Vorräte isst die Besatzung
+  if (G.s.day >= f.day && ortBelagert(f.site)) {
+    const a = FEST_ARTEN[f.size];
+    log(`${festGross(a.der)} ${a.name} auf ${homeName()} fällt aus: Der Feind liegt vor der Burg, die Geladenen kehren um. Die Vorräte isst die Besatzung.`, 'bad');
+    G.s.fest = null;
+    return;
+  }
   if (G.s.day === f.day) { const a = FEST_ARTEN[f.size]; log(`Heute ist ${a.der} ${a.name} auf ${homeName()}. Am Abend wird gefeiert.`); return; }
   if (G.s.day <= f.day) return;
   const cfg = FEST_ARTEN[f.size];

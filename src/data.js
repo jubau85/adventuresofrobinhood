@@ -497,7 +497,7 @@ export const VET_EPITHETS = ['der Narbige', 'Eisenfaust', 'der Standhafte', 'Sch
 export const FORMS = {
   linie: { name: 'Linie', key: '4', col: 0.9, row: 0.95, speed: 0.85, atk: 1, def: 1, block: 1, arrows: 1, charged: 1, leash: 2.2,
     text: 'Reihen hinter Reihen. Ausgewogen, ohne besondere Stärke.' },
-  schildwall: { name: 'Schildwall', key: '5', col: 0.62, row: 0.72, speed: 0.4, atk: 0.85, def: 1.1, block: 1.8, arrows: 0.75, charged: 0.4, leash: 1.0, brace: true,
+  schildwall: { name: 'Schildwall', key: '5', col: 0.46, row: 0.52, speed: 0.4, atk: 0.85, def: 1.1, block: 1.8, arrows: 0.75, charged: 0.4, leash: 1.0, brace: true,
     text: 'Schild an Schild: Pfeile und Reiter prallen ab, aber langsam und an den Flanken verwundbar. Ein Keil bricht ihn auf.' },
   keil: { name: 'Keil', key: '6', col: 0.8, row: 0.85, speed: 0.8, atk: 1.25, def: 0.9, block: 0.9, arrows: 1.3, charged: 1.25, leash: 2.6, impact: true,
     text: 'Spitze voran: bricht Schildwall und Linie auf, aber Pfeile und Reiter von der Seite treffen schwer.' },

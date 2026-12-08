@@ -6,7 +6,7 @@
 // Ringen fallen Ring um Ring; zuletzt hält sich die Besatzung im Bergfried. Getroffene Häuser brennen; danach bauen
 // die Bewohner wieder auf, und die Toten werden begraben.
 
-import { G, log, homeName, playerColor, tagStaerke } from './state.js';
+import { G, log, homeName, playerColor, tagStaerke, ortBelagert } from './state.js';
 import { GROUP_TYPES, FACTIONS, GOODS, T, dirText, MAP_K, DAY_LEN, FOOD_PRICE } from './data.js';
 import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
@@ -104,7 +104,9 @@ export function dailyRepairs() {
     if (typeof b.idx === 'number') {
       const s = G.world.sites.find((x) => x.id === b.site);
       if ((s && (G.s.blight[s.id] || 0) > G.s.day) || b.dmg >= 0.9) continue;
-    }
+      // F8: Solange der Feind vor dem Ort liegt, bleibt die Brandstelle, wie sie ist
+      if (s && ortBelagert(s)) continue;
+    } else if (G.siege && G.siege.site && G.siege.site.type === 'spieler') continue;
     repairBuilding(b, 0.22);
   }
   // Breschen: zwei Tage liegt der Schutt, dann wird die Lücke vermauert und das Gerüst steht noch eine Weile
@@ -149,17 +151,29 @@ export function maybeSiege() {
   if (Math.random() < 0.3) startSiege();
 }
 
-// Lager vor dem Ort, bevorzugt auf der Seite der Straße zum Tor, und der Weg dorthin
+// Liegt ein Feld an der Straße? (Das Lager der Belagerer soll den Weg zum Tor nicht versperren, F4)
+function nahStrasse(W, x, y, r) {
+  const N = W.N, cx = Math.floor(x), cy = Math.floor(y);
+  for (let j = cy - r; j <= cy + r; j++) for (let i = cx - r; i <= cx + r; i++) {
+    if (i >= 0 && j >= 0 && i < N && j < N && (W.tiles[j * N + i] === T.ROAD || W.tiles[j * N + i] === T.BRIDGE)) return true;
+  }
+  return false;
+}
+// Lager vor dem Ort, bevorzugt auf der Seite der Straße zum Tor, aber neben der Straße (nicht im Torweg), und der Weg dorthin
 function findCamp(target) {
   const W = G.world;
   let camp = null, from = null, path = null;
   for (let tries = 0; tries < 8 && !path; tries++) {
     camp = null; from = null;
+    let notfall = null;
     for (let k = 0; k < 40 && !camp; k++) {
       const a = Math.PI * 0.5 + rand(-1.1, 1.1) + (tries % 2 ? Math.PI : 0) + (tries >= 4 ? rand(-1.6, 1.6) : 0), r = campDist(target) + rand(0, 3);
       const x = target.x + Math.cos(a) * r, y = target.y + Math.sin(a) * r;
-      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land) camp = { x, y };
+      if (!isWalkable(W, x, y) || landAt(W, x, y) !== target.land) continue;
+      if (!nahStrasse(W, x, y, 3)) camp = { x, y };
+      else if (!notfall) notfall = { x, y };
     }
+    if (!camp) camp = notfall;
     if (!camp) continue;
     for (let k = 0; k < 60 && !from; k++) {
       const a = Math.atan2(camp.y - target.y, camp.x - target.x) + rand(-0.5, 0.5) * (1 + k / 15), r = 22 + (k % 20) * 0.6;

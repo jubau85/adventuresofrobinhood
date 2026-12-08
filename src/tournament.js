@@ -2,7 +2,7 @@
 // dem Ort Schranken, Tribüne und Zelte, das Volk jubelt, Ritter tjosten gegeneinander.
 // Wer ein Pferd hat und das Startgeld zahlt, reitet mit: Die Lanze im rechten Moment senken.
 
-import { G, log, homeName, playerColor } from './state.js';
+import { G, log, homeName, playerColor, ortBelagert } from './state.js';
 import { FACTIONS, T, CHUNK, MAP_K, ROSS } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { makeUnit, rebuildUnits, partyMembers, faceDir, laufPlus } from './units.js';
@@ -215,7 +215,7 @@ function syncObstacles() {
 function announce() {
   // Im Mehrspieler rufen die Herolde in der Gegend irgendeines Helden aus
   const p = pick(tjHeroes()), land = landAt(G.world, p.x, p.y);
-  let cand = G.world.sites.filter((s) => HOST_TYPES[s.type] && s.land === land && !isBlighted(s) && Math.hypot(s.x - p.x, s.y - p.y) > 12 && Math.hypot(s.x - p.x, s.y - p.y) < 130 * MAP_K);
+  let cand = G.world.sites.filter((s) => HOST_TYPES[s.type] && s.land === land && !isBlighted(s) && !ortBelagert(s) && Math.hypot(s.x - p.x, s.y - p.y) > 12 && Math.hypot(s.x - p.x, s.y - p.y) < 130 * MAP_K);
   if (!cand.length) return;
   if (!G.s.flags.tourneys) { const ashby = cand.find((s) => s.id === 'ashby'); if (ashby) cand = [ashby]; }
   for (let tries = 0; tries < 6; tries++) {
@@ -263,6 +263,20 @@ export function cheatTourney() {
 
 export function dailyTourney() {
   const tr = G.s.tourney;
+  // F5: Kommt ein Feind vor den Ort, rufen die Herolde das Turnier ab
+  if (tr && !tr.done && G.s.day <= tr.day && !(G.tour && G.tour.stage !== 'warten') && ortBelagert(tr.site)) {
+    const s = G.world.sites.find((x) => x.id === tr.site), name = s ? s.name : 'dem Ort';
+    const text = `Die Herolde rufen ab: Das Turnier vor ${name} fällt aus. Ein feindliches Heer liegt vor den Mauern.`;
+    if (tr.joined && !G.mp) { G.s.gold += tourneyFee(tr); log(`${text} Dein Startgeld (${tourneyFee(tr)} Gold) bekommst du zurück.`, 'info'); }
+    else log(text, 'info');
+    if (G.mp) mpBroadcast('turnier-ab', { text });
+    if (G.s.hostedTourney && G.s.hostedTourney.site === tr.site) G.s.hostedTourney = null;
+    tr.done = true; tr.abgesagt = true;
+    G.s.tourney = null;
+    endTour();
+    if (G.mp) mpWorldSoon();
+    return;
+  }
   if (tr && G.s.day > tr.day) {
     if (!tr.done) finishUnseen(tr);
     G.s.tourney = null;
@@ -366,6 +380,7 @@ export function tourneyHost(seat, a) {
   const cfg = TJ_AUSRICHTEN[a && a.size];
   const site = cfg && G.world.sites.find((x) => x.id === a.site);
   if (!site) return { ok: false, msg: 'Diesen Ort gibt es nicht.' };
+  if (ortBelagert(site)) return { ok: false, msg: `${site.name} wird belagert. Solange der Feind vor den Mauern liegt, kommt kein Ritter zum Turnier.` };
   const tr = G.s.tourney;
   if (tr && !tr.done && !tourneyWeicht(tr)) {
     const s = G.world.sites.find((x) => x.id === tr.site);

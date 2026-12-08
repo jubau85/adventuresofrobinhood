@@ -65,5 +65,14 @@ export function versionText() {
 // gegen die Obergrenze a + b. Früher wuchsen sie ohne Ende mit dem Tag; im Langzeitlauf (50 Jahre) griffen nach 40
 // Jahren Räuber mit 1400 an, eine voll ausgebaute Burg hält etwa 300.
 export function tagStaerke(a, b, tau = 100) { return a + b * (1 - Math.exp(-((G.s && G.s.day) || 0) / tau)); }
+// F5: Liegt ein Feind vor dem Ort? Echte Belagerung (siege.js) oder ein Heerführer davor (heerfuehrer.js meldet über G.cmdBelagert).
+// Ein belagerter Ort ist abgeschottet: keine Turniere, Feste, Messen, keine Händler, die ihn ansteuern.
+export function ortBelagert(s) {
+  const id = s && (typeof s === 'string' ? s : s.id);
+  if (!id || !G.s) return false;
+  const sg = G.siege;
+  if (sg && sg.site && (sg.site === id || sg.site.id === id)) return true;
+  return !!(G.cmdBelagert && G.cmdBelagert(id));
+}
 export function homeName() { return (G.s && G.s.castleName) || 'Ashcombe'; }
 export function playerColor() { return (G.s && G.s.color) || '#2c4f86'; }

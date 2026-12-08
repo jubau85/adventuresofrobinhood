@@ -1,7 +1,7 @@
 // Isometrischer Renderer: Gelände mit Höhenrelief in Chunks, Objekte tiefensortiert,
 // Schatten, Tiere, Vögel, Tag/Nacht, Retro-Modus (Amiga-Stil) und Minikarte.
 
-import { G, homeName, playerColor } from './state.js';
+import { G, homeName, playerColor, ortBelagert } from './state.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { updateRiverBarges, riverBarges } from './fluss.js';
 import { flotteBilder } from './flotte.js';
@@ -519,7 +519,7 @@ function drawHouseFast(c, b) {
   const burning = b.fire > G.time, d = b.dmg > 0 ? Math.ceil(b.dmg * 20) : 0;
   let bounds = houseBounds(b), extra = '';
   if (d || burning) {
-    extra = `${d}|${burning ? 1 : 0}|${eigenLoose('steinquader_2') ? 1 : 0}${eigenLoose('bauholz_1') ? 1 : 0}${eigenLoose('geruest_x_n') && eigenLoose('geruest_x_h') ? 1 : 0}`;
+    extra = `${d}|${burning ? 1 : 0}|${!burning && belagertBau(b) ? 'B' : ''}|${eigenLoose('steinquader_2') ? 1 : 0}${eigenLoose('bauholz_1') ? 1 : 0}${eigenLoose('geruest_x_n') && eigenLoose('geruest_x_h') ? 1 : 0}`;
     bounds = [bounds[0] - 30, bounds[1] + 12, bounds[2], bounds[3] + 20];
   }
   cachedDraw(c, b, bounds, (g) => drawHouse(g, b, 'ruhe'), extra);
@@ -1363,8 +1363,27 @@ function drawDamage(c, b, part) {
       for (let j = -1; j <= 1; j++) { c.beginPath(); c.moveTo(p[0] + j * 4 - 3, p[1] - 4); c.lineTo(p[0] + j * 4 + 3, p[1] + 4); c.stroke(); }
     }
   }
-  if (!burning) drawScaffold(c, b.x, b.y, b.wx + 0.25, b.wy + 0.25, b.h + 6);
+  if (!burning) { if (belagertBau(b)) brandStelle(c, b, d); else drawScaffold(c, b.x, b.y, b.wx + 0.25, b.wy + 0.25, b.h + 6); }
   else if (part !== 'ruhe') drawHouseFlames(c, b);
+}
+// F8: Häuser eines belagerten Orts (auch der eigenen Burgsiedlung) bekommen kein Gerüst: Ausgebessert wird erst nach der Belagerung
+function belagertBau(b) {
+  if (!G.siege && !G.cmdBelagert) return false;
+  const id = b.site != null ? b.site : typeof b.idx === 'string' && G.siege && G.siege.site && G.siege.site.type === 'spieler' ? G.siege.site.id : null;
+  return id != null && ortBelagert(id);
+}
+// Kalte Brandstelle: verkohlte Balken quer vor dem Haus, Schutt, dünner Rauch
+function brandStelle(c, b, d) {
+  const r = mulberry32((typeof b.idx === 'number' ? b.idx : 7) * 13 + 5);
+  const x0 = b.x - b.wx / 2, y1 = b.y + b.wy / 2;
+  c.strokeStyle = '#231a15'; c.lineWidth = 2.6; c.lineCap = 'round';
+  for (let k = 0; k < 2 + Math.round(d * 3); k++) {
+    const u = 0.1 + r() * 0.8, a = P(x0 + u * b.wx, y1 + 0.25 + r() * 0.3, 0), e = P(x0 + u * b.wx + (r() - 0.5) * 0.8, y1 - 0.1, b.h * (0.25 + r() * 0.5));
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(e[0], e[1]); c.stroke();
+  }
+  c.lineCap = 'butt';
+  drawStones(c, b.x + b.wx / 2 + 0.15, y1 + 0.05, 3 + Math.round(d * 3));
+  if (Math.random() < 0.03) { const g = P(b.x, b.y, b.h * 0.8); smokeEmit(g[0], g[1], 0.35); }
 }
 function drawHouseFlames(c, b) {
   const top = P(b.x, b.y, b.h + b.rh * 0.6), d = Math.min(1, b.dmg || 0), herde = [];
@@ -3043,6 +3062,12 @@ function drawPaintedDamage(c, b, hs, part) {
     return;
   }
   if (part === 'feuer') return;
+  // F8: Belagert: kein Gerüst, die Brandstelle bleibt (Ruß kräftiger, verkohlte Balken, Schutt)
+  if (belagertBau(b)) {
+    if (so) { c.save(); c.globalAlpha = Math.min(0.9, 0.35 + d * 0.6); c.translate(px, py); if (hs.flip) c.scale(-1, 1); c.drawImage(so, -a[0] * sc, top, w, h); c.restore(); }
+    brandStelle(c, b, Math.max(d, 0.4));
+    return;
+  }
   // Ausbesserung: Gerüst vor dem Haus, Steine und Bauholz daneben
   const sh = Math.max(b.h + 6, -top * 0.62);
   drawScaffoldPoles(c, b.x, b.y, b.wx + 0.3, b.wy + 0.3, sh);

@@ -1,6 +1,6 @@
 // Einheiten, Gefolge, KI-Gruppen und Kampf.
 
-import { G, uid, log, homeName, playerColor } from './state.js';
+import { G, uid, log, homeName, playerColor, ortBelagert } from './state.js';
 import { nahListe } from './naehe.js';
 import { battleScale, heldWehrtSich } from './optionen.js';
 import {
@@ -1687,9 +1687,44 @@ function sitesFor(type) {
   return S.filter((s) => s.type !== 'einsiedelei');
 }
 
-// Ort mit geschlossenem Tor: deine Burg (Tor zu) oder ein belagerter Ort, der seine Tore geschlossen hat
+// Ort mit geschlossenem Tor: deine Burg (Tor zu) oder ein belagerter Ort (auch bevor er die Tore schließt)
 function siteClosed(s) {
-  return (s === castleSite() && !!G.s.gateClosed) || !!(G.siege && G.siege.site === s && G.siege.gatesClosed);
+  return (s === castleSite() && !!G.s.gateClosed) || !!(G.siege && G.siege.site === s);
+}
+
+// F4: Ein belagerter Ort ist für Reisende zu. Wer dorthin wollte (Karren, Kutschen, Händler, Pilger, Streifen), zieht
+// nicht vors Tor, sondern wartet in sicherem Abstand, abseits vom Lager der Belagerer, und zieht weiter, sobald die
+// Belagerung vorbei ist.
+function belagerterOrt() { const sg = G.siege; return sg && sg.site ? sg.site : null; }
+const reisend = (g) => !g.army && !g.cmd && !g.siege && !g.defender && !g.mirror && !g.bbMarch && !g.tac && !g.bb;
+function amBelagerten(g, dest, s) {
+  const r = s.clear || 7;
+  return Math.hypot(dest.x - s.x, dest.y - s.y) < r + 9 && Math.hypot(g.x - s.x, g.y - s.y) >= r - 1;
+}
+function wartePlatz(s, g) {
+  const W = G.world, sg = G.siege, R = (s.clear || 7) + 14;
+  const a0 = Math.atan2(g.y - s.y, g.x - s.x);
+  for (let k = 0; k < 24; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.floor((k + 1) / 2) * 0.35 + rand(-0.15, 0.15), r = R + rand(0, 5);
+    const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+    if (!isWalkable(W, x, y) || landAt(W, x, y) !== s.land) continue;
+    if (sg && sg.camp && Math.hypot(x - sg.camp.x, y - sg.camp.y) < 12) continue;
+    return { x, y, site: s.id };
+  }
+  return null;
+}
+// Ziel einer Gruppe, solange ein Ort belagert wird: der Warteplatz statt des Ortes (null = sie ist schon dort)
+function belagerungsZiel(g, dest) {
+  const s = belagerterOrt();
+  if (!s || !dest || !reisend(g) || !amBelagerten(g, dest, s)) { g.hold = null; return dest; }
+  // F7: Ein Trupp, der mit den Belagerern verfeindet ist (etwa eine Streife des belagerten Herrn), wartet nicht still,
+  // sondern zieht gegen das Lager; dort stellt ihn das Heer (checkFeuds)
+  const sg = G.siege;
+  if (sg.army && sg.camp && groupsFeud(g, sg.army)) { g.hold = null; return { x: sg.camp.x, y: sg.camp.y }; }
+  if (!g.hold || g.hold.site !== s.id) g.hold = wartePlatz(s, g);
+  if (!g.hold) return dest;
+  if (Math.hypot(g.x - g.hold.x, g.y - g.hold.y) < 2.5) return null;
+  return { x: g.hold.x, y: g.hold.y };
 }
 // Ziele auf derselben Landmasse in sinnvoller Entfernung (ohne Orte, deren Tore geschlossen sind)
 function reachableSites(list, x, y, minD = 0, maxD = 170) {
@@ -1828,11 +1863,12 @@ function chooseDest(g) {
     dest = g.forced;
   } else {
     // Reisende mit Karren fahren nicht in Burgen: Die Tore sind eng, und dort gibt es keinen Markt für sie
-    let ziele = sitesFor(g.type);
+    let ziele = sitesFor(g.type).filter((x) => !ortBelagert(x));
     if (g.local && g.members.some((m) => m.wagon)) ziele = ziele.filter((x) => x.type !== 'burg');
     const s = pick(reachableSites(ziele, g.x, g.y, 20, 150 * MAP_S));
     if (s) { dest = { x: s.x + rand(-1, 1), y: s.y + rand(-1, 1) }; g.destSite = s.id; }
   }
+  dest = belagerungsZiel(g, dest);
   if (!dest) { g.wait = 3; return; }
   // Fern von allen Helden: geradeaus zum Ziel, wenn die Linie über Land führt (keine Feldsuche). Den echten Weg sucht
   // die Gruppe erst, wenn ein Held näher kommt.
@@ -1875,6 +1911,7 @@ export function updateGroups(dt) {
   G.feudT = (G.feudT || 0) - dt;
   if (G.feudT <= 0) { G.feudT = 0.5; checkFeuds(); }
   const others = !!(G.remoteUnits && G.remoteUnits.length);
+  const bel = belagerterOrt();
   for (const g of G.groups) {
     if (!g.members.length || g.mirror) continue;
     // Weit fern von allen Menschen (über 140 Felder, jede halbe Sekunde neu bestimmt) zieht eine gewöhnliche Gruppe nur
@@ -1943,6 +1980,13 @@ export function updateGroups(dt) {
     }
     // Ein Zug unter deinem Geleit wartet, solange du nicht bei ihm bist (verkehr.js)
     if (g.escort && G.escortWait && G.escortWait(g)) continue;
+    // F4: Eine Belagerung hat begonnen, und die Gruppe will in den Ort oder steht schon vor dem Tor: neu planen (dann
+    // zum Warteplatz). Nach der Belagerung plant die wartende Gruppe neu und zieht weiter.
+    if (bel ? !g.hold && (g.path || g.arrived) && g.dest && (g.holdChk || 0) < G.time && reisend(g) && amBelagerten(g, g.dest, bel)
+      : g.hold) {
+      g.holdChk = G.time + 8; g.path = null; g.wait = rand(0, 2); g.arrived = false;
+      if (!bel) g.hold = null;
+    }
     if (!g.path) {
       if (g.wait > 0) { g.wait -= gdt; continue; }
       if (G.pathBudget > 0) { G.pathBudget--; const t0 = performance.now(); chooseDest(g); pathZeit(t0); }
@@ -1981,7 +2025,8 @@ export function updateGroups(dt) {
     const dx = target.x - g.x, dy = target.y - g.y, d = Math.hypot(dx, dy);
     if (d <= sp + 0.02) {
       g.x = target.x; g.y = target.y; g.pathI++;
-      if (g.pathI >= g.path.length) { g.path = null; g.wait = rand(3, 9); if (g.gesandt && G.onGesandtArrive) G.onGesandtArrive(g); else if (G.onGroupArrive) G.onGroupArrive(g); }
+      // Am Warteplatz vor einem belagerten Ort ist niemand angekommen (kein Fest, keine Abgabe der Truhe)
+      if (g.pathI >= g.path.length) { g.path = null; g.wait = rand(3, 9); if (g.hold && Math.hypot(g.x - g.hold.x, g.y - g.hold.y) < 2.5) { /* wartet */ } else if (g.gesandt && G.onGesandtArrive) G.onGesandtArrive(g); else if (G.onGroupArrive) G.onGroupArrive(g); }
       else if (gdt > dt) {
         // Mit aufgelaufener Zeit geht es gleich ein Stück zum nächsten Wegpunkt weiter (sonst zögen ferne Gruppen langsamer)
         const nt = g.path[g.pathI], ex = nt.x - g.x, ey = nt.y - g.y, ed = Math.hypot(ex, ey), rest = Math.min(sp - d, ed);
@@ -2082,8 +2127,20 @@ export function sail(fromId, toId) {
 const OUTLAWS = { banditen: 1, raubritter: 1 };
 const PREY = { haendler: 1, steuer: 1, patrouille: 1, franzosen: 1, sachsen: 1, bauern: 1, pilger: 1 };
 
+// F7: Das Heer vor einer belagerten Burg oder Stadt hält sich nicht aus allem heraus: Zieht ein feindlicher Trupp (eine
+// Streife, Reiter der Gegenpartei) am Lager vorbei oder auf den Ort zu, greift es ihn an. Nur im Lager (nicht beim
+// Anmarsch, nicht im Sturm, nicht während eines Entsatzes) und nur gegen Trupps, nicht gegen ein ganzes Heer
+// (das regelt der Entsatz in siege.js und heerfuehrer.js).
+function lagerHeer(g) {
+  const sg = G.siege;
+  return !!sg && !sg.mirror && sg.army === g && sg.stage === 'belagerung' && !g.stormTo && !g.siegeDone && !sg.reliefG;
+}
 export function groupsFeud(a, b) {
-  if (a === b || a.questId || b.questId || a.defender || b.defender || a.siege || b.siege) return false;
+  if (a === b || a.questId || b.questId || a.defender || b.defender) return false;
+  if (a.siege || b.siege) {
+    const h = a.siege ? a : b, o = h === a ? b : a;
+    if (o.siege || o.army || o.cmd || !lagerHeer(h)) return false;
+  }
   if (OUTLAWS[a.type] || OUTLAWS[b.type]) {
     if (OUTLAWS[a.type] && OUTLAWS[b.type]) return false;
     return !!PREY[(OUTLAWS[a.type] ? b : a).type];
@@ -2131,7 +2188,7 @@ function checkFeuds() {
       const b = gs[j];
       if (!free(b)) continue;
       // Verfeindete sehen sich von weitem: Heere stellen sich schon auf Bogenschussweite mal drei auf
-      const both = a.army && b.army, range = both ? DEPLOY_DIST : a.army || b.army ? 12 : 9;
+      const both = a.army && b.army, range = both ? DEPLOY_DIST : a.siege || b.siege ? 18 : a.army || b.army ? 12 : 9;
       if (Math.abs(a.x - b.x) > range || Math.abs(a.y - b.y) > range || Math.hypot(a.x - b.x, a.y - b.y) > range) continue;
       if (!groupsFeud(a, b)) continue;
       // Zwei verfeindete Heere: Feldschlacht, wo immer sie sich treffen (fern von dir wird sie ausgewürfelt)
@@ -2186,6 +2243,16 @@ export function endFeud(g) {
   // Kurze Atempause nach einem Kampf, dann geht jeder wieder auf den nächsten Feind los
   g.feud = null; g.path = null; g.wait = g.defender ? 99999 : rand(2, 5); g.peace = G.time + 20;
   if (f && f.feud === g) { f.feud = null; f.path = null; f.wait = f.defender ? 99999 : rand(2, 5); f.peace = G.time + 20; }
+  heimInsLager(g); if (f) heimInsLager(f);
+}
+// F7: Hat das Heer vor der belagerten Burg einen Trupp verfolgt, zieht es gleich wieder ins Lager (ohne auf eine freie
+// Wegsuche im Gedränge der vielen Gruppen zu warten)
+function heimInsLager(g) {
+  const sg = G.siege;
+  if (!sg || sg.army !== g || !sg.camp || g.stormTo || g.siegeDone || sg.stage !== 'belagerung') return;
+  if (Math.hypot(g.x - sg.camp.x, g.y - sg.camp.y) <= 4) return;
+  const path = findPath(G.world, g.x, g.y, sg.camp.x, sg.camp.y, 20000, true);
+  if (path && path.length) { g.path = path; g.pathI = 0; g.wait = 0; }
 }
 
 // Heer, Besatzung und Entsatz einer laufenden Belagerung

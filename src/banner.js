@@ -852,7 +852,8 @@ function bnLayout(b) {
   if (b.form === 'keil') {
     for (let r = 0; pts.length < n; r++) for (let j = 0; j <= 2 * r && pts.length < n; j++) pts.push({ l: (j - r) * F.col * horse, f: -r * F.row * horse });
   } else {
-    const per = b.form === 'schildwall' ? 2.2 : b.form === 'locker' ? 2 : b.role === 'schuetze' ? 2 : 3;
+    // F6: Der Schildwall steht Schulter an Schulter (Abstand knapp über dem Gedränge-Abstand 0,42), drei Glieder tief
+    const per = b.form === 'schildwall' ? 2.6 : b.form === 'locker' ? 2 : b.role === 'schuetze' ? 2 : 3;
     const w = clamp(Math.ceil(n / per), 3, b.role === 'schuetze' ? 14 : 12);
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / w), inRow = Math.min(w, n - row * w), col = i % w;

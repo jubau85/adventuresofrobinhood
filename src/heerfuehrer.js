@@ -340,6 +340,7 @@ export function commanders() {
   if (G.mp && G.mp.role === 'guest') return G.cmdMirror || [];
   return Object.values(heer());
 }
+G.cmdBelagert = (id) => commanders().some((c) => c.st === 'belagerung' && c.tgt === id);
 export function commander(id) { return heer()[id] || (G.cmdMirror || []).find((c) => c.id === id) || null; }
 // Name im Werfall, Wenfall (acc) oder Wemfall (dat): „schlägt Mieszko den Alten“, „Mann von Mieszko dem Alten“
 export function cmdName(c, kasus = 'nom') { const l = c && LEADER[c.id]; return l ? l[kasus] || l.name : ''; }
