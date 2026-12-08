@@ -287,6 +287,12 @@ canvas.hz-bild.klein { width: 84px; height: 119px; }
   font-family: var(--font-ui); font-weight: 500; letter-spacing: 0.02em;
 }
 #toolbar button:hover { border-color: var(--gold-deep); color: #fff6dc; }
+/* Fehler melden: rostrot abgesetzt, damit man den Knopf sofort findet */
+#toolbar button.bericht { background: linear-gradient(#9a3322, #6b1f14); border-color: #c8583c; color: #ffe8d0; margin-left: 10px; }
+#toolbar button.bericht:hover { border-color: #f08a5c; color: #fff; }
+#toolbar button.bericht .ico { color: #ffd27a; }
+/* Reicht die Breite nicht für die ganze Leiste in einer Zeile, bleibt vom Fehlerknopf nur das rote Warnzeichen */
+@media (max-width: 1760px) { #toolbar button.bericht > span { display: none; } #toolbar button.bericht { padding-inline: 10px; margin-left: 6px; } }
 #toolbar .ico { width: 17px; height: 17px; color: var(--gold); }
 #toolbar button.on .ico { color: var(--gold); }
 #toolbar button[data-tool="music"]:not(.on) .ico { opacity: 0.45; }

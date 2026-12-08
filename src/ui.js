@@ -614,7 +614,7 @@ export function openPanel(kind, arg = null, tab = null) {
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
   if (kind === 'town' && arg && isHomeBase(arg)) { kind = 'castle'; arg = null; tab = null; }
   // Im Kerker gibt es nur den Kerker (und Menü, Chronik, Hilfe, Politik) (gefangen.js)
-  if (G.s && G.s.captive && !['kerker', 'menu', 'chronik', 'help', 'politics'].includes(kind)) { kind = 'kerker'; arg = null; tab = null; }
+  if (G.s && G.s.captive && !['kerker', 'menu', 'chronik', 'help', 'politics', 'bericht'].includes(kind)) { kind = 'kerker'; arg = null; tab = null; }
   if (G.sfx && TAFEL_KLANG[kind] && G.ui.panel !== kind) { G.sfx(TAFEL_KLANG[kind], 0.7); if (kind === 'kerker') G.sfx('BRG-019', 0.8); }
   G.ui.panel = kind;
   G.ui.arg = arg;
@@ -2856,7 +2856,7 @@ function berichtPanel() {
     title: 'Fehler melden', sub: `Geht an ${esc(BERICHT_AN)}`, tabs: [],
     body: `<p>Beschreib kurz, was passiert ist: wo du warst, was du getan hast, was du erwartet hättest. Ein Bildschirmfoto kannst du der Mail selbst anhängen.</p>
       <textarea id="bericht-text" rows="7" maxlength="4000" style="width:100%;box-sizing:border-box;font:inherit" placeholder="Zum Beispiel: In Danzig nachts zum Hafen geritten, dann blieb das Bild stehen …">${esc(vorher)}</textarea>
-      <div class="menu"><button class="btn primary" data-act="berichtsenden">Bericht erstellen und Mail öffnen</button><button class="btn" data-act="menu">Zurück</button></div>
+      <div class="menu"><button class="btn primary" data-act="berichtsenden">Bericht erstellen und Mail öffnen</button>${G.ui.berichtAusMenue ? '<button class="btn" data-act="menu">Zurück</button>' : '<button class="btn" data-act="close">Schließen</button>'}</div>
       <p class="hint">Das Spiel schreibt eine Datei mit deiner Beschreibung und dem Protokoll dieses Starts${protokollPfad() ? ' in den Protokollordner und zeigt ihn dir' : ' (Download)'}. Dann öffnet sich dein Mailprogramm mit Empfänger und Text; die Datei hängst du dort an. Ohne dein Senden geht nichts hinaus.</p>`,
   };
 }
@@ -3402,7 +3402,7 @@ const ACTIONS = {
   loadgame: () => { if (G.loadGame) confirmDialog('Den letzten Spielstand laden? Nicht gespeicherter Fortschritt geht verloren.', 'Laden', () => { closePanel(); if (G.loadFromMenu) G.loadFromMenu(); else G.loadGame(); }); },
   help: () => openPanel('help'),
   protokoll: () => protokollZeigen(),
-  bericht: () => openPanel('bericht'),
+  bericht: () => { G.ui.berichtAusMenue = true; openPanel('bericht'); },
   berichtsenden: () => {
     const ta = byId('bericht-text'), text = ta ? ta.value.trim() : '';
     G.ui.berichtText = text;

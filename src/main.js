@@ -1017,6 +1017,7 @@ function tool(name) {
     case 'chronik': togglePanel('chronik'); break;
     case 'menu': togglePanel('menu'); break;
     case 'help': togglePanel('help'); break;
+    case 'bericht': G.ui.berichtAusMenue = false; togglePanel('bericht'); break;
     case 'music': toggleMusic(); break;
     case 'ride': if (!panelOpen()) toggleRide(); break;
     case 'order': cycleOrder(); break;
