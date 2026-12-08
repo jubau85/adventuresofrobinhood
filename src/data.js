@@ -379,12 +379,12 @@ export const CLASSES = {
 export const TROOPS = {
   aufgebot: {
     name: 'Bauernaufgebot', one: 'Bauer', pl: 'Bauern', where: ['dorf', 'markt', 'halle'], cls: 'bauer', eq: { waffe: 'speer', schild: 'holzschild' }, look: 'bauer',
-    cost: 10, wage: 1, lv: [1, 2], stock: [5, 10], up: { to: 'speerknecht', rank: 1 },
+    cost: 10, wage: 1, lv: [1, 2], stock: [5, 10], up: { to: 'speerknecht', rank: 1 }, upIn: { an: { to: 'almohade_speer', rank: 1 } },
     desc: 'Bauern mit Speer und kleinem Holzschild. Billig und zahlreich, aber schnell entmutigt.',
   },
   dorfbogner: {
     name: 'Dorfbogner', one: 'Bogner', where: ['dorf', 'markt', 'halle'], cls: 'schuetze', eq: { waffe: 'kurzbogen' }, look: 'bauer',
-    cost: 18, wage: 2, lv: [1, 2], stock: [1, 4], up: { to: 'armbruster', rank: 1 },
+    cost: 18, wage: 2, lv: [1, 2], stock: [1, 4], up: { to: 'armbruster', rank: 1 }, upIn: { an: { to: 'andalus_bogen', rank: 1 } },
     desc: 'Jäger und Hirten mit dem Kurzbogen, ohne Rüstung. Gegen Schilde richten sie wenig aus.',
   },
   langbogner: {
@@ -404,43 +404,70 @@ export const TROOPS = {
   },
   speerwerfer: {
     name: 'Speerwerfer', one: 'Speerwerfer', where: ['dorf', 'markt', 'halle'], realms: ['wa', 'ir', 'sc', 'ar', 'na', 'ka', 'le', 'pt', 'an'], cls: 'soldat', eq: { waffe: 'wurfspeer', ruestung: 'gambeson', schild: 'rundschild' }, look: 'wald',
-    cost: 30, wage: 2, lv: [1, 3], stock: [2, 5], up: { to: 'speerknecht', rank: 2 },
+    cost: 30, wage: 2, lv: [1, 3], stock: [2, 5], up: { to: 'speerknecht', rank: 2 }, upIn: { an: { to: 'almohade_speer', rank: 2 } },
     desc: 'Leichtes Fußvolk aus den Bergen mit einem Bündel Wurfspeere und Rundschild: Auf kurze Entfernung treffen die Speere hart, dann geht es ins Handgemenge.',
   },
   speerknecht: {
-    name: 'Speerknechte', one: 'Speerknecht', where: ['stadt', 'markt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild' }, look: 'soldat',
+    name: 'Speerknechte', one: 'Speerknecht', where: ['stadt', 'markt'], ohne: ['an'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild' }, look: 'soldat',
     cost: 45, wage: 3, lv: [1, 3], stock: [3, 8], up: { to: 'sergeant', rank: 2 },
     desc: 'Söldner mit Speer und großem Langschild: das Rückgrat jedes Schildwalls, gut gegen Reiter.',
   },
   schwertknecht: {
-    name: 'Schwertknechte', one: 'Schwertknecht', where: ['stadt'], cls: 'reisiger', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'rundschild' }, look: 'soldat',
+    name: 'Schwertknechte', one: 'Schwertknecht', where: ['stadt'], ohne: ['an'], cls: 'reisiger', eq: { waffe: 'kurzschwert', ruestung: 'lederwams', schild: 'rundschild' }, look: 'soldat',
     cost: 60, wage: 4, lv: [2, 3], stock: [2, 6], up: { to: 'sergeant', rank: 2 },
     desc: 'Erfahrene Söldner mit Schwert und Rundschild. Stark im Handgemenge und im Keil.',
   },
   armbruster: {
-    name: 'Armbrustschützen', one: 'Armbrustschütze', where: ['stadt'], cls: 'armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, look: 'soldat',
+    name: 'Armbrustschützen', one: 'Armbrustschütze', where: ['stadt'], ohne: ['an'], cls: 'armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, look: 'soldat',
     cost: 75, wage: 5, lv: [1, 3], stock: [1, 5],
     desc: 'Fachleute aus der Stadt: Der Bolzen schlägt durch Kettenhemden, das Spannen dauert.',
   },
   pavesier: {
-    name: 'Pavesenträger', one: 'Pavesenträger', where: ['stadt'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'pavese' }, look: 'soldat',
+    name: 'Pavesenträger', one: 'Pavesenträger', where: ['stadt'], ohne: ['an'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'pavese' }, look: 'soldat',
     cost: 70, wage: 4, lv: [1, 3], stock: [0, 3],
     desc: 'Hinter der mannshohen Pavese bleibt fast jeder Pfeil stecken. Langsam, aber eine Mauer.',
   },
   priester: {
-    name: 'Feldgeistlicher', one: 'Feldgeistlicher', pl: 'Feldgeistliche', where: ['abtei'], cls: 'zivil', eq: {}, look: 'pilger', priest: true,
+    name: 'Feldgeistlicher', one: 'Feldgeistlicher', pl: 'Feldgeistliche', where: ['abtei'], ohne: ['an'], cls: 'zivil', eq: {}, look: 'pilger', priest: true,
     cost: 90, wage: 3, lv: [1, 1], stock: [0, 1], chance: 0.7,
     desc: 'Segnet vor der Schlacht sein Banner: mehr Mut zu Beginn, Verluste wiegen leichter. Er kämpft nicht und bleibt hinten.',
   },
   sergeant: {
-    name: 'Berittene Sergeanten', one: 'Sergeant', where: ['burg'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, look: 'soldat',
+    name: 'Berittene Sergeanten', one: 'Sergeant', where: ['burg'], ohne: ['an'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, look: 'soldat',
     cost: 170, wage: 8, lv: [2, 3], stock: [0, 2], chance: 0.7, up: { to: 'ritter', rank: 3, cost: 600 },
     desc: 'Reiter ohne Ritterwürde. Schnell an der Flanke und gut gegen Schützen.',
   },
   ritter: {
-    name: 'Ritter', one: 'Ritter', where: ['burg'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, sidearm: 'langschwert', look: 'soldat',
+    name: 'Ritter', one: 'Ritter', where: ['burg'], ohne: ['an'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, sidearm: 'langschwert', look: 'soldat',
     cost: 480, wage: 18, lv: [3, 5], stock: [1, 1], chance: 0.4, rep: 10,
     desc: 'Selten und teuer. Im Ansturm mit eingelegter Lanze bricht ein Ritter jede lockere Reihe, gegen einen Schildwall voller Speere aber nicht.',
+  },
+  // Al-Andalus unter den Almohaden: Dort dient niemand als Ritter, Sergeant oder Speerknecht der Christen (ohne: ['an']),
+  // das Heer des Kalifen hat eigene Leute. Sie tragen Turbanhelm und Kaftan (render.js, TROOP_REGION 'sarazen').
+  almohade_speer: {
+    name: 'Almohadische Speerträger', one: 'Speerträger', where: ['markt', 'stadt', 'burg'], realms: ['an'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, look: 'wache',
+    cost: 45, wage: 3, lv: [1, 3], stock: [3, 8], up: { to: 'kalifengarde', rank: 2 },
+    desc: 'Masmuda-Berber aus dem Atlas, die Stammtruppe der Almohaden: Speer und runder Lederschild. Sie stehen in dichten Reihen und halten Reiter auf.',
+  },
+  andalus_bogen: {
+    name: 'Andalusische Bogenschützen', one: 'Bogenschütze', where: ['markt', 'stadt'], realms: ['an'], cls: 'schuetze', eq: { waffe: 'kurzbogen', ruestung: 'gambeson' }, look: 'wache',
+    cost: 50, wage: 3, lv: [1, 3], stock: [2, 6],
+    desc: 'Schützen aus den Städten von al-Andalus mit dem Reflexbogen. Die Almohaden lassen sie in Reihen hinter den Speerträgern schießen.',
+  },
+  berber_reiter: {
+    name: 'Berberreiter', one: 'Berberreiter', where: ['dorf', 'markt', 'burg'], realms: ['an'], cls: 'reisiger', eq: { waffe: 'wurfspeer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'klepper' }, sidearm: 'kurzschwert', look: 'wache',
+    cost: 120, wage: 6, lv: [1, 3], stock: [1, 4], up: { to: 'andalus_reiter', rank: 2, cost: 380 },
+    desc: 'Leichte Reiter der Zanata ohne Panzer, mit Wurfspeeren und Lederschild: Sie umschwärmen den Feind, werfen und weichen aus, bevor er sie stellen kann. Gut gegen Schützen und lockere Reihen, gegen einen Schildwall nicht.',
+  },
+  andalus_reiter: {
+    name: 'Andalusische Panzerreiter', one: 'Panzerreiter', where: ['burg', 'stadt'], realms: ['an'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'zelter' }, sidearm: 'langschwert', look: 'wache',
+    cost: 360, wage: 14, lv: [2, 4], stock: [0, 2], chance: 0.5, rep: 10,
+    desc: 'Schwere Reiter der andalusischen Städte und der Heerführer des Kalifen, im Kettenhemd unter dem Kaftan, mit Turbanhelm, Lanze und Lederschild. Keine Ritter mit Wappen und Topfhelm, im Ansturm aber kaum schwächer.',
+  },
+  kalifengarde: {
+    name: 'Garde des Kalifen', one: 'Gardist', pl: 'Gardisten', where: ['stadt'], realms: ['an'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, look: 'wache',
+    cost: 150, wage: 7, lv: [2, 4], stock: [0, 2], chance: 0.5, rep: 20,
+    desc: 'Die Fußgarde um das Zelt des Kalifen, Männer aus dem Land jenseits der Sahara mit langen Speeren und großen Schilden aus Antilopenleder. Sie weichen nicht: In der Schlacht stehen sie als lebende Mauer.',
   },
 };
 export const TROOP_IDS = Object.keys(TROOPS);
@@ -585,6 +612,9 @@ export const NPC_TYPES = {
   port_besteiro: { cls: 'soldat', name: 'Portugiesischer Armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, lv: [1, 2], look: 'franken' },
   almohade: { cls: 'soldat', name: 'Almohadischer Krieger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [1, 3], look: 'wache' },
   almohade_bogen: { cls: 'soldat', name: 'Almohadischer Bogenschütze', eq: { waffe: 'kurzbogen', ruestung: 'gambeson' }, lv: [1, 3], look: 'wache' },
+  almohade_reiter: { cls: 'ritter', name: 'Andalusischer Panzerreiter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'zelter' }, lv: [2, 4], look: 'wache', sidearm: 'langschwert' },
+  almohade_garde: { cls: 'soldat', name: 'Gardist des Kalifen', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, lv: [2, 4], look: 'wache' },
+  almohade_wali: { cls: 'ritter', name: 'Statthalter', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'rundschild', pferd: 'zelter' }, lv: [3, 5], look: 'wache' },
   berberreiter: { cls: 'ritter', name: 'Berberischer Reiter', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'zelter' }, lv: [1, 3], look: 'wache', sidearm: 'kurzschwert' },
 };
 
@@ -630,6 +660,10 @@ export const GROUP_TYPES = {
   // kostet, rechnet herren.js selbst (je nach Partei des Herrn).
   herr: {
     name: 'Graf mit Gefolge', nom: 'Der Herr und sein Gefolge', acc: 'den Herrn und sein Gefolge', pl: false, faction: null, members: [['graf', 1, 1], ['herr_ritter', 1, 2], ['soldat', 2, 3]],
+    gold: [60, 150], itemChance: 0.5, renown: 6, count: 0, spawn: 'herr', speed: 0.95, talk: true,
+  },
+  herr_andalus: {
+    name: 'Statthalter mit Gefolge', nom: 'Der Herr und sein Gefolge', acc: 'den Herrn und sein Gefolge', pl: false, faction: null, members: [['almohade_wali', 1, 1], ['almohade_reiter', 1, 2], ['almohade', 2, 3]],
     gold: [60, 150], itemChance: 0.5, renown: 6, count: 0, spawn: 'herr', speed: 0.95, talk: true,
   },
   bischof: {
@@ -988,7 +1022,7 @@ export const GROUP_TYPES = {
   },
   heer_almohaden: {
     name: 'Das Heer des Kalifen', nom: 'Das Heer des Kalifen', acc: 'das Heer des Kalifen', pl: false, faction: 'almohaden', army: true,
-    members: [['berberreiter',  10,  10],  ['almohade',  22,  22],  ['almohade_bogen',  16,  16],  ['soeldner',  4,  4]],
+    members: [['almohade_reiter',  6,  6],  ['berberreiter',  10,  10],  ['almohade',  18,  18],  ['almohade_bogen',  16,  16],  ['almohade_garde',  6,  6]],
     gold: [260, 480], itemChance: 1, renown: 12, count: 0, spawn: 'army', speed: 1.05, realms: ['an'],
     kill: { almohaden: -14, kastilien: 12, portugal: 10 },
   },

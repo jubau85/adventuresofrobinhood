@@ -208,7 +208,8 @@ function heimFehlt(id) {
 }
 export function siteTroopKinds(site) {
   if (isHeim(site)) return HEIM_TRUPPEN.map((e) => e.id).filter((id) => { const t = TROOPS[id]; return !t.realms || t.realms.includes(site.realm); });
-  return TROOP_IDS.filter((id) => { const t = TROOPS[id]; return t.where.includes(site.type) && (!t.realms || t.realms.includes(site.realm)); });
+  // ohne: in diesen Reichen gibt es sie nicht (in al-Andalus keine Ritter, Sergeanten und Speerknechte der Christen)
+  return TROOP_IDS.filter((id) => { const t = TROOPS[id]; return t.where.includes(site.type) && (!t.realms || t.realms.includes(site.realm)) && !(t.ohne && t.ohne.includes(site.realm)); });
 }
 // Was ein Ort an Truppen bietet (null: hier nicht). Der Vorrat füllt sich jede Woche neu.
 // Auch im Mehrspieler: jeder wirbt in seiner eigenen Welt (Bestand je Ort und Woche in seinem Stand)
@@ -239,10 +240,12 @@ function troopCost(id, site) {
 function troopBlock(id, site) {
   const t = TROOPS[id];
   if (isHeim(site)) return heimFehlt(id);
-  if (t.rep && site.faction && (G.s.rep[site.faction] || 0) < t.rep) return `Ritter dienen dir erst, wenn du bei den ${FACTIONS[site.faction].short} mindestens ${t.rep} Ansehen hast.`;
+  if (t.rep && site.faction && (G.s.rep[site.faction] || 0) < t.rep) return `${t.cls === 'ritter' && !t.realms ? 'Ritter' : t.name} dienen dir erst, wenn du bei den ${FACTIONS[site.faction].short} mindestens ${t.rep} Ansehen hast.`;
   return null;
 }
-export function bannerRoom(bid) { return BN_MAX - troopsAll(bid).length; }
+// Platz im Banner: Es zählen nur die Kampfbereiten. Verwundete im Tross halten keinen Platz frei; wer genest und keinen
+// Platz mehr findet, geht in ein anderes Banner (dailyTroops, genesenPlatz)
+export function bannerRoom(bid) { return BN_MAX - troopsOf(bid).length; }
 
 export function makeTroop(id, opts = {}) {
   const t = TROOPS[id];
@@ -264,7 +267,7 @@ export function hireTroops(site, id, n, bid) {
   let k = 0, spent = 0;
   while (k < n) {
     if ((stock[id] || 0) <= 0) { if (!k) log(`In ${site.name} ist niemand mehr, der dienen will.`, 'bad'); break; }
-    if (bannerRoom(b.id) <= 0) { if (!k) log(`${bannerName(b)} ist voll (${BN_MAX} Mann). Gib einem Gefährten ein eigenes Banner.`, 'bad'); break; }
+    if (bannerRoom(b.id) <= 0) { if (!k) log(`${bannerName(b)} ist voll (${BN_MAX} kampfbereite Mann). Wirb für ein anderes Banner oder gib einem Gefährten ein eigenes.`, 'bad'); break; }
     if (G.s.gold < o.cost) { if (!k) log('Nicht genug Gold für das Handgeld.', 'bad'); break; }
     G.s.gold -= o.cost; spent += o.cost; stock[id]--;
     const u = makeTroop(id, { banner: b.id, site });
@@ -525,8 +528,15 @@ function vetName(u) {
 }
 // Beförderung: aus dem Bauern wird ein Speerknecht, aus dem Speerknecht ein Sergeant, aus dem Sergeant (Kerntruppe) ein
 // Ritter. Die neue Ausrüstung stellst du; sie gehört dir und kommt zurück, wenn er geht.
+// Wer aus einem Reich mit eigenen Truppen stammt (upIn, etwa al-Andalus), wird zu deren Leuten befördert
+function upFor(u) {
+  const t = TROOPS[u.tt];
+  if (!t) return null;
+  if (t.upIn && u.herkunft) { const s = G.world.sites.find((x) => x.id === u.herkunft); if (s && t.upIn[s.realm]) return t.upIn[s.realm]; }
+  return t.up || null;
+}
 export function promoteInfo(u) {
-  const up = TROOPS[u.tt] && TROOPS[u.tt].up;
+  const up = upFor(u);
   if (!up) return null;
   const to = TROOPS[up.to], have = new Set(Object.values(u.eq).filter(Boolean));
   const gear = Object.values(to.eq).filter((id) => id && !have.has(id));
@@ -540,6 +550,7 @@ export function promoteInfo(u) {
 export function promoteTroops(bid, tt, n) {
   let k = 0, spent = 0;
   const names = [];
+  let lastTo = null;
   for (const u of troopsOf(Number(bid)).filter((x) => x.tt === tt)) {
     if (k >= n) break;
     const pi = promoteInfo(u);
@@ -548,6 +559,7 @@ export function promoteTroops(bid, tt, n) {
     G.s.gold -= pi.cost; spent += pi.cost;
     for (const id of pi.fromChest) { const i = G.s.inventory.indexOf(id); if (i >= 0) G.s.inventory.splice(i, 1); }
     const k0 = u.hp / u.st.maxHp, t = TROOPS[pi.to];
+    lastTo = pi.to;
     u.issued = (u.issued || []).concat(pi.gear);
     u.tt = pi.to; u.eq = { ...t.eq }; u.cls = t.cls; u.look = t.look; u.wage = t.wage;
     if (t.sidearm) u.sidearm = t.sidearm;
@@ -556,7 +568,7 @@ export function promoteTroops(bid, tt, n) {
     k++;
   }
   if (!k) return 0;
-  const t = TROOPS[tt], to = TROOPS[t.up.to];
+  const t = TROOPS[tt], to = TROOPS[lastTo];
   if (names.length) log(`Du schlägst ${names.join(' und ')} zum Ritter. Fortan reitet ${names.length > 1 ? 'jeder' : 'er'} mit Lanze, Wappenschild und Schlachtross. Kosten ${spent} Gold.`, 'gold');
   else log(`${k === 1 ? `Ein ${t.one} wird` : `${k} ${t.pl || t.name} werden`} befördert: ${k === 1 ? to.one : to.pl || to.name}. Die Ausrüstung stellst du aus deiner Truhe und für ${spent} Gold aus der Schmiede.`, 'good');
   rebuildUnits();
@@ -577,18 +589,33 @@ export function drillTroops(atHome, kaserne) {
 }
 // Jeden Tag (castle.js): Verwundete im Tross genesen
 export function dailyTroops() {
-  let back = 0;
-  for (const u of troopList()) {
+  let back = 0, umgesetzt = 0, voll = 0;
+  // Kopie der Liste: Wer heimgeht, fällt aus troopList heraus (troopGone)
+  for (const u of [...troopList()]) {
     if (!u.wounded) continue;
     u.wounded--;
     if (u.wounded > 0) continue;
     u.wounded = 0; u.dead = false; u.hp = Math.round(u.st.maxHp * 0.7);
+    // Ist sein Banner inzwischen wieder voll, findet er Platz in einem anderen, sonst geht er heim
+    if (bannerRoom(u.banner) <= 0) {
+      const ziel = genesenPlatz(u);
+      if (!ziel) { voll++; troopGone(u); continue; }
+      u.banner = ziel.id; u.bnBattles = 0; umgesetzt++;
+    }
     if (isGarrisonTroop(u) && castleSite()) { u.gpost = null; placeNear(u, castleSite().x, castleSite().y + 2.5, 2); }
     else placeNear(u, G.s.player.x, G.s.player.y, 2.5);
     back++;
   }
-  if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.`, 'good'); rebuildUnits(); }
+  if (back) { log(`${back === 1 ? 'Ein Verwundeter ist' : `${back} Verwundete sind`} wieder kampfbereit.${umgesetzt ? ` ${umgesetzt} von ihnen ${umgesetzt === 1 ? 'tritt' : 'treten'} in ein anderes Banner, weil ihr altes voll ist.` : ''}`, 'good'); rebuildUnits(); }
+  if (voll) { log(`${voll === 1 ? 'Ein Genesener findet' : `${voll} Genesene finden`} in keinem deiner Banner mehr Platz und ${voll === 1 ? 'geht' : 'gehen'} heim.`, 'bad'); rebuildUnits(); }
   dailyKraenkung();
+}
+// Ein Genesener, dessen Banner voll ist: erst ein anderes Feldbanner mit Platz (das leerste), sonst die Burgbesatzung
+function genesenPlatz(u) {
+  const garn = isGarrisonTroop(u);
+  const frei = bannerList().filter((b) => !b.probe && b.id !== u.banner && !!b.garnison === garn && bannerRoom(b.id) > 0);
+  const andere = frei.length ? frei : bannerList().filter((b) => !b.probe && b.id !== u.banner && bannerRoom(b.id) > 0);
+  return andere.sort((a, c) => bannerRoom(c.id) - bannerRoom(a.id))[0] || null;
 }
 // Kränkung (wesen.js, Gelb verrät nur aus Kränkung): ohne Sold oder Brot nagt es an den Bannerführern, mit der Zeit
 // vergeht es. Ein gelber Verräter kommt manchmal nach ein, zwei Wochen reuig zurück.

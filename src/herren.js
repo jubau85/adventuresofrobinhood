@@ -311,7 +311,8 @@ function herrMaterialize(l, o) {
   const W = G.world, seat = herrSite(l.seat);
   const p = nearestWalkable(W, Math.floor(o.x), Math.floor(o.y), 12);
   if (!p || W.landId[p.y * W.N + p.x] !== seat.land) return null;
-  const type = herrBischof(l) || l.kind === 'abt' ? 'bischof' : 'herr';
+  // In al-Andalus reitet ein Statthalter des Kalifen mit Panzerreitern, kein Graf mit Rittern
+  const type = herrBischof(l) || l.kind === 'abt' ? 'bischof' : l.faction === 'almohaden' ? 'herr_andalus' : 'herr';
   const g = spawnGroup(type, { pos: { x: p.x + 0.5, y: p.y + 0.5 } });
   if (!g) return null;
   g.herrId = l.id;
@@ -320,8 +321,8 @@ function herrMaterialize(l, o) {
   lead.name = herrDisplayName(l, o);
   lead.herrLead = true;
   // Waffenrock in der Farbe des Gebiets, das Gefolge in der Livree der Partei
-  if (type === 'herr') { lead.tunic = l.color; lead.livery = l.color; }
-  // Sein Wappen (wappen.js) auf Schild und Schabracke
+  if (type !== 'bischof') { lead.tunic = l.color; lead.livery = l.color; }
+  // Sein Wappen (wappen.js) auf Schild und Schabracke; die Almohaden führen keine Wappen
   if (type === 'herr' && G.herrWappen) lead.arms = G.herrWappen(l, o);
   const liv = LIVERY[l.faction];
   if (liv) for (const m of g.members) if (m !== lead && (m.cls === 'soldat' || m.cls === 'ritter')) { m.tunic = liv; m.livery = liv; }
@@ -366,7 +367,7 @@ function herrenTick(dt) {
   if (!herrCleaned) {
     // Aus dem Spielstand: Gruppen ohne Herrn (die Verbindung geht beim Speichern verloren) räumen; sie erscheinen neu
     herrCleaned = true;
-    for (const g of [...G.groups]) if ((g.type === 'herr' || g.type === 'bischof') && !g.herrId) removeGroup(g);
+    for (const g of [...G.groups]) if ((g.type === 'herr' || g.type === 'herr_andalus' || g.type === 'bischof') && !g.herrId) removeGroup(g);
     for (const o of Object.values(G.s.herren || {})) { o.g = null; delete o.lead; }
     HERR_LEAD.clear();
   }

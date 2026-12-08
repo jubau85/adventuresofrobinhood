@@ -7490,7 +7490,8 @@ function modelFor(u, m) {
   else if (u.kind === 'peasant') key = u.small || u.role === 'kind' ? 'kind' : u.female ? 'frau' : ROLLE3D[u.role] || 'bauer';
   else if (u.female) key = RITTERIN[r] || 'ritterin';
   // leichte Reiter im Lederwams (Ungarn, Pruzzen, Berber) sind keine Ritter in Kette und Topfhelm
-  else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams')) key = 'held_ritter';
+  // Andalusische Panzerreiter und Statthalter (Almohaden) reiten im Kettenhemd mit Turbanhelm, nicht als Ritter
+  else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams' && soldRegion(u) !== 'sarazen')) key = 'held_ritter';
   else if (u.cls === 'bandit' || u.cls === 'waldlaeufer' || u.look === 'bandit' || u.look === 'wald') key = r === 'kettenhemd' || r === 'schuppenpanzer' ? SOLDAT[r] : 'jaeger';
   else if (u.look === 'bauer') key = 'bauer';
   else if (u.look === 'pilger' || u.look === 'bischof' || u.look === 'kleriker') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
@@ -7527,7 +7528,7 @@ function trachtFor(u) {
 }
 const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
 // Angeworbene Truppen nach ihrer Art (u.tt): die Axtkämpfer aus dem Norden tragen den Spangenhelm
-const TROOP_REGION = { axtkaempfer: 'nord' };
+const TROOP_REGION = { axtkaempfer: 'nord', almohade_speer: 'sarazen', andalus_bogen: 'sarazen', berber_reiter: 'sarazen', andalus_reiter: 'sarazen', kalifengarde: 'sarazen' };
 function soldRegion(u) {
   if (u.tt && TROOP_REGION[u.tt]) return TROOP_REGION[u.tt];
   const t = u.npcType;

@@ -292,7 +292,7 @@ function troopView(site) {
   if (!offers) return '<p class="muted">Hier wirbt niemand Truppen.</p>';
   const bl = bannerList();
   const to = bannerById(G.ui.bnTo) ? Number(G.ui.bnTo) : bl[0].id;
-  const opts = bl.map((b) => `<option value="${b.id}" ${b.id === to ? 'selected' : ''}>${esc(bannerName(b))} (${troopsOf(b.id).length}/${BN_MAX})</option>`).join('');
+  const opts = bl.map((b) => { const n = troopsOf(b.id).length, w = troopsAll(b.id).length - n; return `<option value="${b.id}" ${b.id === to ? 'selected' : ''}>${esc(bannerName(b))} (${n}/${BN_MAX}${w ? ` · ${w} verwundet` : ''})</option>`; }).join('');
   const cards = offers.map((o) => {
     const u = troopSample(o.id), t = o.t, sh = u.eq.schild ? ITEMS[u.eq.schild] : null;
     const gear = ['waffe', 'ruestung', 'schild', 'pferd'].filter((k) => u.eq[k]).map((k) => ITEMS[u.eq[k]].name).join(', ') || 'ohne Ausrüstung';

@@ -465,6 +465,10 @@ export function shieldFacing(t, ox, oy) {
 // Tempo der Kämpfe: Jeder Treffer macht nur einen Teil des vollen Schadens, damit ein Gefecht länger dauert und
 // Zeit zum Überlegen bleibt (Gefolge rufen, Stellung wechseln, fliehen). 0,5 = etwa doppelt so lange wie früher.
 export const COMBAT_PACE = 0.5;
+// Noch einmal halb so schnell (Wunsch nach dem Test, 0.8.58): Jeder Treffer zählt nur zur Hälfte. Damit auch die
+// vielen kleinen Treffer (1 Punkt) langsamer wirken, sammelt sich der Bruchteil am Getroffenen (hpRest) und zieht erst
+// ab, wenn ein ganzer Punkt voll ist. So dauert jedes Gefecht doppelt so lange, ganz gleich wie stark die Hiebe sind.
+export const KAMPF_TEMPO = 0.5;
 function calcDamage(a, t, face = 1, charge = false, critRoll = null) {
   let atk = a.st.atk, def = t.st.def;
   if (a.mounted && a.st.horse) atk += a.st.horse.atk;
@@ -749,6 +753,12 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   // Hinter der Mauer: Wer verteidigt, nimmt weniger und teilt mehr aus (siege.js, Mauervorteil im Sturm)
   if (G.siege && G.siegeCover) { const cv = G.siegeCover(a, t); if (cv !== 1) dmg = Math.max(1, Math.round(dmg * cv)); }
   if (parried) { dmg = Math.max(1, Math.round(dmg * 0.3)); crit = false; hs.pariert = (hs.pariert || 0) + 1; }
+  // Gangart der Kämpfe (KAMPF_TEMPO): halber Schaden, der Rest sammelt sich bis zum nächsten vollen Punkt
+  {
+    const roh = dmg * KAMPF_TEMPO + (t.hpRest || 0);
+    dmg = Math.floor(roh + 1e-6);
+    t.hpRest = roh - dmg;
+  }
   // Für die Schlachtführung: Wann hat es zuletzt Treffer gegeben?
   if (t.group && t.group.tac) t.group.tac.lastHit = G.time;
   if (a.group && a.group.tac) a.group.tac.lastHit = G.time;
@@ -772,7 +782,7 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   t.flash = 0.18;
   t.combatT = 5;
   const col = t.team === 'player' ? '#ff8a6a' : crit || charge ? '#ffd84a' : face === 0 ? '#ffb070' : '#fff4d8';
-  G.fx.push({ kind: 'text', x: t.x, y: t.y, text: crit || charge ? `${dmg}!` : String(dmg), color: col, t: 0, dur: 1.0 });
+  if (dmg > 0) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: crit || charge ? `${dmg}!` : String(dmg), color: col, t: 0, dur: 1.0 });
   if (G.onHit) G.onHit(t, dmg, crit || charge);
   if (charge && show) G.fx.push({ kind: 'text', x: t.x, y: t.y - 0.6, text: 'Ansturm!', color: '#ffd84a', t: 0, dur: 1.2 });
   // Ein Ansturm von vorn in Schildwall und Speere: Die Speerträger stoßen zurück
