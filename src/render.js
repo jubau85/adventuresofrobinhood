@@ -10406,6 +10406,9 @@ export function eventMarks() {
     const when = tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `Tag ${tr.day}`;
     out.push({ kind: 'tourney', x: tr.lx, y: tr.ly, label: `Turnier in ${host ? host.name : ''} · ${when}`, short: `Turnier ${when}`, col: '#ffd65a', reach: tr.day - G.s.day <= 1 ? 170 : 0 });
   }
+  // Kleine Kampagne: das Ziel des aktuellen Schritts (kampagne.js), als goldener Wimpel, auch am Bildrand
+  const kz = G.kampagneZiel ? G.kampagneZiel() : null;
+  if (kz) out.push({ kind: 'ziel', x: kz.x, y: kz.y, label: kz.label, short: kz.short, col: '#ffe066', reach: Infinity, up: kz.up });
   return out;
 }
 
@@ -10427,6 +10430,12 @@ function drawEventIcon(c, mk, x, y, r) {
     c.strokeStyle = '#ff6a4a';
     c.beginPath(); c.moveTo(x + 1.6 * u, y + 4.4 * u); c.lineTo(x + 4.4 * u, y + 1.6 * u); c.moveTo(x - 1.6 * u, y + 4.4 * u); c.lineTo(x - 4.4 * u, y + 1.6 * u); c.stroke();
     c.lineCap = 'butt';
+  } else if (mk.kind === 'ziel') {
+    // Wimpel an der Stange (Ziel der kleinen Kampagne)
+    c.strokeStyle = '#e9dfc6'; c.lineWidth = Math.max(1.4, 1.5 * u); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x - 3 * u, y + 6.5 * u); c.lineTo(x - 3 * u, y - 6.5 * u); c.stroke();
+    c.lineCap = 'butt';
+    c.fillStyle = '#ffe066'; c.beginPath(); c.moveTo(x - 2.4 * u, y - 6.5 * u); c.lineTo(x + 6.5 * u, y - 3.6 * u); c.lineTo(x - 2.4 * u, y - 0.6 * u); c.closePath(); c.fill();
   } else {
     // Lanze mit Wimpel
     c.strokeStyle = '#e9dfc6'; c.lineWidth = Math.max(1.4, 1.5 * u); c.lineCap = 'round';
@@ -10455,7 +10464,7 @@ function drawEventPointers(c, w, h) {
     if (inside) {
       if (mk.kind === 'battle') continue;
       const site = mk.kind === 'siege' ? G.siege.site : null;
-      const up = site ? (site.type === 'spieler' || site.type === 'burg' ? 150 : 98) : 64;
+      const up = mk.up != null ? mk.up : site ? (site.type === 'spieler' || site.type === 'burg' ? 150 : 98) : 64;
       const y = sp.y - up * z - 6 + Math.sin(t * 2.2) * 2.5;
       const tw = c.measureText(mk.label).width;
       c.fillStyle = 'rgba(28,20,14,0.82)'; c.fillRect(sp.x - tw / 2 - 26, y - 12, tw + 36, 22);
@@ -10471,9 +10480,12 @@ function drawEventPointers(c, w, h) {
     if (dy > 0) k = Math.min(k, (mB - cy) / dy); if (dy < 0) k = Math.min(k, (mT - cy) / dy);
     let x = cx + dx * k, y = cy + dy * k;
     // Minikarte und Meldungen freihalten (beide lassen sich verschieben, anordnung.js)
-    const mini = document.getElementById('minimap');
-    const mr = mini && mini.offsetWidth ? mini.getBoundingClientRect() : null, vr = c.canvas.getBoundingClientRect();
-    if (mr) {
+    // Ebenso den Kasten des Ratgebers oder der kleinen Kampagne oben links
+    const vr = c.canvas.getBoundingClientRect();
+    for (const id of ['minimap', 'ratgeber']) {
+      const el = document.getElementById(id);
+      const mr = el && !el.hidden && el.offsetWidth ? el.getBoundingClientRect() : null;
+      if (!mr) continue;
       const l = mr.left - vr.left - 24, r = mr.right - vr.left + 24, o = mr.top - vr.top - 18, u = mr.bottom - vr.top + 18;
       if (x > l && x < r && y > o && y < u) {
         // zur nächsten Seite hinaus, die noch im Bild liegt

@@ -2571,7 +2571,7 @@ Was sich nicht ändert:
 ## Startmenü, Ladung, Bauernaufgebot, Brücken (0.8.59)
 
 **Hauptmenü.** `#title-menu` (index.html) ist der erste Schritt; main.js `titleStep('menu' | 'gross')` schaltet zwischen Menü und Formular:
-- Kleine Kampagne: startet sofort mit den Grundwerten des Formulars (Heimkehr nach Ashcombe, Ratgeber an).
+- Kleine Kampagne: startet sofort mit den Grundwerten des Formulars (Heimkehr nach Ashcombe, Ratgeber an) und mit `G.s.england` (eigene Welt, siehe unten).
 - Große Kampagne: `#setup-form` mit Grafschaftskarte `#gk-map` und Auswahl `#gk-seat` (nach Reich geordnet). Der Held beginnt als Herr der Grafschaft, derselbe Weg wie im Mehrspieler.
 - Lautstärke: audio.js `musicVol`/`sfxVol` (0 bis 1, `localStorage` `ritter-musik-pegel`, `ritter-geraeusche-pegel`). Musik läuft über `fileBus` und `dry`, Geräusche über `sfxBus` und `bedBus`. ui.js `lautRegler()` zeigt dieselben Regler im Startmenü (`#title-laut`) und in den Optionen.
 
@@ -2599,3 +2599,25 @@ Was sich nicht ändert:
 - Farben: `LM_FARBE` je Reich, je Grafschaft um 0, 16 oder 30 % aufgehellt. Spielergrafschaften mit der Spielerfarbe gemischt. `lmFarben` rechnet das Rasterbild nur neu, wenn sich Wahl, Zeiger oder Spieler ändern (Schlüssel `LM.offKey`), Verschieben und Zoomen zeichnen nur (etwa 3 ms je Bild).
 - Zeichnen in Kachelmaß (`kachel()`), Strichbreiten durch `k` geteilt. Ab 1,5-fach streicht `lmSichtPfade` nur die Grenzstücke im Ausschnitt: Ein gestrichelter Pfad über ganz Europa hat bei starkem Zoom zu viele Strichstücke, dann lässt Chrome den ganzen Strich weg.
 - Namen: Reiche weit weg groß, ab 2,5-fach blass. Große Städte bis 2,2-fach, danach alle Grafschaften, größte zuerst, ohne Überdeckung.
+
+**Kleine Kampagne: England-Welt (W23a).** `generateWorld(seed, { england })` (world.js), gespeichert als `G.s.england`:
+- Nur Orte der Reiche `ENGLAND_REALMS` (`en`, `wa`). Das Gelände bleibt ganz Europa.
+- `englandGrenze(W)`: `W.grenzBand` sind schottische Felder bis `GRENZ_BREITE` (3) vor englischem Land, in `wallStatic` Bit 4. Sie sperren wie eine Mauer, auch über zugefrorene Flüsse. Die Linie ist geo.js `scotland(lon, lat)` (Solway Firth, dann Tweed).
+- `inEngland(W, x, y)` prüft ein Feld (Landmasse in `W.engLands`, auf Großbritannien nicht Schottland). Danach richten sich Spawns, Lager, Höfe, Aufbruch, Landungen (flotte.js) und Nordseefahrten (nordsee.js). `ferryRoutes` lässt Fähren nach Irland und aufs Festland weg.
+- `W.engAnteil` (Stichprobe) bzw. `landAnteil(W)`: Lager, Höfe und Banden werden auf Englands Anteil verkleinert. `W.engBox` ist das Rechteck um alle Orte für die Suche nach Gruppenplätzen.
+- Heerführer anderer Reiche haben keine Orte (`homeSites`), also ziehen nur die von Richard und Johann. Die Kriegsübersicht zeigt nur den Schauplatz England.
+
+**Kleine Kampagne: Einleitung und Handlungsbogen (W23b, W23c).** kampagne.js. Kapitel, Texte und Ablauf sind ein eigener Entwurf, nicht mit dem Nutzer abgestimmt:
+- Stand in `G.s.kampagne`: `i` (Schritt), `d` (erledigte Schritte mit Tag), `k` (gezeigte Kapitelnachrichten), `zweig` (`r` oder `j`), `sieg` (geschlagene Banden), `introAus`, `bis`, `frei` (Tag des Endes).
+- `KG_SCHRITTE` in Reihenfolge, je Schritt `ok`, wahlweise `bereit`, `tick`, `ab` und `ziel`:
+  - I Heimkehr: Burg in Besitz nehmen (`ratgeberDone('burg')`), Unterkunft bauen (`kaserne`), Gefolge mustern.
+  - II Land: nächste Siedlung besuchen (`kgOrt`; auch Weiler, sie zählen aber 1,6-fach weiter, weil um Ashcombe fast nur Weiler liegen), handeln, vier Mann werben.
+  - III Recht: Auftrag annehmen, Räuberbande schlagen (`G.kampagneSieg` aus units.js `victorySpoils`), 10 Ruhm.
+  - IV Bote: am Tag nach der Einleitung (spätestens Tag `KG_SPAET` = 30) Treueid schwören.
+  - Weg Richard: V Nottingham (`kgBelagern` startet `startSiege(s, 'heer_richard', 0.75)`, wenn der Held bis `KG_LAGER` Felder heran ist), VI Pontefract (selbst belagern; nach zehn Tagen nimmt das Heer des Königs die Burg, `takeSeat`), VII Winchester (zwei Tage später; `kgEndeRichard`: +30 Ruhm, Sachsen +10, Pontefract als Lehen über `erbeHolding`, sonst 400 Gold).
+  - Weg Johann: Nottingham erreichen, dann sechs Tage halten (`st.bis`). `kgEndeJohann`: Fällt die Burg, unterwirft sich Johann; hält sie, gibt es +15 Ruhm, Normannen +10, 300 Gold.
+- `kampagneTick` (aus `renderKampagne`, höchstens alle 400 ms): bis zu sechs Schritte je Aufruf. Kapitelnachricht einmal je Kapitel, dann `tick`, `ok`, `ab`. Am Ende `kgFrei`.
+- Nachrichten: `kgKunde` schreibt in die Chronik (gold) und reiht sie in `kgPost` ein. `kgZeige` zeigt die nächste erst, wenn `#kunde` frei ist, auch nach dem Ende.
+- Kasten: `renderKampagne` belegt `#ratgeber` (Kapitel mit römischer Nummer, Schritte des Kapitels, beim Warten „Auf Nachricht warten“), sonst zeichnet der Ratgeber (`ratgeberNeu`). „Einleitung überspringen“ mit Ja/Nein (`kampagneSkip`), springt zum Treueid.
+- Ziel: `G.kampagneZiel()` liefert Ort, Name und Höhe für render.js `eventMarks` (`kind: 'ziel'`): gelber Wimpel in der Welt und auf der Minikarte, am Bildrand Pfeil mit Meilen. Randpfeile weichen der Minikarte und dem Kasten `#ratgeber` aus.
+- Probe (`w23b_probe.cjs`): beide Wege bis zum Ende, Nachrichten in der richtigen Reihenfolge, 0 Fehler.

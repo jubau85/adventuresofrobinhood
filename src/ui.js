@@ -104,6 +104,7 @@ import {
   leuteNachgeben, leuteFreikaufen, leuteFreikaufKosten, leuteNiederschlagen, leuteNiederGrund, LEUTE_ABGABE, LEUTE_FRON,
 } from './stimmung.js';
 import { SCHRITTE, initRatgeber, renderRatgeber, ratgeberMark, ratgeberDone, ratgeberReset, ratgeberState } from './ratgeber.js';
+import { renderKampagne, initKampagne } from './kampagne.js';
 
 export function byId(id) { return document.getElementById(id); }
 
@@ -147,7 +148,8 @@ export function updateHUD() {
   const now = performance.now();
   for (const el of byId('log').children) el.classList.toggle('old', now - Number(el.dataset.t) > 25000);
   renderBattleBar();
-  renderRatgeber();
+  // Kleine Kampagne: Kapitel und Ziele im Kasten des Ratgebers (kampagne.js)
+  if (!renderKampagne()) renderRatgeber();
 }
 
 // ---------------------------------------------------------------- Schlachtleiste (banner.js)
@@ -3498,6 +3500,7 @@ export function initUI() {
   symFill();
   initTips();
   initRatgeber();
+  initKampagne();
   // Kunde: wichtige Nachricht (Geburt, Rückkehr von einer Reise); bleibt stehen, bis man klickt (höchstens 30 Sekunden)
   const kunde = byId('kunde');
   if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });

@@ -43,6 +43,8 @@ export function ratgeberDone(id) {
 }
 
 let rgSig = '';
+// Der Kasten war von der kleinen Kampagne belegt (kampagne.js): beim nächsten Mal neu zeichnen
+export function ratgeberNeu() { rgSig = ''; }
 export function renderRatgeber() {
   const el = typeof document !== 'undefined' ? document.getElementById('ratgeber') : null;
   if (!el) return;

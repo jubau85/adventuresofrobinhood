@@ -1012,6 +1012,8 @@ export function victorySpoils(type, items, herrId = null, quest = false) {
   if (gt.kill) for (const [f, v] of Object.entries(gt.kill)) changeRep(f, v);
   if (herrId) changeHerrRel(herrId, gt.army ? -12 : -30, gt.army ? 'Du hast sein Heer geschlagen' : 'Du hast seinen Handelszug überfallen');
   if (gt.renown) addRenown(gt.renown);
+  // Kleine Kampagne: eine Räuberbande geschlagen (kampagne.js)
+  if (G.kampagneSieg) G.kampagneSieg(type);
 }
 
 // Schutz nach dem Wiedereinstieg (Spieltest: „ein Spieler kann einen anderen leer looten und griefen, wenn er einfach
