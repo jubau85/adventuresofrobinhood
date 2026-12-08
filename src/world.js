@@ -1,8 +1,8 @@
 // Weltgenerator: Küsten, Flüsse, Bergland, Siedlungen, Straßen, Häfen, Felder, Bäume, Gebäude.
 // Alles ist deterministisch aus dem Seed, daher muss nur der Seed gespeichert werden.
 
-import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP, MAP_S } from './data.js';
-import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS, ALP_KAMM, ALP_PAESSE } from './geo.js';
+import { MAP, MAP_K, MAP_AREA, CHUNK, HMAX, T, TERRAIN_COST, SETTLEMENTS, geoToTile, GEO_SCALE, POIS, CASTLE_KEEP, MAP_S, GEO } from './data.js';
+import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, RIVERS, UPLANDS, FORESTS, SHIP_RIVERS, ALP_KAMM, ALP_PAESSE, scotland } from './geo.js';
 import { mulberry32, makeNoise, fbm, rpick, hash2 } from './rng.js';
 import { warmAt } from './boden.js';
 
@@ -460,6 +460,8 @@ function buildStaticWalls(W) {
   markWalls(W, W.wallStatic);
   // Fels der Hochalpen (Bit 2): sperrt wie eine Mauer, ist aber keine (Minikarte, Sichtlinien)
   if (W.rockIdx) for (const i of W.rockIdx) W.wallStatic[i] |= 2;
+  // Grenze der kleinen Kampagne (Bit 4): sperrt wie eine Mauer, ist aber keine (englandGrenze)
+  if (W.grenzBand) for (const i of W.grenzBand) W.wallStatic[i] |= 4;
   // Bergfriede der Burgen auch genau als Hindernis
   W.keepObs = W.sites.filter((s) => s.type === 'burg').map((s) => { const k = burgKeep(s), o = keepOffset(s); return makeObstacle(s.x + o[0] + k.dx, s.y + o[1] + k.dy, k.w, k.w); });
   // Halle, Kapelle, Stall und Brunnen im Hof der Burgen mit eigenem Grundriss
@@ -980,10 +982,14 @@ function longPath(W, sx, sy, gx, gy, tx, ty) {
 // erzeugen sie gleich. opts.seats: die Burgen, auf denen ein Mensch sitzen kann. Um sie ist Platz für Bauplätze wie
 // um Ashcombe und die Sitzburgen der Mitspieler (plotSeat).
 let GEN_MP = false, GEN_SEATS = new Set();
+// Kleine Kampagne (opts.england): nur die Orte Englands und Wales', des Kriegsschauplatzes Richard gegen Johann
+// (war.js THEATERS.england). Das Gelände bleibt ganz Europa, aber niemand kommt über die Grenze (englandGrenze).
+let GEN_ENGLAND = false;
+export const ENGLAND_REALMS = ['en', 'wa'];
 // Die Erzeugung läuft als Generator in Abschnitten: generateWorld rechnet alles auf einmal; prepareWorld gibt die Seite
 // nach jedem Abschnitt frei (Ladeleiste, Eingaben) und legt die fertige Welt bereit, die generateWorld dann nur abholt.
 let PREPARED = null;
-function worldKey(seed, opts) { return `${seed}|${opts.mp ? 1 : 0}|${(opts.seats || []).length}|${opts.test ? 1 : 0}`; }
+function worldKey(seed, opts) { return `${seed}|${opts.mp ? 1 : 0}|${(opts.seats || []).length}|${opts.test ? 1 : 0}|${opts.england ? 1 : 0}`; }
 export function generateWorld(seed, opts = {}) {
   if (PREPARED && PREPARED.key === worldKey(seed, opts)) { const W = PREPARED.W; PREPARED = null; return W; }
   const it = worldSteps(seed, opts);
@@ -1010,6 +1016,7 @@ function* worldSteps(seed, opts) {
   if (opts.test) return yield* testWorldSteps(seed);
   GEN_MP = !!opts.mp;
   GEN_SEATS = new Set(GEN_MP ? opts.seats || [] : []);
+  GEN_ENGLAND = !GEN_MP && !!opts.england;
   const N = MAP;
   const rng = mulberry32(seed);
   const tiles = new Uint8Array(N * N);
@@ -1063,6 +1070,7 @@ function* worldSteps(seed, opts) {
   let alp = markHighAlps(W);
   yield [0.36, 'Städte und Burgen'];
   placeSettlements(W, rng, alp);
+  if (GEN_ENGLAND) englandGrenze(W);
   openAlpSites(W, alp);
   alp = null;
   for (const s of W.sites) clearAround(W, s);
@@ -1117,6 +1125,7 @@ export const TEST_N = 288;
 function* testWorldSteps(seed) {
   GEN_MP = false;
   GEN_SEATS = new Set();
+  GEN_ENGLAND = false;
   const N = TEST_N, rng = mulberry32(seed);
   const tiles = new Uint8Array(N * N), elev = new Float32Array(N * N), extraCost = new Uint8Array(N * N), sea = new Uint8Array(N * N);
   const nE = makeNoise(seed * 7 + 1), nM = makeNoise(seed * 13 + 5);
@@ -1201,10 +1210,12 @@ function placeCamps(W) {
   const N = W.N, rng = mulberry32((W.seed ^ 0xC0FFEE) >>> 0);
   W.camps = [];
   const settled = new Set(W.sites.map((s) => s.land));
-  for (let tries = 0; tries < 30000 * MAP_AREA && W.camps.length < Math.round(60 * MAP_AREA * 0.8); tries++) {
+  // Kleine Kampagne: so viele Lager, wie auf England entfallen (landAnteil), und keine jenseits der Grenze
+  const anteil = landAnteil(W);
+  for (let tries = 0; tries < 30000 * MAP_AREA && W.camps.length < Math.round(60 * MAP_AREA * 0.8 * anteil); tries++) {
     const x = 8 + Math.floor(rng() * (N - 16)), y = 8 + Math.floor(rng() * (N - 16));
     const i = y * N + x;
-    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
+    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i]) || !inEngland(W, x, y)) continue;
     const forest = countAround(W, x, y, 3, T.FOREST);
     if (forest < 6 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
     if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 9)) continue;
@@ -1232,10 +1243,10 @@ function placeCamps(W) {
   // Steinbrüche am Fuß der Hügel und Berge, auch ohne Wald ringsum
   const quarry = CAMP_KINDS.find((k) => k.kind === 'steinbruch');
   let nq = W.camps.filter((c) => c.camp === 'steinbruch').length;
-  for (let tries = 0; tries < 30000 * MAP_AREA && nq < Math.round(14 * MAP_AREA * 0.8); tries++) {
+  for (let tries = 0; tries < 30000 * MAP_AREA && nq < Math.round(14 * MAP_AREA * 0.8 * anteil); tries++) {
     const x = 8 + Math.floor(rng() * (N - 16)), y = 8 + Math.floor(rng() * (N - 16));
     const i = y * N + x;
-    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
+    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i]) || !inEngland(W, x, y)) continue;
     if (countAround(W, x, y, 3, T.HILLS) < 7 || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
     if (sitesNear(W, x, y, 80).some((s) => Math.hypot(s.tx - x, s.ty - y) < s.clear + 8)) continue;
     if (!sitesNear(W, x, y, 112).some((s) => Math.hypot(s.tx - x, s.ty - y) < 110)) continue;
@@ -1298,6 +1309,65 @@ export function landAt(W, x, y) {
   const i = Math.floor(y) * W.N + Math.floor(x);
   return x < 0 || y < 0 || x >= W.N || y >= W.N ? 0 : W.landId[i];
 }
+
+// ---------------------------------------------------------------- Grenze der kleinen Kampagne (nur England)
+// Erlaubt sind die Landmassen mit Orten (Großbritannien und Inseln mit englischen Orten), nur nicht Schottland.
+// Dorthin führt ein Landweg: Ein Streifen Grenzfelder (W.grenzBand, in wallStatic Bit 4) sperrt ihn für alle, auch über
+// zugefrorene Flüsse. Irland und das Festland erreicht man nur übers Meer: Fähren dorthin gibt es nicht (ferryRoutes),
+// und Schiffe legen dort nicht an (flotte.js). Für Aufbruch, Spawns und Lager fragt inEngland jedes Feld einzeln.
+const GRENZ_BREITE = 3;
+function englandGrenze(W) {
+  const N = W.N;
+  W.england = true;
+  W.engLands = new Set(W.sites.map((s) => s.land));
+  const york = W.sites.find((s) => s.id === 'york');
+  W.gbLand = york ? york.land : 0;
+  const scot = (x, y) => scotland(GEO.lonW + (x + 0.5) * GEO.dLon, GEO.latN - (y + 0.5) * GEO.dLat);
+  const gb = (i) => W.landId[i] === W.gbLand && !W.sea[i];
+  // Der Streifen liegt auf der schottischen Seite: jedes schottische Feld, das höchstens GRENZ_BREITE Felder von
+  // englischem Land entfernt ist
+  const a = geoToTile(-3.95, 56.05), b = geoToTile(-1.6, 54.35), R = GRENZ_BREITE;
+  const x0 = Math.max(R, Math.floor(Math.min(a.x, b.x))), x1 = Math.min(N - 1 - R, Math.ceil(Math.max(a.x, b.x)));
+  const y0 = Math.max(R, Math.floor(Math.min(a.y, b.y))), y1 = Math.min(N - 1 - R, Math.ceil(Math.max(a.y, b.y)));
+  const band = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * N + x;
+    if (!gb(i) || !scot(x, y)) continue;
+    let nah = false;
+    for (let oy = -R; oy <= R && !nah; oy++) for (let ox = -R; ox <= R; ox++) {
+      const j = i + oy * N + ox;
+      if (gb(j) && !scot(x + ox, y + oy)) { nah = true; break; }
+    }
+    if (nah) band.push(i);
+  }
+  W.grenzBand = Int32Array.from(band);
+  // Anteil Englands am Land der Karte (Stichproben): Lager, Höfe und Banden der großen Welt werden darauf verkleinert
+  let alle = 0, eng = 0;
+  for (let y = 8; y < N; y += 16) for (let x = 8; x < N; x += 16) {
+    const i = y * N + x;
+    if (W.sea[i]) continue;
+    alle++;
+    if (inEngland(W, x, y)) eng++;
+  }
+  W.engAnteil = alle ? eng / alle : 1;
+  // Rechteck um alle Orte (mit Rand): Dort suchen die Gruppen ihren Platz (units.js randomTile)
+  let bx0 = N, by0 = N, bx1 = 0, by1 = 0;
+  for (const s of W.sites) { bx0 = Math.min(bx0, s.tx); by0 = Math.min(by0, s.ty); bx1 = Math.max(bx1, s.tx); by1 = Math.max(by1, s.ty); }
+  W.engBox = { x0: Math.max(3, bx0 - 80), y0: Math.max(3, by0 - 80), x1: Math.min(N - 3, bx1 + 80), y1: Math.min(N - 3, by1 + 80) };
+}
+// Liegt das Feld im Spielgebiet? Wasser zählt mit (Schiffe dürfen hinaus), Land nur in England und Wales.
+export function inEngland(W, x, y) {
+  if (!W || !W.england) return true;
+  const N = W.N, tx = Math.floor(x), ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= N || ty >= N) return false;
+  const i = ty * N + tx;
+  if (W.sea[i]) return true;
+  const l = W.landId[i];
+  if (!W.engLands.has(l)) return false;
+  return l !== W.gbLand || !scotland(GEO.lonW + (tx + 0.5) * GEO.dLon, GEO.latN - (ty + 0.5) * GEO.dLat);
+}
+// Für Mengen, die auf die ganze Karte bemessen sind (Lager, Höfe, Banden): in der kleinen Kampagne Englands Anteil
+export function landAnteil(W) { return W && W.england ? W.engAnteil || 1 : 1; }
 
 const toTilePts = (pts) => pts.map(([lon, lat]) => geoToTile(lon, lat));
 
@@ -2068,7 +2138,9 @@ const REMOTE_GAP = 17;
 function placeSettlements(W, rng, alp = null) {
   const N = W.N;
   // Mehrspieler: keine Heimburg Ashcombe
-  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler') : SETTLEMENTS;
+  // Kleine Kampagne: nur England und Wales, und nichts nördlich der schottischen Grenze
+  const defs = GEN_MP ? SETTLEMENTS.filter((d) => d.type !== 'spieler')
+    : GEN_ENGLAND ? SETTLEMENTS.filter((d) => ENGLAND_REALMS.includes(d.realm) && !scotland(d.lon, d.lat)) : SETTLEMENTS;
   const order = defs.filter((d) => !REMOTE[d.type]).concat(defs.filter((d) => REMOTE[d.type]));
   for (const def0 of order) {
     const def = { ...def0, clear: siteRadius(def0) };
@@ -3592,10 +3664,10 @@ function addFarms(W, rng) {
     }
     return false;
   };
-  for (let tries = 0; tries < 24000 * MAP_AREA && W.farms.length < Math.round(150 * MAP_AREA * 0.8); tries++) {
+  for (let tries = 0; tries < 24000 * MAP_AREA && W.farms.length < Math.round(150 * MAP_AREA * 0.8 * landAnteil(W)); tries++) {
     const x = 10 + Math.floor(rng() * (N - 20)), y = 10 + Math.floor(rng() * (N - 20));
     const i = y * N + x;
-    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i])) continue;
+    if (W.tiles[i] !== T.GRASS || !settled.has(W.landId[i]) || !inEngland(W, x, y)) continue;
     // Die billigen Prüfungen zuerst (Straße in der Nähe), die Vergleiche mit allen Orten und Höfen zuletzt
     if (countAround(W, x, y, 3, T.WATER) || countAround(W, x, y, 1, T.ROAD) || countAround(W, x, y, 2, T.HILLS) > 3) continue;
     if (!roadNear(x, y, 6)) continue;
@@ -3638,6 +3710,8 @@ function placePois(W, rng) {
   W.pois = [];
   W.wallRuins = [];
   for (const p of POIS) {
+    // Kleine Kampagne: nur, was in England liegt
+    if (W.england) { const g0 = geoToTile(p.lon, p.lat); if (!inEngland(W, g0.x, g0.y) || W.sea[Math.floor(g0.y) * N + Math.floor(g0.x)]) continue; }
     if (p.kind === 'wall') {
       const P = p.pts.map(([lon, lat]) => geoToTile(lon, lat));
       for (let k = 0; k + 1 < P.length; k++) {

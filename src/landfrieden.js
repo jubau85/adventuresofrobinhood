@@ -67,6 +67,9 @@ G.dailyLandfrieden = (world) => {
         continue;
       }
       if (cur || K.keinLf) continue;
+      // Reiche ohne Orte in dieser Welt (die kleine Kampagne hat nur England und Wales) rufen nichts aus
+      const da = G.world._realmsDa || (G.world._realmsDa = new Set(G.world.sites.map((s) => s.realm)));
+      if (!K.realms.some((r) => da.has(r))) continue;
       // Wo der Krieg um das Land noch tobt, ruft niemand Landfrieden aus
       if (K.theater && !warEnded(K.theater)) continue;
       if (Math.random() < 0.012) {

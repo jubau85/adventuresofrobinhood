@@ -6,9 +6,9 @@ import { battleScale, heldWehrtSich } from './optionen.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
-  LIVERY, MAP_K, MAP_AREA, MAP_S,
+  LIVERY, MAP_K, MAP_AREA, MAP_S, SETTLEMENTS,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei, flussVereist, cityInside } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei, flussVereist, cityInside, inEngland, landAnteil, ENGLAND_REALMS } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -1644,8 +1644,10 @@ function chargeImpact(r, f, nx, ny, speed) {
 // ---------------------------------------------------------------- Gruppen
 function randomTile(pred, tries = 400) {
   const W = G.world, N = W.N;
+  // Kleine Kampagne: nur im Rechteck um England und Wales suchen, sonst träfe kaum ein Versuch Land
+  const B = W.engBox || { x0: 3, y0: 3, x1: N - 3, y1: N - 3 };
   for (let k = 0; k < tries; k++) {
-    const x = 3 + Math.floor(Math.random() * (N - 6)), y = 3 + Math.floor(Math.random() * (N - 6));
+    const x = B.x0 + Math.floor(Math.random() * (B.x1 - B.x0)), y = B.y0 + Math.floor(Math.random() * (B.y1 - B.y0));
     const t = W.tiles[y * N + x];
     if (pred(t, x + 0.5, y + 0.5)) return { x: x + 0.5, y: y + 0.5 };
   }
@@ -1665,11 +1667,11 @@ function nearSomeSite(x, y, d) {
   return sitesNear(G.world, x, y, d).some((s) => Math.hypot(s.x - x, s.y - y) < d);
 }
 
-// Landmassen, auf denen es Orte gibt (Irland bleibt unbewohnt)
+// Landmassen, auf denen es Orte gibt (Irland bleibt unbewohnt); in der kleinen Kampagne nur England und Wales
 function settledLand(x, y) {
   const l = landAt(G.world, x, y), W = G.world;
   if (!W._landsSettled) W._landsSettled = new Set(W.sites.map((s) => s.land));
-  return l > 0 && W._landsSettled.has(l);
+  return l > 0 && W._landsSettled.has(l) && inEngland(W, x, y);
 }
 
 function sitesFor(type) {
@@ -1761,6 +1763,7 @@ function findSpawnPos(type, opts) {
     }
     case 'route': {
       const S = type === 'steuer' ? sitesFor('steuer').filter((s) => s.faction === 'normannen') : sitesFor(type);
+      if (!S.length) return null;
       const cand = S.filter((s) => farFromPlayer(s.x, s.y, minP));
       const s = pick(cand.length ? cand : S);
       return { x: s.x + rand(-1, 1), y: s.y + rand(-1, 1) };
@@ -2077,13 +2080,32 @@ export function updateGroups(dt) {
   updateSiege(dt);
 }
 
+// Kleine Kampagne (nur England und Wales): Gruppen, die auf ganz Europa bemessen sind, im Verhältnis Englands. Wilde
+// Banden und Waldleute nach der Landfläche, Streifen und Züge nach den Orten ihrer Länder. Streifen fremder Länder
+// (Schotten, Franzosen …) haben hier keinen Ort und bleiben fort.
+const ENGLAND_ANTEIL = {};
+function englandAnteil(type, gt) {
+  const W = G.world;
+  if (!W || !W.england) return 1;
+  if (gt.spawn === 'wild' || gt.spawn === 'forest') return landAnteil(W);
+  if (ENGLAND_ANTEIL[type] == null) {
+    const realms = type === 'steuer' ? ['en', 'wa', 'nd', 'ir'] : gt.realms;
+    const alle = SETTLEMENTS.filter((d) => !d.klein && d.type !== 'spieler' && (!realms || realms.includes(d.realm)));
+    ENGLAND_ANTEIL[type] = alle.length ? alle.filter((d) => ENGLAND_REALMS.includes(d.realm)).length / alle.length : 0;
+  }
+  return ENGLAND_ANTEIL[type];
+}
+
 export function maintainGroups(initial = false) {
   for (const [type, gt] of Object.entries(GROUP_TYPES)) {
     if (gt.minDay && G.s.day < gt.minDay && !initial) continue;
     if (gt.minDay && initial) continue;
+    const anteil = englandAnteil(type, gt);
+    if (!anteil) continue;
     // Auf der größeren Karte gibt es mehr Gruppen, aber nicht im Verhältnis der Fläche: es bleibt mehr Platz zwischen ihnen.
     // Mit ganz Frankreich, dem Reich und Dänemark verteilen sie sich auf doppelt so viele Orte (Faktor 1,85)
-    const want = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2 * 1.85);
+    const voll = Math.round((gt.count + (type === 'banditen' ? Math.min(8, Math.floor(G.s.day / 4)) : 0)) * MAP_K * 1.2 * 1.85);
+    const want = anteil < 1 && voll > 0 ? Math.max(1, Math.round(voll * anteil)) : voll;
     const have = G.groups.filter((g) => g.type === type && !g.questId).length;
     const n = initial ? want : Math.min(3, want - have);
     for (let k = 0; k < n; k++) spawnGroup(type, { initial });
@@ -2101,7 +2123,8 @@ export function spawnPeasants() { spawnVillagers(); }
 export function ferryRoutes(siteId) {
   const s = siteById(siteId), W = G.world;
   const river = W && !(s && flussVereist(W, s.x, s.y)) ? W.riverRoutes || [] : [];
-  return [...FERRIES, ...river].filter((f) => f.a === siteId || f.b === siteId).map((f) => ({ ...f, to: f.a === siteId ? f.b : f.a }));
+  // Nur zu Orten, die es in dieser Welt gibt (die kleine Kampagne hat nur England und Wales)
+  return [...FERRIES, ...river].filter((f) => f.a === siteId || f.b === siteId).map((f) => ({ ...f, to: f.a === siteId ? f.b : f.a })).filter((f) => siteById(f.to));
 }
 // Tauwetter: Wer auf dem Eis steht, rettet sich ans nächste Ufer (weather.js)
 G.onThaw = () => {

@@ -58,7 +58,8 @@ export function deserialize(json) {
   if (!data || data.v !== SAVE_VERSION) throw new Error('Der Spielstand passt nicht zu dieser Version.');
   const s = data.s;
   townsVoll(s.towns);
-  G.world = generateWorld(s.seed, { mp: !!s.mpWorld, seats: Object.keys(SHIRES) });
+  // Kleine Kampagne (s.england): wieder nur England und Wales
+  G.world = generateWorld(s.seed, { mp: !!s.mpWorld, seats: Object.keys(SHIRES), england: !!s.england && !s.mpWorld });
   prepareSeatLayouts();
   G.nextId = 1;
   const pLauf = s.player.lauf;

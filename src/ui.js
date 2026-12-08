@@ -45,7 +45,7 @@ import { seasonIndex, yearOf, clockText, passHours, hourOf } from './sim.js';
 import { buffActive } from './life.js';
 import { drawMap, miniToWorld, mapLod, strohpuppeMalen, ORTSZEICHEN, drawOrtszeichen, ortszeichenArt } from './render.js';
 import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js';
-import { landAt, flussVereist } from './world.js';
+import { landAt, flussVereist, inEngland } from './world.js';
 import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
   dorfBauGrund, dorfBauKosten, dorfBauArt,
@@ -2664,7 +2664,8 @@ function kroneZeile(h) {
 }
 function warView() {
   const w = war(), a = allegiance();
-  const theaters = THEATER_IDS.map((th) => {
+  // Kriegsschauplätze ohne Burgen in dieser Welt (die kleine Kampagne hat nur England und Wales) entfallen
+  const theaters = THEATER_IDS.filter((th) => theaterSeats(th).length).map((th) => {
     const T = THEATERS[th], sides = Object.keys(T.sides);
     const st = sides.map((sd) => sideStrength(th, sd)), tot = st.reduce((x, y) => x + y, 0) || 1;
     const rows = sides.map((sd, k) => {
@@ -2686,8 +2687,8 @@ function warView() {
       ${end ? `<p class="goal">Entschieden: ${esc(sideTitle(th, end))} ${th === 'england' ? 'hält ganz England' : 'hält die Normandie und die Touraine'}. Verliert die Seite eine Burg, geht der Krieg weiter.</p>` : ''}
       ${camps || '<p class="muted">Gerade ist hier kein Heer unterwegs.</p>'}
     </article>`;
-  }).join('') + `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich, Dänemark, Polen und das Baltikum</span></header>
-      ${cmdRows(HOST_IDS.filter((h) => !HOSTS[h].th))}</article>`;
+  }).join('') + (G.world.england ? '' : `<article class="theater"><header><h3>Weitere Kriegsherren</h3><span class="muted">Schottland, Irland, das Reich, Dänemark, Polen und das Baltikum</span></header>
+      ${cmdRows(HOST_IDS.filter((h) => !HOSTS[h].th))}</article>`);
   // Geschworen wird den Herren deines Landes (war.js, oathChoices): in England Richard oder Johann, in Polen Krakau
   // oder Mieszko, in Dänemark König Knut ...
   let oath;
@@ -2855,6 +2856,8 @@ function mapPanel() {
 function travelTo(target, site) {
   if (cheatOn('reise')) { teleport(target, site); closePanel(); return; }
   const p = G.s.player, W = G.world;
+  // Kleine Kampagne: Jenseits der Grenze (Schottland, Irland, das Festland) ist kein Ziel
+  if (!inEngland(W, target.x, target.y)) { log('Dorthin führt dich diese Fahrt nicht: Die kleine Kampagne spielt in England und Wales.', 'bad'); return; }
   const here = landAt(W, p.x, p.y), there = landAt(W, target.x, target.y);
   if (there && here && there !== here) {
     const ports = W.sites.filter((s) => s.port && s.land === here && ferryRoutes(s.id).some((r) => siteById(r.to).land === there));

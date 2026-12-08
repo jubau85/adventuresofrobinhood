@@ -781,3 +781,20 @@ export const FORESTS = [
   { r: 6, a: 0.3, pts: [[-6.0, 37.0]] }, // Doñana
   { r: 6, a: 0.25, pts: [[-4.2, 40.75]] }, // Guadarrama
 ];
+
+// Grenze zwischen England und Schottland (grob: nördlich von Solway und Tweed liegt Schottland). Die Grafschaften
+// (shires.js) greifen nicht über sie, und die kleine Kampagne (nur England und Wales) endet an ihr (world.js).
+// Im Westen läuft sie durch den Solway Firth: Die Küste von Cumbria (Maryport, Silloth) bleibt englisch, Galloway
+// gegenüber ist schottisch.
+const SOLWAY = [[-3.7, 54.58], [-3.6, 54.75], [-3.5, 54.82], [-3.39, 54.9], [-3.3, 54.955], [-3.05, 54.955]];
+export function scotland(lon, lat) {
+  if (lon < -3.05) {
+    if (lon <= SOLWAY[0][0]) return lat > SOLWAY[0][1];
+    let k = 1;
+    while (SOLWAY[k][0] < lon) k++;
+    const [x0, y0] = SOLWAY[k - 1], [x1, y1] = SOLWAY[k];
+    return lat > y0 + ((lon - x0) / (x1 - x0)) * (y1 - y0);
+  }
+  if (lon < -2.0) return lat > 54.98 + (lon + 3.05) * 0.7;
+  return lat > 55.74;
+}

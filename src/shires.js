@@ -7,6 +7,7 @@
 import { G, log, homeName, playerColor } from './state.js';
 import { FACTIONS, GEO, DAYS_PER_SEASON, MAP_S } from './data.js';
 import { landAt } from './world.js';
+import { scotland } from './geo.js';
 import { ortHalter, setOrtHalter, isHerrHalter, halterPartei, halterName, herrFarbe, ortErtrag } from './lehen.js';
 import { herrById } from './herren.js';
 
@@ -179,13 +180,8 @@ const K = 4;                 // Rastergröße in Kacheln
 const SHIRE_REACH = { en: 50 * 10 * MAP_S, wa: 50 * 10 * MAP_S, nd: 36 * 10 * MAP_S, fr: 36 * 10 * MAP_S, aq: 36 * 10 * MAP_S, ok: 36 * 10 * MAP_S, de: 36 * 10 * MAP_S, dk: 36 * 10 * MAP_S, sc: 50 * 10 * MAP_S, ir: 50 * 10 * MAP_S, pl: 36 * 10 * MAP_S,
   se: 44 * 10 * MAP_S, no: 44 * 10 * MAP_S, hu: 40 * 10 * MAP_S, ka: 40 * 10 * MAP_S, le: 40 * 10 * MAP_S, an: 40 * 10 * MAP_S };
 
-// Schottland (grob: nördlich von Solway und Tweed) hat eigene Grafschaften: Die Grenze trennt sie von den englischen
-function scotland(lon, lat) {
-  if (lon < -3.3) return lat > 54.6;
-  if (lon < -3.05) return lat > 54.95;
-  if (lon < -2.0) return lat > 54.98 + (lon + 3.05) * 0.7;
-  return lat > 55.74;
-}
+// Schottland (grob: nördlich von Solway und Tweed, geo.js scotland) hat eigene Grafschaften: Die Grenze trennt sie
+// von den englischen
 
 // Raster der Grafschaften: Flutung über Land von allen Sitzen zugleich (Kosten 10 gerade, 14 schräg)
 export function buildShires(W) {

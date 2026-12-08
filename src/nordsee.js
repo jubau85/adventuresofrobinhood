@@ -168,6 +168,8 @@ function shipName() { return ownShipAboard() ? 'deine Kogge' : 'die Handelskogge
 // Ablegen in einem Nordseehafen, in die Fremde (fromId: Hafen der Karte oder, unterwegs, ein Ziel in der Fremde)
 export function voyageBlock(fromId, toId) {
   if (!OVERSEAS[toId] || fromId === toId) return 'Dorthin fährt kein Schiff.';
+  // Kleine Kampagne: Sie spielt in England und Wales, über die Nordsee geht keine Fahrt
+  if (!G.s.abroad && G.world && G.world.england) return 'Die kleine Kampagne spielt in England und Wales: Über die Nordsee fährst du hier nicht.';
   if (!G.s.abroad && !NORTH_PORTS.includes(fromId)) return 'Von hier fährt keine Kogge über die Nordsee.';
   if (inCombat()) return 'Mitten im Kampf legt kein Schiff ab.';
   const fare = voyageCost(fromId, toId).fare;

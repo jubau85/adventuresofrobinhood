@@ -88,7 +88,8 @@ function newGame(opts) {
   const { name, color, female, arms, difficulty, seat } = opts;
   const start = startCastleKind(opts.start);
   const seed = opts.seed ?? ((Math.random() * 2147483647) | 0);
-  G.world = generateWorld(seed, { mp: !!seat, seats: Object.keys(SHIRES), test: !!opts.test });
+  // Kleine Kampagne (opts.england): nur England und Wales (world.js GEN_ENGLAND)
+  G.world = generateWorld(seed, { mp: !!seat, seats: Object.keys(SHIRES), test: !!opts.test, england: !!opts.england && !seat && !opts.test });
   prepareSeatLayouts();
   G.nextId = 1;
   const site = seat ? G.world.sites.find((s) => s.id === seat) : G.world.sites.find((s) => s.type === 'spieler');
@@ -111,6 +112,8 @@ function newGame(opts) {
   };
   // Testfeld (startTestfeld): eigene kleine Karte, nichts wird gespeichert, keine Heerführer und kein Weltgeschehen
   if (opts.test) { G.s.testfeld = opts.test; G.s.cheat = { used: true }; }
+  // Kleine Kampagne: Die Welt hat nur England und Wales; beim Laden wird sie wieder so erzeugt (save.js)
+  if (G.world.england) G.s.england = true;
   const squire = makeUnit({ kind: 'companion', cls: 'knecht', name: 'Oswin Langbein', level: 1, eq: { ...CLASSES.knecht.start }, status: 'party' });
   squire.wage = CLASSES.knecht.wage;
   placeNear(squire, player.x, player.y, 1);
@@ -397,7 +400,7 @@ function buildSetupForm() {
     // Erst die Ladetafel zeigen, dann die Welt erzeugen (das dauert einige Sekunden)
     showLoading('Die Welt wird erschaffen …');
     const seed = (Math.random() * 2147483647) | 0;
-    buildWorldThen(seed, false, () => newGame({ ...o, castleName: 'Ashcombe', seed }));
+    buildWorldThen(seed, false, () => newGame({ ...o, castleName: 'Ashcombe', seed, england: true }), true);
   });
   // Große Kampagne: Name, Wappen, Grafschaft und Burg selbst wählen; du beginnst als Herr der Grafschaft (wie im Mehrspieler)
   byId('btn-gross').addEventListener('click', () => titleStep('gross'));
@@ -1298,7 +1301,7 @@ function bindInput() {
   byId('btn-continue').addEventListener('click', () => {
     startAudio(); showLoading('Die Welt wird erschaffen …');
     const data = readSave(), done = () => { if (!loadGame()) byId('loading').hidden = true; };
-    if (data && data.v === SAVE_VERSION && data.s) buildWorldThen(data.s.seed, !!data.s.mpWorld, done);
+    if (data && data.v === SAVE_VERSION && data.s) buildWorldThen(data.s.seed, !!data.s.mpWorld, done, !!data.s.england);
     else setTimeout(done, 50);
   });
   byId('btn-music-title').addEventListener('click', () => { toggleMusic(); startAudio(); });
@@ -1606,9 +1609,10 @@ function drawTitleBackground() {
 // Erst zeigen, wenn die Bilder der Umgebung geladen sind: Hinter der Tafel zeichnet das Spiel schon und fordert dabei an,
 // was es braucht (Burgbögen, Figuren). Freigegeben wird, wenn alles Angeforderte da ist, spätestens nach 12 Sekunden.
 // Die Welt in Abschnitten erzeugen (world.js prepareWorld), dabei die Ladeleiste füllen, dann weiter
-function buildWorldThen(seed, mp, then) {
+// england: die Welt der kleinen Kampagne (nur England und Wales)
+function buildWorldThen(seed, mp, then, england = false) {
   const el = byId('loading'), bar = el.querySelector('.loading-bar span'), txt = el.querySelector('p');
-  prepareWorld(seed, { mp, seats: Object.keys(SHIRES) }, (f, label) => { bar.style.width = `${Math.round(f * 100)}%`; txt.textContent = `Die Welt wird erschaffen … ${label}`; })
+  prepareWorld(seed, { mp, seats: Object.keys(SHIRES), england: england && !mp }, (f, label) => { bar.style.width = `${Math.round(f * 100)}%`; txt.textContent = `Die Welt wird erschaffen … ${label}`; })
     .then(then, (e) => { console.error(e); then(); });
 }
 function showLoading(text) {

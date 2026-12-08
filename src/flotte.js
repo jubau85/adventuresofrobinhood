@@ -13,7 +13,7 @@
 //   hafen (Ort, in dem die Flotte liegt, sonst null), steg (Liegeplatz dort), land (wo ihr an Land gegangen seid), nid }
 import { G, log, playerColor } from './state.js';
 import { T } from './data.js';
-import { isWalkable, iceTile } from './world.js';
+import { isWalkable, iceTile, inEngland } from './world.js';
 import { siteById } from './economy.js';
 import { partyMembers, placeNear, inCombat } from './units.js';
 import { troopList, garrisonBanners } from './banner.js';
@@ -246,6 +246,8 @@ export function flotteAnlanden() {
       }
     }
   }
+  // Kleine Kampagne: an fremden Küsten (Schottland, Irland, Festland) geht niemand an Land
+  if (ziel && !inEngland(G.world, ziel.x, ziel.y)) { log('Diese Küste liegt jenseits der Grenze. Die kleine Kampagne spielt in England und Wales: Fahr an die englische oder walisische Küste.', 'bad'); return false; }
   if (!ziel) { log('Kein Ufer in Reichweite. Fahr dichter an Land (bis auf zwei, drei Felder) oder in einen Hafen.', 'bad'); return false; }
   f.see = false; f.v = 0; f.ziel = null; f.hafen = hafen ? hafen.id : null; f.land = { x: ziel.x, y: ziel.y };
   // Im Hafen legen sich die Schiffe ordentlich an den Steg
