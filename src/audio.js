@@ -306,6 +306,7 @@ const MUSIK = {
   m_schlacht: ['assets/musik/lage/schlacht.mp3', 0.7],
   m_belagerung: ['assets/musik/lage/belagerung.mp3', 0.54],
   m_hochzeit: ['assets/musik/lage/hochzeit.mp3', 0.66],
+  m_turnier: ['assets/musik/lage/turnier.mp3', 0.52],
 };
 const LAGEN = {
   fruehling: ['m_fruehling', 'm_fruehling_linden'],
@@ -315,6 +316,7 @@ const LAGEN = {
   schlacht: ['m_schlacht'],
   belagerung: ['m_belagerung'],
   hochzeit: ['m_hochzeit'],
+  turnier: ['m_turnier'],
 };
 // Zwischen zwei Stücken: in der Welt eine längere Pause nur mit Hintergrund, in Schlacht, Belagerung und Fest kaum eine
 const LAGE_DICHT = new Set(['schlacht', 'belagerung', 'hochzeit']);

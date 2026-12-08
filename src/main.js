@@ -1325,7 +1325,7 @@ function waitBoard() {
   el.hidden = false;
 }
 
-// Musik nach Lage: Schlacht vor Belagerung vor Hochzeitsfest, sonst die Jahreszeit. Ein Kampf in der Nähe, eine
+// Musik nach Lage: Schlacht vor Belagerung vor Hochzeitsfest vor Turnier, sonst die Jahreszeit. Ein Kampf in der Nähe, eine
 // Bannerschlacht, eine Feldschlacht in Sichtweite oder der Sturm auf die Mauern zählen als Schlacht; die Schlachtmusik
 // hält danach noch einige Sekunden, damit sie bei kurzen Pausen im Gefecht nicht hin- und herspringt. Belagerung heißt:
 // Das Heer liegt vor einem Ort in deiner Nähe (nicht auf dem Anmarsch).
@@ -1339,6 +1339,8 @@ function musikLage(fight) {
   if (jetzt < schlachtMusikBis) return 'schlacht';
   if (vorOrt) return 'belagerung';
   if (hzFeierJetzt()) return 'hochzeit';
+  // Turnier: am Turnierplatz, solange er aufgebaut ist (vom Warten über das Tjosten bis nach der Krönung)
+  if (G.tour && nah(G.tour.lx, G.tour.ly, 45)) return 'turnier';
   return MUSIK_JZ[seasonIndex()] || 'sommer';
 }
 
