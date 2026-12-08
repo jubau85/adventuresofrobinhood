@@ -1681,7 +1681,7 @@ function sitesFor(type) {
   if (type === 'post') return S.filter((s) => ['stadt', 'markt', 'abtei', 'burg'].includes(s.type));
   // Bauern fahren zum Markt, Pilger zu Abteien und Kathedralen (verkehr.js)
   if (type === 'bauern') return S.filter((s) => s.type === 'markt' || s.type === 'stadt');
-  if (type === 'pilger') return S.filter((s) => s.type === 'abtei' || (s.landmarks || []).some((l) => l.kind === 'kathedrale'));
+  if (type === 'pilger') return S.filter((s) => s.realm !== 'an' && (s.type === 'abtei' || (s.landmarks || []).some((l) => l.kind === 'kathedrale')));
   if (gt && gt.spawn === 'patrol') return S.filter((s) => s.type !== 'lager' && s.type !== 'spieler' && s !== castleSite() && !s.mpHome && s.type !== 'einsiedelei' && (!gt.realms || gt.realms.includes(s.realm)) && (!gt.siteFaction || s.faction === gt.siteFaction)
     && (!gt.realmFaction || !gt.realmFaction[s.realm] || s.faction === gt.realmFaction[s.realm]));
   return S.filter((s) => s.type !== 'einsiedelei');

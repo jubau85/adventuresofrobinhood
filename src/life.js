@@ -73,6 +73,12 @@ function dress(role, site) {
   // Regionale Tracht (src/trachten.js): Bauern, Mägde, Bürger und Kinder in den Farben ihrer Gegend
   o.tracht = trachtOf(site);
   if (o.tracht && TRACHT_ROLLEN[role] && TRACHT_FARBEN[o.tracht]) o.tunic = pick(TRACHT_FARBEN[o.tracht]);
+  // al-Andalus (W13): In der Rábita leben Murābiṭūn in grober Wolle, statt des Priesters spricht der Imam
+  if (site && site.realm === 'an' && (role === 'moench' || role === 'priester')) {
+    o.look = 'bauer'; o.beard = true;
+    if (role === 'moench') { o.name = 'Murābiṭ'; o.tunic = pick(['#cfc4a8', '#bfb294', '#d8cfb8']); o.staff = Math.random() < 0.4; }
+    else { o.name = 'Imam'; o.tunic = '#e8e2d0'; }
+  }
   return o;
 }
 const TRACHT_ROLLEN = { bauer: 1, hirte: 1, knecht: 1, baeuerin: 1, magd: 1, buerger: 1, kind: 1, gaensemagd: 1, sauhirt: 1, ziegenhirt: 1 };
@@ -679,6 +685,11 @@ const SAYINGS = {
   jaeger: ['Pst! Da drüben im Unterholz …', 'Ein Hirsch, so groß wie ein Pferd, sag ich Euch.', 'Der Förster darf mich nicht sehen.'],
   fischer: ['Heute beißen sie gut.', 'Hecht zum Abendessen!', 'Ruhig, sonst verscheucht Ihr die Fische.'],
 };
+// al-Andalus: Was die Leute in der Rábita sagen (statt der christlichen Sprüche)
+const SAYINGS_AN = {
+  moench: ['Es gibt keinen Gott außer Gott.', 'Wir halten Wacht an der Grenze, wie es die Väter taten.', 'Wer fastet und wacht, dem ist das Paradies nah.'],
+  bettler: ['Ein Almosen, um Gottes willen!', 'Gott vergilt dem, der gibt.'],
+};
 // Landstriche nach dem Reich des Ortes
 const REALM_GROUP = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'nd', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pr',
   nl: 'nl', se: 'se', no: 'no', at: 'at', ch: 'ch', hu: 'hu', it: 'it', si: 'si', ka: 'es', le: 'es', ar: 'ar', na: 'es', pt: 'pt', an: 'an' };
@@ -852,10 +863,12 @@ function sayFor(v) {
   if (t && t.repair && underConstruction(t.repair)) return pick(['Hebt an! Noch ein Balken!', 'Bis zum Herbst steht das Dach.', 'Ein neues Haus für meine Tochter und ihren Mann.', 'Wer hat den Mörtel gesehen?']);
   if (v.carry === 'reisig') return pick(['Ein kalter Winter steht bevor.', 'Für den Herd, für den Herd.', 'Das Reisig wird jedes Jahr weniger.']);
   if (v.carry === 'wild') return pick(['Heute gibt es Wildbret!', 'Schwer, der Bursche.']);
+  if (v.role === 'bettler' && s && s.realm === 'an') return pick(SAYINGS_AN.bettler);
   if (v.role === 'bettler') return pick(['Ein Almosen, um Christi willen!', 'Habt Erbarmen, Herr!', 'Ein Pfennig für einen alten Kreuzfahrer …', 'Gott vergelt\'s jedem, der gibt!', 'Seit dem Brand hab ich nichts mehr.']);
   if (v.act === 'trinken') return pick(['Noch ein Bier, Wirt!', '♪ Hey ho, der Krug ist leer ♪', 'Prost!', 'Habt Ihr von der Schlacht gehört?', 'Der Wirt panscht das Bier, sag ich euch.', '♪ Als König Richard übers Meer ... ♪']);
   if (v.role === 'wirt') return pick(['Herein, herein! Warmes Essen und weiche Betten!', 'Frisches Bier aus dem Fass!', 'Ein Bett für die Nacht, Herr?']);
-  if (v.role === 'priester') return pick(['Der Herr sei mit Euch.', 'Vergesst die Messe am Sonntag nicht.', 'Betet für die Toten.']);
+  if (v.role === 'priester') return pick(s && s.realm === 'an' ? ['Friede sei mit Euch.', 'Am Freitag ist die Moschee voll bis auf die Gasse.', 'Gott ist der Barmherzige.']
+    : ['Der Herr sei mit Euch.', 'Vergesst die Messe am Sonntag nicht.', 'Betet für die Toten.']);
   if (v.task && v.task.repair) return pick(['Das Dach muss bis zum Winter dicht sein.', 'Noch ein Balken, dann steht die Wand.', 'Verfluchte Belagerer!']);
   if (v.role === 'haendler') {
     const goods = (s.produces || []).map((g) => GOODS[g].name);
@@ -872,7 +885,7 @@ function sayFor(v) {
     if (rep <= -20) return pick(['Der da bringt nur Ärger.', 'Haltet die Hühner fest.', 'Geht weiter, Fremder.']);
     return pick([hello, 'Ein schöner Tag, nicht wahr?', `Kommt Ihr von weit her, ${title}?`]);
   }
-  return localLine(v) || pick(SAYINGS[v.role] || ['…']);
+  return localLine(v) || pick((s && s.realm === 'an' && SAYINGS_AN[v.role]) || SAYINGS[v.role] || ['…']);
 }
 
 // Gelegentlich sagt jemand in deiner Nähe etwas, höchstens drei gleichzeitig

@@ -2459,8 +2459,36 @@ function dorfText(id, lage, produces) {
     }
     if (o.bischof) s.bischof = o.bischof;
     if (o.erz) s.erz = true;
+    if (o.c) s.cityR = o.c;
     SETTLEMENTS.push(s);
     have.add(id);
+  }
+  // W13 (0.8.59): Jede Grafschaft hat eine Stadt. Orte, die um 1194 schon Stadt waren (Bischofsstadt, Stadtrecht oder
+  // großer Handelsort), werden Stadt; die Zahl ist die Größe (cityR). Wo die Stadt den Namen des Grafensitzes trägt,
+  // heißt der Sitz nun Burg (in al-Andalus Alcazaba) und die Stadt liegt daneben (orte1194.js, Kennung …_stadt).
+  const STADTRECHT = {
+    coventry: 11, newcastle: 11, shrewsbury: 11, rochester: 10, bayeux: 10, lisieux: 10, beauvais: 11, chartres: 12,
+    besancon: 12, saintes: 10, narbonne: 11, lueneburg: 10, magdeburg: 13, hildesheim: 11, erfurt: 12, leipzig: 10,
+    aarhus: 10, odense: 10, roskilde: 11, lund: 12, wislica: 9, gnesen: 10, sieradz: 9, stettin: 10, liegnitz: 9,
+    berwick: 11, elgin: 9, armagh: 9, waterford: 10, cork: 10, tuam: 9, dordrecht: 10, deventer: 10, gent: 12,
+    skara: 9, lodose: 9, salzburg: 11, friesach: 9, trient: 10, basel: 11, freiburg_ue: 9, zuerich: 10, grenoble: 10,
+    raab: 10, szeged: 9, agram: 9, spalato: 10, perugia: 10, parma: 10, brindisi: 10, bari: 11, reggio: 10,
+    palencia: 10, segovia: 10, siguenza: 9, salamanca: 10, jaca: 9, tarragona: 10, bayonne: 10, porto: 10,
+  };
+  const SITZ_NAME = {
+    scarborough: 'Burg Scarborough', blois: 'Burg Blois', lublin: 'Burg Lublin', plock: 'Burg Płock',
+    leczyca: 'Burg Łęczyca', wizna: 'Burg Wizna', danzig: 'Burg Danzig', kalmar: 'Burg Kalmar', graz: 'Burg Graz',
+    aosta: 'Burg Aosta', grosswardein: 'Burg Großwardein', neutra: 'Burg Neutra', zara: 'Burg Zara',
+    plasencia: 'Burg Plasencia', lleida: 'Burg Lleida', evora: 'Burg Évora', braganca: 'Burg Bragança',
+    granada: 'Alcazaba von Granada', murcia: 'Alcazaba von Murcia', badajoz: 'Alcazaba von Badajoz',
+    silves: 'Alcazaba von Silves', stuhlweissenburg: 'Burg Stuhlweißenburg', ciudad_rodrigo: 'Burg Ciudad Rodrigo',
+    tudela: 'Burg Tudela', ratibor: 'Burg Ratibor', dover: 'Burg Dover', goslar: 'Kaiserpfalz Goslar', falaise: 'Burg Falaise',
+    posen: 'Burg Posen', haarlem: 'Grafenburg Haarlem', calatrava: 'Burg Calatrava', brandenburg: 'Burg Brandenburg',
+    wiener_neustadt: 'Burg Wiener Neustadt', oppeln: 'Burg Oppeln',
+  };
+  for (const s of SETTLEMENTS) {
+    if (STADTRECHT[s.id] && s.type !== 'stadt') { s.type = 'stadt'; s.cityR = STADTRECHT[s.id]; }
+    if (SITZ_NAME[s.id]) s.name = SITZ_NAME[s.id];
   }
 
   // Dörfer in den Lücken (doerfer.js, seit 0.8.46): kleine Orte mit Wirtshaus, Brunnen und ein paar Katen, damit man
