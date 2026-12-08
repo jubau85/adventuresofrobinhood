@@ -428,7 +428,9 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
 // [dx, dy] in Feldern, K: Figureneinheiten je Bildpunkt seines Bogens (render.js TIER_K). Gibt null zurück, solange das
 // Modell fehlt oder lädt oder das Tier noch nicht auf dem Bogen ist (dann zeichnet render.js den Bogen), sonst
 // { malen(c) } mit dem Fußpunkt im Ursprung.
-export function nah3dTier(a, kind, anim, t, ss, richtung, K) {
+// weg: gelaufene Strecke in Feldern; Tiere mit vorlauf setzen den Beintakt danach, damit die Hufe nicht rutschen
+// (Meter je Feld = 54.43 / (K * px_m), siehe tools/tiere.py vorlauf)
+export function nah3dTier(a, kind, anim, t, ss, richtung, K, weg) {
   if (typeof n3 !== 'object') return null;
   const neu = !n3Wunsch.has(a);
   if (neu && n3ImBild >= n3Grenze) return null;
@@ -438,7 +440,8 @@ export function nah3dTier(a, kind, anim, t, ss, richtung, K) {
   if (!m) return null;
   if (neu) n3ImBild++;
   const hz = anim === 'gehen' ? D.gehen : anim === 'rennen' ? D.rennen : 1 / Math.max(0.5, D.bew[anim]);
-  const q = anim === 'erlegt' ? 0 : ((t * hz) % 1 + 1) % 1;
+  const vl = weg != null && D.vorlauf && D.vorlauf[anim];
+  const q = anim === 'erlegt' ? 0 : vl ? ((weg * 54.43 / (K * D.px_m) / vl) % 1 + 1) % 1 : ((t * hz) % 1 + 1) % 1;
   n3Wunsch.set(a, { art: 'tier', u: a, key, anim, q, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, K, D, m });
   const e = n3Fertig.get(a);
   if (!e || e.key !== key) return null;

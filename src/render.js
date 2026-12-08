@@ -8713,6 +8713,15 @@ function tierRichtung(a) {
   }
   return [a._rx, a._ry];
 }
+// Gelaufene Strecke eines Tiers in Feldern (Sprünge über 2 Felder, etwa beim Spiegeln, zählen nicht): Tiere mit vorlauf
+// (nah3d_tiere.js) setzen den Beintakt danach, so dass die Hufe nicht über den Boden rutschen
+function tierWeg(a) {
+  const d = a._wx === undefined ? 0 : Math.hypot(a.x - a._wx, a.y - a._wy);
+  if (d < 2) a._weg = (a._weg || 0) + d;
+  a._wx = a.x; a._wy = a.y;
+  return a._weg;
+}
+
 function drawAnimal(c, a, x, y) {
   const winter = seasonIndex() === 3;
   c.save();
@@ -8727,21 +8736,28 @@ function drawAnimal(c, a, x, y) {
     const run = a.moving && hetz && (a.kind === 'hirsch' || a.kind === 'reh' || TIER_RENNT[a.kind] || TIER_K[a.kind] >= 0.24);
     // Galopp: gestreckt (Spalte 4) und gesammelt (Schrittbilder) im Wechsel, Hirsch und Reh springen dabei; erschöpftes
     // Wild (animals.js, a.puste) galoppiert langsamer
-    const gal = run ? a.anim * (1.8 + 1.2 * (a.puste ?? 1)) : 0, gp = gal % 1;
+    // Tiere mit vorlauf (Reh): Takt nach der gelaufenen Strecke, Doppelschritte = Meter / Meter je Doppelschritt
+    const D3 = NAH3D_TIER[a.kind], vl = D3 && D3.vorlauf, weg = vl ? tierWeg(a) : null;
+    const zyk = vl ? weg * 54.43 / ((TIER_K[a.kind] || 0.2) * D3.px_m) : 0;
+    const gal = run ? (vl ? zyk / vl.rennen : a.anim * (1.8 + 1.2 * (a.puste ?? 1))) : 0, gp = gal % 1;
     // Gehen: Bögen mit Schrittzyklus (tools/tiere.py, Spalten 6 … 13) im Takt der 3D-Nahansicht, sonst zwei Schrittbilder
     const gang = a.moving && !run ? tierGang(a.kind) : 0;
     const col = run ? (gp < 0.45 ? 4 : gp < 0.7 ? 2 : 1)
-      : gang ? 6 + (Math.floor(a.anim * (NAH3D_TIER[a.kind]?.gehen || 1) * (hetz ? 1.8 : 1) * gang) % gang + gang) % gang
+      : gang ? 6 + (Math.floor((vl ? zyk / vl.gehen : a.anim * (D3?.gehen || 1) * (hetz ? 1.8 : 1)) * gang) % gang + gang) % gang
       : a.moving ? 1 + (Math.floor(a.anim * (hetz ? 9 : 4.5)) % 2) : graze ? 3 : 0;
     const bob = a.kind === 'ente' ? Math.sin(G.time * 2 + a.v * 10) * 0.5 : run ? -Math.sin(Math.min(1, gp / 0.45) * Math.PI) * (a.kind === 'hirsch' || a.kind === 'reh' || a.kind === 'gaemse' ? 3.2 : 1.4) : 0;
     if (a.kind === 'ente') { c.strokeStyle = 'rgba(255,255,255,0.4)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(0, 0.5, 5.5, 1.8, 0, 0, Math.PI * 2); c.stroke(); }
-    c.translate(0, bob);
+    // Das Wippen im Lauf gilt nur dem flachen Bild: in 3D hebt und senkt die Bewegung selbst den Rumpf (sonst
+    // hüpfte das Tier in einem fremden Takt über seinen Läufen); die Ente schaukelt auf dem Wasser in beiden
+    const bob3 = a.kind === 'ente' ? bob : 0;
+    c.translate(0, bob3);
     // 3D-Nahansicht (nah3d.js): nah herangezoomt das Tier live in 3D, solange es ein Modell hat
     if (a.kind !== 'schlachtross' && nah3dAn(G.cam.zoom)) {
       const anim = run ? 'rennen' : a.moving ? 'gehen' : graze ? 'grasen' : 'stehen';
-      const n3 = nah3dTier(a, a.kind, anim, a.moving ? a.anim : G.time + a.v * 10, screenScale(c), tierRichtung(a), TIER_K[a.kind] || 0.2);
+      const n3 = nah3dTier(a, a.kind, anim, a.moving ? a.anim : G.time + a.v * 10, screenScale(c), tierRichtung(a), TIER_K[a.kind] || 0.2, weg);
       if (n3) { n3.malen(c); c.restore(); return; }
     }
+    c.translate(0, bob - bob3);
     // Das Schlachtross trägt die Farbe des Burgherrn auf der Schabracke
     const lord = a.kind === 'schlachtross' ? siteColor(G.world.sites.find((s) => s.id === a.site)) : null;
     drawTierCell(c, a.kind, col, row, flip, lord || '#808080');

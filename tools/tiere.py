@@ -220,7 +220,9 @@ ARTEN = {
         r_bein=(0.05, 0.022, 0.02),
         ohren=[dict(at=(0.05, -0.41, 1.04), groesse=(0.03, 0.01, 0.075), kipp=(-25, 0, -45))],
         farben=dict(ruecken='#9a5a2e', bauch='#c08a5a', beine='#7a4a2a', schnauze='#2a1c14', spitze='#9a5a2e', nase='#100c0a'),
-        spiegel='#f0e8d8', hufe=True, px_m=110),
+        spiegel='#f0e8d8', hufe=True, px_m=110,
+        # Zierlicher Schritt mit hoch gehobenen Läufen, auf der Flucht Sprünge mit langer Schwebe (gang_vier 'sprung')
+        gang='sprung', stand=0.56, hub=0.28, schritt=0.62),
     # ---- Regionale und um 1190 noch lebende, heute ausgestorbene Tiere
     # Auerochse (Stier): groß und hochbeinig, schwarz mit hellem Aalstrich und hellem Maul, lange helle Hörner nach vorn
     # und oben geschwungen, mit dunklen Spitzen. Polen, Litauen, Preußen, Ungarn.
@@ -1303,6 +1305,18 @@ def wurzel_uebernehmen(arm, wurzel):
     pb.matrix = m
     bpy.context.view_layer.update()
 
+# Fluchtsprung: Schub der Füße je Doppelschritt (mal Beinlänge) und Anteil am Boden
+SPRUNG = (1.15, 0.28)
+
+def vorlauf(A, L):
+    """Meter, die das Tier je Doppelschritt vorankommt (gehen, rennen): Der Fuß schiebt im Stand um die Schrittweite
+    zurück, in der Zeit legt der Körper diese Strecke zurück, über die ganze Schleife also Schrittweite / Standanteil.
+    Damit setzt das Spiel den Takt nach der wirklich gelaufenen Strecke (src/nah3d.js), die Hufe rutschen nicht."""
+    if A['gang'] == 'hoppeln': return None
+    g = L * A.get('schritt', 0.75) / A.get('stand', 0.6)
+    r = L * SPRUNG[0] / SPRUNG[1] if A['gang'] == 'sprung' else L * 1.3 / 0.38
+    return round(g, 3), round(r, 3)
+
 def gang_vier(rig, A, name, t):
     """Haltung eines Vierbeiners in der Bewegung name zum Anteil t (0…1) der Schleife."""
     rig.reset()
@@ -1317,7 +1331,7 @@ def gang_vier(rig, A, name, t):
         kau = math.sin(w * 4)
         rig.pose(pitch=-3, neck=down[0] + 3 * math.sin(w), head=down[1] + 4 * kau, tail=(6 + 5 * math.sin(w * 1.5), 0), feet=feet)
     elif name == 'gehen':
-        stride = L * 0.75
+        stride = L * A.get('schritt', 0.75)
         if A['gang'] == 'hoppeln':
             u = 0.5 - 0.5 * math.cos(w)
             fa = {k: Vector((0, (-0.08 if k[0] == 'h' else 0.05), 0)) for k in F0}
@@ -1329,14 +1343,30 @@ def gang_vier(rig, A, name, t):
         # stand: Anteil des Doppelschritts, den ein Fuß am Boden steht; hub: Fußhöhe im Schwung (Rinder schlurfen eher)
         feet = {k: foot_path((t - ph) % 1.0, A.get('stand', 0.6), stride, L * A.get('hub', 0.22), F0[k]) for k, ph in phase.items()}
         nod = math.sin(2 * w)
+        # Hirschartige winkeln die Hinterläufe im Schwung im Sprunggelenk an: Das Gelenk geht nach vorn und oben, der Huf
+        # hängt hinter ihm (sonst stünde der Mittelfuß waagrecht nach vorn wie ein gebrochener Lauf)
+        tilt = {k: -0.25 - 0.45 * max(0.0, feet[k].z) / (L * A.get('hub', 0.22)) for k in ('hl', 'hr')} if A['gang'] == 'sprung' else None
         rig.pose(body_dz=-0.01 * L + 0.008 * L * math.cos(2 * w), roll=1.5 * math.sin(w), neck=2 + 3 * nod, head=1.5 * nod,
-                 tail=(8 * math.sin(w), 2), feet=feet)
+                 tail=(8 * math.sin(w), 2), feet=feet, hock_tilt=tilt)
     elif name == 'rennen':
         if A['gang'] == 'hoppeln':
             # Hase: weite Sprünge, Hinterläufe setzen vor den Vorderläufen auf
             u = 0.5 - 0.5 * math.cos(w)
             feet = {k: F0[k] + Vector((0, (L * (-0.35 + 0.9 * u) if k[0] == 'h' else L * (0.25 - 0.7 * u)), L * 0.3 * math.sin(w / 2) ** 2)) for k in F0}
             rig.pose(pitch=-8 + 16 * u, body_dz=L * 0.25 * math.sin(w / 2) ** 2, neck=-10, feet=feet, hock_tilt={'hl': 0.8, 'hr': 0.8})
+            return
+        if A['gang'] == 'sprung':
+            # Fluchtsprung der Hirschartigen: Die Hinterläufe stoßen fast gleichzeitig ab, das Tier fliegt gestreckt (Vorderläufe
+            # weit vorn, Hinterläufe hinten), landet auf den Vorderläufen, die Hinterläufe schwingen gefaltet unter den Bauch
+            # nach vorn (kurze zweite Schwebe), dann der nächste Absprung. Rücken hebt und senkt sich mit dem Sprung.
+            st, beta = L * SPRUNG[0], SPRUNG[1]
+            phase = {'hl': 0.0, 'hr': 0.05, 'vl': 0.55, 'vr': 0.61}
+            feet = {k: foot_path((t - ph) % 1.0, beta, st, L * 0.32, F0[k]) for k, ph in phase.items()}
+            # Höhe: am höchsten mitten in der langen Schwebe (t ≈ 0.44), tief beim Landen und Abstoßen
+            hub = math.exp(-((((t - 0.44 + 0.5) % 1.0) - 0.5) / 0.12) ** 2)
+            tilt = {k: -0.25 - 0.5 * max(0.0, feet[k].z) / (L * 0.32) for k in ('hl', 'hr')}
+            rig.pose(body_dz=L * (0.02 + 0.2 * hub), pitch=9 * math.sin(2 * math.pi * (t - 0.45)), neck=-4 - 6 * math.sin(2 * math.pi * (t - 0.45)),
+                     head=3, tail=(0, 25), feet=feet, hock_tilt=tilt)
             return
         # Galopp: die Hinterläufe kurz nacheinander, dann die Vorderläufe, mit einer Schwebephase
         st = L * 1.3
@@ -1433,6 +1463,9 @@ def make_glb(key):
     rennen = round(max(1.6, min(4.0, 2.3 * math.sqrt(0.45 / max(0.1, bein)))), 2)
     info = {'px_m': float(A['px_m']), 'hoehe': round(hoehe, 3), 'gehen': gehen, 'rennen': rennen,
             'eckpunkte': len(tier.data.vertices), 'bew': {n: round(max(1, c) / FPS, 4) for n, c in CLIPS.items()}}
+    # Vorlauf je Doppelschritt in Metern (nur die Vierbeiner mit gang_vier 'sprung'; die übrigen behalten den festen Takt)
+    vl = vorlauf(A, bein) if key in ARTEN and A['gang'] == 'sprung' else None
+    if vl: info['vorlauf'] = {'gehen': vl[0], 'rennen': vl[1]}
     print('GLB', key, json.dumps(info), flush=True)
     return info
 

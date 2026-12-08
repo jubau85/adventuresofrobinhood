@@ -2210,6 +2210,17 @@ Reh, Huhn und Ente, die die gemalten ersetzen.
 - `nah3dTier` (nah3d.js) zeichnet sie ab Zoom 3 wie die Figuren: Schrittfrequenz aus der Beinlänge, Takt aus der
   Spielrechnung, weiche Drehung in die Laufrichtung, Überblenden zwischen den Bewegungen. Der Maßstab kommt aus dem
   Bogen (TIER_K mal Bildpunkte je Meter im gepackten Bogen), so ist das 3D-Tier genau so groß wie der Bogen daneben.
+- **Reh: Gangart „sprung“ und Takt nach Strecke (0.8.59):** Das Reh geht mit hoch gehobenen Läufen (`stand` 0,56,
+  `hub` 0,28, `schritt` 0,62) und flieht in Sprüngen mit langer Schwebe (`SPRUNG` = 1,15 Beinlängen je Sprung,
+  Standphase 0,28); die Hinterläufe hängen im Schwung nach hinten (`hock_tilt` negativ, mit der Fußhöhe stärker).
+  `tiere.py` schreibt für solche Tiere `vorlauf` (Meter je Doppelschritt: Schrittlänge durch Standphase) nach
+  `tiere3d.json`, `tiere3d_packen.py` nach `nah3d_tiere.js`. Mit `vorlauf` setzt das Spiel die Beinphase nicht mehr nach
+  der Zeit, sondern nach der gelaufenen Strecke (`tierWeg` in render.js, Sprünge über 2 Felder zählen nicht):
+  Phase = Felder × 54,43 / (TIER_K × px_m) / vorlauf (54,43 Figur-Einheiten je Feld, unverkürzt). So rutschen die Hufe
+  nicht, ob das Reh trödelt, aufholt oder flieht; vorher deckte der feste Takt beim Gehen nur 42 % der Strecke. Die
+  14-spaltigen Bögen laufen im selben Takt. Das Wippen im Lauf (`bob`) gilt nur dem Bogen, in 3D hebt die Bewegung
+  selbst den Rumpf. Der ruhige Gang des Rehs ist auf 0,55 des Tempos gesenkt (`GEH_TEMPO` in animals.js, etwa 1 m/s
+  statt 1,8), sonst trippelte es 2,6 Doppelschritte je Sekunde; die Flucht bleibt gleich schnell.
   Erlegte Tiere und die Pferde bleiben Bögen; die Grenze je Bild gilt für Figuren und Tiere gemeinsam.
 
 ## Herden, Rudel und Hirten

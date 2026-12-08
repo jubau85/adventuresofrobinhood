@@ -20,6 +20,9 @@ import { changeRep, isAlly, addRenown } from './politics.js';
 import { sfxAt } from './audio.js';
 import { hourOf, seasonIndex, darkness } from './sim.js';
 
+// Ruhiger Gang je Art als Anteil von ANIMAL_SPEED (Flucht unverändert): Das Reh setzt seine Läufe nach der Strecke
+// (nah3d_tiere.js vorlauf, 0,69 m je Doppelschritt); mit vollem Tempo trippelte es 2,6 Doppelschritte je Sekunde
+const GEH_TEMPO = { reh: 0.55 };
 const ANIMAL_SPEED = { schaf: 0.25, kuh: 0.2, huhn: 0.4, hirsch: 0.55, reh: 0.6, ente: 0.22, klepper: 0.28, packpferd: 0.24, schlachtross: 0.3,
   hund: 0.45, katze: 0.3, ziege: 0.28, schwein: 0.2, gans: 0.22, esel: 0.2, wolf: 0.5, baer: 0.32, luchs: 0.45, fuchs: 0.45, wildschwein: 0.4, hase: 0.55,
   auerochse: 0.3, wisent: 0.28, elch: 0.4, steinbock: 0.35, gaemse: 0.5, wildpferd: 0.5, rentier: 0.45 };
@@ -772,7 +775,7 @@ export function updateAnimals(dt) {
       if (!animalOk(a.kind, a.goal.x, a.goal.y)) { a.goal = null; a.wait = a.eile > 1 ? 0.2 : 1; continue; }
     }
     const dx = a.goal.x - a.x, dy = a.goal.y - a.y, dd = Math.hypot(dx, dy);
-    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? fluchtTempo(a, dt) : a.eile) * dt;
+    const v = ANIMAL_SPEED[a.kind] * (a.flee > 0 ? fluchtTempo(a, dt) : a.eile * (GEH_TEMPO[a.kind] || 1)) * dt;
     if (dd < 0.08 + v) { a.goal = null; a.wait = tierPause(a); continue; }
     const nx = a.x + (dx / dd) * v, ny = a.y + (dy / dd) * v;
     if (animalOk(a.kind, nx, ny)) {

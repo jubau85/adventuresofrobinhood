@@ -237,6 +237,10 @@
    "grasen": 2.0,
    "erlegt": 0.0417
   },
+  "vorlauf": {
+   "gehen": 0.686,
+   "rennen": 2.546
+  },
   "verdichtet": 323132
  },
  "huhn": {

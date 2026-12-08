@@ -18,11 +18,13 @@ json.dump(meta, open(os.path.join(M, 'tiere3d.json'), 'w'), indent=1, ensure_asc
 zeilen = ['// 3D-Nahansicht der Tiere (src/nah3d.js): erzeugt mit tools/tiere3d_packen.py aus tools/tiere.py --glb, nicht von Hand',
           '// ändern. Je Tier: px_m (Bildpunkte je Meter senkrecht im gepackten Bogen; mal TIER_K aus render.js sind es die',
           '// Spieleinheiten je Meter, so ist das 3D-Tier so groß wie sein Bogen), hoehe (Meter),',
-          '// gehen und rennen (Doppelschritte je Sekunde), bew (Dauer der Bewegungen in Sekunden).',
+          '// gehen und rennen (Doppelschritte je Sekunde), bew (Dauer der Bewegungen in Sekunden), vorlauf (Meter je',
+          '// Doppelschritt beim Gehen und Rennen; wo es steht, setzt das Spiel den Takt nach der gelaufenen Strecke).',
           'export const NAH3D_TIER = {']
 for key in sorted(meta):
     d = meta[key]
-    zeilen.append(f"  {key}: {{ px_m: {round(d['px_m'] * BOGEN, 2)}, hoehe: {d['hoehe']}, gehen: {d['gehen']}, rennen: {d['rennen']}, bew: {json.dumps(d['bew'], separators=(',', ':'))} }},")
+    vl = f", vorlauf: {json.dumps(d['vorlauf'], separators=(',', ':'))}" if d.get('vorlauf') else ''
+    zeilen.append(f"  {key}: {{ px_m: {round(d['px_m'] * BOGEN, 2)}, hoehe: {d['hoehe']}, gehen: {d['gehen']}, rennen: {d['rennen']}, bew: {json.dumps(d['bew'], separators=(',', ':'))}{vl} }},")
 zeilen.append('};')
 open(os.path.join(R, 'src/nah3d_tiere.js'), 'w').write('\n'.join(zeilen) + '\n')
 print('gepackt', len(meta))
