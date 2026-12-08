@@ -2856,7 +2856,7 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
       <div class="gfx" role="group" aria-label="Bildrate"><span class="label">Bildrate (F3)</span>${onoff('fps')}</div>
       <h3>Kampf</h3>
-      <div class="gfx" role="group" aria-label="Held wehrt sich selbst"><span class="label">Held greift von selbst an</span>${onoff('selbstwehr')}</div>
+      <div class="gfx" role="group" aria-label="Held wehrt sich selbst"><span class="label">Held geht auf nahe Gegner los</span>${onoff('selbstwehr')}</div>
       <p class="hint">Aus (Standard): Dein Held kämpft nur, wenn du einen Gegner anklickst oder die Leertaste drückst. An: Er stellt sich Gegnern in seiner Nähe und schlägt zu, sobald einer in Reichweite ist.</p>
       <h3>Hilfen</h3>
       <div class="gfx" role="group" aria-label="Erklärungen in Tafeln"><span class="label">Erklärung beim ersten Öffnen einer Tafel</span>${onoff('erklaer')}</div>

@@ -20,7 +20,7 @@
 
 import { G, log, homeName, addHook } from './state.js';
 import { FACTIONS, GROUP_TYPES, TROOPS, DAY_LEN } from './data.js';
-import { rand, randInt, pick } from './rng.js';
+import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { siteById } from './economy.js';
 import { HOSTS, commanders, commander, cmdName, holdCommander, freeCommander } from './heerfuehrer.js';
@@ -36,7 +36,7 @@ import { mpCommand, mpAddCommand, mpSeatOf, mpSendTo, mpOn, mpOnTick, mpPeerOfSe
 import { pvpWith } from './pvp.js';
 import { hofPlatz } from './siege.js';
 import { family } from './familie.js';
-import { bannerAbort, troopsScatter, bannerList, bannerRoom, makeTroop, troopList } from './banner.js';
+import { bannerAbort, troopsZurBurg, troopsBeiDir, troopGone, bannerList, bannerRoom, makeTroop, troopList } from './banner.js';
 
 // ---------------------------------------------------------------- Wer hält, wer gehört zu wem
 export function myKey() { return G.mp && G.mp.seat ? `p:${G.mp.seat}` : 'spieler'; }
@@ -150,14 +150,15 @@ G.onHeroDown = (killer) => {
   if (Math.random() >= chance) return false;
   const site = prisonFor(by, p.x, p.y);
   if (!site) return false;
-  G.s.captive = { by, at: site.id, since: G.s.day, ransom: ransomFor('held') };
+  G.s.captive = { by, at: site.id, since: G.s.day, ransom: ransomFor('held'), heim: partyMembers().map((c) => c.id) };
   p.dead = true; p.hidden = true; p.path = null; p.attackTarget = null; p.mounted = false;
   p.x = site.x + 0.5; p.y = site.y + 0.5;
   // Das Gefolge entkommt und schlägt sich nach Hause durch
   for (const c of partyMembers()) { c.status = 'garnison'; c.path = null; c.hp = Math.max(1, Math.round(c.st.maxHp * 0.3)); }
-  // Die Bannerschlacht ist verloren, die Truppen zerstreuen sich (banner.js)
+  // Die Bannerschlacht ist verloren; deine Truppen schlagen sich zur Burg durch und sammeln sich dort (banner.js). Von
+  // dort versucht ein Gefährte, dich mit ihnen herauszuholen (befreiungsVersuch)
   if (G.bb) bannerAbort(1);
-  troopsScatter();
+  troopsZurBurg();
   for (const o of G.groups) { o.engaged = false; o.path = null; }
   rebuildUnits();
   log(`Du bist gefangen! ${cap(holderName(by))} ${by === 'raeuber' ? 'schleppen' : 'bringen'} dich nach ${site.name}. Lösegeld: ${G.s.captive.ransom} Gold. Dein Gefolge hat sich nach ${homeName()} durchgeschlagen.`, 'bad');
@@ -318,9 +319,47 @@ G.dailyCaptives = (world) => {
   if (k) {
     k.chance = escapeChance(k.by, k.since, 0.05);
     if (Math.random() < k.chance) freeHero('flucht');
+    else if (!k.mensch && befreiungsVersuch(k)) { if (G.s.captive && G.openKerker) G.openKerker(); }
     else if (G.openKerker) G.openKerker();
   }
 };
+// Befreiung: Ein Gefährte, der sich nach Hause durchgeschlagen hat, führt deine Versprengten gegen den Ort, wo man dich
+// hält, sobald sie in der Burg beisammen sind (frühestens am Tag nach der Gefangennahme, dann alle drei Tage wieder, und
+// nur mit wenigstens acht Mann). Die Aussicht hängt an Zahl und Güte der Männer gegen die Mauern: Ein Räuberlager ist
+// leicht, eine Stadt oder Festung schwer. Gelingt es, stehst du mit ihnen vor dem Tor; sonst kostet es Männer.
+function befreiungsVersuch(k) {
+  if (G.s.day - (k.since ?? G.s.day) < 1 || G.s.day < (k.befreiT || 0)) return false;
+  const site = siteById(k.at), home = castleSite();
+  const fuehrer = G.s.companions.filter((c) => c.status === 'garnison' && !c.captive && !c.dead).sort((a, b) => (b.level || 1) - (a.level || 1))[0];
+  const men = troopList().filter((u) => !u.dead && !u.probe && u.versprengt);
+  if (!site || !home || !fuehrer || men.length < 8) return false;
+  k.befreiT = G.s.day + 3;
+  const wehr = k.by === 'raeuber' ? 16 : site.type === 'stadt' ? 70 : (site.castleLevel || 0) >= 3 ? 80 : site.type === 'burg' ? 45 : 30;
+  let kraft = 0;
+  for (const u of men) kraft += ((u.st.atk || 4) * 0.6 + (u.st.def || 2) * 0.5 + (u.st.maxHp || 30) * 0.04) / 6.5;
+  kraft *= 1 + Math.min(0.3, ((fuehrer.level || 1) - 1) * 0.03);
+  const chance = clamp(0.1 + (kraft / wehr) * 0.35, 0.08, 0.8);
+  const ok = Math.random() < chance;
+  const n = men.length, fall = Math.max(1, Math.round(n * (ok ? rand(0.08, 0.18) : rand(0.2, 0.35))));
+  for (let i = 0; i < fall && men.length; i++) troopGone(men.splice(randInt(0, men.length - 1), 1)[0]);
+  // Wer dich hielt, nimmt den Überfall übel
+  if (isHerrHalter(k.by)) changeHerrRel(k.by, -12);
+  else { const f = holderFaction(k.by); if (f) changeRep(f, -4); }
+  if (!ok) {
+    log(`${fuehrer.name} zieht mit ${n} Mann vor ${site.name}, um dich herauszuholen, doch der Angriff scheitert an den Wachen. ${fall} Mann fallen, die übrigen sammeln sich wieder in ${home.name}. In drei Tagen wagen sie es vielleicht noch einmal.`, 'bad');
+    rebuildUnits();
+    return true;
+  }
+  const heim = k.heim || [];
+  freeHero('befreit');
+  const p = G.s.player;
+  troopsBeiDir(p.x, p.y);
+  for (const c of G.s.companions) if (c.status === 'garnison' && (c === fuehrer || heim.includes(c.id))) { c.status = 'party'; c.path = null; placeNear(c, p.x, p.y, 1.5); }
+  addRenown(2);
+  rebuildUnits();
+  log(`${fuehrer.name} hat mit ${n} Mann ${site.name} überfallen und dich aus dem Kerker geholt! ${fall} Mann sind dabei gefallen. Jetzt fort von hier, ehe die Wachen sich sammeln.`, 'gold');
+  return true;
+}
 function dailyWorldCaptives() {
   const list = commanders().filter((c) => c.st === 'gefangen' && c.why === 'gefangen' && c.captor);
   for (const c of list) {
@@ -380,7 +419,7 @@ export function freeHero(how) {
   G.s.safeTime = 20;
   rebuildUnits();
   if (how === 'flucht') log(`Du bist aus dem Kerker von ${site.name} entkommen! Jetzt schnell fort von hier.`, 'gold');
-  else log(`Du bist gegen Lösegeld frei und stehst vor dem Tor von ${site.name}.`, 'good');
+  else if (how !== 'befreit') log(`Du bist gegen Lösegeld frei und stehst vor dem Tor von ${site.name}. Deine Männer warten in ${homeName()}.`, 'good');
   if (G.closeKerker) G.closeKerker();
 }
 
@@ -433,6 +472,8 @@ function haftEnde(k, how) {
   if (at) { p.x = at.x; p.y = at.y; }
   p.hp = Math.max(1, Math.round(p.st.maxHp * (how === 'flucht' ? 0.35 : 0.6)));
   for (const c of partyMembers()) placeNear(c, p.x, p.y, 1.5);
+  // Wer sich in der Burg gesammelt hat, steht wieder bei dir (bringt man dich heim; nach der Flucht holst du sie ab)
+  if (how !== 'flucht') troopsBeiDir(p.x, p.y);
   G.s.safeTime = 20;
   rebuildUnits();
   schutzBeginn();

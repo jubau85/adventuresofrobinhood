@@ -29,13 +29,13 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
-  notwehrFeind, rueckzugZiel, rueckzugGehen, nachlaufen,
+  notwehrFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
 import { endTactics } from './tactics.js';
 import { addRenown, changeRep, isAlly } from './politics.js';
-import { siegeStatus } from './siege.js';
+import { siegeStatus, hofPlatz } from './siege.js';
 import { castleSite } from './castle.js';
 import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
@@ -112,6 +112,8 @@ export function troopSaveData(unitData) {
     ...unitData(u), tt: u.tt, banner: u.banner, wounded: u.wounded || 0, vname: !!u.vname, issued: u.issued || null, bnBattles: u.bnBattles || 0, kills: u.kills || 0, deeds: u.deeds || 0,
     // Lehnsleute eines Vasallen (heerfolge.js): wem sie gehören und bis wann sie bleiben
     ...(u.lehn ? { lehn: u.lehn, lehnBis: u.lehnBis } : {}),
+    // Versprengt auf dem Weg zur Burg oder dort wartend (troopVersprengt)
+    ...(u.versprengt ? { vsp: 1 } : {}),
   }));
 }
 export function bannerSaveData() {
@@ -127,6 +129,7 @@ export function restoreTroops(list) {
     if (d.wesen) u.wesen = d.wesen;
     if (d.wounded) { u.wounded = d.wounded; u.dead = true; }
     if (typeof d.lehn === 'string') { u.lehn = d.lehn; u.lehnBis = +d.lehnBis || 0; }
+    if (d.vsp) u.versprengt = { t: -99 };
     return u;
   });
 }
@@ -430,6 +433,39 @@ function garrisonTick(u, dt, k0 = null) {
   if (Math.hypot(u.gpost.x - u.x, u.gpost.y - u.y) > 0.4) chaseTo(u, u.gpost.x, u.gpost.y, dt, 0.3);
 }
 
+// Versprengt: Der Mann schlägt sich zur eigenen Burg durch (nach einer verlorenen Schlacht oder solange du gefangen
+// bist) und wartet dort im Hof. Unterwegs wehrt er sich gegen Feinde, die ihm zu nahe kommen. Wo du nicht hinsiehst und
+// der Weg weit ist, kommt er an, ohne dass man jeden Schritt rechnet (wie beim Nachlaufen).
+function troopVersprengt(u, dt, k) {
+  const s = castleSite();
+  if (!s) { u.versprengt = null; return; }
+  u.mounted = !!u.st.horse;
+  const e = nearestEnemy(u, u.st.ranged ? u.st.range : 3);
+  if (e) { troopEngage(u, e, dt); return; }
+  const V = u.versprengt;
+  if (!V.h) V.h = hofPlatz(k) || (() => { const n = nearestWalkable(G.world, Math.floor(s.x), Math.floor(s.y + 3), 6); return n ? { x: n.x + 0.5, y: n.y + 0.5 } : { x: s.x, y: s.y + 2 }; })();
+  const h = V.h;
+  const d = Math.hypot(h.x - u.x, h.y - u.y);
+  if (d < 0.5) { u.moving = false; return; }
+  if (d > 40 && !imBild(u.x, u.y) && !imBild(h.x, h.y)) { if (isWalkable(G.world, h.x, h.y)) { u.x = h.x; u.y = h.y; } else placeNear(u, h.x, h.y, 2); u.path = null; u.chase = null; return; }
+  rueckzugGehen(u, h, dt);
+}
+// Versprengte wieder an dich ziehen: wenn du bei ihnen bist (an der Burg oder unterwegs) und kein Feind in der Nähe ist
+function versprengtSammeln(L) {
+  const p = G.s.player;
+  if (p.dead || p.hidden || G.s.captive || inCombat()) return;
+  let n = 0;
+  for (const u of L) {
+    if (!u.versprengt || u.dead) continue;
+    if (G.time - u.versprengt.t < 15 && u.versprengt.t > 0) continue;
+    if (Math.hypot(u.x - p.x, u.y - p.y) > 6) continue;
+    u.versprengt = null; u.gpost = null; n++;
+  }
+  if (n) log(n === 1 ? 'Ein Versprengter reiht sich wieder bei dir ein.' : `${n} Versprengte reihen sich wieder bei dir ein.`, 'good');
+}
+// Für die Oberfläche: wie viele deiner Männer gerade versprengt sind
+export function versprengtZahl() { return troopList().filter((u) => !u.dead && u.versprengt).length; }
+
 // ---------------------------------------------------------------- Bannerträger
 // Der Bannerträger ist ein Ehrenamt: Im Lärm der Schlacht richtet sich jeder nach dem Banner. Fällt es, wanken die
 // Reihen; wird es erbeutet, ist die Ordnung dahin. Wer es trägt, bestimmst du; sonst der Erfahrenste im Banner.
@@ -601,6 +637,34 @@ export function troopsScatter() {
   log(`Ohne ihren Herrn zerstreuen sich deine ${n} Mann Truppen.`, 'bad');
   rebuildUnits();
 }
+// Wirst du gefangen (gefangen.js): Deine Truppen schlagen sich zur eigenen Burg durch und sammeln sich dort, ein Teil
+// läuft davon. Ohne Burg zerstreuen sie sich wie früher.
+export function troopsZurBurg() {
+  const L = troopList().filter((u) => !u.probe && !u.dead);
+  const s = castleSite();
+  if (!L.length) return;
+  if (!s) { troopsScatter(); return; }
+  const gar = new Set(garrisonBanners().map((b) => b.id));
+  const feld = L.filter((u) => !gar.has(u.banner) && !u.versprengt);
+  const weg = Math.floor(feld.length * 0.15);
+  for (let k = 0; k < weg && feld.length; k++) troopGone(feld.splice(randInt(0, feld.length - 1), 1)[0]);
+  // Wer weit von der Burg ist, ist schon daheim, wenn du im Kerker sitzt (dort steht die Zeit, solange die Tafel offen
+  // ist, und das Bild zeigt den Kerker, nicht das Feld); wer nah an der Burg ist, läuft sichtbar hin (troopVersprengt)
+  let k = garrisonTroops().length;
+  const p = G.s.player;
+  for (const u of feld) {
+    u.versprengt = { t: G.time }; u.gpost = null; u.holdPos = null; u.path = null; u.chase = null;
+    const h = hofPlatz(k++);
+    if (h && Math.hypot(s.x - u.x, s.y - u.y) > 40 && Math.hypot(p.x - u.x, p.y - u.y) > 40) { u.versprengt.h = h; u.x = h.x; u.y = h.y; }
+  }
+  const n = troopList().filter((u) => !u.dead && u.versprengt).length;
+  if (n) log(`Ohne ihren Herrn schlagen sich ${n} deiner Männer nach ${s.name} durch und sammeln sich dort${weg ? `; ${weg} sind davongelaufen` : ''}.`, 'bad');
+  rebuildUnits();
+}
+// Wieder frei oder befreit: Die Versprengten stehen bei dir (rund um den Platz x, y)
+export function troopsBeiDir(x, y) {
+  for (const u of troopList()) { if (!u.versprengt || u.dead) continue; u.versprengt = null; u.gpost = null; placeNear(u, x, y, 3); }
+}
 // Befehl „Halten“: alle Truppen bleiben, wo sie stehen
 export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; }
 // Rechtsklick (main.js): Truppen ziehen an einen Punkt und halten ihn, in Reihen zu acht ab dem Platz k0
@@ -653,21 +717,25 @@ export function updateTroops(dt) {
   const L = troopList();
   if (!L.length) return;
   const gar = new Set(garrisonBanners().map((b) => b.id));
-  // Sitzt der Held bei einem Mitspieler im Kerker (gefangen.js), warten alle Banner in der Burg und halten dort Wache
-  if (G.s.captive && G.s.captive.mensch && !G.bb) {
+  // Sitzt der Held im Kerker (gefangen.js), schlagen sich alle Banner zur Burg durch und halten dort Wache
+  if (G.s.captive && !G.bb) {
     let k = garrisonTroops().length;
-    for (const u of L) if (!u.dead) garrisonTick(u, dt, gar.has(u.banner) ? null : k++);
+    for (const u of L) if (!u.dead) { if (!gar.has(u.banner) && !u.versprengt) u.versprengt = { t: G.time }; if (gar.has(u.banner)) garrisonTick(u, dt); else troopVersprengt(u, dt, k++); }
     return;
   }
   if (gar.size) for (const u of L) if (!u.dead && gar.has(u.banner) && !u.bnr) garrisonTick(u, dt);
+  // Versprengte (nach einer verlorenen Schlacht): zur Burg, bis du sie dort oder unterwegs wieder an dich ziehst
+  let kv = garrisonTroops().length, nv = 0;
+  for (const u of L) if (!u.dead && u.versprengt && !u.bnr && !gar.has(u.banner)) { nv++; if (!G.bb) troopVersprengt(u, dt, kv++); }
   if (G.bb) {
     let rk = partyMembers().length;
-    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else troopMarch(u, null, dt, rk++); }
+    for (const u of L) if (!u.dead && !(gar.has(u.banner) && !u.bnr)) { if (u.bnr) updateBannerMember(u, dt); else if (u.versprengt) troopVersprengt(u, dt, kv++); else troopMarch(u, null, dt, rk++); }
     return;
   }
+  if (nv) versprengtSammeln(L);
   let rk = partyMembers().length;
   const p = G.s.player;
-  const banners = bannerList().filter((b) => !b.garnison).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead) })).filter((x) => x.list.length);
+  const banners = bannerList().filter((b) => !b.garnison).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead && !u.versprengt) })).filter((x) => x.list.length);
   const start = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
   let need = start;
   for (const x of banners) { x.w = x.list.length > 60 ? 4 : x.list.length > 24 ? 3 : 2; need += Math.ceil(x.list.length / x.w) * ROW_GAP + BANNER_GAP; }
@@ -1005,7 +1073,7 @@ G.ownBannerMeta = () => {
   for (const sb of bannerList()) {
     if (sb.garnison || sb.probe) continue;
     const b = inBattle.get(sb.id);
-    if (!b && !troopsOf(sb.id).some((u) => Math.hypot(u.x - p.x, u.y - p.y) < 60)) continue;
+    if (!b && !troopsOf(sb.id).some((u) => !u.versprengt && Math.hypot(u.x - p.x, u.y - p.y) < 60)) continue;
     const lead = sb.lead === 'held' ? 'h' : sb.chief ? null : sb.lead === 'capt' ? `t${sb.capt}` : `c${sb.lead}`;
     const ld = sb.lead === 'held' ? p : bannerLeader(sb);
     const name = sb.lead === 'held' ? `Banner von ${p.name}` : bannerName(sb);
@@ -1023,7 +1091,7 @@ function bnCanFight() {
   if (p.dead || p.hidden) return false;
   const sg = siegeStatus();
   if (sg && Math.hypot(sg.x - p.x, sg.y - p.y) < 70 && !bnReliefOk()) return false;
-  return troopList().some((u) => !u.dead && !isGarrisonTroop(u) && Math.hypot(u.x - p.x, u.y - p.y) < 40);
+  return troopList().some((u) => !u.dead && !isGarrisonTroop(u) && !u.versprengt && Math.hypot(u.x - p.x, u.y - p.y) < 40);
 }
 // Entsatz: Von außen darfst du mit deinen Bannern das Heer vor einer belagerten Burg angreifen (nicht aus der Burg heraus)
 function bnReliefOk() {
@@ -1063,7 +1131,8 @@ export function startBannerBattle(foes, opts = {}) {
   for (const sb of bannerList()) {
     // Die Garnison bleibt auf der Burg, außer bei einem Ausfall (siege.js)
     if (sb.garnison && !opts.sally) continue;
-    const men = troopsOf(sb.id).filter((u) => Math.hypot(u.x - p.x, u.y - p.y) < 45);
+    // (Versprengte auf dem Weg zur Burg ziehen nicht mit in die nächste Schlacht)
+    const men = troopsOf(sb.id).filter((u) => !u.versprengt && Math.hypot(u.x - p.x, u.y - p.y) < 45);
     if (!men.length) continue;
     const own = sb.lead === 'held', lead = bannerLeader(sb);
     const members = men.slice();
@@ -2046,7 +2115,11 @@ function bnFlee(m, b, dt) {
   const bb = G.bb;
   let f = m._flucht;
   // (neu anlegen auch, wenn eine neue Schlacht begonnen hat: ihre Uhr steht dann vor der gemerkten Zeit)
-  if (!f || bb.t < f.t) f = m._flucht = { t: -1, dx: 0, dy: 0, ruhig: 0, jit: ((((m.id || 0) + 1) * 2654435761) >>> 0) % 1000 / 1000 - 0.5 };
+  if (!f || bb.t < f.t) {
+    // Deine eigenen Leute (dein Banner, die deiner Gefährten) haben ein Ziel: die eigene Burg
+    const h = b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge') && !bb.probe ? castleSite() : null;
+    f = m._flucht = { t: -1, dx: 0, dy: 0, ruhig: 0, jit: ((((m.id || 0) + 1) * 2654435761) >>> 0) % 1000 / 1000 - 0.5, hx: h ? h.x : null, hy: h ? h.y : null };
+  }
   if (f.t < 0 || bb.t - f.t > 0.3) {
     const seit = f.t < 0 ? 0 : bb.t - f.t;
     f.t = bb.t;
@@ -2066,15 +2139,27 @@ function bnFlee(m, b, dt) {
     }
     const p = G.s.player;
     if (b.side !== 0 && p && !p.dead && !p.hidden) droht(p.x - m.x, p.y - m.y);
+    // Richtung zur eigenen Burg (nur, wenn sie nicht gleich nebenan ist)
+    let hx = 0, hy = 0;
+    if (f.hx != null) { const d = Math.hypot(f.hx - m.x, f.hy - m.y); if (d > 6) { hx = (f.hx - m.x) / d; hy = (f.hy - m.y) / d; } }
     if (!n) {
-      // Keiner mehr in der Nähe: noch ein Stück weiter, dann stehen bleiben
+      // Keiner mehr in der Nähe: noch ein Stück weiter, dann stehen bleiben; wer eine eigene Burg hat, geht dorthin,
+      // um sich dort zu sammeln (sammelt ihn unterwegs sein Führer, kehrt er um)
       f.ruhig += seit;
-      if (f.ruhig > 2.5) { f.dx = 0; f.dy = 0; }
+      if (f.ruhig > 2.5) {
+        if (hx || hy) { const ok = bnFreieRichtung(m, Math.atan2(hy, hx), f); if (!ok) { f.dx = 0; f.dy = 0; } }
+        else { f.dx = 0; f.dy = 0; }
+      }
     } else {
       f.ruhig = 0;
-      const g = Math.hypot(gx, gy);
+      let g = Math.hypot(gx, gy);
+      // Fort vom Feind, und wenn es irgend geht, Richtung Burg: nur, wenn der Weg dorthin nicht durch die Feinde führt
+      if (g > 1e-4 && (hx || hy)) {
+        const ux = gx / g, uy = gy / g, dot = ux * hx + uy * hy;
+        if (dot > -0.2) { gx = ux + hx * 0.6; gy = uy + hy * 0.6; g = Math.hypot(gx, gy); }
+      }
       // Ringsum gleich bedrängt (g fast null): die eigene Neigung entscheidet
-      const a0 = (g > 1e-4 ? Math.atan2(gy, gx) : f.jit * Math.PI * 2) + f.jit * 1.2;
+      const a0 = (g > 1e-4 ? Math.atan2(gy, gx) : f.jit * Math.PI * 2) + f.jit * (hx || hy ? 0.6 : 1.2);
       // Freie Richtung suchen: erst die gewünschte, dann abwechselnd links und rechts davon
       const W = G.world;
       let ok = false;
@@ -2091,6 +2176,16 @@ function bnFlee(m, b, dt) {
   moveToward(m, m.x + f.dx * 4, m.y + f.dy * 4, dt, 0.05, 1.1);
   // Nicht vom Fleck gekommen: gleich im nächsten Bild eine andere Richtung suchen
   if (Math.abs(m.x - x0) + Math.abs(m.y - y0) < 1e-4) f.t = -1;
+}
+// Erste begehbare Richtung um den Winkel a0 (wie oben bei der Flucht vor dem Feind); setzt f.dx/f.dy
+function bnFreieRichtung(m, a0, f) {
+  const W = G.world;
+  for (let k = 0; k < 9; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+    const cx = Math.cos(a), cy = Math.sin(a);
+    if (isWalkable(W, m.x + cx * 1.2, m.y + cy * 1.2) && isWalkable(W, m.x + cx * 3, m.y + cy * 3)) { f.dx = cx; f.dy = cy; return true; }
+  }
+  return false;
 }
 // Schützen nehmen, was ihre Geschosse am besten trifft: dichte Haufen ohne Deckung, nicht die Front eines Schildwalls
 function bnBestShot(m, b) {
@@ -2254,8 +2349,16 @@ function bnRelease(bb) {
   for (const { g } of bb.groups) { g.bb = null; for (const m of g.members) { m.bnr = null; m.bslot = null; m.tgt = null; } }
 }
 function bnEnd(bb, win) {
+  // Versprengt: Wer beim Ende der Schlacht noch flieht (bei einer Niederlage alle deine Banner), schlägt sich zur
+  // eigenen Burg durch und sammelt sich dort (troopVersprengt)
+  const fluechtig = new Set();
+  if (win !== 0 && !bb.probe && castleSite()) {
+    for (const b of bb.banners) if (b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge') && (win === 1 || b.state === 'flucht')) for (const m of b.members) fluechtig.add(m);
+  }
   G.bb = null;
   bnRelease(bb);
+  let nV = 0;
+  for (const u of troopList()) if (!u.dead && !u.probe && fluechtig.has(u)) { u.versprengt = { t: G.time }; u.gpost = null; u.holdPos = null; nV++; }
   const p = G.s.player;
   const lost = bb.fallen[0], slain = bb.fallen[1];
   let ransom = 0;
@@ -2300,7 +2403,8 @@ function bnEnd(bb, win) {
     }
   }
   const pr = bb.prisoners.length;
-  const head = win === 0 ? 'Sieg! Das Feld gehört dir.' : win === 1 ? 'Die Schlacht ist verloren. Deine Banner fliehen.' : 'Die Heere trennen sich ohne Entscheidung.';
+  const head = (win === 0 ? 'Sieg! Das Feld gehört dir.' : win === 1 ? 'Die Schlacht ist verloren. Deine Banner fliehen.' : 'Die Heere trennen sich ohne Entscheidung.') +
+    (nV ? ` ${nV} Versprengte schlagen sich nach ${castleSite().name} durch und sammeln sich dort; ist die Gefahr vorbei, kannst du sie unterwegs wieder an dich ziehen (geh zu ihnen).` : '');
   log(`${head} Gefallen: ${lost} der Deinen, ${slain} Feinde${pr ? `, ${pr} Gefangene${win === 0 && !bb.probe ? ` (bis ${ransom} Gold Lösegeld). Sie sitzen in deinem Kerker (Burg → Rittersaal oder Politik → Übersicht): Lösegeld, Dienst oder Freilassen entscheidest du` : ''}` : ''}.`, win === 0 ? 'gold' : 'bad');
   if (bb.probe) {
     const n = troopList().filter((u) => u.probe).length;

@@ -50,8 +50,8 @@ export function showFps() { return !!opts().fps; }
 export function helleBlitze() { return opts().blitze !== false; }
 // Weltbild über die Grafikkarte zeichnen (gpu2d.js); aus: wie früher über das 2D-Bild
 export function grafikkarteAn() { return opts().grafikkarte !== false; }
-// Held greift von selbst an (Gegner in Reichweite, wer ihn bedrängt)? Standard aus: Er kämpft nur, wenn du es sagst
-// (Klick auf den Gegner oder Leertaste)
+// Held geht von selbst auf Gegner in der Nähe los (gut vier Felder)? Standard aus: Dann schlägt er nur zu, wer ihm in
+// Reichweite kommt (units.js updatePlayer), und läuft nur auf Befehl los (Klick auf den Gegner oder Leertaste)
 export function heldWehrtSich() { return !!opts().selbstwehr; }
 export function houseStyle() { return opts().haeuser === 'alt' ? 'alt' : 'neu'; }
 // Faktor der Schlachtgröße: 1 normal, 2,5 groß, 5 riesig

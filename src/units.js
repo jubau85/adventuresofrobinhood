@@ -1149,7 +1149,7 @@ function heldSprungMerken() {
   if (sprungX !== null && Math.abs(p.x - sprungX) + Math.abs(p.y - sprungY) > 24) G.heldSprungT = G.time;
   sprungX = p.x; sprungY = p.y;
 }
-function imBild(x, y) {
+export function imBild(x, y) {
   const c = G.cam, v = G.view;
   if (!c || !v || !v.w) return true;
   const z = c.zoom || 1, sx = (isoX(x, y) - c.x) * z, sy = (isoY(x, y) - c.y) * z;
@@ -1326,17 +1326,23 @@ function updatePlayer(p, dt) {
   } else if (p.path) {
     followPath(p, dt);
   } else if (heldWehrtSich()) {
-    // Nur mit der Option „Held greift von selbst an“: Wer still steht, stellt sich Gegnern in der Nähe (auch einem Wolf
+    // Nur mit der Option „Held geht auf nahe Gegner los“: Wer still steht, stellt sich Gegnern in der Nähe (auch einem Wolf
     // oder Bären, der angreift)
     const t = nearestEnemy(p, 4.5) || nearestBeast(p, 4.5);
     if (t) p.attackTarget = t;
   }
-  // Angriff: auf das gewählte Ziel (Klick, Leertaste), sobald es in Reichweite ist; andere Gegner in Reichweite nur mit
-  // der Option „Held greift von selbst an“
+  // Angriff: auf das gewählte Ziel (Klick, Leertaste), sobald es in Reichweite ist. Steht sonst ein Feind (oder ein
+  // angreifendes Tier) in Reichweite, schlägt er auch zu, statt stumm danebenzustehen; hingehen tut er aber von selbst
+  // nur mit der Option „Held geht auf nahe Gegner los“. Mit dem Bogen schießt er so nur auf Feinde ganz in der Nähe.
   if (p.cd <= 0) {
     let t = p.attackTarget;
     if (t && Math.hypot(t.x - p.x, t.y - p.y) > p.st.range + 0.2) t = null;
-    if (!t && heldWehrtSich()) t = nearestEnemy(p, p.st.range + 0.2) || nearestBeast(p, p.st.range + 0.2);
+    if (!t) {
+      const r = Math.min(p.st.range, 4.5) + 0.2;
+      t = nearestEnemy(p, r) || nearestBeast(p, r);
+      // (Bauern eines Dorfs, das du überfällst, nur auf Befehl; wer sich wehrt, gehört zu einer kämpfenden Gruppe)
+      if (t && !t.tier && !t.bnr && t.team !== 'remote' && !(t.group && t.group.engaged)) t = null;
+    }
     if (t) attack(p, t);
   }
 }
