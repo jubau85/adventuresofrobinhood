@@ -5,7 +5,7 @@ import { G, homeName, playerColor } from './state.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { updateRiverBarges, riverBarges } from './fluss.js';
 import { flotteBilder } from './flotte.js';
-import { TW, TH, CHUNK, HMAX, T, ITEMS, ROSS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN } from './data.js';
+import { TW, TH, CHUNK, HMAX, T, ITEMS, ROSS, FACTIONS, CASTLE_LAYOUT, BUILDINGS, FERRIES, REGIONS, geoToTile, CASTLE_TOWERS, CASTLE_PLOT, POIS, KM_PER_TILE, DAY_LEN, WAREN_BILD } from './data.js';
 import { isoX, isoY, HW, HH, screenToWorld } from './iso.js';
 import { hash2, mulberry32, makeNoise, rand, fbm } from './rng.js';
 import { groundZ, tileAt, PAL_GATE, chunkObjs, isWalkable, ringCrossings, cityInside, castleShape, castlePlanOf, keepOffset, CATHEDRAL_K } from './world.js';
@@ -46,6 +46,7 @@ import { campaignArrows } from './war.js';
 import { commanderMarks, commanders, cmdName } from './heerfuehrer.js';
 import { bannerFlags } from './banner.js';
 import { bautruppen } from './strassen.js';
+import { betriebSchilder } from './betriebe.js';
 
 // Heerführer (heerfuehrer.js): ein Fähnchen in der Farbe der Partei, auf der großen Karte mit Namen und Mannstärke
 // und einer gestrichelten Linie zum Ziel (Burg, Stadt oder feindlicher Heerführer)
@@ -847,6 +848,43 @@ function drawHouseStage(c, b) {
 
 // ---------------------------------------------------------------- Turnierplatz
 // Schranke mit Tuchbehang, Tribüne mit Baldachin und Publikum, Zelte der Ritter, Banner
+// Zunftschild am Haus eines eigenen Betriebs (betriebe.js): ein Ausleger aus der Hauswand, daran an zwei Ketten ein
+// Brett in deiner Farbe mit dem Bild der Ware, darunter goldene Punkte für die Stufe der Werkstatt
+const BETR_BILDER = {};
+function betrBild(g) {
+  if (!WAREN_BILD[g]) return null;
+  if (!BETR_BILDER[g]) { const im = new Image(); im.src = WAREN_BILD[g]; BETR_BILDER[g] = im; }
+  return BETR_BILDER[g];
+}
+function drawBetriebSchild(c, s) {
+  const x = s.x, y = s.y, z = s.z;
+  const W0 = P(x, y, z), W1 = P(x + 0.62, y, z), S0 = P(x, y, z - 7);
+  // Ausleger mit Strebe
+  c.strokeStyle = '#2b1d12'; c.lineCap = 'round';
+  c.lineWidth = 1.7; c.beginPath(); c.moveTo(W0[0], W0[1]); c.lineTo(W1[0], W1[1]); c.stroke();
+  c.lineWidth = 1.1; c.beginPath(); c.moveTo(S0[0], S0[1]); c.lineTo((W0[0] + W1[0]) / 2, (W0[1] + W1[1]) / 2); c.stroke();
+  // leicht im Wind schwingend
+  const sw = Math.sin(G.time * 1.3 + x * 0.7) * 0.6;
+  const k1 = P(x + 0.14, y, z), k2 = P(x + 0.56, y, z);
+  const top = 3, hoch = 15;
+  const A = P(x + 0.1, y, z - top), B = P(x + 0.6, y, z - top);
+  const B2 = [B[0] + sw, B[1] + hoch], A2 = [A[0] + sw, A[1] + hoch];
+  c.strokeStyle = '#3a3a3a'; c.lineWidth = 0.7;
+  c.beginPath(); c.moveTo(k1[0], k1[1]); c.lineTo(A[0], A[1]); c.moveTo(k2[0], k2[1]); c.lineTo(B[0], B[1]); c.stroke();
+  // Brett
+  c.fillStyle = playerColor();
+  c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.lineTo(B2[0], B2[1]); c.lineTo(A2[0], A2[1]); c.closePath(); c.fill();
+  c.strokeStyle = '#24170d'; c.lineWidth = 1; c.stroke();
+  // Pergamentfeld mit dem Warenbild
+  const mx = (A[0] + B[0] + A2[0] + B2[0]) / 4, my = (A[1] + B[1] + A2[1] + B2[1]) / 4;
+  c.fillStyle = '#ecdfb8'; c.fillRect(mx - 6.4, my - 6.2, 12.8, 12.4);
+  const im = betrBild(s.ware);
+  if (im) c.drawImage(im, mx - 5.8, my - 5.8, 11.6, 11.6);
+  // Stufe
+  c.fillStyle = '#e2b443';
+  for (let k = 0; k < s.stufe; k++) { c.beginPath(); c.arc(mx - (s.stufe - 1) * 1.6 + k * 3.2, Math.max(A2[1], B2[1]) + 2.2, 0.95, 0, Math.PI * 2); c.fill(); }
+}
+
 function tourneyParts() {
   const L = tourneyLayout();
   if (!L) return [];
@@ -2196,7 +2234,8 @@ function drawStall(c, b) {
 }
 
 function drawWell(c, b) {
-  if (ART.york_brunnen && p5(c, yorkId('brunnen'), b.x, b.y, 0.6 / YORK.brunnen[0] * 1.15)) return;
+  // Ein Ziehbrunnen ist gut zwei Meter breit: rund ein Drittel Feld, ein Viertel so breit wie ein Haus
+  if (ART.york_brunnen && p5(c, yorkId('brunnen'), b.x, b.y, 0.32 / YORK.brunnen[0] * 1.15)) return;
   drawBox(c, b.x, b.y, 0.6, 0.6, 7, '#8f897c', 0, 'stone');
   poly(c, [P(b.x - 0.22, b.y - 0.22, 7), P(b.x + 0.22, b.y - 0.22, 7), P(b.x + 0.22, b.y + 0.22, 7), P(b.x - 0.22, b.y + 0.22, 7)], '#2f4a5a');
   c.strokeStyle = '#5a4030'; c.lineWidth = 1.5;
@@ -5149,7 +5188,8 @@ export function buildingAtScreen(px, py) {
     landmarkAnchors = G.world.buildings.filter((b) => b.label).map((b) => ({ x: b.x, y: b.y, h: b.lm === 'tor' ? 90 : b.lm === 'kathedrale' ? 80 : b.kind === 'stonehenge' ? 24 : 70, label: b.label }));
   }
   let best = null, bd = Infinity;
-  for (const a of castleAnchors.concat(landmarkAnchors)) {
+  const schilder = betriebSchilder().map((sc) => ({ x: sc.x + 0.35, y: sc.y, h: sc.z * 2.2, label: sc.label }));
+  for (const a of castleAnchors.concat(landmarkAnchors, schilder)) {
     const sp = toScreen(a.x, a.y);
     const dx = Math.abs(px - sp.x), dy = sp.y - py;
     if (dx > 38 * G.cam.zoom || dy < -12 * G.cam.zoom || dy > (a.h + 14) * G.cam.zoom) continue;
@@ -9442,6 +9482,8 @@ export function render() {
     for (const sh of sg.shots) objs.push({ d: 1e6, z: 0, f: (c) => drawSiegeShot(c, sh) });
   }
   for (const part of tourneyParts()) if (inView(part.x, part.y)) objs.push(part);
+  // Zunftschilder deiner Betriebe (betriebe.js)
+  for (const sc of betriebSchilder()) if (inView(sc.x, sc.y)) objs.push({ d: sc.x + sc.y + 0.6, z: zAt(sc.x, sc.y), f: (c) => drawBetriebSchild(c, sc) });
   for (const part of siegeGateParts()) if (inView(part.x, part.y)) objs.push(part);
   // Zollstellen: Häuschen, Schranke, zwei Wachen (wirtschaft.js)
   for (const t of tollStations()) if (inView(t.x, t.y)) objs.push(...tollParts(t));

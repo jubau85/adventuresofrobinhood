@@ -89,7 +89,7 @@ export function siteSpots(s) {
   for (const b of bs) {
     if (b.kind === 'house' || b.kind === 'longhall') sp.houses.push({ ...doorOf(b, W), b });
     else if (b.kind === 'stall' || b.kind === 'tent') sp.stalls.push({ x: b.x, y: b.y, front: { x: b.x + 0.05, y: b.y + 0.62 }, back: { x: b.x, y: b.y - 0.5 } });
-    else if (b.kind === 'well') sp.wells.push({ x: b.x + 0.45, y: b.y + 0.35 });
+    else if (b.kind === 'well') sp.wells.push({ x: b.x + 0.3, y: b.y + 0.24 });
     else if (b.kind === 'fire') sp.fire = { x: b.x, y: b.y };
     else if (b.kind === 'stollen') sp.adit = doorOf(b, W);
     else if (b.kind === 'mystic') sp.mystic = { x: b.x - 0.2, y: b.y + b.wy / 2 + 0.2 };

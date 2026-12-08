@@ -7,6 +7,7 @@ import {
   FACTIONS, FACTION_IDS, GOODS, GOOD_IDS, GOOD_CATS, ITEMS, SLOTS, SLOT_NAME, CLASSES, BUILDINGS, BUILDING_IDS,
   TYPE_NAME, siteTypeName, SEASONS, REGIONS, dirText, CASTLE_BONUS, FOOD_PRICE, FOOD_GOODS, GROUP_TYPES, DAY_LEN,
   OVERSEAS, NORTH_PORTS, KOGGE, TROOPS, FORMS, FORM_IDS, RANKS, BANNER_RANKS,
+  WAREN_BILD,
 } from './data.js';
 import {
   bannerList, troopsOf, bannerById, bannerLeader, bannerName, bannerWesen, persOf, persText, persHint, bannerLoyalty, bannerTreueGruende, loyaltyText, troopOffers, hireTroops, freeCaptains,
@@ -511,11 +512,12 @@ const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
   map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
-  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', fuhr: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
 const HILFE = {
   'town:info': 'Die Übersicht des Ortes: wem er gehört, was er erzeugt und braucht und wie seine Leute zu dir stehen. Die Farbe oben zeigt die Partei, daneben dein Ansehen bei ihr.',
+  'fuhr': 'Karren und Planwagen: Sie fahren hinter deinem Zug her und tragen Ware (Laderaum steht in der Tabelle). Dafür reist ihr etwas langsamer, und Zugtiere und Fuhrknechte kosten jeden Tag Futter und Lohn. Zu kaufen in jeder Stadt und auf jedem Markt, daheim ab dem Stall. In der eigenen Burg kannst du sie stehen lassen.',
   'markt': 'Kaufen und verkaufen. „Vorrat“ ist, was der Ort hat, „Kauf“ und „Verkauf“ sind die Preise je Stück. Was der Ort selbst erzeugt („von hier“), ist billig, was er braucht („gefragt“), bringt mehr. Gekauftes kommt in deine Ladung; was in deinem Burglager liegt, verkaufst du direkt von dort.',
   'waren': 'Waffen, Rüstungen, Schilde und Pferde. Gekauftes liegt in deiner Truhe, anlegen kannst du es in der Gefolge-Tafel (I). Bessere Stücke brauchen teils Waren wie Eisen oder Leder.',
   'auftraege': 'Aufträge des Ortes. Bis zu sechs kannst du zugleich annehmen. Sie bringen Gold, Ruhm und Ansehen bei der Partei des Ortes. Fehlt dir die Zeit, schickst du einen Gefährten („Jemanden schicken“).',
@@ -715,6 +717,8 @@ function townPanel() {
   const tabs = [['info', 'Übersicht'], ['markt', 'Markt'], ['waren', 'Handwerker'], ['auftraege', `Aufträge (${town.quests.length + relevantQuests(site).length})`]];
   // Truppen werben (banner.js): Bauern im Dorf, Söldner in der Stadt, Geistliche in der Abtei, Ritter auf der Burg
   if (troopOffers(site)) tabs.push(['truppen', 'Truppen werben']);
+  // Karren und Wagen beim Stellmacher (fuhrpark.js)
+  if (fuhrMarkt(site)) tabs.push(['fuhr', 'Stellmacher']);
   // Eigene Betriebe (betriebe.js)
   if (betriebOrt(site)) tabs.push(['betriebe', `Betriebe (${betriebeAt(site).length})`]);
   // Werft im Hafen: eigene Schiffe kaufen, an Bord gehen (flotte.js)
@@ -726,6 +730,7 @@ function townPanel() {
   if (G.ui.tab === 'werft') body = werftView(site);
   if (G.ui.tab === 'betriebe') body = betriebView(site);
   if (G.ui.tab === 'truppen') body = troopView(site);
+  if (G.ui.tab === 'fuhr') body = fuhrView(site);
   if (G.ui.tab === 'info') body = (SHIRES[site.id] ? shireCard(site.id) : '') + townInfo(site);
   if (G.ui.tab === 'markt') body = marketTable(site);
   if (G.ui.tab === 'waren') body = shopView(site);
@@ -799,9 +804,11 @@ function besiegeActions(site) {
 function holdingPanel(site) {
   const h = holdingOf(site), sh = SHIRES[site.id];
   const tabs = [['info', 'Burg'], ['markt', 'Markt'], ['waren', 'Handwerker'], ['wege', 'Wege']];
+  if (fuhrMarkt(site)) tabs.push(['fuhr', 'Stellmacher']);
   if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'info';
   let body = '';
   if (G.ui.tab === 'wege') body = ortWegeView(site);
+  if (G.ui.tab === 'fuhr') body = fuhrView(site);
   if (G.ui.tab === 'info') body = holdingInfo(site, h);
   if (G.ui.tab === 'markt') body = marketTable(site);
   if (G.ui.tab === 'waren') body = shopView(site);
@@ -1250,7 +1257,7 @@ function marketTable(site) {
   ${eigen ? `<div class="row"><button class="btn" data-act="sellstoreall" ${storeVal ? '' : 'disabled'}>Lager verkaufen (etwa ${fmt(storeVal)} Gold)</button></div>
   <p class="hint">Aus dem Burglager verkaufen: Händler holen die Ware ab und behalten ein Zehntel als Fuhrlohn. „Lager verkaufen“ lässt Getreide und Fleisch für sieben Tage am Tisch liegen.</p>` : '<p class="hint">Aus deinem Burglager verkaufst du nur auf deinem eigenen Markt. Hier handelst du mit dem, was du dabeihast; lade Waren in der Burg auf (Burg → Lager → aufladen) oder schick einen Gefährten auf Handelsfahrt (Gefolge → Reisen &amp; Handel).</p>'}
   <p class="hint">Was hier entsteht, ist billig; anderswo ist es gefragt. Getreide kommt im Herbst, das Jahr über wird es knapp und teuer. Händler tragen jeden Tag Ware vom Überfluss zum Mangel; Belagerung und Plünderung schneiden einen Ort ab, im Winter fahren kaum Schiffe.${fairAt(site) ? ` <b>${esc(fairAt(site).name)}:</b> billiger kaufen, besser verkaufen.` : ''}</p>
-  ${fuhrView(site)}`;
+  ${fuhrMarkt(site) ? '<p class="hint">Karren und Planwagen für mehr Laderaum verkauft der Stellmacher: Reiter „Stellmacher“ oben.</p>' : ''}`;
 }
 
 // Eigene Betriebe in Städten und auf Märkten (betriebe.js): gründen, beliefern, Ware verkaufen oder mitnehmen
@@ -1514,9 +1521,12 @@ function castlePanel() {
   const site = castleSite();
   // Aufgebot aus den eigenen Dörfern, Sergeanten und Ritter, wenn die Burg groß genug ist (banner.js)
   if (site && troopOffers(site)) tabs.push(['truppen', 'Truppen']);
+  // Karren und Wagen: daheim baut sie der Stellmacher, sobald ein Stall steht; abgestellte Fuhrwerke spannst du hier an
+  if (site && (fuhrMarkt(site) || fuhrAlle().length)) tabs.push(['fuhr', 'Karren']);
   if (site) tabs.push(['wege', 'Wege']);
   let body = '';
   switch (G.ui.tab) {
+    case 'fuhr': body = fuhrView(site) || '<p class="hint">Ohne Stall baut dir hier niemand einen Karren. Ab der ersten Stufe des Stalls verkauft ihn der Stellmacher daheim, sonst in jeder Stadt und auf jedem Markt.</p>'; break;
     case 'wege': body = ortWegeView(site); break;
     case 'truppen': body = troopView(site); break;
     case 'ausbau': body = homeShireNote() + gateAction() + castleBuild(); break;
@@ -2396,26 +2406,7 @@ function homeShireNote() {
   return `<div class="notice"><p>${esc(homeName())} liegt in der Grafschaft <b>${esc(SHIRES[HOME_SHIRE].name)}</b>. Ihr Sitz ${esc(seat ? seat.name : '')} ist ${esc(ownerPhrase(shireOwner(HOME_SHIRE)))}, und Prinz Johns Vogt verlangt Abgaben von dir. Erobere die Burg zurück, dann gehören dir die Grafschaft, ihre Abgaben und ihre Wolle.</p></div>`;
 }
 
-// ---------------------------------------------------------------- Warenbilder (assets/waren, aus den Gegenstands-Vorlagen)
-const WAREN_BILD = {
-  getreide: 'assets/waren/getreidesack.webp', holz: 'assets/waren/holz.webp', stein: 'assets/waren/steinblock.webp', eisen: 'assets/waren/eisenbarren.webp',
-  wolle: 'assets/waren/wollballen.webp', bier: 'assets/waren/bierfass.webp', salz: 'assets/waren/salzsack.webp', wein: 'assets/waren/weinfass.webp',
-  fleisch: 'assets/waren/fleisch.webp', felle: 'assets/waren/felle.webp', blei: 'assets/waren/bleibarren.webp',
-  // Aus dem Blender-Baukasten (tools/waren_baukasten.py, umgewandelt mit tools/waren.py --bilder)
-  tuch: 'assets/waren/tuchballen.webp', alaun: 'assets/waren/alaun.webp', balken: 'assets/waren/balken.webp',
-  bernstein: 'assets/waren/bernstein.webp', brot: 'assets/waren/brot.webp', buecher: 'assets/waren/buecher.webp',
-  faesser: 'assets/waren/faesser.webp', farbstoff: 'assets/waren/farbstoff.webp', flachs: 'assets/waren/flachs.webp',
-  gerfalke: 'assets/waren/gerfalke.webp', gewuerze: 'assets/waren/gewuerze.webp', glas: 'assets/waren/glas.webp', haeute: 'assets/waren/haeute.webp',
-  hering: 'assets/waren/hering.webp', holzgeschirr: 'assets/waren/holzgeschirr.webp', honig: 'assets/waren/honig.webp',
-  kerzen: 'assets/waren/kerzen.webp', kleider: 'assets/waren/kleider.webp', kupfer: 'assets/waren/kupfer.webp', leder: 'assets/waren/leder.webp',
-  leinen: 'assets/waren/leinen.webp', met: 'assets/waren/met.webp', naegel: 'assets/waren/naegel.webp', oel: 'assets/waren/oel.webp',
-  papier: 'assets/waren/papier.webp', pergament: 'assets/waren/pergament.webp', pelze: 'assets/waren/pelze.webp', raeder: 'assets/waren/raeder.webp',
-  saettel: 'assets/waren/saettel.webp', schmuck: 'assets/waren/schmuck.webp', schuhe: 'assets/waren/schuhe.webp', seide: 'assets/waren/seide.webp',
-  silber: 'assets/waren/silber.webp', stahl: 'assets/waren/stahl.webp', stockfisch: 'assets/waren/stockfisch.webp', teer: 'assets/waren/teer.webp',
-  toepferware: 'assets/waren/toepferware.webp', truhen: 'assets/waren/truhen.webp', wachs: 'assets/waren/wachs.webp',
-  waffen: 'assets/waren/waffen.webp', walrosszahn: 'assets/waren/walrosszahn.webp', werkzeug: 'assets/waren/werkzeug.webp',
-  zinn: 'assets/waren/zinn.webp', zucker: 'assets/waren/zucker.webp',
-};
+// Warenbilder: WAREN_BILD steht in data.js (auch für die Zunftschilder der eigenen Betriebe in render.js)
 function wareIcon(g) { return WAREN_BILD[g] ? `<img class="ware-bild" src="${WAREN_BILD[g]}" alt="" loading="lazy">` : '<span class="ware-bild"></span>'; }
 
 // ---------------------------------------------------------------- Herren und Lehen (herrpolitik.js, lehen.js)

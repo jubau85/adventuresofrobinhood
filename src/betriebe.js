@@ -41,6 +41,38 @@ export function betriebNah(site) {
   const p = G.s && G.s.player;
   return !!site && !!p && Math.hypot(p.x - site.x, p.y - site.y) < (site.cityR || 6) + 14;
 }
+// Das Haus des Betriebs: ein festes Wohnhaus des Ortes, möglichst nah am Markt (gemerkt als Nummer des Hauses in der
+// Welt). render.js hängt dort ein Zunftschild in deiner Farbe mit dem Bild der Ware auf.
+const betrOhneHaus = new Set();
+export function betriebHaus(b) {
+  const W = G.world;
+  if (!W || betrOhneHaus.has(b.id)) return null;
+  const alt = b.haus != null ? W.buildings[b.haus] : null;
+  if (alt && alt.site === b.site && alt.kind === 'house') return alt;
+  const s = siteById(b.site);
+  const belegt = new Set(betrListe().filter((o) => o !== b && o.site === b.site && o.haus != null).map((o) => o.haus));
+  let best = null, bd = Infinity;
+  if (s) for (const h of W.buildings) {
+    if (h.site !== b.site || h.kind !== 'house' || h.tavern || h.smithy || h.kloster || h.speicher || h.bootshaus || belegt.has(h.idx)) continue;
+    const d = Math.hypot(h.x - s.x, h.y - s.y);
+    if (d < bd) { bd = d; best = h; }
+  }
+  if (!best) { betrOhneHaus.add(b.id); return null; }
+  b.haus = best.idx;
+  return best;
+}
+// Die Schilder: Wandpunkt an der rechten Vorderseite des Hauses, Höhe etwas unter der Traufe
+export function betriebSchilder() {
+  if (!G.s || !G.world || !G.s.betriebe || !G.s.betriebe.length) return [];
+  const out = [];
+  for (const b of G.s.betriebe) {
+    const h = betriebHaus(b);
+    if (!h) continue;
+    out.push({ x: h.x + (h.wx || 1) / 2, y: h.y + (h.wy || 1) * 0.12, z: Math.max(11, (h.h || 20) * 0.62), art: b.art, ware: b.art, stufe: b.stufe,
+      label: `Dein Betrieb: ${RECIPES[b.art].name} · ${BETR_STUFE[b.stufe]}` });
+  }
+  return out;
+}
 function betrName(b) { const s = siteById(b.site); return `${RECIPES[b.art].name} in ${s ? s.name : b.site}`; }
 
 // ---------------------------------------------------------------- Gründen, ausbauen, aufgeben
@@ -55,6 +87,7 @@ export function kaufeBetrieb(site, art) {
   G.s.gold -= p;
   G.s.betrSeq = (G.s.betrSeq || 0) + 1;
   betrListe().push({ id: G.s.betrSeq, site: site.id, art, stufe: 1, lager: {}, einkauf: true, verkauf: true, wert: p, seit: G.s.day, woche: { kauf: 0, verkauf: 0, stueck: 0, lohn: 0 } });
+  betriebHaus(betrListe()[betrListe().length - 1]);
   log(`Du setzt in ${site.name} einen ${RECIPES[art].name} ein und stellst Werkstatt und Geld (${p} Gold). Er kauft die Rohstoffe auf dem Markt und verkauft, was er macht; am Tag will er ${BETR_LOHN[1]} Gold Lohn.`, 'good');
   return true;
 }

@@ -3092,7 +3092,7 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
     if (!clearOfBuildings(W, px, py, 0.8, 0.6, 0.1)) continue;
     add({ kind: 'stall', x: px, y: py, color: rpick(rng, cols), noCost: true, wx: 0.8, wy: 0.6 });
   }
-  add({ kind: 'well', x: (M.x0 + M.x1 + 1) / 2 + 0.15, y: (M.y0 + M.y1 + 1) / 2 - 0.25, wx: 0.6, wy: 0.6, noCost: true });
+  add({ kind: 'well', x: (M.x0 + M.x1 + 1) / 2 + 0.15, y: (M.y0 + M.y1 + 1) / 2 - 0.25, wx: 0.4, wy: 0.4, noCost: true });
   // Brunnen an Kreuzungen in den Vierteln
   const streets = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (kind[loc(x, y)] && isStreet(x, y) && !isRing(x, y)) streets.push([x, y]);
@@ -3101,7 +3101,7 @@ function genCity(W, s, rng, add, house, props, smithy, tavern, hasCathedral) {
     if (CITY_DIRS.filter(([dx, dy]) => isStreet(x + dx, y + dy)).length < 3 || (x >= M.x0 - 2 && x <= M.x1 + 2 && y >= M.y0 - 2 && y <= M.y1 + 2)) continue;
     const [dx, dy] = rpick(rng, [[1, 1], [1, -1], [-1, 1], [-1, -1]]), wx = x + 0.5 + dx * 0.72, wy = y + 0.5 + dy * 0.72;
     if (!freeSpot(W, wx, wy, 0.9)) continue;
-    add({ kind: 'well', x: wx, y: wy, wx: 0.6, wy: 0.6, noCost: true });
+    add({ kind: 'well', x: wx, y: wy, wx: 0.4, wy: 0.4, noCost: true });
     placed++;
   }
   for (let k = 0; k < 1 + Math.floor(R / 7); k++) tavern(3, R * 0.8);
@@ -3401,7 +3401,7 @@ function genBuildings(W, s, rng) {
       // Dörfer in den Lücken (doerfer.js): ein paar Katen um Brunnen und Krug, nicht überall ein Schmied
       if (s.klein) { ring(4 + Math.floor(rng() * 3), 2.4, s.clear - 0.8, (x, y) => house(x, y)); if (rng() < 0.4) smithy(); }
       else { ring(8 + Math.floor(rng() * 4), 2.4, s.clear - 0.8, (x, y) => house(x, y)); smithy(); }
-      { const wl = freeArea(W, s.x + 0.9, s.y + 0.7, 0.6, 0.6, 0.2, 3); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
+      { const wl = freeArea(W, s.x + 0.9, s.y + 0.7, 0.6, 0.6, 0.2, 3); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.4, wy: 0.4, noCost: true }); }
       break;
     case 'halle': {
       const lh = freeArea(W, s.x - 0.4, s.y - 1.6, 3.2, 1.4, 0.3, 2.5) || { x: s.x - 0.4, y: s.y - 1.6 };
@@ -3460,9 +3460,9 @@ function genBuildings(W, s, rng) {
         if ((gp = freeArea(W, ref.x + dx, ref.y + dy, 3.6, 3.6, 0.2, 3))) break;
       }
       if (gp) {
-        add({ kind: 'well', x: gp.x, y: gp.y, wx: 0.6, wy: 0.6, noCost: true });
+        add({ kind: 'well', x: gp.x, y: gp.y, wx: 0.4, wy: 0.4, noCost: true });
         for (const u of RASTER) for (const v of RASTER) if (Math.abs(u) > 1 || Math.abs(v) > 1) beet(gp.x + u, gp.y + v);
-      } else { const wl = freeArea(W, s.x + 0.4, s.y + 1.1, 0.6, 0.6, 0.2, 2.5); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.6, wy: 0.6, noCost: true }); }
+      } else { const wl = freeArea(W, s.x + 0.4, s.y + 1.1, 0.6, 0.6, 0.2, 2.5); if (wl) add({ kind: 'well', x: wl.x, y: wl.y, wx: 0.4, wy: 0.4, noCost: true }); }
       // Gemüsebeete: zwei Reihen neben dem Kräutergarten
       const g0 = gp || ref;
       for (const [dx, dy] of [[0, 2.9], [0, -2.9], [4.0, 0], [-4.0, 0]]) {

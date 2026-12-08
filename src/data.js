@@ -2595,3 +2595,24 @@ export const NAMES_M = ['Aelfric', 'Eadric', 'Wulfstan', 'Oswin', 'Godwin', 'Leo
 export const NAMES_F = ['Aelfgifu', 'Edith', 'Godgifu', 'Hilda', 'Mildred', 'Wynflaed', 'Alys', 'Maud', 'Joan', 'Agnes', 'Emma', 'Matilda', 'Gytha', 'Eadgyth'];
 export const EPITHETS = ['Langbein', 'Eisenhand', 'vom Moor', 'aus Wetherby', 'von der Küste', 'Schnellpfeil', 'Rabenhaar', 'Bärentatze', 'Krummnase',
   'von der Furt', 'Zweifinger', 'Steinbrecher', 'Flinkfinger', 'vom Weiher', 'Eichenherz', 'Graumantel', 'Rotbart', 'Hammerfaust', 'Kiesel'];
+
+// ---------------------------------------------------------------- Warenbilder (assets/waren, aus den Gegenstands-Vorlagen)
+export const WAREN_BILD = {
+  getreide: 'assets/waren/getreidesack.webp', holz: 'assets/waren/holz.webp', stein: 'assets/waren/steinblock.webp', eisen: 'assets/waren/eisenbarren.webp',
+  wolle: 'assets/waren/wollballen.webp', bier: 'assets/waren/bierfass.webp', salz: 'assets/waren/salzsack.webp', wein: 'assets/waren/weinfass.webp',
+  fleisch: 'assets/waren/fleisch.webp', felle: 'assets/waren/felle.webp', blei: 'assets/waren/bleibarren.webp',
+  // Aus dem Blender-Baukasten (tools/waren_baukasten.py, umgewandelt mit tools/waren.py --bilder)
+  tuch: 'assets/waren/tuchballen.webp', alaun: 'assets/waren/alaun.webp', balken: 'assets/waren/balken.webp',
+  bernstein: 'assets/waren/bernstein.webp', brot: 'assets/waren/brot.webp', buecher: 'assets/waren/buecher.webp',
+  faesser: 'assets/waren/faesser.webp', farbstoff: 'assets/waren/farbstoff.webp', flachs: 'assets/waren/flachs.webp',
+  gerfalke: 'assets/waren/gerfalke.webp', gewuerze: 'assets/waren/gewuerze.webp', glas: 'assets/waren/glas.webp', haeute: 'assets/waren/haeute.webp',
+  hering: 'assets/waren/hering.webp', holzgeschirr: 'assets/waren/holzgeschirr.webp', honig: 'assets/waren/honig.webp',
+  kerzen: 'assets/waren/kerzen.webp', kleider: 'assets/waren/kleider.webp', kupfer: 'assets/waren/kupfer.webp', leder: 'assets/waren/leder.webp',
+  leinen: 'assets/waren/leinen.webp', met: 'assets/waren/met.webp', naegel: 'assets/waren/naegel.webp', oel: 'assets/waren/oel.webp',
+  papier: 'assets/waren/papier.webp', pergament: 'assets/waren/pergament.webp', pelze: 'assets/waren/pelze.webp', raeder: 'assets/waren/raeder.webp',
+  saettel: 'assets/waren/saettel.webp', schmuck: 'assets/waren/schmuck.webp', schuhe: 'assets/waren/schuhe.webp', seide: 'assets/waren/seide.webp',
+  silber: 'assets/waren/silber.webp', stahl: 'assets/waren/stahl.webp', stockfisch: 'assets/waren/stockfisch.webp', teer: 'assets/waren/teer.webp',
+  toepferware: 'assets/waren/toepferware.webp', truhen: 'assets/waren/truhen.webp', wachs: 'assets/waren/wachs.webp',
+  waffen: 'assets/waren/waffen.webp', walrosszahn: 'assets/waren/walrosszahn.webp', werkzeug: 'assets/waren/werkzeug.webp',
+  zinn: 'assets/waren/zinn.webp', zucker: 'assets/waren/zucker.webp',
+};
