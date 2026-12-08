@@ -22,7 +22,7 @@ export const HAUSSTILE = [
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
 // nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js)
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false };
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false, grafikkarte: true };
 
 export function opts() {
   if (!G.opt) {
@@ -38,6 +38,7 @@ export function setOpt(k, v) {
   try { localStorage.setItem('ritter-optionen', JSON.stringify(G.opt)); } catch (e) { /* ohne Speicher */ }
   if (k === 'aufloesung' && G.onResize) G.onResize();
   if (k === 'haeuser' && G.onLookChanged) G.onLookChanged();
+  if (k === 'grafikkarte' && G.onGrafikWahl) G.onGrafikWahl();
 }
 // Feste Breite in Bildpunkten oder 0 für automatisch
 export function fixedWidth() { const a = opts().aufloesung; return a === 'auto' ? 0 : Number(a) || 0; }
@@ -47,6 +48,8 @@ export function showHitNumbers() { return !!opts().trefferzahlen; }
 export function showFps() { return !!opts().fps; }
 // Gewitter: Blitze hellen das ganze Bild auf und flackern; aus = ruhiger, schwacher Schein
 export function helleBlitze() { return opts().blitze !== false; }
+// Weltbild über die Grafikkarte zeichnen (gpu2d.js); aus: wie früher über das 2D-Bild
+export function grafikkarteAn() { return opts().grafikkarte !== false; }
 // Held greift von selbst an (Gegner in Reichweite, wer ihn bedrängt)? Standard aus: Er kämpft nur, wenn du es sagst
 // (Klick auf den Gegner oder Leertaste)
 export function heldWehrtSich() { return !!opts().selbstwehr; }

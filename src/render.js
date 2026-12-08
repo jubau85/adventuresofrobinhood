@@ -23,7 +23,8 @@ import { NAH3D_TIER } from './nah3d_tiere.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
 import { bodenZone, bodenAnteile, warmAt, schneefreiAt, schneeGrenze } from './boden.js';
-import { showLifeBars, showHitNumbers, houseStyle, helleBlitze } from './optionen.js';
+import { showLifeBars, showHitNumbers, houseStyle, helleBlitze, grafikkarteAn } from './optionen.js';
+import { gpuKontext, gpuWeg } from './gpu2d.js';
 import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './life.js';
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
@@ -9112,7 +9113,29 @@ function drawDayNight(c, w, h, p, cam, z) {
 }
 
 // ---------------------------------------------------------------- Hauptschleife
-export function initRender(cv) { canvas = cv; ctx = cv.getContext('2d'); }
+export function initRender(cv) { canvas = cv; G.onGrafikWahl = grafikWahl; grafikWahl(); }
+// Wer zeichnet das Weltbild: die Grafikkarte (eigene Zeichenfläche unter #view, siehe gpu2d.js) oder wie früher das
+// 2D-Bild von #view. Beim Umschalten in den Optionen und wenn die Grafikkarte verloren geht, ohne Neustart.
+let gpuK = null, gpuGescheitert = false, zweiDBenutzt = false;
+function grafikWahl() {
+  const an = grafikkarteAn() && !gpuGescheitert;
+  if (an && !gpuK) gpuK = gpuKontext(canvas);
+  else if (!an && gpuK) { gpuWeg(gpuK); gpuK = null; }
+  if (gpuK) {
+    // #view bleibt durchsichtig über der Zeichenfläche der Grafikkarte; was das 2D-Bild vorher gemalt hat, weg damit
+    if (zweiDBenutzt) { const c2 = canvas.getContext('2d'); c2.setTransform(1, 0, 0, 1, 0, 0); c2.clearRect(0, 0, canvas.width, canvas.height); }
+    ctx = gpuK;
+  } else { ctx = canvas.getContext('2d'); zweiDBenutzt = true; }
+  G.glAn = !!gpuK;
+  G.gpuStat = gpuK ? () => gpuK.letzt : null;
+}
+// Grafikkarte verloren oder Fehler beim Zeichnen: für den Rest der Sitzung zurück zum 2D-Bild
+function gpuPruefen() {
+  if (!gpuK || !(gpuK.verloren || gpuK.fehler)) return;
+  console.warn('Grafikkarte: zurück zum 2D-Bild', gpuK.fehler || 'Zeichenfläche verloren');
+  gpuGescheitert = true;
+  grafikWahl();
+}
 
 export function resetRender() {
   chunkCache.clear();
@@ -9133,6 +9156,7 @@ export function releaseRender() {
   minimapBase = null;
   lowCv = null; lowCtx = null;
   for (const cv of [canvas]) if (cv) { cv.width = 1; cv.height = 1; }
+  if (gpuK) gpuK.freigeben();
 }
 
 export function onSeasonChanged() { chunkCache.clear(); partCache.clear(); minimapBase = null; G.castleDirty = true; G.staticDirty = true; partLook = ''; }
@@ -9282,6 +9306,8 @@ export function render() {
   const { w, h, dpr } = G.view;
   const cam = G.cam;
   const z = cam.zoom;
+  gpuPruefen();
+  if (gpuK) gpuK.bildAnfang();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#1a2018';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -9604,6 +9630,7 @@ export function render() {
   drawEventPointers(ctx, w, h);
   drawCelebration(ctx, dt);
   drawCompass(ctx, w, h);
+  if (gpuK) gpuK.flush();
 }
 
 function drawCompass(c, w, h) {

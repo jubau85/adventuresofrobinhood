@@ -1364,7 +1364,7 @@ function perfTick(dt) {
   const P = G.perf, f = Math.round(P.fps), gr = grafikInfo();
   fpsEl.hidden = false;
   fpsEl.className = f >= 50 ? 'gut' : f >= 30 ? 'mittel' : 'schlecht';
-  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}${nah3dStats.figuren ? ` · 3D ${nah3dStats.figuren} (${nah3dStats.ms.toFixed(1)} ms)` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}\nGrafik: ${gr.soft ? `Prozessor statt Grafikkarte (${gr.karte})` : gr.karte}${G.glAn ? ' · WebGL2' : ''}`;
+  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}${nah3dStats.figuren ? ` · 3D ${nah3dStats.figuren} (${nah3dStats.ms.toFixed(1)} ms)` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}\nGrafik: ${gr.soft ? `Prozessor statt Grafikkarte (${gr.karte})` : gr.karte}${G.glAn && G.gpuStat ? ` · Welt über WebGL2 (${G.gpuStat().aufrufe} Aufrufe, ${G.gpuStat().hoch} hochgeladen)` : ' · Welt über 2D-Bild'}`;
 }
 
 let last = performance.now(), hudT = 0, miniT = 0;
