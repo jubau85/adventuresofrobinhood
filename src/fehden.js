@@ -235,7 +235,9 @@ G.herrenTurnierRitter = (site, day, n = 3, r = 380) => {
   if (!G.herrenNahe || fhGast() || !(n > 0)) return [];
   // Zum Turnier der Christen reiten keine Herren des Kalifen (und umgekehrt)
   const islam = site.faction === 'almohaden';
-  const lords = G.herrenNahe(site.x, site.y, r, true).filter((x) => !herrFreiwild(x.id) && ((herrById(x.id) || {}).faction === 'almohaden') === islam).slice(0, n);
+  // Wer ein Ross in den Schranken getötet hat, ist Jahr und Tag gesperrt (tournament.js) und wird nicht eingeladen
+  const gesp = G.s.tjGesperrt || {};
+  const lords = G.herrenNahe(site.x, site.y, r, true).filter((x) => !herrFreiwild(x.id) && !(gesp[x.name] > G.s.day) && ((herrById(x.id) || {}).faction === 'almohaden') === islam).slice(0, n);
   if (G.herrenEinladen) G.herrenEinladen(lords.map((x) => x.id), site.id, day);
   return lords.map((x) => {
     const l = herrById(x.id), o = herrState(l);
@@ -245,10 +247,20 @@ G.herrenTurnierRitter = (site, day, n = 3, r = 380) => {
   });
 };
 // Ausgang eines Gangs (win, lose: Einträge der Liste; unhorsed: aus dem Sattel gehoben)
-G.herrenTurnierGang = (win, lose, unhorsed) => {
+G.herrenTurnierGang = (win, lose, unhorsed, foul = false) => {
   if (fhGast() || !win || !lose) return;
   const wh = win.herr, lh = lose.herr;
   const wMe = !!(win.me || win.player), lMe = !!(lose.me || lose.player);
+  // Ins Pferd gestoßen und es getötet (tournament.js, W19): Schande für den Stoßenden, Groll beim Herrn des Pferdes
+  if (foul) {
+    if (lh) fhEhre(lh, -5);
+    if (wh && lh) fhAddRel(wh, lh, -25);
+    else if (wh && lMe) {
+      fhAddHeld(wh, -20);
+      log(`${fhCap(win.name)} vergisst dir das getötete Ross nicht so bald.`, 'info');
+    }
+    return;
+  }
   if (lh) fhEhre(lh, unhorsed ? -3 : -2);
   if (wh) fhEhre(wh, 2);
   if (wh && lh) fhAddRel(lh, wh, unhorsed ? -18 : -10);

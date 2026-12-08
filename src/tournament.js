@@ -3,7 +3,7 @@
 // Wer ein Pferd hat und das Startgeld zahlt, reitet mit: Die Lanze im rechten Moment senken.
 
 import { G, log, homeName, playerColor, ortBelagert } from './state.js';
-import { FACTIONS, T, CHUNK, MAP_K, ROSS } from './data.js';
+import { FACTIONS, T, CHUNK, MAP_K, ROSS, DAYS_PER_SEASON } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { makeUnit, rebuildUnits, partyMembers, faceDir, laufPlus } from './units.js';
 import { isoX, isoY } from './iso.js';
@@ -104,12 +104,12 @@ function heraldText(tr, s) {
 // Die Liste: die Herren der Gegend (fehden.js lädt sie ein, sie reiten mit ihrem Gefolge hin), dazu Ritter aus den
 // Orten ringsum und fahrende Ritter
 function tjListe(site, day, herren, r = 380) {
-  const lords = G.herrenTurnierRitter ? G.herrenTurnierRitter(site, day, herren, r) : [];
+  const lords = (G.herrenTurnierRitter ? G.herrenTurnierRitter(site, day, herren, r) : []).filter((k) => !tjGesperrt(k.name));
   const cols = KNIGHT_COLS.slice().sort(() => Math.random() - 0.5);
   const out = lords.map((k, i) => ({ ...k, col: /^#[0-9a-f]{6}$/i.test(k.col || '') ? k.col : cols[i % cols.length] }));
   for (const name of knightsFor(site, 8)) {
     if (out.length >= 8) break;
-    if (out.some((k) => k.name === name)) continue;
+    if (out.some((k) => k.name === name) || tjGesperrt(name)) continue;
     out.push({ name, col: cols[out.length % cols.length], skill: Math.round(rand(0.3, 0.85) * 100) / 100 });
   }
   return out;
@@ -316,7 +316,7 @@ export function tourneyIsMe(k) { return tjMe(k); }
 export function tourneyPending() { return performance.now() - tjPend < 6000; }
 // Wer das Turnier selbst ausrichtet, reitet ohne Startgeld
 export function tourneyFee(tr) { const h = G.s.hostedTourney; return h && h.site === tr.site && h.day === tr.day ? 0 : tr.fee; }
-export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneyJoined(tr) && !tourneyPending() && G.s.gold >= tourneyFee(tr) && !(G.tour && G.tour.stage !== 'warten'); }
+export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneySperre() && !tourneyJoined(tr) && !tourneyPending() && G.s.gold >= tourneyFee(tr) && !(G.tour && G.tour.stage !== 'warten'); }
 export function joinTourney() {
   const tr = G.s.tourney;
   if (!tr || !canJoin(tr)) return false;
@@ -411,6 +411,8 @@ export function heroldAnsprechen(frage) {
   if (tourneyJoined(tr)) { sag(`Euer Name steht in der Liste, Herr. ${heroldWann(tr) === 'heute' ? 'Heute' : heroldWann(tr)[0].toUpperCase() + heroldWann(tr).slice(1)} ab der zehnten Stunde!`); return true; }
   if (tourneyPending()) return true;
   if (G.tour && G.tour.stage !== 'warten') { sag('Die Liste ist geschlossen, Herr. Schaut zu und jubelt!'); log('Das Turnier hat schon begonnen, der Herold nimmt niemanden mehr auf.', 'bad'); return true; }
+  const sp = tourneySperre();
+  if (sp) { sag(`Euer Name ist gesperrt bis Tag ${sp.bis}, Herr. Wer ein Ross in den Schranken tötet, reitet Jahr und Tag nicht mit.`); log(`Der Herold weist dich ab: Du bist bis Tag ${sp.bis} von den Turnieren ausgeschlossen.`, 'bad'); return true; }
   if (!p.eq.pferd) { sag('Ohne Ross kein Tjost, Herr!'); log('Der Herold schickt dich fort: Ohne Pferd kannst du nicht tjosten.', 'bad'); return true; }
   if (G.s.gold < fee) { sag(`Das Startgeld beträgt ${fee} Gold, Herr.`); log(`Dir fehlt das Startgeld von ${fee} Gold.`, 'bad'); return true; }
   const text = `Der Herold von ${s ? s.name : 'den Schranken'}: „Turnier ${heroldWann(tr)}, acht Ritter, drei Runden. Dem Sieger winken ${tr.prize} Gold. ${fee ? `Das Startgeld beträgt ${fee} Gold.` : 'Ihr richtet aus, Ihr reitet ohne Startgeld.'} Soll ich Euren Namen in die Liste schreiben?“`;
@@ -612,6 +614,8 @@ export function endTour() {
   const t = G.tour;
   if (!t) return;
   G.peasants = G.peasants.filter((v) => !v.spectator);
+  // Ist das Turnier vorbei, geht auch der Herold
+  if (!G.s.tourney || G.s.tourney.done) heroldWeg();
   G.extras = tjHerold ? [tjHerold] : [];
   const p = G.s.player;
   p.lance = false; p.lanceDown = false; p.lanceBroken = false;
@@ -732,9 +736,9 @@ function beginMatch(t, a, b, round) {
   for (const k of [a, b]) { k.u.lance = true; k.u.lanceDown = false; k.u.lanceBroken = false; k.u.mounted = true; }
   return m;
 }
-// Neue Phase eines Gangs. Frische Lanzen nur beim ersten Anlauf (danach reitet, wessen Lanze brach, mit dem Stumpf)
+// Neue Phase eines Gangs. Vor jedem Anlauf reicht der Knappe eine frische Lanze, auch wenn die alte heil blieb
 function setPhase(t, m, ph, tt = 0) {
-  if (ph === 'anlauf' && m.phase === 'aufstellen') { m.a.u.lanceBroken = false; m.b.u.lanceBroken = false; }
+  if (ph === 'anlauf') { m.a.u.lanceBroken = false; m.b.u.lanceBroken = false; }
   m.phase = ph; m.t = tt;
   if (ph === 'anlauf') {
     // Die Pferde galoppieren an (Geräuschliste: Tjost Anlauf)
@@ -910,9 +914,12 @@ export function joustPress() {
   return true;
 }
 
+// Wie gut die Lanze kam (0–1). Viel zu früh gesenkt (mehr als doppelt so weit vor dem Ziel wie das Fenster breit ist)
+// sinkt die Spitze tief und fährt womöglich ins Pferd des Gegners: Das zählt als -1 (strike: Pferd getroffen).
 function aimQuality(aim) {
   if (!aim || aim.pressed === null) return { q: 0, why: 'Die Lanze kam nicht herunter!' };
   const d = Math.abs(aim.pressed - aim.c);
+  if (aim.pressed < aim.c - aim.w) return { q: -1, why: 'Viel zu früh gesenkt, die Spitze sinkt!' };
   if (d > aim.w / 2) return { q: 0, why: aim.pressed < aim.c ? 'Zu früh gesenkt!' : 'Zu spät gesenkt!' };
   return { q: 1 - d / (aim.w / 2), why: null };
 }
@@ -926,22 +933,29 @@ function stability(k) {
   return clamp((u.st.def || 0) / 40 + (u.st.horse ? (u.st.horse.def || 0) / 10 : 0) + (u.level || 1) * 0.02, 0, 0.6);
 }
 
+// Ganz daneben (q < 0): Die tiefe Lanze trifft oft das Pferd des Gegners, manchmal tödlich (W19)
+const TJ_PFERD = 0.6, TJ_PFERD_TOT = 0.4;
 function strike(q, foeStab) {
+  if (q < 0) return Math.random() < TJ_PFERD ? (Math.random() < TJ_PFERD_TOT ? 'pferdtot' : 'pferd') : 'verfehlt';
   if (q <= 0.05) return 'verfehlt';
   if (q < 0.45) return 'treffer';
   if (q < 0.8) return Math.random() < 0.65 ? 'bruch' : 'treffer';
   return Math.random() < 0.45 + (q - 0.8) * 1.5 - foeStab * 0.3 ? 'abwurf' : 'bruch';
 }
 
-const PTS = { verfehlt: 0, treffer: 1, bruch: 2, abwurf: 3 };
-const SHOUT = { verfehlt: 'Verfehlt', treffer: 'Treffer!', bruch: 'Lanzenbruch!', abwurf: 'Abgeworfen!' };
+const PTS = { verfehlt: 0, treffer: 1, bruch: 2, abwurf: 3, pferd: -1, pferdtot: 0 };
+const SHOUT = { verfehlt: 'Verfehlt', treffer: 'Treffer!', bruch: 'Lanzenbruch!', abwurf: 'Abgeworfen!', pferd: 'Das Pferd getroffen!', pferdtot: 'Das Pferd stürzt!' };
+const TJ_FOUL = { pferd: 1, pferdtot: 1 };
 
 // Nur wer das Turnier führt (Einzelspiel, Gastgeber), wertet; die Gäste bekommen das Ergebnis (gang)
 function resolvePass(t, m) {
-  const qNpc = (k) => clamp(k.skill + rand(-0.38, 0.22), 0, 1);
+  // Ein schwacher Computer-Ritter zielt hin und wieder ganz daneben (wie der Spieler, der viel zu früh senkt)
+  const qNpc = (k) => { const q = k.skill + rand(-0.38, 0.22); return q < 0 ? -1 : clamp(q, 0, 1); };
   const qOf = (k, side) => (k.me ? (m.myQ ?? 0) : k.human ? (m.q[side + m.pass] ?? 0) : qNpc(k));
-  const ra = strike(qOf(m.a, 'a'), stability(m.b)), rb = strike(qOf(m.b, 'b'), stability(m.a));
-  m.ptsA += Math.min(2, PTS[ra]); m.ptsB += Math.min(2, PTS[rb]);
+  const ra = strike(qOf(m.a, 'a'), stability(m.b));
+  let rb = strike(qOf(m.b, 'b'), stability(m.a));
+  if (ra === 'pferdtot' && rb === 'pferdtot') rb = 'pferd';
+  m.ptsA = Math.max(0, m.ptsA + Math.min(2, PTS[ra])); m.ptsB = Math.max(0, m.ptsB + Math.min(2, PTS[rb]));
   passFx(t, m, ra, rb);
   tjSend(t, { e: 'gang', a: m.a.i, b: m.b.i, p: m.pass, ra, rb, pa: m.ptsA, pb: m.ptsB });
 }
@@ -962,12 +976,21 @@ function passFx(t, m, ra, rb) {
   const fall = ra === 'abwurf' || rb === 'abwurf';
   sfxAt(fall ? 'TUR-006' : ra === 'verfehlt' && rb === 'verfehlt' ? 'TUR-005' : 'TUR-004', t.lx, t.ly, 0.9, 40);
   if (fall) sfxAt('TUR-013', t.lx, t.ly, 1, 30);
-  fxText(B, SHOUT[ra], ra === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
-  fxText(A, SHOUT[rb], rb === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
+  const farbe = (r) => (TJ_FOUL[r] ? '#ff6a50' : r === 'verfehlt' ? '#e8dcc8' : '#ffd84a');
+  fxText(B, SHOUT[ra], farbe(ra));
+  fxText(A, SHOUT[rb], farbe(rb));
   if (ra === 'bruch' || ra === 'abwurf') { A.lanceBroken = true; splinter(t.lx, t.ly, A); }
   if (rb === 'bruch' || rb === 'abwurf') { B.lanceBroken = true; splinter(t.lx, t.ly, B); }
   if (ra === 'abwurf') unhorse(m.b, m);
   if (rb === 'abwurf') unhorse(m.a, m);
+  // Ins Pferd gestoßen: Es wiehert und scheut; stirbt es, stürzt der Reiter mit ihm und der Stoßende ist aus dem Turnier
+  if (TJ_FOUL[ra] || TJ_FOUL[rb]) {
+    sfxAt('PFD-006', t.lx, t.ly, 1, 30);
+    if (ra === 'pferdtot') horseDown(m.b, m, m.a);
+    if (rb === 'pferdtot') horseDown(m.a, m, m.b);
+    shout(t, ['Schande!', 'Das arme Tier!', 'Pfui!', 'Ins Pferd, der Feigling!']);
+    return;
+  }
   if (ra !== 'verfehlt' || rb !== 'verfehlt') { t.cheer = 2.2; shout(t, ra === 'abwurf' || rb === 'abwurf' ? ['Aaah!', 'Er fällt!', 'Was für ein Stoß!'] : ['Hurra!', 'Gut getroffen!', 'Noch einmal!']); }
 }
 
@@ -984,7 +1007,7 @@ function splinter(x, y, u) {
   }
 }
 
-function unhorse(k, m) {
+function unhorse(k, m, tot = false) {
   const u = k.u;
   m.unhorsed = m.unhorsed || k;
   u.mounted = false; u.lance = false; u.lanceDown = false;
@@ -992,24 +1015,35 @@ function unhorse(k, m) {
   u.downT = 4.5; u.downTotal = 4.5; u.fallT = G.time; u.downDir = -(u.facing || 1);
   u.moving = false; u.run = false; u.path = null; u.tRoute = null;
   G.fx.push({ kind: 'staub', x: u.x, y: u.y, t: 0, dur: 1.2 });
-  G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.human ? '#7a5232' : '#3a2a22', look: k.human ? null : u.lookObj, t: 0, dur: 3 });
+  if (!tot) G.fx.push({ kind: 'pferd', x: u.x, y: u.y, vx: (u.facing || 1) * 2.2, vy: -(u.facing || 1) * 2.2, col: k.human ? '#7a5232' : '#3a2a22', look: k.human ? null : u.lookObj, t: 0, dur: 3 });
   // Den Helden eines Mitspielers wirft dessen eigenes Spiel zur Seite (seine Meldung bringt ihn dorthin)
   u.tjHold = 0;
   if (!(k.human && !k.me) && !u.stand) u.y += k === m.a ? -0.7 : 0.7;
   if (k.me) {
     const p = G.s.player;
     p.hp = Math.max(1, Math.round(p.hp - p.st.maxHp * 0.25));
-    log('Du wirst aus dem Sattel gehoben und landest hart im Sand!', 'bad');
+    log(tot ? 'Dein Pferd bricht unter dir zusammen, du stürzt hart in den Sand!' : 'Du wirst aus dem Sattel gehoben und landest hart im Sand!', 'bad');
   }
+}
+// Das Pferd von k ist tot (culprit stieß hinein): Es bleibt liegen, bis die Knechte es fortschaffen, der Reiter stürzt.
+// Der Stoßende hat den Gang verwirkt (endMatch), wird gesperrt und zahlt Buße (tjFoul).
+function horseDown(k, m, culprit) {
+  m.foul = m.foul || culprit;
+  const u = k.u, f = u.facing || 1, p = k.me ? G.s.player : null;
+  const animal = p && !ROSS[p.eq.pferd] ? 'klepper' : 'schlachtross';
+  G.fx.push({ kind: 'kadaver', x: u.x + f * 0.6, y: u.y + (k === m.a ? -0.3 : 0.3), animal, facing: f, away: false, t: 0, dur: 16 });
+  G.fx.push({ kind: 'staub', x: u.x, y: u.y, t: 0, dur: 1.4 });
+  unhorse(k, m, true);
 }
 
 function endMatch(t, m) {
   let win, lot = false;
-  if (m.unhorsed) win = m.unhorsed === m.a ? m.b : m.a;
+  if (m.foul) win = m.foul === m.a ? m.b : m.a;
+  else if (m.unhorsed) win = m.unhorsed === m.a ? m.b : m.a;
   else if (m.ptsA !== m.ptsB) win = m.ptsA > m.ptsB ? m.a : m.b;
   else { win = Math.random() < 0.5 ? m.a : m.b; lot = true; }
   const lose = win === m.a ? m.b : m.a;
-  tjSend(t, { e: 'ende', a: m.a.i, b: m.b.i, w: win.i, lot, pa: m.ptsA, pb: m.ptsB, r: t.round, un: m.unhorsed ? m.unhorsed.i : -1 });
+  tjSend(t, { e: 'ende', a: m.a.i, b: m.b.i, w: win.i, lot, pa: m.ptsA, pb: m.ptsB, r: t.round, un: m.unhorsed ? m.unhorsed.i : -1, fo: m.foul ? m.foul.i : -1 });
   applyEnd(t, m, win, lose, lot);
 }
 // Ausgang eines Gangs, bei allen gleich: Jeder bekommt Ruhm und Preis für seinen eigenen Helden
@@ -1017,9 +1051,11 @@ function applyEnd(t, m, win, lose, lot) {
   lose.out = true;
   m.lot = lot;
   // Ehre und Groll der Herren (fehden.js); gerechnet beim Gastgeber
-  if (!t.mirror && G.herrenTurnierGang) G.herrenTurnierGang(win, lose, !!m.unhorsed && m.unhorsed === lose);
+  const foul = !!m.foul && m.foul === lose;
+  if (!t.mirror && G.herrenTurnierGang) G.herrenTurnierGang(win, lose, !foul && !!m.unhorsed && m.unhorsed === lose, foul);
   const score = `${Math.max(m.ptsA, m.ptsB)}:${Math.min(m.ptsA, m.ptsB)}${m.lot ? ', das Los entscheidet' : ''}`;
-  if (win.me) log(`Du besiegst ${akk(lose.name)}${m.unhorsed ? ' und hebst ihn aus dem Sattel' : ` nach Punkten (${score})`}!`, 'good');
+  if (foul) tjFoul(t, win, lose);
+  else if (win.me) log(`Du besiegst ${akk(lose.name)}${m.unhorsed ? ' und hebst ihn aus dem Sattel' : ` nach Punkten (${score})`}!`, 'good');
   else if (lose.me) {
     log(`${win.name} besiegt dich${m.unhorsed ? '' : ` nach Punkten (${score})`}. Für dich ist das Turnier vorbei.`, 'bad');
     const r = t.round;
@@ -1040,6 +1076,36 @@ function applyEnd(t, m, win, lose, lot) {
   t.match = null;
   t.pauseT = 4;
   for (const k of [m.a, m.b]) k.u.tRoute = null;
+}
+
+// ---------------------------------------------------------------- Sperre und Buße (W19)
+// Wer ein Pferd in den Schranken tötet, verliert den Gang, reitet Jahr und Tag in keinem Turnier und zahlt Buße an
+// den Herrn des Pferdes. Der Spieler zahlt aus seiner Kasse (reicht sie nicht, verdoppelt sich die Sperre); ein
+// Computer-Ritter steht für die Zeit in keiner Liste (G.s.tjGesperrt, beim Gastgeber). Wessen Pferd starb, bekommt
+// ein gleichwertiges Ross gestellt und die Buße.
+export const TJ_SPERRE = DAYS_PER_SEASON * 4 + 1;
+const tjBusse = (tr) => Math.round(clamp((tr ? tr.prize : 200) * 0.8, 120, 600));
+export function tourneySperre() { const b = G.s.tjSperre; return b && G.s.day < b.bis ? b : null; }
+function tjGesperrt(name) { const g = G.s.tjGesperrt; return !!g && g[name] > G.s.day; }
+function tjFoul(t, win, lose) {
+  const busse = tjBusse(t.tr);
+  const gen = (n) => n.replace(/^Der /, 'des ').replace(/^Die /, 'der ');
+  if (lose.me) {
+    const zahl = Math.min(G.s.gold, busse);
+    G.s.gold -= zahl;
+    const bis = G.s.day + (zahl < busse ? 2 : 1) * TJ_SPERRE;
+    G.s.tjSperre = { bis, site: t.tr.site };
+    G.s.renown = Math.max(0, (G.s.renown || 0) - 5);
+    log(`Deine Lanze hat das Ross ${win.me ? '' : `von ${win.name} `}getötet. Die Richter erklären den Gang für verwirkt: Jahr und Tag darfst du in keinem Turnier reiten (bis Tag ${bis}), und du zahlst ${zahl} Gold Buße${zahl < busse ? '. Weil deine Kasse nicht reicht, gilt die Sperre doppelt so lang' : ''}. Ruhm -5.`, 'bad');
+  } else if (win.me) {
+    G.s.gold += busse;
+    log(`${lose.name} hat dein Pferd getötet! Er verliert den Gang und ist für Jahr und Tag von den Turnieren ausgeschlossen. Er stellt dir ein gleichwertiges Ross und zahlt ${busse} Gold Buße an dich.`, 'good');
+  } else if (tjHear(t, 40)) log(`${lose.name} stößt ${gen(win.name)} Pferd tot. Die Richter schließen ihn für Jahr und Tag von den Turnieren aus, und er muss Buße zahlen.`, 'bad');
+  if (!lose.human && !t.mirror) {
+    const g = G.s.tjGesperrt || (G.s.tjGesperrt = {});
+    for (const n in g) if (!(g[n] > G.s.day)) delete g[n];
+    g[lose.name] = G.s.day + TJ_SPERRE;
+  }
 }
 
 function crown(t, k) {
@@ -1189,6 +1255,7 @@ export function tourneyNet(d) {
       if (!m || (w !== m.a && w !== m.b)) { const l = K(d.w === d.a ? d.b : d.a); if (l) l.out = true; if (t.match && (t.match.a === w || t.match.b === w)) quietEnd(t); break; }
       m.ptsA = d.pa | 0; m.ptsB = d.pb | 0; t.round = d.r | 0;
       if (d.un >= 0 && !m.unhorsed && K(d.un)) m.unhorsed = K(d.un);
+      if (d.fo >= 0 && !m.foul && K(d.fo)) m.foul = K(d.fo);
       applyEnd(t, m, w, w === m.a ? m.b : m.a, !!d.lot);
       break;
     }
@@ -1202,7 +1269,7 @@ export function tourneyLance(seat, d) {
   if (!m || t.mirror || !d || !seat || d.s !== t.sig || d.a !== m.a.i || d.b !== m.b.i || d.p !== m.pass || m.resolved) return;
   const side = m.a.human && m.a.seat === seat ? 'a' : m.b.human && m.b.seat === seat ? 'b' : null;
   if (!side || m.q[side + m.pass] !== undefined) return;
-  m.q[side + m.pass] = clamp(+d.q || 0, 0, 1);
+  m.q[side + m.pass] = clamp(+d.q || 0, -1, 1);
 }
 
 // Schranken, Tribüne und Zelte stehen am Vortag und am Turniertag

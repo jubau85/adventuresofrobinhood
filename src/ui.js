@@ -50,7 +50,7 @@ import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
   dorfBauGrund, dorfBauKosten, dorfBauArt,
 } from './dynamics.js';
-import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney, tourneyErsetztText } from './tournament.js';
+import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, tourneySperre, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney, tourneyErsetztText } from './tournament.js';
 import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
 import { hochzeit, hochzeitView, hochzeitBild, hzTagWahl, hzStufeWahl, hzGastWahl, hzZukaufWahl, hzEinladen } from './hochzeit.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
@@ -1124,10 +1124,11 @@ function tourneyAction(site) {
   let btn;
   if (tourneyJoined(tr)) btn = '<span class="chip">Angemeldet</span>';
   else if (tourneyPending()) btn = '<span class="chip">Die Herolde tragen dich ein …</span>';
+  else if (tourneySperre()) btn = `<span class="chip">Gesperrt bis Tag ${tourneySperre().bis}</span>`;
   else if (!p.eq.pferd) btn = '<span class="chip">Ohne Pferd kein Tjost</span>';
   else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${tourneyFee(tr) ? `${fmt(tr.fee)} Gold` : 'Mitreiten'}</button>`;
   return `<h3>Turnier ${when}</h3>
-    <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment. Ab der zehnten Stunde bei den Schranken sein! Eintragen kannst du dich hier oder beim Herold an den Schranken.</p><p class="muted">${names}</p></div>${btn}</div>`;
+    <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment, aber nicht viel zu früh: Eine tief gesenkte Spitze fährt ins Pferd des Gegners, und wer ein Ross tötet, ist Jahr und Tag gesperrt und zahlt Buße. Ab der zehnten Stunde bei den Schranken sein! Eintragen kannst du dich hier oder beim Herold an den Schranken.</p><p class="muted">${names}</p></div>${btn}</div>`;
 }
 
 // Wiederaufbau stiften oder nach einem Überfall Sühne leisten
