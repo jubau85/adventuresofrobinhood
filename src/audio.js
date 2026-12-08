@@ -291,8 +291,67 @@ const FILES = {
 const buffers = {}, loadFailed = {};
 let fileBus = null, want = { music: null }, track = null, restUntil = 0;
 
-// Was gerade laufen soll: ein Musikstück (Name aus FILES oder null). Den Hintergrund wählt klangbett.js (setBeds).
+// Musik nach Lage (main.js bestimmt die Lage, hier wird das Stück gewählt): Jahreszeiten, Schlacht, Belagerung,
+// Hochzeitsfest. Die gelieferten Stücke sind 3–6 dB lauter als welt_sommer; der Pegel je Stück gleicht sie auf dessen
+// Lautheit an (gemessen mit EBU R128: welt_sommer −16,4 LUFS), damit sie nicht über Geräusche und Hintergrund
+// hinwegspielen. Entpackt belegt ein Stück von zwei Minuten gut 40 MB: Diese Stücke laden erst, wenn sie dran sind,
+// und werden nach MUSIK_FREI Sekunden ohne Gebrauch wieder freigegeben.
+const MUSIK = {
+  m_fruehling: ['assets/musik/lage/fruehling.mp3', 0.56],
+  m_fruehling_linden: ['assets/musik/lage/fruehling_linden.mp3', 0.58],
+  m_sommer: ['assets/musik/lage/sommer.mp3', 0.47],
+  m_herbst: ['assets/musik/lage/herbst.mp3', 0.53],
+  m_winter: ['assets/musik/lage/winter.mp3', 0.63],
+  m_winter_lied: ['assets/musik/lage/winter_lied.mp3', 0.75],
+  m_schlacht: ['assets/musik/lage/schlacht.mp3', 0.7],
+  m_belagerung: ['assets/musik/lage/belagerung.mp3', 0.54],
+  m_hochzeit: ['assets/musik/lage/hochzeit.mp3', 0.66],
+};
+const LAGEN = {
+  fruehling: ['m_fruehling', 'm_fruehling_linden'],
+  sommer: ['m_sommer', 'welt_sommer'],
+  herbst: ['m_herbst'],
+  winter: ['m_winter', 'm_winter_lied'],
+  schlacht: ['m_schlacht'],
+  belagerung: ['m_belagerung'],
+  hochzeit: ['m_hochzeit'],
+};
+// Zwischen zwei Stücken: in der Welt eine längere Pause nur mit Hintergrund, in Schlacht, Belagerung und Fest kaum eine
+const LAGE_DICHT = new Set(['schlacht', 'belagerung', 'hochzeit']);
+const MUSIK_FREI = 90;
+const musikLaedt = {}, musikZuletzt = {}, lageZuletzt = {};
+let musikDran = null;
+
+// Was gerade laufen soll: eine Lage aus LAGEN oder ein einzelnes Stück aus FILES (Titelbild), oder null. Den
+// Hintergrund wählt klangbett.js (setBeds).
 export function setScene(music) { want = { music: music || null }; }
+
+function lageListe() { return !enabled || !want.music ? null : LAGEN[want.music] || [want.music]; }
+function musikPegel(id) { return MUSIK[id] ? MUSIK[id][1] : 1; }
+// Das nächste Stück der Lage: nicht das zuletzt gespielte, wenn es mehrere gibt, und keins, das nicht laden will
+function musikWahl(liste) {
+  const ok = liste.filter((id) => !loadFailed[id]);
+  if (!ok.length) return null;
+  const rest = ok.length > 1 ? ok.filter((id) => id !== lageZuletzt[want.music]) : ok;
+  return rest[Math.floor(Math.random() * rest.length)];
+}
+function musikLaden(id) {
+  if (buffers[id] || loadFailed[id] || musikLaedt[id] || !MUSIK[id]) return;
+  musikLaedt[id] = true;
+  urlBytes(MUSIK[id][0])
+    .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+    .then((buf) => { buffers[id] = buf; musikZuletzt[id] = ac.currentTime; })
+    .catch(() => { loadFailed[id] = true; })
+    .then(() => { musikLaedt[id] = false; });
+}
+function musikFreigeben() {
+  const now = ac.currentTime;
+  if (track && MUSIK[track.id]) musikZuletzt[track.id] = now;
+  if (musikDran) musikZuletzt[musikDran] = now;
+  for (const id of Object.keys(MUSIK)) if (buffers[id] && now - (musikZuletzt[id] || 0) > MUSIK_FREI) delete buffers[id];
+}
+// Alle Stücke der Lage laden nicht: Nur dann springt die erzeugte Musik ein
+function musikFehlt() { const l = lageListe(); return !!l && l.every((id) => loadFailed[id]); }
 
 // Eingebettete Dateien (data-URL) direkt entpacken: Manche Seiten erlauben keinen Abruf von data-URLs
 function urlBytes(url) {
@@ -340,12 +399,24 @@ function stopTrack(t, tc = 1.2) {
   setTimeout(() => { try { t.src.stop(); } catch (e) { /* schon aus */ } t.g.disconnect(); }, tc * 6000);
 }
 
-// Musikstück einmal ganz, dann eine Pause nur mit Hintergrund, dann wieder von vorn
+// Ein Stück der Lage einmal ganz, dann eine Pause (in der Welt nur mit Hintergrund), dann das nächste. Wechselt die Lage,
+// blendet das laufende Stück aus und das neue ein, sobald es geladen ist.
 function updateFiles() {
-  const m = enabled && want.music && buffers[want.music] ? want.music : null;
-  if (track && track.id !== m) { stopTrack(track); track = null; restUntil = 0; }
-  if (track && ac.currentTime >= track.endsAt - 0.05) { track = null; restUntil = ac.currentTime + 18 + Math.random() * 22; }
-  if (!track && m && ac.currentTime >= restUntil) track = startTrack(m, false, 0.9);
+  const liste = lageListe();
+  if (track && !(liste && liste.includes(track.id))) { stopTrack(track); track = null; restUntil = 0; musikDran = null; }
+  if (track && ac.currentTime >= track.endsAt - 0.05) {
+    lageZuletzt[want.music] = track.id; track = null;
+    restUntil = ac.currentTime + (LAGE_DICHT.has(want.music) ? 2 + Math.random() * 3 : 18 + Math.random() * 22);
+  }
+  if (!track && liste) {
+    if (!musikDran || !liste.includes(musikDran) || loadFailed[musikDran]) musikDran = musikWahl(liste);
+    if (musikDran) {
+      musikLaden(musikDran);
+      if (buffers[musikDran] && ac.currentTime >= restUntil) { track = startTrack(musikDran, false, 0.9 * musikPegel(musikDran)); musikDran = null; }
+    }
+  }
+  if (!liste) musikDran = null;
+  musikFreigeben();
   updateBeds();
   updateLoops();
 }
@@ -919,10 +990,10 @@ export function audioFailed(id) { return !!loadFailed[id]; }
 
 // Für Tests: was geladen ist und was gerade läuft
 export function audioDebug() {
-  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, beds: [...beds.keys()], wantBeds: wantBeds.map((b) => b[0]), loops: [...loops.keys()], ids: Object.keys(idBuf), idMB: Math.round(idSumme / 1048576), resting: !!ac && !track && ac.currentTime < restUntil, want, lastSfx: { ...lastKind }, versucht: { ...versucht } };
+  return { started, musik: enabled, geraeusche: sfxOn, state: ac && ac.state, loaded: Object.keys(buffers), music: track && track.id, beds: [...beds.keys()], wantBeds: wantBeds.map((b) => b[0]), loops: [...loops.keys()], ids: Object.keys(idBuf), idMB: Math.round(idSumme / 1048576), resting: !!ac && !track && ac.currentTime < restUntil, want, dran: musikDran, laedt: Object.keys(musikLaedt).filter((k) => musikLaedt[k]), fehlt: Object.keys(loadFailed), musikMB: Math.round(Object.keys(MUSIK).reduce((a, k) => a + (buffers[k] ? buffers[k].length * buffers[k].numberOfChannels * 4 : 0), 0) / 1048576), lastSfx: { ...lastKind }, versucht: { ...versucht } };
 }
 
-function fileMusicActive() { return !!(want.music && buffers[want.music]) && (!!track || ac.currentTime < restUntil); }
+function fileMusicActive() { return !!track || ac.currentTime < restUntil; }
 
 function tick() {
   if (!ac || !(enabled || sfxOn)) return;
@@ -931,7 +1002,7 @@ function tick() {
   if (!enabled) { if (droneNodes) setDrone(false); playingMood = null; nextTime = ac.currentTime + 0.3; return; }
   // Läuft eine Aufnahme (oder die Pause danach) oder lädt sie noch, schweigt die erzeugte Musik; sie ersetzt nur eine
   // Aufnahme, die nicht geladen werden kann
-  if (fileMusicActive() || !(want.music && loadFailed[want.music])) {
+  if (fileMusicActive() || !musikFehlt()) {
     if (droneNodes) setDrone(false);
     playingMood = null;
     nextTime = ac.currentTime + 0.3;

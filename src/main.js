@@ -12,9 +12,10 @@ import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHer
 import { updateGreifvoegel, greifvoegel, greifHolen } from './greifvoegel.js';
 import {
   makeUnit, rebuildUnits, spawnPeasants, maintainGroups, updateUnits, updateGroups, updateProjectiles,
-  setPlayerPath, provokeGroup, inCombat, placeNear, groupHostile, partyMembers, startBattle, battleStatus, spawnGroup, isEnemy, engageGroup,
+  setPlayerPath, provokeGroup, inCombat, KAMPF_NAH, placeNear, groupHostile, partyMembers, startBattle, battleStatus, spawnGroup, isEnemy, engageGroup,
 } from './units.js';
 import { initTowns, price } from './economy.js';
+import { hzFeierJetzt } from './hochzeit.js';
 import { refreshTownQuests, isHostileFaction, addRenown } from './politics.js';
 import { burnOuterPlots, castleSite, castleBonusAt, dailyBalance, dailyCastle, refreshCastleBlock, castleObstacles, castleLayout, castlePlots, refreshRecruits, grantSeat, migrateSeat, isHomeBase, applyPeerCastles, startBuild, startTypeChange, castleOut, prepareSeatLayouts, applyStartCastle, startCastleKind, START_CASTLES } from './castle.js';
 import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHoldings, loseHolding } from './holdings.js';
@@ -1324,6 +1325,23 @@ function waitBoard() {
   el.hidden = false;
 }
 
+// Musik nach Lage: Schlacht vor Belagerung vor Hochzeitsfest, sonst die Jahreszeit. Ein Kampf in der Nähe, eine
+// Bannerschlacht, eine Feldschlacht in Sichtweite oder der Sturm auf die Mauern zählen als Schlacht; die Schlachtmusik
+// hält danach noch einige Sekunden, damit sie bei kurzen Pausen im Gefecht nicht hin- und herspringt. Belagerung heißt:
+// Das Heer liegt vor einem Ort in deiner Nähe (nicht auf dem Anmarsch).
+const MUSIK_JZ = ['fruehling', 'sommer', 'herbst', 'winter'];
+let schlachtMusikBis = 0;
+function musikLage(fight) {
+  const p = G.s.player, jetzt = performance.now() / 1000, sg = G.siege;
+  const nah = (x, y, r) => Math.hypot(x - p.x, y - p.y) < r;
+  const vorOrt = !!sg && sg.stage !== 'anmarsch' && !!sg.site && nah(sg.site.x, sg.site.y, 60);
+  if (fight || G.bb || (vorOrt && sg.stage === 'sturm') || (G.battle && nah(G.battle.x, G.battle.y, KAMPF_NAH))) schlachtMusikBis = jetzt + 10;
+  if (jetzt < schlachtMusikBis) return 'schlacht';
+  if (vorOrt) return 'belagerung';
+  if (hzFeierJetzt()) return 'hochzeit';
+  return MUSIK_JZ[seasonIndex()] || 'sommer';
+}
+
 // Bildraten-Anzeige (F3, Optionen): Bilder je Sekunde, das langsamste Bild, Rechenzeit der Welt und Zeichenzeit je
 // Bild, Figuren und gezeichnete Dinge. Gemessen wird immer (kostet nichts), gezeigt nur auf Wunsch.
 const perf = { sim: 0, draw: 0, frames: 0, worst: 0, t: 0 };
@@ -1421,9 +1439,9 @@ function frameBody(now, ohneBild = false) {
     // Musik und Hintergrund nach Lage: Aufnahmen, wo es welche gibt, sonst die erzeugte Musik
     const fight = inCombat(), night = darkness() > 0.35;
     setMood(fight ? 'kampf' : night ? 'nacht' : 'welt');
-    // Bis weitere Stücke da sind, läuft die aufgenommene Musik überall; die erzeugte nur, falls sie nicht lädt.
+    // Aufgenommene Musik nach Lage (audio.js wählt das Stück); die erzeugte nur, falls keine Aufnahme lädt.
     // Den Hintergrund wählt klangbett.js (soundscape) nach Gegend, Stunde und Wetter.
-    setScene('welt_sommer');
+    setScene(musikLage(fight));
   }
   if (G.mp && !G.started) mpLobbyUpdate(dt);
   // Während des Vorspanns ruht das Titelbild darunter

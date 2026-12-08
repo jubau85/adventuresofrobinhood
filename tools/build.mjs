@@ -146,8 +146,9 @@ function page(extern = [], layout = null) {
   html = html.replace('<script type="module" src="src/main.js"></script>', () => `<script>\nwindow.__aktBuild = '${build}';\nwindow.__aktVersion = '${VERSION}';\n(function () {\n'use strict';\n${code}\n})();\n</script>`);
   return { html, artBytes, kept };
 }
-// Die Geräuschaufnahmen (gut 50 MB) nicht in die Einzelseite: dort klingt der erzeugte Ersatz. Die Desktop-Fassung legt sie daneben.
-const { html, artBytes } = page(['assets/sound/id/']);
+// Die Geräuschaufnahmen (gut 50 MB) und die Musik nach Lage (17 MB) nicht in die Einzelseite: dort klingt der erzeugte
+// Ersatz bzw. das Weltstück. Die Desktop-Fassung legt sie daneben.
+const { html, artBytes } = page(['assets/sound/id/', 'assets/musik/lage/']);
 if (artBytes) console.log(`Grafiken und Töne eingebettet: ${(artBytes / 1024).toFixed(0)} KB`);
 
 mkdirSync(join(ROOT, 'dist'), { recursive: true });

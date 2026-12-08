@@ -219,6 +219,14 @@ export function hochzeitTick(dt) {
   }
 }
 
+// Wird gerade gefeiert, und bist du dabei? Am Festtag ab dem Abend in oder bei der Burg (main.js: Musik zum Fest)
+export function hzFeierJetzt() {
+  const h = G.s && G.s.hochzeit;
+  if (!h || !h.geladen || G.s.day !== h.day || hourOf() < 17) return false;
+  const home = hzHome(), p = G.s.player;
+  return !!home && !!p && Math.hypot(p.x - home.x, p.y - home.y) < 40;
+}
+
 export function dailyHochzeit() {
   const h = G.s.hochzeit;
   if (!h) return;
