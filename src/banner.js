@@ -29,7 +29,7 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
-  notwehrFeind, rueckzugZiel, rueckzugGehen,
+  notwehrFeind, rueckzugZiel, rueckzugGehen, nachlaufen,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
@@ -696,10 +696,7 @@ function troopMarch(u, slot, dt, k = 0) {
   // wird am Platz, denn eine lange Kolonne reicht weiter als 32 Felder hinter den Helden (sonst sprangen die Letzten
   // im Zug immer wieder nach vorn und liefen zurück)
   const ref = slot || p;
-  if (!heim && Math.hypot(u.x - ref.x, u.y - ref.y) > 32) {
-    if (slot && isWalkable(G.world, slot.x, slot.y)) { u.x = slot.x; u.y = slot.y; } else placeNear(u, p.x, p.y, 2.5);
-    u.chase = null; return;
-  }
+  if (!heim && Math.hypot(u.x - ref.x, u.y - ref.y) > 32) { nachlaufen(u, ref.x, ref.y, dt); return; }
   if (!u.priest) {
     const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
     if (e) { troopEngage(u, e, dt); return; }
@@ -2030,7 +2027,7 @@ function bnStrike(m, t, dt) {
 }
 function bnHold(m, b, s, ds, dt) {
   m.tgt = null;
-  if (ds > 30) { m.x = s.x; m.y = s.y; return; }
+  if (ds > 30) { m.bnRun = true; nachlaufen(m, s.x, s.y, dt); return; }
   m.bnRun = ds > 2.2 || b.mode === 'sturm' || b.mode === 'flanke';
   const done = followSlot(m, s.x, s.y, b.vx || 0, b.vy || 0, dt, ds > 2 ? 1.45 : 1.12);
   if (done || ds < 0.5) {
@@ -2263,7 +2260,8 @@ function bnEnd(bb, win) {
     G.s.banners = bannerList().filter((b) => !b.probe);
     log(`Die Probeschlacht ist vorbei. ${n ? `Die ${n} Leihtruppen ziehen ab. ` : ''}Beute, Lösegeld und Ruhm gibt es bei einer Probe nicht.`);
   }
-  for (const u of troopList()) { u.holdPos = null; if (Math.hypot(u.x - p.x, u.y - p.y) > 40 && !isGarrisonTroop(u)) placeNear(u, p.x, p.y, 2.5); }
+  // Wer weit weg ist (beim Nachsetzen), läuft zur Kolonne zurück (troopMarch → nachlaufen), statt zum Helden zu springen
+  for (const u of troopList()) u.holdPos = null;
   rebuildUnits();
 }
 // Erfahrung nach der Schlacht: jeder Mann, der dabei war, das Banner selbst (Ruf, Siegesehren, erbeutete Fahnen), die

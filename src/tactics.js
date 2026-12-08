@@ -9,7 +9,7 @@
 import { G, log } from './state.js';
 import { GROUP_TYPES } from './data.js';
 import { isWalkable } from './world.js';
-import { attack, chaseTo, followSlot, faceDir, nearestEnemy, isEnemy, moveToward, endFeud, nearPlayer, WALK } from './units.js';
+import { attack, chaseTo, followSlot, faceDir, nearestEnemy, isEnemy, moveToward, endFeud, nearPlayer, WALK, nachlaufen } from './units.js';
 
 const SP_COL = 0.82, SP_ROW = 0.9;      // Abstand nebeneinander und zwischen den Reihen
 export const DEPLOY_DIST = 26;          // so weit voneinander stellen sich die Heere auf
@@ -239,7 +239,7 @@ function fight(m, t, dt) {
 function holdSlot(m, g, dt, vx, vy, mult = 1.15) {
   const s = slotPos(g, m), T = g.tac, d = Math.hypot(s.x - m.x, s.y - m.y);
   m.tacRun = d > 2;
-  if (d > 30) { m.x = s.x; m.y = s.y; return; }
+  if (d > 30) { nachlaufen(m, s.x, s.y, dt); return; }
   const done = followSlot(m, s.x, s.y, vx, vy, dt, d > 2 ? 1.5 : mult);
   if (done || d < 0.6) {
     const k = Math.min(1, dt * 3);

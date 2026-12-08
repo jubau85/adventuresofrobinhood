@@ -1087,8 +1087,41 @@ function formationSlot(k) {
 }
 
 // ---------------------------------------------------------------- Aktualisierung
+// ---------------------------------------------------------------- Nachlaufen statt Springen
+// Wer weit hinter seinem Platz liegt (Stau in einer langen Kolonne, Umweg um einen Fluss, nach dem Verfolgen), läuft
+// hin, statt neben den Helden zu springen. Versetzt wird nur gleich nach einem Sprung des Helden (Fähre, Seereise,
+// Gefangenschaft, Reise), oder wenn jemand 20 Sekunden nicht vorankommt und weder er noch sein Platz im Bild ist:
+// Dann sieht den Sprung niemand.
+let sprungX = null, sprungY = 0;
+function heldSprungMerken() {
+  const p = G.s.player;
+  if (sprungX !== null && Math.abs(p.x - sprungX) + Math.abs(p.y - sprungY) > 24) G.heldSprungT = G.time;
+  sprungX = p.x; sprungY = p.y;
+}
+function imBild(x, y) {
+  const c = G.cam, v = G.view;
+  if (!c || !v || !v.w) return true;
+  const z = c.zoom || 1, sx = (isoX(x, y) - c.x) * z, sy = (isoY(x, y) - c.y) * z;
+  return Math.abs(sx) < v.w / 2 + 90 && Math.abs(sy) < v.h / 2 + 140;
+}
+function versetzen(u, tx, ty) {
+  if (isWalkable(G.world, tx, ty)) { u.x = tx; u.y = ty; } else placeNear(u, tx, ty, 2.5);
+  u.chase = null; u.festT = null; u.path = null;
+}
+export function nachlaufen(u, tx, ty, dt) {
+  if (G.time - (G.heldSprungT ?? -99) < 2) { versetzen(u, tx, ty); return; }
+  const d = Math.hypot(tx - u.x, ty - u.y);
+  // Kommt er voran? (jede Annäherung um 2 Felder setzt die Uhr zurück; wer eine Weile nicht nachlief, beginnt neu)
+  if (!u.festT || G.time - (u.festSeen ?? -99) > 1 || d < u.festD - 2) { u.festT = G.time; u.festD = d; }
+  u.festSeen = G.time;
+  if (G.time - u.festT > 20 && !imBild(u.x, u.y) && !imBild(tx, ty)) { versetzen(u, tx, ty); return; }
+  u.catchUp = true;
+  chaseTo(u, tx, ty, dt, 0.5, 1.6);
+}
+
 export function updateUnits(dt) {
   const p = G.s.player;
+  heldSprungMerken();
   G.chaseBudget = G.combatants && G.combatants.length > 120 ? 5 : 14;
   // Fern von allen Helden braucht niemand Gangart und Mauerprüfung: Mit allen Ländern Europas sind es über zwanzigtausend
   // Figuren. Wer wach ist (nah an einem Helden, im Kampf, dein Gefolge), wird alle 0,3 s neu bestimmt; nur diese gehen
