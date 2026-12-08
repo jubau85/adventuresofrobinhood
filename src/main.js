@@ -159,6 +159,8 @@ function welcomeLord(site, name) {
 // Für mp.js (Fragen nach dem Zeitraffer): mp.js lädt vor ui.js
 G.uiConfirm = (...a) => confirmDialog(...a);
 G.uiDialogOpen = () => dialogOpen();
+// Einen offenen Dialog mit genau diesem Text schließen (Mehrspieler: die Frage nach dem Zeitraffer ist entschieden)
+G.uiDialogZu = (text) => { if (dialogOpen() && byId('dialog-text').textContent === text) closeDialog(false); };
 let guestWorld = null;
 function startGuest(d, who) {
   const w = { ...d.world, shires: shiresIn(d.world.shires, d.seat) };

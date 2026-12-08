@@ -26,8 +26,9 @@ const strD = (v, n = 24) => (typeof v === 'string' ? v.slice(0, n) : null);
 // Wer bekommt welches Aussehen schon: je Mitspieler die Kennungen der Bewohner
 const dorfSent = new Map();
 // Eben gestorbene Bewohner und erlegte Tiere: Die Gäste in der Nähe sehen den Toten fallen (by: wer ihn erlegt hat)
+// n: laufende Nummer, damit jeder Gast in seinem eigenen Takt genau das bekommt, was seit seiner letzten Meldung geschah
 const dorfRecent = [];
-let dorfT = 0;
+let dorfSeq = 0;
 
 const LOOK_KEYS = ['scarf', 'cap', 'apron', 'hat', 'small', 'helm', 'tool', 'bow', 'patches', 'crutch', 'beard', 'staff'];
 function encLook(v) {
@@ -45,15 +46,22 @@ function encAnimal(a) {
 }
 const nearD = (o, h, r) => Math.abs(o.x - h.x) < r && Math.abs(o.y - h.y) < r;
 
+// Jeder Gast in seinem eigenen Takt (p.dorfNext), die Gäste über die Bilder verteilt; bei vielen Gästen etwas seltener
 mpOnTick((mp, dt) => {
   if (!G.started || !G.s) return;
   if (mp.role !== 'host') { if (mp.role === 'guest') dorfGlide(); return; }
-  for (let i = dorfRecent.length - 1; i >= 0; i--) if (G.time - dorfRecent[i].t > 2) dorfRecent.splice(i, 1);
-  dorfT += dt;
-  if (dorfT < DORF_EVERY) return;
-  dorfT = 0;
+  for (let i = dorfRecent.length - 1; i >= 0; i--) if (G.time - dorfRecent[i].t > 4) dorfRecent.splice(i, 1);
+  const n = mp.peers.size;
+  if (!n) return;
   for (const id of [...dorfSent.keys()]) if (!mp.peers.has(id)) dorfSent.delete(id);
+  const now = performance.now() / 1000, takt = DORF_EVERY * Math.max(1, Math.sqrt(n / 6));
+  let i = 0;
   for (const p of mp.peers.values()) {
+    i++;
+    if (p.dorfNext == null || p.dorfNext > now + takt * 2) p.dorfNext = now + takt * (i / n);
+    if (now < p.dorfNext) continue;
+    p.dorfNext += takt;
+    if (p.dorfNext < now) p.dorfNext = now + takt * 0.5;
     const h = p.unit;
     if (!h) continue;
     let sent = dorfSent.get(p.id);
@@ -66,21 +74,19 @@ mpOnTick((mp, dt) => {
     }
     for (const t of G.animals || []) if (!t.dead && nearD(t, h, DORF_VIEW)) a.push(encAnimal(t));
     for (const k of dorfRecent) {
-      if (k.by === p.id || !nearD(k, h, DORF_VIEW)) continue;
+      if (k.n <= (p.dorfN || 0) || k.by === p.id || !nearD(k, h, DORF_VIEW)) continue;
       if (k.v) vt.push(k.id); else at.push([k.kind, +k.x.toFixed(2), +k.y.toFixed(2), k.facing < 0 ? -1 : 1, k.away ? 1 : 0, k.dur]);
     }
+    p.dorfN = dorfSeq;
     mpSendTo(p.id, 'dorf', { v, r, a, vt, at });
   }
-  for (const k of dorfRecent) k.sent = true;
-  // Was schon an alle ging, nicht noch einmal
-  for (let i = dorfRecent.length - 1; i >= 0; i--) if (dorfRecent[i].sent) dorfRecent.splice(i, 1);
 });
 
 // Ein Bewohner oder ein Tier ist beim Gastgeber gestorben (units.js, animals.js)
 G.mpDorfDeath = (o, by = null) => {
   if (!mpdHost()) return;
-  if (o.kind === 'peasant') dorfRecent.push({ v: true, id: o.id, x: o.x, y: o.y, t: G.time, by });
-  else dorfRecent.push({ kind: o.kind, x: o.x, y: o.y, facing: o.facing, away: o.away, dur: o.dur || 30, t: G.time, by });
+  if (o.kind === 'peasant') dorfRecent.push({ v: true, id: o.id, x: o.x, y: o.y, t: G.time, by, n: ++dorfSeq });
+  else dorfRecent.push({ kind: o.kind, x: o.x, y: o.y, facing: o.facing, away: o.away, dur: o.dur || 30, t: G.time, by, n: ++dorfSeq });
 };
 
 // Ein Gast kennt das Aussehen einiger Bewohner nicht (etwa nach einem Neustart): beim nächsten Mal mitschicken
@@ -104,7 +110,7 @@ mpAddCommand('dorfTot', (mp, from, a) => {
   const v = (G.peasants || []).find((x) => x.id === a.k && !x.mirror);
   if (v && !v.dead) {
     v.dead = true; v.hidden = true;
-    dorfRecent.push({ v: true, id: v.id, x: v.x, y: v.y, t: G.time, by: from });
+    dorfRecent.push({ v: true, id: v.id, x: v.x, y: v.y, t: G.time, by: from, n: ++dorfSeq });
     if (G.villagerKilledShared) G.villagerKilledShared(v.home);
     rebuildUnits();
     mpWorldSoon();

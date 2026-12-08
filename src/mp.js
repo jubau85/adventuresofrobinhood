@@ -674,8 +674,15 @@ export function mpStartNow() { const mp = G.mp; if (mp && mp.role === 'host' && 
 // anderen, und erst wenn jeder Ja gesagt hat, gilt er. Beenden darf ihn jeder jederzeit, ohne zu fragen; ein Kampf
 // beendet ihn auch. Kommt jemand neu dazu, endet er (der Neue hat nicht zugestimmt).
 const rafferName = (mp, id) => (id === mp.id ? me().name : ((mp.peers.get(id) || {}).name || 'Jemand'));
+// Die Frage ist entschieden (oder überholt): einen noch offenen Fragedialog schließen, sonst stünde er bei dem, der kurz
+// fort war oder nicht hinsah, noch da
+function frageZu(mp) {
+  if (mp.frageText && G.uiDialogZu) G.uiDialogZu(mp.frageText);
+  mp.frageText = null;
+}
 function rafferSetzen(mp, stufe, text) {
   const an = stufe > 1;
+  frageZu(mp);
   G.fast = an; G.fastStufe = an ? stufe : 4;
   mp.frage = null;
   if (text) { log(text, an ? 'gold' : 'info'); mpBroadcast('raffer', { text }); }
@@ -743,13 +750,14 @@ export function mpRaffer(stufe, kampf = false) {
 }
 mpOn('raffer-wunsch', (mp, from, d) => rafferWunsch(mp, from, d));
 mpOn('raffer-antwort', (mp, from, d) => rafferAntwort(mp, from, d));
-mpOn('raffer', (mp, from, d) => { if (from === mp.hostId && d && d.text) log(String(d.text).slice(0, 200), 'info'); });
+mpOn('raffer', (mp, from, d) => { if (from !== mp.hostId) return; frageZu(mp); if (d && d.text) log(String(d.text).slice(0, 200), 'info'); });
 mpOn('raffer-frage', (mp, from, d) => {
   if (from !== mp.hostId || !d) return;
-  const antwort = (ja) => { const m = G.mp; if (m) mpSendTo(m.hostId, 'raffer-antwort', { n: d.n, ja }); };
+  const antwort = (ja) => { const m = G.mp; if (m) { m.frageText = null; mpSendTo(m.hostId, 'raffer-antwort', { n: d.n, ja }); } };
   const text = `${String(d.von || 'Jemand').slice(0, 24)} möchte die Zeit ${d.stufe}× schneller laufen lassen. Einverstanden? (Du kannst den Zeitraffer jederzeit mit T beenden.)`;
   // Den Dialog leiht main.js (G.uiConfirm): mp.js lädt vor ui.js und darf es nicht einbinden
   if (!G.started || !G.uiConfirm || (G.uiDialogOpen && G.uiDialogOpen())) { log(text.replace(' Einverstanden?', ' Du hast gerade etwas offen: abgelehnt.'), 'info'); antwort(false); return; }
+  mp.frageText = text;
   G.uiConfirm(text, 'Ja, schneller', () => antwort(true), () => antwort(false));
 });
 
@@ -782,6 +790,7 @@ function migrate(mp) {
   const next = alive[0];
   if (G.plog) G.plog('mp', `Gastgeber fort, neuer Gastgeber ${next === mp.id ? 'ich' : next}`, { alt: old, stilleS: mp.lastHost ? +(now - mp.lastHost).toFixed(1) : null, kandidaten: alive.length });
   mp.lastHost = now;
+  frageZu(mp);
   if (next === mp.id) wirdGastgeber(mp, old, 'Der Gastgeber ist fort. Du führst die Partie jetzt weiter.');
   else {
     mp.hostId = next;
@@ -830,6 +839,7 @@ function fremderGastgeber(mp, from, d) {
   if (!altStill && !gewinnt(epX, from, mp.ep || 0, mp.hostId)) return false;
   if (G.plog) G.plog('mp', `Folge jetzt ${nameVon(mp, from)} als Gastgeber`, { alt: mp.hostId, neu: from, ep: epX, altStill });
   mp.hostId = from; mp.ep = Math.max(mp.ep || 0, epX); mp.lastHost = now; mp.wsHat = '';
+  frageZu(mp);
   log(`${nameVon(mp, from)} führt jetzt die Partie.`, 'gold');
   abgleichBitte(mp, true);
   return true;
@@ -840,6 +850,7 @@ function abtreten(mp, neu, epX) {
   log(`Nach einer Trennung führten zwei die Partie. ${nameVon(mp, neu)} führt sie weiter; du übernimmst den Stand von dort.`, 'gold');
   mp.role = 'guest'; mp.hostId = neu; mp.ep = Math.max(mp.ep || 0, epX); mp.lastHost = performance.now() / 1000;
   mp.frage = null; mp.warten = null; G.mpWarten = null;
+  frageZu(mp);
   mp.welcomed = true; mp.wsHat = '';
   G.onClaimShire = (id, who) => claimToHost(mp, id, who);
   if (G.onBecomeGuest) G.onBecomeGuest();
