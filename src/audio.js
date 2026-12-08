@@ -307,22 +307,35 @@ const MUSIK = {
   m_belagerung: ['assets/musik/lage/belagerung.mp3', 0.54],
   m_hochzeit: ['assets/musik/lage/hochzeit.mp3', 0.66],
   m_turnier: ['assets/musik/lage/turnier.mp3', 0.52],
+  m_turnier_eroeffnung: ['assets/musik/lage/turnier_eroeffnung.mp3', 0.52],
+  m_land_england: ['assets/musik/lage/land_england.mp3', 0.7],
+  m_land_frankreich: ['assets/musik/lage/land_frankreich.mp3', 0.57],
+  m_land_deutschland: ['assets/musik/lage/land_deutschland.mp3', 0.62],
+  m_land_daenemark: ['assets/musik/lage/land_daenemark.mp3', 0.55],
+  m_land_polen: ['assets/musik/lage/land_polen.mp3', 0.55],
+  m_land_spanien: ['assets/musik/lage/land_spanien.mp3', 0.52],
 };
+// Lieder aus den Ländern Europas: Sie gehören zu keiner Jahreszeit und laufen überall in der Welt, gleich wo der Held
+// gerade ist. Damit sie die Jahreszeitenstücke nicht verdrängen (es sind mehr), kommt eins nur mit LAND_ANTEIL dran.
+const LAND = ['m_land_england', 'm_land_frankreich', 'm_land_deutschland', 'm_land_daenemark', 'm_land_polen', 'm_land_spanien'];
+const LAND_ANTEIL = 0.4;
 const LAGEN = {
-  fruehling: ['m_fruehling', 'm_fruehling_linden'],
-  sommer: ['m_sommer', 'welt_sommer'],
-  herbst: ['m_herbst'],
-  winter: ['m_winter', 'm_winter_lied'],
+  fruehling: ['m_fruehling', 'm_fruehling_linden', ...LAND],
+  sommer: ['m_sommer', 'welt_sommer', ...LAND],
+  herbst: ['m_herbst', ...LAND],
+  winter: ['m_winter', 'm_winter_lied', ...LAND],
   schlacht: ['m_schlacht'],
   belagerung: ['m_belagerung'],
   hochzeit: ['m_hochzeit'],
-  turnier: ['m_turnier'],
+  turnier: ['m_turnier', 'm_turnier_eroeffnung'],
 };
+// Beginnt eine Lage neu, spielt zuerst dieses Stück: Das Turnier wird mit seiner Eröffnung eingeleitet
+const LAGE_ERST = { turnier: 'm_turnier_eroeffnung' };
 // Zwischen zwei Stücken: in der Welt eine längere Pause nur mit Hintergrund, in Schlacht, Belagerung und Fest kaum eine
 const LAGE_DICHT = new Set(['schlacht', 'belagerung', 'hochzeit']);
 const MUSIK_FREI = 90;
 const musikLaedt = {}, musikZuletzt = {}, lageZuletzt = {};
-let musikDran = null;
+let musikDran = null, lageVorher = null, lageNeu = false;
 
 // Was gerade laufen soll: eine Lage aus LAGEN oder ein einzelnes Stück aus FILES (Titelbild), oder null. Den
 // Hintergrund wählt klangbett.js (setBeds).
@@ -330,11 +343,17 @@ export function setScene(music) { want = { music: music || null }; }
 
 function lageListe() { return !enabled || !want.music ? null : LAGEN[want.music] || [want.music]; }
 function musikPegel(id) { return MUSIK[id] ? MUSIK[id][1] : 1; }
-// Das nächste Stück der Lage: nicht das zuletzt gespielte, wenn es mehrere gibt, und keins, das nicht laden will
+// Das nächste Stück der Lage: nicht das zuletzt gespielte, wenn es mehrere gibt, und keins, das nicht laden will. Gibt
+// es Länderlieder und eigene Stücke der Lage, wird erst gewürfelt, aus welcher Gruppe es kommt.
 function musikWahl(liste) {
+  const erst = LAGE_ERST[want.music];
+  if (lageNeu && erst && liste.includes(erst) && !loadFailed[erst]) { lageNeu = false; return erst; }
+  lageNeu = false;
   const ok = liste.filter((id) => !loadFailed[id]);
   if (!ok.length) return null;
-  const rest = ok.length > 1 ? ok.filter((id) => id !== lageZuletzt[want.music]) : ok;
+  let rest = ok.length > 1 ? ok.filter((id) => id !== lageZuletzt[want.music]) : ok;
+  const land = rest.filter((id) => LAND.includes(id)), eigen = rest.filter((id) => !LAND.includes(id));
+  if (land.length && eigen.length) rest = Math.random() < LAND_ANTEIL ? land : eigen;
   return rest[Math.floor(Math.random() * rest.length)];
 }
 function musikLaden(id) {
@@ -405,6 +424,7 @@ function stopTrack(t, tc = 1.2) {
 // blendet das laufende Stück aus und das neue ein, sobald es geladen ist.
 function updateFiles() {
   const liste = lageListe();
+  if (want.music !== lageVorher) { lageVorher = want.music; lageNeu = true; }
   if (track && !(liste && liste.includes(track.id))) { stopTrack(track); track = null; restUntil = 0; musikDran = null; }
   if (track && ac.currentTime >= track.endsAt - 0.05) {
     lageZuletzt[want.music] = track.id; track = null;
