@@ -368,6 +368,11 @@ export function levelName() { return BUILDINGS.burg.levels[G.s.castle.level].nam
 export function partyCap() { return 2 + bLevel('kaserne') * 2 + (G.s.castle.level >= 3 ? 2 : 0); }
 
 export function cargoCap() { return 20 + bLevel('stall') * 20 + partyMembers().length * 4 + trossCap() + fuhrCap() + saumLast(); }
+// Woher der Platz in der Ladung kommt (Reiter Ladung im Gefolge)
+export function cargoCapTeile() {
+  return [['Was du selbst und dein Pferd tragt', 20], ['Packtiere aus dem Stall der Burg', bLevel('stall') * 20], ['Gefährten im Feld (je 4)', partyMembers().length * 4],
+    ['Tross der Truppen (je drei Mann einer mehr)', trossCap()], ['Karren und Wagen', fuhrCap()], ['Saumpferde und Maultiere', saumLast()]].filter(([, n]) => n > 0);
+}
 // Saumpferd und Maultier tragen Gepäck (ITEMS.last), wenn du oder ein Gefährte sie reitet
 function saumLast() { return [G.s.player, ...partyMembers()].reduce((a, u) => a + ((u && u.eq && ITEMS[u.eq.pferd] && ITEMS[u.eq.pferd].last) || 0), 0); }
 // Der Tross: Je drei Mann im Feld trägt einer mehr (Packpferde, Karren)

@@ -225,6 +225,7 @@ function shopSortiment(site) {
   const pferde = SHOPS[site.type] || [];
   return ITEM_ORD.filter((id) => {
     if (ITEMS[id].slot === 'pferd') return pferde.includes(id);
+    if (ITEMS[id].bauer) return false;   // Bauerngerät des Aufgebots verkauft kein Schmied
     if (site.type === 'abtei' && ITEMS[id].slot === 'waffe') return false;   // Mönche verkaufen keine Waffen
     const L = ITEM_GEWERK[id] || ['grobschmied'];
     return gwStufe(site, L[0]) > 0 || (ITEMS[id].tier <= 1 && L.some((g) => gwStufe(site, g) > 0));

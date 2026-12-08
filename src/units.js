@@ -8,7 +8,7 @@ import {
   GOODS, GOOD_IDS, LAND_GOODS, PEASANT_TUNICS, HAIR, LOOKS, FERRIES, FACTIONS, CASTLE_TOWERS,
   LIVERY, MAP_K, MAP_AREA, MAP_S,
 } from './data.js';
-import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei, flussVereist } from './world.js';
+import { isWalkable, findPath, tileAt, nearestWalkable, landAt, groundZ, fordAt, iceAt, sitesNear, sichtFrei, flussVereist, cityInside } from './world.js';
 import { isoX, isoY } from './iso.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
@@ -1743,7 +1743,7 @@ function findSpawnPos(type, opts) {
     for (let k = 0; k < 200; k++) {
       const a = Math.random() * Math.PI * 2, r = rand(n.rMin ?? 6, n.r);
       const x = n.x + Math.cos(a) * r, y = n.y + Math.sin(a) * r;
-      if (isWalkable(G.world, x, y) && farFromPlayer(x, y, 10) && landAt(G.world, x, y) === landAt(G.world, n.x, n.y)) return { x, y };
+      if (isWalkable(G.world, x, y) && farFromPlayer(x, y, 10) && landAt(G.world, x, y) === landAt(G.world, n.x, n.y) && !(DRAUSSEN.has(type) && hinterMauern(x, y))) return { x, y };
     }
   }
   const minP = opts.initial ? 18 : 30;
@@ -1823,6 +1823,32 @@ export function spawnGroup(type, opts = {}) {
   return g;
 }
 
+// Gesetzlose (Wegelagerer, Raubritter, Waldleute) haben hinter Stadtmauern und in Burgen nichts zu suchen: Sie entstehen
+// dort nicht, wählen dort kein Ziel, und wer doch hineingeraten ist (etwa hinter dir her), sucht den Weg durchs Tor hinaus
+const DRAUSSEN = new Set(['banditen', 'raubritter', 'waldleute']);
+export function draussenTyp(type) { return DRAUSSEN.has(type); }
+// Der ummauerte Ort, in dessen Mauern (samt Mauerband) x, y liegt, sonst null
+export function hinterMauern(x, y) {
+  const W = G.world;
+  if (!W || !W.sites) return null;
+  for (const s of sitesNear(W, x, y, 32)) {
+    if (s.cityWall) { if (cityInside(s, x, y, -1.5)) return s; }
+    else if ((s.type === 'burg' || s.type === 'spieler') && Math.hypot(x - s.x, y - s.y) < (s.ringR || 4) + 1) return s;
+  }
+  return null;
+}
+// Ein begehbarer Platz vor den Mauern des Ortes s, möglichst auf der Seite, auf der x, y liegt
+function vorDenMauern(s, x, y) {
+  const W = G.world, R = s.cityWall ? (s.clear || 8) : (s.ringR || 4);
+  const a0 = Math.atan2(y - s.y, x - s.x) || Math.random() * Math.PI * 2;
+  for (let k = 0; k < 48; k++) {
+    const a = a0 + (k % 2 ? 1 : -1) * Math.floor((k + 1) / 2) * 0.33, r = R + 4 + (k % 4) * 3;
+    const px = s.x + Math.cos(a) * r, py = s.y + Math.sin(a) * r;
+    if (isWalkable(W, px, py) && !hinterMauern(px, py) && landAt(W, px, py) === landAt(W, s.x, s.y)) return { x: px, y: py };
+  }
+  return null;
+}
+
 function chooseDest(g) {
   const gt = GROUP_TYPES[g.type];
   const W = G.world;
@@ -1852,10 +1878,19 @@ function chooseDest(g) {
     dest = g.home;
     if (Math.hypot(g.x - dest.x, g.y - dest.y) < 3) { if (!nearPlayer(g, 60)) removeGroup(g); else g.wait = 5; return; }
   }
-  if (gt.spawn === 'wild' || gt.spawn === 'forest' || g.questId) {
+  const draussen = DRAUSSEN.has(g.type);
+  let hinaus = false;
+  if (draussen && !dest) {
+    // Hinter Mauern geraten: durchs Tor hinaus, und dort ist fortan ihr Revier
+    const s = hinterMauern(g.x, g.y);
+    const aus = s && vorDenMauern(s, g.x, g.y);
+    if (aus) { dest = aus; hinaus = true; g.home = { x: aus.x, y: aus.y }; }
+    else if (hinterMauern(g.home.x, g.home.y)) { const h = hinterMauern(g.home.x, g.home.y), v = vorDenMauern(h, g.home.x, g.home.y); if (v) g.home = v; }
+  }
+  if (hinaus) { /* hinaus vor die Mauern */ } else if (gt.spawn === 'wild' || gt.spawn === 'forest' || g.questId) {
     for (let k = 0; k < 30 && !dest; k++) {
       const x = g.home.x + rand(-14, 14), y = g.home.y + rand(-14, 14);
-      if (isWalkable(W, x, y)) dest = { x, y };
+      if (isWalkable(W, x, y) && !(draussen && hinterMauern(x, y))) dest = { x, y };
     }
   } else if (gt.spawn === 'patrol') {
     const s = pick(reachableSites(sitesFor(g.type), g.x, g.y, 10, 120 * MAP_S));

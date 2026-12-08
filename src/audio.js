@@ -28,8 +28,36 @@ export function loadMusicPref() {
   try {
     const v = localStorage.getItem('ritter-musik'); enabled = v === null ? true : v === '1';
     const s = localStorage.getItem('ritter-geraeusche'); sfxOn = s === null ? true : s === '1';
+    const mv = localStorage.getItem('ritter-musik-pegel'), sv = localStorage.getItem('ritter-geraeusche-pegel');
+    if (mv !== null) musicVol = pegel(Number(mv));
+    if (sv !== null) sfxVol = pegel(Number(sv));
   } catch (e) { enabled = true; sfxOn = true; }
   return enabled;
+}
+
+// Lautstärke von Musik und Geräuschen (0 bis 1), getrennt von an/aus: Schieberegler in den Einstellungen und im
+// Startmenü. Die Musik läuft über fileBus (Aufnahmen) und dry (erzeugte Musik, Vorspann), die Geräusche über
+// sfxBus (einzelne Geräusche, Schleifen an Orten) und bedBus (Klangbetten der Gegend).
+let musicVol = 1, sfxVol = 1;
+const pegel = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1);
+export function musicVolume() { return musicVol; }
+export function sfxVolume() { return sfxVol; }
+export function setMusicVolume(v) {
+  musicVol = pegel(v);
+  try { localStorage.setItem('ritter-musik-pegel', String(Math.round(musicVol * 100) / 100)); } catch (e) { /* ohne Speicher */ }
+  applyVolumes();
+}
+export function setSfxVolume(v) {
+  sfxVol = pegel(v);
+  try { localStorage.setItem('ritter-geraeusche-pegel', String(Math.round(sfxVol * 100) / 100)); } catch (e) { /* ohne Speicher */ }
+  applyVolumes();
+}
+function applyVolumes() {
+  if (!ac || !fileBus) return;
+  const now = ac.currentTime;
+  for (const [node, v] of [[dry, 0.85 * musicVol], [fileBus, musicVol], [sfxBus, 1.25 * sfxVol], [bedBus, sfxVol]]) {
+    node.gain.cancelScheduledValues(now); node.gain.setTargetAtTime(v, now, 0.06);
+  }
 }
 
 export function setMusicEnabled(on) {
@@ -101,12 +129,13 @@ export function startAudio() {
   const comp = ac.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 3;
   master.connect(comp); comp.connect(ac.destination);
-  dry = ac.createGain(); dry.gain.value = 0.85; dry.connect(master);
+  dry = ac.createGain(); dry.gain.value = 0.85 * musicVol; dry.connect(master);
   const conv = ac.createConvolver(); conv.buffer = makeImpulse(3.2, 2.6);
   wet = ac.createGain(); wet.gain.value = 0.35; wet.connect(conv); conv.connect(master);
   master.gain.setTargetAtTime(0.55, ac.currentTime, 1.2);
-  fileBus = ac.createGain(); fileBus.gain.value = 1; fileBus.connect(master);
-  sfxBus = ac.createGain(); sfxBus.gain.value = 1.25; sfxBus.connect(master);
+  fileBus = ac.createGain(); fileBus.gain.value = musicVol; fileBus.connect(master);
+  sfxBus = ac.createGain(); sfxBus.gain.value = 1.25 * sfxVol; sfxBus.connect(master);
+  bedBus = ac.createGain(); bedBus.gain.value = sfxVol; bedBus.connect(master);
   loadFiles();
   ladeKurze();
   nextTime = ac.currentTime + 0.3;
@@ -119,7 +148,7 @@ export function startAudio() {
 
 function out(node, send = 0.4) {
   node.connect(dry);
-  if (send > 0) { const s = ac.createGain(); s.gain.value = send; node.connect(s); s.connect(wet); }
+  if (send > 0) { const s = ac.createGain(); s.gain.value = send * musicVol; node.connect(s); s.connect(wet); }
 }
 
 // ---------------------------------------------------------------- Instrumente
@@ -289,7 +318,7 @@ const FILES = {
   intro_geschichte: 'assets/intro/geschichte.mp3',
 };
 const buffers = {}, loadFailed = {};
-let fileBus = null, want = { music: null }, track = null, restUntil = 0;
+let fileBus = null, bedBus = null, want = { music: null }, track = null, restUntil = 0;
 
 // Musik nach Lage (main.js bestimmt die Lage, hier wird das Stück gewählt): Jahreszeiten, Schlacht, Belagerung,
 // Hochzeitsfest. Die gelieferten Stücke sind 3–6 dB lauter als welt_sommer; der Pegel je Stück gleicht sie auf dessen
@@ -404,11 +433,11 @@ function fadeTo(g, to, tc) {
 }
 
 function startTrack(id, loop, level) { return startBuf(id, buffers[id], loop, level); }
-function startBuf(id, buf, loop, level, tc = 1.2) {
+function startBuf(id, buf, loop, level, tc = 1.2, bus = fileBus) {
   const src = ac.createBufferSource();
   src.buffer = buf; src.loop = loop;
   const g = ac.createGain(); g.gain.value = 0;
-  src.connect(g); g.connect(fileBus);
+  src.connect(g); g.connect(bus);
   // Eine Schleife beginnt an einer zufälligen Stelle, damit nicht jedes Mal derselbe Anfang zu hören ist
   if (loop) src.start(ac.currentTime, Math.random() * buf.duration); else src.start();
   fadeTo(g, level, tc);
@@ -528,7 +557,7 @@ function updateBeds() {
   for (const [id, B] of beds) if (!want.has(id)) { stopTrack(B, 2); beds.delete(id); }
   for (const [id, v] of want) {
     const B = beds.get(id);
-    if (!B) beds.set(id, startBuf(id, pickBuf(bedBufs(id)), true, v, 2));
+    if (!B) beds.set(id, startBuf(id, pickBuf(bedBufs(id)), true, v, 2, bedBus));
     else if (Math.abs(B.v - v) > 0.02) { fadeTo(B.g, v, 1.5); B.v = v; }
   }
 }
@@ -977,7 +1006,7 @@ function playSfx(kind, vol, pan, far) {
   const g = ac.createGain(); g.gain.value = Math.min(1, vol);
   const pn = ac.createStereoPanner ? ac.createStereoPanner() : null;
   if (pn) { pn.pan.value = pan; g.connect(pn); pn.connect(sfxBus); } else g.connect(sfxBus);
-  if (far > 0.2) { const s = ac.createGain(); s.gain.value = 0.25 * far; g.connect(s); s.connect(wet); }
+  if (far > 0.2) { const s = ac.createGain(); s.gain.value = 0.25 * far * sfxVol; g.connect(s); s.connect(wet); }
   let len = 6.5;
   if (bufs) {
     const src = ac.createBufferSource(), buf = pickBuf(bufs);
@@ -1001,9 +1030,21 @@ export function playWork(list) {
     // Einmalige Geräusche (Zischen beim Abschrecken)
     if (e.once) { sfxAt(WORK_ID[e.kind] || e.kind, e.x, e.y, e.vol || 0.9, 20); continue; }
     const a = prev * e.speed + e.phase - Math.PI, b = now * e.speed + e.phase - Math.PI;
-    if (Math.floor(b / (Math.PI * 2)) > Math.floor(a / (Math.PI * 2))) { sfxAt(WORK_ID[e.kind] || e.kind, e.x, e.y, e.kind === 'amboss' ? 0.7 : 0.95, 20); if (++n >= 6) break; }
+    if (Math.floor(b / (Math.PI * 2)) > Math.floor(a / (Math.PI * 2))) {
+      const id = WORK_ID[e.kind] || e.kind;
+      // Eine lange Aufnahme (die Säge zieht 15 Sekunden) nicht bei jedem Zug neu anwerfen: sonst sägen bald ein Dutzend
+      // Kopien übereinander und übertönen die ganze Burg. Erst wenn die laufende fast aus ist, darf die nächste beginnen.
+      if (ac.currentTime < (workBis[id] || 0)) continue;
+      const vorher = lastKind[id];
+      sfxAt(id, e.x, e.y, WORK_VOL[e.kind] || 0.95, 20);
+      if (lastKind[id] !== vorher && idBuf[id]) workBis[id] = ac.currentTime + Math.max(0, Math.max(...idBuf[id].map((x) => x.duration)) - 1.5);
+      if (++n >= 6) break;
+    }
   }
 }
+// Lautstärke je Werkzeug: der Amboss klingt hell und weit, die Säge rauscht dauernd und bleibt deshalb leise im Hintergrund
+const WORK_VOL = { amboss: 0.7, saege: 0.28 };
+const workBis = {};
 
 // Für den Vorspann: eine geladene Aufnahme (oder null, solange sie noch lädt oder fehlt)
 export function audioBuffer(id) { return buffers[id] || null; }

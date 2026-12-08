@@ -2568,3 +2568,26 @@ Was sich nicht ändert:
 - Das Desktop-Spiel übernimmt beim ersten Start Spielstände und Einstellungen aus dem alten Benutzerordner `A Knight's Tale`.
 - Das Setup räumt eine alte Installation unter dem früheren Namen ab: Programmordner, Verknüpfungen und Eintrag unter „Apps“. Die Spielstände liegen nicht im Programmordner und bleiben.
 
+## Startmenü, Ladung, Bauernaufgebot, Brücken (0.8.59)
+
+**Hauptmenü.** `#title-menu` (index.html) ist der erste Schritt; main.js `titleStep('menu' | 'gross')` schaltet zwischen Menü und Formular:
+- Kleine Kampagne: startet sofort mit den Grundwerten des Formulars (Heimkehr nach Ashcombe, Ratgeber an).
+- Große Kampagne: `#setup-form` mit Grafschaftskarte `#gk-map` und Auswahl `#gk-seat` (nach Reich geordnet). Der Held beginnt als Herr der Grafschaft, derselbe Weg wie im Mehrspieler.
+- Lautstärke: audio.js `musicVol`/`sfxVol` (0 bis 1, `localStorage` `ritter-musik-pegel`, `ritter-geraeusche-pegel`). Musik läuft über `fileBus` und `dry`, Geräusche über `sfxBus` und `bedBus`. ui.js `lautRegler()` zeigt dieselben Regler im Startmenü (`#title-laut`) und in den Optionen.
+
+**Bauernaufgebot.** data.js: Gerät mit `bauer: true` (Mistgabel `kind 'speer'`, Sense `'axt'` beidhändig, Feldhacke `'axt'`), beim Schmied nicht zu kaufen (economy.js). Truppen mit `waffen: [...]` verteilen ihr Gerät nach der Nummer des Mannes (banner.js `troopWaffe`), kein Schild. Beim Laden bekommt das alte Aufgebot das neue Gerät.
+
+**Name nach Rang.** banner.js `TROOP_ONES`: Wer nur den Gattungsnamen seiner Truppe trägt, heißt nach der Beförderung nach der neuen Truppe. Veteranen mit eigenem Namen behalten ihn. Alte Stände werden beim Laden berichtigt.
+
+**Ladung.** ui.js `ladungView`: Füllbalken, Verpflegung aus `supplyState()` (Rationen, Tage), Waren nach `LADUNG_ART` gruppiert mit Schätzwert `GOODS[g].base`, in der Burg „Ins Lager“. castle.js `cargoCapTeile()` liefert die Bestandteile von `cargoCap()` zum Anzeigen.
+
+**Gesetzlose vor den Mauern (F9).** units.js `hinterMauern(x, y)` (Ort mit Mauer samt Mauerband) und `vorDenMauern(s, x, y)`. Gruppen der Gesetzlosen (`DRAUSSEN`) entstehen dort nicht, wählen dort kein Ziel, und wer drin ist, wählt einen Platz vor dem Tor. verkehr.js legt weder Lauerer noch Hinterhalte hinter Mauern.
+
+**Säge (F10).** audio.js `playWork`: Eine Aufnahme startet erst wieder, wenn die laufende bis auf 1,5 s verklungen ist (`workBis[id]`). `WORK_VOL`: Säge 0,28, Amboss 0,7, sonst 0,95. Probe: in 30 s Burg statt 8 nur noch 4 Anläufe, nie zwei Sägen zugleich.
+
+**Brücken (W28).** `tools/bruecken_baukasten.py` baut je Stoff (`holz`, `stein`) sechs Teile (`x`, `y`, vier Ecken), Sommer und Winter, 24 Bilder als `haus_bruecke_<stoff>_<teil>`:
+- Fahrbahn so breit wie ein Feld (3,3 m), Unterbau bis unter den Wasserspiegel.
+- Holz: Bohlen quer zur Fahrt, Längsträger, Pfahljoch mit Streben und Eisbrecher in der Feldmitte, Geländer mit Schwelle, Handlauf und Mittelholm.
+- Stein: Rundbogen je Feld mit Wölbsteinen, halbe Vorköpfe an den Feldrändern (zwei Felder ergeben einen ganzen Pfeiler), Bruchsteinbrüstung mit Kalkstein-Deckplatten, Pflaster auf der Fahrbahn. Ecken sind gemauerte Blöcke.
+- render.js `drawBridgeSprite` nimmt zuerst das Baukastenbild (`kitPick`), sonst wie bisher.
+- `brueckeArt(W, i, j)` entscheidet je zusammenhängender Brücke einmal (Zwischenspeicher je Welt): Stein, wenn ein Feld der Brücke oder daneben gepflastert oder Steinweg ist, wenn die Brückenmitte nahe einer Stadt oder einem ummauerten Ort liegt (`clear + 6` Felder) oder in Flandern; sonst Holz.

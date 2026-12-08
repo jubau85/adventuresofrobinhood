@@ -11,7 +11,7 @@
 //   überfällt, hat die Truhe.
 import { G, log, homeName, addHook } from './state.js';
 import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T, MAP_S } from './data.js';
-import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
+import { spawnGroup, removeGroup, humanDist, provokeGroup, hinterMauern } from './units.js';
 import { siteById, cargoFree, addCargo } from './economy.js';
 import { landAt, isWalkable } from './world.js';
 import { changeRep, addRenown, isAlly, rewardQuest } from './politics.js';
@@ -108,6 +108,8 @@ function wegAmbush() {
     && humanDist(g.x, g.y) > 16 && humanDist(g.x, g.y) < 42);
   if (!victims.length) return;
   const v = pickOne(victims);
+  // In ummauerten Städten und Burgen lauert niemand (F9)
+  if (hinterMauern(v.x, v.y)) return;
   // Auf ausgebauten Straßen deiner Grafschaften (strassen.js) lauert seltener jemand
   if (Math.random() > wegSchutzAt(v.x, v.y)) return;
   const b = spawnGroup('banditen', { near: { x: v.x, y: v.y, r: 6, rMin: 3 } });
@@ -151,13 +153,14 @@ addHook('onGroupDestroyed', (g) => {
 // Wegelagerer auf. Kommen sie an, zahlen sie; gehen sie unterwegs zugrunde, ist der Auftrag verloren.
 const ESCORT_NEAR = 16;
 // Ein begehbares Feld auf derselben Landmasse, möglichst auf der Straße und in Richtung (dx, dy)
+// Ein Platz für einen Hinterhalt nahe x0, y0, bevorzugt auf der Straße; nie hinter Mauern (F9)
 function wegSpot(x0, y0, r0, r1, dx = 0, dy = 0) {
   const W = G.world, N = W.N, land = landAt(W, x0, y0);
   let best = null, bs = -Infinity;
   for (let k = 0; k < 160; k++) {
     const a = Math.random() * Math.PI * 2, r = rnd(r0, r1);
     const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r, xi = Math.floor(x), yi = Math.floor(y);
-    if (xi < 2 || yi < 2 || xi >= N - 2 || yi >= N - 2 || !isWalkable(W, x, y) || W.landId[yi * N + xi] !== land) continue;
+    if (xi < 2 || yi < 2 || xi >= N - 2 || yi >= N - 2 || !isWalkable(W, x, y) || W.landId[yi * N + xi] !== land || hinterMauern(xi + 0.5, yi + 0.5)) continue;
     const sc = Math.cos(a) * dx + Math.sin(a) * dy + (W.tiles[yi * N + xi] === T.ROAD ? 0.8 : 0) + Math.random() * 0.2;
     if (sc > bs) { bs = sc; best = { x: xi + 0.5, y: yi + 0.5 }; }
   }

@@ -34,7 +34,7 @@ import {
 } from './politics.js';
 import { botenAngebote, botenAnnehmen, botenAblehnen, BOTEN_ART } from './boten.js';
 import {
-  bLevel, levelName, partyCap, cargoCap, buildInfo, startBuild, hire, setCompanionStatus, dismiss,
+  bLevel, levelName, partyCap, cargoCap, cargoCapTeile, buildInfo, startBuild, hire, setCompanionStatus, dismiss,
   castleDefense, dailyBalance, storeCargo, loadCargo, castleSite, homeBase, seatSite, isHomeBase, conProgress, villageHouses, foodNeed, foodStock,
   castlePlots, castleLayout, homeBesieged, bakeCap, repairCost, startRepair, demolish, typeChangeCost, typeChangeDays, typeChangeLosses, startTypeChange, castleTypeName,
   fernBauListe, fernBauKey, fernBauInfo, fernBauTage,
@@ -552,7 +552,7 @@ const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
   map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
-  sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', fuhr: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+  ladung: 'ladung', sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', fuhr: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
 const HILFE = {
@@ -574,6 +574,7 @@ const HILFE = {
   'ruest': 'Waffen, Rüstungen und Pferde aus deiner eigenen Schmiede und deinem Stall.',
   'party:gefolge': 'Links wählst du eine Person, rechts stehen ihre Werte und ihre Ausrüstung. Fahre über einen unterstrichenen Begriff für eine Erklärung. Aus der Truhe legst du Waffen, Rüstungen, Schilde und Pferde an; grüne Zahlen heißen besser.',
   'party:banner': 'Deine Truppen in Bannern. Jedes Banner hat einen Führer, eine Formation und ein Verhalten in der Schlacht. Neue Männer wirbst du in Orten unter „Truppen werben“.',
+  'party:ladung': 'Was dein Zug gerade mitführt: Nahrung für die Truppen, Baustoffe und Handelsware, dazu wie viel Platz noch frei ist und woher er kommt. Kaufen und verkaufen kannst du auf jedem Markt; in deiner Burg lädst du hier ins Lager aus.',
   'party:reisen': 'Schick Gefährten mit Briefen, Lieferungen oder als Händler los. Die Tafel nennt Dauer, Zehrgeld, Gefahr und Aussicht. Mit „Wiederholen“ wird daraus eine feste Route.',
   'quests': 'Deine angenommenen Aufträge mit Ziel und Frist. Neue gibt es in Städten und Dörfern im Reiter „Aufträge“.',
   'politics:list': 'Dein Ansehen bei jeder Partei. Ab +50 bist du verbündet, ab −30 wird sie feindlich. Aufträge heben das Ansehen beim Auftraggeber, Kämpfe gegen eine Partei senken es.',
@@ -660,6 +661,19 @@ G.askReturnOrKeep = (kind, ref) => {
   confirmDialog(`${name} ist jetzt in deiner Hand. Gibst du ihn seinen Leuten zurück (sie danken es dir, Ruhm +5) oder behältst du ihn als Geisel (sie grollen dir, aber du kannst später Lösegeld verlangen)?`,
     'Zurückgeben', () => giveBack(kind, ref), () => keepCaptive(kind, ref), { label: 'Als Geisel behalten', fn: () => keepCaptive(kind, ref) });
 };
+// Schieberegler für Musik und Geräusche (0 bis 100 %); main.js stellt G.lautstaerke und G.setLautstaerke bereit
+export function lautRegler() {
+  const v = (k) => Math.round(100 * (G.lautstaerke ? G.lautstaerke(k) : 1));
+  const zeile = (k, name) => `<div class="gfx laut" role="group" aria-label="Lautstärke ${name}"><span class="label">${name}</span><input type="range" min="0" max="100" step="5" value="${v(k)}" data-vol="${k}" aria-label="Lautstärke ${name}"><output>${v(k)} %</output></div>`;
+  return zeile('musik', 'Lautstärke Musik') + zeile('geraeusche', 'Lautstärke Geräusche');
+}
+export function lautSetzen(el) {
+  const p = Math.max(0, Math.min(100, Number(el.value) || 0));
+  if (G.setLautstaerke) G.setLautstaerke(el.dataset.vol, p / 100);
+  const o = el.parentElement && el.parentElement.querySelector('output');
+  if (o) o.textContent = `${p} %`;
+}
+
 export function refreshPanel() {
   if (!G.ui.panel) return;
   const body = byId('panel-body');
@@ -1980,14 +1994,48 @@ function partyPanel() {
   const atCastle = isHomeBase(G.nearSite);
   const n = trips().length;
   const men = troopList().filter((u) => !u.dead).length;
-  const tabs = [['gefolge', 'Gefolge'], ['banner', `Banner & Truppen${men ? ` (${men})` : ''}`], ['reisen', `Reisen & Handel${n ? ` (${n})` : ''}`]];
+  const tabs = [['gefolge', 'Gefolge'], ['banner', `Banner & Truppen${men ? ` (${men})` : ''}`], ['ladung', `Ladung (${cargoUsed()}/${cargoCap()})`], ['reisen', `Reisen & Handel${n ? ` (${n})` : ''}`]];
   if (!tabs.some(([t]) => t === G.ui.tab)) G.ui.tab = 'gefolge';
   return {
-    title: G.ui.tab === 'reisen' ? 'Reisen & Handel' : G.ui.tab === 'banner' ? 'Banner & Truppen' : 'Gefolge & Ausrüstung',
+    title: G.ui.tab === 'reisen' ? 'Reisen & Handel' : G.ui.tab === 'banner' ? 'Banner & Truppen' : G.ui.tab === 'ladung' ? 'Ladung & Vorräte' : 'Gefolge & Ausrüstung',
     sub: `Gold ${fmt(G.s.gold)} · Befehl: ${{ folgen: 'Folgen', halten: 'Stellung halten', angriff: 'Angriff', rueckzug: 'Rückzug' }[G.s.order]}`,
-    tabs, body: G.ui.tab === 'reisen' ? travelView() : G.ui.tab === 'banner' ? bannerView() : partyView(atCastle),
+    tabs, body: G.ui.tab === 'reisen' ? travelView() : G.ui.tab === 'banner' ? bannerView() : G.ui.tab === 'ladung' ? ladungView(atCastle) : partyView(atCastle),
     after: G.ui.tab === 'gefolge' ? () => puppeZeichnen(selectedUnit()) : null,
   };
+}
+
+// ---------------------------------------------------------------- Ladung: was der Zug mitführt
+const LADUNG_ART = [['nahrung', 'Nahrung'], ['rohstoff', 'Rohstoffe und Baustoffe'], ['ware', 'Handwerksware'], ['luxus', 'Kostbares']];
+function ladungView(atCastle) {
+  const used = cargoUsed(), cap = cargoCap(), sup = supplyState();
+  const have = GOOD_IDS.filter((g) => (G.s.cargo[g] || 0) > 0);
+  const rat = sup.cargo, tage = sup.need ? Math.floor(rat / sup.need) : null;
+  const essen = sup.field
+    ? `${sup.field} Mann im Feld ${sup.field === 1 ? 'isst' : 'essen'} ${sup.need === 1 ? 'eine Ration' : `${sup.need} Rationen`} am Tag (je ${MEN_PER_RATION} Mann eine). In der Ladung ${rat === 1 ? 'liegt eine Ration' : `liegen ${rat} Rationen`}${tage != null ? `, das reicht <b class="${tage < 3 ? 'neg' : 'pos'}">${tage === 1 ? 'einen Tag' : `${tage} Tage`}</b>` : ''}.`
+    : `Keine Truppen im Feld, niemand isst aus der Ladung. Darin ${rat === 1 ? 'liegt eine Ration' : `liegen ${rat} Rationen`}.`;
+  const zeile = (g) => {
+    const n = G.s.cargo[g] || 0, ration = FOOD_GOODS.includes(g);
+    return `<tr><th scope="row">${wareIcon(g)}${GOODS[g].name}${ration ? ' <span class="tag">Ration</span>' : ''}</th><td class="num strong">${n}</td><td class="num">${fmt(GOODS[g].base * n)}</td>
+      ${atCastle ? `<td class="btns"><button class="btn sm" data-act="store" data-good="${g}">Ins Lager</button></td>` : ''}</tr>`;
+  };
+  const gruppen = LADUNG_ART.map(([cat, name]) => {
+    const l = have.filter((g) => (GOODS[g].cat || 'ware') === cat);
+    return l.length ? `<tr class="grp"><th colspan="${atCastle ? 4 : 3}">${name}</th></tr>${l.map(zeile).join('')}` : '';
+  }).join('');
+  const rest = have.filter((g) => !LADUNG_ART.some(([c]) => c === (GOODS[g].cat || 'ware')));
+  const wert = have.reduce((a, g) => a + GOODS[g].base * (G.s.cargo[g] || 0), 0);
+  const teile = cargoCapTeile();
+  return `<p class="meta">Ladung <b>${used}/${cap}</b> · frei <b>${Math.max(0, cap - used)}</b> · Gold <b>${fmt(G.s.gold)}</b></p>
+    <div class="bar ladung-bar" role="img" aria-label="Ladung ${used} von ${cap}"><i style="width:${cap ? Math.min(100, Math.round((100 * used) / cap)) : 0}%"></i></div>
+    <h3>Verpflegung</h3><p>${essen}${sup.field && rat < sup.need ? ' <span class="neg">Kauf Brot, Fleisch oder Hering auf einem Markt, sonst kaufen deine Leute teuer am nächsten Markt oder hungern.</span>' : ''}</p>
+    <h3>Mitgeführt</h3>
+    ${have.length ? `<div class="table-wrap"><table class="market ladung"><thead><tr><th>Ware</th><th>Menge</th><th${tipAttr('wert')}>Wert</th>${atCastle ? '<th></th>' : ''}</tr></thead>
+      <tbody>${gruppen}${rest.map(zeile).join('')}</tbody></table></div>
+      <p class="muted">Schätzwert nach dem gewöhnlichen Preis: ${fmt(wert)} Gold. Was du wirklich bekommst, hängt vom Markt ab.</p>
+      ${atCastle ? '<p><button class="btn" data-act="storeall">Alles ins Burglager</button></p>' : ''}`
+    : '<p class="muted">Die Ladung ist leer. Auf jedem Markt kaufst du Nahrung und Ware, in deiner Burg holst du Vorräte aus dem Lager.</p>'}
+    <h3>Platz</h3><dl class="facts">${teile.map(([t, k]) => `<dt>${esc(t)}</dt><dd>${k}</dd>`).join('')}<dt>Zusammen</dt><dd><b>${cap}</b></dd></dl>
+    <p class="hint">Mehr Platz bringen ein größerer Stall, mehr Gefährten, Truppen im Feld, Karren und Wagen (auf Märkten und in Städten) und Saumpferde.</p>`;
 }
 
 // ---------------------------------------------------------------- Reisen & Handel (travels.js)
@@ -2895,6 +2943,8 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Ton"><span class="label">Ton</span>
         <button class="btn sm${G.musicOn && G.musicOn() ? ' primary' : ''}" data-act="music" aria-pressed="${!!(G.musicOn && G.musicOn())}">Musik ${G.musicOn && G.musicOn() ? 'an' : 'aus'}</button>
         <button class="btn sm${G.sfxOn && G.sfxOn() ? ' primary' : ''}" data-act="sfx" aria-pressed="${!!(G.sfxOn && G.sfxOn())}">Geräusche ${G.sfxOn && G.sfxOn() ? 'an' : 'aus'}</button></div>
+      ${lautRegler()}
+      <p class="hint">Musik und Geräusche (Stimmen, Tiere, Arbeit, Wetter und der Klang der Gegend) stellst du getrennt ein. Die Einstellung gilt auch im Startmenü.</p>
       <h3>Anzeige im Spiel</h3>
       <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
@@ -3494,6 +3544,8 @@ export function initUI() {
     if (TRADE_ACTS.has(b.dataset.act)) ratgeberMark('handel');
     if (b.dataset.act !== 'close' && G.ui.panel) refreshPanel();
   });
+  // Lautstärke (Optionen): beim Ziehen gleich hörbar, ohne die Tafel neu zu zeichnen
+  byId('panel').addEventListener('input', (e) => { if (e.target.closest('[data-vol]')) lautSetzen(e.target); });
   // Formulare in Tafeln (Reisen & Handel): Auswahl merken und die Schätzung neu rechnen
   byId('panel').addEventListener('change', (e) => {
     const el = e.target.closest('[data-field]');

@@ -317,6 +317,12 @@ export const ITEMS = {
   falchion: { name: 'Falchion', slot: 'waffe', kg: 1.4, kind: 'schwert', atk: 8, range: 1.25, cd: 1.1, price: 190, tier: 2 },
   streitkolben: { name: 'Streitkolben', slot: 'waffe', kg: 2, kind: 'keule', atk: 9, range: 1.15, cd: 1.25, durch: 3, price: 240, tier: 2 },
   daenenaxt: { name: 'Dänenaxt', slot: 'waffe', kg: 3, kind: 'axt', atk: 13, range: 1.5, cd: 1.65, durch: 2, twoHanded: true, price: 320, tier: 3 },
+  // Bauerngerät als Waffe (Bauernaufgebot, kein Schild): die Mistgabel sticht wie ein kurzer Speer und hält Reiter auf
+  // Abstand, die Sense mäht mit beiden Händen weit und langsam, die Feldhacke hackt wie ein schweres Beil. bauer: gibt es
+  // nicht beim Schmied zu kaufen, die Leute bringen es vom Hof mit
+  mistgabel: { name: 'Mistgabel', slot: 'waffe', kg: 1.8, kind: 'speer', atk: 3, range: 1.6, cd: 1.15, price: 6, tier: 0, bauer: true },
+  sense: { name: 'Sense', slot: 'waffe', kg: 2.2, kind: 'axt', atk: 5, range: 1.5, cd: 1.6, twoHanded: true, price: 8, tier: 0, bauer: true },
+  feldhacke: { name: 'Feldhacke', slot: 'waffe', kg: 2, kind: 'axt', atk: 3, range: 1.25, cd: 1.25, price: 5, tier: 0, bauer: true },
 
   gambeson: { name: 'Gambeson', slot: 'ruestung', kg: 4, def: 2, price: 30, tier: 1 },
   lederwams: { name: 'Lederwams', slot: 'ruestung', kg: 6, def: 3, price: 60, tier: 1 },
@@ -378,9 +384,9 @@ export const CLASSES = {
 // warten dort je Woche; chance: Wahrscheinlichkeit, dass überhaupt jemand da ist; rep: nötiges Ansehen beim Herrn
 export const TROOPS = {
   aufgebot: {
-    name: 'Bauernaufgebot', one: 'Bauer', pl: 'Bauern', where: ['dorf', 'markt', 'halle'], cls: 'bauer', eq: { waffe: 'speer', schild: 'holzschild' }, look: 'bauer',
+    name: 'Bauernaufgebot', one: 'Bauer', pl: 'Bauern', where: ['dorf', 'markt', 'halle'], cls: 'bauer', eq: { waffe: 'mistgabel' }, waffen: ['mistgabel', 'mistgabel', 'sense', 'feldhacke'], look: 'bauer',
     cost: 10, wage: 1, lv: [1, 2], stock: [5, 10], up: { to: 'speerknecht', rank: 1 }, upIn: { an: { to: 'almohade_speer', rank: 1 } },
-    desc: 'Bauern mit Speer und kleinem Holzschild. Billig und zahlreich, aber schnell entmutigt.',
+    desc: 'Bauern mit dem, was der Hof hergibt: Mistgabel, Sense oder Feldhacke, ohne Schild. Billig und zahlreich, aber schnell entmutigt.',
   },
   dorfbogner: {
     name: 'Dorfbogner', one: 'Bogner', where: ['dorf', 'markt', 'halle'], cls: 'schuetze', eq: { waffe: 'kurzbogen' }, look: 'bauer',

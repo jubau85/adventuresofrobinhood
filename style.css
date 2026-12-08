@@ -708,6 +708,36 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .title-card .btn.primary:hover { filter: brightness(1.06); }
 .title-card .row { margin-top: 2px; }
 .title-card .hint { margin: 0 !important; }
+/* Hauptmenü: drei Wege als Pergamentzeilen, darunter Vorgeschichte und Testfeld */
+.title-menu { gap: 14px; align-self: center; }
+.menu-list { display: flex; flex-direction: column; gap: 10px; }
+.menu-btn {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 10px 18px 12px; cursor: pointer; text-align: left;
+  color: var(--tinte); background: rgba(255, 247, 226, 0.32); border: 1.5px solid rgba(74, 48, 24, 0.7); border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22), 1px 2px 0 rgba(60,35,15,0.16);
+}
+.menu-btn b { font-family: var(--font-title); font-weight: 400; font-size: 30px; line-height: 1.05; color: #24140a; }
+.menu-btn b i { font-family: var(--font-body); font-size: 18px; color: #5a3a1e; }
+.menu-btn span { font-family: var(--font-body); font-size: 15px; line-height: 1.4; color: #4a321c; }
+.menu-btn:hover { background: radial-gradient(ellipse at 30% 30%, rgba(250,224,160,0.75), rgba(214,157,60,0.45) 80%); }
+.menu-btn:focus-visible { outline: 2px solid #b07a2a; outline-offset: 2px; }
+.menu-btn.menu-first { background: radial-gradient(ellipse at 30% 30%, rgba(246,207,120,0.85), rgba(214,157,60,0.6) 75%); border-color: #5a3810; }
+.menu-btn.menu-first:hover { filter: brightness(1.05); }
+#btn-continue { background: rgba(255, 240, 200, 0.55); }
+.menu-more { gap: 8px; }
+/* Große Kampagne: Grafschaft auf der Karte und in der Liste wählen */
+.gk-lead { font-style: italic; color: #4a321c; }
+.gk-cols { display: flex; flex-direction: column; gap: 8px; }
+.gk-mapcol, .gk-infocol { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gk-infocol select { width: 100%; font-family: var(--font-body); font-size: 15px; padding: 3px 6px; color: var(--tinte); background: rgba(255, 247, 226, 0.5); border: 1.5px solid #4a3018; border-radius: 2px; color-scheme: light; }
+.gk-go { gap: 12px; }
+/* Schieberegler für Musik und Geräusche (Optionen und Hauptmenü) */
+.gfx.laut input[type="range"] { flex: 1 1 140px; min-width: 120px; max-width: 260px; accent-color: #b07a2a; }
+.gfx.laut output { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.menu-laut { display: flex; flex-direction: column; gap: 2px; }
+.menu-laut .gfx { display: flex; align-items: center; gap: 10px; }
+.menu-laut .label { min-width: 11em; margin: 0; font-family: var(--uncial); font-size: 14px; font-weight: 400; letter-spacing: 0.02em; text-transform: none; color: #2e1d10; }
+.menu-laut output { font-family: var(--font-body); font-size: 14px; color: #3a2614; }
 .music-toggle {
   position: fixed; z-index: 31; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(14px + env(safe-area-inset-top, 0px));
   padding: 6px 12px; border-radius: 16px; cursor: pointer;
@@ -801,6 +831,10 @@ p.wesen .wdot { margin-left: 0; margin-right: 5px; }
 .loading-bar { height: 10px; border-radius: 5px; background: rgba(90,67,48,0.2); overflow: hidden; }
 .loading-bar span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a8791f, #e3b843); transition: width 0.15s; }
 /* Warenbilder in Markt und Lager */
+/* Reiter Ladung im Gefolge: Füllbalken und Zwischenzeilen nach Warenart */
+.ladung-bar { height: 8px; border-radius: 4px; background: rgba(60, 40, 20, 0.18); overflow: hidden; margin: 2px 0 10px; }
+.ladung-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a2a, #b07a2a); }
+table.ladung tr.grp th { text-align: left; font-weight: 600; padding-top: 10px; opacity: 0.8; border-bottom: 1px solid rgba(60, 40, 20, 0.2); }
 .ware-bild { display: inline-block; width: 22px; height: 22px; object-fit: contain; vertical-align: -6px; margin-right: 6px; }
 
 /* Mehrspieler: Lobby über dem Startmenü (Pergament wie das Startmenü, Felder in gut lesbarer Schrift) */

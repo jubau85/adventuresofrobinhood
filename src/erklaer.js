@@ -88,6 +88,7 @@ export const LEX = {
   vorrat: { t: 'Vorrat', s: 'fass', x: '<p>Wie viel der Ort davon hat. Ist wenig da, steigt der Preis; viel davon macht es billig.</p>' },
   kauf: { t: 'Kaufpreis', s: 'gold', x: '<p>So viel zahlst du für ein Stück. Was ein Ort selbst erzeugt, ist hier billig.</p>' },
   verkauf: { t: 'Verkaufspreis', s: 'gold', x: '<p>So viel bekommst du für ein Stück. Wo eine Ware gefragt ist (Zeichen „gefragt“), zahlt man mehr.</p>' },
+  wert: { t: 'Wert', s: 'gold', x: '<p>Was die Ware zum gewöhnlichen Preis wert ist (Grundpreis mal Menge). Auf dem Markt bekommst du je nach Angebot und Nachfrage mehr oder weniger.</p>' },
   ladungSp: { t: 'In deiner Ladung', s: 'ladung', x: '<p>Wie viel du davon mitträgst. Die Tragkraft steht oben in der Kopfleiste.</p>' },
   lagerSp: { t: 'Im Burglager', s: 'fass', x: '<p>Wie viel davon in deinem Burglager liegt. Von hier aus kannst du es direkt verkaufen; was die Burg selbst braucht, bleibt zurück.</p>' },
 };

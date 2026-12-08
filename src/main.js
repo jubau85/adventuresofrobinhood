@@ -6,7 +6,7 @@ import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY, SAVE_VERSION } from 
 import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } from './heraldry.js';
 import { drawTitleArt } from './titleart.js';
 import { loadArt, artProgress } from './assets.js';
-import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork } from './audio.js';
+import { startAudio, setMood, setScene, musicEnabled, setMusicEnabled, sfxEnabled, setSfxEnabled, loadMusicPref, audioDebug, sfx, sfxAt, playWork, musicVolume, sfxVolume, setMusicVolume, setSfxVolume } from './audio.js';
 import { generateWorld, prepareWorld, groundZ, worldSig, refreshBuildingBlocks } from './world.js';
 import { spawnAnimals, updateAnimals, animalTitle, ANIMAL_INFO, refreshCastleHerd, animalAkk, animalHostile, animalWehrhaft } from './animals.js';
 import { updateGreifvoegel, greifvoegel, greifHolen } from './greifvoegel.js';
@@ -43,10 +43,11 @@ import { nah3dStats } from './nah3d.js';
 import { MINI_STUFEN, MINI_LUPE, compassHover, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
-  cycleLogMode, cycleBattleBar, renderBattleBar,
+  cycleLogMode, cycleBattleBar, renderBattleBar, lautRegler, lautSetzen,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
-import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole } from './mp.js';
+import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole, seatIds, lobbySeatInfo } from './mp.js';
+import { drawLobbyMap, lobbyMapPick } from './shiremap.js';
 import './pvp.js';
 import './mpwelt.js';
 import './mpdorf.js';
@@ -297,8 +298,8 @@ let titleCharge = 'loewe', titleMetal = 'gold';
 const titleArms = () => ({ field: titleColor, metal: titleMetal, charge: titleCharge });
 // Überschrift der Miniatur in roter Tinte, wie in den Liederhandschriften: „Her Aldric von Ashcombe“
 function titleInscription() {
-  const n = byId('name-input'), b = byId('castle-input');
-  const name = (n && n.value.trim()) || (titleFemale ? 'Aelfgifu' : 'Aldric'), burg = b && b.value.trim();
+  const n = byId('name-input'), burg = gkSeat ? lobbySeatInfo(gkSeat).castle : '';
+  const name = (n && n.value.trim()) || (titleFemale ? 'Aelfgifu' : 'Aldric');
   return `${titleFemale ? 'Frouwe' : 'Her'} ${name}${burg ? ` von ${burg}` : ''}`;
 }
 // Wappenbilder neu zeichnen (Farben folgen der Wahl)
@@ -351,7 +352,7 @@ function buildSetupForm() {
   const startPick = () => startCastleKind((document.querySelector('input[name="burgstart"]:checked') || {}).value);
   const formOpts = () => {
     const name = byId('name-input').value.trim().slice(0, 24) || (titleFemale ? 'Aelfgifu' : 'Aldric');
-    const castleName = byId('castle-input').value.trim().slice(0, 20) || 'Ashcombe';
+    const castleName = 'Ashcombe';
     const diff = (document.querySelector('input[name="schwierigkeit"]:checked') || {}).value || 'leicht';
     return { name, castleName, color: titleColor, female: titleFemale, arms: titleArms(), difficulty: DIFFICULTY[diff] ? diff : 'leicht', start: startPick() };
   };
@@ -389,17 +390,88 @@ function buildSetupForm() {
     const b = e.target.closest('[data-test]');
     if (b && TESTFELD[b.dataset.test]) startTestfeld(b.dataset.test, formOpts());
   });
-  byId('setup-form').addEventListener('submit', (e) => {
-    e.preventDefault();
+  // Kleine Kampagne (Tutorial): Heimkehr nach Ashcombe, ohne Auswahl (es gelten die Grundwerte des Formulars)
+  byId('btn-new').addEventListener('click', () => {
     startAudio();
-    const name = byId('name-input').value.trim().slice(0, 24) || (titleFemale ? 'Aelfgifu' : 'Aldric');
-    const castleName = byId('castle-input').value.trim().slice(0, 20) || 'Ashcombe';
-    const diff = (document.querySelector('input[name="schwierigkeit"]:checked') || {}).value || 'leicht';
+    const o = formOpts();
     // Erst die Ladetafel zeigen, dann die Welt erzeugen (das dauert einige Sekunden)
     showLoading('Die Welt wird erschaffen …');
     const seed = (Math.random() * 2147483647) | 0;
-    buildWorldThen(seed, false, () => newGame({ name, castleName, color: titleColor, female: titleFemale, arms: titleArms(), difficulty: DIFFICULTY[diff] ? diff : 'leicht', start: startPick(), seed }));
+    buildWorldThen(seed, false, () => newGame({ ...o, castleName: 'Ashcombe', seed }));
   });
+  // Große Kampagne: Name, Wappen, Grafschaft und Burg selbst wählen; du beginnst als Herr der Grafschaft (wie im Mehrspieler)
+  byId('btn-gross').addEventListener('click', () => titleStep('gross'));
+  byId('btn-gross-back').addEventListener('click', () => titleStep('menu'));
+  byId('setup-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!gkSeat) return;
+    startAudio();
+    const o = formOpts(), seat = gkSeat;
+    showLoading('Die Welt wird erschaffen …');
+    const seed = (Math.random() * 2147483647) | 0;
+    buildWorldThen(seed, true, () => newGame({ ...o, seat, seed }));
+  });
+  initGrossKarte();
+}
+
+// ---------------------------------------------------------------- Hauptmenü und große Kampagne
+// Schritt im Startmenü: 'menu' (Kleine Kampagne, Große Kampagne, Mehrspieler) oder 'gross' (Formular mit Grafschaftswahl)
+let gkSeat = 'nottingham', gkHover = null, gkReq = 0;
+function titleStep(step) {
+  const gross = step === 'gross', warGross = !byId('setup-form').hidden;
+  byId('title-menu').hidden = gross;
+  byId('setup-form').hidden = !gross;
+  if (gross) { gkFill(); gkDraw(); requestAnimationFrame(() => { const f = byId('setup-form'); f.scrollIntoView({ block: 'start' }); byId('name-input').focus({ preventScroll: true }); }); }
+  else if (warGross) byId('btn-gross').focus({ preventScroll: true });
+}
+// Grafschaften nach Reich geordnet für die Auswahlliste
+function gkSeats() {
+  const list = seatIds().map((id) => ({ id, ...lobbySeatInfo(id) }));
+  const realms = [...new Set(list.map((x) => x.realm))];
+  return { list, realms };
+}
+function gkFill() {
+  const sel = byId('gk-seat'), { list, realms } = gkSeats();
+  if (!sel.options.length) {
+    sel.innerHTML = realms.map((r) => `<optgroup label="${esc(r)}">${list.filter((x) => x.realm === r).map((x) => `<option value="${esc(x.id)}">${esc(x.name)} · Burg ${esc(x.castle)}</option>`).join('')}</optgroup>`).join('');
+  }
+  if (!list.some((x) => x.id === gkSeat)) gkSeat = list[0] ? list[0].id : null;
+  sel.value = gkSeat || '';
+  const s = gkSeat && lobbySeatInfo(gkSeat), info = byId('gk-seatinfo');
+  byId('gk-seatname').textContent = s ? `${s.name}, Burg ${s.castle}` : '';
+  info.replaceChildren();
+  if (!s) return;
+  const p1 = document.createElement('p'), b = document.createElement('b');
+  b.textContent = s.name; p1.append(b, `, Sitz auf der Burg ${s.castle} (${s.realm}).`);
+  const p2 = document.createElement('p'); p2.textContent = s.text;
+  const p3 = document.createElement('p'); p3.className = 'lb-sub';
+  p3.textContent = `Bisher hält die Burg: ${s.lord}. Du beginnst als ihr Herr, die Abgaben der Grafschaft gehören dir, und du baust die Burg aus wie eine eigene.`;
+  info.append(p1, p2, p3);
+  byId('btn-gross-go').disabled = false;
+}
+function gkDraw() {
+  const cv = byId('gk-map');
+  if (!cv || byId('setup-form').hidden) return;
+  const seats = gkSeat ? [{ id: gkSeat, by: null, color: titleColor, arms: titleArms() }] : [];
+  drawLobbyMap(cv, { seats, mine: gkSeat, hover: gkHover });
+  const h = gkHover && lobbySeatInfo(gkHover), tip = byId('gk-maptip');
+  tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${gkHover === gkSeat ? ' · deine Wahl' : ' · Klick wählt'}` : 'Klick auf die Karte wählt deine Grafschaft.';
+}
+function gkSoon() { if (!gkReq) gkReq = requestAnimationFrame(() => { gkReq = 0; gkDraw(); }); }
+function gkPoint(e) { const cv = byId('gk-map'), r = cv.getBoundingClientRect(); return lobbyMapPick(cv, e.clientX - r.left, e.clientY - r.top); }
+function gkPick(id) { if (!id || !SHIRES[id]) return; gkSeat = id; gkFill(); gkSoon(); }
+function initGrossKarte() {
+  const cv = byId('gk-map');
+  cv.addEventListener('pointermove', (e) => { const id = gkPoint(e); cv.style.cursor = id ? 'pointer' : 'default'; if (id !== gkHover) { gkHover = id; gkSoon(); } });
+  cv.addEventListener('pointerleave', () => { if (gkHover) { gkHover = null; gkSoon(); } });
+  cv.addEventListener('click', (e) => gkPick(gkPoint(e)));
+  byId('gk-seat').addEventListener('change', (e) => { gkPick(e.target.value); e.target.blur(); });
+  // Wappen und Farbe zeigen sich gleich auf der Karte
+  for (const id of ['color-swatches', 'charge-pick', 'metal-pick']) byId(id).addEventListener('change', gkSoon);
+  window.addEventListener('resize', gkSoon);
+  byId('setup-form').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); titleStep('menu'); } });
+  // Lautstärke im Hauptmenü (dieselben Regler wie in den Optionen)
+  byId('title-laut').addEventListener('input', (e) => { if (e.target.closest('[data-vol]')) lautSetzen(e.target); });
 }
 
 // ---------------------------------------------------------------- Testfeld
@@ -508,6 +580,9 @@ G.toggleMusic = () => { toggleMusic(); };
 G.musicOn = () => musicEnabled();
 G.toggleSfx = () => { toggleSfx(); };
 G.sfxOn = () => sfxEnabled();
+// Lautstärke je Spur für die Schieberegler (ui.js lautRegler): 'musik' oder 'geraeusche', 0 bis 1
+G.lautstaerke = (k) => (k === 'musik' ? musicVolume() : sfxVolume());
+G.setLautstaerke = (k, v) => { startAudio(); if (k === 'musik') setMusicVolume(v); else setSfxVolume(v); };
 
 function showTitle() {
   G.started = false;
@@ -516,6 +591,8 @@ function showTitle() {
   const cont = byId('btn-continue');
   cont.hidden = !info;
   byId('continue-info').textContent = info ? `Gespeichert: ${info}` : '';
+  titleStep('menu');
+  byId('title-laut').innerHTML = lautRegler();
   byId('title').hidden = false;
 }
 
@@ -1507,6 +1584,7 @@ function drawTitleScreen() {
   try { drawTitleBackground(); } catch (e) { fault = e; }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const pv = byId('hero-preview');
+  if (byId('setup-form').hidden) { if (fault) throw fault; return; }
   const pw = Math.round(pv.clientWidth * dpr) || 300;
   if (pv.width !== pw) { pv.width = pw; pv.height = Math.round(pw * PLATE_H / PLATE_W); }
   drawHeroPreview(pv, titleArms(), titleFemale, G.time, titleInscription());

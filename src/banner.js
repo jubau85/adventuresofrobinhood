@@ -122,6 +122,9 @@ export function bannerSaveData() {
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
     const u = makeUnit({ ...d, kind: 'soldat' });
+    // Ältere Stände: Beförderte hießen noch nach der alten Truppe, das Aufgebot trug Speer und Holzschild
+    if (!d.vname && u.name !== TROOPS[d.tt].one && TROOP_ONES.has(u.name)) u.name = TROOPS[d.tt].one;
+    if (d.tt === 'aufgebot' && u.eq.waffe === 'speer' && !(d.issued && d.issued.length)) { u.eq.schild = null; troopWaffe(u, TROOPS.aufgebot); }
     troopDress(u, d.tt);
     u.banner = d.banner || 1;
     u.xp = d.xp || 0; u.vname = !!d.vname; u.issued = d.issued || null; u.bnBattles = d.bnBattles || 0; u.kills = d.kills || 0; u.deeds = d.deeds || 0;
@@ -133,6 +136,16 @@ export function restoreTroops(list) {
     return u;
   });
 }
+// Truppen mit gemischtem Gerät (Bauernaufgebot): jeder bringt mit, was er hat, verteilt nach seiner Nummer
+function troopWaffe(u, t) {
+  if (!t.waffen) return false;
+  u.eq.waffe = t.waffen[(u.id || 0) % t.waffen.length];
+  if (ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].twoHanded) u.eq.schild = null;
+  computeStats(u);
+  return true;
+}
+// Gattungsnamen der Truppen (Bauer, Speerknecht …): wer keinen eigenen Namen hat, heißt nach seiner Truppe
+const TROOP_ONES = new Set(Object.values(TROOPS).map((t) => t.one));
 function troopDress(u, id) {
   const t = TROOPS[id];
   u.tt = id; u.team = 'player'; u.livery = playerColor(); u.mounted = !!u.st.horse;
@@ -251,6 +264,7 @@ export function makeTroop(id, opts = {}) {
   const t = TROOPS[id];
   const level = opts.level ?? randInt(t.lv[0], t.lv[1]);
   const u = makeUnit({ kind: 'soldat', cls: t.cls, name: t.one, level, eq: { ...t.eq }, look: t.look, wage: t.wage, cost: t.cost });
+  troopWaffe(u, t);
   troopDress(u, id);
   u.banner = opts.banner ?? 1;
   if (opts.probe) u.probe = true;
@@ -562,6 +576,9 @@ export function promoteTroops(bid, tt, n) {
     lastTo = pi.to;
     u.issued = (u.issued || []).concat(pi.gear);
     u.tt = pi.to; u.eq = { ...t.eq }; u.cls = t.cls; u.look = t.look; u.wage = t.wage;
+    troopWaffe(u, t);
+    // Mit dem neuen Rang der neue Name: aus dem Bauer wird der Speerknecht (Veteranen behalten ihren eigenen)
+    if (!u.vname) u.name = t.one;
     if (t.sidearm) u.sidearm = t.sidearm;
     if (pi.knight) { vetName(u); u.level = Math.max(u.level, 5); u.name = `Herr ${u.name}`; names.push(u.name); }
     computeStats(u); u.mounted = !!u.st.horse; u.hp = Math.max(1, Math.round(k0 * u.st.maxHp));

@@ -76,15 +76,38 @@
         <h1>Occidens Europe 1194</h1>
         <p class="intro">König Richard ist aus der Gefangenschaft frei, doch Prinz Johns Barone halten noch die Burgen. Jenseits des Kanals greift König Philipp nach der Normandie, die sächsischen Familien murren, in den Wäldern sammeln sich die Geächteten. Die Barone von Wales bis Irland greifen nach Macht und Land. Du kehrst aus dem Heiligen Land zurück. Von deinem Erbe ist nur ein verfallener Burgstall geblieben.</p>
       </header>
-      <form class="title-card" id="setup-form" autocomplete="off" novalidate>
-        <h2>Wer kehrt heim?</h2>
+      <nav class="title-card title-menu" id="title-menu" aria-label="Hauptmenü">
+        <h2>Wohin führt dein Weg?</h2>
+        <div class="menu-list">
+          <button type="button" class="menu-btn" id="btn-continue" hidden><b>Weiterspielen</b><span id="continue-info"></span></button>
+          <button type="button" class="menu-btn menu-first" id="btn-new"><b>Kleine Kampagne <i>(Tutorial)</i></b><span>England im Jahre 1194: König Richard ist zurück, Prinz John hält noch Burgen. Du kehrst heim nach Ashcombe, und der Ratgeber zeigt dir die ersten Schritte.</span></button>
+          <button type="button" class="menu-btn" id="btn-gross"><b>Große Kampagne</b><span>Ganz Europa, von Schottland bis Sizilien. Name, Wappen, Grafschaft und Burg wählst du selbst.</span></button>
+          <button type="button" class="menu-btn" id="btn-mp"><b>Mehrspieler</b><span>Mit Freunden in einer gemeinsamen Welt, jeder als Herr seiner eigenen Grafschaft.</span></button>
+        </div>
+        <div class="row menu-more">
+          <button type="button" class="btn" id="btn-story">Vorgeschichte</button>
+          <button type="button" class="btn" id="btn-test">Testfeld …</button>
+        </div>
+        <div class="menu-laut" id="title-laut"></div>
+        <div class="testfeld" id="testfeld-pick" hidden>
+          <p class="hint">Eine eigene kleine Karte zum Ausprobieren, in Sekunden geladen: ein weites Feld für Feldschlachten, Ashcombe als Probeburg (als Holzburg, oder in der Burgart, die unter „Große Kampagne“ gewählt ist) und Nottingham zum Belagern. Dein Heer mit drei Bannern steht bereit, der Testmodus (F9) hat alle weiteren Proben. Hier wird nichts gespeichert, dein Spielstand bleibt unberührt.</p>
+          <div class="row">
+            <button type="button" class="btn" data-test="feldschlacht">Feldschlacht</button>
+            <button type="button" class="btn" data-test="entsatz">Schlacht mit Entsatz und Verrat</button>
+            <button type="button" class="btn" data-test="belagertwerden">Deine Burg wird belagert</button>
+            <button type="button" class="btn" data-test="belagern">Du belagerst eine Burg</button>
+            <button type="button" class="btn" data-test="grossschlacht">Große Feldschlacht (etwa 1000 Mann)</button>
+            <button type="button" class="btn" data-test="haeuser">Bauweisen (Häuser der Gegenden)</button>
+            <button type="button" class="btn" data-test="frei">Freies Feld</button>
+          </div>
+        </div>
+      </nav>
+      <form class="title-card" id="setup-form" autocomplete="off" novalidate hidden>
+        <h2>Große Kampagne</h2>
+        <p class="hint gk-lead">Wer bist du, und wo beginnst du? Du herrschst von Anfang an über eine Grafschaft deiner Wahl, ihre Burg ist dein Sitz.</p>
         <div class="field">
           <label for="name-input">Dein Name</label>
           <input id="name-input" maxlength="24" value="Aldric" spellcheck="false">
-        </div>
-        <div class="field">
-          <label for="castle-input">Name deiner Burg</label>
-          <input id="castle-input" maxlength="20" value="Ashcombe" spellcheck="false">
         </div>
         <div class="wappen">
           <div class="wappen-wahl">
@@ -115,6 +138,19 @@
           </div>
           <div class="preview"><canvas id="hero-preview" width="240" height="340" aria-label="Vorschau: dein Ritter mit Wappen"></canvas></div>
         </div>
+        <fieldset class="field gk-seat">
+          <legend>Deine Grafschaft <span id="gk-seatname" class="muted"></span></legend>
+          <div class="gk-cols">
+            <div class="gk-mapcol">
+              <div class="lb-map"><canvas id="gk-map" role="img" aria-label="Karte der Grafschaften: Klick wählt deine Grafschaft"></canvas></div>
+              <p class="lb-maptip" id="gk-maptip">Klick auf die Karte wählt deine Grafschaft.</p>
+            </div>
+            <div class="gk-infocol">
+              <label class="lb-field">Hier beginnst du als Herr<select id="gk-seat"></select></label>
+              <div class="lb-seatinfo" id="gk-seatinfo"></div>
+            </div>
+          </div>
+        </fieldset>
         <fieldset class="field">
           <legend>Schwierigkeit der Herren <span id="diff-text" class="muted">Die Herren wirtschaften gemächlich, verzeihen viel und lassen dich lange in Ruhe.</span></legend>
           <div class="seg" id="diff-pick">
@@ -132,26 +168,10 @@
             <label><input type="radio" name="burgstart" value="steinburg"><span>Steinburg</span></label>
           </div>
         </fieldset>
-        <div class="row">
-          <button type="submit" class="btn primary" id="btn-new">Aufbrechen</button>
-          <button type="button" class="btn" id="btn-continue" hidden>Weiterspielen</button>
-          <button type="button" class="btn" id="btn-mp">Mehrspieler …</button>
-          <button type="button" class="btn" id="btn-story">Vorgeschichte</button>
-          <button type="button" class="btn" id="btn-test">Testfeld …</button>
+        <div class="row gk-go">
+          <button type="submit" class="btn primary" id="btn-gross-go">Aufbrechen</button>
+          <button type="button" class="btn" id="btn-gross-back">Zurück</button>
         </div>
-        <div class="testfeld" id="testfeld-pick" hidden>
-          <p class="hint">Eine eigene kleine Karte zum Ausprobieren, in Sekunden geladen: ein weites Feld für Feldschlachten, Ashcombe als Probeburg (in der Burg, die oben gewählt ist) und Nottingham zum Belagern. Dein Heer mit drei Bannern steht bereit, der Testmodus (F9) hat alle weiteren Proben. Hier wird nichts gespeichert, dein Spielstand bleibt unberührt.</p>
-          <div class="row">
-            <button type="button" class="btn" data-test="feldschlacht">Feldschlacht</button>
-            <button type="button" class="btn" data-test="entsatz">Schlacht mit Entsatz und Verrat</button>
-            <button type="button" class="btn" data-test="belagertwerden">Deine Burg wird belagert</button>
-            <button type="button" class="btn" data-test="belagern">Du belagerst eine Burg</button>
-            <button type="button" class="btn" data-test="grossschlacht">Große Feldschlacht (etwa 1000 Mann)</button>
-            <button type="button" class="btn" data-test="haeuser">Bauweisen (Häuser der Gegenden)</button>
-            <button type="button" class="btn" data-test="frei">Freies Feld</button>
-          </div>
-        </div>
-        <p class="hint" id="continue-info"></p>
       </form>
     </div>
     <section id="lobby" hidden role="dialog" aria-modal="true" aria-label="Mehrspieler"><div class="title-card lobby-card" id="lobby-card"></div></section>

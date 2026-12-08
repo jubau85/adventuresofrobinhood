@@ -75,7 +75,7 @@ export function seatName(seat) {
   const sh = SHIRES[seat];
   if (!sh) return String(seat || '');
   const st = SETTLEMENTS.find((x) => x.id === seat);
-  return `${sh.name} (Burg ${st ? st.name : seat})`;
+  return `${sh.name} (Burg ${st ? st.name.replace(/^Burg\s+/, '') : seat})`;
 }
 // Besitz übersetzen: eigene Grafschaften heißen hier 'spieler', im gemeinsamen Stand 'p:<Grafschaft>'
 function shiresSwap(shires, from, to) {
@@ -1337,6 +1337,6 @@ const REALM_NAME = { en: 'England', wa: 'Wales', sc: 'Schottland', ir: 'Irland',
   ka: 'Kastilien', le: 'León', ar: 'Aragón und Katalonien', na: 'Navarra', pt: 'Portugal', an: 'al-Andalus' };
 export function lobbySeatInfo(seat) {
   const sh = SHIRES[seat], site = SETTLEMENTS.find((x) => x.id === seat) || {};
-  return { name: sh ? sh.name : seat, castle: site.name || seat, realm: REALM_NAME[site.realm] || 'Anderswo', text: sh ? sh.text : '', lord: site.faction && FACTIONS[site.faction] ? FACTIONS[site.faction].name : 'niemand' };
+  return { name: sh ? sh.name : seat, castle: (site.name || seat).replace(/^Burg\s+/, ''), realm: REALM_NAME[site.realm] || 'Anderswo', text: sh ? sh.text : '', lord: site.faction && FACTIONS[site.faction] ? FACTIONS[site.faction].name : 'niemand' };
 }
 export function lobbySeatLabel(seat) { const i = lobbySeatInfo(seat); return `${i.name} · Burg ${i.castle}`; }
