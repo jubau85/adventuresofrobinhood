@@ -2035,14 +2035,62 @@ function bnHold(m, b, s, ds, dt) {
     faceDir(m, dx + (b.fx - dx) * k, dy + (b.fy - dy) * k);
   }
 }
+// Fliehen: weg von den Feinden in der Nähe (die nächsten zählen am meisten), jeder mit etwas eigener Neigung, sodass sich
+// der Haufen in alle Richtungen zerstreut; versperrt ein Hindernis den Weg, nimmt er die nächste freie Richtung. Erst wer
+// eine Weile niemanden mehr im Nacken hat, bleibt stehen und verschnauft (dort sammelt ihn sein Führer wieder).
+// Früher lief man nur vom Mittelpunkt aller Feinde weg und blieb 22 Felder davon stehen: In großen Schlachten lag dieser
+// Mittelpunkt oft weit weg, und die Fliehenden blieben mitten zwischen den Feinden stehen.
+const BN_FLUCHT_R = 14;
 function bnFlee(m, b, dt) {
   m.tgt = null; m.bnRun = true; m.inForm = false;
-  const foes = G.bb.banners.filter((o) => o.side !== b.side && !o.gone);
-  const c = bnCenter(foes.flatMap((o) => o.members));
-  let dx = c ? m.x - c.x : -b.fx, dy = c ? m.y - c.y : -b.fy;
-  const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
-  if (d > 22) return;
-  if (!moveToward(m, m.x + dx * 4, m.y + dy * 4, dt, 0.05, 1.05)) chaseTo(m, m.x + dx * 6 - dy * 3, m.y + dy * 6 + dx * 3, dt, 0.3);
+  const bb = G.bb;
+  let f = m._flucht;
+  // (neu anlegen auch, wenn eine neue Schlacht begonnen hat: ihre Uhr steht dann vor der gemerkten Zeit)
+  if (!f || bb.t < f.t) f = m._flucht = { t: -1, dx: 0, dy: 0, ruhig: 0, jit: ((((m.id || 0) + 1) * 2654435761) >>> 0) % 1000 / 1000 - 0.5 };
+  if (f.t < 0 || bb.t - f.t > 0.3) {
+    const seit = f.t < 0 ? 0 : bb.t - f.t;
+    f.t = bb.t;
+    // Bedrohung: Summe der Richtungen von den Feinden weg, gewichtet nach Nähe
+    let gx = 0, gy = 0, n = 0;
+    const R2 = BN_FLUCHT_R * BN_FLUCHT_R;
+    const droht = (ex, ey) => {
+      const d2 = ex * ex + ey * ey;
+      if (d2 >= R2) return;
+      const d = Math.sqrt(d2) || 0.1, w = 1 / (d2 + 1);
+      gx -= (ex / d) * w; gy -= (ey / d) * w; n++;
+    };
+    for (const o of bb.banners) {
+      if (o.side === b.side || o.gone || o.state === 'flucht' || !o.members.length) continue;
+      if (Math.abs(o.ax - m.x) + Math.abs(o.ay - m.y) > BN_FLUCHT_R * 1.6 + (o.halfW || 0) + (o.depth || 0)) continue;
+      for (const e of o.members) if (!e.dead) droht(e.x - m.x, e.y - m.y);
+    }
+    const p = G.s.player;
+    if (b.side !== 0 && p && !p.dead && !p.hidden) droht(p.x - m.x, p.y - m.y);
+    if (!n) {
+      // Keiner mehr in der Nähe: noch ein Stück weiter, dann stehen bleiben
+      f.ruhig += seit;
+      if (f.ruhig > 2.5) { f.dx = 0; f.dy = 0; }
+    } else {
+      f.ruhig = 0;
+      const g = Math.hypot(gx, gy);
+      // Ringsum gleich bedrängt (g fast null): die eigene Neigung entscheidet
+      const a0 = (g > 1e-4 ? Math.atan2(gy, gx) : f.jit * Math.PI * 2) + f.jit * 1.2;
+      // Freie Richtung suchen: erst die gewünschte, dann abwechselnd links und rechts davon
+      const W = G.world;
+      let ok = false;
+      for (let k = 0; k < 9 && !ok; k++) {
+        const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
+        const cx = Math.cos(a), cy = Math.sin(a);
+        if (isWalkable(W, m.x + cx * 1.2, m.y + cy * 1.2) && isWalkable(W, m.x + cx * 3, m.y + cy * 3)) { f.dx = cx; f.dy = cy; ok = true; }
+      }
+      if (!ok) { f.dx = Math.cos(a0); f.dy = Math.sin(a0); }
+    }
+  }
+  if (!f.dx && !f.dy) { m.moving = false; return; }
+  const x0 = m.x, y0 = m.y;
+  moveToward(m, m.x + f.dx * 4, m.y + f.dy * 4, dt, 0.05, 1.1);
+  // Nicht vom Fleck gekommen: gleich im nächsten Bild eine andere Richtung suchen
+  if (Math.abs(m.x - x0) + Math.abs(m.y - y0) < 1e-4) f.t = -1;
 }
 // Schützen nehmen, was ihre Geschosse am besten trifft: dichte Haufen ohne Deckung, nicht die Front eines Schildwalls
 function bnBestShot(m, b) {

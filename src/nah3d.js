@@ -17,11 +17,13 @@ import { opts } from './optionen.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
 export const NAH3D_AB = 3;
-// Höchstens so viele 3D-Figuren je Bild; die übrigen bleiben Bögen
-const N3_MAX = 48;
-// Grenze je Bild, die sich nach der Zeit richtet: im Mittel über 12 ms für die 3D-Figuren eine weniger, unter 6 ms und
-// ausgeschöpft eine mehr (höchstens N3_MAX, mindestens 6). Der Held zählt nicht mit.
-let n3Grenze = N3_MAX, n3Schnitt = 0;
+// Höchstens so viele 3D-Figuren je Bild; die übrigen bleiben Bögen. Seit alle auf einem Sammelbogen liegen, kosten sie
+// wenig (bei 48 Figuren gut 3 ms statt über 80 ms); in großen Schlachten sind sie sogar billiger als die vielen
+// verschiedenen Bögen, die sonst neu zu malen wären
+const N3_MAX = 120;
+// Grenze je Bild, die sich nach der Zeit richtet: im Mittel über 12 ms für die 3D-Figuren weniger, unter 6 ms und
+// ausgeschöpft mehr (anfangs 48, höchstens N3_MAX, mindestens 6). Der Held zählt nicht mit.
+let n3Grenze = 48, n3Schnitt = 0;
 // Höhe einer Figur in Figureneinheiten (render.js FIG3D_H) und Blickwinkel der Bögen (30° von oben, 45° gedreht)
 const N3_FIGH = 26, N3_EL = Math.PI / 6, N3_AZ = Math.PI / 4;
 // Überblenden zwischen zwei Bewegungen (Sekunden) und Drehgeschwindigkeit (je Sekunde ein Anteil des Restwinkels)
@@ -76,6 +78,7 @@ function n3Starten() {
     const rechts = new T.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const oben = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); n3 = 'fehler'; });
+    canvas.__glFest = true;   // gpu2d.js: nur hochladen, wenn n3Bogen eine neue Fassung gezeichnet hat (__gv)
     n3 = { T, renderer, canvas, scene, cam, rechts, oben, loader: new T.GLTFLoader(), w: canvas.width, h: canvas.height, v: new T.Vector3() };
   })().catch((e) => { console.warn('3D-Nahansicht nicht verfügbar:', e && e.message); n3 = 'fehler'; });
 }
@@ -221,52 +224,21 @@ function n3Aktion(f, b, name) {
   return a;
 }
 
-// Neues Bild (render.js, vor den Figuren): Figuren, die eine Weile nicht mehr nah gezeichnet wurden, vergessen
-export function nah3dNeuesBild() {
-  n3Bild++;
-  nah3dStats.figuren = n3ImBild; n3ImBild = 0;
-  nah3dStats.ms = n3Ms; nah3dStats.msGesamt += n3Ms;
-  if (nah3dStats.figuren) {
-    n3Schnitt = n3Schnitt * 0.9 + n3Ms * 0.1;
-    if (n3Bild % 10 === 0) {
-      if (n3Schnitt > 12 && n3Grenze > 6) n3Grenze--;
-      else if (n3Schnitt < 6 && nah3dStats.figuren >= n3Grenze && n3Grenze < N3_MAX) n3Grenze++;
-    }
-    // Selbst mit wenigen Figuren zu langsam (etwa ohne Grafikkarte): ganz abschalten, die Bögen übernehmen
-    if (n3Grenze <= 6 && n3Schnitt > 30 && typeof n3 === 'object') {
-      console.warn('3D-Nahansicht zu langsam, bleibe bei den Bögen');
-      n3.renderer.dispose(); n3Fig.clear(); n3 = 'zu langsam';
-    }
-  }
-  nah3dStats.grenze = n3Grenze; n3Ms = 0;
-  if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Fig.delete(u);
-}
+// ---------------------------------------------------------------- Sammelbogen
+// Früher zeichnete jede Figur sofort in die eine 3D-Fläche, und das Spielbild lud diese Fläche danach je Figur neu auf
+// die Grafikkarte: bei 48 Figuren über 90 Übertragungen je Bild, in 4K Hunderte Millisekunden. Jetzt merken sich
+// nah3dFigur und nah3dTier nur den Auftrag. Am Anfang des nächsten Bildes (nah3dNeuesBild) zeichnet n3Bogen alle
+// Aufträge nebeneinander auf eine Fläche, die das Spielbild einmal hochlädt. Die Figuren sind damit ein Bild hinterher,
+// was man nicht sieht; ihre Knochen (pt) gehören zum selben Bild wie die Zeichnung.
+const n3Wunsch = new Map();   // Figur oder Tier -> Auftrag aus diesem Bild
+const n3Fertig = new Map();   // Figur oder Tier -> Platz auf der Fläche und Lage (aus dem Auftrag des Bildes davor)
+// Breite der Fläche, Abstand zwischen den Figuren, Raster der Flächengröße; kleiner wird sie erst nach N3_SCHRUMPF Bildern
+const N3_BREITE = 2048, N3_RAND = 2, N3_RASTER = 256, N3_SCHRUMPF = 90;
+let n3Kleiner = 0;
 
-// Soll in 3D gezeichnet werden? Startet beim ersten Mal three.js. zoom: Kamera-Zoom
-export function nah3dAn(zoom) {
-  if (zoom < NAH3D_AB || opts().nah3d === false || n3 === 'fehler') return false;
-  if (!n3) n3Starten();
-  return typeof n3 === 'object';
-}
-
-// Figur u mit Modell key in der Bewegung anim zum Anteil q (0…1) zeichnen. ss: Bildpunkte je Figureneinheit,
-// farbe: Wappenfarbe (CSS), richtung: [dx, dy] Blickrichtung in Feldern oder null (dann die alte), wunde: 0 heil, 1 blutig,
-// 2 schwer verwundet (render.js hurtLevel), muster: welches der drei Fleckenmuster. Gibt null zurück,
-// solange Modell oder Bewegung fehlen (dann zeichnet render.js den Bogen), sonst { pt(name), malen(c) }:
-// pt liefert die Lage eines Knochens (RightHand, LeftHand, Hips, Head) in Figureneinheiten relativ zum Fußpunkt.
-export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0) {
-  if (typeof n3 !== 'object' || (n3ImBild >= n3Grenze && u.kind !== 'player')) return null;
-  const M = NAH3D_FIG[key];
-  if (!M || !NAH3D_BEW[M.grund] || !NAH3D_BEW[M.grund][anim]) return null;
-  const m = n3Modell(key), b = n3Bewegungen(M.grund);
-  if (!m || !b) return null;
-  const t0 = performance.now();
-  const T = n3.T, f = n3Instanz(u, key, m);
-  const a = n3Aktion(f, b, anim);
-  if (!a) return null;
-  n3ImBild++;
-  // Bewegung: Anteil q der Dauer, beim Wechsel die alte eingefroren ausblenden
-  const jetzt = t0 / 1000;
+// Bewegung zum Anteil q (beim Wechsel die alte eingefroren ausblenden) und Blickrichtung (stufenlos, gedämpft)
+function n3Stellen(f, a, q, richtung, dreh) {
+  const jetzt = performance.now() / 1000;
   if (f.cur !== a) {
     if (f.cur) { f.prev = f.cur; f.prevT = f.cur.time; f.f0 = jetzt; }
     f.cur = a;
@@ -278,7 +250,7 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
   for (const [, x] of f.acts) x.setEffectiveWeight(x === a ? fade : x === f.prev && fade < 1 ? 1 - fade : 0);
   if (f.prev && fade < 1) f.prev.time = f.prevT; else f.prev = null;
   f.mixer.update(0);
-  // Richtung: Richtung d der Bögen ist um d·45° gedreht; stufenlos und gedämpft nachgeführt
+  // Richtung d der Bögen ist um d·45° gedreht
   if (richtung) {
     const ziel = Math.atan2(richtung[0], richtung[1]);
     if (f.ang === null) f.ang = ziel;
@@ -286,140 +258,191 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
       const dt = Math.min(0.25, Math.max(0, jetzt - (f.t || jetzt)));
       let d = ziel - f.ang;
       d = Math.atan2(Math.sin(d), Math.cos(d));
-      f.ang += d * Math.min(1, dt * N3_DREH);
+      f.ang += d * Math.min(1, dt * dreh);
     }
   }
   f.t = jetzt;
   f.root.rotation.set(0, f.ang || 0, 0);
   f.root.updateMatrixWorld(true);
-  // Ausschnitt aus den Knochen (Blickebene, Meter) mit Rand; Maßstab wie bei den Bögen: eine Figur von M.meter Höhe
-  // ist FIG3D_H Einheiten hoch (senkrecht projiziert, also × cos 30°)
-  const upm = N3_FIGH / (M.meter * Math.cos(N3_EL)), s = ss * upm;
+}
+// Ausschnitt um die Knochen (Blickebene, Meter) mit Rand: Größe in Bildpunkten, Kameragrenzen und Lage in
+// Figureneinheiten relativ zum Fußpunkt. upm: Figureneinheiten je Meter, obenK: zusätzlicher Rand oben
+function n3Rahmen(j, f, upm, rand, obenK) {
+  const s = j.ss * upm, v = n3.v;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  const v = n3.v;
-  // Die Weltmatrizen sind oben schon gerechnet (updateMatrixWorld): nur ablesen, nicht je Knochen neu rechnen
+  // Die Weltmatrizen sind schon gerechnet (updateMatrixWorld): nur ablesen, nicht je Knochen neu rechnen
   for (const bo of f.alle) {
     v.setFromMatrixPosition(bo.matrixWorld);
     const vx = v.dot(n3.rechts), vy = v.dot(n3.oben);
     if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
   }
-  const rand = 0.32 * M.meter / 1.8;
-  x0 -= rand; x1 += rand; y0 -= rand; y1 += rand * 1.2;
+  x0 -= rand; x1 += rand; y0 -= rand; y1 += rand * obenK;
   let W = Math.ceil((x1 - x0) * s), H = Math.ceil((y1 - y0) * s), sk = 1;
   if (W > 1024 || H > 1024) { sk = 1024 / Math.max(W, H); W = Math.ceil(W * sk); H = Math.ceil(H * sk); }
   W = Math.max(8, W); H = Math.max(8, H);
-  if (W > n3.w || H > n3.h) {
-    n3.w = Math.max(n3.w, W); n3.h = Math.max(n3.h, H);
-    n3.renderer.setSize(n3.w, n3.h, false);
-  }
-  const cam = n3.cam;
-  cam.left = x0; cam.right = x0 + W / (s * sk); cam.bottom = y1 - H / (s * sk); cam.top = y1;
-  cam.updateProjectionMatrix();
-  // Wappenfarbe und Maske dieses Modells
-  m.uni.nahLivree.value.set(farbe || '#8a6e4b');
-  if (M.maske) { m.uni.nahMaske.value.set(M.maske[0], M.maske[1], M.maske[2], M.maske[3]); m.uni.nahMaskeS.value = M.maske[4]; m.uni.nahMaskeAn.value = 1; }
-  else m.uni.nahMaskeAn.value = 0;
-  m.uni.nahWunde.value = wunde; m.uni.nahWundeV.value = muster;
-  const r = n3.renderer;
-  r.setViewport(0, n3.h - H, W, H);
-  r.setScissor(0, n3.h - H, W, H);
-  r.setScissorTest(true);
-  r.clear();
-  n3.scene.add(f.root);
-  r.render(n3.scene, cam);
-  n3.scene.remove(f.root);
-  const bx = x0 * upm, by = -y1 * upm, bw = W / (s * sk) * upm, bh = H / (s * sk) * upm;
-  const kn = {};
+  const kw = W / (s * sk), kh = H / (s * sk);
+  j.W = W; j.H = H; j.cam = [x0, x0 + kw, y1 - kh, y1];
+  j.bx = x0 * upm; j.by = -y1 * upm; j.bw = kw * upm; j.bh = kh * upm;
+}
+function n3PoseFigur(j) {
+  const f = n3Instanz(j.u, j.key, j.m), a = n3Aktion(f, j.b, j.anim);
+  if (!a) return false;
+  n3Stellen(f, a, j.q, j.richtung, N3_DREH);
+  // Maßstab wie bei den Bögen: eine Figur von M.meter Höhe ist FIG3D_H Einheiten hoch (senkrecht projiziert, × cos 30°)
+  const upm = N3_FIGH / (j.M.meter * Math.cos(N3_EL));
+  n3Rahmen(j, f, upm, 0.32 * j.M.meter / 1.8, 1.2);
+  j.f = f; j.kn = {};
+  const v = n3.v;
   for (const n in f.knochen) {
     v.setFromMatrixPosition(f.knochen[n].matrixWorld);
-    kn[n] = { x: v.dot(n3.rechts) * upm, y: -v.dot(n3.oben) * upm };
+    j.kn[n] = { x: v.dot(n3.rechts) * upm, y: -v.dot(n3.oben) * upm };
   }
+  return true;
+}
+function n3PoseTier(j) {
+  const f = n3Instanz(j.u, j.key, j.m), a = n3Aktion(f, j.m, j.anim);
+  if (!a) return false;
+  n3Stellen(f, a, j.q, j.richtung, N3_DREH * 0.6);
+  // Ein Meter senkrecht sind K · px_m Figureneinheiten (in der Blickebene / cos 30°); die Knochen enden vor Nase, Ohren,
+  // Pfoten und Schwanzspitze: Rand nach der Größe des Tiers
+  n3Rahmen(j, f, j.K * j.D.px_m / Math.cos(N3_EL), 0.3 * j.D.hoehe + 0.03, 1.3);
+  j.f = f;
+  return true;
+}
+// Alle Aufträge des letzten Bildes auf die Fläche: stellen, in Reihen packen (der Held zuerst, dann nach Höhe), zeichnen
+function n3Bogen() {
+  n3Fertig.clear();
+  if (typeof n3 !== 'object' || !n3Wunsch.size) { n3Wunsch.clear(); return; }
+  const t0 = performance.now();
+  const auf = [];
+  for (const j of n3Wunsch.values()) if (j.art === 'tier' ? n3PoseTier(j) : n3PoseFigur(j)) auf.push(j);
+  n3Wunsch.clear();
+  if (!auf.length) return;
+  auf.sort((a, b) => (b.held ? 1 : 0) - (a.held ? 1 : 0) || b.H - a.H);
+  const maxH = Math.min(4096, n3.renderer.capabilities.maxTextureSize || 4096);
+  const platz = [];
+  let x = 0, y = 0, rh = 0, breit = 0, hoch = 0;
+  for (const j of auf) {
+    if (x + j.W > N3_BREITE) { x = 0; y += rh + N3_RAND; rh = 0; }
+    if (y + j.H > maxH) continue;   // kein Platz mehr: bleibt in diesem Bild ein Bogen
+    j.x = x; j.y = y;
+    x += j.W + N3_RAND; rh = Math.max(rh, j.H);
+    breit = Math.max(breit, j.x + j.W); hoch = Math.max(hoch, j.y + j.H);
+    platz.push(j);
+  }
+  // Flächengröße im Raster: größer sofort, kleiner erst, wenn sie eine Weile zu groß war (neu anlegen kostet)
+  const zw = Math.ceil(breit / N3_RASTER) * N3_RASTER, zh = Math.ceil(hoch / N3_RASTER) * N3_RASTER;
+  if (zw > n3.w || zh > n3.h) { n3.w = Math.max(n3.w, zw); n3.h = Math.max(n3.h, zh); n3.renderer.setSize(n3.w, n3.h, false); n3Kleiner = 0; }
+  else if ((zw < n3.w || zh < n3.h) && ++n3Kleiner > N3_SCHRUMPF) { n3.w = zw; n3.h = zh; n3.renderer.setSize(n3.w, n3.h, false); n3Kleiner = 0; }
+  else if (zw === n3.w && zh === n3.h) n3Kleiner = 0;
+  const r = n3.renderer, cam = n3.cam;
+  r.setScissorTest(false);
+  r.clear();
+  r.setScissorTest(true);
+  for (const j of platz) {
+    cam.left = j.cam[0]; cam.right = j.cam[1]; cam.bottom = j.cam[2]; cam.top = j.cam[3];
+    cam.updateProjectionMatrix();
+    const uni = j.m.uni;
+    if (j.art === 'tier') { uni.nahMaskeAn.value = 0; uni.nahWunde.value = 0; uni.nahGradeAn.value = 0; }
+    else {
+      // Wappenfarbe und Maske dieses Modells
+      const M = j.M;
+      uni.nahLivree.value.set(j.farbe || '#8a6e4b');
+      if (M.maske) { uni.nahMaske.value.set(M.maske[0], M.maske[1], M.maske[2], M.maske[3]); uni.nahMaskeS.value = M.maske[4]; uni.nahMaskeAn.value = 1; }
+      else uni.nahMaskeAn.value = 0;
+      uni.nahWunde.value = j.wunde; uni.nahWundeV.value = j.muster;
+    }
+    const vy = n3.h - j.y - j.H;
+    r.setViewport(j.x, vy, j.W, j.H);
+    r.setScissor(j.x, vy, j.W, j.H);
+    n3.scene.add(j.f.root);
+    r.render(n3.scene, cam);
+    n3.scene.remove(j.f.root);
+    n3Fertig.set(j.u, { key: j.key, x: j.x, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null });
+  }
+  // Neue Fassung für gpu2d.js: einmal je Bild hochladen statt bei jedem Zeichnen
+  n3.canvas.__gv = (n3.canvas.__gv | 0) + 1;
   n3Ms += performance.now() - t0;
+}
+// Zeichnen vom Bogen: Ausschnitt e der Fläche an seine Lage (Figureneinheiten, Fußpunkt im Ursprung)
+function n3Maler(e) {
   const cv = n3.canvas;
-  return {
-    pt: (name) => kn[name] || null,
-    // Das Übertragen ins Spielbild wartet auf die Grafikkarte: mitmessen
-    malen: (c) => { const t1 = performance.now(); c.drawImage(cv, 0, 0, W, H, bx, by, bw, bh); n3Ms += performance.now() - t1; },
-  };
+  // Das Übertragen ins Spielbild wartet auf die Grafikkarte: mitmessen
+  return (c) => { const t1 = performance.now(); c.drawImage(cv, e.x, e.y, e.W, e.H, e.bx, e.by, e.bw, e.bh); n3Ms += performance.now() - t1; };
+}
+
+// Neues Bild (render.js, vor den Figuren): die Aufträge des letzten Bildes zeichnen; Figuren, die eine Weile nicht mehr
+// nah gezeichnet wurden, vergessen
+export function nah3dNeuesBild() {
+  n3Bild++;
+  nah3dStats.figuren = n3ImBild; n3ImBild = 0;
+  nah3dStats.ms = n3Ms; nah3dStats.msGesamt += n3Ms;
+  if (nah3dStats.figuren) {
+    n3Schnitt = n3Schnitt * 0.9 + n3Ms * 0.1;
+    if (n3Bild % 10 === 0) {
+      // in Schritten von etwa einem Zehntel, damit die Grenze rasch dorthin kommt, wo sie hingehört
+      if (n3Schnitt > 12 && n3Grenze > 6) n3Grenze = Math.max(6, n3Grenze - Math.max(1, Math.round(n3Grenze * 0.1)));
+      else if (n3Schnitt < 6 && nah3dStats.figuren >= n3Grenze && n3Grenze < N3_MAX) n3Grenze = Math.min(N3_MAX, n3Grenze + Math.max(1, Math.round(n3Grenze * 0.08)));
+    }
+    // Selbst mit wenigen Figuren zu langsam (etwa ohne Grafikkarte): ganz abschalten, die Bögen übernehmen
+    if (n3Grenze <= 6 && n3Schnitt > 30 && typeof n3 === 'object') {
+      console.warn('3D-Nahansicht zu langsam, bleibe bei den Bögen');
+      n3.renderer.dispose(); n3Fig.clear(); n3Wunsch.clear(); n3Fertig.clear(); n3 = 'zu langsam';
+    }
+  }
+  nah3dStats.grenze = n3Grenze; n3Ms = 0;
+  if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Fig.delete(u);
+  n3Bogen();
+}
+
+// Soll in 3D gezeichnet werden? Startet beim ersten Mal three.js. zoom: Kamera-Zoom
+export function nah3dAn(zoom) {
+  if (zoom < NAH3D_AB || opts().nah3d === false || n3 === 'fehler') return false;
+  if (!n3) n3Starten();
+  return typeof n3 === 'object';
+}
+
+// Figur u mit Modell key in der Bewegung anim zum Anteil q (0…1) zeichnen. ss: Bildpunkte je Figureneinheit,
+// farbe: Wappenfarbe (CSS), richtung: [dx, dy] Blickrichtung in Feldern oder null (dann die alte), wunde: 0 heil, 1 blutig,
+// 2 schwer verwundet (render.js hurtLevel), muster: welches der drei Fleckenmuster. Gibt null zurück, solange Modell
+// oder Bewegung fehlen oder die Figur noch nicht auf dem Bogen ist (dann zeichnet render.js den Bogen), sonst
+// { pt(name), malen(c) }: pt liefert die Lage eines Knochens (RightHand, LeftHand, Hips, Head) in Figureneinheiten
+// relativ zum Fußpunkt.
+export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0) {
+  if (typeof n3 !== 'object') return null;
+  const held = u.kind === 'player', neu = !n3Wunsch.has(u);
+  if (neu && !held && n3ImBild >= n3Grenze) return null;
+  const M = NAH3D_FIG[key];
+  if (!M || !NAH3D_BEW[M.grund] || !NAH3D_BEW[M.grund][anim]) return null;
+  const m = n3Modell(key), b = n3Bewegungen(M.grund);
+  if (!m || !b) return null;
+  if (neu) n3ImBild++;
+  n3Wunsch.set(u, { art: 'figur', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster, M, m, b, held });
+  const e = n3Fertig.get(u);
+  if (!e || e.key !== key || !e.kn) return null;
+  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e) };
 }
 
 // Tier a der Art kind in der Bewegung anim (stehen, gehen, rennen, grasen, erlegt) zeichnen. t: Uhr der Bewegung in
 // Sekunden (Gehen und Rennen: die Laufzeit des Tiers, sonst die Spielzeit), ss: Bildpunkte je Figureneinheit, richtung:
 // [dx, dy] in Feldern, K: Figureneinheiten je Bildpunkt seines Bogens (render.js TIER_K). Gibt null zurück, solange das
-// Modell fehlt oder lädt (dann zeichnet render.js den Bogen), sonst { malen(c) } mit dem Fußpunkt im Ursprung.
+// Modell fehlt oder lädt oder das Tier noch nicht auf dem Bogen ist (dann zeichnet render.js den Bogen), sonst
+// { malen(c) } mit dem Fußpunkt im Ursprung.
 export function nah3dTier(a, kind, anim, t, ss, richtung, K) {
-  if (typeof n3 !== 'object' || n3ImBild >= n3Grenze) return null;
+  if (typeof n3 !== 'object') return null;
+  const neu = !n3Wunsch.has(a);
+  if (neu && n3ImBild >= n3Grenze) return null;
   const D = NAH3D_TIER[kind];
   if (!D || !D.bew[anim]) return null;
   const key = `tier_${kind}`, m = n3Modell(key);
   if (!m) return null;
-  const t0 = performance.now();
-  const f = n3Instanz(a, key, m);
-  const act = n3Aktion(f, m, anim);
-  if (!act) return null;
-  n3ImBild++;
+  if (neu) n3ImBild++;
   const hz = anim === 'gehen' ? D.gehen : anim === 'rennen' ? D.rennen : 1 / Math.max(0.5, D.bew[anim]);
   const q = anim === 'erlegt' ? 0 : ((t * hz) % 1 + 1) % 1;
-  const jetzt = t0 / 1000;
-  if (f.cur !== act) {
-    if (f.cur) { f.prev = f.cur; f.prevT = f.cur.time; f.f0 = jetzt; }
-    f.cur = act;
-  }
-  const dur = act.getClip().duration;
-  act.time = Math.max(0, Math.min(dur - 1e-4, q * dur));
-  let fade = f.prev ? Math.min(1, (jetzt - f.f0) / N3_BLEND) : 1;
-  if (f.prev === act) fade = 1;
-  for (const [, x] of f.acts) x.setEffectiveWeight(x === act ? fade : x === f.prev && fade < 1 ? 1 - fade : 0);
-  if (f.prev && fade < 1) f.prev.time = f.prevT; else f.prev = null;
-  f.mixer.update(0);
-  if (richtung) {
-    const ziel = Math.atan2(richtung[0], richtung[1]);
-    if (f.ang === null) f.ang = ziel;
-    else {
-      const dt = Math.min(0.25, Math.max(0, jetzt - (f.t || jetzt)));
-      let d = ziel - f.ang;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      f.ang += d * Math.min(1, dt * N3_DREH * 0.6);
-    }
-  }
-  f.t = jetzt;
-  f.root.rotation.set(0, f.ang || 0, 0);
-  f.root.updateMatrixWorld(true);
-  // Maßstab wie der Bogen: ein Meter senkrecht sind K · px_m Figureneinheiten (in der Blickebene / cos 30°)
-  const upm = K * D.px_m / Math.cos(N3_EL), s = ss * upm;
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  const v = n3.v;
-  for (const bo of f.alle) {
-    v.setFromMatrixPosition(bo.matrixWorld);
-    const vx = v.dot(n3.rechts), vy = v.dot(n3.oben);
-    if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
-  }
-  // Knochen enden vor Nase, Ohren, Pfoten und Schwanzspitze: Rand nach der Größe des Tiers
-  const rand = 0.3 * D.hoehe + 0.03;
-  x0 -= rand; x1 += rand; y0 -= rand; y1 += rand * 1.3;
-  let W = Math.ceil((x1 - x0) * s), H = Math.ceil((y1 - y0) * s), sk = 1;
-  if (W > 1024 || H > 1024) { sk = 1024 / Math.max(W, H); W = Math.ceil(W * sk); H = Math.ceil(H * sk); }
-  W = Math.max(8, W); H = Math.max(8, H);
-  if (W > n3.w || H > n3.h) {
-    n3.w = Math.max(n3.w, W); n3.h = Math.max(n3.h, H);
-    n3.renderer.setSize(n3.w, n3.h, false);
-  }
-  const cam = n3.cam;
-  cam.left = x0; cam.right = x0 + W / (s * sk); cam.bottom = y1 - H / (s * sk); cam.top = y1;
-  cam.updateProjectionMatrix();
-  m.uni.nahMaskeAn.value = 0; m.uni.nahWunde.value = 0; m.uni.nahGradeAn.value = 0;
-  const r = n3.renderer;
-  r.setViewport(0, n3.h - H, W, H);
-  r.setScissor(0, n3.h - H, W, H);
-  r.setScissorTest(true);
-  r.clear();
-  n3.scene.add(f.root);
-  r.render(n3.scene, cam);
-  n3.scene.remove(f.root);
-  const bx = x0 * upm, by = -y1 * upm, bw = W / (s * sk) * upm, bh = H / (s * sk) * upm;
-  n3Ms += performance.now() - t0;
-  const cv = n3.canvas;
-  return { malen: (c) => { const t1 = performance.now(); c.drawImage(cv, 0, 0, W, H, bx, by, bw, bh); n3Ms += performance.now() - t1; } };
+  n3Wunsch.set(a, { art: 'tier', u: a, key, anim, q, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, K, D, m });
+  const e = n3Fertig.get(a);
+  if (!e || e.key !== key) return null;
+  return { malen: n3Maler(e) };
 }
 
 // Für Proben: Zustand der 3D-Nahansicht

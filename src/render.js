@@ -1535,7 +1535,7 @@ function siegeWorkParts(sg) {
   const st = sg.stage === 'sturm', ps = sg.passage;
   // Belagerungsring: angespitzte Pfähle rundum (im Bau: so weit, wie die Zimmerleute sind)
   const ringB = L.build.find((b) => b.id === 'ring');
-  const ringK = L.works.ring ? 1 : ringB ? 1 - ringB.left / WORKS_DAYS.ring : 0;
+  const ringK = L.works.ring ? 1 : ringB ? werkAnteil(ringB) : 0;
   if (ringK > 0) {
     const R = wallRadius(sg) + 4.5, n = Math.round(R * 4.2), a0 = Math.atan2(sg.camp.y - s.y, sg.camp.x - s.x);
     for (let i = 0; i < n; i++) {
@@ -1550,7 +1550,7 @@ function siegeWorkParts(sg) {
   // Graben und Wall um das Lager (flach, unter allem)
   const grabB = L.build.find((b) => b.id === 'graben');
   if (L.works.graben || grabB) {
-    const k = L.works.graben ? 1 : 1 - grabB.left / WORKS_DAYS.graben;
+    const k = L.works.graben ? 1 : werkAnteil(grabB);
     out.push({ x: sg.camp.x, y: sg.camp.y, d: -1e6, z: zAt(sg.camp.x, sg.camp.y), f: (c) => drawCampDitch(c, sg, k) });
   }
   // Rammbock: im Lager, im Sturm vor dem Tor
@@ -1569,13 +1569,30 @@ function siegeWorkParts(sg) {
   // Werke im Bau: Gerüst, Balken und Zimmerleute; der Stollen mit Aushub und Stützbalken
   for (const b of L.build) {
     if (b.id === 'ring' || b.id === 'graben') continue;
-    const at = siegeSpot(sg, b.id), k = 1 - b.left / (WORKS_DAYS[b.id] || 2);
+    const at = siegeSpot(sg, b.id), k = werkAnteil(b);
     if (b.id === 'stollen') add(at.x, at.y, (c) => drawMineEntry(c, at.x, at.y, k));
     else add(at.x, at.y, (c) => { drawScaffoldPoles(c, at.x, at.y, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 1.6 : 1.2, b.id === 'turm' ? 20 + 50 * k : 14 + 16 * k); drawTimberPile(c, at.x + 0.9, at.y + 0.5); });
   }
   return out;
 }
 const WORKS_DAYS = { blide: 2, ring: 3, graben: 2, leitern: 1, ramme: 2, turm: 5, stollen: 7 };
+const WERK_NAME = { blide: 'Blide', ring: 'Belagerungsring', graben: 'Lagergraben', leitern: 'Sturmleitern', ramme: 'Rammbock', turm: 'Belagerungsturm', stollen: 'Stollen' };
+// Baufortschritt eines Werks im Bau (0…1): fließend über den Tag, nicht nur einmal am Morgen (belagerung.js werkeTag
+// zählt b.left an jedem neuen Tag herunter)
+function werkAnteil(b) {
+  const n = WORKS_DAYS[b.id] || 2;
+  return Math.max(0, Math.min(1, 1 - (b.left - G.s.time / DAY_LEN) / n));
+}
+// Beschriftung beim Darüberfahren: welches Werk und wie lange noch
+function werkAnker() {
+  const sg = G.siege, L = sg && sg.L;
+  if (!L || !L.build || !L.build.length || !sg.camp) return [];
+  return L.build.map((b) => {
+    const at = b.id === 'ring' || b.id === 'graben' ? sg.camp : siegeSpot(sg, b.id), rest = Math.max(0, b.left - G.s.time / DAY_LEN);
+    const t = rest < 0.5 ? 'fertig bis morgen früh' : rest < 1.5 ? 'noch etwa ein Tag' : `noch etwa ${Math.round(rest)} Tage`;
+    return { x: at.x, y: at.y, h: b.id === 'turm' ? 60 : 30, label: `${WERK_NAME[b.id] || b.id} im Bau: ${Math.round(werkAnteil(b) * 100)} %, ${t}` };
+  });
+}
 function drawStakes(c, x, y, a) {
   if (drawStaette(c, `pfaehle_d${dirIndex(Math.cos(a), Math.sin(a))}`, x, y)) return;
   const tx = Math.cos(a + Math.PI / 2) * 0.32, ty = Math.sin(a + Math.PI / 2) * 0.32;
@@ -5189,7 +5206,7 @@ export function buildingAtScreen(px, py) {
   }
   let best = null, bd = Infinity;
   const schilder = betriebSchilder().map((sc) => ({ x: sc.x + 0.35, y: sc.y, h: sc.z * 2.2, label: sc.label }));
-  for (const a of castleAnchors.concat(landmarkAnchors, schilder)) {
+  for (const a of castleAnchors.concat(landmarkAnchors, schilder, werkAnker())) {
     const sp = toScreen(a.x, a.y);
     const dx = Math.abs(px - sp.x), dy = sp.y - py;
     if (dx > 38 * G.cam.zoom || dy < -12 * G.cam.zoom || dy > (a.h + 14) * G.cam.zoom) continue;

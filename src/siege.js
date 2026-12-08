@@ -31,7 +31,7 @@ import { hasRoom } from './bergfried.js';
 import {
   newLedger, ledgerDay, stormAbstract, stormRatio, stormFactor, bestEntry, activeRing, activeKind, yieldChance, bribeChance,
   bribePrice, sallyResult, reliefBattle, blNews, canBuildWork, startWork, wallWear, SIEGE_WORKS, MAUER_NAME, ENTRY_NAME, foodDays,
-  defStock, useDefStock, goodName,
+  defStock, useDefStock, goodName, werkeTag,
 } from './belagerung.js';
 
 // Welches Heer zieht gegen welche Fraktion, je nach Landesteil
@@ -347,6 +347,8 @@ export function hasHomeGate() { return !!G.s && G.s.castle.level >= 1 && !!homeS
 export function homeGateClosed() { return hasHomeGate() && !!G.s.gateClosed; }
 export function homeGateTiles() { const s = homeSite(); return s ? homeRingRs().flatMap((R) => ringGateTiles(s, R)) : []; }
 function insideHome(x, y) { const s = homeSite(); return insideR(s, homeRingRs()[0])(x, y); }
+// Innerhalb der Mauern deiner Burg (äußerster Ring); für den Sturz daheim (units.js, Genesung im Hospiz)
+export function imHeimHof(x, y) { const s = homeSite(); return !!s && !!G.world && insideHome(x, y); }
 
 export function setHomeGate(closed) {
   if (!hasHomeGate()) return false;
@@ -888,7 +890,7 @@ function stormKeep(sg) {
   dropDefenders(sg, res.dLoss);
   rebuildUnits();
   const near = humanDist(s.x, s.y) < 80 || concernsPlayer(sg);
-  if (res.ok) { if (near) log(`Sturm auf den Bergfried von ${siteName(s)}! Treppe um Treppe kämpfen sich die Angreifer hinauf. Der Bergfried ist gefallen.`, 'bad'); return endSiege(sg, 'gefallen'); }
+  if (res.ok || sg.L.keepMen <= 0) { if (near) log(`Sturm auf den Bergfried von ${siteName(s)}! Treppe um Treppe kämpfen sich die Angreifer hinauf. Der Bergfried ist gefallen.`, 'bad'); return endSiege(sg, 'gefallen'); }
   sg.L.aMor -= 18; sg.L.dMor += 10;
   blNews(sg.L, `Sturm auf den Bergfried abgeschlagen. ${res.aLoss} Angreifer fallen auf der Treppe.`);
   if (near) log(`Der Sturm auf den Bergfried von ${siteName(s)} bricht an der schmalen Treppe zusammen: ${res.aLoss} Angreifer fallen.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
@@ -925,6 +927,11 @@ function ringTaken(sg, abstract = false) {
 function enterKeep(sg, tell) {
   const L = sg.L, s = sg.site, p = G.s.player, home = isHome(s);
   const all = defMembers(sg);
+  // Keiner mehr da, der sich in den Turm retten könnte: Die Burg ist gefallen (früher hielt ein leerer Bergfried weiter)
+  if (!all.length) {
+    if (tell) log(`Die Mauern von ${siteName(s)} sind gefallen, und es ist niemand mehr da, der sich in den Bergfried retten könnte.`, isOwnSite(s) || sg.side === 'def' || home ? 'bad' : 'good');
+    return endSiege(sg, 'gefallen');
+  }
   L.keepQ = quality(all);
   L.inKeep = true;
   L.keepMen = Math.min(all.length, L.keepCap);
@@ -1000,8 +1007,18 @@ function stormRepelled(sg, abstract = false) {
 export function dailySiege() {
   const sg = G.siege;
   if (!sg || sg.mirror || !sg.L || sg.stage === 'anmarsch' || !alive(sg.army)) return;
-  if (sg.army.bb) return;
   const L = sg.L, s = sg.site;
+  // Während vor den Mauern gekämpft wird, ruht die Belagerung, aber die Zimmerleute im Lager bauen weiter
+  if (sg.army.bb) {
+    for (const e of werkeTag(L)) applyEvent(sg, e, siegeCtx(sg));
+    saveLedger(sg);
+    return;
+  }
+  // Im Bergfried ist keiner mehr am Leben (Hunger, Seuche, Beschuss): Er ist gefallen
+  if (L.inKeep && (L.keepMen || 0) <= 0) {
+    if (humanDist(s.x, s.y) < 80 || concernsPlayer(sg)) log(`Im Bergfried von ${siteName(s)} regt sich nichts mehr. Die Belagerer brechen die Tür auf: Der letzte Turm ist gefallen.`, isOwnSite(s) || sg.side === 'def' || isHome(s) ? 'bad' : 'good');
+    return endSiege(sg, 'gefallen');
+  }
   // Dein Aufgebot will essen: Rationen aus deiner Ladung (je acht Mann eine), was fehlt, verkaufen Marketender teurer
   if (sg.lead) {
     const need = rationsNeeded(sg.army.members.length), got = takeRations(need), rest = need - got, cost = rest * (FOOD_PRICE + 2);

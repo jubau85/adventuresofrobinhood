@@ -137,6 +137,8 @@ export function captiveList() {
 // Du bist gefallen: Truppen einer Partei, eines Herrn oder Wegelagerer nehmen dich manchmal gefangen (units.js)
 G.onHeroDown = (killer) => {
   const p = G.s.player, g = killer && killer.group;
+  // In der eigenen Burg, solange sie nicht gestürmt ist: ins Hospiz statt in Gefangenschaft (units.js)
+  if (G.heimGenesungMoeglich && G.heimGenesungMoeglich()) { G.heimGenesung(); return true; }
   // Ein Mitspieler hat dich in der Fehde niedergestreckt: Du wirst sein Gefangener (nicht in der Bannerschlacht)
   if (!G.s.captive && !G.bb) { const seat = menschFaenger(killer); if (seat) { haftBeiMensch(seat); return true; } }
   // Nicht in Belagerungen, Feld- und Bannerschlachten (dort gilt der Ausgang der Schlacht: Der Held wird vom Feld getragen,

@@ -10,7 +10,7 @@
 
 // ---------------------------------------------------------------- Änderungen an Zwischenbildern erkennen
 // Jedes 2D-Zwischenbild zählt mit, wie oft es bemalt wurde (__gv); ändert sich die Zahl, wird es neu hochgeladen.
-// WebGL-Zeichenflächen (die 3D-Nahansicht) gelten immer als geändert.
+// WebGL-Zeichenflächen gelten immer als geändert, außer sie zählen ihre Fassungen selbst (__glFest, nah3d.js).
 let gpGepatcht = false;
 function gpAenderungenZaehlen() {
   if (gpGepatcht) return;
@@ -267,6 +267,11 @@ class GpKontext {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.enable(gl.BLEND);
     this.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    // Seitengröße: Auf großen Schirmen (4K) sind viel mehr Figuren auf einmal zu sehen, deren Bilder alle auf die
+    // Seiten müssen. Passen sie nicht, wird Bild für Bild eine Seite geleert und neu beladen (in einer Schlacht mit 400
+    // Mann Hunderte Übertragungen je Bild). Dort viermal so große Seiten, wenn die Grafikkarte sie kann.
+    const sch = typeof screen !== 'undefined' ? screen.width * screen.height * (window.devicePixelRatio || 1) ** 2 : 0;
+    this.seiteGr = this.maxTex >= 8192 && sch >= 3.5e6 ? 4096 : GP_SEITE;
     this.setMisch(0);
   }
 
@@ -859,7 +864,7 @@ class GpKontext {
       mode = GP_SOLO;
     } else mode = E.seite;
     E.nr = this.nr;
-    const S = E.solo ? 1 : GP_SEITE, ox = E.solo ? 0 : E.x, oy = E.solo ? 0 : E.y, kx = E.solo ? 1 / sw0 : 1 / S, ky = E.solo ? 1 / sh0 : 1 / S;
+    const S = E.solo ? 1 : this.seiteGr, ox = E.solo ? 0 : E.x, oy = E.solo ? 0 : E.y, kx = E.solo ? 1 / sw0 : 1 / S, ky = E.solo ? 1 / sh0 : 1 / S;
     const u0 = (ox + sx) * kx, v0 = (oy + sy) * ky, u1 = (ox + sx + sw) * kx, v1 = (oy + sy + sh) * ky;
     // Grenzen für das Abtasten: eine halbe Texelbreite innen
     const hx = 0.5 * kx, hy = 0.5 * ky;
@@ -880,8 +885,11 @@ class GpKontext {
   eintrag(src, w, h) {
     let E = src.__gp;
     if (E && E.ep !== this.ep) E = null;   // aus der Zeit vor freigeben()
-    const ver = src.__gl ? -this.nr - this.bild * 1e6 : (src.__gv | 0);
-    if (E && E.ctx === this && E.w === w && E.h === h && (E.solo || (E.seite >= 0 && this.seiten[E.seite].gen === E.gen)) && E.ver === ver && !src.__gl) {
+    // 3D-Flächen ändern sich ohne Zählung und werden bei jedem Zeichnen neu geholt; eine mit __glFest zählt ihre
+    // Fassungen selbst (__gv, nah3d.js Sammelbogen) und wird nur bei einer neuen hochgeladen
+    const lebt = src.__gl && !src.__glFest;
+    const ver = lebt ? -this.nr - this.bild * 1e6 : (src.__gv | 0);
+    if (E && E.ctx === this && E.w === w && E.h === h && (E.solo || (E.seite >= 0 && this.seiten[E.seite].gen === E.gen)) && E.ver === ver && !lebt) {
       if (E.solo) E.zuletzt = this.bild; else this.seiten[E.seite].zuletzt = this.bild;
       return E;
     }
@@ -926,7 +934,7 @@ class GpKontext {
       if (this.seiten.length < GP_SEITEN) {
         const gl = this.gl, tex = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + this.seiten.length); gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, GP_SEITE, GP_SEITE);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.seiteGr, this.seiteGr);
         this.seiten.push({ tex, reihen: [], frei: 0, zuletzt: this.bild, gen: 1 });
         if (this.regal(this.seiten[this.seiten.length - 1], this.seiten.length - 1, E, W, H)) return true;
         return false;
@@ -942,11 +950,11 @@ class GpKontext {
   }
   regal(sd, i, E, W, H) {
     for (const r of sd.reihen) {
-      if (r.h >= H && r.h <= H * 1.5 + 8 && r.x + W <= GP_SEITE) {
+      if (r.h >= H && r.h <= H * 1.5 + 8 && r.x + W <= this.seiteGr) {
         E.seite = i; E.x = r.x + 1; E.y = r.y + 1; E.gen = sd.gen; r.x += W; return true;
       }
     }
-    if (sd.frei + H <= GP_SEITE) {
+    if (sd.frei + H <= this.seiteGr) {
       const r = { y: sd.frei, h: H, x: 0 };
       sd.reihen.push(r); sd.frei += H;
       E.seite = i; E.x = 1; E.y = r.y + 1; E.gen = sd.gen; r.x = W; return true;

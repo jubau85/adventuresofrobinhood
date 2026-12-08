@@ -14,11 +14,11 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import { changeRep, isHostileFaction, isAlly, addRenown, onQuestGroupDestroyed } from './politics.js';
 import { changeHerrRel } from './fehden.js';
 import { cargoFree, addCargo, siteById } from './economy.js';
-import { castleSite, homeBase, bLevel, castleBonusAt, workingPlots } from './castle.js';
+import { castleSite, homeBase, bLevel, castleBonusAt, workingPlots, castlePlots, castleLayout } from './castle.js';
 import { hourOf, passHours } from './sim.js';
 import { hitAnimal, takeAnimal } from './animals.js';
 import { spawnVillagers, updateVillager, updateSayings, buffActive } from './life.js';
-import { countDead, updateSiege, pforteFuer, hofPlatz } from './siege.js';
+import { countDead, updateSiege, pforteFuer, hofPlatz, imHeimHof } from './siege.js';
 import { raidVictim, villagerKilled } from './dynamics.js';
 import { companionWatch } from './tournament.js';
 import { cheatOn } from './cheats.js';
@@ -1018,6 +1018,56 @@ function schutzEnde(selbst) {
   log(selbst ? 'Du greifst an: Dein Schutz ist vorbei.' : 'Deine Schutzzeit ist vorbei.', 'info');
 }
 
+// Daheim niedergestreckt, solange die Burg nicht gestürmt ist (Spieltest: „wird automatisch gefangen genommen, obwohl
+// die Burg noch nicht gestürmt ist“): Deine Leute tragen dich ins Hospiz, die Mönche pflegen dich. Niemand nimmt dich
+// gefangen, und Gold und Ladung bleiben dir. Je besser das Hospiz, desto schneller stehst du wieder; ohne Hospiz liegst
+// du im Rittersaal, das dauert länger. Erst wenn der Feind stürmt, kann er dich fassen.
+export function heimGenesungMoeglich() {
+  const p = G.s.player, s = castleSite();
+  if (!s || G.bb || G.s.captive || G.s.genesung) return false;
+  const sg = G.siege;
+  if (sg && sg.site === s && sg.stage === 'sturm') return false;
+  return imHeimHof(p.x, p.y);
+}
+function hospizPlatz() {
+  const plots = castlePlots(), lay = castleLayout();
+  for (let i = 0; i < plots.length; i++) if (plots[i] && plots[i].id === 'hospiz' && lay[i]) {
+    const q = lay[i], n = nearestWalkable(G.world, Math.floor(q.x), Math.floor(q.y + 1), 3);
+    if (n) return { x: n.x + 0.5, y: n.y + 0.5 };
+  }
+  return null;
+}
+export function heimGenesung() {
+  const p = G.s.player, lv = bLevel('hospiz');
+  const dauer = lv ? 100 - lv * 22 : 130;
+  const ort = (lv && hospizPlatz()) || hofPlatz(0) || { x: p.x, y: p.y };
+  laufPlus(p, 'verwundet');
+  G.s.genesung = { rest: dauer, voll: dauer, x: ort.x, y: ort.y, lv };
+  p.dead = true; p.hidden = true; p.path = null; p.attackTarget = null; p.mounted = false;
+  p.hp = Math.max(1, Math.round(p.st.maxHp * 0.15));
+  p.x = ort.x; p.y = ort.y;
+  for (const c of partyMembers()) { c.path = null; c.attackTarget = null; }
+  G.s.safeTime = Math.max(G.s.safeTime || 0, 12);
+  log(lv ? `Du gehst zu Boden. Deine Leute tragen dich ins Hospiz, die Brüder verbinden deine Wunden. In etwa ${Math.round(dauer)} Augenblicken stehst du wieder.`
+    : `Du gehst zu Boden. Deine Leute tragen dich in den Rittersaal und legen dich auf eine Bank. Ein Hospiz würde dich schneller heilen. In etwa ${Math.round(dauer)} Augenblicken stehst du wieder.`, 'bad');
+  rebuildUnits();
+}
+G.heimGenesungMoeglich = heimGenesungMoeglich;
+G.heimGenesung = heimGenesung;
+function genesungTick(dt) {
+  const g = G.s.genesung, p = G.s.player;
+  if (!g) return;
+  g.rest -= dt;
+  p.hp = Math.max(p.hp, Math.round(p.st.maxHp * (0.15 + 0.65 * Math.min(1, 1 - g.rest / g.voll))));
+  if (g.rest > 0) return;
+  G.s.genesung = null;
+  p.dead = false; p.hidden = false; p.x = g.x; p.y = g.y; p.path = null;
+  for (const c of partyMembers()) { placeNear(c, p.x, p.y, 1.5); c.path = null; }
+  log(g.lv ? 'Du bist wieder auf den Beinen. Die Brüder im Hospiz entlassen dich.' : 'Du bist wieder auf den Beinen.', 'good');
+  if (G.mp) schutzBeginn();
+  rebuildUnits();
+}
+
 function playerDefeated() {
   const p = G.s.player;
   laufPlus(p, 'verwundet');
@@ -1170,6 +1220,7 @@ export function updateUnits(dt) {
     }
   }
   if (G.s.safeTime > 0) G.s.safeTime -= dt;
+  if (G.s.genesung) genesungTick(dt);
   if (G.s.schutz > 0) { G.s.schutz -= dt; if (G.s.schutz <= 0) schutzEnde(false); }
 
   const px0 = p.x, py0 = p.y;

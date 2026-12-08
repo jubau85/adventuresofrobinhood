@@ -239,6 +239,21 @@ function aiNextWork(L) {
   return null;
 }
 
+// Ein Tag am Bau der Werke: Die Zimmerleute im Lager arbeiten auch, während vor den Mauern gekämpft wird (siege.js
+// dailySiege; früher stand dann der ganze Tag still, und ein Ring oder Turm wurde bei langen Gefechten nie fertig).
+// ev: Ereignisliste, in die fertige Werke kommen ({ k: 'werk', id })
+export function werkeTag(L, ev = []) {
+  for (const b of L.build.slice()) {
+    b.left -= 1;
+    if (b.left > 0) continue;
+    L.build.splice(L.build.indexOf(b), 1);
+    L.works[b.id] = (L.works[b.id] || 0) + 1;
+    blNews(L, b.id === 'stollen' ? 'Der Stollen reicht unter die Mauer. Die Stützbalken werden mit Schweinefett bestrichen.' : `${SIEGE_WORKS[b.id].name} fertig.`);
+    ev.push({ k: 'werk', id: b.id });
+  }
+  return ev;
+}
+
 // ---------------------------------------------------------------- Ein Tag Belagerung
 // ctx: aMen, dMen (Köpfe), qa, qd (Güte), near (ein Mensch sieht zu), lead (du führst), home (deine Burg),
 //      inside (du bist in der belagerten Burg). Gibt Ereignisse zurück, die siege.js umsetzt.
@@ -247,14 +262,7 @@ export function ledgerDay(sg, ctx) {
   const kind = activeKind(L), ring = activeRing(L);
   const say = (t) => blNews(L, t);
   // --- Werke: Bau schreitet voran; fertig ist fertig
-  for (const b of L.build.slice()) {
-    b.left -= 1;
-    if (b.left > 0) continue;
-    L.build.splice(L.build.indexOf(b), 1);
-    L.works[b.id] = (L.works[b.id] || 0) + 1;
-    say(b.id === 'stollen' ? 'Der Stollen reicht unter die Mauer. Die Stützbalken werden mit Schweinefett bestrichen.' : `${SIEGE_WORKS[b.id].name} fertig.`);
-    ev.push({ k: 'werk', id: b.id });
-  }
+  werkeTag(L, ev);
   if (!ctx.lead) {
     // Holzfäller und Schmiede des Trosses
     L.holz += 12 + Math.round(ctx.aMen * 0.1); L.eisen += 2;
