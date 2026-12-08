@@ -957,6 +957,178 @@ function bnGroupColor(g) {
   return LIVERY[g.faction] || gt.livery || (g.faction && FACTIONS[g.faction] ? FACTIONS[g.faction].color : '#7a3a2a');
 }
 const ROLE_NAME = { fuss: 'Fußvolk', schuetze: 'Schützen', reiter: 'Reiter' };
+// ---------------------------------------------------------------- Heere in Bannern (W15)
+// Ein Heer (Königsheer, Heerführer, Heer eines Herrn) zieht nicht als ein Haufen, sondern in Bannern wie deine:
+// Fußvolk je bis 20, Schützen bis 18, Reiter bis 14, jedes mit Hauptmann, Fahnenträger und eigener Formation. Auf dem
+// Marsch ziehen die Banner in Kolonne auf dem Weg, den die Spitze genommen hat (der Feldherr voran, dann Reiter,
+// Fußvolk, Schützen); steht das Heer ein paar Augenblicke, stellen sich die Banner in Schlachtordnung: Fußvolk in der
+// Mitte, Reiter an den Flanken, Schützen und der Feldherr dahinter. Kommt es zur Schlacht, werden es dieselben Banner.
+const ARMY_CAP = { fuss: 20, schuetze: 18, reiter: 14 };
+const ARMY_FORM = { fuss: 'linie', schuetze: 'locker', reiter: 'keil' };
+const ARMY_GAP = 1.8, ARMY_ROWW = 40;
+function bnUnitRole(m) { return m.st.ranged ? 'schuetze' : m.st.horse ? 'reiter' : 'fuss'; }
+// Die Banner einer Gruppe; neu geteilt, sobald einer fällt oder dazukommt (die Liste wird dann ersetzt oder länger)
+export function groupBanners(g) {
+  const ms = g.members, n = ms.length, c = g._bn;
+  if (c && c.arr === ms && c.n === n) return c;
+  const by = { fuss: [], schuetze: [], reiter: [] };
+  for (const m of ms) by[bnUnitRole(m)].push(m);
+  const blocks = [];
+  for (const role of ['fuss', 'schuetze', 'reiter']) {
+    const list = by[role];
+    if (!list.length) continue;
+    const k = Math.ceil(list.length / ARMY_CAP[role]);
+    for (let j = 0; j < k; j++) {
+      const part = list.filter((_, i) => i % k === j);
+      const lead = part.find((m) => m.cmdLead) || part.slice().sort((p, q) => q.level - p.level)[0];
+      const bearer = part.filter((m) => m !== lead && !m.priest && !m.st.ranged).sort((p, q) => (q.xp || 0) - (p.xp || 0) || q.level - p.level)[0]
+        || part.find((m) => m !== lead && !m.priest) || lead;
+      blocks.push({ role, j, k, members: part, lead, bearer, form: ARMY_FORM[role], chief: !!lead.cmdLead });
+    }
+  }
+  // Das Banner des Feldherrn (oder sonst das erste Fußvolk) trägt den Namen des Heeres
+  const head = blocks.find((b) => b.chief) || blocks.find((b) => b.role === 'fuss') || blocks[0] || null;
+  const out = { arr: ms, n, blocks, head, colLen: 0, sList: null, mode: null };
+  if (g.army) bnArmyLayout(out);
+  g._bn = out;
+  return out;
+}
+// Plätze im Heer: je Mann die Reihe in der Marschkolonne (mr) mit seitlichem Versatz (ml) und der Platz in der
+// Schlachtordnung (hl seitlich, hf vor/zurück, vom Heer aus gesehen)
+function bnArmyLayout(c) {
+  const bl = c.blocks;
+  // Marsch: Feldherr voran, dann Reiter, Fußvolk, Schützen; Reiter zu zweit, sonst zu dritt nebeneinander
+  const ord = { reiter: 1, fuss: 2, schuetze: 3 };
+  const col = bl.slice().sort((a, b) => (b.chief - a.chief) || ord[a.role] - ord[b.role] || a.j - b.j);
+  const sList = [];
+  let s = 0;
+  for (const b of col) {
+    const horse = b.role === 'reiter', w = horse ? 2 : 3, cs = horse ? 1.2 : 0.9, rs = horse ? 1.4 : 0.9;
+    const list = [b.lead, ...(b.bearer !== b.lead ? [b.bearer] : []), ...b.members.filter((m) => m !== b.lead && m !== b.bearer)];
+    const rows = Math.ceil(list.length / w);
+    for (let r = 0; r < rows; r++) sList.push(s + r * rs);
+    const r0 = sList.length - rows;
+    list.forEach((m, i) => {
+      const r = Math.floor(i / w), inRow = Math.min(w, list.length - r * w);
+      m._amr = r0 + r; m._aml = ((i % w) - (inRow - 1) / 2) * cs;
+    });
+    s += rows * rs + ARMY_GAP;
+  }
+  c.sList = sList; c.colLen = s;
+  // Schlachtordnung: jedes Banner in seiner Formation (wie bnLayout), der Hauptmann vorn in der Mitte, der
+  // Fahnenträger in der zweiten Reihe
+  for (const b of bl) {
+    const list = [b.lead, ...b.members.filter((m) => m !== b.lead && m !== b.bearer)];
+    const pts = bnFormPts(b.members.length, b.form, b.role);
+    if (b.bearer !== b.lead) {
+      let idx = pts.findIndex((q) => q.f < pts[0].f - 0.05);
+      if (idx < 0) idx = Math.min(1, list.length);
+      list.splice(idx, 0, b.bearer);
+    }
+    let hw = 0, dp = 0;
+    list.forEach((m, i) => { const q = pts[i] || pts[pts.length - 1]; m._bl = q.l; m._bf = q.f; hw = Math.max(hw, Math.abs(q.l)); dp = Math.max(dp, -q.f); });
+    b.hw = hw + 0.6; b.dp = dp;
+  }
+  // Reihen von der Mitte nach außen füllen: vorn Fußvolk, an den Flanken Reiter; dahinter Schützen und der Feldherr
+  const front = bl.filter((b) => b.role === 'fuss').sort((a, b) => (b.chief - a.chief) || a.j - b.j)
+    .concat(bl.filter((b) => b.role === 'reiter' && !b.chief));
+  const back = bl.filter((b) => b.role === 'reiter' && b.chief).concat(bl.filter((b) => b.role === 'schuetze'));
+  let f0 = 0;
+  const pack = (q) => {
+    while (q.length) {
+      const row = [q.shift()];
+      let w = row[0].hw * 2;
+      while (q.length && w + q[0].hw * 2 + 2.5 <= ARMY_ROWW) { const b = q.shift(); w += b.hw * 2 + 2.5; row.push(b); }
+      // Von der Mitte aus abwechselnd rechts und links anlegen
+      let L = -row[0].hw, R = row[0].hw;
+      row[0].cl = 0;
+      for (let i = 1; i < row.length; i++) {
+        const b = row[i];
+        if (i % 2) { b.cl = R + 2.5 + b.hw; R = b.cl + b.hw; } else { b.cl = L - 2.5 - b.hw; L = b.cl - b.hw; }
+      }
+      const mid = (L + R) / 2;
+      let dmax = 0;
+      for (const b of row) { b.cl -= mid; b.cf = f0; dmax = Math.max(dmax, b.dp); }
+      f0 -= dmax + 3;
+    }
+  };
+  pack(front); pack(back);
+  for (const b of bl) for (const m of b.members) { m._ahl = b.cl + (m._bl || 0); m._ahf = b.cf + (m._bf || 0); }
+}
+// Einmal je Bild und Heer: Marsch oder Stand, und die Lage jeder Kolonnenreihe auf der Spur der Spitze
+function bnArmyFrame(g, c) {
+  const fn = G.frameNo || 0;
+  if (c.fn === fn) return;
+  const dtt = Math.max(0, Math.min(1, (G.time || 0) - (c.lt ?? (G.time || 0))));
+  c.fn = fn; c.lt = G.time || 0;
+  // Spur der Spitze mitschreiben (ein Punkt je 0,8 Felder); ein Sprung (Fähre, Anfang) beginnt sie neu
+  const tr = g._trail || (g._trail = []);
+  const last = tr[tr.length - 1];
+  const d = last ? Math.hypot(g.x - last.x, g.y - last.y) : 99;
+  if (d > 20) { tr.length = 0; tr.push({ x: g.x, y: g.y }); } else if (d > 0.8) tr.push({ x: g.x, y: g.y });
+  if (tr.length > 4 + c.colLen / 0.8 * 1.6) tr.splice(0, tr.length - Math.ceil(4 + c.colLen / 0.8 * 1.6));
+  // Steht das Heer gut vier Augenblicke (oder im Lager einer Belagerung), stellt es sich in Schlachtordnung
+  if (g.path) g._stillT = 0; else g._stillT = (g._stillT || 0) + dtt;
+  c.mode = g._stillT > 4 ? 'stand' : 'marsch';
+  if (c.mode !== 'marsch') return;
+  // Jede Reihe der Kolonne: Abstand s hinter der Spitze, entlang der Spur zurück (ohne Spur gerade nach hinten)
+  const S = c.sList, nR = S.length;
+  if (!c.rx || c.rx.length < nR) { c.rx = new Float32Array(nR); c.ry = new Float32Array(nR); c.rdx = new Float32Array(nR); c.rdy = new Float32Array(nR); }
+  const fx0 = g.fdx ?? (g.dirX || 1), fy0 = g.fdy ?? (g.dirY || 0);
+  let px = g.x, py = g.y, acc = 0, i = tr.length - 1, dx = fx0, dy = fy0;
+  for (let r = 0; r < nR; r++) {
+    const s = S[r];
+    // Bis zu dem Stück der Spur gehen, auf dem diese Reihe liegt
+    while (i >= 0) {
+      const q = tr[i], seg = Math.hypot(px - q.x, py - q.y);
+      if (seg < 0.05) { i--; continue; }
+      if (acc + seg >= s) break;
+      dx = (px - q.x) / seg; dy = (py - q.y) / seg; acc += seg; px = q.x; py = q.y; i--;
+    }
+    const t = s - acc;
+    if (i >= 0) {
+      const q = tr[i], seg = Math.hypot(px - q.x, py - q.y), ux = (px - q.x) / seg, uy = (py - q.y) / seg;
+      c.rx[r] = px - ux * t; c.ry[r] = py - uy * t; c.rdx[r] = ux; c.rdy[r] = uy;
+    } else {
+      // Hinter dem Anfang der Spur (frisch aufgebrochen) warten die übrigen Reihen dicht gedrängt, bis sie an der Reihe sind
+      c.rx[r] = px - dx * t * 0.3; c.ry[r] = py - dy * t * 0.3; c.rdx[r] = dx; c.rdy[r] = dy;
+    }
+  }
+}
+// Der Platz eines Mannes im Heer (units.js): auf dem Marsch in seiner Kolonnenreihe, im Stand in der Schlachtordnung.
+// Gibt null, wenn er (noch) keinen Platz hat.
+const ARMY_PT = { x: 0, y: 0 };
+export function armySlot(g, m) {
+  const c = groupBanners(g);
+  if (!c.sList || m._amr == null) return null;
+  bnArmyFrame(g, c);
+  if (c.mode === 'stand') {
+    const fx = g.fdx ?? (g.dirX || 1), fy = g.fdy ?? (g.dirY || 0), l = m._ahl || 0, f = m._ahf || 0;
+    ARMY_PT.x = g.x - fy * l + fx * f; ARMY_PT.y = g.y + fx * l + fy * f;
+    return ARMY_PT;
+  }
+  const r = Math.min(m._amr, c.sList.length - 1), l = m._aml || 0;
+  ARMY_PT.x = c.rx[r] - c.rdy[r] * l; ARMY_PT.y = c.ry[r] + c.rdx[r] * l;
+  return ARMY_PT;
+}
+// Fahnen der Heere in deiner Nähe (bannerFlags): je Banner eine, der Feldherr mit Namen
+function armyFlags(out) {
+  const p = G.s.player;
+  for (const g of G.groups) {
+    if (!g.army || g.bb || !g.members.length || g.defender) continue;
+    if (Math.abs(g.x - p.x) > 90 || Math.abs(g.y - p.y) > 90) continue;
+    const c = groupBanners(g);
+    const color = bnGroupColor(g), hl = bnHerr(g), gt = GROUP_TYPES[g.type] || {};
+    const arms = hl && G.herrWappen ? G.herrWappen(hl) : g.faction && G.parteiWappen ? G.parteiWappen(g.faction) : null;
+    const name = c.head && c.head.chief ? c.head.lead.name : (hl && hl.name) || g.label || gt.nom || '';
+    for (const b of c.blocks) {
+      const u = b.bearer && !b.bearer.dead ? b.bearer : b.members.find((m) => !m.dead);
+      if (!u || u.hidden) continue;
+      out.push({ x: u.x, y: u.y, color, arms, side: g.own ? 0 : 1, morale: null, label: b === c.head ? name : '', army: true });
+    }
+  }
+  return out;
+}
 // Eine Gruppe in Banner teilen: Fußvolk (je bis 20), Schützen (bis 18), Reiter (bis 14)
 function bnTakeGroup(bb, g, side) {
   if (bb.groups.some((x) => x.g === g)) return;
@@ -967,24 +1139,18 @@ function bnTakeGroup(bb, g, side) {
   if (side === 1) engageGroup(g, 'ich');
   const gt = GROUP_TYPES[g.type], cmd = cmdOfGroup(g), short = g.label || (cmd && G.cmdNameOf ? G.cmdNameOf(cmd) : gt.name);
   if (g.bbLoyal == null) g.bbLoyal = bnLoyalty(g, side);
-  const by = { fuss: [], schuetze: [], reiter: [] };
-  for (const m of g.members) by[m.st.ranged ? 'schuetze' : m.st.horse ? 'reiter' : 'fuss'].push(m);
-  const cap = { fuss: 20, schuetze: 18, reiter: 14 }, wesen = bnFoeWesen(g), pers = bnFoePers(g, wesen), color = bnGroupColor(g);
-  const arms = bnHerr(g) && G.herrWappen ? G.herrWappen(bnHerr(g)) : null;
-  for (const role of ['fuss', 'schuetze', 'reiter']) {
-    const list = by[role];
-    if (!list.length) continue;
-    const k = Math.ceil(list.length / cap[role]);
-    for (let j = 0; j < k; j++) {
-      const part = list.filter((_, i) => i % k === j);
-      const lead = part.find((m) => m.cmdLead) || part.slice().sort((p, q) => q.level - p.level)[0];
-      const nm = `${short}: ${ROLE_NAME[role]}${k > 1 ? ` ${j + 1}` : ''}`;
-      bnMake(bb, {
-        side, key: side === 1 ? 'feind' : 'freund', name: nm, leadName: lead.cmdLead ? lead.name : `Der Hauptmann (${ROLE_NAME[role]})`, color, arms, lead, members: part,
-        pers: { ruhm: clamp(pers.ruhm + rand(-0.08, 0.08), 0, 1), mut: pers.mut, zucht: clamp(pers.zucht + rand(-0.08, 0.08), 0, 1) }, wesen,
-        lvl: Math.max(1, Math.round(lead.level * 0.7)), group: g, form: 'linie', mode: 'stellung',
-      });
-    }
+  // Dieselben Banner wie auf dem Marsch (groupBanners): Hauptmann, Fahnenträger und bei Heeren ihre Formation
+  const wesen = bnFoeWesen(g), pers = bnFoePers(g, wesen), color = bnGroupColor(g);
+  const arms = bnHerr(g) && G.herrWappen ? G.herrWappen(bnHerr(g)) : g.army && g.faction && G.parteiWappen ? G.parteiWappen(g.faction) : null;
+  for (const blk of groupBanners(g).blocks) {
+    const { role, j, k, lead } = blk;
+    const nm = `${short}: ${ROLE_NAME[role]}${k > 1 ? ` ${j + 1}` : ''}`;
+    bnMake(bb, {
+      side, key: side === 1 ? 'feind' : 'freund', name: nm, leadName: lead.cmdLead ? lead.name : `Der Hauptmann (${ROLE_NAME[role]})`, color, arms, lead, members: blk.members,
+      bearer: blk.bearer !== lead ? blk.bearer : null,
+      pers: { ruhm: clamp(pers.ruhm + rand(-0.08, 0.08), 0, 1), mut: pers.mut, zucht: clamp(pers.zucht + rand(-0.08, 0.08), 0, 1) }, wesen,
+      lvl: Math.max(1, Math.round(lead.level * 0.7)), group: g, form: g.army ? blk.form : 'linie', mode: 'stellung',
+    });
   }
   // Beim Gast: Was die Gruppe tut, rechnet der Gastgeber; ihre Banner stehen nur als Schatten in der Schlacht
   if (g.mirror) for (const b of bb.banners.slice(n0)) b.shadow = true;
@@ -3030,9 +3196,11 @@ export function bannerFlags() {
       if (!u) continue;
       out.push({ x: u.x, y: u.y, color: b.color, arms, side: b.side, morale: b.morale / 100, flee: b.state === 'flucht', own: b.key === 'eigen', label, traitor: !!b.traitor, id: b.id, cmd: bnCmdable(b), sel: sel.has(b.id) && G.bb.banners.filter(bnCmdable).length > 1, horn: !!(b.sb && hasHorn(b.sb)) });
     }
+    armyFlags(out);
     return G.mp ? remoteFlags(out) : out;
   }
   if (G.mp) remoteFlags(out);
+  armyFlags(out);
   const L = troopList();
   if (!L.length) return out;
   for (const sb of bannerList()) {

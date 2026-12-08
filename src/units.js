@@ -29,7 +29,7 @@ import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 import { truceBreach } from './reliquien.js';
 import { flotteAnBord, flotteTick } from './flotte.js';
-import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest, bannerRearSpot } from './banner.js';
+import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest, bannerRearSpot, armySlot } from './banner.js';
 
 // ---------------------------------------------------------------- Werte
 export function computeStats(u) {
@@ -1264,8 +1264,9 @@ export function updateUnits(dt) {
       if (near || fest) updateGroupMember(m, g, k, dt);
       else {
         // Ganz fern genügt die Aufstellung ohne Prüfung; auf dem Weg heran werden die Plätze geprüft
-        const o = g.army ? armyOffset(g, k) : memberOffset(k);
-        if (far || isWalkable(G.world, g.x + o.x, g.y + o.y)) { m.x = g.x + o.x; m.y = g.y + o.y; } else { m.x = g.x; m.y = g.y; }
+        const as = g.army ? armySlot(g, m) : null, o = as ? null : g.army ? armyOffset(g, k) : memberOffset(k);
+        const tx = as ? as.x : g.x + o.x, ty = as ? as.y : g.y + o.y;
+        if (far || isWalkable(G.world, tx, ty)) { m.x = tx; m.y = ty; } else { m.x = g.x; m.y = g.y; }
       }
     }
   }
@@ -1438,7 +1439,7 @@ function updateCompanion(u, k, dt) {
   followSlot(u, slot.x, slot.y, G.playerVel ? G.playerVel.x : 0, G.playerVel ? G.playerVel.y : 0, dt, d > 3 ? 1.4 : 1.1);
 }
 
-// Heere ziehen in Blöcken: acht Mann nebeneinander, Reihe hinter Reihe
+// Ersatz, solange ein Mann im Heer noch keinen Bannerplatz hat: acht Mann nebeneinander, Reihe hinter Reihe
 function armyOffset(g, k) {
   const fx = g.fdx ?? (g.dirX || 1), fy = g.fdy ?? (g.dirY || 0);
   const col = (k % 8) - 3.5, row = Math.floor(k / 8);
@@ -1480,8 +1481,9 @@ function updateGroupMember(m, g, k, dt) {
     // Im Sturm: Wer niemanden erreicht, drängt selbst zum Einstieg (Tor, Bresche, Leitern), dicht gedrängt
     if (g.siege && g.stormTo) { const q = memberOffset(k); m.run = true; chaseTo(m, g.stormTo.x + q.x * 0.35, g.stormTo.y + q.y * 0.35, dt, 0.4, 1.1); return; }
   }
-  const o = g.army ? armyOffset(g, k) : memberOffset(k);
-  const tx = g.x + o.x, ty = g.y + o.y;
+  // Heere ziehen in Bannern (banner.js, armySlot): in Kolonne auf dem Weg, im Stand in Schlachtordnung
+  const as = g.army ? armySlot(g, m) : null, o = as ? null : g.army ? armyOffset(g, k) : memberOffset(k);
+  const tx = as ? as.x : g.x + o.x, ty = as ? as.y : g.y + o.y;
   const d = Math.hypot(tx - m.x, ty - m.y);
   if (d > 30) { m.x = tx; m.y = ty; return; }
   if (d > 2) m.catchUp = true;
