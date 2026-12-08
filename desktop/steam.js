@@ -101,7 +101,16 @@ function senden1(kanal, ...werte) {
   try { if (fenster && !fenster.isDestroyed()) fenster.webContents.send(kanal, ...werte); } catch (e) { /* Fenster zu */ }
 }
 function mitgliederNeu() {
+  const vorher = mitglieder;
   try { mitglieder = lobby ? lobby.getMembers().map((m) => m.steamId64) : []; } catch (e) { mitglieder = []; }
+  // Wer die Lobby verlassen hat (Spiel zu, Absturz, Verbindung weg): dem Spiel seine Kennung melden, damit die anderen
+  // nicht erst auf eine Zeitüberschreitung warten
+  const fort = vorher.filter((m) => m !== ich && !mitglieder.includes(m));
+  if (fort.length) {
+    const ids = [];
+    for (const [netz, st] of netzZuSteam) if (fort.includes(st)) ids.push(netz);
+    if (ids.length) senden1('steam:weg', ids);
+  }
 }
 const istMitglied = (id) => mitglieder.some((m) => m === id) || (mitgliederNeu(), mitglieder.some((m) => m === id));
 
@@ -177,7 +186,7 @@ async function eroeffnen(o = {}) {
   verlassen();
   try {
     // 1 = nur Freunde (und Eingeladene), 2 = öffentlich: dann kommt auch hinein, wer den Code kennt
-    const l = await client.matchmaking.createLobby(o.offen ? 2 : 1, 8);
+    const l = await client.matchmaking.createLobby(o.offen ? 2 : 1, 16);
     l.mergeFullData({ occidens: '1', room: String(o.room || 'burg').slice(0, 32), build: String(o.build || '').slice(0, 40), version: String(o.version || '').slice(0, 20), host: String(o.host || '').slice(0, 24) });
     lobby = l; mitgliederNeu();
     protokoll(`Steam-Lobby ${l.id} eröffnet (${o.offen ? 'offen mit Code' : 'nur Freunde'})`);

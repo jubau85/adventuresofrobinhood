@@ -336,12 +336,22 @@ export const TJ_AUSRICHTEN = {
   gross: { name: 'Großes Turnier', prize: 400, cost: 220, fee: 40, renown: 14, rep: 4, days: 6, herren: 4 },
 };
 const TJ_PAUSE = 20;          // so viele Tage, bis man wieder ausrichten kann
+// Es gibt immer nur ein Turnier zugleich (im Mehrspieler eines für alle). Eines, das die Herolde von sich aus
+// ausgerufen haben und für das sich noch kein Mensch eingetragen hat, fällt aus, wenn ein Herr selbst eines ausrichtet:
+// sonst sperrte ein Turnier irgendwo bei einem anderen Spieler (England) das Ausrichten in ganz Europa.
+export function tourneyWeicht(tr) { return !!tr && !tr.done && !tr.host && !tr.knights.some(tjHuman); }
+export function tourneyErsetztText() {
+  const tr = G.s.tourney;
+  if (!tourneyWeicht(tr)) return '';
+  const s = G.world.sites.find((x) => x.id === tr.site);
+  return `Das Turnier, das die Herolde für Tag ${tr.day} in ${s ? s.name : 'der Ferne'} ausgerufen haben, fällt dafür aus.`;
+}
 export function hostTourneyBlock(size) {
   const cfg = TJ_AUSRICHTEN[size], tr = G.s.tourney;
   if (!cfg) return 'Unbekannte Größe.';
   if (G.s.gold < cfg.prize + cfg.cost) return `Dafür fehlen dir ${cfg.prize + cfg.cost - G.s.gold} Gold.`;
   if (G.s.hostTourneyDay && G.s.day - G.s.hostTourneyDay < TJ_PAUSE) return `Dein letztes Turnier ist erst ${G.s.day - G.s.hostTourneyDay} Tage her. Ab Tag ${G.s.hostTourneyDay + TJ_PAUSE} kannst du wieder eines ausrufen.`;
-  if (tr && !tr.done) {
+  if (tr && !tr.done && !tourneyWeicht(tr)) {
     const s = G.world.sites.find((x) => x.id === tr.site);
     return `Es ist schon ein Turnier ausgerufen (${s ? s.name : '?'}, Tag ${tr.day}). Warte, bis es vorbei ist.`;
   }
@@ -357,9 +367,17 @@ export function tourneyHost(seat, a) {
   const site = cfg && G.world.sites.find((x) => x.id === a.site);
   if (!site) return { ok: false, msg: 'Diesen Ort gibt es nicht.' };
   const tr = G.s.tourney;
-  if (tr && !tr.done) return { ok: false, msg: 'Es ist schon ein Turnier ausgerufen. Warte, bis es vorbei ist.' };
+  if (tr && !tr.done && !tourneyWeicht(tr)) {
+    const s = G.world.sites.find((x) => x.id === tr.site);
+    return { ok: false, msg: `Es ist schon ein Turnier ausgerufen (${s ? s.name : '?'}, Tag ${tr.day}), und es sind schon Ritter von euch eingetragen. Warte, bis es vorbei ist.` };
+  }
   const lists = findLists(site, true);
   if (!lists) return { ok: false, msg: `Vor ${site.name} ist kein ebener, freier Platz für Schranken und Tribüne.` };
+  if (tourneyWeicht(tr)) {
+    const alt = G.world.sites.find((x) => x.id === tr.site), text = `Die Herolde rufen ab: Das Turnier in ${alt ? alt.name : 'der Ferne'} (Tag ${tr.day}) fällt aus, ${typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'ein Herr'} richtet selbst eines aus.`;
+    log(text, 'info');
+    if (G.mp) mpBroadcast('turnier-ab', { text });
+  }
   if (G.tour) endTour();
   const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'Ein Herr';
   G.s.tourney = {

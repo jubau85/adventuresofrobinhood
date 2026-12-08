@@ -49,7 +49,7 @@ import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
   dorfBauGrund, dorfBauKosten, dorfBauArt,
 } from './dynamics.js';
-import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney } from './tournament.js';
+import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney, tourneyErsetztText } from './tournament.js';
 import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
 import { hochzeit, hochzeitView, hochzeitBild, hzTagWahl, hzStufeWahl, hzGastWahl, hzZukaufWahl, hzEinladen } from './hochzeit.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
@@ -1786,7 +1786,7 @@ function festeView(site) {
       <header><b>${esc(c.name)}</b><span class="lvl">in ${c.days} Tagen</span></header>
       <p class="muted">Schranken, Tribüne und Zelte vor deiner Burg. Acht Ritter, darunter ${c.herren} Herren der Gegend. Du zahlst Preisgeld und Ausrichtung, die Startgelder (${c.fee} Gold je Ritter) bekommst du. Danach Ruhm +${c.renown}. Du kannst selbst ohne Startgeld mitreiten.</p>
       <div class="chips">${goldChip(c.prize + c.cost)}<span class="chip">Preis ${fmt(c.prize)}</span></div>
-      ${why ? `<p class="muted small">${esc(why)}</p>` : ''}
+      ${why ? `<p class="muted small">${esc(why)}</p>` : tourneyErsetztText() ? `<p class="muted small">${esc(tourneyErsetztText())}</p>` : ''}
       <button class="btn${why ? '' : ' primary'}" data-act="hosttj" data-size="${k}" ${why ? 'disabled' : ''}>Turnier ausrufen</button>
     </article>`;
   }).join('')}</div>`;

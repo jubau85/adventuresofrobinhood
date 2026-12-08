@@ -72,17 +72,25 @@ function encGroupFuer(g, p, now, st) {
   }
   return [g.id, g.type, fl, g.questId || 0, g.questOwner || '', g.herrHeer || '', g.faction || '', +lead.x.toFixed(2), +lead.y.toFixed(2), ms, g.leadSeat || '', g.herrId || ''];
 }
-let worldT = 0;
+// Jeder Gast bekommt seinen Stand im eigenen Takt (p.wvNext), die Gäste über die Bilder verteilt: Bei vielen Gästen
+// rechnet der Gastgeber sonst alle im selben Bild und ruckelt. Ab fünf Gästen wird der Takt etwas länger (√n), die
+// Figuren laufen beim Gast zwischen den Meldungen weiter (spiegelLage).
 mpOnTick((mp, dt) => {
   if (!G.started || !G.s) return;
   if (mp.role !== 'host') { smoothMirrors(dt); return; }
-  worldT += dt;
-  if (worldT < 0.25) return;
-  worldT = 0;
-  const sg = siegeOut(), now = performance.now() / 1000;
+  const n = mp.peers.size;
+  if (!n) return;
+  const now = performance.now() / 1000, takt = 0.25 * Math.max(1, Math.sqrt(n / 4));
+  let sg, i = 0;
   for (const p of mp.peers.values()) {
+    i++;
+    if (p.wvNext == null || p.wvNext > now + takt * 2) p.wvNext = now + takt * (i / n);
+    if (now < p.wvNext) continue;
+    p.wvNext += takt;
+    if (p.wvNext < now) p.wvNext = now + takt * 0.5;
     const h = p.unit;
     if (!h) continue;
+    if (sg === undefined) sg = siegeOut();
     // Was dieser Gast schon hat: wann jede Gruppe zuletzt ging, welche Figuren er mit allen Angaben kennt
     const st = p.wv || (p.wv = { gT: new Map(), voll: new Map() });
     const nah = [];
@@ -635,6 +643,15 @@ G.onBecomeHost = () => {
     for (const m of g.members) m.mirror = false;
   }
   if (G.siege && G.siege.mirror) { if (G.siege.gatesClosed && G.siege.walls) gateBlock(G.siege.walls.gates, false); G.siege = null; }
+};
+
+// Umgekehrt (nach einer Trennung führten zwei die Partie, wir treten zurück, mp.js abtreten): Die eigenen Gruppen und
+// die eigene Belagerung fallen weg, die des neuen Gastgebers kommen als Spiegel
+G.onBecomeGuest = () => {
+  let weg = 0;
+  for (let i = G.groups.length - 1; i >= 0; i--) if (!G.groups[i].mirror) { G.groups.splice(i, 1); weg++; }
+  if (G.siege && !G.siege.mirror) { if (G.siege.gatesClosed && G.siege.walls) gateBlock(G.siege.walls.gates, false); G.siege = null; }
+  if (weg) rebuildUnits();
 };
 
 // Für die Anzeige der Herrenfarbe an der Besatzung einer Burg, die ein Mensch hält (und für Freund und Feind)

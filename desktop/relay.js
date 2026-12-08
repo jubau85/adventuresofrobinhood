@@ -2,13 +2,25 @@
 // Abhängigkeiten. Er reicht Nachrichten innerhalb einer Partie (Raum) weiter, an alle oder an einen bestimmten Spieler,
 // und kennt sonst nichts vom Spiel. Die erste Nachricht eines Spielers ist { join: <raum>, id: <spieler> }, danach
 // Umschläge { f, t, y, d } (src/net.js).
+// Lebenszeichen: Alle 5 Sekunden ein Ping an jeden; wer 20 Sekunden lang gar nichts schickt (auch kein Pong), dessen
+// Verbindung ist tot (WLAN weg, Rechner eingeschlafen) und wird geschlossen. Geht ein Spieler, erfahren es die anderen im
+// Raum sofort ({ f: 'relais', y: 'weg', d: { id } }), statt erst nach einer Zeitüberschreitung. Kommt er mit derselben
+// Kennung wieder (src/net.js verbindet von selbst neu), ersetzt die neue Verbindung die alte. Wer einen Raum betritt,
+// bekommt die Liste der Anwesenden ({ y: 'liste', d: { ids } }).
 //   node desktop/relay.js [port]     oder aus der App: startRelay(port)
 const { createServer } = require('node:http');
 const { createHash } = require('node:crypto');
 const os = require('node:os');
 
+const RELAIS_PING = 5000, RELAIS_TOT = 20000;
 function startRelay(PORT = 8765, onError = null) {
   const rooms = new Map(); // raum -> Set(verbindung)
+  const notice = (room, y, id) => {
+    const set = rooms.get(room);
+    if (!set || !id) return;
+    const out = frame(JSON.stringify({ f: 'relais', t: null, y, d: { id } }));
+    for (const o of set) if (o.id !== id) { try { o.sock.write(out); } catch (e) { /* zu */ } }
+  };
 
   function frame(text) {
     const data = Buffer.from(text);
@@ -24,17 +36,32 @@ function startRelay(PORT = 8765, onError = null) {
     const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     sock.setNoDelay(true);
-    const conn = { sock, room: null, id: null };
+    const conn = { sock, room: null, id: null, seen: Date.now(), weg: false };
     let buf = Buffer.alloc(0), parts = [];
-    const leave = () => { if (conn.room && rooms.has(conn.room)) { rooms.get(conn.room).delete(conn); if (!rooms.get(conn.room).size) rooms.delete(conn.room); } };
+    const leave = () => {
+      if (conn.weg) return;
+      conn.weg = true;
+      const room = conn.room, set = room && rooms.get(room);
+      if (!set) return;
+      set.delete(conn);
+      // Nur melden, wenn der Spieler nicht schon wieder über eine neue Verbindung da ist
+      if (conn.id && ![...set].some((o) => o.id === conn.id)) notice(room, 'weg', conn.id);
+      if (!set.size) rooms.delete(room);
+    };
     const onText = (text) => {
       let msg;
       try { msg = JSON.parse(text); } catch (e) { return; }
       if (msg.join) {
-        leave();
+        if (conn.room && rooms.has(conn.room)) rooms.get(conn.room).delete(conn);
         conn.room = String(msg.join).slice(0, 48); conn.id = String(msg.id || '').slice(0, 24);
         if (!rooms.has(conn.room)) rooms.set(conn.room, new Set());
-        rooms.get(conn.room).add(conn);
+        const set = rooms.get(conn.room);
+        // Dieselbe Kennung noch einmal: Wiederverbinden nach einem Aussetzer, die alte Verbindung ist überholt
+        for (const o of [...set]) if (o.id === conn.id && o !== conn) { o.weg = true; set.delete(o); try { o.sock.destroy(); } catch (e) { /* zu */ } }
+        set.add(conn);
+        conn.weg = false;
+        // Wer gerade im Raum ist (für den, der nach einem Abbruch zurückkommt: wer inzwischen fort ist)
+        try { sock.write(frame(JSON.stringify({ f: 'relais', t: null, y: 'liste', d: { ids: [...set].map((o) => o.id).filter((x) => x && x !== conn.id) } }))); } catch (e) { /* zu */ }
         return;
       }
       if (!conn.room) return;
@@ -42,6 +69,7 @@ function startRelay(PORT = 8765, onError = null) {
       for (const o of rooms.get(conn.room) || []) if (o !== conn && (!msg.t || msg.t === o.id)) o.sock.write(out);
     };
     sock.on('data', (chunk) => {
+      conn.seen = Date.now();
       buf = Buffer.concat([buf, chunk]);
       for (;;) {
         if (buf.length < 2) return;
@@ -60,10 +88,23 @@ function startRelay(PORT = 8765, onError = null) {
     });
     sock.on('close', leave);
     sock.on('error', leave);
+    conns.add(conn);
+    sock.on('close', () => conns.delete(conn));
   });
+  // Lebenszeichen: Ping an alle, tote Verbindungen schließen
+  const conns = new Set();
+  const PING = Buffer.from([0x89, 0]);
+  const takt = setInterval(() => {
+    const now = Date.now();
+    for (const c of conns) {
+      if (now - c.seen > RELAIS_TOT) { try { c.sock.destroy(); } catch (e) { /* zu */ } continue; }
+      try { c.sock.write(PING); } catch (e) { /* zu */ }
+    }
+  }, RELAIS_PING);
+  if (takt.unref) takt.unref();
   server.on('error', (e) => { if (onError) onError(e); else console.error(e.message); });
   server.listen(PORT);
-  return { port: PORT, close: () => server.close() };
+  return { port: PORT, close: () => { clearInterval(takt); server.close(); } };
 }
 
 // Adressen dieses Rechners im Heimnetz (für die Mitspieler)

@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('ritterDesktop', {
     senden: (text, an) => ipcRenderer.send('steam:senden', String(text), an ? String(an) : ''),
     beiNachricht: (fn) => { ipcRenderer.removeAllListeners('steam:msg'); if (fn) ipcRenderer.on('steam:msg', (e, t) => fn(t)); },
     beiEinladung: (fn) => { ipcRenderer.removeAllListeners('steam:einladung'); if (fn) ipcRenderer.on('steam:einladung', (e, id) => fn(id)); },
+    beiWeg: (fn) => { ipcRenderer.removeAllListeners('steam:weg'); if (fn) ipcRenderer.on('steam:weg', (e, ids) => fn(Array.isArray(ids) ? ids.map(String) : [])); },
     beiLobby: (fn) => { ipcRenderer.removeAllListeners('steam:lobby'); if (fn) ipcRenderer.on('steam:lobby', (e, d) => fn(d)); },
   },
   quit: () => ipcRenderer.send('app:quit'),

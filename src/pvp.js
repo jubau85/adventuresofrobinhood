@@ -178,7 +178,18 @@ function troopKind() { return 'gefaehrte'; }
 // [Kennung, x, y, Leben, Merkmale]; alle 4 Sekunden und bei jeder Änderung wieder alles (wer neu dazukommt, sieht ihn so
 // spätestens nach 4 Sekunden; tritt jemand bei, geht gleich wieder alles)
 const trVoll = new Map();
-let trVollPeers = -1;
+let trAn = [], trAnKey = null;
+// Wer deine Leute sieht: der Gastgeber (er rechnet die Gruppen, die mit ihnen kämpfen), wer in der Nähe ist und wer mit
+// dir in einer Feldschlacht steht. Bei 16 Spielern gingen sonst viermal je Sekunde bis zu 360 Figuren an jeden.
+const TRUPP_SICHT = 170;
+function truppEmpfaenger(mp, vs) {
+  const hp = G.s.player, out = [];
+  for (const p of mp.peers.values()) {
+    const u = p.unit;
+    if (p.id === mp.hostId || (vs && vs.includes(p.id)) || (u && Math.abs(u.x - hp.x) < TRUPP_SICHT && Math.abs(u.y - hp.y) < TRUPP_SICHT)) out.push(p.id);
+  }
+  return out.sort();
+}
 function enc(u, bearers, sid = null) {
   const fl = (u.mounted ? 1 : 0) | (u.swing > 0 ? 2 : 0) | (u.run ? 4 : 0) | (u.female ? 8 : 0);
   const fb = bearers && bearers.has(u) ? String(bearers.get(u) || '').slice(0, 24) : null;
@@ -208,8 +219,17 @@ mpOnTick((mp, dt) => {
   troopT += dt;
   if (troopT < 0.25) return;
   troopT = 0;
-  if (trVollPeers !== mp.peers.size) { trVollPeers = mp.peers.size; trVoll.clear(); }
+  // vs: gegen wen deine Feldschlacht gerade geht (banner.js): Endet sie, verlassen deine Banner bei den anderen das Feld
+  const vs = G.bb && G.bb.remote ? [...G.bb.remote.keys()] : null;
+  const an = truppEmpfaenger(mp, vs), key = an.join(',');
+  if (key !== trAnKey) {
+    // Neue Empfänger bekommen alle Angaben; wer aus der Sicht ist, bekommt einmal eine leere Liste (seine Abbilder gehen)
+    trVoll.clear();
+    for (const id of trAn) if (!an.includes(id) && mp.peers.has(id)) mpSendTo(id, 'trupp', { u: [], bn: [], vs: null, fx: [], sh: [], tot: [] });
+    trAn = an; trAnKey = key; sentEmpty = false;
+  }
   if (trVoll.size > 3000) trVoll.clear();
+  if (!an.length) { hitFx.length = 0; shots.length = 0; deaths.length = 0; return; }
   const list = [];
   // Deine Banner (Name, Formation, Lage, Moral, Führer): Die anderen stellen sie in einer Feldschlacht als Schattenbanner auf
   const bn = G.ownBannerMeta ? G.ownBannerMeta() : [], leads = new Map();
@@ -224,9 +244,8 @@ mpOnTick((mp, dt) => {
   }
   if (!list.length && sentEmpty && !hitFx.length && !shots.length && !deaths.length) return;
   sentEmpty = !list.length;
-  // vs: gegen wen deine Feldschlacht gerade geht (banner.js): Endet sie, verlassen deine Banner bei den anderen das Feld
-  const vs = G.bb && G.bb.remote ? [...G.bb.remote.keys()] : null;
-  mpBroadcast('trupp', { u: list, bn, vs, fx: hitFx.splice(0), sh: shots.splice(0), tot: deaths.splice(0) });
+  const msg = { u: list, bn, vs, fx: hitFx.splice(0), sh: shots.splice(0), tot: deaths.splice(0) };
+  if (an.length === mp.peers.size) mpBroadcast('trupp', msg); else for (const id of an) mpSendTo(id, 'trupp', msg);
 });
 
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);

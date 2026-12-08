@@ -5,8 +5,18 @@
 // rechnet Burg, Lager und Abgaben selbst. Im gemeinsamen Stand heißen die Grafschaften eines Menschen
 // 'p:<seine Grafschaft>'; jeder sieht die eigenen als 'spieler'. Was die gemeinsame Welt ändert, schickt ein Gast als
 // Befehl an den Gastgeber.
-// Geht der Gastgeber, übernimmt der Gast mit der kleinsten Kennung mit dem zuletzt empfangenen Weltstand.
-// Die Verbindung selbst liegt in net.js (Browser-Kanal, Relais, später Steam).
+// Geht der Gastgeber, übernimmt der Gast, der am längsten in der Partie ist (Reihenfolge mp.order, die der Gastgeber
+// führt und mit 'sitze' verteilt), mit dem zuletzt empfangenen Weltstand.
+// Die Verbindung selbst liegt in net.js (Browser-Kanal, Relais, Steam).
+// Stabilität (bis 16 Spieler):
+// - Reißt die Verbindung ab, verbindet net.js von selbst neu; danach holt sich der Gast den ganzen Stand ('abgleich').
+// - Ein Gast macht sich nicht schon nach kurzer Stille zum Gastgeber: Über das Relais oder Steam weiß die
+//   Verbindungsschicht, wer wirklich fort ist ('weg'); Stille allein zählt erst nach STILL_WEG Sekunden. Lief das Relais
+//   auf dem Rechner des Gastgebers und der ist fort, spielt jeder allein weiter (es gibt kein Relais mehr).
+// - Gibt es doch zwei Gastgeber (nach einer Trennung), tritt der zurück, der später in die Partie kam, und übernimmt den
+//   Stand des anderen.
+// - Der Gast prüft mit jeder Uhr den Fingerabdruck der Welt; weicht er länger ab, fordert er den ganzen Stand an.
+// - Die Welt geht in Teilen (nur, was sich geändert hat), der Held knapp (Ort und Zustand; alles andere jede Sekunde).
 
 import { flotteMp } from './flotte.js';
 import { G, log } from './state.js';
@@ -34,6 +44,20 @@ const HERO_EVERY = 0.1, CLOCK_EVERY = 0.5, WORLD_EVERY = 3, MARKET_EVERY = 8, HE
 const LOAD_GRACE = 60, START_WAIT_MAX = 300;
 // Zeitraffer im Mehrspieler: nur, wenn alle zustimmen; so lange gilt eine Frage
 const RAFFER_STUFEN = [2, 4, 8, 16], RAFFER_FRAGE_S = 30;
+// Wer LIVE_S Sekunden nichts geschickt hat, zählt bei Abstimmungen nicht mit und gilt als „antwortet nicht“. Über Relais
+// und Steam gilt Stille erst nach STILL_WEG Sekunden als Abschied (dort meldet die Verbindung, wer wirklich fort ist).
+// Der Gast fordert höchstens alle ABGLEICH_MIN_S Sekunden den ganzen Stand an; die ganze Welt geht alle
+// WORLD_FULL_EVERY Sekunden, sonst nur geänderte Teile. Ohne Relais länger als RELAIS_AUFGEBEN: allein weiter.
+const LIVE_S = 5, STILL_WEG = 45, WEG_FRIST = 8, HOST_STILL_S = 4, ABGLEICH_MIN_S = 8, WORLD_FULL_EVERY = 20, RELAIS_AUFGEBEN = 120, SUMME_FRIST = 7;
+const jetzt = () => performance.now() / 1000;
+const peerTimeout = (mp) => (mp.kind === 'kanal' ? PEER_TIMEOUT : STILL_WEG);
+const hostTimeout = (mp) => (mp.kind === 'kanal' ? HOST_TIMEOUT : STILL_WEG);
+const lebt = (p, now) => !!p && now - p.last < LIVE_S && !p.weg;
+// Vorrang als Gastgeber: wer früher in der Partie war (der Eröffner zuerst), bei Gleichstand die kleinere Kennung
+function hostRang(mp, id) { const i = (mp.order || []).indexOf(id); return i < 0 ? 1e6 : i; }
+function vorrang(mp, a, b) { if (!b) return true; const ra = hostRang(mp, a), rb = hostRang(mp, b); return ra !== rb ? ra < rb : a < b; }
+const sitzeDaten = (mp) => ({ seats: mp.seats, order: mp.order || [] });
+const ordnung = (o) => (Array.isArray(o) ? o.filter((x) => typeof x === 'string').slice(0, 64).map((x) => x.slice(0, 24)) : []);
 
 export function mpActive() { return !!G.mp; }
 export function mpGuest() { return !!(G.mp && G.mp.role === 'guest'); }
@@ -85,8 +109,15 @@ function newSession(role, opts) {
     role, id, room: opts.room || 'burg', kind: opts.kind || 'kanal', tr, hostId: role === 'host' ? id : null,
     peers: new Map(), seats: {}, seat: null, t: { hero: 0, clock: 0, world: 0, market: 0, hello: 0 },
     hash: { world: '', market: '' }, lastHost: performance.now() / 1000, pending: new Map(), cmdSeq: 1,
+    order: role === 'host' ? [id] : [], ep: 0,
   };
   tr.on((env) => onMessage(mp, env));
+  // Die Verbindungsschicht weiß sicher, dass jemand fort ist (Relais: Verbindung zu; Steam: Lobby verlassen)
+  // Ein kurzer Aussetzer (WLAN) heilt sich oft in Sekunden: erst nach WEG_FRIST ohne neues Lebenszeichen gilt er als fort
+  if (tr.onWeg) tr.onWeg((pid) => { const q = mp.peers.get(pid); if (G.mp === mp && mp.phase !== 'lobby' && q && !q.weg) { q.weg = jetzt(); if (G.plog) G.plog('mp', `Verbindung von ${q.name} abgebrochen`, { id: pid, gastgeber: pid === mp.hostId }); } });
+  if (tr.onStatus) tr.onStatus((st) => verbindungWechsel(mp, st));
+  // Nach dem Wiederverbinden: Wer jetzt nicht im Raum ist, ist fort (oder kommt gleich wieder)
+  if (tr.onListe) tr.onListe((ids) => { if (G.mp !== mp || mp.phase === 'lobby') return; const da = new Set(ids), now = jetzt(); for (const q of mp.peers.values()) if (!da.has(q.id) && !q.weg) q.weg = now; });
   return mp;
 }
 
@@ -130,71 +161,119 @@ export function mpUpdate(dt) {
   if (!mp || !G.started || (mp.role === 'guest' && !mp.welcomed)) return;
   const now = performance.now() / 1000;
   stallCredit(mp, now);
+  verbindungWacht(mp, now);
+  if (G.mp !== mp) return;
   // Die Taktgeber laufen nach der echten Uhr: Bei wenigen Bildern je Sekunde ist dt gedeckelt (main.js), Lebenszeichen und
   // Uhr kämen sonst zu selten
   const echt = mp.updT ? Math.min(1, Math.max(dt, now - mp.updT)) : dt;
   mp.updT = now;
   for (const k of Object.keys(mp.t)) mp.t[k] += echt;
-  if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; mp.tr.broadcast('held', heroState()); }
+  if (mp.t.hero >= HERO_EVERY) { mp.t.hero = 0; sendHero(mp, now); }
   if (mp.t.hello >= HELLO_EVERY) { mp.t.hello = 0; sendDa(mp); }
   if (mp.role === 'host') {
-    if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); }
+    if (mp.t.hello === 0) { storeCastle(mp.seat, castleOut()); storeOath(mp.seat, oathReport()); if (G.herrPolBericht) storeHerrPol(mp.seat, G.herrPolBericht()); }
     startWait(mp, now);
     rafferTick(mp, now);
     if (mp.t.clock >= CLOCK_EVERY) { mp.t.clock = 0; sendClock(mp); }
     if (mp.t.world >= WORLD_EVERY) { mp.t.world = 0; sendWorld(mp, false); }
     if (mp.t.market >= MARKET_EVERY) { mp.t.market = 0; sendMarkets(mp, false); }
-  } else if (now - mp.lastHost > HOST_TIMEOUT) migrate(mp);
+  } else gastWacht(mp, now);
+  if (G.mp !== mp) return;
   for (const f of TICKS) f(mp, dt);
-  // Mitspieler, von denen nichts mehr kommt, verschwinden
-  for (const [id, p] of mp.peers) if (now - p.last > PEER_TIMEOUT && !(p.joinUntil > now && (!p.hero || p.lade))) peerGone(mp, id, 'ist nicht mehr zu erreichen');
+  // Mitspieler, von denen nichts mehr kommt, verschwinden (nicht, solange die eigene Verbindung fehlt: dann hört man
+  // niemanden). Wem die Verbindung abbrach (weg), der hat WEG_FRIST Sekunden, um wiederzukommen.
+  if (!netzWeg(mp)) {
+    for (const [id, p] of mp.peers) {
+      if (id === mp.hostId && mp.role === 'guest') continue;   // um den Gastgeber kümmert sich gastWacht
+      if (p.weg && p.last > p.weg) p.weg = 0;
+      if (p.weg && now - p.weg > WEG_FRIST) peerGone(mp, id, 'hat die Verbindung verloren');
+      else if (now - p.last > peerTimeout(mp) && !(p.joinUntil > now && (!p.hero || p.lade))) peerGone(mp, id, 'ist nicht mehr zu erreichen');
+    }
+  }
   moveHeroes(dt);
 }
 
 // Lebenszeichen an alle. Solange das eigene Spiel noch lädt, nur Name und Platz (lade: 1): Der Gastgeber lässt dann mehr
 // Stille zu. ok: fertig geladen (Bilder da); darauf wartet der Gastgeber zu Beginn der Partie.
+// Der Stand der eigenen Burg, des Eides und gegenüber den Herren geht nur an den Gastgeber ('meldung'), und nur, wenn er
+// sich geändert hat (sonst alle MELDUNG_ALLE Sekunden): Bei 16 Spielern liefen sonst alle zwei Sekunden 15 solche
+// Stände zu jedem.
+const MELDUNG_ALLE = 10;
 function sendDa(mp) {
-  mp.daT = performance.now() / 1000;
-  if (!G.s || !G.started || (mp.role === 'guest' && !mp.welcomed)) { mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, lade: 1 }); return; }
-  mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, burg: castleOut(), eid: oathReport(), hp: G.herrPolBericht ? G.herrPolBericht() : null, ok: G.loadingArt ? 0 : 1 });
-  if (mp.role === 'host' && G.herrPolBericht) storeHerrPol(mp.seat, G.herrPolBericht());
+  const now = performance.now() / 1000;
+  mp.daT = now;
+  if (!G.s || !G.started || (mp.role === 'guest' && !mp.welcomed)) { mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, ep: mp.ep, lade: 1 }); return; }
+  mp.tr.broadcast('da', { ...me(), seat: mp.seat, role: mp.role, ep: mp.ep, ok: G.loadingArt ? 0 : 1 });
+  if (mp.role === 'host' || !mp.hostId) return;
+  const m = { burg: castleOut(), eid: oathReport(), hp: G.herrPolBericht ? G.herrPolBericht() : null }, h = hashText(JSON.stringify(m));
+  if (h === mp.meldH && now - (mp.meldT || 0) < MELDUNG_ALLE && mp.meldAn === mp.hostId) return;
+  mp.meldH = h; mp.meldT = now; mp.meldAn = mp.hostId;
+  mp.tr.send(mp.hostId, 'meldung', { ...m, seat: mp.seat });
 }
 // Uhr des Gastgebers: Tag, Zeit, Zeitraffer (an und Stufe), auf wen alle warten
 function sendClock(mp) {
-  mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast, fx: G.fast ? (G.fastStufe || 4) : 1, w: G.mpWarten || 0 });
+  mp.tr.broadcast('uhr', { day: G.s.day, time: G.s.time, fast: !!G.fast, fx: G.fast ? (G.fastStufe || 4) : 1, w: G.mpWarten || 0, ep: mp.ep, ws: mp.ws || '' });
 }
 // Lebenszeichen auch ohne Bilder: Ist das Fenster verkleinert oder lädt das Spiel, ruft der Browser die Hauptschleife
 // nicht oder selten auf. Dann hielten die anderen einen nach 15 Sekunden für verschwunden.
 if (typeof window !== 'undefined') setInterval(() => {
   const mp = G.mp;
-  if (!mp || mp.phase !== 'game' || !mp.tr || (mp.tr.state && mp.tr.state.closed)) return;
+  if (!mp || mp.phase !== 'game' || !mp.tr || (mp.tr.state && (mp.tr.state.closed || !mp.tr.state.open))) return;
   if (performance.now() / 1000 - (mp.daT || 0) >= HELLO_EVERY + 0.5) { try { sendDa(mp); } catch (e) { /* nächstes Mal */ } }
 }, 1000);
 
-function heroState() {
+// Der eigene Held für die anderen: Lage und Zustand zehnmal je Sekunde, aber nur, wenn sich etwas geändert hat (sonst
+// einmal je Sekunde); Aussehen, Name, Stufe und Feindschaften nur bei einer Änderung und alle HELD_VOLL Sekunden
+// (für die, die neu dazukommen). Der Empfänger legt die Teile zusammen (p.hero).
+const HELD_RUHE = 1, HELD_VOLL = 3;
+function heroLage() {
   const p = G.s.player;
-  return { x: +p.x.toFixed(2), y: +p.y.toFixed(2), m: !!p.mounted, run: !!p.run, sw: p.swing > 0 ? 1 : 0, dead: !!p.dead, cap: G.s.captive ? 1 : 0,
-    eq: { waffe: p.eq.waffe, ruestung: p.eq.ruestung, schild: p.eq.schild, pferd: p.eq.pferd }, fem: !!p.female, col: G.s.color, name: p.name,
-    hp: Math.round(p.hp), mhp: Math.round(p.st.maxHp), lv: p.level,
-    // Wem du feind bist (für die Gruppen beim Gastgeber, mpwelt.js)
-    fe: FACTION_IDS.filter((f) => isHostileFaction(f)), wa: isAlly('waldleute') ? 1 : 0,
+  return { x: +p.x.toFixed(2), y: +p.y.toFixed(2), m: p.mounted ? 1 : 0, run: p.run ? 1 : 0, sw: p.swing > 0 ? 1 : 0, dead: p.dead ? 1 : 0, cap: G.s.captive ? 1 : 0,
+    hp: Math.round(p.hp),
     // Auf See: die eigenen Schiffe (flotte.js), damit die anderen sie fahren sehen
-    sh: flotteMp() };
+    sh: flotteMp() || 0 };
+}
+function heroBild() {
+  const p = G.s.player;
+  return { eq: { waffe: p.eq.waffe, ruestung: p.eq.ruestung, schild: p.eq.schild, pferd: p.eq.pferd }, fem: !!p.female, col: G.s.color, name: p.name,
+    mhp: Math.round(p.st.maxHp), lv: p.level,
+    // Wem du feind bist (für die Gruppen beim Gastgeber, mpwelt.js)
+    fe: FACTION_IDS.filter((f) => isHostileFaction(f)), wa: isAlly('waldleute') ? 1 : 0 };
+}
+function sendHero(mp, now) {
+  const lage = heroLage(), lt = JSON.stringify(lage);
+  const bild = heroBild(), bt = JSON.stringify(bild);
+  const neuBild = bt !== mp.heldBild || now - (mp.heldBildT || 0) >= HELD_VOLL;
+  if (!neuBild && lt === mp.heldLage && now - (mp.heldT || 0) < HELD_RUHE) return;
+  mp.heldLage = lt; mp.heldT = now;
+  if (neuBild) { mp.heldBild = bt; mp.heldBildT = now; Object.assign(lage, bild); }
+  mp.tr.broadcast('held', lage);
 }
 
-function sendWorld(mp, force, to = null) {
-  const w = worldOut(mp, SHARED_KEYS), text = JSON.stringify(w), h = hashText(text);
-  if (!force && h === mp.hash.world) return;
-  mp.hash.world = h;
+// Welt: Nur die Teile, die sich seit dem letzten Mal geändert haben (Fingerabdruck je Schlüssel), alle WORLD_FULL_EVERY
+// Sekunden alles (falls ein Gast bei sich etwas verstellt hat). Tag und Uhrzeit gehen mit der Uhr. ws ist der
+// Fingerabdruck der ganzen Welt danach, vor der davor: Der Gast merkt so, ob ihm ein Teil fehlt (weltPruefen).
+const WORLD_KEYS = SHARED_KEYS.filter((k) => k !== 'day' && k !== 'time');
+function sendWorld(mp, force) {
+  const now = performance.now() / 1000;
+  const w = worldOut(mp, WORLD_KEYS), alt = mp.keyHash || {}, neu = {}, teil = {};
+  const voll = force || !mp.ws || now - (mp.wsVollT || 0) >= WORLD_FULL_EVERY;
+  let n = 0;
+  for (const k of Object.keys(w)) { const h = hashText(JSON.stringify(w[k])); neu[k] = h; if (voll || alt[k] !== h) { teil[k] = w[k]; n++; } }
+  for (const k of Object.keys(alt)) if (!(k in neu)) { teil[k] = null; n++; }
+  const vor = mp.ws || '';
+  mp.keyHash = neu;
+  mp.ws = hashText(Object.keys(neu).sort().map((k) => k + neu[k]).join('|'));
+  if (!n) return;
+  if (voll) mp.wsVollT = now;
   // Die Uhr geht der Welt voraus: Was die Welt bringt (ein Turnier „heute“), liest der Gast schon mit dem Tag des Gastgebers
-  if (!to) { mp.t.clock = 0; sendClock(mp); }
-  if (to) mp.tr.send(to, 'welt', w); else mp.tr.broadcast('welt', w);
+  mp.t.clock = 0; sendClock(mp);
+  mp.tr.broadcast('welt', { w: teil, ws: mp.ws, vor, voll: voll ? 1 : 0 });
 }
 // Märkte: Seit den Dörfern in den Lücken sind es über 4000. Ein neuer Gast bekommt alle (kompakt, ohne leere Lager),
 // sonst gehen nur die Märkte hinaus, deren Lager sich seit dem letzten Mal geändert haben (Fingerabdruck je Ort).
-function sendMarkets(mp, force, to = null) {
+function sendMarkets(mp, force) {
   const towns = G.s.towns || {};
-  if (to) { mp.tr.send(to, 'maerkte', { towns: townsKompakt(towns) }); return; }
   const seen = mp.townHash || (mp.townHash = new Map());
   const teil = {};
   let n = 0;
@@ -233,7 +312,12 @@ function onMessage(mp, env) {
   // Beim Wiederbeitritt ist der Spielstand kurz leer: Uhr, Welt und Märkte erst, wenn er wieder da ist
   if (!G.s && (type === 'uhr' || type === 'welt' || type === 'maerkte')) return;
   const p = peer(mp, from);
+  p.weg = 0;
   if (from === mp.hostId) mp.lastHost = performance.now() / 1000;
+  // Wer sich wie ein Gastgeber benimmt, obwohl er es für uns nicht ist (nach einer Trennung)
+  if (from !== mp.hostId && (type === 'uhr' || type === 'gastgeber' || type === 'abgleich' || (type === 'da' && d && d.role === 'host'))) {
+    if (!fremderGastgeber(mp, from, d)) return;
+  }
   switch (type) {
     case 'da':
       // Ein Gast ist fertig geladen: den Stand der Herren gleich noch einmal schicken. Was vorher kam, fiel in die Zeit, in
@@ -244,23 +328,56 @@ function onMessage(mp, env) {
       // Wer noch lädt, rechnet in langen Stücken und meldet sich seltener
       if (d.lade) p.joinUntil = Math.max(p.joinUntil || 0, performance.now() / 1000 + LOAD_GRACE);
       remember(mp, p);
-      if (d.role === 'host' && mp.role === 'guest') mp.hostId = from;
-      if (mp.role === 'host' && G.s) { reseat(mp, from, p); if (!d.lade && p.seat && mp.seats[p.seat] === from) { storeCastle(p.seat, d.burg); storeOath(p.seat, d.eid); storeHerrPol(p.seat, d.hp); } }
+      if (mp.role === 'host' && G.s) reseat(mp, from, p);
       break;
-    case 'held': p.hero = d; p.name = d.name || p.name; p.color = d.col || p.color; break;
-    case 'uhr': if (mp.role === 'guest' && from === mp.hostId) applyClock(d); break;
-    case 'welt': if (mp.role === 'guest' && from === mp.hostId) applyWorld(d); break;
+    // Stand von Burg, Eid und Herrenpolitik eines Gastes (nur an den Gastgeber)
+    case 'meldung':
+      if (mp.role !== 'host' || !G.s || !d || !p.seat || mp.seats[p.seat] !== from) break;
+      if ('burg' in d) storeCastle(p.seat, d.burg);
+      if ('eid' in d) storeOath(p.seat, d.eid);
+      if ('hp' in d) storeHerrPol(p.seat, d.hp);
+      break;
+    case 'abgleich-bitte':
+      if (mp.role !== 'host') break;
+      // Nach einem Abbruch kennt der Gastgeber ihn vielleicht nicht mehr: Name und Platz aus der Bitte
+      if (d && typeof d.seat === 'string' && !p.seat) p.seat = d.seat.slice(0, 24);
+      if (d && typeof d.name === 'string' && (!p.name || p.name === '?')) { p.name = d.name.slice(0, 24); p.color = d.color || p.color; }
+      abgleichSenden(mp, from, p);
+      break;
+    case 'abgleich': if (mp.role === 'guest' && from === mp.hostId) abgleichAnnehmen(mp, from, d); break;
+    case 'held':
+      if (!d || typeof d !== 'object') break;
+      p.hero = Object.assign(p.hero || {}, d);
+      if (d.sh === 0) p.hero.sh = null;
+      p.name = d.name || p.name; p.color = d.col || p.color;
+      break;
+    case 'uhr': if (mp.role === 'guest' && from === mp.hostId) { applyClock(d); weltPruefen(mp, d); } break;
+    case 'welt':
+      if (mp.role !== 'guest' || from !== mp.hostId || !d) break;
+      // Neu: nur die geänderten Teile (w) und der Fingerabdruck danach (ws); früher die ganze Welt
+      if (d.w && typeof d.w === 'object') { applyWorld(d.w); if (d.voll || mp.wsHat === d.vor) mp.wsHat = d.ws || ''; else mp.wsHat = ''; }
+      else applyWorld(d);
+      break;
     case 'maerkte':
       if (mp.role !== 'guest' || from !== mp.hostId) break;
       if (d.teil) Object.assign(G.s.towns || (G.s.towns = {}), townsVoll(d.teil));
       else if (d.towns) G.s.towns = townsVoll(d.towns);
       break;
-    case 'sitze': if (from === mp.hostId) { mp.seats = d.seats; if (d.seats) for (const [s, id] of Object.entries(d.seats)) if (id === mp.id) mp.seat = s; } break;
+    case 'sitze':
+      if (from !== mp.hostId || !d || !d.seats) break;
+      mp.seats = d.seats;
+      if (d.order) mp.order = ordnung(d.order);
+      for (const [s, id] of Object.entries(d.seats)) if (id === mp.id) mp.seat = s;
+      break;
     case 'chat': log(`${String(d.name || p.name).slice(0, 24)}: ${String(d.text || '').slice(0, 200)}`, 'chat'); break;
     case 'lobby': case 'wahl': case 'start': break;
     case 'befehl': if (mp.role === 'host') runCommand(mp, from, d); break;
     case 'antwort': { const cb = mp.pending.get(d.n); if (cb) { mp.pending.delete(d.n); cb(d); } break; }
-    case 'gastgeber': mp.hostId = from; if (mp.role === 'host' && from !== mp.id) mp.role = 'guest'; log(`${p.name} ist jetzt Gastgeber der Partie.`, 'gold'); break;
+    case 'gastgeber':
+      // Kam von unserem Gastgeber (sonst hat fremderGastgeber schon entschieden): Sitze und Reihenfolge übernehmen
+      if (d && d.seats) { mp.seats = d.seats; if (d.order) mp.order = ordnung(d.order); }
+      if (d && Number.isFinite(d.ep)) mp.ep = Math.max(mp.ep, d.ep);
+      break;
     case 'tschuess': peerGone(mp, from, 'hat die Partie verlassen'); break;
     default: if (EXTRA[type]) EXTRA[type](mp, from, d, p);
   }
@@ -278,7 +395,7 @@ export function mpBroadcast(type, d) { const mp = G.mp; if (mp) mp.tr.broadcast(
 export function mpPeerOfSeat(seat) { const mp = G.mp; return mp && mp.seats ? mp.seats[seat] || null : null; }
 export function mpSeatOf(id) { const mp = G.mp; if (!mp) return null; if (id === mp.id) return mp.seat; const s = Object.keys(mp.seats || {}).find((k) => mp.seats[k] === id); return s || (mp.peers.get(id) || {}).seat || null; }
 // Gastgeber: den gemeinsamen Stand bald schicken (nach einer Änderung durch einen Befehl)
-export function mpWorldSoon(markets = false) { const mp = G.mp; if (mp && mp.role === 'host') { mp.hash.world = ''; mp.t.world = WORLD_EVERY; if (markets) { mp.hash.market = ''; mp.t.market = MARKET_EVERY; } } }
+export function mpWorldSoon(markets = false) { const mp = G.mp; if (mp && mp.role === 'host') { mp.t.world = WORLD_EVERY; if (markets) mp.t.market = MARKET_EVERY; } }
 
 // Gastgeber: ein neuer Mitspieler klopft an. Er bekommt eine freie Grafschaft (die gewünschte, wenn sie frei ist) und
 // den ganzen Weltstand. Frei ist, was keinem Menschen gehört; eine verwaiste Grafschaft
@@ -318,24 +435,30 @@ function welcome(mp, from, d) {
   }
   p.seat = seat;
   remember(mp, p);
+  if (!mp.order.includes(from)) mp.order.push(from);
   p.joinUntil = performance.now() / 1000 + JOIN_GRACE;
   p.wv = null;   // was er von der Welt kennt (mpwelt.js): Er fängt neu an, alles kommt mit allen Angaben
   if (G.plog) G.plog('mp', `Willkommen an ${p.name}`, { id: from, sitz: seat });
   const st = (mp.stands || {})[seat], stand = st && st.data && sameName(st.name, p.name) ? st.data : null;
-  mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });
-  mp.tr.broadcast('sitze', { seats: mp.seats });
-  mp.hash.world = '';
+  // Erst die anderen auf den jetzigen Stand bringen: Der Neue fängt mit genau diesem Fingerabdruck an
+  if (!mp.beginnt) sendWorld(mp, false);
+  mp.tr.send(from, 'willkommen', { hostId: mp.id, host: { ...me(), seat: mp.seat }, seat, seats: mp.seats, order: mp.order, ep: mp.ep, ws: mp.ws || '',
+    world: worldOut(mp, [...SHARED_KEYS, ...MARKET_KEYS]), seed: G.s.seed, known: mp.known || {}, stand });
+  mp.tr.broadcast('sitze', sitzeDaten(mp));
   if (G.mpHerrenBald) G.mpHerrenBald();   // der Stand der Herren (mpherren.js)
 }
 
 // Gastgeber: ein Gast, der nach einem Aussetzer wieder da ist, bekommt seinen Platz zurück, wenn er noch frei ist
 function reseat(mp, from, p) {
   const seat = p.seat;
+  // Wer einen Platz hat, gehört auch in die Reihenfolge (nach einem Wechsel des Gastgebers oder einer Trennung)
+  if (Object.values(mp.seats).includes(from) && !mp.order.includes(from)) { mp.order.push(from); mp.tr.broadcast('sitze', sitzeDaten(mp)); }
   if (!seat || !SHIRES[seat] || mp.seats[seat] === from || mp.seats[seat] || Object.values(mp.seats).includes(from)) return;
   if (((G.s.shires || {})[seat] || {}).owner !== `p:${seat}`) return;
   mp.seats[seat] = from;
+  if (!mp.order.includes(from)) mp.order.push(from);
   log(`${p.name} ist wieder da und herrscht wieder über ${seatName(seat)}.`, 'gold');
-  mp.tr.broadcast('sitze', { seats: mp.seats });
+  mp.tr.broadcast('sitze', sitzeDaten(mp));
 }
 
 function welcomed(mp, from, d) {
@@ -346,6 +469,9 @@ function welcomed(mp, from, d) {
   if (d.host) { const h = peer(mp, from); Object.assign(h, { name: d.host.name, color: d.host.color, arms: d.host.arms, female: d.host.female, seat: d.host.seat }); remember(mp, h); }
   mp.seat = d.seat;
   mp.seats = d.seats;
+  mp.order = ordnung(d.order);
+  mp.ep = Number.isFinite(d.ep) ? d.ep : 0;
+  mp.wsHat = d.ws || '';
   mp.lastHost = performance.now() / 1000;
   G.onClaimShire = (id, who) => claimToHost(mp, id, who);
   if (mp.onWelcome) mp.onWelcome(d);
@@ -423,6 +549,7 @@ function applyWorld(w) {
   const s = G.s, mp = G.mp, before = { damage: JSON.stringify(s.damage || null), cons: JSON.stringify(s.cons || null) };
   const day = s.day, time = s.time, castles = JSON.stringify(s.mpCastles || null), look = staticLook(s);
   if (w.shires && mp) w.shires = shiresIn(w.shires, mp.seat);
+  for (const k of Object.keys(w)) if (w[k] === null) { delete s[k]; delete w[k]; }
   Object.assign(s, w);
   s.day = day; s.time = time;   // die Uhr kommt über 'uhr'
   // Die Gebäudeliste (render.js) nur neu aufbauen, wenn sich an den Häusern, Burgen oder Gräbern etwas geändert hat:
@@ -517,6 +644,7 @@ function stallCredit(mp, now) {
   const gap = mp.tick ? now - mp.tick : 0;
   mp.tick = now;
   if (gap <= 1) return;
+  mp.stallT = now;
   for (const p of mp.peers.values()) if (p.last < now) p.last = Math.min(now, p.last + gap);
   if (mp.lastHost && mp.lastHost < now) mp.lastHost = Math.min(now, mp.lastHost + gap);
 }
@@ -562,8 +690,9 @@ function rafferWunsch(mp, from, d) {
   if (!RAFFER_STUFEN.includes(stufe)) return;
   if (mp.warten) return;
   if (mp.frage) { mpSendTo(from, 'raffer', { text: 'Es läuft schon eine Frage nach dem Zeitraffer.' }); return; }
-  const alle = [mp.id, ...[...mp.peers.values()].filter((p) => p.seat).map((p) => p.id)];
-  mp.frage = { n: (mp.frageN = (mp.frageN || 0) + 1), stufe, von: from, ja: new Set([from]), alle: new Set(alle), bis: performance.now() / 1000 + RAFFER_FRAGE_S };
+  const now = performance.now() / 1000;
+  const alle = [mp.id, ...[...mp.peers.values()].filter((p) => p.seat && rafferDa(p, now)).map((p) => p.id)];
+  mp.frage = { n: (mp.frageN = (mp.frageN || 0) + 1), stufe, von: from, ja: new Set([from]), alle: new Set(alle), bis: now + RAFFER_FRAGE_S };
   if (alle.length <= 1) { rafferSetzen(mp, stufe, `Zeitraffer ${stufe}×.`); return; }
   const frage = { n: mp.frage.n, stufe, von: wer };
   for (const id of alle) if (id !== from) mpSendTo(id, 'raffer-frage', frage);
@@ -574,12 +703,30 @@ function rafferAntwort(mp, from, d) {
   if (mp.role !== 'host' || !f || !d || d.n !== f.n || !f.alle.has(from)) return;
   if (!d.ja) { rafferSetzen(mp, G.fast ? G.fastStufe : 1, `${rafferName(mp, from)} ist gegen den Zeitraffer.`); return; }
   f.ja.add(from);
-  if ([...f.alle].every((id) => f.ja.has(id) || (id !== mp.id && !mp.peers.has(id)))) rafferSetzen(mp, f.stufe, `Alle sind einverstanden: Zeitraffer ${f.stufe}×.`);
+  rafferPruefen(mp);
+}
+// Wer fort ist, dessen Verbindung abbrach oder wer RAFFER_STILL Sekunden nichts geschickt hat, zählt bei der Frage
+// nicht mit (sonst wartete die Partie auf jemanden, der gar nicht mehr da ist)
+const RAFFER_STILL = 8;
+const rafferDa = (p, now) => !!p && !p.weg && now - p.last < RAFFER_STILL;
+function rafferPruefen(mp) {
+  const f = mp.frage;
+  if (f && [...f.alle].every((id) => f.ja.has(id))) rafferSetzen(mp, f.stufe, `Alle sind einverstanden: Zeitraffer ${f.stufe}×.`);
 }
 function rafferTick(mp, now) {
   const f = mp.frage;
-  if (f && now > f.bis) {
-    const fehlt = [...f.alle].filter((id) => !f.ja.has(id) && (id === mp.id || mp.peers.has(id))).map((id) => rafferName(mp, id));
+  if (f) {
+    for (const id of [...f.alle]) {
+      if (id === mp.id || f.ja.has(id)) continue;
+      const p = mp.peers.get(id);
+      if (rafferDa(p, now)) continue;
+      f.alle.delete(id);
+      if (p) log(`${p.name} antwortet nicht und zählt bei der Frage nach dem Zeitraffer nicht mit.`, 'info');
+    }
+    rafferPruefen(mp);
+  }
+  if (mp.frage && now > mp.frage.bis) {
+    const g = mp.frage, fehlt = [...g.alle].filter((id) => !g.ja.has(id)).map((id) => rafferName(mp, id));
     rafferSetzen(mp, G.fast ? G.fastStufe : 1, `Kein Zeitraffer: ${fehlt.join(', ') || 'jemand'} hat nicht geantwortet.`);
   }
   // Wer neu dazukommt, hat nicht zugestimmt
@@ -613,31 +760,187 @@ function peerGone(mp, id, why) {
   mp.peers.delete(id);
   dropHero(p);
   log(`${p.name} ${why}.`, 'info');
+  // Eine offene Frage nach dem Zeitraffer wartet nicht auf ihn
+  if (mp.frage) { mp.frage.alle.delete(id); mp.frage.ja.delete(id); rafferPruefen(mp); }
   if (mp.role === 'host') {
     for (const [s, pid] of Object.entries(mp.seats)) if (pid === id) delete mp.seats[s];
-    mp.tr.broadcast('sitze', { seats: mp.seats });
+    mp.order = (mp.order || []).filter((x) => x !== id);
+    mp.tr.broadcast('sitze', sitzeDaten(mp));
   } else if (id === mp.hostId) migrate(mp);
 }
 
+// Der Gastgeber ist fort: Es übernimmt, wer am längsten in der Partie ist (mp.order vom Gastgeber). Jeder Gast rechnet
+// das für sich aus, mit derselben Reihenfolge kommen alle auf denselben. Der Neue zählt die Epoche (ep) hoch: Taucht
+// der alte Gastgeber wieder auf, sieht er an ihr, dass die anderen inzwischen einem neueren folgen.
 function migrate(mp) {
   const now = performance.now() / 1000;
-  const alive = [mp.id, ...[...mp.peers.values()].filter((p) => p.id !== mp.hostId && now - p.last < PEER_TIMEOUT).map((p) => p.id)].sort();
-  const old = mp.hostId;
-  if (G.plog) G.plog('mp', `Gastgeber fort, neuer Gastgeber ${alive[0] === mp.id ? 'ich' : alive[0]}`, { alt: old, stilleS: mp.lastHost ? +(now - mp.lastHost).toFixed(1) : null });
+  const old = mp.hostId, oldP = old ? mp.peers.get(old) : null;
+  if (oldP) { mp.peers.delete(old); dropHero(oldP); }
+  mp.order = (mp.order || []).filter((x) => x !== old);
+  const alive = [mp.id, ...[...mp.peers.values()].filter((p) => !p.weg && now - p.last < Math.min(peerTimeout(mp), 20)).map((p) => p.id)];
+  alive.sort((a, b) => (vorrang(mp, a, b) ? -1 : 1));
+  const next = alive[0];
+  if (G.plog) G.plog('mp', `Gastgeber fort, neuer Gastgeber ${next === mp.id ? 'ich' : next}`, { alt: old, stilleS: mp.lastHost ? +(now - mp.lastHost).toFixed(1) : null, kandidaten: alive.length });
   mp.lastHost = now;
-  if (old) { const p = mp.peers.get(old); if (p) { mp.peers.delete(old); dropHero(p); } }
-  if (alive[0] === mp.id) {
-    mp.role = 'host';
-    mp.hostId = mp.id;
-    for (const [s, pid] of Object.entries(mp.seats)) if (pid === old) delete mp.seats[s];
-    mp.hash.world = ''; mp.hash.market = ''; mp.townHash = null;
-    mp.tr.broadcast('gastgeber', {});
-    mp.tr.broadcast('sitze', { seats: mp.seats });
-    log('Der Gastgeber ist fort. Du führst die Partie jetzt weiter.', 'gold');
-    if (G.onBecomeHost) G.onBecomeHost();
-    if (G.mpHerrenBald) G.mpHerrenBald();
-  } else mp.hostId = alive[0];
+  if (next === mp.id) wirdGastgeber(mp, old, 'Der Gastgeber ist fort. Du führst die Partie jetzt weiter.');
+  else {
+    mp.hostId = next;
+    mp.wsHat = '';
+    const q = mp.peers.get(next);
+    log(`Der Gastgeber ist fort. ${q ? q.name : 'Ein Mitspieler'} führt die Partie jetzt weiter.`, 'gold');
+  }
 }
+function wirdGastgeber(mp, old, text) {
+  mp.role = 'host';
+  mp.hostId = mp.id;
+  mp.ep = (mp.ep || 0) + 1;
+  if (old) for (const [s, pid] of Object.entries(mp.seats)) if (pid === old) delete mp.seats[s];
+  mp.order = [mp.id, ...(mp.order || []).filter((x) => x !== mp.id && x !== old)];
+  mp.keyHash = null; mp.ws = ''; mp.wsVollT = 0; mp.hash.market = ''; mp.townHash = null;
+  for (const p of mp.peers.values()) p.wv = null;
+  mp.frage = null;
+  mp.tr.broadcast('gastgeber', { ep: mp.ep, ...sitzeDaten(mp) });
+  mp.tr.broadcast('sitze', sitzeDaten(mp));
+  if (text) log(text, 'gold');
+  if (G.onBecomeHost) G.onBecomeHost();
+  if (G.mpHerrenBald) G.mpHerrenBald();
+  mp.t.world = WORLD_EVERY; mp.t.market = MARKET_EVERY; mp.t.clock = CLOCK_EVERY;
+}
+
+// ---------------------------------------------------------------- Trennungen heilen
+// Wer zuerst kommt: die höhere Epoche (dem neueren Wechsel sind die anderen gefolgt), bei gleicher die kleinere Kennung.
+// Beide Seiten rechnen mit denselben Zahlen und kommen auf dasselbe.
+const gewinnt = (epA, a, epB, b) => (epA !== epB ? epA > epB : a < b);
+const nameVon = (mp, id) => ((mp.peers.get(id) || {}).name || 'Ein Mitspieler');
+// Jemand benimmt sich als Gastgeber, ist es für uns aber nicht. true: die Nachricht gilt (wir folgen ihm jetzt).
+function fremderGastgeber(mp, from, d) {
+  const now = performance.now() / 1000, epX = d && Number.isFinite(d.ep) ? d.ep : 0;
+  if (mp.role === 'host') {
+    if (gewinnt(mp.ep || 0, mp.id, epX, from)) {
+      // Wir bleiben: ihm sagen, wer führt (er tritt dann zurück)
+      if (now - (mp.gastgeberT || 0) > 2) { mp.gastgeberT = now; mp.tr.broadcast('gastgeber', { ep: mp.ep, ...sitzeDaten(mp) }); }
+      return false;
+    }
+    abtreten(mp, from, epX);
+    return true;
+  }
+  // Gast: Der bisherige Gastgeber schweigt oder der andere geht vor
+  const alt = mp.peers.get(mp.hostId);
+  const altStill = !alt || alt.weg || now - mp.lastHost > HOST_STILL_S;
+  if (!altStill && !gewinnt(epX, from, mp.ep || 0, mp.hostId)) return false;
+  if (G.plog) G.plog('mp', `Folge jetzt ${nameVon(mp, from)} als Gastgeber`, { alt: mp.hostId, neu: from, ep: epX, altStill });
+  mp.hostId = from; mp.ep = Math.max(mp.ep || 0, epX); mp.lastHost = now; mp.wsHat = '';
+  log(`${nameVon(mp, from)} führt jetzt die Partie.`, 'gold');
+  abgleichBitte(mp, true);
+  return true;
+}
+// Wir waren Gastgeber, aber ein anderer geht vor (nach einer Trennung führten beide): Wir übernehmen seinen Stand
+function abtreten(mp, neu, epX) {
+  if (G.plog) G.plog('mp', `Zwei Gastgeber: trete zurück für ${nameVon(mp, neu)}`, { neu, ep: epX, meineEp: mp.ep });
+  log(`Nach einer Trennung führten zwei die Partie. ${nameVon(mp, neu)} führt sie weiter; du übernimmst den Stand von dort.`, 'gold');
+  mp.role = 'guest'; mp.hostId = neu; mp.ep = Math.max(mp.ep || 0, epX); mp.lastHost = performance.now() / 1000;
+  mp.frage = null; mp.warten = null; G.mpWarten = null;
+  mp.welcomed = true; mp.wsHat = '';
+  G.onClaimShire = (id, who) => claimToHost(mp, id, who);
+  if (G.onBecomeGuest) G.onBecomeGuest();
+  abgleichBitte(mp, true);
+}
+// Gast: den ganzen Stand beim Gastgeber anfordern (nach einem Abbruch, einem Wechsel, oder wenn ein Teil fehlt)
+function abgleichBitte(mp, dringend = false) {
+  const now = performance.now() / 1000;
+  if (mp.role !== 'guest' || !mp.hostId || !mp.welcomed) return;
+  const seit = now - (mp.abglT || 0);
+  if (seit < 2 || (!dringend && seit < ABGLEICH_MIN_S)) return;
+  mp.abglT = now;
+  if (G.plog) G.plog('mp', 'Bitte um den ganzen Stand', { gastgeber: mp.hostId });
+  mp.tr.send(mp.hostId, 'abgleich-bitte', { ...me(), seat: mp.seat });
+}
+// Gastgeber: einem Gast alles schicken, was die gemeinsame Welt ausmacht
+function abgleichSenden(mp, from, p) {
+  const now = performance.now() / 1000;
+  if (!G.s || now - (p.abglT || 0) < 2) return;
+  p.abglT = now;
+  sendWorld(mp, false);
+  p.wv = null;   // Gruppen wieder mit allen Angaben (mpwelt.js)
+  if (p.seat) reseat(mp, from, p);
+  if (G.plog) G.plog('mp', `Ganzer Stand an ${p.name}`, { id: from });
+  mp.tr.send(from, 'abgleich', { ep: mp.ep, seats: mp.seats, order: mp.order, known: mp.known || {}, ws: mp.ws || '', world: worldOut(mp, [...WORLD_KEYS, ...MARKET_KEYS]) });
+  sendClock(mp);
+  if (G.mpHerrenBald) G.mpHerrenBald();
+}
+function abgleichAnnehmen(mp, from, d) {
+  if (!d || !d.world || typeof d.world !== 'object' || !G.s) return;
+  mp.ep = Math.max(mp.ep || 0, Number.isFinite(d.ep) ? d.ep : 0);
+  if (d.seats && typeof d.seats === 'object') { mp.seats = d.seats; for (const [s, id] of Object.entries(d.seats)) if (id === mp.id) mp.seat = s; }
+  if (d.order) mp.order = ordnung(d.order);
+  if (d.known && typeof d.known === 'object') mp.known = { ...(mp.known || {}), ...d.known };
+  const w = d.world;
+  if (w.towns) { G.s.towns = townsVoll(w.towns); delete w.towns; }
+  applyWorld(w);
+  mp.wsHat = d.ws || ''; mp.wsFehlT = 0;
+  if (G.plog) G.plog('mp', 'Ganzen Stand übernommen', { gastgeber: from });
+}
+// Gast: Stimmt der Fingerabdruck der Welt aus der Uhr nicht mit dem, was wir zuletzt bekamen, fehlt uns ein Teil.
+// Kurz nach einer Weltnachricht ist das normal (die Uhr kommt vor ihr); hält es SUMME_FRIST Sekunden an, alles holen.
+function weltPruefen(mp, d) {
+  const now = performance.now() / 1000;
+  if (!d || !d.ws || d.ws === mp.wsHat) { mp.wsFehlT = 0; return; }
+  if (!mp.wsFehlT) { mp.wsFehlT = now; return; }
+  if (now - mp.wsFehlT > SUMME_FRIST) { mp.wsFehlT = 0; abgleichBitte(mp); }
+}
+// Die eigene Verbindung fehlt gerade (Relais): Dann hört man niemanden, Stille heißt nichts
+const netzWeg = (mp) => !!(mp.tr && mp.tr.state && mp.tr.state.lost);
+function verbindungWechsel(mp, st) {
+  if (G.mp !== mp) return;
+  const now = performance.now() / 1000;
+  if (!st.open) {
+    if (mp.phase === 'game' && !mp.netzT) { mp.netzT = now; log('Die Verbindung zur Partie ist unterbrochen. Es wird neu verbunden …', 'bad'); }
+    return;
+  }
+  const lang = mp.netzT ? now - mp.netzT : 0;
+  mp.netzT = 0;
+  if (mp.phase !== 'game') return;
+  if (lang > 0) log(`Die Verbindung ist wieder da${lang > 3 ? ` (nach ${Math.round(lang)} Sekunden)` : ''}.`, 'info');
+  // In der Pause war niemand zu hören: Das zählt nicht gegen die anderen
+  for (const p of mp.peers.values()) if (p.last < now) p.last = now;
+  mp.lastHost = now;
+  mp.allein = false;
+  if (mp.role === 'guest') abgleichBitte(mp, true);
+  else { mp.wsVollT = 0; mp.t.world = WORLD_EVERY; mp.hash.market = ''; mp.townHash = null; for (const p of mp.peers.values()) p.wv = null; if (G.mpHerrenBald) G.mpHerrenBald(); }
+  mp.t.hello = HELLO_EVERY;
+}
+// Jedes Bild: Die Verbindung zum Relais im Blick. Kommt lange nichts, obwohl andere da sind, ist sie halb tot (sie gilt
+// als offen, aber nichts kommt an): neu aufbauen. Fehlt sie RELAIS_AUFGEBEN Sekunden, allein weiterspielen.
+function verbindungWacht(mp, now) {
+  const st = mp.tr.state;
+  if (!st || mp.kind !== 'relais' || st.closed) return;
+  if (st.lost) { if (now - st.lost > RELAIS_AUFGEBEN && !mp.allein) alleinWeiter(mp); return; }
+  if (mp.peers.size && st.lastRecv && now - st.lastRecv > 8 && now - (mp.stallT || 0) > 10 && now - (mp.reconT || 0) > 15) {
+    mp.reconT = now;
+    if (G.plog) G.plog('mp', `Seit ${(now - st.lastRecv).toFixed(1)} s nichts vom Relais: neu verbinden`);
+    mp.tr.reconnect();
+  }
+}
+function alleinWeiter(mp) {
+  mp.allein = true;
+  if (G.plog) G.plog('mp', 'Relais seit zwei Minuten fort: allein weiter', { rolle: mp.role, andere: mp.peers.size });
+  for (const p of mp.peers.values()) dropHero(p);
+  mp.peers.clear();
+  mp.frage = null;
+  const text = 'Die Verbindung zur Partie ist seit zwei Minuten fort (lief das Relais beim Gastgeber, ist es mit ihm gegangen). Du spielst allein weiter und führst die Partie; kommt die Verbindung zurück, können die anderen wieder beitreten.';
+  if (mp.role === 'guest') { const old = mp.hostId; mp.seats = mp.seat ? { [mp.seat]: mp.id } : {}; wirdGastgeber(mp, old, text); }
+  else { mp.seats = mp.seat ? { [mp.seat]: mp.id } : {}; mp.order = [mp.id]; log(text, 'bad'); }
+}
+// Gast: Wache über den Gastgeber. Brach seine Verbindung ab (weg), hat er WEG_FRIST Sekunden, um wiederzukommen; ohne
+// solche Nachricht gilt er erst nach langer Stille als fort (Relais, Steam: STILL_WEG; Browser-Kanal: HOST_TIMEOUT).
+function gastWacht(mp, now) {
+  if (netzWeg(mp)) return;
+  const h = mp.peers.get(mp.hostId);
+  if (h && h.weg && h.last > h.weg) h.weg = 0;
+  if (h && h.weg && now - h.weg > WEG_FRIST) { peerGone(mp, mp.hostId, 'hat die Verbindung verloren'); return; }
+  if (now - mp.lastHost > hostTimeout(mp)) migrate(mp);
+}
+
 
 // ---------------------------------------------------------------- Helden der Mitspieler
 function dropHero(p) {
@@ -654,7 +957,7 @@ function moveHeroes(dt) {
   if (!G.remoteUnits) G.remoteUnits = [];
   for (const p of mp.peers.values()) {
     const h = p.hero;
-    if (!h) continue;
+    if (!h || !h.eq) continue;   // das Aussehen kommt mit der nächsten vollen Meldung
     let u = p.unit;
     if (!u) {
       u = makeUnit({ kind: 'remote', cls: 'ritter', name: h.name || p.name, eq: h.eq, female: h.fem, x: h.x, y: h.y, tunic: h.col });
@@ -864,11 +1167,15 @@ export function mpLobbyBegin() {
   mp.seats = { [mp.seat]: mp.id };
   hookGame();
   const now = performance.now() / 1000;
-  for (const p of mp.peers.values()) {
-    p.last = now;
-    p.ok = false;
-    welcome(mp, p.id, { name: p.name, color: p.color, arms: p.arms, female: p.female, want: p.seat });
-  }
+  sendWorld(mp, true);
+  mp.beginnt = true;
+  try {
+    for (const p of mp.peers.values()) {
+      p.last = now;
+      p.ok = false;
+      welcome(mp, p.id, { name: p.name, color: p.color, arms: p.arms, female: p.female, want: p.seat });
+    }
+  } finally { mp.beginnt = false; }
   // Die Welt steht still, bis alle geladen haben (startWait); so beginnt niemand früher als die anderen
   if (mp.peers.size) {
     mp.warten = { seit: now, ids: new Set(mp.peers.keys()) };
