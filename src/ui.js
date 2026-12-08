@@ -1127,7 +1127,7 @@ function tourneyAction(site) {
   else if (!p.eq.pferd) btn = '<span class="chip">Ohne Pferd kein Tjost</span>';
   else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${tourneyFee(tr) ? `${fmt(tr.fee)} Gold` : 'Mitreiten'}</button>`;
   return `<h3>Turnier ${when}</h3>
-    <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment. Ab der zehnten Stunde bei den Schranken sein!</p><p class="muted">${names}</p></div>${btn}</div>`;
+    <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment. Ab der zehnten Stunde bei den Schranken sein! Eintragen kannst du dich hier oder beim Herold an den Schranken.</p><p class="muted">${names}</p></div>${btn}</div>`;
 }
 
 // Wiederaufbau stiften oder nach einem Überfall Sühne leisten

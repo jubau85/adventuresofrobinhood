@@ -253,7 +253,7 @@ export function cheatTourney() {
     p.x = lists.lx + 1; p.y = lists.ly + 3.2; p.path = null;
     for (const c of partyMembers()) { c.x = p.x + 0.6; c.y = p.y + 0.4; }
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - 12;
-    log(`Testmodus: Heute zur zehnten Stunde ist Turnier vor ${s.name}. Melde dich in ${s.name} an (E) oder schau zu.`, 'gold');
+    log(`Testmodus: Heute zur zehnten Stunde ist Turnier vor ${s.name}. Melde dich in ${s.name} (E) oder beim Herold an den Schranken an, oder schau zu.`, 'gold');
     if (G.mp) mpWorldSoon();
     return true;
   }
@@ -341,6 +341,85 @@ export function joinTourney() {
   if (G.tour) { endTour(); }
   return true;
 }
+
+// ---------------------------------------------------------------- Herold am Turnierplatz
+// Vom Ausrufen bis zur Krönung steht ein Herold bei den Schranken, solange du in der Nähe bist. Bei ihm trägst du dich
+// ein und zahlst das Startgeld, ohne erst in den Ort zu gehen; bis zum ersten Lanzengang nimmt er Namen an. Er ruft das
+// Turnier aus, wenn du vorbeikommst. Jeder Spieler hat seinen eigenen (nur Schmuck und Ansprechpartner, nicht gespeichert).
+let tjHerold = null;
+const HEROLD_NAH = 60, HEROLD_HOER = 22;
+function heroldSpot(tr) {
+  for (const [dx, dy] of [[-4.6, 1.7], [4.6, 1.7], [0, 2.4], [-9.6, 2.8], [9.6, 2.8], [0, -5.2]]) {
+    const x = tr.lx + dx, y = tr.ly + dy;
+    if (isWalkable(G.world, x, y)) return { x, y };
+  }
+  return { x: tr.lx, y: tr.ly + 2.4 };
+}
+function heroldWeg() {
+  if (!tjHerold) return;
+  const v = tjHerold;
+  tjHerold = null;
+  G.extras = (G.extras || []).filter((u) => u !== v);
+  rebuildUnits();
+}
+function heroldWann(tr) { return tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `am Tag ${tr.day}`; }
+function heroldRuf(tr) {
+  const s = G.world.sites.find((x) => x.id === tr.site), fee = tourneyFee(tr);
+  if (G.tour && G.tour.stage !== 'warten') return pick(['Haltet die Schranken frei!', 'Ehre dem Tapferen!', 'Seht, wie die Lanzen splittern!']);
+  return pick([
+    `Hört, hört! Turnier ${heroldWann(tr)} vor ${s ? s.name : 'den Toren'}!`,
+    `${tr.prize} Gold für den Sieger! Wer reitet mit?`,
+    fee ? `Startgeld ${fee} Gold. Tragt Euch bei mir ein!` : 'Wer eine Lanze führen will, trage sich bei mir ein!',
+  ]);
+}
+function updateHerold(tr, dt) {
+  const p = G.s.player;
+  if (!tr || tr.done || Math.hypot(tr.lx - p.x, tr.ly - p.y) > HEROLD_NAH) { heroldWeg(); return; }
+  const key = `${tr.site}:${tr.day}`;
+  if (tjHerold && tjHerold.heroldKey !== key) heroldWeg();
+  if (!tjHerold) {
+    const s = G.world.sites.find((x) => x.id === tr.site);
+    if (!s) return;
+    const v = makeVillager(s, 'buerger');
+    // Wappenrock in den Farben des Herrn, dem der Ort gehört
+    v.female = false; v.scarf = null; v.small = false;
+    v.tunic = (FACTIONS[s.faction] && FACTIONS[s.faction].color) || '#7a2a1f';
+    v.cap = '#2a1e14';
+    v.role = 'herold'; v.herold = true; v.heroldKey = key; v.name = 'Herold'; v.noSep = true; v.task = null;
+    const sp = heroldSpot(tr);
+    v.x = sp.x; v.y = sp.y;
+    faceDir(v, tr.lx - v.x, tr.ly - v.y);
+    v.rufT = rand(1, 4);
+    tjHerold = v;
+  }
+  if (!(G.extras || []).includes(tjHerold)) { G.extras = [...(G.extras || []), tjHerold]; rebuildUnits(); }
+  const v = tjHerold;
+  v.moving = false; v.path = null;
+  if (v.say) { v.say.t += dt; if (v.say.t >= v.say.dur) v.say = null; }
+  else if ((v.rufT -= dt) <= 0) {
+    v.rufT = rand(14, 24);
+    if (Math.hypot(v.x - p.x, v.y - p.y) < HEROLD_HOER) v.say = { text: heroldRuf(tr), t: 0, dur: 4.5 };
+  }
+}
+// Der Held spricht den Herold an (main.js, Klick auf ihn). frage(text, knopf, ja) ist der Bestätigungsdialog.
+export function heroldAnsprechen(frage) {
+  const tr = G.s.tourney, v = tjHerold, p = G.s.player;
+  if (!tr || tr.done || !v) return false;
+  const sag = (text) => { v.say = { text, t: 0, dur: 4.5 }; v.rufT = rand(14, 24); };
+  const s = G.world.sites.find((x) => x.id === tr.site), fee = tourneyFee(tr);
+  faceDir(v, p.x - v.x, p.y - v.y);
+  if (tourneyJoined(tr)) { sag(`Euer Name steht in der Liste, Herr. ${heroldWann(tr) === 'heute' ? 'Heute' : heroldWann(tr)[0].toUpperCase() + heroldWann(tr).slice(1)} ab der zehnten Stunde!`); return true; }
+  if (tourneyPending()) return true;
+  if (G.tour && G.tour.stage !== 'warten') { sag('Die Liste ist geschlossen, Herr. Schaut zu und jubelt!'); log('Das Turnier hat schon begonnen, der Herold nimmt niemanden mehr auf.', 'bad'); return true; }
+  if (!p.eq.pferd) { sag('Ohne Ross kein Tjost, Herr!'); log('Der Herold schickt dich fort: Ohne Pferd kannst du nicht tjosten.', 'bad'); return true; }
+  if (G.s.gold < fee) { sag(`Das Startgeld beträgt ${fee} Gold, Herr.`); log(`Dir fehlt das Startgeld von ${fee} Gold.`, 'bad'); return true; }
+  const text = `Der Herold von ${s ? s.name : 'den Schranken'}: „Turnier ${heroldWann(tr)}, acht Ritter, drei Runden. Dem Sieger winken ${tr.prize} Gold. ${fee ? `Das Startgeld beträgt ${fee} Gold.` : 'Ihr richtet aus, Ihr reitet ohne Startgeld.'} Soll ich Euren Namen in die Liste schreiben?“`;
+  frage(text, fee ? `Eintragen (${fee} Gold)` : 'Eintragen', () => {
+    if (joinTourney()) sag(G.mp ? 'Ich schreibe Euch ein …' : `Gott mit Euch, ${p.name}! Seid zur zehnten Stunde hier.`);
+  });
+  return true;
+}
+export function istHerold(u) { return !!u && u === tjHerold; }
 // ---------------------------------------------------------------- Selbst ausrichten
 // Ein Herr ruft vor seiner Burg ein Turnier aus: Preisgeld und Ausrichtung (Schranken, Tribüne, Zelte, Speisen) zahlt
 // er vorab, die Startgelder der Ritter bekommt er; die Herren der Gegend reiten mit. Am Ende gibt es Ruhm und Ansehen,
@@ -500,6 +579,7 @@ function setupTour(tr) {
     t.knights.push({ ...k, u, me, human, stand, i, out: false, tent });
   });
   G.extras = t.knights.filter((k) => !k.human).map((k) => k.u);
+  if (tjHerold) G.extras.push(tjHerold);
   G.tour = t;
   // Beim Gast schauen die Bewohner des Gastgebers zu (mpdorf.js); wer später kommt, übernimmt gleich dessen letzten Stand
   if (mirror) {
@@ -532,7 +612,7 @@ export function endTour() {
   const t = G.tour;
   if (!t) return;
   G.peasants = G.peasants.filter((v) => !v.spectator);
-  G.extras = [];
+  G.extras = tjHerold ? [tjHerold] : [];
   const p = G.s.player;
   p.lance = false; p.lanceDown = false; p.lanceBroken = false;
   for (const k of t.knights) if (k.human && !k.me && k.u) { k.u.lance = false; k.u.lanceDown = false; k.u.lanceBroken = false; k.u.tjHold = 0; }
@@ -544,6 +624,7 @@ export function updateTourney(dt) {
   syncObstacles();
   const tr = G.s.tourney, p = G.s.player;
   if (G.mp && !tjHost()) tjNews(tr);
+  updateHerold(tr, dt);
   if (!tr || tr.done) { if (G.tour) endTour(); return; }
   // Ein Eintrag aus dem Einzelspiel (player) gehört im Mehrspieler dem Gastgeber
   if (G.mp && tjHost() && tjSeat()) for (const k of tr.knights) if (k.player) { delete k.player; k.seat = tjSeat(); mpWorldSoon(); }

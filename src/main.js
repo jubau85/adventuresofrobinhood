@@ -31,7 +31,7 @@ import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } f
 import { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally } from './reliquien.js';
 import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
-import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects } from './tournament.js';
+import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects, heroldAnsprechen, istHerold } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
 import { strassenBauTick } from './strassen.js';
 import { updateCheats, cheatDo, teleport } from './cheats.js';
@@ -689,6 +689,9 @@ function checkNearSite() {
   const pa = G.pendingAlms;
   if (pa && (pa.dead || !G.s.player.path) && Math.hypot(pa.x - G.s.player.x, pa.y - G.s.player.y) >= 2.6) G.pendingAlms = null;
   else if (pa && Math.hypot(pa.x - G.s.player.x, pa.y - G.s.player.y) < 2.6) { G.pendingAlms = null; G.s.player.path = null; giveAlms(pa); }
+  const ph = G.pendingHerold;
+  if (ph && (!istHerold(ph) || !G.s.player.path) && Math.hypot(ph.x - G.s.player.x, ph.y - G.s.player.y) >= 2.8) G.pendingHerold = null;
+  else if (ph && Math.hypot(ph.x - G.s.player.x, ph.y - G.s.player.y) < 2.8) { G.pendingHerold = null; G.s.player.path = null; heroldAnsprechen(confirmDialog); }
   if (flotteAnBord()) { G.nearSite = null; showPrompt(flottePrompt()); return; }
   const s = nearestSite();
   G.nearSite = s;
@@ -768,6 +771,12 @@ function clickUnit(u) {
   if (u.team === 'remote') {
     if (isEnemy(p, u)) { p.attackTarget = u; p.path = null; return true; }
     openPanel('politics', null, 'mitspieler');
+    return true;
+  }
+  // Herold am Turnierplatz: hingehen, dann trägt er dich in die Turnierliste ein
+  if (istHerold(u)) {
+    if (Math.hypot(u.x - p.x, u.y - p.y) < 2.8) heroldAnsprechen(confirmDialog);
+    else if (setPlayerPath(u.x, u.y + 0.8)) { G.pendingHerold = u; G.pendingSite = null; }
     return true;
   }
   if (raidVictim(u)) { p.attackTarget = u; p.path = null; return true; }

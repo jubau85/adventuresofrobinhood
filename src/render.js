@@ -8588,7 +8588,9 @@ function drawVillagerGear(c, u, yb) {
 function drawSpeech(c, z, inView) {
   c.font = '600 12px "Alegreya Sans", sans-serif';
   c.textAlign = 'center';
-  for (const v of G.peasants || []) {
+  // Bewohner und Figuren am Rand (Herold am Turnierplatz)
+  const listen = G.extras && G.extras.length ? [G.peasants || [], G.extras] : [G.peasants || []];
+  for (const liste of listen) for (const v of liste) {
     if (!v.say || v.hidden || !inView(v.x, v.y)) continue;
     const sp = toScreen(v.x, v.y);
     const a = Math.min(1, (v.say.dur - v.say.t) * 2, v.say.t * 4);
