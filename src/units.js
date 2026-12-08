@@ -845,8 +845,10 @@ export function engageGroup(g, who) {
 // Mehrspieler: Abstand der nächsten Menschen (du, die Helden und Gefährten der Mitspieler) zu einem Punkt
 // Helden und Gefährten der Mitspieler, einmal je Bild aus allen fremden Figuren gesucht (dort stehen auch ihre Truppen)
 let mListe = [], mT = -1, mR = null, mN = -1;
+const KEINE_MENSCHEN = [];
 export function menschenListe() {
-  const R = G.remoteUnits || [];
+  const R = G.remoteUnits;
+  if (!R || !R.length) return KEINE_MENSCHEN;
   if (mT === G.time && mR === R && mN === R.length) return mListe;
   mT = G.time; mR = R; mN = R.length;
   mListe = [];
