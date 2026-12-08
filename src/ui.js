@@ -12,7 +12,7 @@ import {
 import {
   bannerList, troopsOf, bannerById, bannerLeader, bannerName, bannerWesen, persOf, persText, persHint, bannerLoyalty, bannerTreueGruende, loyaltyText, troopOffers, hireTroops, freeCaptains,
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
-  bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList,
+  bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList, bannerRuheHud,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
   setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON,
 } from './banner.js';
@@ -233,7 +233,14 @@ export function renderBattleBar(force = false) {
   const el = byId('battlebar');
   if (!el) return;
   const h = bannerHud();
-  if (!h) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el._h = ''; } return; }
+  if (!h) {
+    // W14: Ohne Schlacht steht die Leiste trotzdem da, sobald Truppen mitziehen
+    const r = G.started ? bannerRuheHud() : null;
+    if (!r) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; el._h = ''; } return; }
+    if (el.hidden) { el.hidden = false; force = true; }
+    renderRuheBar(el, r, force);
+    return;
+  }
   if (el.hidden) { el.hidden = false; force = true; }
   const size = battleBarSize();
   el.classList.toggle('small', size !== 'voll');
@@ -283,6 +290,39 @@ export function renderBattleBar(force = false) {
     : `<div class="brow mine">${mine.map(chip).join('')}</div>
     ${friends.length || foes.length ? `<div class="brow">${groupChips(friends)}${groupChips(foes)}</div>` : ''}
     ${march ? `<div class="brow"><span class="blabel">Im Anmarsch</span>${march}</div>` : ''}`}`;
+  if (force || el._h !== html) { el.innerHTML = html; el._h = html; placeBattleBar(); }
+}
+
+// Bannerleiste ohne Schlacht (W14): Banner wählen, Formation und Plan für die nächste Schlacht, Befehle an Gefolge und
+// Truppen, „Aufstellen“ in Schlachtordnung vor dir (oder Rechtsklick ins Feld: dort)
+function renderRuheBar(el, h, force) {
+  const size = battleBarSize();
+  el.classList.toggle('small', size !== 'voll');
+  el.classList.toggle('off', size === 'aus');
+  const sel = h.banners.filter((b) => b.sel);
+  const short = (b) => (b.key === 'eigen' ? 'Dein Banner' : b.name.replace(/^Banner von /, ''));
+  const allSel = h.cmdN > 1 && sel.length === h.cmdN;
+  const selWho = !sel.length ? '' : sel.length === 1 ? short(sel[0]) : allSel ? 'Alle Banner' : `${sel.length} Banner`;
+  const allForm = (f) => sel.length > 0 && sel.every((b) => b.formId === f);
+  const men = h.banners.reduce((a, b) => a + b.men, 0);
+  const ORD = [['folgen', 'Folgen', '1', 'Gefolge und Truppen folgen dir in Kolonne'], ['halten', 'Halten', '2', 'Stehen bleiben, wo sie sind'], ['angriff', 'Angriff', '3', 'Feinde in der Nähe angreifen'], ['rueckzug', 'Rückzug', '9', 'Niemanden angreifen, nur wehren; ist die Burg nah, zurück in den Hof']];
+  const AUF = 'Aufstellen: Die gewählten Banner stellen sich vor dir in Schlachtordnung auf (Formation und Plan wie eingestellt) und halten. Rechtsklick ins Feld: dort. Kommt der Feind, bleiben sie an ihrem Platz.';
+  const ob = ([o, l, k, t]) => `<button class="${h.order === o ? 'on' : ''}" data-bact="order" data-o="${o}" title="${esc(t)}"><kbd>${k}</kbd>${l}</button>`;
+  const fb = (f) => `<button class="${allForm(f) ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)} Gilt ab sofort und in der nächsten Schlacht."><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
+  const PLAN_KURZ = { mitte: 'Mitte', links: 'Links', rechts: 'Rechts', reserve: 'Rückhalt', halten: 'Halten', sturm: 'Sturm' };
+  let html;
+  if (size !== 'voll') {
+    const kb = (on, act, data, key, title) => `<button class="${on ? 'on' : ''}" data-bact="${act}" ${data} title="${esc(title)}"><kbd>${key}</kbd></button>`;
+    html = size === 'aus'
+      ? `${BB_GRIP}<button data-bact="size" title="Bannerleiste zeigen (Tab)">Banner ${men} Mann <kbd>Tab</kbd></button>`
+      : `<div class="brow">${BB_GRIP}<span class="selwho" title="Befehle gehen an: ${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map((f) => kb(allForm(f), 'form', `data-f="${FORMS[f].key}"`, FORMS[f].key, FORMS[f].name)).join('')}<span class="sep"></span>${ORD.map(([o, l, k, t]) => kb(h.order === o, 'order', `data-o="${o}"`, k, `${l}: ${t}`)).join('')}<button data-bact="auf" title="${esc(AUF)}">Aufstellen</button>${h.cmdN > 1 ? kb(allSel, 'all', '', '0', 'Alle deine Banner wählen (0)') : ''}<span class="muted">${men} Mann</span><button data-bact="size" title="Leiste ausblenden (Tab)">▴</button></div>`;
+  } else {
+    const mini = !!G.ui.bbMini;
+    const chip = (b, i) => `<div class="bchip mine side0${b.sel ? ' sel' : ''}" data-bact="sel" data-id="${b.id}" title="${esc(b.name)} · ${b.men}/${BN_MAX} Mann${b.wounded ? `, ${b.wounded} verwundet im Tross` : ''}, ${esc(b.form)}${b.key === 'gefolge' && PLANS[b.plan] ? `, Plan: ${esc(PLANS[b.plan].name)}` : ''}. Klicken: wählen, mit Umschalt oder Strg dazu"><span class="l1"><span class="nr">${i + 1}</span><span class="swatch" style="--c:${h.color}"></span><b>${esc(short(b))}</b>${b.key === 'gefolge' ? `<button class="plan" data-bact="plan" data-id="${b.id}" title="Plan in der Schlacht: ${esc(PLANS[b.plan] ? `${PLANS[b.plan].name}, ${PLANS[b.plan].text}` : '')}. Klicken: weiterschalten">${esc(PLAN_KURZ[b.plan] || b.plan)}</button>` : ''}</span><span class="l2">${b.men}/${BN_MAX}${b.wounded ? ` (+${b.wounded})` : ''} · ${esc(b.form)}${b.auf ? ' · <em>aufgestellt</em>' : ''}${b.far ? ' · <span class="warn">fern</span>' : ''}</span></div>`;
+    html = `<div class="brow">${BB_GRIP}<span class="blabel">Banner</span><span class="muted">${men} Mann in ${h.cmdN} ${h.cmdN === 1 ? 'Banner' : 'Bannern'}</span>${ORD.map(ob).join('')}<button class="${h.banners.some((b) => b.auf) ? 'on' : ''}" data-bact="auf" title="${esc(AUF)}">Aufstellen</button><span class="grow"></span><button data-bact="mini" title="Kärtchen ein- oder ausklappen">${mini ? '▾' : '▴'}</button><button data-bact="size" title="Kleine Leiste (Tab)">–</button></div>
+    ${sel.length ? `<div class="brow cmds"><span class="blabel">Formation für</span><span class="selwho" title="${esc(sel.map(short).join(', '))}">${esc(selWho)}</span>${FORM_IDS.map(fb).join('')}${h.cmdN > 1 ? `<span class="sep"></span><button class="${allSel ? 'on' : ''}" data-bact="all" title="Alle deine Banner wählen; noch einmal: nur dein eigenes"><kbd>0</kbd>Alle</button>` : ''}</div>` : ''}
+    ${mini ? '' : `<div class="brow mine">${h.banners.map(chip).join('')}</div>`}`;
+  }
   if (force || el._h !== html) { el.innerHTML = html; el._h = html; placeBattleBar(); }
 }
 
@@ -3433,6 +3473,7 @@ export function initUI() {
     else if (a === 'show') bannerShow();
     else if (a === 'mini') G.ui.bbMini = !G.ui.bbMini;
     else if (a === 'size') { cycleBattleBar(); return; }
+    else if (a === 'auf') { if (G.aufstellen) G.aufstellen(); }
     renderBattleBar(true);
   });
   // Freier Platz der Schlachtleiste: bei anderer Fenstergröße neu begrenzen

@@ -56,7 +56,7 @@ import { mpSaveNow, mpSendStand, mpAskSave } from './mpsave.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerGoto, troopsHoldAt, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
+import { bannerOrder, bannerGoto, troopsAufstellen, bannerRuheWahl, bannerRuheSelected, bannerRuheAktiv, bannerAufstellungAus, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -917,6 +917,8 @@ function toggleRide() {
 function setOrder(o) {
   G.s.order = o;
   if (o === 'halten') { for (const c of partyMembers()) c.holdPos = { x: c.x, y: c.y }; troopsHold(); }
+  // W14: Folgen, Angriff oder Rückzug heben eine Aufstellung auf
+  else if (!G.bb) bannerAufstellungAus();
   // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
   // In der Bannerschlacht gilt er den gewählten Bannern (ohne Auswahl deinem); ob sie gehorchen, entscheiden ihre Führer
   if (G.bb) { bannerOrder(o); renderBattleBar(true); return; }
@@ -929,18 +931,40 @@ function orderDorthin(px, py) {
   const wp = screenToGround(px, py);
   if (!isWalkable(G.world, wp.x, wp.y)) { log('Dorthin kommen deine Leute nicht.', 'bad'); return; }
   if (G.bb) { if (bannerGoto(wp.x, wp.y)) renderBattleBar(true); return; }
-  const party = partyMembers().filter((c) => !c.dead);
-  party.forEach((c, k) => {
-    const gx = wp.x + ((k % 8) - 3.5) * 0.85, gy = wp.y - 0.85;
-    c.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x: wp.x, y: wp.y };
-  });
-  const n = party.length + troopsHoldAt(wp.x, wp.y, 0);
-  if (!n) { log('Niemand folgt dir, dem du das befehlen könntest.', 'bad'); return; }
-  G.s.order = 'halten';
-  G.fx.push({ kind: 'text', x: wp.x, y: wp.y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
-  log('Gefolge: Dorthin und Stellung halten!');
-  updateHUD();
+  // W14: Die Truppen stellen sich dort in Schlachtordnung auf, Blick vom Helden weg (oder wie er schaut); hast du in der
+  // Bannerleiste einzelne Banner gewählt, gehen nur diese
+  const p = G.s.player;
+  let fx = wp.x - p.x, fy = wp.y - p.y;
+  if (Math.hypot(fx, fy) < 3) { fx = p.dirX || 0.7; fy = p.dirY || 0.7; }
+  if (stelleAuf(wp.x, wp.y, fx, fy, bannerRuheWahl())) G.fx.push({ kind: 'text', x: wp.x, y: wp.y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
 }
+// Gefolge und Truppen bei (x, y) aufstellen, die Front quer zu (fx, fy); das Gefolge hinter der Ordnung
+function stelleAuf(x, y, fx, fy, nur) {
+  const party = partyMembers().filter((c) => !c.dead);
+  const mitHeld = !nur || bannerRuheSelected().some((sb) => sb.lead === 'held');
+  const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+  const halten = G.s.order === 'halten';
+  const auf = troopsAufstellen(x, y, fx, fy, nur);
+  const gp = mitHeld ? party : [];
+  gp.forEach((c, k) => {
+    const l = ((k % 8) - 3.5) * 0.85, f = -(auf.tief + (auf.n ? 1.5 : 0.85)) - Math.floor(k / 8) * 0.85;
+    const gx = x - fy * l + fx * f, gy = y + fx * l + fy * f;
+    c.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x, y };
+  });
+  if (!mitHeld) for (const c of party) if (!halten || !c.holdPos) c.holdPos = { x: c.x, y: c.y };
+  if (!gp.length && !auf.n) { log('Niemand folgt dir, dem du das befehlen könntest.', 'bad'); return false; }
+  G.s.order = 'halten';
+  log(auf.n ? `${nur ? 'Die gewählten Banner' : 'Gefolge und Banner'}: Dorthin, in Schlachtordnung aufstellen und halten! Kommt der Feind, bleiben sie stehen.` : 'Gefolge: Dorthin und Stellung halten!');
+  updateHUD();
+  return true;
+}
+// Knopf „Aufstellen“ in der Bannerleiste: die Ordnung steht gleich hinter dir, Blick wie du schaust (du bist die Spitze)
+G.aufstellen = () => {
+  if (!G.started || G.bb || !bannerRuheAktiv()) return;
+  const p = G.s.player;
+  const fx = p.dirX || 0.7, fy = p.dirY || 0.7, fl = Math.hypot(fx, fy) || 1;
+  stelleAuf(p.x - (fx / fl) * 1.6, p.y - (fy / fl) * 1.6, fx, fy, bannerRuheWahl());
+};
 
 G.setOrder = setOrder;
 
@@ -1022,7 +1046,7 @@ function onKey(e) {
   // Meldungen und Schlachtleiste ein- und ausblenden
   if (k === 'v' && !panelOpen()) { cycleLogMode(); e.preventDefault(); return; }
   // Alt+Tab und Strg+Tab gehören dem Betriebssystem bzw. dem Browser, nicht der Schlachtleiste
-  if (k === 'tab' && G.bb && !e.altKey && !e.ctrlKey && !e.metaKey) { cycleBattleBar(); e.preventDefault(); return; }
+  if (k === 'tab' && (G.bb || bannerRuheAktiv()) && !e.altKey && !e.ctrlKey && !e.metaKey) { cycleBattleBar(); e.preventDefault(); return; }
   const panelKeys = { i: 'party', j: 'quests', p: 'politics', m: 'map', n: 'chronik', h: 'help' };
   if (panelKeys[k]) { if (k === 'h') togglePanel('help'); else tool(panelKeys[k]); e.preventDefault(); return; }
   if (panelOpen()) return;
@@ -1040,12 +1064,13 @@ function onKey(e) {
     case '2': setOrder('halten'); break;
     case '3': setOrder('angriff'); break;
     // Bannerschlacht: Formation deines Banners, Zeit anhalten, Zeitlupe
-    case '4': case '5': case '6': case '7': if (!G.bb) return; bannerFormKey(k); renderBattleBar(true); break;
+    // ohne Schlacht (W14): Formation der gewählten Banner für die nächste Schlacht
+    case '4': case '5': case '6': case '7': if (!G.bb && !bannerRuheAktiv()) return; bannerFormKey(k); renderBattleBar(true); break;
     // Bannerschlacht: Fliehenden nachsetzen, alle Banner wählen
     case '8': if (!G.bb) return; bannerOrder('verfolgen'); renderBattleBar(true); break;
     // Rückzug: Gefolge, Truppen und (in der Schlacht) die gewählten Banner lösen sich vom Feind
     case '9': setOrder('rueckzug'); break;
-    case '0': if (!G.bb) return; bannerSelectAll(); renderBattleBar(true); break;
+    case '0': if (!G.bb && !bannerRuheAktiv()) return; bannerSelectAll(); renderBattleBar(true); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
     case 'c': if (!G.bb) return; bannerShow(); break;

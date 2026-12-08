@@ -694,17 +694,6 @@ export function troopsBeiDir(x, y) {
 }
 // Befehl „Halten“: alle Truppen bleiben, wo sie stehen
 export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; }
-// Rechtsklick (main.js): Truppen ziehen an einen Punkt und halten ihn, in Reihen zu acht ab dem Platz k0
-export function troopsHoldAt(x, y, k0 = 0) {
-  let k = k0;
-  for (const u of troopList()) {
-    if (u.dead) continue;
-    const gx = x + ((k % 8) - 3.5) * 0.85, gy = y + Math.floor(k / 8) * 0.85;
-    u.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x, y };
-    k++;
-  }
-  return k - k0;
-}
 
 // ---------------------------------------------------------------- Marsch
 // In Kolonne auf deinem Weg: Die Spur des Helden wird mitgeschrieben, jedes Banner zieht zu zweit (große zu dritt,
@@ -841,26 +830,31 @@ function bnSpeeds(b) {
 
 // Plätze in Front-Koordinaten: l quer (rechts positiv), f nach vorn. Vorn in der Mitte der Führer, dann die größten
 // Schilde, dahinter das übrige Fußvolk, die Schützen und ganz hinten der Geistliche.
-function bnLayout(b) {
-  const F = FORMS[b.form];
-  const bearer = b.flag === 'oben' && b.bearer && !b.bearer.dead && b.members.includes(b.bearer) && b.bearer !== b.lead ? b.bearer : null;
-  let list = b.members.filter((m) => !m.dead && m !== bearer);
-  const rank = (m) => (m === b.lead ? -100 : m.priest ? 100 : m.st.ranged ? 50 : -(m.st.block || 0) * 40 - (m.st.armorDef || 0));
-  list.sort((a, c) => rank(a) - rank(c));
-  if (bearer) list.push(bearer);
-  const n = list.length, horse = b.role === 'reiter' ? 1.4 : 1, pts = [];
-  if (b.form === 'keil') {
+// Plätze in einer Formation (l quer, f nach vorn; vorderste Reihe und Mitte zuerst): für die Schlacht und für das
+// Aufstellen vorher (W14)
+function bnFormPts(n, form, role) {
+  const F = FORMS[form] || FORMS.linie, horse = role === 'reiter' ? 1.4 : 1, pts = [];
+  if (form === 'keil') {
     for (let r = 0; pts.length < n; r++) for (let j = 0; j <= 2 * r && pts.length < n; j++) pts.push({ l: (j - r) * F.col * horse, f: -r * F.row * horse });
   } else {
     // F6: Der Schildwall steht Schulter an Schulter (Abstand knapp über dem Gedränge-Abstand 0,42), drei Glieder tief
-    const per = b.form === 'schildwall' ? 2.6 : b.form === 'locker' ? 2 : b.role === 'schuetze' ? 2 : 3;
-    const w = clamp(Math.ceil(n / per), 3, b.role === 'schuetze' ? 14 : 12);
+    const per = form === 'schildwall' ? 2.6 : form === 'locker' ? 2 : role === 'schuetze' ? 2 : 3;
+    const w = clamp(Math.ceil(n / per), 3, role === 'schuetze' ? 14 : 12);
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / w), inRow = Math.min(w, n - row * w), col = i % w;
       pts.push({ l: (col - (inRow - 1) / 2) * F.col * horse, f: -row * F.row * horse });
     }
   }
   pts.sort((p, q) => q.f - p.f || Math.abs(p.l) - Math.abs(q.l));
+  return pts;
+}
+function bnLayout(b) {
+  const bearer = b.flag === 'oben' && b.bearer && !b.bearer.dead && b.members.includes(b.bearer) && b.bearer !== b.lead ? b.bearer : null;
+  let list = b.members.filter((m) => !m.dead && m !== bearer);
+  const rank = (m) => (m === b.lead ? -100 : m.priest ? 100 : m.st.ranged ? 50 : -(m.st.block || 0) * 40 - (m.st.armorDef || 0));
+  list.sort((a, c) => rank(a) - rank(c));
+  if (bearer) list.push(bearer);
+  const n = list.length, pts = bnFormPts(n, b.form, b.role);
   // Der Bannerträger steht in der zweiten Reihe in der Mitte: gut zu sehen, nicht als Erster im Getümmel
   if (bearer) {
     list.pop();
@@ -1181,6 +1175,7 @@ export function startBannerBattle(foes, opts = {}) {
   for (const g of foes) { const f = g.feud; if (f && !bb.groups.some((x) => x.g === f) && !groupHostile(f) && !f.mirror && f.members.length) bnTakeGroup(bb, f, 0); }
   if (!bb.banners.some((b) => b.side === 0) || !bb.banners.some((b) => b.side === 1)) { bnRelease(bb); G.bb = null; return false; }
   bnDeploy(bb);
+  ruheInDieSchlacht(bb);
   const own = bb.banners.filter((b) => b.side === 0), foe = bb.banners.filter((b) => b.side === 1);
   const men = (l) => l.reduce((a, b) => a + b.members.length, 0);
   log(`Die Banner werden entrollt! ${own.length} Banner mit ${men(own)} Mann gegen ${foe.length} Banner mit ${men(foe)} Mann.`, 'bad');
@@ -2580,6 +2575,7 @@ export function bannerSelected() {
   return own ? [own] : bb.banners.filter(bnCmdable);
 }
 export function bannerSelect(id, add = false) {
+  if (!G.bb) return bannerRuheSelect(id, add);
   const bb = G.bb, b = bb && bb.banners.find((x) => x.id === Number(id));
   if (!b || !bnCmdable(b)) return false;
   const cur = new Set(bannerSelected().map((x) => x.id));
@@ -2590,13 +2586,163 @@ export function bannerSelect(id, add = false) {
 // Alle deine Banner wählen; ein zweites Mal: wieder nur dein eigenes
 export function bannerSelectAll() {
   const bb = G.bb;
-  if (!bb) return 0;
+  if (!bb) return ruheSelectAll();
   const all = bb.banners.filter(bnCmdable), cur = bannerSelected();
   if (all.length > 1 && cur.length === all.length) { const own = ownBanner(); bb.sel = new Set(own ? [own.id] : [all[0].id]); log(own ? 'Befehle gehen wieder nur an dein Banner.' : `Befehle gehen an ${bnWho(all[0])}.`); return 1; }
   bb.sel = new Set(all.map((b) => b.id));
   log(`Befehle gehen an alle deine ${all.length} Banner.`);
   return all.length;
 }
+// ---------------------------------------------------------------- W14: Bannerleiste auch ohne Schlacht
+// Die Leiste steht immer da, sobald Truppen mitziehen: Banner wählen, Formation und Plan schon vorher festlegen und die
+// Banner vor dem Kampf aufstellen (Knopf „Aufstellen“ oder Rechtsklick ins Feld). Wer so steht und den Befehl „Halten“
+// hat, bleibt beim Entrollen der Banner an seinem Platz; die Auswahl gilt dann auch in der Schlacht.
+let ruheWahl = null;
+function ruheMen(sb) { return troopList().filter((u) => u.banner === sb.id && !u.dead && !u.versprengt); }
+function ruheBanner() { return bannerList().filter((sb) => !sb.garnison && !sb.probe && troopList().some((u) => u.banner === sb.id && !u.dead && !u.versprengt)); }
+export function bannerRuheAktiv() { return !G.bb && ruheBanner().length > 0; }
+export function bannerRuheSelected() {
+  const all = ruheBanner(), sel = ruheWahl ? all.filter((sb) => ruheWahl.has(sb.id)) : [];
+  if (sel.length) return sel;
+  const own = all.find((sb) => sb.lead === 'held');
+  return own ? [own] : all;
+}
+// Eigens gewählt (nicht alle): nur diese ziehen beim Rechtsklick los
+export function bannerRuheWahl() {
+  const all = ruheBanner(), sel = ruheWahl ? all.filter((sb) => ruheWahl.has(sb.id)) : [];
+  return sel.length && sel.length < all.length ? new Set(sel.map((sb) => sb.id)) : null;
+}
+function ruheWer(list) { return list.length === 1 ? bannerName(list[0]) : `${list.length} Banner`; }
+export function bannerRuheSelect(id, add = false) {
+  const sb = ruheBanner().find((x) => x.id === Number(id));
+  if (!sb) return false;
+  const cur = new Set(bannerRuheSelected().map((x) => x.id));
+  if (!add) ruheWahl = new Set([sb.id]);
+  else { if (cur.has(sb.id) && cur.size > 1) cur.delete(sb.id); else cur.add(sb.id); ruheWahl = cur; }
+  return true;
+}
+function ruheSelectAll() {
+  const all = ruheBanner(), cur = bannerRuheSelected();
+  if (!all.length) return 0;
+  if (all.length > 1 && cur.length === all.length) { const own = all.find((sb) => sb.lead === 'held') || all[0]; ruheWahl = new Set([own.id]); log(`Befehle gehen wieder nur an ${own.lead === 'held' ? 'dein Banner' : bannerName(own)}.`); return 1; }
+  ruheWahl = new Set(all.map((sb) => sb.id));
+  log(`Befehle gehen an alle deine ${all.length} Banner.`);
+  return all.length;
+}
+function ruheForm(f) {
+  const list = bannerRuheSelected();
+  if (!list.length) { const sb = bannerList()[0]; if (sb) sb.form = f; return; }
+  const no = [];
+  for (const sb of list) {
+    const men = ruheMen(sb), role = bnRoleOf(men);
+    if (f === 'schildwall' && sb.lead !== 'held' && role !== 'fuss') { no.push(`${bannerName(sb)}: ${role === 'reiter' ? 'Reiter' : 'Schützen'} bilden keinen Schildwall.`); continue; }
+    if (f === 'schildwall' && bnShieldShare({ members: men }) < 0.5) { no.push(`${bannerName(sb)}: Zu wenige Schilde für einen Schildwall (die Hälfte des Fußvolks braucht einen).`); continue; }
+    sb.form = f;
+  }
+  const ok = list.filter((sb) => sb.form === f);
+  if (ok.length) log(`${ruheWer(ok)}: ${FORMS[f].name}. So ${ok.length === 1 ? 'stellt es sich' : 'stellen sie sich'} auf und so ${ok.length === 1 ? 'geht es' : 'gehen sie'} in die nächste Schlacht.`);
+  for (const t of no) log(t, 'bad');
+  // Stehen sie schon aufgestellt, ordnen sie sich gleich um
+  for (const sb of ok) if (sb.aufgestellt && G.s.order === 'halten') ruheStellen([sb], sb.aufgestellt.x, sb.aufgestellt.y, sb.aufgestellt.fx, sb.aufgestellt.fy, true);
+}
+export function bannerRuhePlan(id) {
+  const sb = bannerById(id);
+  if (!sb || sb.lead === 'held') return;
+  const order = ['mitte', 'links', 'rechts', 'reserve', 'halten', 'sturm'];
+  const next = order[(order.indexOf(sb.plan || 'mitte') + 1) % order.length];
+  setBannerPlan(sb.id, next);
+  log(`${bannerName(sb)}: ${PLANS[next].name}. In der Schlacht ${PLANS[next].text}.`);
+}
+// Plätze der Männer eines Banners um seinen Mittelpunkt (x, y) mit Blick nach (fx, fy); einzeln (ruheForm) oder als
+// Teil der Schlachtordnung (troopsAufstellen)
+function ruheStellen(list, x, y, fx, fy, einzeln = false) {
+  let n = 0;
+  for (const sb of list) {
+    const men = ruheMen(sb), role = bnRoleOf(men);
+    let form = sb.form || 'linie';
+    if (form === 'schildwall' && bnShieldShare({ members: men }) < 0.5) form = 'linie';
+    const rank = (m) => (m.priest ? 100 : m.st.ranged ? 50 : -(m.st.block || 0) * 40 - (m.st.armorDef || 0));
+    men.sort((a, c) => rank(a) - rank(c) || a.id - c.id);
+    const pts = bnFormPts(men.length, form, role);
+    const ax = einzeln ? x : sb._auf.x, ay = einzeln ? y : sb._auf.y;
+    men.forEach((u, i) => {
+      const q = pts[i], gx = ax - fy * q.l + fx * q.f, gy = ay + fx * q.l + fy * q.f;
+      u.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : isWalkable(G.world, ax, ay) ? { x: ax, y: ay } : { x: u.x, y: u.y };
+      n++;
+    });
+    sb.aufgestellt = { x: ax, y: ay, fx, fy };
+    delete sb._auf;
+  }
+  return n;
+}
+// Schlachtordnung: Die Front steht auf der Linie durch (x, y) quer zum Blick (fx, fy). Dein Banner in der Mitte, die
+// Gefolgsbanner nach Plan daneben (Mitte abwechselnd links und rechts, Flanken außen), Rückhalt und Schützen der Mitte
+// in einer zweiten Reihe dahinter. nur: Kennungen der Banner, die gehen (sonst alle); die übrigen halten, wo sie sind.
+// Gibt die Zahl der Männer und die Tiefe der Ordnung zurück.
+export function troopsAufstellen(x, y, fx, fy, nur = null) {
+  const all = ruheBanner(), list = nur ? all.filter((sb) => nur.has(sb.id)) : all;
+  if (!list.length) return { n: 0, tief: 0 };
+  const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+  if (nur) for (const sb of all) if (!nur.has(sb.id)) for (const u of ruheMen(sb)) if (G.s.order !== 'halten' || !u.holdPos) u.holdPos = { x: u.x, y: u.y };
+  const blk = list.map((sb) => {
+    const men = ruheMen(sb), role = bnRoleOf(men), form = sb.form === 'schildwall' && bnShieldShare({ members: men }) < 0.5 ? 'linie' : sb.form || 'linie';
+    let hw = 0, dp = 0;
+    for (const q of bnFormPts(men.length, form, role)) { hw = Math.max(hw, Math.abs(q.l)); dp = Math.max(dp, -q.f); }
+    const plan = sb.lead === 'held' ? 'eigen' : sb.plan || 'mitte';
+    return { sb, hw: hw + 0.5, dp, plan, hinten: plan === 'reserve' || (role === 'schuetze' && (plan === 'mitte' || plan === 'halten')) };
+  });
+  const vorn = blk.filter((b) => !b.hinten), hinten = blk.filter((b) => b.hinten);
+  const own = vorn.filter((b) => b.plan === 'eigen'), mitte = vorn.filter((b) => b.plan !== 'eigen' && b.plan !== 'links' && b.plan !== 'rechts');
+  const li = vorn.filter((b) => b.plan === 'links'), re = vorn.filter((b) => b.plan === 'rechts');
+  const mL = mitte.filter((b, k) => k % 2 === 0), mR = mitte.filter((b, k) => k % 2 === 1);
+  // Dein Banner steht genau auf der Linie durch (x, y), die anderen daneben; ohne deins steht die Reihe mittig
+  const reihe = (row, f) => {
+    const w = row.reduce((a, b) => a + b.hw * 2, 0) + Math.max(0, row.length - 1) * 2.5, ls = [];
+    let l = -w / 2;
+    for (const b of row) { l += b.hw; ls.push(l); l += b.hw + 2.5; }
+    const k = row.findIndex((b) => b.plan === 'eigen'), d = k >= 0 ? ls[k] : 0;
+    row.forEach((b, i) => { const q = ls[i] - d; b.sb._auf = { x: x - fy * q + fx * f, y: y + fx * q + fy * f }; });
+  };
+  const front = [...li.slice().reverse(), ...mL.slice().reverse(), ...own, ...mR, ...re];
+  reihe(front, 0);
+  const tiefV = front.reduce((a, b) => Math.max(a, b.dp), 0);
+  const fh = -(tiefV + (front.length ? 4 : 0));
+  reihe(hinten, fh);
+  const tief = -fh + hinten.reduce((a, b) => Math.max(a, b.dp), 0);
+  return { n: ruheStellen(list, 0, 0, fx, fy), tief };
+}
+// Gefolge, Truppen: „Folgen“, „Angriff“ oder „Rückzug“ heben die Aufstellung auf
+export function bannerAufstellungAus() { for (const sb of bannerList()) delete sb.aufgestellt; }
+// Beim Entrollen der Banner: die Auswahl mitnehmen; wer aufgestellt war und hält, bleibt stehen
+function ruheInDieSchlacht(bb) {
+  if (ruheWahl && ruheWahl.size) { const s = new Set(bb.banners.filter((b) => b.side === 0 && b.sid && ruheWahl.has(b.sid)).map((b) => b.id)); if (s.size) bb.sel = s; }
+  if (G.s.order !== 'halten') return;
+  for (const b of bb.banners) {
+    if (b.side !== 0 || !b.sb || !b.sb.aufgestellt || (b.key !== 'eigen' && b.key !== 'gefolge')) continue;
+    const c = bnCenter(b.members.filter((m) => m.kind === 'soldat')) || { x: b.ax, y: b.ay };
+    if (b.key === 'eigen') { b.order = 'halten'; b.mode = 'halten'; b.hx = c.x; b.hy = c.y; }
+    else { b.zielPt = { x: c.x, y: c.y }; bnApplyOrder(b, 'halten'); }
+    b.spot = { x: c.x, y: c.y };
+  }
+}
+export function bannerRuheHud() {
+  const p = G.s && G.s.player;
+  if (G.bb || !p || p.dead || G.s.captive || G.s.abroad || G.tour) return null;
+  const all = ruheBanner();
+  if (!all.length) return null;
+  const sel = new Set(bannerRuheSelected().map((sb) => sb.id));
+  const halten = G.s.order === 'halten';
+  const rows = all.map((sb) => {
+    const men = ruheMen(sb), wounded = troopsAll(sb.id).length - troopsOf(sb.id).length, f = sb.form || 'linie';
+    return {
+      id: sb.id, key: sb.lead === 'held' ? 'eigen' : 'gefolge', name: bannerName(sb), men: men.length, wounded, formId: f, form: FORMS[f].name,
+      plan: sb.plan || 'mitte', role: bnRoleOf(men), sel: sel.has(sb.id), auf: !!sb.aufgestellt && halten,
+      far: men.every((u) => Math.hypot(u.x - p.x, u.y - p.y) > 45),
+    };
+  });
+  return { banners: rows, order: G.s.order || 'folgen', selN: sel.size, cmdN: all.length, color: playerColor() };
+}
+
 // Ein kurzes Wort über dem Banner (Gehorsam, Zögern, Atem holen), damit man sieht, warum es tut, was es tut
 function bnTag(b, text, color, force = false) {
   const bb = G.bb, p = G.s.player;
@@ -2788,7 +2934,7 @@ function bnGiveForm(b, f) {
 // Formation der gewählten Banner (4 Linie, 5 Schildwall, 6 Keil, 7 Lockere Ordnung)
 export function bannerForm(f) {
   const sb = bannerList()[0];
-  if (!G.bb) { if (FORMS[f] && sb) sb.form = f; return; }
+  if (!G.bb) { if (FORMS[f]) ruheForm(f); return; }
   if (!FORMS[f]) return;
   const list = bannerSelected();
   if (!list.length) return;
@@ -2812,6 +2958,7 @@ export function bannerPaused() { return !!(G.bb && G.bb.pause && !G.mp); }
 export function bannerTimeScale() { return G.bb && G.bb.slow && !G.mp ? 0.5 : 1; }
 // Plan eines Gefolgsbanners in der Schlacht weiterschalten
 export function bannerCyclePlan(id) {
+  if (!G.bb) { bannerRuhePlan(id); return; }
   const b = G.bb && G.bb.banners.find((x) => x.id === Number(id));
   if (!b || b.key !== 'gefolge') return;
   const order = ['mitte', 'links', 'rechts', 'reserve', 'halten', 'sturm'];
