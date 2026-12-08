@@ -843,11 +843,39 @@ export function engageGroup(g, who) {
 }
 
 // Mehrspieler: Abstand der nächsten Menschen (du, die Helden und Gefährten der Mitspieler) zu einem Punkt
+// Helden und Gefährten der Mitspieler, einmal je Bild aus allen fremden Figuren gesucht (dort stehen auch ihre Truppen)
+let mListe = [], mT = -1, mR = null, mN = -1;
+export function menschenListe() {
+  const R = G.remoteUnits || [];
+  if (mT === G.time && mR === R && mN === R.length) return mListe;
+  mT = G.time; mR = R; mN = R.length;
+  mListe = [];
+  for (const o of R) if (!o.dead && (o.rk === 'held' || o.rk === 'gefaehrte')) mListe.push(o);
+  return mListe;
+}
+G.menschenListe = menschenListe;
+// Raster der Helden für eine Reichweite r (Summe der Achsenabstände): Zellen der Größe r, jeder Held steht in allen Zellen,
+// die sein Umkreis berührt. Gibt zu einem Ort die Helden zurück, die in Frage kommen (oder undefined)
+export function heldRaster(heroes, r) {
+  const Z = new Map();
+  for (const h of heroes) {
+    if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
+    for (let zx = Math.floor((h.x - r) / r); zx <= Math.floor((h.x + r) / r); zx++) for (let zy = Math.floor((h.y - r) / r); zy <= Math.floor((h.y + r) / r); zy++) {
+      const k = zx * 65536 + zy, l = Z.get(k);
+      if (l) l.push(h); else Z.set(k, [h]);
+    }
+  }
+  return (x, y) => Z.get(Math.floor(x / r) * 65536 + Math.floor(y / r));
+}
 export function humanDist(x, y) {
   const p = G.s.player;
-  let d = p.dead ? Infinity : Math.hypot(p.x - x, p.y - y);
-  for (const o of G.remoteUnits || []) if (!o.dead && (o.rk === 'held' || o.rk === 'gefaehrte')) d = Math.min(d, Math.hypot(o.x - x, o.y - y));
-  return d;
+  let q = p.dead ? Infinity : (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+  for (const o of menschenListe()) {
+    if (o.dead) continue;
+    const dx = o.x - x, dy = o.y - y, m = dx * dx + dy * dy;
+    if (m < q) q = m;
+  }
+  return Math.sqrt(q);
 }
 
 export function grantXp(u, amount) {
@@ -1067,7 +1095,9 @@ export function updateUnits(dt) {
   for (const o of G.remoteUnits || []) if (!o.dead && o.rk === 'held') heroes.push(o);
   // Für Tiere und Dorfleben (animals.js, life.js): Beim Gastgeber leben die Orte um jeden Helden (mpdorf.js)
   G.heroes = heroes;
-  const nearHero = (u) => { for (const h of heroes) if (Math.abs(u.x - h.x) + Math.abs(u.y - h.y) < 90) return true; return false; };
+  // Bei vielen Helden (Mehrspieler) ein grobes Raster: Jede Figur prüft nur die Helden ihrer Zelle, nicht alle 16
+  const viele = heroes.length > 2, nah90 = viele ? heldRaster(heroes, 90) : null;
+  const nearHero = (u) => { const l = viele ? nah90(u.x, u.y) : heroes; if (l) for (const h of l) if (Math.abs(u.x - h.x) + Math.abs(u.y - h.y) < 90) return true; return false; };
   G.awakeT = (G.awakeT || 0) - dt;
   if (G.awakeT <= 0 || !G.awake || G.awakeN !== G.units.length || G.awakeBb !== G.bb) {
     G.awakeT = 0.3; G.awakeN = G.units.length; G.awakeBb = G.bb;
@@ -1141,9 +1171,11 @@ export function updateUnits(dt) {
     }
   }
   // Bewohner beim Gast spiegeln den Gastgeber (mpdorf.js) und rechnen nichts selbst
+  const nah60 = viele ? heldRaster(heroes, 60) : null;
   for (const v of G.peasants) {
     if (v.mirror) continue;
-    for (const h of heroes) if (Math.abs(v.x - h.x) + Math.abs(v.y - h.y) < 60) { updateVillager(v, dt); break; }
+    const l = viele ? nah60(v.x, v.y) : heroes;
+    if (l) for (const h of l) if (Math.abs(v.x - h.x) + Math.abs(v.y - h.y) < 60) { updateVillager(v, dt); break; }
   }
   updateSayings(dt);
   separate(dt);
@@ -1387,7 +1419,8 @@ function braceOf(u, nx, ny) {
 const SHOVE_RANGE = 1.3, SHOVE_STALL = 0.08, SHOVE_SPEED = 0.45, CHARGE_SPEED = 2.2;
 function separate(dt = 0.016) {
   const p = G.s.player;
-  const list = G.units.filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
+  // Nur die Wachen (G.awake: alle bis 90 Felder um einen Helden, alle 0,3 s neu) statt aller Figuren Europas
+  const list = (G.awake || G.units).filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
   // Raster aus Feldern: Jeder prüft nur die Nachbarn in seinem und den angrenzenden Feldern
   const cells = new Map();
   list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 32768 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });

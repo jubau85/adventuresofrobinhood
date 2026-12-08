@@ -240,14 +240,28 @@ function heroBild() {
     // Wem du feind bist (für die Gruppen beim Gastgeber, mpwelt.js)
     fe: FACTION_IDS.filter((f) => isHostileFaction(f)), wa: isAlly('waldleute') ? 1 : 0 };
 }
+// Flüssig (jedes Mal) nur an die, die den Helden sehen können, und an den Gastgeber (er rechnet die Kämpfe); an alle
+// übrigen höchstens alle HELD_FERN Sekunden (für Karte und Übersicht reicht das). Bei 16 Spielern, die über die Karte
+// verteilt sind, spart das den größten Teil des Verkehrs.
+const HELD_NAH = 170, HELD_FERN = 0.5;
 function sendHero(mp, now) {
   const lage = heroLage(), lt = JSON.stringify(lage);
   const bild = heroBild(), bt = JSON.stringify(bild);
   const neuBild = bt !== mp.heldBild || now - (mp.heldBildT || 0) >= HELD_VOLL;
   if (!neuBild && lt === mp.heldLage && now - (mp.heldT || 0) < HELD_RUHE) return;
   mp.heldLage = lt; mp.heldT = now;
-  if (neuBild) { mp.heldBild = bt; mp.heldBildT = now; Object.assign(lage, bild); }
-  mp.tr.broadcast('held', lage);
+  const alle = neuBild || now - (mp.heldAlleT || 0) >= (lt !== mp.heldAlle ? HELD_FERN : HELD_RUHE);
+  if (alle) {
+    mp.heldAlle = lt; mp.heldAlleT = now;
+    if (neuBild) { mp.heldBild = bt; mp.heldBildT = now; Object.assign(lage, bild); }
+    mp.tr.broadcast('held', lage);
+    return;
+  }
+  const h = G.s.player, an = [];
+  for (const p of mp.peers.values()) if (p.id === mp.hostId || (p.unit && Math.abs(p.unit.x - h.x) < HELD_NAH && Math.abs(p.unit.y - h.y) < HELD_NAH)) an.push(p.id);
+  if (!an.length) return;
+  if (an.length * 2 >= mp.peers.size) mp.tr.broadcast('held', lage);
+  else for (const id of an) mp.tr.send(id, 'held', lage);
 }
 
 // Welt: Nur die Teile, die sich seit dem letzten Mal geändert haben (Fingerabdruck je Schlüssel), alle WORLD_FULL_EVERY

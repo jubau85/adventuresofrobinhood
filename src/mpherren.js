@@ -32,7 +32,9 @@ export const HERREN_WELT_KEYS = ['herren', 'hRel', 'hFehden'];
 const MH_EVERY = 4, MH_FORCE = 20;
 const MH_SKIP = new Set(['g', 'lead', 'despawned', 'kampf']);
 const MH_ARTEN = ['info', 'good', 'bad', 'gold'];
-let mhT = 0, mhSeit = 0, mhLast = '';
+let mhT = 0, mhSeit = 0, mhLastRF = '';
+// Was die Gäste schon haben: je Herr der Text der letzten Meldung (dazwischen gehen nur die Herren, die sich änderten)
+let mhJe = new Map();
 
 function mhHashText(t) { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + t.length; }
 
@@ -49,7 +51,7 @@ function mhOut() {
   return { h: H, r: G.s.hRel || {}, f: (G.s.hFehden || []).filter((f) => f.a !== 'held' && f.b !== 'held') };
 }
 // Gleich senden (nach einem Seitenwechsel des Gastgebers oder wenn ein Gast neu dazukommt)
-export function mpHerrenBald() { mhT = MH_EVERY; mhSeit = MH_FORCE; }
+export function mpHerrenBald() { mhT = MH_EVERY; mhSeit = MH_FORCE; if (G.mpHeerBald) G.mpHeerBald(); }
 G.mpHerrenBald = mpHerrenBald;
 
 mpOnTick((mp, dt) => {
@@ -57,13 +59,36 @@ mpOnTick((mp, dt) => {
   mhT += dt; mhSeit += dt;
   if (mhT < MH_EVERY) return;
   mhT = 0;
-  const d = mhOut(), h = mhHashText(JSON.stringify(d));
-  if (h === mhLast && mhSeit < MH_FORCE) return;
-  mhLast = h; mhSeit = 0;
-  mpBroadcast('herren', d);
+  const d = mhOut(), rf = mhHashText(JSON.stringify([d.r, d.f]));
+  if (mhSeit >= MH_FORCE) {
+    mhSeit = 0; mhLastRF = rf;
+    mhJe = new Map(Object.entries(d.h).map(([id, c]) => [id, JSON.stringify(c)]));
+    mpBroadcast('herren', d);
+    return;
+  }
+  // Dazwischen nur, was sich geändert hat (die meisten Herren sitzen auf ihrer Burg)
+  const dh = {};
+  let n = 0;
+  for (const [id, c] of Object.entries(d.h)) { const t = JSON.stringify(c); if (mhJe.get(id) !== t) { dh[id] = c; mhJe.set(id, t); n++; } }
+  const weg = [...mhJe.keys()].filter((id) => !(id in d.h));
+  for (const id of weg) mhJe.delete(id);
+  const rfNeu = rf !== mhLastRF;
+  mhLastRF = rf;
+  if (!n && !weg.length && !rfNeu) return;
+  mpBroadcast('herren', rfNeu ? { dh, weg, r: d.r, f: d.f } : { dh, weg });
 });
 mpOn('herren', (mp, from, d) => {
-  if (mp.role !== 'guest' || from !== mp.hostId || !G.s || !d || !d.h || typeof d.h !== 'object') return;
+  if (mp.role !== 'guest' || from !== mp.hostId || !G.s || !d) return;
+  if (d.dh && typeof d.dh === 'object') {
+    if (!G.s.herren) G.s.herren = {};
+    for (const [id, c] of Object.entries(d.dh)) if (c && typeof c === 'object') G.s.herren[id] = c;
+    if (Array.isArray(d.weg)) for (const id of d.weg) delete G.s.herren[id];
+    if (d.r && typeof d.r === 'object') G.s.hRel = d.r;
+    if (Array.isArray(d.f)) G.s.hFehden = d.f.filter((f) => f && typeof f.a === 'string' && typeof f.b === 'string' && f.b !== 'held');
+    G.herrenStandT = (G.herrenStandT || 0) + 1;
+    return;
+  }
+  if (!d.h || typeof d.h !== 'object') return;
   G.s.herren = d.h;
   G.s.hRel = d.r && typeof d.r === 'object' ? d.r : {};
   G.s.hFehden = Array.isArray(d.f) ? d.f.filter((f) => f && typeof f.a === 'string' && typeof f.b === 'string' && f.b !== 'held') : [];

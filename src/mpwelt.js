@@ -297,9 +297,11 @@ G.worldFoe = worldFoe;
 // Eine ruhende Gruppe sieht einen Menschen eines Gastes, dem sie feind ist, und greift an
 G.worldAggro = (g, lead) => {
   if (!isHost()) return null;
-  for (const r of G.remoteUnits || []) {
+  const ag = g.aggro || 6, ag2 = ag * ag;
+  for (const r of G.menschenListe ? G.menschenListe() : G.remoteUnits || []) {
     if (r.dead || (r.rk !== 'held' && r.rk !== 'gefaehrte') || !r.seat) continue;
-    if (Math.hypot(r.x - lead.x, r.y - lead.y) < (g.aggro || 6) && worldFoe(g, r)) return r.seat;
+    const dx = r.x - lead.x, dy = r.y - lead.y;
+    if (dx * dx + dy * dy < ag2 && worldFoe(g, r)) return r.seat;
   }
   return null;
 };

@@ -521,7 +521,8 @@ function animalVoices(dt) {
   const p = G.s.player, now = G.time;
   const nacht = darkness() > 0.45, herbst = seasonIndex() === 2;
   for (const a of G.animals) {
-    if (a.dead) continue;
+    // Weiter als 60 Felder hört man keines (zuerst prüfen: Es sind Zehntausende)
+    if (a.dead || Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > 60) continue;
     let v = VOICE[a.kind];
     if (a.kind === 'wolf') v = nacht ? [rudelZahl(a) >= 3 ? 'WLD-002' : 'WLD-001', 1 / 40, 10] : null;
     else if (a.kind === 'fuchs') v = nacht ? ['WLD-008', 1 / 90, 14] : null;
@@ -661,10 +662,7 @@ function hundWacht(a, p, d) {
 // Sicherung: Ein Tier ohne gültige Lage (NaN) wird entfernt und einmal ins Protokoll geschrieben, statt später den Ton
 // oder die Zeichnung zu stören
 let tierLageGemeldet = 0;
-function tierLageOk() {
-  let kaputt = null;
-  for (const a of G.animals) if (!(Number.isFinite(a.x) && Number.isFinite(a.y))) (kaputt || (kaputt = [])).push(a);
-  if (!kaputt) return;
+function tierLageWeg(kaputt) {
   if (tierLageGemeldet++ < 5 && G.plog) {
     const a = kaputt[0], hm = a.home || {};
     G.plog('warnung', `Tier ohne gültige Lage entfernt (${kaputt.length})`, { art: a.kind, ort: a.site, lokal: a.lokal, ziel: a.goal, herde: { x: hm.x, y: hm.y, bx: hm.bx, by: hm.by, ziel: hm.ziel } });
@@ -685,15 +683,30 @@ export function updateAnimals(dt) {
   wildUmHelden(dt, heroes);
   const ang = [], raeuber = [];
   rudelZ = rudelNeu; rudelNeu = new Map();
-  tierLageOk();
+  // Ohne gültige Lage: am Ende des Durchgangs entfernen (tierLageWeg)
+  let kaputt = null;
+  // Bei vielen Helden (Mehrspieler) ein Raster mit Zellen von 55 Feldern: Jedes Tier prüft nur die Helden seiner Zelle
+  let HZ = null;
+  if (heroes.length > 2) {
+    HZ = new Map();
+    for (const h of heroes) {
+      if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
+      for (let zx = Math.floor((h.x - 55) / 55); zx <= Math.floor((h.x + 55) / 55); zx++) for (let zy = Math.floor((h.y - 55) / 55); zy <= Math.floor((h.y + 55) / 55); zy++) {
+        const k = zx * 65536 + zy, l = HZ.get(k);
+        if (l) l.push(h); else HZ.set(k, [h]);
+      }
+    }
+  }
   for (const a of G.animals) {
+    if (!(Number.isFinite(a.x) && Number.isFinite(a.y))) { (kaputt || (kaputt = [])).push(a); continue; }
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;
     if (a.rudel) rudelNeu.set(a.rudel, (rudelNeu.get(a.rudel) || 0) + 1);
     if (a.angriff) { if (tierAngriff(a, dt)) { ang.push(a); raeuber.push(a); continue; } }
     // Der nächste Held (beim Gastgeber auch die der Gäste): Fern von allen ruht das Tier
     let p = null, pd = 55;
-    for (const h of heroes) { const m = Math.abs(a.x - h.x) + Math.abs(a.y - h.y); if (m <= pd) { pd = m; p = h; } }
+    const hl = HZ ? HZ.get(Math.floor(a.x / 55) * 65536 + Math.floor(a.y / 55)) : heroes;
+    if (hl) for (const h of hl) { const m = Math.abs(a.x - h.x) + Math.abs(a.y - h.y); if (m <= pd) { pd = m; p = h; } }
     if (!p) continue;
     // Von außen eingesetzte Tiere (Proben, ältere Stände) bekommen ihre eigene Herde
     const hm = a.home.herde ? a.home : (a.home = neueHerde(a.kind, a.home, a.r, false));
@@ -743,6 +756,7 @@ export function updateAnimals(dt) {
       tierBlick(a, dx, dy);
     } else { a.goal = null; a.wait = 1; }
   }
+  if (kaputt) tierLageWeg(kaputt);
   herdenZiehen(dt);
   // Für units.js (Abwehr) und die Hofhunde
   G.tierAngreifer = ang; G.tierRaeuber = raeuber;

@@ -528,18 +528,30 @@ function placeHost(h, H) {
 
 // ---------------------------------------------------------------- Jedes Bild
 let matT = 0, encT = 0, sendT = 0, hooked = false;
+// Was die Gäste schon haben (je Heerführer der Text der letzten Meldung) und wann wieder alle gehen
+const cmdGesandt = new Map();
+let cmdVollT = 0;
+G.mpHeerBald = () => { cmdVollT = 0; sendT = 0; };
 function hookMp() {
   if (hooked) return;
   hooked = true;
   // Gast: Lage der Heerführer vom Gastgeber
+  // l: alle (alle 20 Sekunden oder wenn jemand neu dazukommt), d: nur die, die sich seit dem letzten Mal geändert haben
   mpOn('heerfuehrer', (mp, from, d) => {
-    if (!mp || mp.role !== 'guest' || !d || !Array.isArray(d.l)) return;
-    G.cmdMirror = d.l.slice(0, 60).filter((r) => r && LEADER[r.id]).map((r) => ({
+    if (!mp || mp.role !== 'guest' || !d || from !== mp.hostId) return;
+    const lies = (r) => ({
       id: r.id, host: LEADER[r.id].host, x: +r.x || 0, y: +r.y || 0, men: Math.max(0, Math.min(MEN_MAX, +r.men || 0)), st: String(r.st || 'werben'),
       at: r.at || null, tgt: r.tgt || null, hunt: r.hunt || null, until: +r.until || 0, wins: +r.wins || 0, losses: +r.losses || 0, route: null,
       why: typeof r.why === 'string' ? r.why : null, captor: typeof r.captor === 'string' ? r.captor : null, heldAt: typeof r.heldAt === 'string' ? r.heldAt : null,
       since: +r.since || 0, offer: +r.offer || 0,
-    }));
+    });
+    if (Array.isArray(d.l)) { G.cmdMirror = d.l.slice(0, 60).filter((r) => r && LEADER[r.id]).map(lies); return; }
+    if (!Array.isArray(d.d) || !G.cmdMirror) return;
+    for (const r of d.d.slice(0, 60)) {
+      if (!r || !LEADER[r.id]) continue;
+      const i = G.cmdMirror.findIndex((c) => c.id === r.id);
+      if (i >= 0) G.cmdMirror[i] = lies(r); else G.cmdMirror.push(lies(r));
+    }
   });
 }
 export function updateCommanders(dt) {
@@ -560,8 +572,18 @@ export function updateCommanders(dt) {
     sendT -= dt;
     if (sendT <= 0) {
       sendT = 2;
-      mpBroadcast('heerfuehrer', { l: list.map((c) => ({ id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), men: c.men, st: c.st, at: c.at, tgt: c.tgt, hunt: c.hunt, until: c.until, wins: c.wins, losses: c.losses,
-        why: c.why || null, captor: c.captor || null, heldAt: c.heldAt || null, since: c.since || 0, offer: c.offer || 0 })) });
+      cmdVollT -= 2;
+      const voll = cmdVollT <= 0;
+      if (voll) cmdVollT = 20;
+      const aus = [];
+      for (const c of list) {
+        const r = { id: c.id, x: +c.x.toFixed(1), y: +c.y.toFixed(1), men: c.men, st: c.st, at: c.at, tgt: c.tgt, hunt: c.hunt, until: c.until, wins: c.wins, losses: c.losses,
+          why: c.why || null, captor: c.captor || null, heldAt: c.heldAt || null, since: c.since || 0, offer: c.offer || 0 };
+        const t = JSON.stringify(r);
+        if (voll || cmdGesandt.get(c.id) !== t) { aus.push(r); cmdGesandt.set(c.id, t); }
+      }
+      if (voll) mpBroadcast('heerfuehrer', { l: aus });
+      else if (aus.length) mpBroadcast('heerfuehrer', { d: aus });
     }
   }
 }

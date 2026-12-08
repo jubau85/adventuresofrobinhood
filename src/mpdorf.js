@@ -45,6 +45,25 @@ function encAnimal(a) {
   return [a.id, a.kind, +a.x.toFixed(2), +a.y.toFixed(2), fl, a.site || null];
 }
 const nearD = (o, h, r) => Math.abs(o.x - h.x) < r && Math.abs(o.y - h.y) < r;
+// Raster der Bewohner und Tiere (Zellen so groß wie die Sicht), alle DORF_RASTER_S Sekunden neu: Jeder Gast schaut nur in
+// die neun Zellen um sich, statt durch alle Bewohner und Tiere Europas (bei 15 Gästen sonst der größte Posten beim Gastgeber)
+const DORF_RASTER_S = 0.25;
+let dorfRaster = null, dorfRasterT = -1;
+function dorfZellen() {
+  if (dorfRaster && G.time >= dorfRasterT && G.time - dorfRasterT < DORF_RASTER_S) return dorfRaster;
+  dorfRasterT = G.time;
+  const R = new Map();
+  const dazu = (o, art) => {
+    if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) return;
+    const k = Math.floor(o.x / DORF_VIEW) * 65536 + Math.floor(o.y / DORF_VIEW);
+    let z = R.get(k);
+    if (!z) R.set(k, (z = { v: [], a: [] }));
+    z[art].push(o);
+  };
+  for (const u of G.peasants || []) if (!u.dead && !u.hidden && !u.mirror) dazu(u, 'v');
+  for (const t of G.animals || []) if (!t.dead) dazu(t, 'a');
+  return (dorfRaster = R);
+}
 
 // Jeder Gast in seinem eigenen Takt (p.dorfNext), die Gäste über die Bilder verteilt; bei vielen Gästen etwas seltener
 mpOnTick((mp, dt) => {
@@ -67,12 +86,17 @@ mpOnTick((mp, dt) => {
     let sent = dorfSent.get(p.id);
     if (!sent) dorfSent.set(p.id, sent = new Set());
     const v = [], r = [], a = [], vt = [], at = [];
-    for (const u of G.peasants || []) {
-      if (u.dead || u.hidden || u.mirror || !nearD(u, h, DORF_VIEW)) continue;
-      if (!sent.has(u.id)) { sent.add(u.id); r.push(encLook(u)); }
-      v.push(encPos(u));
+    const R = dorfZellen(), cx = Math.floor(h.x / DORF_VIEW), cy = Math.floor(h.y / DORF_VIEW);
+    for (let zx = cx - 1; zx <= cx + 1; zx++) for (let zy = cy - 1; zy <= cy + 1; zy++) {
+      const z = R.get(zx * 65536 + zy);
+      if (!z) continue;
+      for (const u of z.v) {
+        if (u.dead || u.hidden || !nearD(u, h, DORF_VIEW)) continue;
+        if (!sent.has(u.id)) { sent.add(u.id); r.push(encLook(u)); }
+        v.push(encPos(u));
+      }
+      for (const t of z.a) if (!t.dead && nearD(t, h, DORF_VIEW)) a.push(encAnimal(t));
     }
-    for (const t of G.animals || []) if (!t.dead && nearD(t, h, DORF_VIEW)) a.push(encAnimal(t));
     for (const k of dorfRecent) {
       if (k.n <= (p.dorfN || 0) || k.by === p.id || !nearD(k, h, DORF_VIEW)) continue;
       if (k.v) vt.push(k.id); else at.push([k.kind, +k.x.toFixed(2), +k.y.toFixed(2), k.facing < 0 ? -1 : 1, k.away ? 1 : 0, k.dur]);
