@@ -179,14 +179,20 @@ function troopKind() { return 'gefaehrte'; }
 // spätestens nach 4 Sekunden; tritt jemand bei, geht gleich wieder alles)
 const trVoll = new Map();
 let trAn = [], trAnKey = null;
-// Wer deine Leute sieht: der Gastgeber (er rechnet die Gruppen, die mit ihnen kämpfen), wer in der Nähe ist und wer mit
-// dir in einer Feldschlacht steht. Bei 16 Spielern gingen sonst viermal je Sekunde bis zu 360 Figuren an jeden.
-const TRUPP_SICHT = 170;
+// Wer deine Leute sieht: der Gastgeber (er rechnet die Gruppen, die mit ihnen kämpfen), wer in der Nähe deines Helden
+// oder eines deiner Banner ist und wer mit dir in einer Feldschlacht steht. Bei 16 Spielern gingen sonst viermal je
+// Sekunde bis zu 360 Figuren an jeden. Ein Banner, das zurückbleibt oder allein zieht, sieht so auch, wer bei ihm
+// steht, wenn dein Held weit fort ist (F1: vorher fehlten solche Truppen bei den anderen ganz).
+const TRUPP_SICHT = 170, TRUPP_NAH = 70;
+function truppNah(h) {
+  for (const u of G.s.troops || []) if (!u.dead && !u.hidden && !u.probe && Math.abs(u.x - h.x) < TRUPP_NAH && Math.abs(u.y - h.y) < TRUPP_NAH) return true;
+  return false;
+}
 function truppEmpfaenger(mp, vs) {
   const hp = G.s.player, out = [];
   for (const p of mp.peers.values()) {
     const u = p.unit;
-    if (p.id === mp.hostId || (vs && vs.includes(p.id)) || (u && Math.abs(u.x - hp.x) < TRUPP_SICHT && Math.abs(u.y - hp.y) < TRUPP_SICHT)) out.push(p.id);
+    if (p.id === mp.hostId || (vs && vs.includes(p.id)) || (u && Math.abs(u.x - hp.x) < TRUPP_SICHT && Math.abs(u.y - hp.y) < TRUPP_SICHT) || (u && truppNah(u))) out.push(p.id);
   }
   return out.sort();
 }
@@ -235,12 +241,15 @@ mpOnTick((mp, dt) => {
   const bn = G.ownBannerMeta ? G.ownBannerMeta() : [], leads = new Map();
   for (const m of bn) if (typeof m[6] === 'string' && m[6][0] === 'c') leads.set(Number(m[6].slice(1)), m[0]);
   for (const c of partyMembers()) if (!c.dead && !c.hidden) list.push(enc(c, null, leads.get(c.id) ?? null));
-  // Die Männer deiner Banner in deiner Nähe (die Besatzung daheim auf der Burg sehen die anderen nicht); wer in einer
-  // Schlacht steht, auch weiter weg, sonst gälte er beim Gegner als gefallen
+  // Die Männer deiner Banner in deiner Nähe und in der Nähe eines Empfängers (die Besatzung daheim auf der Burg sieht
+  // nur, wer dort ist); wer in einer Schlacht steht, auch weiter weg, sonst gälte er beim Gegner als gefallen
   const hp = G.s.player, bearers = G.ownBearers ? G.ownBearers() : null;
+  const seher = [];
+  for (const id of an) { const q = mp.peers.get(id); if (q && q.unit) seher.push(q.unit); }
+  const beiSeher = (u) => seher.some((h) => Math.abs(u.x - h.x) < TRUPP_NAH && Math.abs(u.y - h.y) < TRUPP_NAH);
   for (const u of G.s.troops || []) {
     if (list.length >= TRUPP_MAX) break;
-    if (!u.dead && !u.hidden && !u.probe && (Math.hypot(u.x - hp.x, u.y - hp.y) < 60 || (G.bb && u.bnr && !u.bnr.gone))) list.push(enc(u, bearers, u.banner ?? null));
+    if (!u.dead && !u.hidden && !u.probe && (Math.hypot(u.x - hp.x, u.y - hp.y) < 60 || (G.bb && u.bnr && !u.bnr.gone) || beiSeher(u))) list.push(enc(u, bearers, u.banner ?? null));
   }
   if (!list.length && sentEmpty && !hitFx.length && !shots.length && !deaths.length) return;
   sentEmpty = !list.length;
