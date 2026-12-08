@@ -3,6 +3,7 @@
 // aufs Feld, an den Amboss oder hinter den Marktstand, mittags ein Schwatz, abends nach Hause.
 
 import { G, homeName, log } from './state.js';
+import { nahListe, nahRaus } from './naehe.js';
 import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
 import { T, PEASANT_TUNICS, HAIR, GOODS, FACTIONS } from './data.js';
@@ -878,9 +879,12 @@ function sayFor(v) {
 export function updateSayings(dt) {
   updateFunerals(dt);
   const p = G.s.player;
+  // Nur die Bauern in der Nähe eines Helden (naehe.js); wer aus der Nähe fällt, verstummt
+  const nah = nahListe('bauern', G.peasants, 60, G.heroes && G.heroes.length ? G.heroes : [p]);
+  for (const v of nahRaus('bauern')) if (v.say) v.say = null;
   let active = 0;
-  for (const v of G.peasants) if (v.say && v.say.t < v.say.dur) active++;
-  for (const v of G.peasants) {
+  for (const v of nah) if (v.say && v.say.t < v.say.dur) active++;
+  for (const v of nah) {
     if (v.hidden) continue;
     if (v.say) { v.say.t += dt; if (v.say.t >= v.say.dur) v.say = null; continue; }
     if (Math.abs(v.x - p.x) > 10 || Math.abs(v.y - p.y) > 10) continue;

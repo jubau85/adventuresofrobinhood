@@ -1,6 +1,7 @@
 // Einheiten, Gefolge, KI-Gruppen und Kampf.
 
 import { G, uid, log, homeName, playerColor } from './state.js';
+import { nahListe } from './naehe.js';
 import { battleScale, heldWehrtSich } from './optionen.js';
 import {
   CLASSES, ITEMS, NPC_TYPES, GROUP_TYPES, T, TERRAIN_SPEED, NAMES_M, NAMES_F, EPITHETS,
@@ -1192,12 +1193,14 @@ export function updateUnits(dt) {
   for (const g of G.groups) {
     // Gespiegelte Gruppen (beim Gast) bewegt der Gastgeber (mpwelt.js); im Mehrspieler zählen alle Menschen in der Nähe
     if (g.mirror) continue;
-    const hd = others ? humanDist(g.x, g.y) : Math.hypot(g.x - p.x, g.y - p.y), near = hd < 55, far = hd > 110;
+    // Weit fern von allen Menschen (updateGroups merkt es sich jede halbe Sekunde): ohne neue Abstandsrechnung
+    const fest = g.engaged || g.feud || g.bb;
+    const hd = g._fern && !fest ? 999 : others ? humanDist(g.x, g.y) : Math.hypot(g.x - p.x, g.y - p.y), near = hd < 55, far = hd > 110;
     // Ganz fern rückt die Aufstellung nur ab und zu nach (sieht keiner, kostet bei Tausenden Figuren viel)
-    if (far && !g.engaged && !g.feud && !g.bb && ((G.frameNo || 0) + (g.id || 0)) % 12) continue;
+    if (far && !fest && ((G.frameNo || 0) + (g.id || 0)) % 12) continue;
     for (let k = 0; k < g.members.length; k++) {
       const m = g.members[k];
-      if (near || g.engaged || g.feud || g.bb) updateGroupMember(m, g, k, dt);
+      if (near || fest) updateGroupMember(m, g, k, dt);
       else {
         // Ganz fern genügt die Aufstellung ohne Prüfung; auf dem Weg heran werden die Plätze geprüft
         const o = g.army ? armyOffset(g, k) : memberOffset(k);
@@ -1206,8 +1209,9 @@ export function updateUnits(dt) {
     }
   }
   // Bewohner beim Gast spiegeln den Gastgeber (mpdorf.js) und rechnen nichts selbst
+  // Nur die Bauern in der Nähe eines Helden (naehe.js): Es sind Zehntausende
   const nah60 = viele ? heldRaster(heroes, 60) : null;
-  for (const v of G.peasants) {
+  for (const v of nahListe('bauern', G.peasants, 60, heroes)) {
     if (v.mirror) continue;
     const l = viele ? nah60(v.x, v.y) : heroes;
     if (l) for (const h of l) if (Math.abs(v.x - h.x) + Math.abs(v.y - h.y) < 60) { updateVillager(v, dt); break; }
@@ -1806,9 +1810,20 @@ export function updateGroups(dt) {
   const others = !!(G.remoteUnits && G.remoteUnits.length);
   for (const g of G.groups) {
     if (!g.members.length || g.mirror) continue;
+    // Weit fern von allen Menschen (über 140 Felder, jede halbe Sekunde neu bestimmt) zieht eine gewöhnliche Gruppe nur
+    // in jedem vierten Bild, dafür mit der aufgelaufenen Zeit: Es sind Tausende, und dort sieht sie keiner
+    let gdt = dt;
+    if (!g.engaged && !g.feud && !g.tac && !g.bb && !g.army && !g.escort && !g.cmd) {
+      if (!(G.time - g._fernT < 0.5 && G.time >= g._fernT)) { g._fernT = G.time; g._fern = humanDist(g.x, g.y) > 140; }
+      if (g._fern) {
+        g._acc = (g._acc || 0) + dt;
+        if (((G.frameNo || 0) + (g.id || 0)) % 4) continue;
+        gdt = Math.min(0.6, g._acc); g._acc = 0;
+      } else if (g._acc) { gdt = dt + Math.min(0.6, g._acc); g._acc = 0; }
+    } else { g._fern = false; g._acc = 0; }
     // Geschwindigkeit des Ankers (aus dem letzten Bild): ihr folgen die Mitglieder gleichmäßig
-    if (g._lx !== undefined && dt > 0) {
-      g.vx = (g.x - g._lx) / dt; g.vy = (g.y - g._ly) / dt;
+    if (g._lx !== undefined && gdt > 0) {
+      g.vx = (g.x - g._lx) / gdt; g.vy = (g.y - g._ly) / gdt;
       if (Math.hypot(g.vx, g.vy) > 6) { g.vx = 0; g.vy = 0; }
     }
     g._lx = g.x; g._ly = g.y;
@@ -1862,7 +1877,7 @@ export function updateGroups(dt) {
     // Ein Zug unter deinem Geleit wartet, solange du nicht bei ihm bist (verkehr.js)
     if (g.escort && G.escortWait && G.escortWait(g)) continue;
     if (!g.path) {
-      if (g.wait > 0) { g.wait -= dt; continue; }
+      if (g.wait > 0) { g.wait -= gdt; continue; }
       if (G.pathBudget > 0) { G.pathBudget--; const t0 = performance.now(); chooseDest(g); pathZeit(t0); }
       continue;
     }
@@ -1895,11 +1910,16 @@ export function updateGroups(dt) {
       }
     }
     const t = tileAt(G.world, g.x, g.y);
-    const sp = gt.speed * (t === T.WATER && iceAt(G.world, g.x, g.y) ? 0.6 : TERRAIN_SPEED[t]) * dt * WALK * (t === T.BRIDGE && fordAt(G.world, g.x, g.y) ? 0.4 : 1);
+    const sp = gt.speed * (t === T.WATER && iceAt(G.world, g.x, g.y) ? 0.6 : TERRAIN_SPEED[t]) * gdt * WALK * (t === T.BRIDGE && fordAt(G.world, g.x, g.y) ? 0.4 : 1);
     const dx = target.x - g.x, dy = target.y - g.y, d = Math.hypot(dx, dy);
     if (d <= sp + 0.02) {
       g.x = target.x; g.y = target.y; g.pathI++;
       if (g.pathI >= g.path.length) { g.path = null; g.wait = rand(3, 9); if (g.gesandt && G.onGesandtArrive) G.onGesandtArrive(g); else if (G.onGroupArrive) G.onGroupArrive(g); }
+      else if (gdt > dt) {
+        // Mit aufgelaufener Zeit geht es gleich ein Stück zum nächsten Wegpunkt weiter (sonst zögen ferne Gruppen langsamer)
+        const nt = g.path[g.pathI], ex = nt.x - g.x, ey = nt.y - g.y, ed = Math.hypot(ex, ey), rest = Math.min(sp - d, ed);
+        if (ed > 0.001 && rest > 0) { g.x += (ex / ed) * rest; g.y += (ey / ed) * rest; }
+      }
     } else {
       g.x += (dx / d) * sp; g.y += (dy / d) * sp;
     }

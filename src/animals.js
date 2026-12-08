@@ -10,6 +10,7 @@
 // nahe bleibt, ein angeschossener Keiler oder Bär wehrt sich. Gegen sie hilft auch die Klinge (units.js).
 
 import { G, log } from './state.js';
+import { nahListe, nahRaus, nahHat } from './naehe.js';
 import { T, GOODS, CASTLE_LAYOUT, ITEMS } from './data.js';
 import { bLevel, workingPlots, pasturesOf, castleSite } from './castle.js';
 import { isWalkable, tileAt, sitesNear } from './world.js';
@@ -520,8 +521,8 @@ const voiceT = {};
 function animalVoices(dt) {
   const p = G.s.player, now = G.time;
   const nacht = darkness() > 0.45, herbst = seasonIndex() === 2;
-  for (const a of G.animals) {
-    // Weiter als 60 Felder hört man keines (zuerst prüfen: Es sind Zehntausende)
+  // Weiter als 60 Felder hört man keines: nur die Tiere in der Nähe eines Helden (naehe.js), es sind Zehntausende
+  for (const a of nahListe('tiere', G.animals, 60, G.heroes && G.heroes.length ? G.heroes : [p])) {
     if (a.dead || Math.abs(a.x - p.x) + Math.abs(a.y - p.y) > 60) continue;
     let v = VOICE[a.kind];
     if (a.kind === 'wolf') v = nacht ? [rudelZahl(a) >= 3 ? 'WLD-002' : 'WLD-001', 1 / 40, 10] : null;
@@ -568,8 +569,10 @@ function tierPause(a) {
   return rand(2, 9);
 }
 
-// Rudel (Wölfe) und Rotten (Wildschweine): Zahl der lebenden Mitglieder, im letzten Durchgang gezählt
-let rudelZ = new Map(), rudelNeu = new Map();
+// Rudel (Wölfe) und Rotten (Wildschweine): Zahl der lebenden Mitglieder, einmal je Sekunde gezählt (updateAnimals)
+let rudelZ = new Map(), tierZaehlT = -99, tierZaehlL = null;
+// Tiere im Angriff: Sie werden gerechnet, auch wenn sie aus der Nähe der Helden geraten
+const tierAngreifer = new Set();
 function rudelZahl(a) { return a.rudel ? rudelZ.get(a.rudel) || 1 : 1; }
 // Das ganze Rudel fällt über dasselbe Ziel her
 function rudelMit(a, t) {
@@ -581,6 +584,7 @@ function rudelMit(a, t) {
 function angreifen(a, t, n = 99, still = false) {
   if (!t || t.dead || a.dead) return;
   a.angriff = { t, bis: G.time + 30, biss: G.time + (STUR[a.kind] ? rand(0.1, 0.25) : rand(0.3, 0.8)), n };
+  tierAngreifer.add(a);
   a.flee = 0; a.wait = 0; a.goal = null; a.droh = 0;
   // Wechselt das Tier nur das Ziel (Held, Gefährte, Held), kommen Laut und Meldung nicht jedes Mal wieder
   if (still) return;
@@ -682,9 +686,30 @@ export function updateAnimals(dt) {
   const heroes = G.heroes || [G.s.player];
   wildUmHelden(dt, heroes);
   const ang = [], raeuber = [];
-  rudelZ = rudelNeu; rudelNeu = new Map();
   // Ohne gültige Lage: am Ende des Durchgangs entfernen (tierLageWeg)
   let kaputt = null;
+  // Einmal je Sekunde über alle Tiere (und gleich, wenn eines fort ist): Rudel zählen, ungültige Lagen finden
+  if (!(G.time - tierZaehlT < 1 && G.time >= tierZaehlT) || tierZaehlL !== G.animals) {
+    tierZaehlT = G.time; tierZaehlL = G.animals;
+    const rz = new Map();
+    for (const a of G.animals) {
+      if (!(Number.isFinite(a.x) && Number.isFinite(a.y))) { (kaputt || (kaputt = [])).push(a); continue; }
+      if (a.rudel) rz.set(a.rudel, (rz.get(a.rudel) || 0) + 1);
+    }
+    rudelZ = rz;
+  }
+  // Sonst nur die Tiere in der Nähe eines Helden (naehe.js) und die, die gerade angreifen; wer aus der Nähe fällt, steht
+  const nahe = nahListe('tiere', G.animals, 60, heroes);
+  for (const a of nahRaus('tiere')) a.moving = false;
+  let liste = nahe;
+  if (tierAngreifer.size) {
+    let extra = null;
+    for (const a of tierAngreifer) {
+      if (!a.angriff || a.dead) { tierAngreifer.delete(a); if (!nahHat('tiere', a)) a.moving = false; continue; }
+      if (!nahHat('tiere', a)) (extra || (extra = [])).push(a);
+    }
+    if (extra) liste = nahe.concat(extra);
+  }
   // Bei vielen Helden (Mehrspieler) ein Raster mit Zellen von 55 Feldern: Jedes Tier prüft nur die Helden seiner Zelle
   let HZ = null;
   if (heroes.length > 2) {
@@ -697,11 +722,10 @@ export function updateAnimals(dt) {
       }
     }
   }
-  for (const a of G.animals) {
+  for (const a of liste) {
     if (!(Number.isFinite(a.x) && Number.isFinite(a.y))) { (kaputt || (kaputt = [])).push(a); continue; }
     a.moving = false;
     if (a.flash > 0) a.flash -= dt;
-    if (a.rudel) rudelNeu.set(a.rudel, (rudelNeu.get(a.rudel) || 0) + 1);
     if (a.angriff) { if (tierAngriff(a, dt)) { ang.push(a); raeuber.push(a); continue; } }
     // Der nächste Held (beim Gastgeber auch die der Gäste): Fern von allen ruht das Tier
     let p = null, pd = 55;
