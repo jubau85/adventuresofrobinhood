@@ -251,7 +251,7 @@ export function besiegeBlock(s, n = null) {
   if (isOwnSite(s)) return `${s.name} gehört dir schon.`;
   // Mehrspieler: die Burg eines anderen Menschen nur in einer Fehde (pvp.js)
   const own0 = shireOwner(s.id);
-  if (isHumanOwner(own0) && G.pvpWithSeat && G.pvpWithSeat(own0.slice(2)) !== 'fehde') return `${s.name} gehört einem Mitspieler, mit dem Frieden herrscht. Erkläre ihm erst die Fehde (Karte, Reiter „Mitspieler“).`;
+  if (isHumanOwner(own0) && G.pvpWithSeat && G.pvpWithSeat(own0.slice(2)) !== 'fehde') return `${s.name} gehört einem Mitspieler, mit dem Frieden herrscht. Erkläre ihm erst die Fehde (Politik, Reiter „Mitspieler“).`;
   if (G.siege) return G.siege.site === s ? `${s.name} wird gerade belagert.` : `Gerade wird ${G.siege.site.type === 'spieler' ? 'deine Burg' : G.siege.site.name} belagert. Zwei Belagerungen zugleich gibt das Land nicht her.`;
   if (G.battle || inCombat()) return 'Erst muss der Kampf hier vorbei sein.';
   if (G.s.renown < SIEGE_RENOWN) return `Einem Ritter ohne Namen folgt niemand vor eine Burgmauer (Ruhm ${SIEGE_RENOWN} nötig, du hast ${G.s.renown}).`;

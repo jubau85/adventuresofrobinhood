@@ -2180,9 +2180,13 @@ function questsPanel() {
 }
 
 // ---------------------------------------------------------------- Politik
-const POL_TABS = [['list', 'Parteien'], ['uebersicht', 'Übersicht']];
+// Im Mehrspieler steht die Diplomatie mit den Mitspielern bei der übrigen Politik (pvpView)
+const POL_TABS_SP = [['list', 'Parteien'], ['uebersicht', 'Übersicht']];
+const POL_TABS_MP = [...POL_TABS_SP, ['mitspieler', 'Mitspieler']];
+const polTabs = () => (G.mp ? POL_TABS_MP : POL_TABS_SP);
 function politicsPanel() {
-  if (G.ui.tab === 'uebersicht') return { title: 'Politik', sub: 'Wer mit wem Krieg führt, in Fehde liegt oder verbündet ist, wer wen gefangen hält, wo Landfrieden gilt', tabs: POL_TABS, body: overviewView() };
+  if (G.ui.tab === 'mitspieler' && G.mp) return { title: 'Mitspieler', sub: 'Frieden, Fehde und Bündnis mit den anderen Herren der Partie.', tabs: polTabs(), body: pvpView() };
+  if (G.ui.tab === 'uebersicht') return { title: 'Politik', sub: 'Wer mit wem Krieg führt, in Fehde liegt oder verbündet ist, wer wen gefangen hält, wo Landfrieden gilt', tabs: polTabs(), body: overviewView() };
   // Nahe Parteien zuerst (Entfernung zum nächsten ihrer Orte); ferne, mit denen du nichts zu tun hast, eingeklappt
   const p = G.s.player, near = {};
   for (const s of G.world.sites) if (s.faction) { const d = Math.hypot(s.x - p.x, s.y - p.y); if (!(near[s.faction] <= d)) near[s.faction] = d; }
@@ -2205,7 +2209,7 @@ function politicsPanel() {
   const cards = order.filter(shown).map(card).join('')
     + (rest.length ? `</div><details class="fernparteien"><summary>Parteien in fernen Ländern (${rest.length})</summary><div class="fgrid">${rest.map(card).join('')}</div></details><div>` : '');
   return {
-    title: 'Politik', sub: `Verbündete ${alliesCount()} · Ab ${ALLY_AT} verbündet, ab ${HOSTILE_AT} feindlich`, tabs: POL_TABS,
+    title: 'Politik', sub: `Verbündete ${alliesCount()} · Ab ${ALLY_AT} verbündet, ab ${HOSTILE_AT} feindlich`, tabs: polTabs(),
     body: `<p class="hint">Wer einer Fraktion hilft, verärgert ihre Rivalen. Überfälle auf Patrouillen, Steuereintreiber oder Händler haben Folgen, im Guten wie im Schlechten.</p><div class="fgrid">${cards}</div>`,
   };
 }
@@ -2668,7 +2672,7 @@ function warView() {
 }
 
 const MAP_TABS = [['map', 'Karte'], ['krieg', 'Krieg'], ['grafschaften', 'Grafschaften'], ['herren', 'Herren und Lehen']];
-const mapTabs = () => (G.mp ? [...MAP_TABS, ['mitspieler', 'Mitspieler']] : MAP_TABS);
+const mapTabs = () => MAP_TABS;
 // Mehrspieler: Diplomatie mit den anderen Menschen (pvp.js)
 const PVP_TEXT = {
   frieden: 'Ihr lasst einander in Ruhe. Weder ihr noch euer Gefolge greift den anderen an.',
@@ -2706,7 +2710,6 @@ function mpLegend() {
   return me + pvpPlayers().map((p) => `<span><span class="swatch" style="--c:${esc(p.color || '#888')}"></span><b>${esc(p.name)}</b> · ${esc(PVP_NAMES[p.st] || '')}</span>`).join('');
 }
 function mapPanel() {
-  if (G.ui.tab === 'mitspieler' && G.mp) return { title: 'Mitspieler', sub: 'Frieden, Fehde und Bündnis mit den anderen Herren der Partie.', tabs: mapTabs(), body: pvpView() };
   if (G.ui.tab === 'grafschaften') {
     return { title: 'Grafschaften', sub: 'Wer die Burg einer Grafschaft hält, beherrscht sie: Abgaben ihrer Orte und ein Vorzug, der zu ihrer Geschichte passt.', tabs: mapTabs(), body: shiresList() };
   }
@@ -3106,7 +3109,7 @@ const ACTIONS = {
     const r = S ? S.einladen() : { ok: false, error: 'Steam gibt es nur in der Desktop-App.' };
     if (!r.ok) log(r.error, 'info');
   },
-  pvpopen: () => openPanel('map', null, 'mitspieler'),
+  pvpopen: () => openPanel('politics', null, 'mitspieler'),
   pvpfehde: (d) => confirmDialog(`${(pvpPlayers().find((p) => p.seat === d.seat) || {}).name || 'Ihm'} die Fehde erklären? Dann dürft ihr einander angreifen, auch euer Gefolge.`, 'Fehde', () => pvpDeclareFeud(d.seat)),
   pvpfrieden: (d) => pvpOffer(d.seat, 'frieden'),
   pvpbund: (d) => pvpOffer(d.seat, 'buendnis'),

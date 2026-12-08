@@ -767,7 +767,7 @@ function clickUnit(u) {
   // Figuren der Mitspieler: angreifen, wenn sie Feinde sind (Bande, Ziel, Fehde), sonst zur Diplomatie
   if (u.team === 'remote') {
     if (isEnemy(p, u)) { p.attackTarget = u; p.path = null; return true; }
-    openPanel('map', null, 'mitspieler');
+    openPanel('politics', null, 'mitspieler');
     return true;
   }
   if (raidVictim(u)) { p.attackTarget = u; p.path = null; return true; }

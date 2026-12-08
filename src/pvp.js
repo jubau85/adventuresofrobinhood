@@ -84,7 +84,7 @@ mpOn('angebot', (mp, from, d) => {
   if (!d || !SHIRES[d.from] || (d.st !== 'frieden' && d.st !== 'buendnis')) return;
   pvpOffers()[d.from] = d.st;
   const who = humanName(d.from), what = d.st === 'frieden' ? 'Frieden' : 'ein Bündnis';
-  log(`${who} bietet dir ${what} an. Annehmen oder ablehnen kannst du auf der Karte unter „Mitspieler“ (M).`, 'gold');
+  log(`${who} bietet dir ${what} an. Annehmen oder ablehnen kannst du in der Politik unter „Mitspieler“ (P).`, 'gold');
   if (G.started && !dialogOpen()) confirmDialog(`${who} bietet dir ${what} an.`, 'Annehmen', () => pvpAccept(d.from), () => pvpDecline(d.from));
   if (G.uiRefresh) G.uiRefresh();
 });
