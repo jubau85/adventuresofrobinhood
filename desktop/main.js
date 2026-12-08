@@ -18,6 +18,13 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Die Karte mit 150 Mio. Feldern braucht mehr als die Vorgabe: JavaScript-Speicher bis 4 GB (die Feldkarten liegen
 // als Typed Arrays außerhalb dieser Grenze)
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
+// Grafikkarte: Chromium sperrt manche Karten mit älteren Treibern und zeichnet dann alles mit dem Prozessor (sehr langsam).
+// Diese Sperre aufheben, die Grafikkarte auch das Rastern machen lassen und auf Rechnern mit zwei Grafikchips (Laptops)
+// den starken nehmen.
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('force_high_performance_gpu');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
@@ -59,6 +66,8 @@ ipcMain.on('saves:remove', (e, key) => {
   try { fs.rmSync(saveFile(key), { force: true }); e.returnValue = true; } catch (err) { e.returnValue = false; }
 });
 ipcMain.on('app:info', (e) => { e.returnValue = { version: app.getVersion(), platform: process.platform, second }; });
+// Was die Grafikkarte macht (Bildraten-Anzeige, Protokoll): je Bereich „enabled“ oder „disabled_software“ usw.
+ipcMain.on('app:gpu', (e) => { try { e.returnValue = app.getGPUFeatureStatus(); } catch (x) { e.returnValue = null; } });
 // Protokoll zur Fehlersuche (src/protokoll.js): eine Datei je Start unter <Benutzerordner>/protokolle/, die letzten 20
 // bleiben. Das Spiel schickt seine Zeilen gesammelt; die App selbst trägt Start, Hänger und Abstürze des Fensters ein.
 let protoFile = null;

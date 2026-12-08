@@ -159,7 +159,7 @@ function plBeobachten() {
 function plMesswerte() {
   const P = G.perf || {}, mem = performance.memory;
   const w = { fps: Math.round(P.fps || G.fpsAvg || 0), bilder30s: plBilder, langsamstes: Math.round(P.worst || 0), rechnen: +(P.sim || 0).toFixed(1), zeichnen: +(P.draw || 0).toFixed(1),
-    figuren: P.units || (G.units ? G.units.length : 0), gruppen: G.groups ? G.groups.length : 0, heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, zoom: G.cam ? +G.cam.zoom.toFixed(2) : null };
+    figuren: P.units || (G.units ? G.units.length : 0), gruppen: G.groups ? G.groups.length : 0, heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, zoom: G.cam ? +G.cam.zoom.toFixed(2) : null, grafik: G.grafik || null };
   plBilder = 0;
   if (G.started) plog('leistung', 'Messwerte', w);
   const mp = G.mp;

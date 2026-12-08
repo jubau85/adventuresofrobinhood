@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('ritterDesktop', {
     remove: (key) => ipcRenderer.sendSync('saves:remove', String(key)),
   },
   info: () => ipcRenderer.sendSync('app:info'),
+  gpu: () => ipcRenderer.sendSync('app:gpu'),
   relay: { start: (port) => ipcRenderer.sendSync('relay:start', port) },
   lan: {
     announce: (info) => ipcRenderer.send('lan:announce', info),

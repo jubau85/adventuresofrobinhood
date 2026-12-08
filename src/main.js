@@ -1328,6 +1328,26 @@ function waitBoard() {
 // Bild, Figuren und gezeichnete Dinge. Gemessen wird immer (kostet nichts), gezeigt nur auf Wunsch.
 const perf = { sim: 0, draw: 0, frames: 0, worst: 0, t: 0 };
 let fpsEl = null;
+// Wer zeichnet: die Grafikkarte (Name aus WebGL; unter Windows läuft das über Direct3D) oder der Prozessor
+// (SwiftShader, „Microsoft Basic Render“, gesperrter Treiber). Einmal bestimmt, steht in der Anzeige und im Protokoll.
+function grafikInfo() {
+  if (G.grafik) return G.grafik;
+  let karte = '';
+  try {
+    const c = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    const e = c && c.getExtension('WEBGL_debug_renderer_info');
+    karte = c ? String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)) : '';
+    const lose = c && c.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+  } catch (x) { karte = ''; }
+  let st = null;
+  try { st = window.ritterDesktop && window.ritterDesktop.gpu ? window.ritterDesktop.gpu() : null; } catch (x) { st = null; }
+  const m = karte.match(/^ANGLE \(([^,]+),\s*([^,]+?)(?:\s*\(0x[0-9a-f]+\))?(?:\s+Direct3D[^,]*)?,/i);
+  const name = (m ? m[2] : karte).trim().slice(0, 60);
+  const zweiD = st ? String(st['2d_canvas'] || '') : '';
+  const soft = !karte || /swiftshader|llvmpipe|software|basic render/i.test(karte) || (!!zweiD && !zweiD.startsWith('enabled'));
+  G.grafik = { karte: name || 'unbekannt', zweiD, webgl: st ? String(st.webgl2 || st.webgl || '') : '', soft };
+  return G.grafik;
+}
 function perfTick(dt) {
   perf.frames++; perf.t += dt; perf.worst = Math.max(perf.worst, dt);
   if (perf.t < 0.5) return;
@@ -1337,13 +1357,14 @@ function perfTick(dt) {
   G.perf = { fps: n / perf.t, worst: perf.worst * 1000, sim: perf.sim / n, draw: perf.draw / n, units: G.units.length, figs: rs.figs, objs: rs.objs, cells: per(rs.cells), horses: per(rs.horses), lods: per(rs.lods), chunks: per(rs.chunks), cache: rs.cache };
   rs.cells = 0; rs.horses = 0; rs.lods = 0; rs.chunks = 0;
   perf.sim = 0; perf.draw = 0; perf.frames = 0; perf.worst = 0; perf.t = 0;
+  if (!G.grafik && G.started) grafikInfo();
   const on = showFps() && G.started;
   if (!on) { if (fpsEl) fpsEl.hidden = true; return; }
   if (!fpsEl) { fpsEl = document.createElement('div'); fpsEl.id = 'fps'; document.body.appendChild(fpsEl); }
-  const P = G.perf, f = Math.round(P.fps);
+  const P = G.perf, f = Math.round(P.fps), gr = grafikInfo();
   fpsEl.hidden = false;
   fpsEl.className = f >= 50 ? 'gut' : f >= 30 ? 'mittel' : 'schlecht';
-  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}${nah3dStats.figuren ? ` · 3D ${nah3dStats.figuren} (${nah3dStats.ms.toFixed(1)} ms)` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}`;
+  fpsEl.textContent = `${f} FPS · langsamstes ${Math.round(P.worst)} ms\nRechnen ${P.sim.toFixed(1)} ms · Zeichnen ${P.draw.toFixed(1)} ms\nFiguren ${P.units}${P.figs != null ? ` (gezeigt ${P.figs})` : ''} · Dinge ${P.objs ?? '?'} · neu/s ${P.cells}+${P.horses}+${P.lods}+${P.chunks}${G.bb ? ` · Schlacht ${G.bb.banners.reduce((a, b) => a + (b.gone ? 0 : b.members.length), 0)} Mann` : ''}${nah3dStats.figuren ? ` · 3D ${nah3dStats.figuren} (${nah3dStats.ms.toFixed(1)} ms)` : ''}\nZoom ${G.cam.zoom.toFixed(2)} · ${Math.round(G.view.w * G.view.dpr)}×${Math.round(G.view.h * G.view.dpr)}\nGrafik: ${gr.soft ? `Prozessor statt Grafikkarte (${gr.karte})` : gr.karte}${G.glAn ? ' · WebGL2' : ''}`;
 }
 
 let last = performance.now(), hudT = 0, miniT = 0;
@@ -1351,10 +1372,11 @@ let last = performance.now(), hudT = 0, miniT = 0;
 function frameBody(now, ohneBild = false) {
   // Im Mehrspieler darf ein Bild länger dauern (bis 0,15 s, in Schritten zu höchstens 0,05 s gerechnet): Wer wenige Bilder
   // je Sekunde schafft, liefe sonst langsamer als die anderen
-  const dt = Math.min(G.mp ? 0.15 : 0.05, (now - last) / 1000);
+  // roh: die wirklich vergangene Zeit (für die Bildrate); dt: gekappt, damit ein Hänger die Welt nicht springen lässt
+  const roh = Math.min(1, Math.max(0, (now - last) / 1000)), dt = Math.min(G.mp ? 0.15 : 0.05, roh);
   last = now;
   // Mittlere Bildrate: bestimmt, wie groß Schlachten werden dürfen
-  if (dt > 0) G.fpsAvg = G.fpsAvg ? G.fpsAvg * 0.98 + (1 / dt) * 0.02 : 60;
+  if (roh > 0) G.fpsAvg = G.fpsAvg ? G.fpsAvg * 0.98 + (1 / roh) * 0.02 : 60;
   G.time += dt;
   if (G.started) {
     abroadCheck();
@@ -1416,7 +1438,7 @@ function frameBody(now, ohneBild = false) {
   const tr = performance.now();
   render();
   perf.draw += performance.now() - tr;
-  perfTick(dt);
+  perfTick(roh);
   playWork(workEmitters());
   soundscape(dt);
 }
