@@ -220,7 +220,7 @@ function renderLauf() {
     <div class="lb-cols">
       <section class="lb-col" aria-label="Freie Grafschaften">
         <div class="lb-map"><canvas id="lb-map" role="img" aria-label="Karte der Grafschaften: Klick wählt eine freie Grafschaft"></canvas></div>
-        <p class="lb-maptip" id="lb-maptip">Klick auf die Karte wählt eine freie Grafschaft.</p>
+        <p class="lb-maptip" id="lb-maptip">Klick wählt eine freie Grafschaft · Mausrad oder + und − zoomen, Ziehen verschiebt.</p>
       </section>
       <section class="lb-col" aria-label="Deine Grafschaft">
         <label class="lb-field">Hier beginnst du als Herr<select id="lb-laufseat">${realms.map((r) => `<optgroup label="${esc(r)}">${seats.filter((x) => x.realm === r).map((x) => `<option value="${esc(x.id)}"${x.id === lbLaufWahl ? ' selected' : ''}>${esc(x.name)} · Burg ${esc(x.castle)}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -238,7 +238,7 @@ function drawLaufMap() {
   const taken = seatIds().filter((id) => !fs.has(id)).map((id) => ({ id, by: 'vergeben', color: '#7a7468', arms: null }));
   drawLobbyMap(cv, { seats: taken, mine: lbLaufWahl, hover: lbHover });
   const tip = byId('lb-maptip'), h = lbHover && (seats.find((x) => x.id === lbHover) || (fs.has(lbHover) ? null : { id: lbHover, ...lobbySeatInfo(lbHover), by: 'vergeben' }));
-  if (tip) tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${h.id === lbLaufWahl ? ' · deine Wahl' : h.by ? ' · schon vergeben' : ' · frei, Klick wählt'}` : 'Klick auf die Karte wählt eine freie Grafschaft.';
+  if (tip) tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${h.id === lbLaufWahl ? ' · deine Wahl' : h.by ? ' · schon vergeben' : ' · frei, Klick wählt'}` : 'Klick wählt eine freie Grafschaft · Mausrad oder + und − zoomen, Ziehen verschiebt.';
 }
 
 function renderLobby() {
@@ -298,7 +298,7 @@ function renderLobby() {
       <section class="lb-col" aria-label="Deine Grafschaft">
         <h3>Deine Grafschaft</h3>
         <div class="lb-map"><canvas id="lb-map" role="img" aria-label="Karte der Grafschaften: Klick wählt eine freie Grafschaft"></canvas></div>
-        <p class="lb-maptip" id="lb-maptip">Klick auf die Karte wählt eine freie Grafschaft.</p>
+        <p class="lb-maptip" id="lb-maptip">Klick wählt eine freie Grafschaft · Mausrad oder + und − zoomen, Ziehen verschiebt.</p>
         <label class="lb-field">Hier beginnst du als Herr<select id="lb-seat"></select></label>
         <div class="lb-seatinfo" id="lb-seatinfo"></div>
         <div id="lb-diff"></div>
@@ -400,7 +400,7 @@ function drawLobbyMapNow(v) {
   const seats = v.players.filter((p) => p.seat).map((p) => ({ id: p.seat, by: p.id === v.me.id ? null : p.name, color: p.color, arms: p.arms }));
   drawLobbyMap(cv, { seats, mine: v.me.seat, hover: lbHover });
   const tip = byId('lb-maptip'), h = lbHover && v.seats.find((x) => x.id === lbHover);
-  if (tip) tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${h.id === v.me.seat ? ' · deine Wahl' : h.by ? ` · gewählt von ${h.by}` : ' · frei, Klick wählt'}` : 'Klick auf die Karte wählt eine freie Grafschaft.';
+  if (tip) tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${h.id === v.me.seat ? ' · deine Wahl' : h.by ? ` · gewählt von ${h.by}` : ' · frei, Klick wählt'}` : 'Klick wählt eine freie Grafschaft · Mausrad oder + und − zoomen, Ziehen verschiebt.';
 }
 function mapSoon() {
   if (lbMapReq) return;
@@ -411,7 +411,7 @@ function mapPoint(e) { const cv = byId('lb-map'), r = cv.getBoundingClientRect()
 function onMapMove(e) {
   if (e.target.id !== 'lb-map') { if (lbHover) { lbHover = null; mapSoon(); } return; }
   const id = mapPoint(e);
-  e.target.style.cursor = id ? 'pointer' : 'default';
+  if (!e.buttons) e.target.style.cursor = id ? 'pointer' : '';
   if (id !== lbHover) { lbHover = id; mapSoon(); }
 }
 

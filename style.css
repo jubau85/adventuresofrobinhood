@@ -903,6 +903,13 @@ table.ladung tr.grp th { text-align: left; font-weight: 600; padding-top: 10px; 
 /* Lobby: Karte der Grafschaften */
 .lb-map { width: 100%; border: 1.5px solid #4a3018; box-shadow: 0 2px 6px rgba(40,24,8,0.35); background: #a9bcb8; line-height: 0; }
 .lb-map canvas { display: block; width: 100%; }
+/* Zoom der Grafschaftskarte (shiremap.js): Knöpfe oben rechts, Ziehen statt Blättern */
+.lb-map { position: relative; }
+.lb-map canvas { touch-action: none; cursor: grab; }
+.lm-zoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 3px; line-height: 1; }
+.lm-zoom button { width: 26px; height: 26px; padding: 0; font: 600 16px/1 Georgia, serif; color: #3a2410; background: rgba(244,232,204,0.94); border: 1px solid #6a4a28; border-radius: 3px; box-shadow: 0 1px 2px rgba(40,24,8,0.35); cursor: pointer; }
+.lm-zoom button:hover { background: #fff3d6; }
+.lm-zoom button:focus-visible { outline: 2px solid #8a5a1a; outline-offset: 1px; }
 .lb-maptip { margin: 0; min-height: 1.3em; font-family: var(--font-body); font-size: 14px; color: #3a2614; }
 
 /* Lobby: Partien im Heimnetz */

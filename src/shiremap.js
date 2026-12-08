@@ -50,7 +50,7 @@ function lmBuild() {
     const s = lmSite(id), t = lmTile([s.lon, s.lat]);
     const i = Math.min(N - 1, Math.floor(t.x / LM_CELL)), j = Math.min(N - 1, Math.floor(t.y / LM_CELL));
     const home = s.realm === 'sc' ? 5 : land[j * N + i] || (s.realm === 'ir' ? 2 : ['nd', 'fr', 'fl', 'aq', 'ok', 'rh', 'de', 'dk', 'pl', 'pr', 'nl', 'se', 'no', 'at', 'ch', 'hu', 'it', 'si', 'ka', 'le', 'ar', 'na', 'pt', 'an'].includes(s.realm) ? 3 : 1);
-    return { id, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160 * MAP_S) / LM_CELL };
+    return { id, realm: s.realm, x: t.x, y: t.y, i, j, home, w: SHIRES[id].weight || 1, reach: (LM_REACH[s.realm] || 160 * MAP_S) / LM_CELL };
   });
   const heap = [];
   const push = (c, v, k, o) => { heap.push([c, v, k, o]); let n = heap.length - 1; while (n > 0) { const p = (n - 1) >> 1; if (heap[p][0] <= heap[n][0]) break; [heap[p], heap[n]] = [heap[n], heap[p]]; n = p; } };
@@ -91,7 +91,35 @@ function lmBuild() {
     view.x0 -= left;
     view.x1 = Math.min(MAP, view.x1 + want - left);
   }
-  return { land, own, seats, ids, view };
+  // Grenzen als Pfade in Kachelmaß, einmal gerechnet (beim Zoomen nur noch neu gestrichen): zwischen Grafschaften
+  // desselben Reichs gestrichelt, zwischen Reichen kräftig. Gleichartige Kanten in einer Reihe werden zu einer Linie
+  const grenzeG = new Path2D(), grenzeR = new Path2D(), rOf = (n) => seats[n - 1].realm;
+  const art = (a, b) => (a && b && a !== b ? (rOf(a) === rOf(b) ? 1 : 2) : 0);
+  const segG = [], segR = [];
+  const kante = (art2, x0, y0, x1, y1) => {
+    const P = art2 === 2 ? grenzeR : grenzeG; P.moveTo(x0, y0); P.lineTo(x1, y1);
+    (art2 === 2 ? segR : segG).push(x0, y0, x1, y1);
+  };
+  for (let i = 0; i + 1 < N; i++) {
+    let a0 = 0, j0 = 0;
+    for (let j = 0; j <= N; j++) {
+      const a1 = j < N ? art(own[j * N + i], own[j * N + i + 1]) : 0;
+      if (a1 !== a0) { if (a0) kante(a0, (i + 1) * LM_CELL, j0 * LM_CELL, (i + 1) * LM_CELL, j * LM_CELL); a0 = a1; j0 = j; }
+    }
+  }
+  for (let j = 0; j + 1 < N; j++) {
+    let a0 = 0, i0 = 0;
+    for (let i = 0; i <= N; i++) {
+      const a1 = i < N ? art(own[j * N + i], own[(j + 1) * N + i]) : 0;
+      if (a1 !== a0) { if (a0) kante(a0, i0 * LM_CELL, (j + 1) * LM_CELL, i * LM_CELL, (j + 1) * LM_CELL); a0 = a1; i0 = i; }
+    }
+  }
+  const coastT = new Path2D();
+  for (const poly of [COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ...ISLANDS]) {
+    poly.forEach((q, n) => { const t = lmTile(q); if (n) coastT.lineTo(t.x, t.y); else coastT.moveTo(t.x, t.y); });
+    coastT.closePath();
+  }
+  return { land, own, seats, ids, view, grenzeG, grenzeR, coastT, segG: Float32Array.from(segG), segR: Float32Array.from(segR) };
 }
 
 export function lobbyMapAspect() { if (!LM) LM = lmBuild(); const v = LM.view; return (v.y1 - v.y0) / (v.x1 - v.x0); }
@@ -99,15 +127,159 @@ export function lobbyMapAspect() { if (!LM) LM = lmBuild(); const v = LM.view; r
 function lmHex(h) { const n = parseInt(String(h || '#888888').slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function lmMix(a, b, t) { return [0, 1, 2].map((c) => Math.round(a[c] + (b[c] - a[c]) * t)); }
 
-// Zeichnen. st: { seats: [{ id, by, color, arms }], mine, hover }
+// Politische Farben: jedes Reich ein eigener blasser Ton, verwandte Herrschaften in verwandten Tönen (die Lande der
+// Plantagenets rötlich, Frankreich blau, das Reich ocker, der Norden grün, der Osten violett, die iberischen Reiche
+// orange, al-Andalus grünlich). Benachbarte Grafschaften eines Reichs heben sich durch leichte Aufhellung ab.
+const LM_FARBE = {
+  en: '#dba08a', wa: '#d39a7c', ir: '#d5b08a', nd: '#d8ae96', aq: '#e3b38c', sc: '#a6c4bb',
+  fr: '#a9badb', fl: '#b8c4e0', ok: '#c1b6dc', ko: '#c9c2ae',
+  rh: '#dcc68c', de: '#e4cf8a', nl: '#d3d096', at: '#e1c194', ch: '#d4c79e', it: '#cdd496', si: '#dba6b9',
+  dk: '#b1d19c', se: '#a5c9a4', no: '#9fc1ae', pl: '#c9add3', pr: '#b8a6ca', hu: '#d4ada5',
+  ka: '#e8bd92', le: '#ddb29c', ar: '#ebc58a', na: '#d6b78a', pt: '#bdd29c', an: '#b0d2b8',
+};
+const LM_ZOOM_MAX = 10;                                     // höchstens zehnmal näher als die ganze Karte
+const LMV = new Map(), LMS = new WeakMap(), LMB = new WeakSet();
+
+// Ausschnitt je Karte (nach der Kennung des Elements, damit er bleibt, wenn die Lobby ihre Tafel neu aufbaut)
+function lmView(cv) {
+  const f = LM.view, key = cv.id || '_';
+  let v = LMV.get(key);
+  if (!v) { v = { x0: f.x0, y0: f.y0, w: f.x1 - f.x0 }; LMV.set(key, v); }
+  return v;
+}
+function lmClamp(v) {
+  const f = LM.view, fw = f.x1 - f.x0, asp = (f.y1 - f.y0) / fw;
+  v.w = Math.max(fw / LM_ZOOM_MAX, Math.min(fw, v.w));
+  v.x0 = Math.max(f.x0, Math.min(f.x1 - v.w, v.x0));
+  v.y0 = Math.max(f.y0, Math.min(f.y1 - v.w * asp, v.y0));
+}
+// Zoomen um den Punkt px, py (Pixel im Element, sonst die Mitte); f > 1 rückt näher heran
+export function lobbyMapZoom(cv, f, px, py) {
+  if (!LM) LM = lmBuild();
+  const v = lmView(cv), W = cv.clientWidth || 400, H = W * lobbyMapAspect();
+  if (px == null) { px = W / 2; py = H / 2; }
+  const k = W / v.w, tx = v.x0 + px / k, ty = v.y0 + py / k;
+  v.w /= f; lmClamp(v);
+  const k2 = W / v.w;
+  v.x0 = tx - px / k2; v.y0 = ty - py / k2; lmClamp(v);
+}
+export function lobbyMapPan(cv, dx, dy) {
+  if (!LM) LM = lmBuild();
+  const v = lmView(cv), k = (cv.clientWidth || 400) / v.w;
+  v.x0 -= dx / k; v.y0 -= dy / k; lmClamp(v);
+}
+export function lobbyMapReset(cv) { LMV.delete(cv.id || '_'); }
+// Wie nah die Karte gerade ist (1 = ganz Europa)
+export function lobbyMapZoomLevel(cv) { if (!LM) LM = lmBuild(); return (LM.view.x1 - LM.view.x0) / lmView(cv).w; }
+
+// Mausrad, Ziehen, Doppelklick und Knöpfe; einmal je Element. Ein Klick nach dem Ziehen wählt nichts aus
+function lmBind(cv) {
+  if (LMB.has(cv)) return;
+  LMB.add(cv);
+  const redraw = () => {
+    if (cv.__lmReq) return;
+    cv.__lmReq = requestAnimationFrame(() => { cv.__lmReq = 0; const st = LMS.get(cv); if (st && cv.isConnected) drawLobbyMap(cv, st); });
+  };
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const d = Math.max(-240, Math.min(240, e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY));
+    lobbyMapZoom(cv, Math.exp(-d * 0.0022), ...at(e)); redraw();
+  }, { passive: false });
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY, id: e.pointerId, drag: false }; });
+  cv.addEventListener('pointermove', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    if (!down.drag && Math.hypot(dx, dy) < 5) return;
+    if (!down.drag) { down.drag = true; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ohne Fang */ } }
+    down.x = e.clientX; down.y = e.clientY;
+    cv.style.cursor = 'grabbing';
+    lobbyMapPan(cv, dx, dy); redraw();
+  });
+  const up = (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    if (down.drag) { cv.__lmDragEnd = performance.now(); cv.style.cursor = ''; }
+    down = null;
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener('click', (e) => { if (performance.now() - (cv.__lmDragEnd || -1e9) < 350) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  cv.addEventListener('dblclick', (e) => { e.preventDefault(); lobbyMapZoom(cv, 2, ...at(e)); redraw(); });
+  const box = cv.parentElement;
+  if (box && !box.querySelector('.lm-zoom')) {
+    const leiste = document.createElement('div');
+    leiste.className = 'lm-zoom';
+    leiste.innerHTML = '<button type="button" data-lm="rein" title="Näher heran (Mausrad)" aria-label="Näher heran">+</button>'
+      + '<button type="button" data-lm="raus" title="Weiter weg (Mausrad)" aria-label="Weiter weg">−</button>'
+      + '<button type="button" data-lm="alles" title="Ganz Europa zeigen" aria-label="Ganz Europa zeigen">⤢</button>';
+    leiste.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lm]'), c2 = box.querySelector('canvas');
+      if (!b || !c2) return;
+      e.stopPropagation();
+      if (b.dataset.lm === 'alles') lobbyMapReset(c2); else lobbyMapZoom(c2, b.dataset.lm === 'rein' ? 1.8 : 1 / 1.8);
+      const st = LMS.get(c2); if (st) drawLobbyMap(c2, st);
+    });
+    box.append(leiste);
+  }
+}
+
+// Farben der Grafschaften im Raster, nur neu gerechnet, wenn sich Wahl, Zeiger oder Spieler ändern (nicht beim Zoomen)
+function lmFarben(st, by) {
+  const key = JSON.stringify([[...by.values()].map((p) => [p.id, p.color]), st.mine, st.hover]);
+  if (LM.offKey === key) return;
+  LM.offKey = key;
+  const { land, own, seats } = LM, N = LM_N;
+  if (!LM.img) LM.img = new ImageData(N, N);
+  const d = LM.img.data, none = lmHex('#ddd3bb'), hell = [255, 250, 232];
+  const reich = {};
+  for (const r of Object.keys(LM_FARBE)) reich[r] = lmHex(LM_FARBE[r]);
+  const tone = seats.map((s, n) => lmMix(reich[s.realm] || lmHex('#e4d3a6'), hell, [0, 0.16, 0.3][n % 3]));
+  d.fill(0);
+  for (let v = 0; v < N * N; v++) {
+    if (!land[v]) continue;
+    let col = none;
+    const k2 = own[v];
+    if (k2) {
+      const s = seats[k2 - 1], p = by.get(s.id);
+      col = p ? lmMix(tone[k2 - 1], lmHex(p.color), s.id === st.mine ? 0.66 : 0.5) : tone[k2 - 1];
+      if (s.id === st.hover) col = lmMix(col, [255, 252, 236], p ? 0.25 : 0.55);
+    }
+    const o = v * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  if (!LM.off) { LM.off = document.createElement('canvas'); LM.off.width = N; LM.off.height = N; }
+  LM.off.getContext('2d').putImageData(LM.img, 0, 0);
+}
+
+// Zeichnen. st: { seats: [{ id, by, color, arms }], mine, hover }. Weit weg: Reiche groß, wenige Städte; näher heran
+// stehen die Namen aller Grafschaften da (soweit Platz ist), und die Reichsnamen treten zurück
+// Grenzstücke im sichtbaren Ausschnitt (Kachelmaß, mit Rand) als frische Pfade
+function lmSichtPfade(v, hT) {
+  const m = LM_CELL * 2, x0 = v.x0 - m, y0 = v.y0 - m, x1 = v.x0 + v.w + m, y1 = v.y0 + hT + m;
+  const bau = (S) => {
+    const P = new Path2D();
+    for (let q = 0; q < S.length; q += 4) {
+      const ax = S[q], ay = S[q + 1], bx = S[q + 2], byy = S[q + 3];
+      if (Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, byy) < y0 || Math.min(ay, byy) > y1) continue;
+      P.moveTo(ax, ay); P.lineTo(bx, byy);
+    }
+    return P;
+  };
+  return { g: bau(LM.segG), r: bau(LM.segR) };
+}
+
 export function drawLobbyMap(cv, st) {
   if (!LM) LM = lmBuild();
-  const { land, own, seats, view } = LM, N = LM_N;
+  LMS.set(cv, st);
+  lmBind(cv);
+  const { seats } = LM, v = lmView(cv);
+  lmClamp(v);
   const dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth || 400, H = Math.round(W * lobbyMapAspect());
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   cv.style.height = `${H}px`;
   const c = cv.getContext('2d');
-  const k = W / (view.x1 - view.x0), X = (x) => (x - view.x0) * k, Y = (y) => (y - view.y0) * k;
+  const k = W / v.w, X = (x) => (x - v.x0) * k, Y = (y) => (y - v.y0) * k, z = (LM.view.x1 - LM.view.x0) / v.w;
+  const kachel = () => c.setTransform(dpr * k, 0, 0, dpr * k, -v.x0 * k * dpr, -v.y0 * k * dpr);
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Meer
   const sea = c.createLinearGradient(0, 0, 0, H); sea.addColorStop(0, '#9fb6b6'); sea.addColorStop(1, '#b4c5bd');
@@ -116,73 +288,61 @@ export function drawLobbyMap(cv, st) {
   for (let y = 10; y < H; y += 14) { c.beginPath(); for (let x = 0; x <= W; x += 8) c.lineTo(x, y + Math.sin(x * 0.09 + y) * 1.4); c.stroke(); }
   // Flächen der Grafschaften im Raster, weich vergrößert, an der Küste scharf beschnitten
   const by = new Map((st.seats || []).filter((s) => s.by || s.id === st.mine).map((s) => [s.id, s]));
-  const base = lmHex('#e8d8b0'), none = lmHex('#ddd3bb');
-  const tones = [lmHex('#e6d3a4'), lmHex('#ecdcb4'), lmHex('#e1cd9a')];
-  const img = new ImageData(N, N);
-  for (let v = 0; v < N * N; v++) {
-    if (!land[v]) continue;
-    let col = none;
-    const k2 = own[v];
-    if (k2) {
-      const s = seats[k2 - 1], p = by.get(s.id);
-      col = p ? lmMix(base, lmHex(p.color), s.id === st.mine ? 0.62 : 0.45) : tones[k2 % 3];
-      if (s.id === st.hover && !p) col = lmMix(col, [255, 248, 225], 0.55);
-      if (s.id === st.hover && p) col = lmMix(col, [255, 255, 255], 0.2);
-    }
-    img.data.set([col[0], col[1], col[2], 255], v * 4);
-  }
-  if (!LM.off) { LM.off = document.createElement('canvas'); LM.off.width = N; LM.off.height = N; }
-  LM.off.getContext('2d').putImageData(img, 0, 0);
-  const coast = new Path2D();
-  for (const poly of [COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ...ISLANDS]) {
-    poly.forEach((q, n) => { const t = lmTile(q); if (n) coast.lineTo(X(t.x), Y(t.y)); else coast.moveTo(X(t.x), Y(t.y)); });
-    coast.closePath();
-  }
-  c.save(); c.clip(coast);
+  lmFarben(st, by);
+  c.save();
+  kachel();
+  c.clip(LM.coastT);
   c.imageSmoothingEnabled = true;
-  c.drawImage(LM.off, X(0), Y(0), MAP * k, MAP * k);
-  // Bergland als weicher Schatten, Flüsse
+  c.drawImage(LM.off, 0, 0, MAP, MAP);
+  // Bergland als weicher Schatten, Flüsse (Strichbreiten in Pixeln, darum durch k)
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (const u of UPLANDS) {
-    c.strokeStyle = `rgba(110,84,50,${Math.min(0.2, u.a * 0.4)})`; c.lineWidth = Math.max(3, u.r * GEO_SCALE * k * 1.4);
-    c.beginPath(); u.pts.forEach((q, n) => { const t = lmTile(q); if (n) c.lineTo(X(t.x), Y(t.y)); else c.moveTo(X(t.x), Y(t.y)); });
-    if (u.pts.length === 1) { const t = lmTile(u.pts[0]); c.lineTo(X(t.x) + 0.1, Y(t.y)); }
+    c.strokeStyle = `rgba(110,84,50,${Math.min(0.2, u.a * 0.4)})`; c.lineWidth = Math.max(3, u.r * GEO_SCALE * k * 1.4) / k;
+    c.beginPath(); u.pts.forEach((q, n) => { const t = lmTile(q); if (n) c.lineTo(t.x, t.y); else c.moveTo(t.x, t.y); });
+    if (u.pts.length === 1) { const t = lmTile(u.pts[0]); c.lineTo(t.x + 0.1 / k, t.y); }
     c.stroke();
   }
-  c.strokeStyle = 'rgba(70,110,140,0.75)'; c.lineWidth = 1;
-  for (const r of RIVERS) { c.beginPath(); r.pts.forEach((q, n) => { const t = lmTile(q); if (n) c.lineTo(X(t.x), Y(t.y)); else c.moveTo(X(t.x), Y(t.y)); }); c.stroke(); }
-  // Grenzen zwischen Grafschaften
-  c.strokeStyle = 'rgba(92,62,30,0.55)'; c.lineWidth = 0.8; c.setLineDash([2.5, 2]);
-  c.beginPath();
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const a = own[j * N + i];
-    if (i + 1 < N) { const b = own[j * N + i + 1]; if (a && b && a !== b) { c.moveTo(X((i + 1) * LM_CELL), Y(j * LM_CELL)); c.lineTo(X((i + 1) * LM_CELL), Y((j + 1) * LM_CELL)); } }
-    if (j + 1 < N) { const b = own[(j + 1) * N + i]; if (a && b && a !== b) { c.moveTo(X(i * LM_CELL), Y((j + 1) * LM_CELL)); c.lineTo(X((i + 1) * LM_CELL), Y((j + 1) * LM_CELL)); } }
-  }
-  c.stroke(); c.setLineDash([]);
+  c.strokeStyle = 'rgba(70,110,140,0.75)'; c.lineWidth = Math.min(2.2, 0.8 + z * 0.15) / k;
+  for (const r of RIVERS) { c.beginPath(); r.pts.forEach((q, n) => { const t = lmTile(q); if (n) c.lineTo(t.x, t.y); else c.moveTo(t.x, t.y); }); c.stroke(); }
+  // Grenzen: zwischen Grafschaften fein gestrichelt, zwischen Reichen kräftig
+  // Ab etwa 1,5-fach nur die sichtbaren Stücke streichen: ein gestrichelter Pfad über ganz Europa hat bei starkem
+  // Zoom zu viele Strichstücke, dann lässt der Browser den ganzen Strich weg
+  const sicht = z < 1.5 ? null : lmSichtPfade(v, H / k);
+  c.strokeStyle = `rgba(92,62,30,${Math.min(0.7, 0.5 + z * 0.03)})`; c.lineWidth = Math.min(1.3, 0.75 + z * 0.06) / k; c.setLineDash([2.5 / k, 2 / k]);
+  c.stroke(sicht ? sicht.g : LM.grenzeG);
+  c.setLineDash([]);
+  c.strokeStyle = 'rgba(78,40,22,0.8)'; c.lineWidth = Math.min(2.6, 1.5 + z * 0.1) / k;
+  c.stroke(sicht ? sicht.r : LM.grenzeR);
   c.restore();
   // Küste
-  c.strokeStyle = '#4a3420'; c.lineWidth = 1.2; c.stroke(coast);
-  // Reiche, groß und blass
+  c.save(); kachel(); c.strokeStyle = '#4a3420'; c.lineWidth = 1.2 / k; c.stroke(LM.coastT); c.restore();
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const drin = (x, y, m = 0) => x > -m && x < W + m && y > -m && y < H + m;
+  // Reiche: weit weg groß und deutlich, näher heran blasser
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `600 ${Math.max(10, Math.round(W / 34))}px "IM Fell English SC", Georgia, serif`;
-  c.fillStyle = 'rgba(74,52,32,0.32)';
-  for (const [name, lon, lat] of LM_REALMS) { const t = lmTile([lon, lat]); if (t.x > view.x0 && t.x < view.x1 && t.y > view.y0 && t.y < view.y1) c.fillText(name.split('').join(' '), X(t.x), Y(t.y)); }
-  // Große Städte zur Orientierung
-  c.font = `italic 400 ${Math.max(10, Math.round(W / 46))}px "Alegreya", Georgia, serif`;
-  for (const id of LM_CITIES) {
-    const s = lmSite(id);
-    if (!s) continue;
-    const t = lmTile([s.lon, s.lat]), x = X(t.x), y = Y(t.y);
-    c.fillStyle = '#3a2614'; c.beginPath(); c.arc(x, y, 1.8, 0, Math.PI * 2); c.fill();
-    lmLabel(c, s.name, x + 4, y - 1, 'left', '#3a2614', 'rgba(240,228,200,0.85)');
+  c.font = `600 ${Math.round(Math.max(10, W / 34) * Math.min(1.8, 1 + (z - 1) * 0.2))}px "IM Fell English SC", Georgia, serif`;
+  c.fillStyle = `rgba(74,52,32,${z < 2.5 ? 0.36 : 0.2})`;
+  for (const [name, lon, lat] of LM_REALMS) { const t = lmTile([lon, lat]), x = X(t.x), y = Y(t.y); if (drin(x, y, 40)) c.fillText(name.split('').join(' '), x, y); }
+  // Große Städte zur Orientierung, solange die Grafschaftsnamen noch nicht dastehen
+  const voll = z >= 2.2;
+  if (!voll) {
+    c.font = `italic 400 ${Math.max(10, Math.round(W / 46))}px "Alegreya", Georgia, serif`;
+    for (const id of LM_CITIES) {
+      const s = lmSite(id);
+      if (!s) continue;
+      const t = lmTile([s.lon, s.lat]), x = X(t.x), y = Y(t.y);
+      if (!drin(x, y)) continue;
+      c.fillStyle = '#3a2614'; c.beginPath(); c.arc(x, y, 1.8, 0, Math.PI * 2); c.fill();
+      lmLabel(c, s.name, x + 4, y - 1, 'left', '#3a2614', 'rgba(240,228,200,0.85)');
+    }
   }
   // Sitze: frei ein Turm, vergeben das Wappen des Spielers mit Namen; deine Wahl golden umrandet
   const fs = Math.max(10, Math.round(W / 42));
   for (const s of seats) {
     const p = by.get(s.id), x = X(s.x), y = Y(s.y), mine = s.id === st.mine, hov = s.id === st.hover;
+    if (!drin(x, y, 24)) continue;
     if (p && p.arms) {
-      const w = mine ? 20 : 16;
+      const w = (mine ? 20 : 16) * Math.min(1.4, 1 + (z - 1) * 0.06);
       if (mine) { c.fillStyle = 'rgba(255,214,120,0.9)'; c.beginPath(); c.arc(x, y + w * 0.5, w * 0.82, 0, Math.PI * 2); c.fill(); }
       drawArms(c, p.arms, x, y - w * 0.08, w);
     } else {
@@ -190,14 +350,34 @@ export function drawLobbyMap(cv, st) {
       c.beginPath(); c.moveTo(x - 4, y + 4); c.lineTo(x - 4, y - 2); c.lineTo(x - 2.6, y - 2); c.lineTo(x - 2.6, y - 4); c.lineTo(x - 1, y - 4); c.lineTo(x - 1, y - 2); c.lineTo(x + 1, y - 2); c.lineTo(x + 1, y - 4); c.lineTo(x + 2.6, y - 4); c.lineTo(x + 2.6, y - 2); c.lineTo(x + 4, y - 2); c.lineTo(x + 4, y + 4); c.closePath(); c.fill();
     }
   }
-  // Namen: deine Grafschaft, die angezeigte und die der anderen (mit Spielername)
+  // Namen: zuerst deine Grafschaft, die unter dem Zeiger und die vergebenen (mit Spielername), dann, wenn nah genug,
+  // alle übrigen, soweit sie sich nicht überdecken
+  const belegt = [];
+  const frei = (x0, y0, x1, y1) => !belegt.some((r) => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]);
+  const reihe = seats.filter((s) => s.id === st.mine || s.id === st.hover || by.has(s.id))
+    .sort((a, b) => (b.id === st.mine) - (a.id === st.mine) || (b.id === st.hover) - (a.id === st.hover));
   c.font = `600 ${fs}px "Alegreya", Georgia, serif`;
-  for (const s of seats) {
-    const p = by.get(s.id), mine = s.id === st.mine, hov = s.id === st.hover;
-    if (!mine && !hov && !p) continue;
-    const x = X(s.x), y = Y(s.y) + (p ? (mine ? 26 : 22) : 13);
-    const txt = p && p.by ? `${SHIRES[s.id].name} · ${p.by}` : SHIRES[s.id].name;
+  for (const s of reihe) {
+    const p = by.get(s.id), mine = s.id === st.mine;
+    const x = X(s.x), y = Y(s.y) + (p && p.arms ? (mine ? 26 : 22) : 13);
+    if (!drin(x, y, 60)) continue;
+    const txt = p && p.by ? `${SHIRES[s.id].name} · ${p.by}` : SHIRES[s.id].name, w = c.measureText(txt).width;
     lmLabel(c, txt, x, y, 'center', mine ? '#5a1a08' : '#2a1a0c', 'rgba(250,240,214,0.92)');
+    belegt.push([x - w / 2 - 2, y - fs * 0.6, x + w / 2 + 2, y + fs * 0.6]);
+  }
+  if (voll) {
+    const fk = Math.round(Math.max(9, W / 60) * Math.min(1.35, 0.85 + z * 0.08));
+    c.font = `500 ${fk}px "Alegreya", Georgia, serif`;
+    for (const s of seats.slice().sort((a, b) => b.cells - a.cells)) {
+      if (reihe.includes(s)) continue;
+      const x = X(s.x), y = Y(s.y) + 11;
+      if (!drin(x, y)) continue;
+      const txt = SHIRES[s.id].name, w = c.measureText(txt).width;
+      const r = [x - w / 2 - 2, y - fk * 0.6, x + w / 2 + 2, y + fk * 0.6];
+      if (!frei(...r)) continue;
+      lmLabel(c, txt, x, y, 'center', '#3a2614', 'rgba(246,236,210,0.85)');
+      belegt.push(r);
+    }
   }
 }
 
@@ -210,8 +390,8 @@ function lmLabel(c, text, x, y, align, ink, halo) {
 // Welche Grafschaft liegt unter dem Zeiger (Fläche, sonst der nächste Sitz in 18 Pixeln)?
 export function lobbyMapPick(cv, px, py) {
   if (!LM) LM = lmBuild();
-  const { own, seats, view } = LM, W = cv.clientWidth || 400, k = W / (view.x1 - view.x0);
-  const tx = view.x0 + px / k, ty = view.y0 + py / k;
+  const { own, seats } = LM, v = lmView(cv), W = cv.clientWidth || 400, k = W / v.w;
+  const tx = v.x0 + px / k, ty = v.y0 + py / k;
   let best = null, bd = 18 / k;
   for (const s of seats) { const d = Math.hypot(s.x - tx, s.y - ty); if (d < bd) { bd = d; best = s.id; } }
   if (best) return best;
@@ -224,6 +404,6 @@ export function lobbyMapPick(cv, px, py) {
 // Für Tests: wo ein Sitz auf der gezeichneten Karte liegt (Pixel im Element)
 export function lobbyMapSeatPos(cv, id) {
   if (!LM) LM = lmBuild();
-  const s = LM.seats.find((x) => x.id === id), v = LM.view, k = (cv.clientWidth || 400) / (v.x1 - v.x0);
+  const s = LM.seats.find((x) => x.id === id), v = lmView(cv), k = (cv.clientWidth || 400) / v.w;
   return s ? { x: (s.x - v.x0) * k, y: (s.y - v.y0) * k } : null;
 }

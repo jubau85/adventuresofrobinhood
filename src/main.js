@@ -455,14 +455,14 @@ function gkDraw() {
   const seats = gkSeat ? [{ id: gkSeat, by: null, color: titleColor, arms: titleArms() }] : [];
   drawLobbyMap(cv, { seats, mine: gkSeat, hover: gkHover });
   const h = gkHover && lobbySeatInfo(gkHover), tip = byId('gk-maptip');
-  tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${gkHover === gkSeat ? ' · deine Wahl' : ' · Klick wählt'}` : 'Klick auf die Karte wählt deine Grafschaft.';
+  tip.textContent = h ? `${h.name} · Burg ${h.castle} (${h.realm})${gkHover === gkSeat ? ' · deine Wahl' : ' · Klick wählt'}` : 'Klick wählt deine Grafschaft · Mausrad oder + und − zoomen, Ziehen verschiebt.';
 }
 function gkSoon() { if (!gkReq) gkReq = requestAnimationFrame(() => { gkReq = 0; gkDraw(); }); }
 function gkPoint(e) { const cv = byId('gk-map'), r = cv.getBoundingClientRect(); return lobbyMapPick(cv, e.clientX - r.left, e.clientY - r.top); }
 function gkPick(id) { if (!id || !SHIRES[id]) return; gkSeat = id; gkFill(); gkSoon(); }
 function initGrossKarte() {
   const cv = byId('gk-map');
-  cv.addEventListener('pointermove', (e) => { const id = gkPoint(e); cv.style.cursor = id ? 'pointer' : 'default'; if (id !== gkHover) { gkHover = id; gkSoon(); } });
+  cv.addEventListener('pointermove', (e) => { const id = gkPoint(e); if (!e.buttons) cv.style.cursor = id ? 'pointer' : ''; if (id !== gkHover) { gkHover = id; gkSoon(); } });
   cv.addEventListener('pointerleave', () => { if (gkHover) { gkHover = null; gkSoon(); } });
   cv.addEventListener('click', (e) => gkPick(gkPoint(e)));
   byId('gk-seat').addEventListener('change', (e) => { gkPick(e.target.value); e.target.blur(); });

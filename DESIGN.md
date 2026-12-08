@@ -2591,3 +2591,11 @@ Was sich nicht ändert:
 - Stein: Rundbogen je Feld mit Wölbsteinen, halbe Vorköpfe an den Feldrändern (zwei Felder ergeben einen ganzen Pfeiler), Bruchsteinbrüstung mit Kalkstein-Deckplatten, Pflaster auf der Fahrbahn. Ecken sind gemauerte Blöcke.
 - render.js `drawBridgeSprite` nimmt zuerst das Baukastenbild (`kitPick`), sonst wie bisher.
 - `brueckeArt(W, i, j)` entscheidet je zusammenhängender Brücke einmal (Zwischenspeicher je Welt): Stein, wenn ein Feld der Brücke oder daneben gepflastert oder Steinweg ist, wenn die Brückenmitte nahe einer Stadt oder einem ummauerten Ort liegt (`clear + 6` Felder) oder in Flandern; sonst Holz.
+
+**Grafschaftskarte (W22).** shiremap.js, für `#gk-map` (große Kampagne) und `#lb-map` (Lobby):
+- `lmBuild` rechnet einmal die Grenzen im Raster (`LM_CELL` Felder je Zelle) als Pfade in Kachelmaß: `grenzeG` zwischen Grafschaften desselben Reichs, `grenzeR` zwischen Reichen, gleichartige Kanten einer Reihe zusammengefasst. Dazu `segG`/`segR` als Zahlenfelder und `coastT` (Küste).
+- Ausschnitt je Element-ID in `LMV` (`{x0, y0, w}` in Kacheln), damit er einen neuen Aufbau der Lobby übersteht. `lmClamp` hält ihn in `LM.view`, Zoom 1 bis `LM_ZOOM_MAX` (10).
+- Ausgaben: `lobbyMapZoom(cv, f, px, py)` (um den Zeiger), `lobbyMapPan`, `lobbyMapReset`, `lobbyMapZoomLevel`. `lmBind` hängt einmal je Element Mausrad, Ziehen (ab 5 px, mit Zeigerfang), Doppelklick und die Knopfleiste `.lm-zoom` an. Ein Klick bis 350 ms nach dem Ziehen wird in der Fangphase verschluckt.
+- Farben: `LM_FARBE` je Reich, je Grafschaft um 0, 16 oder 30 % aufgehellt. Spielergrafschaften mit der Spielerfarbe gemischt. `lmFarben` rechnet das Rasterbild nur neu, wenn sich Wahl, Zeiger oder Spieler ändern (Schlüssel `LM.offKey`), Verschieben und Zoomen zeichnen nur (etwa 3 ms je Bild).
+- Zeichnen in Kachelmaß (`kachel()`), Strichbreiten durch `k` geteilt. Ab 1,5-fach streicht `lmSichtPfade` nur die Grenzstücke im Ausschnitt: Ein gestrichelter Pfad über ganz Europa hat bei starkem Zoom zu viele Strichstücke, dann lässt Chrome den ganzen Strich weg.
+- Namen: Reiche weit weg groß, ab 2,5-fach blass. Große Städte bis 2,2-fach, danach alle Grafschaften, größte zuerst, ohne Überdeckung.
