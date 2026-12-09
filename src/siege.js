@@ -31,7 +31,7 @@ import { hasRoom } from './bergfried.js';
 import {
   newLedger, ledgerDay, stormAbstract, stormRatio, stormFactor, bestEntry, activeRing, activeKind, yieldChance, bribeChance,
   bribePrice, sallyResult, reliefBattle, blNews, canBuildWork, startWork, wallWear, SIEGE_WORKS, MAUER_NAME, ENTRY_NAME, foodDays,
-  defStock, useDefStock, goodName, werkeTag,
+  defStock, useDefStock, goodName, werkeTag, koenigLedger,
 } from './belagerung.js';
 
 // Welches Heer zieht gegen welche Fraktion, je nach Landesteil
@@ -230,6 +230,8 @@ export function imLagerBand(s, x, y) {
 
 // opts.makeUnits(pos): eigene Truppen statt der üblichen des Heeres (dein Aufgebot, holdings.js); opts.lead: du führst
 // opts.camp: das Lager steht genau dort (Lagerplatz, W3)
+// opts.koenig: Belagerung der kleinen Kampagne (kampagne.js): Das Heer des Königs bringt Bliden und Tross mit, zieht
+// nicht ab, und die schwache Besatzung hält nicht lange (belagerung.js koenigLedger)
 export function startSiege(target = null, armyType = null, scale = null, opts = {}) {
   if (G.siege) return false;
   const W = G.world, p = G.s.player, land = landAt(W, p.x, p.y);
@@ -250,6 +252,8 @@ export function startSiege(target = null, armyType = null, scale = null, opts = 
   army.siege = true; army.path = path; army.pathI = 0; army.wait = 0;
   G.siege = makeSiegeObj(target, army, camp, opts);
   rebuildUnits();
+  // Das Heer des Königs liegt schon vor der Burg: kein langer Anmarsch, die Bliden stehen gleich
+  if (opts.koenig) { lagerSofort(G.siege); return true; }
   if (opts.lead) return true;
   const own = isHome(target);
   const where = dirText(p, target);
@@ -262,7 +266,7 @@ function makeSiegeObj(target, army, camp, opts = {}) {
   // Bis zu drei Bliden in einer Reihe vor dem Lager (die erste ist sg.tre, wie der Mehrspieler sie kennt)
   const tres = [0, 1, 2].map((k) => ({ x: camp.x + Math.cos(ang) * 2.2 + Math.cos(ang + Math.PI / 2) * (k === 0 ? 0 : k === 1 ? 2.6 : -2.6), y: camp.y + Math.sin(ang) * 2.2 + Math.sin(ang + Math.PI / 2) * (k === 0 ? 0 : k === 1 ? 2.6 : -2.6), fired: -10, next: rand(2, 6) }));
   return {
-    site: target, army, def: null, camp, stage: 'anmarsch', t: 0, shotT: 4, lead: !!opts.lead, side: opts.lead ? 'att' : undefined,
+    site: target, army, def: null, camp, stage: 'anmarsch', t: 0, shotT: 4, lead: !!opts.lead, side: opts.lead ? 'att' : undefined, koenig: !!opts.koenig,
     tre: tres[0], tres, ang,
     tents: [0, 1, 2, 3, 4, 5].map((k) => ({ x: camp.x - Math.cos(ang) * (1.4 + (k % 2) * 1.1) + Math.cos(ang + Math.PI / 2) * (k - 2.5) * 1.2, y: camp.y - Math.sin(ang) * (1.4 + (k % 2) * 1.1) + Math.sin(ang + Math.PI / 2) * (k - 2.5) * 1.2 })),
     shots: [], L: null,
@@ -719,7 +723,9 @@ function siegeCtx(sg) {
   return {
     aW: sg.aW, dW: sg.dW,
     aMen, dMen, qa: quality(alive(sg.army) ? sg.army.members : []), qd: sg.L && sg.L.inKeep ? (sg.L.keepQ || 1) : quality(defMembers(sg)),
-    near: humanDist(s.x, s.y) < SIEGE_FAR, lead: !!sg.lead || sg.side === 'att', home: isHome(s) || isOwnSite(s),
+    // lead: du führst (dann baut das Lager nur, was du bezahlst); joined: du stehst nur bei den Belagerern, das Lager
+    // baut und entscheidet weiter selbst (früher galt das als Führen, und nach einer zerschlagenen Blide stand alles still)
+    near: humanDist(s.x, s.y) < SIEGE_FAR, lead: !!sg.lead, joined: sg.side === 'att', home: isHome(s) || isOwnSite(s),
     inside: !!(sg.walls && sg.walls.inside(p.x, p.y)),
   };
 }
@@ -760,17 +766,26 @@ function dropDefenders(sg, n) {
 }
 
 // ---------------------------------------------------------------- Ablauf
+// Das Heer steht ohne Anmarsch im Lager (fern von dir, oder das Heer des Königs, das schon vor der Burg liegt)
+function lagerSofort(sg) {
+  const army = sg.army;
+  for (const m of army.members) { const q = walkPt(sg.camp.x + rand(-1.5, 1.5), sg.camp.y + rand(-1.5, 1.5)); m.x = q.x; m.y = q.y; }
+  army.x = sg.camp.x; army.y = sg.camp.y; army.path = null;
+  beginBlockade(sg);
+}
 // Das Heer ist da: Tore zu, Besatzung auf die Posten, das Belagerungsbuch wird aufgeschlagen
 function beginBlockade(sg) {
   const s = sg.site, p = G.s.player, army = sg.army;
   sg.stage = 'belagerung'; sg.t = 0;
   setupWalls(sg);
   closeGates(sg);
-  sg.def = raiseDefenders(sg, sg.restoreDef ?? null);
+  // Die Besatzung der Königsbelagerung ist klein: Johanns Leute rechnen nicht mit dem König
+  sg.def = raiseDefenders(sg, sg.restoreDef ?? (sg.koenig && !isHeld(s) ? Math.max(8, Math.round(npcGarrison(s) * 0.5)) : null));
   // Deine Garnisonsbanner beziehen ihre Posten neben den Wachen
   repostDefenders(sg);
   if (!sg.L) {
     sg.L = newLedger(sg, army.members.length, defCount(sg));
+    if (sg.koenig) koenigLedger(sg.L);
     // Was vom letzten Mal noch zerschlagen ist
     for (const r of sg.L.rings) {
       const st = G.s.walls && G.s.walls[isHome(s) && outerR() && r.R === outerR() ? `${s.id}/a` : s.id];
@@ -814,7 +829,7 @@ export function updateSiege(dt) {
       if (sg.cmd && G.cmdSiegeHandback && G.cmdSiegeHandback(sg)) return dissolveSiege(sg);
       return resolveAbstract(sg);
     }
-    if (sg.stage === 'anmarsch') { for (const m of army.members) { m.x = sg.camp.x + rand(-1.5, 1.5); m.y = sg.camp.y + rand(-1.5, 1.5); } army.x = sg.camp.x; army.y = sg.camp.y; army.path = null; beginBlockade(sg); }
+    if (sg.stage === 'anmarsch') lagerSofort(sg);
     else if (sg.stage === 'sturm') stormFar(sg);
     return;
   }
@@ -939,7 +954,7 @@ function stormTick(sg, dt) {
   }
   const dNow = defCount(sg);
   if (dNow <= Math.max(1, Math.round(sg.dStart * 0.3)) || !alive(sg.def) && !(isHome(s) && garrisonTroops().length)) return ringTaken(sg);
-  if (army.members.length <= Math.round(sg.aStart * 0.6) || sg.t > 200) return stormRepelled(sg);
+  if (army.members.length <= Math.round(sg.aStart * 0.6) || sg.t > (L.koenig ? 320 : 200)) return stormRepelled(sg);
 }
 // Ein Sturm, bei dem niemand zusieht
 function stormFar(sg) {
@@ -996,6 +1011,11 @@ function enterKeep(sg, tell) {
   // Keiner mehr da, der sich in den Turm retten könnte: Die Burg ist gefallen (früher hielt ein leerer Bergfried weiter)
   if (!all.length) {
     if (tell) log(`Die Mauern von ${siteName(s)} sind gefallen, und es ist niemand mehr da, der sich in den Bergfried retten könnte.`, isOwnSite(s) || sg.side === 'def' || home ? 'bad' : 'good');
+    return endSiege(sg, 'gefallen');
+  }
+  // Vor dem König hält keiner im Turm aus: Weht das Löwenbanner im Hof, ergeben sich die letzten Männer Johanns
+  if (L.koenig) {
+    if (tell) log(`Die Mauern von ${siteName(s)} sind gefallen. Als das Löwenbanner des Königs im Hof weht, öffnen die letzten ${all.length} Mann die Tür des Bergfrieds und ergeben sich.`, sg.side === 'def' ? 'bad' : 'good');
     return endSiege(sg, 'gefallen');
   }
   L.keepQ = quality(all);
@@ -1097,7 +1117,7 @@ export function dailySiege() {
   // Tag für Tag holen sich die Belagerer, was vor den Mauern noch steht; eine Blide trifft auch Gebäude im Hof
   if (G.s.day > L.day0 && (isHome(s) || s.mpHome === 'peer')) heimBrand(s, GROUP_TYPES[sg.army.type].nom, 0.12, L.ring > 0 ? 'alle' : false, L.works.blide && !L.inKeep ? 0.05 * Math.min(3, L.works.blide) : 0);
   // Wer nicht selbst eingeschlossen ist, schickt Boten um Hilfe (die Seite des Ortes, solange kein Ring ums Lager geht)
-  if (!isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {
+  if (!L.koenig && !isOwnSite(s) && !isHome(s) && !L.relief && !L.works.ring && !L.askedAuto && G.s.day - L.day0 >= 2) {
     L.askedAuto = true;
     const t = armyOfFaction(s.faction);
     if (t && Math.random() < 0.45) { L.relief = { day: G.s.day + randInt(4, 8), men: randInt(30, 55), type: t, name: GROUP_TYPES[t].nom }; blNews(L, `Ein Bote ist durchgekommen: ${GROUP_TYPES[t].nom} soll zum Entsatz kommen.`); }
@@ -1288,7 +1308,7 @@ export function restoreSiege() {
   if (b.herrHeer) army.herrHeer = b.herrHeer;
   for (const m of army.members) { m.x = pos.x + rand(-1.5, 1.5); m.y = pos.y + rand(-1.5, 1.5); }
   army.siege = true; army.path = null; army.wait = 0;
-  const sg = G.siege = makeSiegeObj(s, army, b.camp, { lead: b.lead });
+  const sg = G.siege = makeSiegeObj(s, army, b.camp, { lead: b.lead, koenig: !!(b.L && b.L.koenig) });
   sg.L = b.L; sg.side = b.side || (b.lead ? 'att' : undefined); sg.noTake = b.noTake; sg.levy = b.levy;
   if (b.cmd && G.cmdAdoptArmy && G.cmdAdoptArmy(b.cmd, army, s)) sg.cmd = b.cmd;
   sg.restoreDef = b.def;
@@ -1324,6 +1344,15 @@ function resolveAbstract(sg) {
   endSiege(sg, held ? 'abgewehrt' : 'gefallen', !held && (isHome(s) || sg.lead) ? false : true);
 }
 
+// Kleine Kampagne (kampagne.js): Es gibt nur eine Belagerung zur Zeit. Eine ferne, die dich nichts angeht, wird gleich
+// ausgewürfelt, damit das Heer des Königs vor Nottingham nicht warten muss.
+export function siegeAusrechnen() {
+  const sg = G.siege;
+  if (!sg || sg.mirror || concernsPlayer(sg)) return false;
+  if (sg.cmd && G.cmdSiegeHandback && G.cmdSiegeHandback(sg)) { dissolveSiege(sg); return true; }
+  resolveAbstract(sg);
+  return !G.siege;
+}
 // Die Belagerung löst sich auf, ohne Ausgang (ein Heerführer belagert gerechnet weiter, heerfuehrer.js)
 function dissolveSiege(sg) {
   closePassage(sg);

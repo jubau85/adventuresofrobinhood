@@ -114,6 +114,9 @@ function newGame(opts) {
   if (opts.test) { G.s.testfeld = opts.test; G.s.cheat = { used: true }; }
   // Kleine Kampagne: Die Welt hat nur England und Wales; beim Laden wird sie wieder so erzeugt (save.js)
   if (G.world.england) G.s.england = true;
+  // Kleine Kampagne aus der Ruine: Der Vogt hat etwas Gold und Holz gerettet, genug für Holzfällerlager, Rittersaal und
+  // Palisade (kampagne.js, Kapitel „Aus Trümmern eine Burg“)
+  if (G.s.england && start === 'ruine') { G.s.gold = 500; G.s.castle.storage.holz = 45; }
   const squire = makeUnit({ kind: 'companion', cls: 'knecht', name: 'Oswin Langbein', level: 1, eq: { ...CLASSES.knecht.start }, status: 'party' });
   squire.wage = CLASSES.knecht.wage;
   placeNear(squire, player.x, player.y, 1);
@@ -137,7 +140,7 @@ function newGame(opts) {
   else if (opts.test) log('Testfeld: eine eigene kleine Karte mit einem weiten Feld, Ashcombe als Probeburg und Nottingham zum Belagern. Der Testmodus (F9) hat alle Proben; gespeichert wird hier nichts. Zurück geht es über das Menü (Esc) mit „Neues Spiel“.', 'gold');
   else if (start === 'ruine') {
     log(`Willkommen in ${homeName()}, ${name}. Die Burg ist eine Ruine, aber sie gehört dir.`, 'gold');
-    log('Tritt an die Ruine (E) und errichte ein Holzfällerlager und einen Rittersaal. Aufträge gibt es in den Siedlungen.');
+    log(G.s.england ? 'Tritt an die Ruine (E). Der Ratgeber am Bildrand führt dich Schritt für Schritt vom Burgstall zur Holzburg.' : 'Tritt an die Ruine (E) und errichte ein Holzfällerlager und einen Rittersaal. Aufträge gibt es in den Siedlungen.');
   } else {
     log(`Willkommen in ${homeName()}, ${name}. Die Burg ist eine ${START_CASTLES[start].name} und gehört dir.`, 'gold');
     log(`${START_CASTLES[start].text} Tritt an die Burg (E) und baue sie weiter aus. Aufträge gibt es in den Siedlungen.`);
@@ -400,7 +403,8 @@ function buildSetupForm() {
     // Erst die Ladetafel zeigen, dann die Welt erzeugen (das dauert einige Sekunden)
     showLoading('Die Welt wird erschaffen …');
     const seed = (Math.random() * 2147483647) | 0;
-    buildWorldThen(seed, false, () => newGame({ ...o, castleName: 'Ashcombe', seed, england: true }), true);
+    // Wie in der Vorgeschichte beginnst du im verfallenen Burgstall (kampagne.js führt von der Ruine zur Holzburg)
+    buildWorldThen(seed, false, () => newGame({ ...o, castleName: 'Ashcombe', seed, england: true, start: 'ruine' }), true);
   });
   // Große Kampagne: Name, Wappen, Grafschaft und Burg selbst wählen; du beginnst als Herr der Grafschaft (wie im Mehrspieler)
   byId('btn-gross').addEventListener('click', () => titleStep('gross'));

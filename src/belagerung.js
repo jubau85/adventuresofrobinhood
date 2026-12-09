@@ -23,6 +23,8 @@ export const MAUER_NAME = { offen: 'offener Ort', holz: 'Palisade', stein: 'Stei
 const BLIDE_DMG = { holz: 0.15, stein: 0.08, festung: 0.055, bergfried: 0.035 };
 // Was die Verteidiger nachts ausbessern
 const REPAIR = 0.03;
+// Königsbelagerung (kleine Kampagne, siege.js opts.koenig): schwere Bliden des Königs, die Mauer bricht in zwei, drei Tagen
+const KOENIG_WUCHT = 4;
 
 // Belagerungswerke der Angreifer: Kosten (Holz und Eisen aus dem Tross; beim Stollen Schweinefett), Bautage, Anzahl
 export const SIEGE_WORKS = {
@@ -119,6 +121,21 @@ export function newLedger(sg, aMen, dMen) {
   return L;
 }
 
+// Das Heer des Königs (kleine Kampagne): zwei Bliden stehen gleich, der Tross bringt Holz und Eisen, die Besatzung
+// hat kaum Pech und Steine. Die Bliden schlagen viermal so hart (in zwei Tagen klafft die Bresche), das Heer zieht nicht
+// ab (ledgerDay), und sobald die Mauer offen ist, kommt jeden Tag ein Herold.
+export function koenigLedger(L) {
+  L.koenig = true;
+  if (!L.rings.length) return L;
+  L.works.blide = Math.max(L.works.blide || 0, 2);
+  L.build = L.build.filter((b) => b.id !== 'blide');
+  L.holz += 120; L.eisen += 30;
+  L.pech = Math.min(L.pech, 3); L.stein = Math.min(L.stein, 24); L.brand = Math.min(L.brand, 2);
+  L.aFood = Math.max(L.aFood, 12);
+  blNews(L, 'Die Zimmerleute des Königs richten zwei Bliden auf, kaum dass das Lager steht.');
+  return L;
+}
+
 export function blNews(L, text) {
   L.news.push({ day: G.s.day, text });
   if (L.news.length > 8) L.news.shift();
@@ -179,6 +196,8 @@ export function yieldChance(sg, aMen, dMen, qa = 1, qd = 1) {
   if (r > 2) c += 0.18; else if (r > 1.3) c += 0.08;
   if (L.dSick > 0.3) c += 0.1;
   if (L.relief) c -= 0.35;
+  // Vor dem Löwenbanner des Königs wanken Johanns Leute, erst recht, wenn die Mauer offen ist
+  if (L.koenig) c += 0.06 + (activeRing(L) && activeRing(L).hp <= 0 ? 0.3 : 0);
   // Wesen des Burgherrn: Rot ergibt sich kaum, Grün schont die Seinen, Blau rechnet die Übermacht, Gelb liest die Zeichen
   const w = sg.dW;
   if (w) {
@@ -220,6 +239,8 @@ function aiNextWork(L) {
   const want = [];
   if (L.inKeep) want.push('stollen', 'ramme');
   else if (L.rings.length) {
+    // Das Heer des Königs: erst die dritte Blide, dann Leitern
+    if (L.koenig) { if (has('blide') < 3) want.push('blide'); if (!has('leitern')) want.push('leitern'); }
     if (!has('blide')) want.push('blide');
     if (!has('ring')) want.push('ring');
     if (has('blide') < 2) want.push('blide');
@@ -263,9 +284,10 @@ export function ledgerDay(sg, ctx) {
   const say = (t) => blNews(L, t);
   // --- Werke: Bau schreitet voran; fertig ist fertig
   werkeTag(L, ev);
+  const kg = !!L.koenig;
   if (!ctx.lead) {
-    // Holzfäller und Schmiede des Trosses
-    L.holz += 12 + Math.round(ctx.aMen * 0.1); L.eisen += 2;
+    // Holzfäller und Schmiede des Trosses (der Tross des Königs bringt mehr)
+    L.holz += (kg ? 50 : 12) + Math.round(ctx.aMen * 0.1); L.eisen += kg ? 10 : 2;
     for (let k = 0; k < 2; k++) {
       const id = aiNextWork(L);
       if (!id) break;
@@ -284,7 +306,7 @@ export function ledgerDay(sg, ctx) {
   // --- Blide: Wer nicht zusah, dem rechnet der Tag die Steine zu (wer zusah, hat sie fliegen sehen, siege.js)
   if (ring && ring.hp > 0 && L.works.blide) {
     const share = 1 - clamp(L.nearT / 240, 0, 1);
-    ring.hp -= L.works.blide * BLIDE_DMG[ring.kind] * rand(0.8, 1.2) * share;
+    ring.hp -= L.works.blide * BLIDE_DMG[ring.kind] * (kg ? KOENIG_WUCHT : 1) * rand(0.8, 1.2) * share;
     if (ring.hp <= 0) { ring.hp = 0; say('Die Blide hat die Mauer gebrochen: Eine Bresche klafft.'); ev.push({ k: 'bresche', how: 'blide' }); }
   }
   L.nearT = 0;
@@ -293,16 +315,16 @@ export function ledgerDay(sg, ctx) {
     const mat = blAtHome(sg.site) ? (blStock(sg, 'stein') >= 3 ? 'stein' : (G.s.castle.storage.holz || 0) >= 4 ? 'holz' : null) : 'frei';
     if (mat === 'stein') blUse(sg, 'stein', 3);
     else if (mat === 'holz') G.s.castle.storage.holz -= 4;
-    ring.hp = Math.min(1, ring.hp + (mat ? REPAIR : REPAIR / 3));
+    ring.hp = Math.min(1, ring.hp + (mat && !kg ? REPAIR : REPAIR / 3));
   }
   // --- Kriegsgerät der Verteidiger: Steinwerfer gegen die Blide, Brandpfeile gegen Turm und Ramme, Gegenmine gegen den Stollen
   const wehr = blAtHome(sg.site) ? bSum('wehr') : ring && ring.kind !== 'holz' ? 1 : 0;
-  if (L.works.blide && blStock(sg, 'stein') >= 6 && (wehr || kind !== 'holz') && Math.random() < 0.08 + wehr * 0.04) {
+  if (L.works.blide && blStock(sg, 'stein') >= 6 && (wehr || kind !== 'holz') && Math.random() < (0.08 + wehr * 0.04) * (kg ? 0.5 : 1)) {
     blUse(sg, 'stein', 6); L.works.blide--; L.aMor -= 4;
     say('Ein Steinwurf von der Mauer zerschlägt eine Blide der Belagerer.'); ev.push({ k: 'zerstoert', id: 'blide' });
   }
   const burnable = ['turm', 'ramme'].find((id) => L.works[id]);
-  if (burnable && blStock(sg, 'brand') >= 1 && Math.random() < 0.16) {
+  if (burnable && blStock(sg, 'brand') >= 1 && Math.random() < (kg ? 0.08 : 0.16)) {
     blUse(sg, 'brand', 1); L.works[burnable] = 0; L.aMor -= 5;
     say(`Brandpfeile mit Teer: ${SIEGE_WORKS[burnable].name} der Belagerer geht in Flammen auf.`); ev.push({ k: 'zerstoert', id: burnable });
   }
@@ -353,6 +375,8 @@ export function ledgerDay(sg, ctx) {
   L.aMor += (day > 4 ? -1.2 : 0) - (L.aFood <= 0 ? 7 : 0) - L.aSick * 8 + (ring && ring.hp <= 0 ? 2 : 0) + (L.inKeep ? 2 : 0);
   L.dMor += -0.6 - (starving ? 9 : 0) - (L.water === 0 ? 16 : 0) - L.dSick * 10 - (ring && ring.hp <= 0 ? 3 : 0) + (L.relief ? 5 : 0) + (ctx.inside ? 3 : 0) + (L.inKeep ? -2 : 0);
   L.aMor = clamp(L.aMor, 0, 100); L.dMor = clamp(L.dMor, 0, 100);
+  // Das Heer des Königs hat Brot, Ärzte und den König im Rücken: Es hungert nicht und verliert den Mut nicht
+  if (kg) { L.aFood = Math.max(L.aFood, 8); L.aSick = Math.min(L.aSick, 0.05); L.aMor = Math.max(L.aMor, 60); }
   // --- Entscheidungen der Angreifer (ohne dich): stürmen, verhandeln, abziehen
   if (!ctx.lead) {
     const r = stormRatio(sg, ctx.aMen, ctx.dMen, ctx.qa, ctx.qd), entry = bestEntry(L);
@@ -362,20 +386,21 @@ export function ledgerDay(sg, ctx) {
     const aw = ctx.aW, rot = wesenAnteil(aw, 'rot'), gruen = wesenAnteil(aw, 'gruen'), blau = wesenAnteil(aw, 'blau');
     const omen = aw ? omenFuer(aw) : 0;
     const limit = aw ? 45 + Math.round(blau * 20 - gruen * 15) : 45;
-    if (L.aMor <= 8 + (aw ? gruen * 15 : 0) || ctx.aMen < L.aMen0 * 0.3 || day > limit) { ev.push({ k: 'abzug' }); return ev; }
+    if (!kg && (L.aMor <= 8 + (aw ? gruen * 15 : 0) || ctx.aMen < L.aMen0 * 0.3 || day > limit)) { ev.push({ k: 'abzug' }); return ev; }
     // Wurde der Sturm auf diesem Weg eben abgeschlagen, wartet das Heer auf eine Bresche, mehr Männer oder Hunger drinnen
-    const rep = L.repelled, again = rep && rep.entry === entry && G.s.day - rep.day < (aw ? Math.round(4 - rot * 2) : 4) && r < (rep.ratio || 0) * 1.25 && !desperate;
+    const rep = L.repelled, again = rep && rep.entry === entry && G.s.day - rep.day < (kg ? 1 : aw ? Math.round(4 - rot * 2) : 4) && r < (rep.ratio || 0) * 1.25 && !desperate;
     const fk = aw ? 0.75 + wesenWert(aw, 'angriff') * 0.25 - omen * 0.25 : 1;
-    const need = (entry === 'leitern' ? 1.5 - (aw ? rot * 0.3 : 0) : 1.25) * fk;
+    const need = kg && entry === 'bresche' ? 0.8 : (entry === 'leitern' ? 1.5 - (aw ? rot * 0.3 : 0) : 1.25) * fk;
     const waits = aw && blau >= 0.5 && entry !== 'bresche' && entry !== 'offen' && !desperate;
     if (entry && !again && !waits && (r >= need || (desperate && r >= 0.95))) {
       if (aw && omen > 0.3 && wesenAnteil(aw, 'gelb') >= 0.4) say('Die Zeichen stehen günstig. Mit Gesang und erhobenen Fahnen rückt das Heer zum Sturm vor.');
       ev.push({ k: 'sturm', entry, r }); return ev;
     }
     if (waits && entry && r >= need && !L.saidWait) { L.saidWait = true; say('Der Feldherr lässt nicht stürmen. Er will die Burg aushungern, bis eine Bresche klafft.'); }
-    if (desperate && r < 0.7 && L.aMor < 20) { ev.push({ k: 'abzug' }); return ev; }
+    if (!kg && desperate && r < 0.7 && L.aMor < 20) { ev.push({ k: 'abzug' }); return ev; }
     // Ein Herold vor dem Tor: Übergabe gegen freien Abzug (Grün schickt ihn früh und oft)
-    const herold = aw && gruen >= 0.4 ? day >= 2 && day % 2 === 0 : day >= 3 && day % 4 === 3;
+    // Vor dem König: Erst wenn die Bresche klafft (oder nach vier Tagen), schickt er den Herold, vorher lacht der Sheriff nur
+    const herold = kg ? day >= 1 && (!ring || ring.hp <= 0 || day >= 4) : aw && gruen >= 0.4 ? day >= 2 && day % 2 === 0 : day >= 3 && day % 4 === 3;
     if (herold || (day >= 3 && (L.hunger || L.thirst))) ev.push({ k: 'herold' });
   }
   // --- Die Verteidiger geben auf, wenn nichts mehr geht
@@ -429,7 +454,7 @@ export function wallWear(L, dt, dayLen) {
   const r = activeRing(L);
   L.nearT += dt;
   if (!r || r.hp <= 0 || !L.works.blide) return false;
-  r.hp = Math.max(0, r.hp - L.works.blide * BLIDE_DMG[r.kind] * dt / dayLen);
+  r.hp = Math.max(0, r.hp - L.works.blide * BLIDE_DMG[r.kind] * (L.koenig ? KOENIG_WUCHT : 1) * dt / dayLen);
   return r.hp <= 0;
 }
 export function goodName(k) { return GOODS[k] ? GOODS[k].name : k; }
