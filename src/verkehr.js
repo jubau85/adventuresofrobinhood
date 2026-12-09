@@ -9,6 +9,9 @@
 //   bringen die Truhen in deren Hauptstadt (TAX_CAPITALS: London, Rouen, Chinon und Dublin für Johann und das
 //   normannische Aufgebot, Paris, Trifels, Braunschweig, Roskilde, Krakau, Posen, Edinburgh, Limerick ...). Wer sie
 //   überfällt, hat die Truhe.
+// - Kleine Kampagne (kampagne.js): Der Steuereintreiber des Vogts kommt erst, wenn die Holzburg steht (Kapitel „Der
+//   Steuereintreiber“, G.kampagneSteuerSperre), dann mit einer eigenen Forderung (G.kgSteuerSenden). Den Steuerzug
+//   überfällst du danach mit Robert Locksleys Leuten an der Straße (G.kgLauer, Gruppe steuer_lauer).
 import { G, log, homeName, addHook } from './state.js';
 import { GROUP_TYPES, DAYS_PER_SEASON, LAND_GOODS, GOODS, FACTIONS, T, MAP_S } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup, hinterMauern } from './units.js';
@@ -134,6 +137,8 @@ addHook('onGroupArrive', (g) => {
 });
 
 addHook('onGroupDestroyed', (g) => {
+  // Kleine Kampagne: der Steuerzug, den du mit Robert Locksley überfällst (G.kgLauer)
+  if (g.kgLauer && G.kampagneLauerSieg) G.kampagneLauerSieg(g);
   // Die Geldtruhe des Steuereintreibers
   if (g.chest && !(g.lastKiller && g.lastKiller.team === 'remote')) {
     G.s.gold += g.chest;
@@ -425,22 +430,28 @@ function taxArrive(g) {
 
 // Vor deinem Tor: zahlen oder verweigern
 function collectFromPlayer(g) {
-  const owed = Math.round(G.s.taxOwed || 0);
+  // Kleine Kampagne: Der erste Steuereintreiber kommt mit einer eigenen Forderung (kampagne.js, G.kgSteuerSenden)
+  const kg = g.kgForderung != null;
+  const owed = kg ? g.kgForderung : Math.round(G.s.taxOwed || 0);
   const C = capOf(g), capName = C ? C.name : 'London';
+  const kgDa = (paid, refused) => { if (kg && G.kampagneSteuerDa) G.kampagneSteuerDa(paid, refused, g.chest); };
   const leave = () => { g.taxRun = 'haupt'; g.taxTarget = null; g.chestFrom = g.chestFrom || 'dem West Riding'; sendTo(g, C || london()); };
-  if (owed <= 0) { leave(); return; }
+  if (owed <= 0) { leave(); kgDa(0, false); return; }
   const pay = () => {
     const paid = Math.min(owed, G.s.gold);
     G.s.gold -= paid; G.s.taxOwed = owed - paid; g.chest += paid;
     if (paid < owed) { changeRep('normannen', -4); log(`Der Steuereintreiber nimmt, was da ist: ${paid} von ${owed} Gold. Der Rest bleibt angeschrieben, und der Vogt ist verärgert.`, 'bad'); }
-    else log(`Du zahlst dem Steuereintreiber ${paid} Gold Abgaben für das Vierteljahr. Er zieht mit seiner Truhe weiter nach ${capName}.`);
+    else log(kg ? `Zähneknirschend zahlst du dem Steuereintreiber ${paid} Gold. Er lässt sie in seine Truhe zählen, nickt seinen Wachen zu und zieht weiter nach ${capName}.`
+      : `Du zahlst dem Steuereintreiber ${paid} Gold Abgaben für das Vierteljahr. Er zieht mit seiner Truhe weiter nach ${capName}.`);
     leave();
+    kgDa(paid, false);
   };
   const refuse = () => {
     changeRep('normannen', -10); changeRep('sachsen', 3); changeRep('waldleute', 2);
     G.s.taxOwed = Math.round(owed * 1.25);
     log(`Du schickst den Steuereintreiber mit leeren Händen weg. Der Vogt wird das nicht vergessen (Normannen −10), aber die Sachsen erzählen es sich gern. Angeschrieben bleiben jetzt ${G.s.taxOwed} Gold.`, 'bad');
     leave();
+    kgDa(0, true);
   };
   const p = G.s.player, home = castleSite();
   const present = home && Math.hypot(p.x - home.x, p.y - home.y) < 40 && !G.s.abroad;
@@ -451,11 +462,48 @@ function collectFromPlayer(g) {
     if (paid < owed) changeRep('normannen', -4);
     log(`Der Steuereintreiber des Vogts war in ${homeName()}. Dein Verwalter hat ${paid} Gold gezahlt${paid < owed ? `, ${owed - paid} Gold bleiben angeschrieben` : ''}. Er zieht mit der Truhe nach ${capName}: gut ${Math.round(g.chest / 50) * 50} Gold.`, paid < owed ? 'bad' : '');
     leave();
+    kgDa(paid, false);
+    return;
+  }
+  if (kg) {
+    // Steht Robert Locksley neben dir, hat er dazu etwas zu sagen (kampagne.js)
+    const wort = G.kampagneSteuerWort ? G.kampagneSteuerWort() : '';
+    confirmDialog(`Der Steuereintreiber des Vogts steht mit seinen Bewaffneten vor dem Tor von ${homeName()}. Er verlangt ${owed} Gold: die Abgaben für das Vierteljahr und für die Jahre, in denen ${homeName()} brachlag, „damit alles seine Ordnung hat“. Hinter ihm stehen deine Bauern und schweigen. Manchen hat er schon die letzte Ziege genommen. Seine Truhe bringt er danach nach ${capName}, zu Prinz Johanns Leuten.${wort ? ` ${wort}` : ''}`,
+      `Zähneknirschend zahlen (${owed} Gold)`, pay, null, { label: 'Verweigern', fn: refuse });
     return;
   }
   confirmDialog(`Der Steuereintreiber des Vogts steht mit seiner Wache vor dem Tor von ${homeName()} und verlangt die Abgaben für das Vierteljahr: ${owed} Gold. Danach bringt er seine Truhe nach ${capName}.`,
     `Zahlen (${owed} Gold)`, pay, null, { label: 'Verweigern', fn: refuse });
 }
+
+// Kleine Kampagne: Der Steuereintreiber des Vogts bricht mit der Forderung der Kampagne zu dir auf
+G.kgSteuerSenden = (forderung) => {
+  const vogt = siteById(HOME_SHIRE);
+  const g = vogt && castleSite() && sendCollector(vogt, 'spieler', Math.round(shireTax(HOME_SHIRE) * DAYS_PER_SEASON * 0.5), SHIRES[HOME_SHIRE].name);
+  if (!g) return null;
+  g.kgSteuer = true; g.kgForderung = forderung;
+  return g;
+};
+// Der Hinterhalt: Robert Locksleys Leute liegen 25 bis 40 Felder von deiner Burg am Weg, der Steuerzug kommt ein Stück
+// weiter die Straße herauf und wartet, bis du bei ihnen bist (G.kgLauerLos). Unter den Kapuzen erkennt dich keiner: Der
+// Vogt erfährt nicht, wer dabei war (steuer_lauer kostet kein Ansehen bei den Normannen).
+GROUP_TYPES.steuer_lauer = { ...GROUP_TYPES.steuer, nom: 'Der Steuerzug des Vogts', acc: 'den Steuerzug des Vogts', count: 0,
+  members: [['vogt', 1, 1], ['soldat', 3, 4]], kill: { waldleute: 12, sachsen: 4 } };
+G.kgLauer = (ort, truhe) => {
+  const spot = wegSpot(ort.x, ort.y, 25, 40);
+  const band = spot && spawnGroup('waldleute', { pos: spot, scale: 2 });
+  if (!band) return null;
+  band.kgLocksley = true; band.wait = 99999; band.path = null; band.forced = null;
+  // Nach seiner Runde durch die Dörfer kommt der Zug von weiter draußen die Straße herauf, auf die Bande zu
+  const dd = Math.hypot(spot.x - ort.x, spot.y - ort.y) || 1;
+  const from = wegSpot(spot.x, spot.y, 14, 20, (spot.x - ort.x) / dd, (spot.y - ort.y) / dd);
+  const zug = from && spawnGroup('steuer_lauer', { pos: from });
+  if (!zug) { removeGroup(band); return null; }
+  zug.kgLauer = true; zug.chest = truhe; zug.chestFrom = 'dem West Riding'; zug.wait = 99999; zug.path = null; zug.forced = null;
+  return { band: band.id, zug: zug.id, x: spot.x, y: spot.y };
+};
+// Der Zug setzt sich in Bewegung, auf die Bande zu
+G.kgLauerLos = (zug, x, y) => { zug.forced = { x, y }; zug.path = null; zug.wait = 0; };
 
 // Jeden Tag: am Steuertag brechen die Steuereintreiber auf
 function dailyTaxes() {
@@ -465,7 +513,9 @@ function dailyTaxes() {
   const home = castleSite();
   // Zu dir: solange der Vogt in Pontefract sitzt und Abgaben angeschrieben sind
   const vogt = siteById(HOME_SHIRE);
-  if (home && G.s.taxOwed > 0 && vogt && !ownsHomeShire() && !isAlly('normannen')) {
+  // Kleine Kampagne: erst, wenn der Steuereintreiber im Kapitel „Der Bogenschütze aus dem Sherwood“ da war
+  const sperre = !!(G.kampagneSteuerSperre && G.kampagneSteuerSperre());
+  if (home && G.s.taxOwed > 0 && vogt && !ownsHomeShire() && !isAlly('normannen') && !sperre) {
     const g = sendCollector(vogt, 'spieler', Math.round(shireTax(HOME_SHIRE) * DAYS_PER_SEASON * 0.5), SHIRES[HOME_SHIRE].name);
     if (g) log(`Der Steuereintreiber des Vogts ist von ${vogt.name} aufgebrochen. In ein paar Tagen steht er vor dem Tor von ${homeName()} und will ${Math.round(G.s.taxOwed)} Gold.`);
   }

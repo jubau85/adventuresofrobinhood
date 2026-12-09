@@ -189,6 +189,9 @@ body.felder-fest #battlebar .grip { display: none; }
 #kunde .muted { font-size: 12px; }
 #kunde canvas { display: block; width: 168px; height: 238px; margin: 2px auto 8px; }
 #kunde.mit-bild { width: min(400px, calc(100% - 24px)); }
+/* Gespräch in der kleinen Kampagne: eine Zeile je Sprecher */
+#kunde.gespraech { width: min(560px, calc(100% - 24px)); }
+#kunde.gespraech p { white-space: pre-line; text-align: left; }
 /* Hochzeit (hochzeit.js): Bild des Paares, Warenliste */
 .hz-kopf { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 8px; }
 .hz-kopf p { margin: 0 0 6px; }

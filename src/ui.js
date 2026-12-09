@@ -3567,7 +3567,10 @@ export function initUI() {
     const cv = byId('kunde-bild'), bild = opt && opt.bild;
     if (cv) { cv.hidden = !bild; if (bild === 'hochzeit') hochzeitBild(cv); }
     kunde.classList.toggle('mit-bild', !!bild);
-    clearTimeout(kundeT); kundeT = setTimeout(() => { kunde.hidden = true; }, bild ? 60000 : 30000);
+    // Gespräch (kampagne.js): eine Zeile je Sprecher, links ausgerichtet, länger zum Lesen
+    const gespraech = !bild && String(text).includes('\n');
+    kunde.classList.toggle('gespraech', gespraech);
+    clearTimeout(kundeT); kundeT = setTimeout(() => { kunde.hidden = true; }, bild ? 60000 : gespraech ? 50000 : 30000);
   };
   // Schlachtleiste (banner.js): sofort beim Drücken, weil sie sich laufend erneuert
   const bar = byId('battlebar');

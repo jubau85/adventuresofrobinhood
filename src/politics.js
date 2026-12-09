@@ -59,8 +59,9 @@ const QUEST_MIX = {
   halle: [['banditen', 3], ['bote', 2], ['kopfgeld', 2]],
   mine: [['banditen', 3], ['bote', 2], ['geleit', 1]],
 };
-// Die Waldleute vergeben ihre eigenen Aufträge; die Normannen schicken dazu Wilderern nach
-const QUEST_MIX_FACTION = { waldleute: [['ueberfall', 3], ['bote', 2]] };
+// Die Waldleute vergeben ihre eigenen Aufträge (Steuerkassen erleichtern, Wildbret für die hungernden Dörfer, Nachrichten);
+// die Normannen schicken dazu Wilderern nach
+const QUEST_MIX_FACTION = { waldleute: [['ueberfall', 3], ['wildbret', 2], ['bote', 2]] };
 const QUEST_EXTRA = { normannen: [['jagd', 1]] };
 function questType(site) {
   let mix = QUEST_MIX_FACTION[site.faction] || QUEST_MIX[site.type] || [['bote', 2], ['banditen', 2]];
@@ -156,6 +157,16 @@ export function makeQuest(site, wahl = null) {
       q.title = 'Wilderer stellen';
       q.desc = 'Waldleute wildern im Forst des Barons. Stell sie zur Rede, notfalls mit dem Schwert.';
       break;
+    case 'wildbret': {
+      // Gewildertes Fleisch für die Dörfer, denen der Vogt das Letzte genommen hat: eine Lieferung ins Lager
+      const qty = randInt(4, 8);
+      q.type = 'lieferung'; q.good = 'fleisch'; q.qty = qty; q.wild = true;
+      q.days = 6;
+      q.reward = { gold: Math.round(qty * GOODS.fleisch.base * 1.2 + 15), rep: randInt(7, 10), renown: 1 };
+      q.title = `Wildbret für die Dörfer (${qty} Fleisch)`;
+      q.desc = `Die Dörfer am Wald hungern, seit der Vogt den Zehnt verdoppelt hat. Bring ${qty} Fleisch ins Lager, gejagt oder gekauft. Woher das Wild stammt, fragt hier keiner.`;
+      break;
+    }
     case 'ueberfall':
       q.days = 5;
       q.reward = { gold: randInt(60, 120), rep: randInt(10, 14), renown: 3 };
@@ -276,6 +287,8 @@ export function rewardQuest(q, by = null) {
   if (!by) { laufPlus(G.s.player, 'auftraege'); if (q.heimlich) laufPlus(G.s.player, 'heimlich'); }
   G.s.quests = G.s.quests.filter((x) => x !== q);
   G.s.stats.quests++;
+  // Kleine Kampagne: ein Auftrag aus Robert Locksleys Lager (kampagne.js)
+  if (G.kampagneAuftrag) G.kampagneAuftrag(q);
 }
 function reward(q) { rewardQuest(q); }
 

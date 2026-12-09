@@ -304,6 +304,21 @@ function spawnWild(kind, count, far) {
   }
 }
 
+// Kleine Kampagne (kampagne.js, Jagdlehre): ein paar Stück Wild im Wald nahe x, y (r0 bis r1 Felder entfernt).
+// Gibt zurück, ob ein Platz im Wald gefunden wurde.
+export function wildBei(kind, x0, y0, r0, r1) {
+  if (tierGast() || !G.world) return false;
+  const W = G.world;
+  for (let k = 0; k < 400; k++) {
+    const a = Math.random() * Math.PI * 2, r = r0 + Math.random() * (r1 - r0);
+    const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r;
+    if (tileAt(W, x, y) !== T.FOREST) continue;
+    addHerd(kind, { x, y }, kind === 'hirsch' ? 2 : 3, 5);
+    return true;
+  }
+  return false;
+}
+
 // Die kleinen Dörfer in den Lücken (doerfer.js) bekommen ihr Vieh erst, wenn ein Held in die Nähe kommt
 // (life.js dorfBeleben), und es verschwindet wieder, wenn alle weit fort sind.
 const kleinLeer = (s) => !!s.klein && !(G.kleinVoll && G.kleinVoll.has(s.id));
@@ -385,7 +400,11 @@ export function hitAnimal(a, dmg, shooter) {
   if (AUA[a.kind]) sfxAt(AUA[a.kind], a.x, a.y, 0.8, 26);
   // Ein Tier des Gastgebers (mpdorf.js): Er rechnet den Treffer, die Beute kommt zurück
   if (a.mirror) { if (G.mpAnimalShot) G.mpAnimalShot(a, dmg, shooter); return; }
-  if (woundAnimal(a, dmg, shooter, shooter && shooter.st ? shooter : null)) killAnimal(a);
+  if (woundAnimal(a, dmg, shooter, shooter && shooter.st ? shooter : null)) {
+    killAnimal(a);
+    // Kleine Kampagne: Robert Locksleys Jagdlehre (kampagne.js) zählt, was du und deine Leute erlegen
+    if (G.kampagneJagd && shooter && shooter.team === 'player') G.kampagneJagd(a.kind);
+  }
 }
 // Treffer: Flucht vor dem Schützen, oder (Wolf, Bär, Keiler) Angriff auf ihn; wahr, wenn das Tier fällt
 function woundAnimal(a, dmg, shooter, ziel = null) {

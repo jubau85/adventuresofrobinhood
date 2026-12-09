@@ -959,9 +959,11 @@ export function dailyCastle() {
 function checkRaid() {
   if (G.s.day < 5 || G.s.day < (G.s.castle.peaceUntil || 0) || !castleSite()) return;
   const threats = [];
+  // Kleine Kampagne (kampagne.js): In der Lehrzeit bis zum Zug nach Nottingham belagert noch kein Heer die Burg
+  const lehrzeit = !!(G.kampagneSchutz && G.kampagneSchutz());
   // Feindliche Fraktionen mit Heeren belagern die Burg. Ab −60 (sehr feindlich) kommen sie öfter.
   for (const [f, by, army] of [['normannen', 'Normannische Truppen', 'heer_john'], ['sachsen', 'Sächsische Aufgebote', 'heer_richard']]) {
-    if (!isHostileFaction(f)) continue;
+    if (!isHostileFaction(f) || lehrzeit) continue;
     threats.push({ by, str: tagStaerke(40, 300), chance: G.s.rep[f] <= -60 ? 0.35 : 0.2, army });
   }
   if (isHostileFaction('waldleute')) threats.push({ by: 'Waldleute', str: tagStaerke(25, 200), chance: 0.15 });

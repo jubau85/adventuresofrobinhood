@@ -298,7 +298,14 @@ export function dailyTourney() {
     G.s.lastTourney = G.s.day;
     endTour();
   }
+  // Kleine Kampagne: In der Lehrzeit rufen die Herolde erst aus, wenn Robert Locksley dir zum Turnier geraten hat (kampagne.js)
+  if (G.kampagneTurnierSperre && G.kampagneTurnierSperre()) return;
   if (!G.s.tourney && G.s.day >= 3 && G.s.day - (G.s.lastTourney || 0) >= 5 && Math.random() < 0.3) announce();
+}
+// Kleine Kampagne: Die Herolde rufen gleich ein Turnier aus (in der Nähe des Helden); wahr, wenn eines ansteht
+export function turnierAusrufen() {
+  if (!G.s.tourney) announce();
+  return !!(G.s.tourney && !G.s.tourney.done);
 }
 
 // Ohne dich: Die Gänge werden ausgewürfelt, nach Können gewichtet; die Herren gewinnen und verlieren Ehre (fehden.js)
@@ -468,6 +475,7 @@ export function tourneyErsetztText() {
 export function hostTourneyBlock(size) {
   const cfg = TJ_AUSRICHTEN[size], tr = G.s.tourney;
   if (!cfg) return 'Unbekannte Größe.';
+  if (G.kampagneTurnierSperre && G.kampagneTurnierSperre()) return 'In der Lehrzeit gibt es noch keine Turniere. Sie kommen später in der Kampagne.';
   if (G.s.gold < cfg.prize + cfg.cost) return `Dafür fehlen dir ${cfg.prize + cfg.cost - G.s.gold} Gold.`;
   if (G.s.hostTourneyDay && G.s.day - G.s.hostTourneyDay < TJ_PAUSE) return `Dein letztes Turnier ist erst ${G.s.day - G.s.hostTourneyDay} Tage her. Ab Tag ${G.s.hostTourneyDay + TJ_PAUSE} kannst du wieder eines ausrufen.`;
   if (tr && !tr.done && !tourneyWeicht(tr)) {

@@ -1295,6 +1295,10 @@ export const SETTLEMENTS = [
     desc: 'Die Halle eines alten sächsischen Thans. Gastfreundlich gegenüber jedem, der keine normannischen Sporen trägt.' },
   { id: 'newforest', name: 'Lager im New Forest', type: 'lager', faction: 'waldleute', clear: 3, realm: 'en', lon: -1.62, lat: 50.86, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
     desc: 'Tief im königlichen Forst, wo einst ein König vom Pfeil getroffen starb. Die Förster kommen nur zu zehnt hierher.' },
+  // Kleine Kampagne (kampagne.js, Kapitel „Im Sherwood“): Robert Locksleys Lager im Forst nördlich von Nottingham. Er ist
+  // dein erster Verbündeter
+  { id: 'sherwood', name: 'Lager im Sherwood', type: 'lager', faction: 'waldleute', clear: 3, realm: 'en', lon: -1.045, lat: 53.09, produces: ['holz', 'fleisch', 'felle'], demands: ['getreide', 'salz', 'bier'],
+    desc: 'Unter alten Eichen im königlichen Forst von Sherwood lagert Robert Locksley mit seinen Bogenschützen. Kein Förster kommt ungebeten, und kein Steuerzug kommt ungeschoren durch den Wald.' },
   { id: 'jorvaulx', name: 'Abtei Jorvaulx', type: 'abtei', faction: 'kirche', clear: 7, realm: 'en', lon: -1.85, lat: 54.42, produces: ['wolle', 'bier', 'wein'], demands: ['salz', 'getreide', 'stein'],
     desc: 'Eine reiche Zisterzienserabtei. Der Prior liebt guten Wein und die Jagd.' },
   { id: 'ashby', name: 'Ashby', type: 'markt', faction: 'gilde', clear: 8, realm: 'en', lon: -1.47, lat: 52.75, produces: ['wein', 'wolle'], demands: ['getreide', 'bier', 'holz', 'fleisch'],
