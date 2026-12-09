@@ -124,7 +124,7 @@ function newGame(opts) {
   initTowns();
   initDynamics();
   G.s.worldSig = worldSig(G.world);
-  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null;
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.feldscher = null; G.tour = null; G.exec = null;
   spawnPeasants();
   if (!opts.test) maintainGroups(true);
   rebuildUnits();
@@ -194,7 +194,7 @@ function startGuest(d, who) {
   placeNear(squire, player.x, player.y, 1);
   squire.lauf = { seit: G.s.day || 1 };
   G.s.companions.push(squire);
-  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null;
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.feldscher = null; G.tour = null; G.exec = null;
   // Bewohner und Tiere kommen vom Gastgeber (mpdorf.js)
   G.peasants = []; G.animals = [];
   if (G.resetDorfMirrors) G.resetDorfMirrors();
@@ -213,7 +213,7 @@ function startGuest(d, who) {
 // Mit dem eigenen Stand zurück in die Partie: Held, Gefolge, Truppen, Burg und Kasse wie zuletzt, die Welt vom Gastgeber
 function resumeGuest(d, w, site) {
   restoreStand(d.stand, w, { seat: d.seat, mpWorld: true, castleName: site.name });
-  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.messages = []; G.extras = []; G.feldscher = null; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
   G.peasants = []; G.animals = [];
   if (G.resetDorfMirrors) G.resetDorfMirrors();
   spawnPeasants();

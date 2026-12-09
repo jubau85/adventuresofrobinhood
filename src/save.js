@@ -71,7 +71,7 @@ export function deserialize(json) {
   s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;
   G.s = s;
-  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
+  G.groups = []; G.units = []; G.projectiles = []; G.fx = []; G.extras = []; G.feldscher = null; G.tour = null; G.exec = null; G.siege = null; G.bb = null;
   for (const gd of data.groups) {
     const g = spawnGroup(gd.type, { pos: { x: gd.x, y: gd.y }, questId: gd.questId, members: gd.members });
     if (g) {

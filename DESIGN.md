@@ -2632,3 +2632,10 @@ Was sich nicht ändert:
   - Ende: Siegergruppe +1 je Reiter, Rangliste nach Summe, Zielwurf, Zufall. `rsKrone` gibt Preis, Ruhm, Ansehen und `herrenTurnierSieger`.
 - Mehrspieler: Der Gastgeber rechnet und schickt bei jeder Wendung und jede Sekunde den ganzen Stand (`{e: 'rs'}` über `tjSend`), Gäste spiegeln ihn (`rsApply`, `rsSpaet` für spät Gekommene). Die Wurfgüte des Gastes geht als `lanze` mit `rs: 1` zum Gastgeber (`rsLance`), der bis 1,2 s darauf wartet.
 - Proben: `rs_sp.cjs` (Einzelspiel bis zur Rangliste), `mp_rs.cjs` (Gastgeber und Gast, gleiche Punkte, Gruppen, Rangliste), `tjost_sp.cjs` (Tjost unverändert).
+
+**Hospiz, Feldscher und Heilung (F11).** units.js, banner.js:
+- Regeneration außerhalb des Kampfes (`combatT <= 0`) für Held, Gefährten und Bannertruppen (`G.s.troops`, nicht in der Bannerschlacht `G.bb`): `maxHp * 0.015 * dt`, mal Hospiz-Faktor unterwegs `[1, 1, 1.5, 2][stufe]` (nur im Umkreis `FELDSCHER_R` des Feldschers), mal 5 nahe der Heimburg (`HEIL_BURG_R` oder `imHeimHof`), mal 3 für den, den der Feldscher gerade pflegt.
+- Sichtbar: grünes ✚ (`G.fx` Text) über Heilenden an der Burg alle 2,2–3,4 s, über dem Gepflegten alle 0,9 s.
+- Feldscher (`feldscherTick`): ab `bLevel('hospiz') >= 2` als neutrale Zivilfigur (`G.feldscher`, Mönchsgewand, nie Ziel, in `rebuildUnits`). Nicht an Bord, nicht in Gefangenschaft/Genesung, nicht im Turnier. Folgt hinter dem Helden; steht der Held still und ist kein Kampf, sucht er jede Sekunde den Verletzten mit dem kleinsten Lebensanteil unter 95 % im Umkreis 10 und geht zu ihm. Fällt das Hospiz unter 2, verschwindet er. Nicht gespeichert, entsteht beim Laden neu.
+- Verwundete Truppen (`u.wounded` Tage): `dailyTroops` zieht je Tag `[1, 1.5, 2, 2.5][stufe]` ab.
+- Probe: `f11_probe.cjs` (Hospiz 2 setzen, Heer verwunden, an der Burg und unterwegs messen, Hospiz 1 → kein Feldscher).

@@ -191,6 +191,7 @@ export function rebuildUnits() {
   if (G.peasants.some((v) => v.dead)) G.peasants = G.peasants.filter((v) => !v.dead);
   for (const p of G.peasants) list.push(p);
   for (const e of G.extras || []) list.push(e);
+  if (G.feldscher) list.push(G.feldscher);
   G.units = list;
 }
 
@@ -1283,16 +1284,26 @@ export function updateUnits(dt) {
   updateSayings(dt);
   separate(dt);
   updateTowers(dt);
-  // Regeneration außerhalb des Kampfes: mit Feldscher unterwegs schneller, im Hospiz der Burg rasch
+  // Regeneration außerhalb des Kampfes: für Held, Gefährten und Bannertruppen (F11). Nahe der Burg mit Hospiz rasch,
+  // mit dem Feldscher (Hospiz ab Stufe 2) unterwegs schneller; wen er gerade verbindet, der heilt noch rascher
   const hz = bLevel('hospiz'), home = castleSite();
   const field = [1, 1, 1.5, 2][hz];
+  const fs = feldscherTick(p, party, hz, anBord, dt);
   const regen = (u) => {
-    if (u.combatT > 0 || u.hp >= u.st.maxHp) return;
-    const atHome = hz && home && Math.hypot(u.x - home.x, u.y - home.y) < 10;
-    u.hp = Math.min(u.st.maxHp, u.hp + u.st.maxHp * 0.015 * dt * field * (atHome ? 5 : 1));
+    if (u.dead || u.combatT > 0 || !u.st || u.hp >= u.st.maxHp) return;
+    const atHome = hz && home && (Math.hypot(u.x - home.x, u.y - home.y) < HEIL_BURG_R || imHeimHof(u.x, u.y));
+    const mitFs = fs && Math.abs(u.x - fs.x) + Math.abs(u.y - fs.y) < FELDSCHER_R;
+    const pflege = fs && fs.pflegt === u ? 3 : 1;
+    u.hp = Math.min(u.st.maxHp, u.hp + u.st.maxHp * 0.015 * dt * (mitFs ? field : 1) * (atHome ? 5 : 1) * pflege);
+    // Sichtbar: ab und zu ein grünes Kreuz über dem, der heilt (in der Burg mit Hospiz oder unter der Hand des Feldschers)
+    if ((atHome || pflege > 1) && (u._heilFx = (u._heilFx || rand(0, 2.5)) - dt) <= 0) {
+      u._heilFx = pflege > 1 ? 0.9 : rand(2.2, 3.4);
+      G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.25, text: '✚', color: '#86d97c', t: 0, dur: 1.3 });
+    }
   };
   regen(p);
   party.forEach(regen);
+  if (!G.bb) for (const u of G.s.troops || []) regen(u);
 
   // Gefallene entfernen (die ganze Liste nur alle halbe Sekunde durchsehen; Kämpfe gibt es ohnehin nur in der Nähe)
   G.deadScanT = (G.deadScanT || 0) - dt;
@@ -1313,6 +1324,59 @@ export function updateUnits(dt) {
     }
     u._px = u.x; u._py = u.y;
   }
+}
+
+// ---------------------------------------------------------------- Feldscher (F11)
+// Ab Hospiz Stufe 2 reist ein Feldscher mit dem Helden: eine eigene Figur ohne Waffe, die hinter dem Gefolge geht.
+// Steht der Held still und ist kein Kampf, geht er zum am schwersten Verletzten in der Nähe und verbindet ihn.
+// Er ist nicht im Spielstand: Er entsteht aus der Stufe des Hospizes neu (G.feldscher, rebuildUnits).
+const HEIL_BURG_R = 16, FELDSCHER_R = 26;
+function feldscherTick(p, party, hz, anBord, dt) {
+  const soll = hz >= 2 && !anBord && !p.dead && !p.hidden && !G.s.captive && !G.s.genesung && !(G.tour && G.tour.lock);
+  let f = G.feldscher;
+  if (!soll) {
+    if (f) { G.feldscher = null; rebuildUnits(); }
+    return null;
+  }
+  if (!f) {
+    f = G.feldscher = makeUnit({ kind: 'npc', team: 'neutral', cls: 'zivil', name: 'Feldscher', level: 1, tunic: '#5d6b4a', look: 'moench' });
+    f.feldscher = true;
+    placeNear(f, p.x - (G.pHead ? G.pHead.x : 0.7) * 2, p.y - (G.pHead ? G.pHead.y : 0.7) * 2, 1.2);
+    if (!G.s.feldscherGemeldet) { G.s.feldscherGemeldet = true; log('Ein Feldscher aus deinem Hospiz zieht nun mit dir: Er verbindet Verletzte, sobald ihr rastet, und unterwegs heilt ihr schneller.', 'good'); }
+    rebuildUnits();
+  }
+  if (f.dead) { f.dead = false; f.hp = f.st.maxHp; }
+  f.mounted = false;
+  const still = !p.moving && Math.hypot(G.playerVel ? G.playerVel.x : 0, G.playerVel ? G.playerVel.y : 0) < 0.2;
+  // Wen verbinden? Nur in Ruhe, nur in der Nähe des Helden
+  if (f.pflegt && (f.pflegt.dead || f.pflegt.hp >= f.pflegt.st.maxHp * 0.98 || Math.hypot(f.pflegt.x - p.x, f.pflegt.y - p.y) > 12)) f.pflegt = null;
+  if (still && !inCombat() && !G.bb) {
+    if (!f.pflegt && (f._suchT = (f._suchT || 0) - dt) <= 0) {
+      f._suchT = 1;
+      let best = null, bq = 0.95;
+      for (const u of [p, ...party, ...(G.s.troops || [])]) {
+        if (u.dead || !u.st || u.combatT > 0 || Math.hypot(u.x - p.x, u.y - p.y) > 10) continue;
+        const q = u.hp / u.st.maxHp;
+        if (q < bq) { bq = q; best = u; }
+      }
+      f.pflegt = best;
+    }
+  } else f.pflegt = null;
+  const t = f.pflegt;
+  let zx, zy;
+  if (t) { zx = t.x + 0.55; zy = t.y + 0.35; }
+  else {
+    // Hinter dem Gefolge, gegen die Laufrichtung; im Kampf weiter zurück
+    const h = G.pHead || { x: 0.7, y: 0.7 }, back = inCombat() || G.bb ? 4.5 : 2.4 + Math.min(2, party.length * 0.35);
+    zx = p.x - h.x * back + h.y * 0.8; zy = p.y - h.y * back - h.x * 0.8;
+  }
+  const d = Math.hypot(zx - f.x, zy - f.y);
+  if (d > 24) { placeNear(f, p.x, p.y, 1.5); return f; }
+  f.run = d > 4;
+  if (t) {
+    if (d > 0.35) chaseTo(f, zx, zy, dt, 0.3, d > 3 ? 1.4 : 1); else { f.moving = false; f.dirX = t.x - f.x; f.dirY = t.y - f.y; }
+  } else followSlot(f, zx, zy, G.playerVel ? G.playerVel.x : 0, G.playerVel ? G.playerVel.y : 0, dt, d > 3 ? 1.4 : 1.1);
+  return f;
 }
 
 function updatePlayer(p, dt) {

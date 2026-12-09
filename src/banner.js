@@ -36,7 +36,7 @@ import { isWalkable, tileAt, landAt } from './world.js';
 import { endTactics } from './tactics.js';
 import { addRenown, changeRep, isAlly } from './politics.js';
 import { siegeStatus, hofPlatz } from './siege.js';
-import { castleSite } from './castle.js';
+import { castleSite, bLevel } from './castle.js';
 import { ringR } from './plots.js';
 import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef, cmdWesen } from './heerfuehrer.js';
@@ -608,9 +608,11 @@ export function drillTroops(atHome, kaserne) {
 export function dailyTroops() {
   let back = 0, umgesetzt = 0, voll = 0;
   // Kopie der Liste: Wer heimgeht, fällt aus troopList heraus (troopGone)
+  // Hospiz (F11): Stufe 1 und 2 wie für Gefährten schneller (castle.js), der Feldscher ab Stufe 2 pflegt im Tross mit
+  const hz = bLevel('hospiz'), schritt = [1, 1.5, 2, 2.5][hz] || 1;
   for (const u of [...troopList()]) {
     if (!u.wounded) continue;
-    u.wounded--;
+    u.wounded = Math.max(0, u.wounded - schritt);
     if (u.wounded > 0) continue;
     u.wounded = 0; u.dead = false; u.hp = Math.round(u.st.maxHp * 0.7);
     // Ist sein Banner inzwischen wieder voll, findet er Platz in einem anderen, sonst geht er heim
