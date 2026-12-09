@@ -1235,11 +1235,19 @@ function spawnRelief(sg) {
   const g = spawnGroup(R.type, { pos, scale: R.men / 50 });
   if (!g) { L.relief = null; return; }
   if (R.ally) { for (const m of g.members) { m.tunic = R.col || m.tunic; m.livery = R.col || m.livery; } g.faction = R.ally; }
-  g.relief = true; g.feud = sg.army; sg.army.feud = g; sg.army.engaged = false;
+  g.relief = true; g.sucht = true; g.feud = sg.army; sg.army.feud = g; sg.army.engaged = false;
   g.home = { x: pos.x + rand(-30, 30), y: pos.y + rand(-30, 30) };
   sg.reliefG = g; sg.aAtRelief = sg.army.members.length;
   rebuildUnits();
   log(`Hörner im Rücken des Lagers! ${R.name} kommt ${siteName(sg.site)} zu Hilfe und greift die Belagerer an.`, 'gold');
+}
+// Entsatz sofort (kleine Kampagne, kampagne.js): Das Heer kommt jetzt, nicht erst mit dem nächsten Tag
+export function entsatzJetzt(R) {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L || sg.reliefG || !alive(sg.army)) return null;
+  sg.L.relief = { day: G.s.day, ...R };
+  spawnRelief(sg);
+  return sg.reliefG || null;
 }
 function reliefTick(sg) {
   const rg = sg.reliefG;
@@ -1252,6 +1260,9 @@ function reliefTick(sg) {
     return;
   }
   if (!rg.feud && alive(sg.army)) rg.feud = sg.army;
+  // Nach einem abgeschlagenen Sturm (backToCamp) hat das Heer keine Fehde mehr und zählt nicht mehr zu den Kämpfenden:
+  // Solange der Entsatz da ist, kämpft es mit ihm
+  if (alive(sg.army) && !sg.army.feud) sg.army.feud = rg;
   if (alive(sg.army) && sg.army.members.length <= Math.max(3, Math.round((sg.aAtRelief || 1) * 0.45))) {
     log(`Die Belagerer von ${siteName(sg.site)} fliehen vor dem Entsatzheer! Die Belagerung ist aufgehoben.`, 'gold');
     rg.feud = null; sg.reliefG = null; L.relief = null;
@@ -1386,6 +1397,8 @@ function endSiege(sg, how, quiet = false) {
     if (att ? how === 'gefallen' : how !== 'gefallen') laufFeld('belagerungSiege');
   }
   if (G.onSiegeEnd) G.onSiegeEnd(sg, how);
+  // Kleine Kampagne: Johann vor Ashcombe (kampagne.js)
+  if (G.kampagneSiegeEnde) G.kampagneSiegeEnde(sg, how0);
   // Mehrspieler: Ein Mensch hat die Belagerung angeführt, gegen die Burg eines anderen oder als Gast (mpwelt.js)
   if ((sg.lead || sg.leadSeat || s.mpHome === 'peer') && G.pvpSiegeEnd && G.pvpSiegeEnd(sg, how)) {
     if (how === 'gefallen' && !terms) for (const b of siteBuildings(s.id)) if (Math.random() < 0.3) damageBuilding(b, rand(0.15, 0.35));

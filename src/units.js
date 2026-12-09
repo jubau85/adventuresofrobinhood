@@ -1425,6 +1425,9 @@ function updatePlayer(p, dt) {
   if (p.dead) return;
   if (G.tour && G.tour.lock) return;
   const inp = G.input;
+  // Kleine Kampagne: Während einer kurzen Szene steht der Held still; eine Bewegungstaste beendet sie (kampagne.js)
+  if (G.kampagneHalt && G.kampagneHalt(!!(inp.dx || inp.dy))) return;
+  const ox = p.x, oy = p.y;
   const at = p.attackTarget;
   if (at && (at.dead || (at.tier ? Math.hypot(at.x - p.x, at.y - p.y) > 24 : at.team === 'remote' ? !isEnemy(p, at) : (!at.group || !at.group.engaged) && !raidVictim(at)))) p.attackTarget = null;
   if (p.huntTarget && (p.huntTarget.dead || !p.st.ranged)) p.huntTarget = null;
@@ -1450,6 +1453,8 @@ function updatePlayer(p, dt) {
     const t = nearestEnemy(p, 4.5) || nearestBeast(p, 4.5);
     if (t) p.attackTarget = t;
   }
+  // Kleine Kampagne: In der Lehrzeit halten dich Godric und Oswin in der Nähe von Ashcombe (kampagne.js)
+  if ((p.x !== ox || p.y !== oy) && G.kampagneGrenze && G.kampagneGrenze(ox, oy, p.x, p.y)) { p.x = ox; p.y = oy; p.path = null; p.huntTarget = null; }
   // Angriff: auf das gewählte Ziel (Klick, Leertaste), sobald es in Reichweite ist. Steht sonst ein Feind (oder ein
   // angreifendes Tier) in Reichweite, schlägt er auch zu, statt stumm danebenzustehen; hingehen tut er aber von selbst
   // nur mit der Option „Held geht auf nahe Gegner los“. Mit dem Bogen schießt er so nur auf Feinde ganz in der Nähe.
@@ -1607,6 +1612,8 @@ function updateGroupMember(m, g, k, dt) {
     if (e && !(g.siege && G.siegeSkip && G.siegeSkip(m, g, e))) { engage(m, e, dt); return; }
     // Im Sturm: Wer niemanden erreicht, drängt selbst zum Einstieg (Tor, Bresche, Leitern), dicht gedrängt
     if (g.siege && g.stormTo) { const q = memberOffset(k); m.run = true; chaseTo(m, g.stormTo.x + q.x * 0.35, g.stormTo.y + q.y * 0.35, dt, 0.4, 1.1); return; }
+    // Entsatz und Helfer (siege.js, kampagne.js): Wer niemanden erreicht, rückt auf den Feind vor, statt am Sammelpunkt zu warten
+    if (g.sucht && g.feud && g.feud.members.length) { const f = g.feud.members[k % g.feud.members.length]; m.run = true; chaseTo(m, f.x, f.y, dt, 0.4, 1.1); return; }
   }
   // Heere ziehen in Bannern (banner.js, armySlot): in Kolonne auf dem Weg, im Stand in Schlachtordnung
   const as = g.army ? armySlot(g, m) : null, o = as ? null : g.army ? armyOffset(g, k) : memberOffset(k);
@@ -2118,7 +2125,7 @@ export function updateGroups(dt) {
     if (g.feud && !g.tac) {
       const f = g.feud;
       g.x = lead.x; g.y = lead.y;
-      if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender ? 60 : 26)) endFeud(g);
+      if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender || g.sucht ? 60 : 26)) endFeud(g);
       // (Eine Belagerung rechnet selbst, wann sie nur noch gerechnet wird: siege.js)
       else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70 && !siegeOwned(g) && !siegeOwned(f)) resolveFeud(g, f);
       if (!g.engaged) continue;

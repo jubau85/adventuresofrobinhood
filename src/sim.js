@@ -165,13 +165,15 @@ function newDay() {
   dailyKeep();
   dailyFamily();
   dailyWesen();
-  if (G.dailyGesandte) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
+  // Kleine Kampagne: In der Lehrzeit ruhen Gesandte, Stimmung, Heerbann, Hilferufe und Fehden (kampagne.js)
+  const ruhe = !!(G.kampagneSchutz && G.kampagneSchutz());
+  if (G.dailyGesandte && !ruhe) G.dailyGesandte();   // gesandte.js (von main.js zuletzt geladen)
   dailyNordsee();
   dailyFlotte();
   if (G.dailyTraffic) G.dailyTraffic();
   dailyHoldings();
   // Stimmung der Leute in deinen Herrschaften, Aufstände (stimmung.js, von ui.js geladen)
-  if (G.dailyStimmung) G.dailyStimmung();
+  if (G.dailyStimmung && !ruhe) G.dailyStimmung();
   dailyWar();
   dailyHerrpolitik();
   dailyLehen();
@@ -182,11 +184,11 @@ function newDay() {
   // Feldschlachten und Belagerungen entstehen durch die Heerführer
   dailyCommanders();
   // Heerbann der Herrscher, Ladung des Helden, Lehnsleute deiner Vasallen (heerfolge.js)
-  dailyHeerfolge();
+  if (!ruhe) dailyHeerfolge();
   // Politik der Herren untereinander: Heerzüge in Fehden, Heirat, Erbe, Bündnisse, Aufstand (haeuser.js)
   dailyHaeuser();
   // Grafen in Not bitten dich um Beistand (herrsinn.js; jeder Mensch für sich)
-  dailyHerrsinnHeld();
+  if (!ruhe) dailyHerrsinnHeld();
   // Ein Tag Belagerung: Vorräte, Seuche, Werke, Sturm oder Verhandlung (siege.js, belagerung.js)
   dailySiege();
   dailyDynamics();
@@ -195,7 +197,7 @@ function newDay() {
   dailyFest();
   dailyHochzeit();
   // Groll, Fehden, Acht und Bann der Herren (fehden.js, von main.js zuletzt geladen)
-  if (G.dailyFehden) G.dailyFehden();
+  if (G.dailyFehden && !ruhe) G.dailyFehden();
   dailyJustice();
   dailyMines();
   dailyRepairs();

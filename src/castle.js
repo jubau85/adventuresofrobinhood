@@ -418,6 +418,9 @@ export function buildInfo(id, i = null) {
     if (lv.need.allies && alliesCount() < lv.need.allies) res.reasons.push(`Braucht ${lv.need.allies} Verbündete`);
   }
   if (!payable(lv.cost)) res.reasons.push(lackText(lv.cost));
+  // Kleine Kampagne: In der Lehrzeit wird gebaut, was die Geschichte gerade braucht (kampagne.js)
+  const sperre = G.kampagneBauSperre ? G.kampagneBauSperre(id) : '';
+  if (sperre) res.reasons.unshift(sperre);
   res.ok = res.reasons.length === 0;
   return res;
 }

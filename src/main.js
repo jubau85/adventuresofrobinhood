@@ -1439,12 +1439,15 @@ function updateFx(dt) {
 
 function updateCamera(dt) {
   const p = G.s.player;
-  const tx = isoX(p.x, p.y), ty = isoY(p.x, p.y) - groundZ(G.world, p.x, p.y) - 12;
+  // Kleine Kampagne: In einer kurzen Szene schwenkt die Kamera zu dem, was gerade geschieht (kampagne.js)
+  const sz = G.kampagneKamera ? G.kampagneKamera() : null;
+  const fx = sz ? sz.x : p.x, fy = sz ? sz.y : p.y;
+  const tx = isoX(fx, fy), ty = isoY(fx, fy) - groundZ(G.world, fx, fy) - 12;
   // Weiter weg als anderthalb Bildschirme (nach einer Reise, aus der Gefangenschaft, beim Laden): hinspringen statt über
   // das Land dazwischen zu gleiten. Sonst malt jedes Bild unterwegs neuen Boden (über halb Europa bis zu Sekunden je Bild).
   const far = 1.5 * Math.max(G.view.w, G.view.h) / G.cam.zoom;
   if (Math.abs(tx - G.cam.x) > far || Math.abs(ty - G.cam.y) > far) { G.cam.x = tx; G.cam.y = ty; return; }
-  const k = Math.min(1, dt * 6);
+  const k = Math.min(1, dt * (sz ? 2.2 : 6));
   G.cam.x += (tx - G.cam.x) * k;
   G.cam.y += (ty - G.cam.y) * k;
 }
