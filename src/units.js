@@ -413,7 +413,7 @@ function scanGrid(m, u, from, x0, x1, y0, y1, bd2, best, cheap) {
     if (!l) continue;
     for (let i = 0; i < l.length; i++) {
       const o = l[i];
-      if (o === u || o.dead) continue;
+      if (o === u || o.dead || (o.mauerOben && mauerFern(u, o))) continue;
       const dx = o.x - from.x, dy = o.y - from.y, d2 = dx * dx + dy * dy;
       if (d2 < bd2 && (cheap || isEnemy(u, o))) { bd2 = d2; best = o; }
     }
@@ -421,6 +421,12 @@ function scanGrid(m, u, from, x0, x1, y0, y1, bd2, best, cheap) {
   scanBest = best; return bd2;
 }
 let scanBest = null;
+// W2: Wer oben auf Mauer oder Turm steht (banner.js mauerTick), ist zu Fuß nur vom Hof aus über die Treppe zu
+// erreichen oder von der Mauer selbst; Schützen erreichen ihn überall
+function mauerFern(u, o) {
+  const p = o.mauerOben;
+  return !u.mauerOben && !(u.st && u.st.ranged) && (u.x - p.x) * p.ix + (u.y - p.y) * p.iy < 0.4;
+}
 export function nearestEnemy(u, radius, from = u) {
   let best = null, bd = radius;
   const grid = G.cgrid;
@@ -438,7 +444,7 @@ export function nearestEnemy(u, radius, from = u) {
     return scanBest;
   }
   for (const o of G.combatants || G.units) {
-    if (o === u || !isEnemy(u, o)) continue;
+    if (o === u || !isEnemy(u, o) || (o.mauerOben && mauerFern(u, o))) continue;
     const d = Math.hypot(o.x - from.x, o.y - from.y);
     if (d < bd) { bd = d; best = o; }
   }
@@ -585,7 +591,8 @@ export function attack(u, t) {
   if (u.st.ranged) {
     const pk = shotKind(u);
     // Sichtlinie (world.js): Steht eine Mauer oder ein Haus dazwischen, geht der Schuss im hohen Bogen darüber (indirekt)
-    const ind = G.world && !sichtFrei(G.world, u.x, u.y, t.x, t.y) ? 1 : 0;
+    // Von der Mauer herab (oder auf einen Mann oben auf der Mauer) sieht man frei (W2)
+    const ind = !u.mauerOben && !t.mauerOben && G.world && !sichtFrei(G.world, u.x, u.y, t.x, t.y) ? 1 : 0;
     sfxAt(schussKlang(pk)[0], u.x, u.y, 0.8);
     salve('ab', u.x, u.y, 'FRN-006');
     G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)) * (ind ? 1.4 : 1), bolt: pk === 'bolzen', pk, ind });
@@ -684,7 +691,7 @@ G.hitFx = spawnHitFx;
 // Ein Treffer stößt den Getroffenen ein Stück zurück (gleitend, in updateUnits): ein harter Hieb weiter, ein Hieb in
 // den Schild kaum; wer zu Pferd sitzt, auf einem Posten steht oder in den Schranken reitet, bleibt, wo er ist
 function knockBack(t, ox, oy, dist) {
-  if (dist <= 0 || t.mounted || t.wagon || t.post || t.tourney || t.noSep || t.team === 'remote' || (t.group && t.group.mirror)) return;
+  if (dist <= 0 || t.mounted || t.wagon || t.post || t.mz > 0 || t.tourney || t.noSep || t.team === 'remote' || (t.group && t.group.mirror)) return;
   const dx = t.x - ox, dy = t.y - oy, d = Math.hypot(dx, dy);
   if (d < 1e-3) return;
   const T = 0.16;
@@ -731,6 +738,13 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
       if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Schild', color: '#c8d0d8', t: 0, dur: 0.8 });
       return;
     }
+  }
+  // Hinter den Zinnen (W2): Ein Teil der Pfeile und Bolzen prallt an der Brüstung ab
+  if (ranged && t.mauerOben && !a.mauerOben && Math.random() < 0.25) {
+    sfxAt(schussKlang(shotKind(a))[1], t.x, t.y, 0.7);
+    t.combatT = 5; hs.schild++;
+    if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'Zinne', color: '#c8d0d8', t: 0, dur: 0.8 });
+    return;
   }
   // Lockere Ordnung: manch ein Pfeil fliegt durch die Lücken
   if (ranged && bm && bm.dodge && Math.random() < bm.dodge) { hs.vorbei = (hs.vorbei || 0) + 1; if (show) G.fx.push({ kind: 'text', x: t.x, y: t.y, text: 'vorbei', color: '#c8d0d8', t: 0, dur: 0.7 }); return; }
@@ -918,6 +932,8 @@ function corpseOf(t, killer) {
 function unitDown(t, killer) {
   t.dead = true;
   t.hp = 0;
+  // Fällt einer auf der Mauer (W2), stürzt er in den Hof hinunter
+  if (t.mauer) { t.x = t.mauer.fx; t.y = t.mauer.fy; t.mauer = null; t.mz = 0; t.mauerOben = null; t.mauerAb = false; }
   // Todesschrei oder Röcheln, dann der Sturz: in Rüstung scheppert es
   if (!t.wagon) { kampfStimme(Math.random() < 0.6 ? 'KST-005' : 'KST-006', t, 0.8, 0.5); kampfStimme((t.st && t.st.armorDef || 0) >= 4 ? 'RUE-011' : 'SCH-020', t, 0.7, 0.3); }
   // Wer einen Herrn erschlägt (herren.js): Im Mehrspieler trägt der die Folgen, nicht der Gastgeber
@@ -1226,7 +1242,7 @@ export function updateUnits(dt) {
     // Wer auf einer neu gebauten Mauer steht, wird daneben gesetzt. Nicht die Turnierritter (und du in den Schranken):
     // Sie reiten feste Wege um Schranke und Zelte, ihr Wartepunkt vor dem Zelt liegt auf einem gesperrten Feld.
     // Gespiegelte Figuren (beim Gast die Gruppen des Gastgebers) stellt ihr Rechner, nicht wir
-    const scripted = u.tourney || (u === p && G.tour && G.tour.lock) || (u.group && u.group.mirror);
+    const scripted = u.tourney || (u === p && G.tour && G.tour.lock) || (u.group && u.group.mirror) || u.mz > 0;
     if (!u.hidden && !scripted && !isWalkable(G.world, u.x, u.y)) {
       const n = nearestWalkable(G.world, Math.floor(u.x), Math.floor(u.y), 4);
       if (n) { u.x = n.x + 0.5; u.y = n.y + 0.5; u.chase = null; }
@@ -1520,6 +1536,8 @@ function memberOffset(k) {
 // Besatzung einer Belagerung: Jeder hat seinen Posten hinter der Mauer. Schützen schießen über die Mauer,
 // Nahkämpfer stellen sich nur Feinden, die schon drinnen sind (oder direkt vor ihnen in der Bresche stehen).
 function updateDefender(m, g, dt) {
+  // Auf Mauer oder Turm (banner.js mauerTick, W2)
+  if (m.mauer && G.mauerTick && G.mauerTick(m, dt)) return;
   const sg = G.siege;
   const inside = sg && sg.def === g && sg.walls ? sg.walls.inside : null;
   if (g.engaged || g.feud) {
@@ -1594,7 +1612,7 @@ const SHOVE_RANGE = 1.3, SHOVE_STALL = 0.08, SHOVE_SPEED = 0.45, CHARGE_SPEED = 
 function separate(dt = 0.016) {
   const p = G.s.player;
   // Nur die Wachen (G.awake: alle bis 90 Felder um einen Helden, alle 0,3 s neu) statt aller Figuren Europas
-  const list = (G.awake || G.units).filter((o) => !o.dead && !o.hidden && !o.noSep && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
+  const list = (G.awake || G.units).filter((o) => !o.dead && !o.hidden && !o.noSep && !(o.mz > 0) && Math.abs(o.x - p.x) + Math.abs(o.y - p.y) <= 31);
   // Raster aus Feldern: Jeder prüft nur die Nachbarn in seinem und den angrenzenden Feldern
   const cells = new Map();
   list.forEach((o, i) => { o._si = i; const k = Math.floor(o.x) * 32768 + Math.floor(o.y); const l = cells.get(k); if (l) l.push(o); else cells.set(k, [o]); });

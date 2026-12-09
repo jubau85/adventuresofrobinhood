@@ -26,7 +26,7 @@ import { SHIRES } from './shires.js';
 import { humanOwnerColor, humanOwnerSeat } from './mpwelt.js';
 import { cmdSiegeOver, cmdWesen } from './heerfuehrer.js';
 import { wesenAus, unitWesen } from './wesen.js';
-import { troopList, troopGone, garrisonTroops, startBannerBattle, bannerList } from './banner.js';
+import { troopList, troopGone, garrisonTroops, startBannerBattle, bannerList, inBurg } from './banner.js';
 import { hasRoom } from './bergfried.js';
 import {
   newLedger, ledgerDay, stormAbstract, stormRatio, stormFactor, bestEntry, activeRing, activeKind, yieldChance, bribeChance,
@@ -336,7 +336,7 @@ function closeGates(sg) {
 function stepAside(site) {
   const W = G.world;
   for (const u of G.units) {
-    if (u.dead || isWalkable(W, u.x, u.y) || Math.hypot(u.x - site.x, u.y - site.y) > 30) continue;
+    if (u.dead || u.mz > 0 || isWalkable(W, u.x, u.y) || Math.hypot(u.x - site.x, u.y - site.y) > 30) continue;
     const q = nearestWalkable(W, Math.floor(u.x), Math.floor(u.y), 3);
     if (q) { u.x = q.x + 0.5; u.y = q.y + 0.5; u.path = null; }
   }
@@ -1189,7 +1189,7 @@ G.siegeFieldResult = (win) => {
   const sally = sg.sally;
   if (sally) {
     sg.sally = false;
-    const gar = new Set(bannerList().filter((b) => b.garnison).map((b) => b.id));
+    const gar = new Set(bannerList().filter(inBurg).map((b) => b.id));
     for (const u of troopList()) if (!u.dead && gar.has(u.banner)) { u.gpost = null; u.post = null; placeNear(u, sg.site.x, sg.site.y + 2.5, 2); }
     rebuildUnits();
   }

@@ -271,7 +271,7 @@ export function takeRations(n, store = null) {
 // kämpfen mit weniger Mut, und vom zweiten Tag an laufen welche davon. Belagert: Das Belagerungsbuch rechnet die Burg.
 const MARKET_TYPES = ['stadt', 'markt', 'dorf', 'abtei', 'hafen'];
 export function supplyState() {
-  const home = castleSite(), garr = new Set((G.s.banners || []).filter((b) => b.garnison).map((b) => b.id));
+  const home = castleSite(), garr = new Set((G.s.banners || []).filter((b) => b.garnison || b.quartier).map((b) => b.id));
   let atHome = 0, field = 0;
   for (const u of G.s.troops || []) {
     if (u.probe || (u.dead && !u.wounded)) continue;

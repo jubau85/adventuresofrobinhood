@@ -135,7 +135,7 @@ function testOwnSiege() {
   const s = cand[0];
   if (!s) { log('Keine Grafschaftsburg lässt sich gerade belagern.', 'bad'); return; }
   teleport({ x: s.x + (s.ringR || 8) + 14, y: s.y + 6 }, null);
-  for (const u of troopList()) if (!u.dead && !bannerList().some((b) => b.garnison && b.id === u.banner)) placeNear(u, p.x, p.y, 3);
+  for (const u of troopList()) if (!u.dead && !bannerList().some((b) => (b.garnison || b.quartier) && b.id === u.banner)) placeNear(u, p.x, p.y, 3);
   if (startOwnSiege(s, n)) log(`Testmodus: Du belagerst ${s.name}. Im Feldlager (E) steht die Belagerungstafel: Werke bauen, verhandeln, stürmen. Mit Zeitraffer (T) oder „+1 Tag“ vergehen die Tage.`, 'gold');
 }
 

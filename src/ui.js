@@ -14,7 +14,7 @@ import {
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList, bannerRuheHud,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
-  setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON,
+  setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON, inBurg, setMauer, quartier, quartierBlock,
 } from './banner.js';
 import {
   OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
@@ -308,7 +308,7 @@ function renderRuheBar(el, h, force) {
   const allForm = (f) => sel.length > 0 && sel.every((b) => b.formId === f);
   const men = h.banners.reduce((a, b) => a + b.men, 0);
   const ORD = [['folgen', 'Folgen', '1', 'Gefolge und Truppen folgen dir in Kolonne'], ['halten', 'Halten', '2', 'Stehen bleiben, wo sie sind'], ['angriff', 'Angriff', '3', 'Feinde in der Nähe angreifen'], ['rueckzug', 'Rückzug', '9', 'Niemanden angreifen, nur wehren; ist die Burg nah, zurück in den Hof']];
-  const AUF = 'Aufstellen: Die gewählten Banner stellen sich vor dir in Schlachtordnung auf (Formation und Plan wie eingestellt) und halten. Rechtsklick ins Feld: dort. Kommt der Feind, bleiben sie an ihrem Platz.';
+  const AUF = 'Aufstellen: Die gewählten Banner stellen sich vor dir in Schlachtordnung auf (Formation und Plan wie eingestellt) und halten. Rechtsklick ins Feld: dort (weiter weg ziehen sie geschlossen in ihrer Formation hin). Kommt der Feind, bleiben sie an ihrem Platz. Klick auf eine Fahne wählt das Banner (Umschalt: dazu), Rechtsklick auf einen Feind: die gewählten Banner greifen ihn an.';
   const ob = ([o, l, k, t]) => `<button class="${h.order === o ? 'on' : ''}" data-bact="order" data-o="${o}" title="${esc(t)}"><kbd>${k}</kbd>${l}</button>`;
   const fb = (f) => `<button class="${allForm(f) ? 'on' : ''}" data-bact="form" data-f="${FORMS[f].key}" title="${esc(FORMS[f].text)} Gilt ab sofort und in der nächsten Schlacht."><kbd>${FORMS[f].key}</kbd>${esc(FORMS[f].name)}</button>`;
   const PLAN_KURZ = { mitte: 'Mitte', links: 'Links', rechts: 'Rechts', reserve: 'Rückhalt', halten: 'Halten', sturm: 'Sturm' };
@@ -378,6 +378,14 @@ function bannerSlotsHtml(b) {
   return `<p><b>Plätze:</b> ${cells}${add}</p>`;
 }
 // Das ganze Heer: Feldkaplan, Verpflegung, Kalender und Vorzeichen, Reliquie in der Kapelle, Leute im Sold
+// Einquartieren (W2): alle Feldbanner und das Gefolge auf der eigenen Burg lassen und wieder abholen
+function quartierHtml() {
+  if (G.mp && G.mp.role === 'guest' && !G.s.castle) return '';
+  const drin = bannerList().filter((b) => b.quartier).length + G.s.companions.filter((c) => c.quartier && c.status === 'garnison').length;
+  const an = quartierBlock(true), ab = quartierBlock(false);
+  if (an && ab && !drin) return '';
+  return `<div class="action"><div><b>Einquartieren</b><p>Auf deiner Burg legst du alle Banner des Feldes (außer deinem) und dein Gefolge ins Quartier. Sie halten Wache im Hof oder auf der Mauer und verteidigen die Burg, bis du sie wieder abholst. Anders als die Garnison verlieren sie ihren Platz im Feld nicht.${drin ? ` <b>Jetzt im Quartier: ${drin}.</b>` : ''}</p></div><div class="row"><button class="btn" data-act="quartier" data-on="1" ${an ? `disabled title="${esc(an)}"` : ''}>Banner und Gefolge einquartieren</button><button class="btn" data-act="quartier" data-on="0" ${ab ? `disabled title="${esc(ab)}"` : ''}>Aus dem Quartier holen</button></div></div>`;
+}
 function armyExtrasHtml() {
   const kap = G.s.kaplan && extraById(G.s.kaplan);
   const sup = supplyState();
@@ -439,8 +447,8 @@ function bannerView() {
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
-      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}
-      <div class="row">${plan}${form}${own || b.probe ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
+      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}${b.quartier ? '<p class="good"><b>Im Quartier:</b> Liegt auf deiner Burg, bis du es abholst, und verteidigt sie bei einer Belagerung. Im Feld behält es seinen Platz.</p>' : ''}${inBurg(b) ? `<p class="muted"><b>Wache:</b> ${b.mauer ? 'Auf Mauer und Türmen. Schützen schießen von oben, die Zinnen fangen manchen Pfeil ab.' : 'Im Hof. Bei einer Belagerung steigen die Schützen von selbst auf die Mauer.'} <button class="btn sm" data-act="bnmauer" data-b="${b.id}" data-on="${b.mauer ? 0 : 1}">${b.mauer ? 'In den Hof' : 'Auf die Mauer'}</button></p>` : ''}
+      <div class="row">${plan}${form}${own || b.probe || b.quartier ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
       ${rows ? `<div class="table-wrap"><table class="market"><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Truppen. Werben kannst du in Dörfern, Marktflecken, Städten, Abteien und auf Burgen (Reiter „Truppen werben“) und auf deiner eigenen Burg.</p>'}
     </article>`;
   }).join('');
@@ -453,13 +461,14 @@ function bannerView() {
   const probe = G.mp ? '' : `<h3>Probeschlacht</h3>
     <p>Zum Ausprobieren auf offenem Land: Ein fremdes Heer zieht heran. Dir zur Seite stehen Leihtruppen in drei Bannern: deins mit Speerknechten und Armbrustern, Hauptmann Wulfric (ruhmsüchtig, eigensinnig) mit Rittern und Hauptmann Odo (besonnen, gehorsam) mit Aufgebot, Bognern und Feldgeistlichem. Deine eigenen Truppen kämpfen mit, ihre Verluste zählen, und sie gewinnen keine Erfahrung. Beute und Lösegeld gibt es nicht.</p>
     <div class="row"><button class="btn primary" data-act="probe" data-k="gemischt">Gegen ein gemischtes Heer</button><button class="btn" data-act="probe" data-k="reiter">Gegen Ritter</button><button class="btn" data-act="probe" data-k="schildwall">Gegen einen Schildwall</button><button class="btn" data-act="probe" data-k="entsatz">Mit Entsatz und Verrat</button></div>`;
-  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${garrisonBanners().length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
+  return `<p class="lede">Deine Truppen sammeln sich unter Bannern. Dein eigenes führst du selbst, jedes weitere ein Gefährte oder ein Hauptmann aus den eigenen Reihen. Höchstens ${BN_MAX} Mann je Banner und ${BN_BANNERS} Banner im Feld; dazu bis zu ${BN_GARRISON} als Garnison auf deiner Burg (${bl.filter((b) => b.garnison).length} sind es jetzt). Sold aller Truppen: <b>${fmt(troopWages())}</b> Gold am Tag.</p>
     ${armyExtrasHtml()}
+    ${quartierHtml()}
     ${cards}${add}
     <h3>Erfahrung</h3>
     <p>Wer eine Schlacht übersteht, wird erfahrener: Rekrut, Erprobt, Veteran, Kerntruppe. Jeder Rang macht stärker und mutiger, Veteranen bekommen einen Namen. Wer schon zusammen gekämpft hat (Waffenbrüder), hält die Formation länger. Ein Banner gewinnt Ruf und Siegesehren; das gibt allen darunter Mut. Gefallene sind oft nur verwundet und kehren nach ein paar Tagen zurück. Wer genug gelernt hat, kann befördert werden; die bessere Ausrüstung stellst du, sie kommt zurück, wenn er geht. Ein Sergeant der Kerntruppe kann zum Ritter geschlagen werden.</p>
     <h3>In der Schlacht</h3>
-    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und ${G.mp ? 'die Zeit läuft weiter (im Mehrspieler läuft sie für alle): Gib deine Befehle gleich in der Schlachtleiste (am Griff ⠿ verschiebbar).' : 'die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe.'} Befehle gehen an die gewählten Banner (Klick auf ihr Kärtchen in der Schlachtleiste oder ihre Fahne, mit Umschalt oder Strg mehrere, <kbd>0</kbd> alle): folgen (<kbd>1</kbd>), Stellung halten (<kbd>2</kbd>), vorrücken (<kbd>3</kbd>), Fliehenden nachsetzen (<kbd>8</kbd>), Rückzug (<kbd>9</kbd>: vom Feind lösen und stehen bleiben, nur Notwehr), Formation (<kbd>4</kbd> bis <kbd>7</kbd>); ein Rechtsklick ins Feld schickt sie dorthin, wo sie den Platz halten. Ob ein Bannerführer gehorcht, hängt an seiner Zucht, seinem Mut und Ruhm und an der Furcht seiner Leute: Bauern vor Rittern zögern oder weichen, Ruhmsüchtige stürmen ohne Befehl los. Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
+    <p>Greift dich ein Haufen von sechs oder mehr an, werden die Banner entrollt, und ${G.mp ? 'die Zeit läuft weiter (im Mehrspieler läuft sie für alle): Gib deine Befehle gleich in der Schlachtleiste (am Griff ⠿ verschiebbar).' : 'die Zeit steht still, bis du mit <kbd>Q</kbd> weitermachst. <kbd>X</kbd> schaltet die Zeitlupe.'} Befehle gehen an die gewählten Banner (Klick auf ihr Kärtchen in der Schlachtleiste oder ihre Fahne, mit Umschalt oder Strg mehrere, <kbd>0</kbd> alle): folgen (<kbd>1</kbd>), Stellung halten (<kbd>2</kbd>), vorrücken (<kbd>3</kbd>), Fliehenden nachsetzen (<kbd>8</kbd>), Rückzug (<kbd>9</kbd>: vom Feind lösen und stehen bleiben, nur Notwehr), Formation (<kbd>4</kbd> bis <kbd>7</kbd>); ein Rechtsklick ins Feld schickt sie dorthin, wo sie den Platz halten, ein Rechtsklick auf einen Feind lässt sie genau dieses Banner angreifen (sie bleiben daran, bis es flieht oder fällt). Ein Klick auf die Fahne wählt ein Banner, auch schon vor der Schlacht. Ob ein Bannerführer gehorcht, hängt an seiner Zucht, seinem Mut und Ruhm und an der Furcht seiner Leute: Bauern vor Rittern zögern oder weichen, Ruhmsüchtige stürmen ohne Befehl los. Im Lärm hört keiner Befehle, alle richten sich nach dem Banner: Fällt der Bannerträger, wanken die Reihen und deine Befehle kommen nicht an, bis einer es aufhebt; erbeutet der Feind es, ist die Ordnung dahin. Geht das Gerücht, du seist gefallen, zeig dich mit <kbd>C</kbd>. Heere in der Nähe können der einen oder anderen Seite zu Hilfe kommen, und wer wankelmütig ist, wechselt mitten in der Schlacht die Seiten. Auch einer deiner eigenen Bannerführer kann zum Feind überlaufen, wenn er wenig Treue hat und es schlecht steht: Erst zögert er, dann geht er mit seinem Banner hinüber; in deiner Nähe wagt er es nicht. Wird ein Banner in Flanke oder Rücken angegriffen, wendet es sich dem Angreifer zu. <kbd>Tab</kbd> schaltet die Schlachtleiste klein oder aus, <kbd>V</kbd> die Meldungen auf „nur wichtige“ oder aus.</p>
     <ul class="plain">${forms}</ul>
     <h3>Zubehör, Glaube und Aberglaube</h3>
     <p>Jedes Banner hat drei Plätze: ein Wundarzt (mehr Verwundete statt Tote, schneller wieder auf den Beinen), ein Hornbläser (fällt das Banner, wanken die Reihen nur halb so sehr), ein Prachtbanner aus Seide (Mut, und die Feinde sehen es ungern) oder eine Reliquie (viel Mut, und einmal in der Schlacht sammelt sie die Wankenden). Der Feldkaplan liest für das ganze Heer die Messe. Reliquien gibt es in Abteien, manchmal im Tross eines geschlagenen Heerführers; manche sind gefälscht. Vorzeichen am Himmel und die Unglückstage des Kalenders drücken auf den Mut. Von Donnerstag bis Sonntag gilt der Gottesfriede.</p>
@@ -3233,6 +3242,8 @@ const ACTIONS = {
   swait: () => { passHours(24); if (G.siege) refreshPanel(); else closePanel(); },
   spanel: () => openPanel('siege'),
   bngarnison: (d) => { setGarrison(Number(d.b), d.on === '1'); refreshPanel(); },
+  bnmauer: (d) => { setMauer(Number(d.b), d.on === '1'); refreshPanel(); },
+  quartier: (d) => { quartier(d.on === '1'); refreshPanel(); },
   tor: () => {
     const sg = G.siege;
     if (homeGateClosed() && sg && sg.site.type === 'spieler' && sg.stage !== 'anmarsch') {

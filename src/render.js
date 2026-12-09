@@ -3589,6 +3589,51 @@ function planRing(site, R, kit, sh) {
 }
 // Schadensstufe im Baukasten: 1 leicht, 2 schwer (die Bresche)
 const hbStage = (hit) => (!hit ? 0 : hit.gone || hit.dmg >= 0.55 ? 2 : hit.dmg >= 0.12 ? 1 : 0);
+// W2: Posten auf Mauer und Türmen. Höhen aus dem Blender-Baukasten (tools/burg_baukasten.py): Wehrgang der Palisade
+// 2,62 m auf der Hofseite (0,77 m hinter den Stämmen), der Steinmauer 5,26 m oben auf der Mauer, Plattform der Türme
+// ohne Dach 8,6 m (Festungsturm 10,2 m). Die Kamera blickt 30° von oben: 64 px je Felddiagonale (3,3 m) mal cos 30°
+// gibt 11,9 px je Meter Höhe. Türme mit Dach (Holztürme, Bauweisen mit Turmdach) und Tore bleiben frei.
+const MAUER_PX_M = (64 / (3.3 * Math.SQRT2)) * Math.cos(Math.PI / 6);
+const MAUER_GANG = { holz: { z: 2.62, ein: 0.23 }, stein: { z: 5.26, ein: 0.08 } };
+const TURM_FLACH = { burgturm: [null, 'england', 'italien', 'sued', 'andalus'], festungsturm: [null, 'england', 'frankreich', 'italien', 'sued', 'andalus'] };
+const TURM_Z = { burgturm: 8.6, festungsturm: 10.2 };
+const mauerCache = new Map();
+// Posten eines Rings: {x, y (Standpunkt), fx, fy (Fuß im Hof, begehbar), ix, iy (zum Hof), lift (px), d (Tiefe des
+// Mauerteils), vorn (Außenseite zur Kamera: die Zinnen verdecken die Beine), turm, tx, ty (Feld)}
+export function mauerPosten(site, level, R) {
+  if (!site || !(level >= 1) || !G.world) return [];
+  const key = `${site.id}|${level}|${R}|${G.world.N}`;
+  const hit = mauerCache.get(key);
+  if (hit) return hit;
+  const holz = level === 1, kit = holz ? HOLZ_KIT : level >= 3 && artKnown('sb_festungsturm') ? FESTUNG_KIT : STEIN_KIT;
+  const stil = holz ? null : burgStil(site), gang = MAUER_GANG[holz ? 'holz' : 'stein'];
+  const tx = Math.floor(site.x), ty = Math.floor(site.y), out = [], sh = castleShape(site, R);
+  // Im Hof? Nach dem Grundriss der Burg, sonst näher an der Mitte
+  const hof = (x, y, x0, y0) => (sh ? sh.yard(x, y) : Math.hypot(x - tx, y - ty) < Math.hypot(x0 - tx, y0 - ty));
+  for (const p of holzRing(site, R, kit)) {
+    if (p.gate || (!p.tower && /ecke/.test(p.base))) continue;
+    const fx0 = Math.floor(p.x), fy0 = Math.floor(p.y);
+    // Richtung zum Hof: bei einem geraden Stück quer zur Mauer, an Türmen (Ecken) schräg zur Mitte hin
+    let ix = 0, iy = 0;
+    if (!p.tower && p.along === 'x') iy = hof(fx0, fy0 + 1, fx0, fy0 - 1) ? 1 : -1;
+    else if (!p.tower && p.along === 'y') ix = hof(fx0 + 1, fy0, fx0 - 1, fy0) ? 1 : -1;
+    else { ix = Math.sign(tx - fx0); iy = Math.sign(ty - fy0); }
+    if (!ix && !iy) continue;
+    let lift, ein;
+    if (p.tower) {
+      if (holz || !TURM_FLACH[p.name] || !TURM_FLACH[p.name].includes(stil)) continue;
+      lift = TURM_Z[p.name] * MAUER_PX_M; ein = 0;
+    } else { lift = gang.z * MAUER_PX_M; ein = gang.ein; }
+    // Fuß: das Feld im Hof vor der Mauer (an Ecken schräg); ohne begehbaren Fuß kein Posten
+    const fx = fx0 + ix + 0.5, fy = fy0 + iy + 0.5;
+    if (!isWalkable(G.world, fx, fy)) continue;
+    const l = Math.hypot(ix, iy);
+    out.push({ x: p.x + (ix / l) * ein, y: p.y + (iy / l) * ein, fx, fy, ix: ix / l, iy: iy / l, lift, d: p.x + p.y + (p.tower ? 0.4 : 0),
+      vorn: !p.tower && -(ix + iy) > 0, turm: !!p.tower, tx: fx0, ty: fy0 });
+  }
+  mauerCache.set(key, out);
+  return out;
+}
 // Die Türme aus dem Blender-Baukasten (tools/burg_baukasten.py) füllen ihr Feld und sind schon niedriger als die Motte;
 // sie stehen in voller Größe, ohne Palisadenstück darunter (das bräuchten nur verkleinerte Türme).
 const HB_TURM = 1, HB_TOR = 1;
@@ -9390,7 +9435,7 @@ function drawBannerFlags(ctx, z) {
   ctx.font = `bold ${Math.round(11 * Math.min(1.3, Math.max(0.8, z)))}px "Alegreya Sans", sans-serif`;
   ctx.textAlign = 'center';
   for (const f of list) {
-    const sp = toScreen(f.x, f.y);
+    const sp = toScreen(f.x, f.y, f.lift || 0);
     if (sp.x < -60 || sp.y < -80 || sp.x > w + 60 || sp.y > h + 80) continue;
     const k = Math.max(0.7, Math.min(1.5, z));
     if (f.down) {
@@ -9460,7 +9505,7 @@ export function bannerFlagAtScreen(px, py) {
   const k = Math.max(0.7, Math.min(1.5, G.cam.zoom));
   for (const f of bannerFlags()) {
     if (!f.cmd || f.down) continue;
-    const sp = toScreen(f.x, f.y), x0 = sp.x + 2 * k, x1 = sp.x + 34 * k, y0 = sp.y - 80 * k, y1 = sp.y - 20 * k;
+    const sp = toScreen(f.x, f.y, f.lift || 0), x0 = sp.x + 2 * k, x1 = sp.x + 34 * k, y0 = sp.y - 80 * k, y1 = sp.y - 20 * k;
     if (px < x0 || px > x1 || py < y0 || py > y1) continue;
     const d = Math.hypot(px - (sp.x + 18 * k), py - (sp.y - 56 * k));
     if (d < bd) { bd = d; best = f.id; }
@@ -9468,10 +9513,12 @@ export function bannerFlagAtScreen(px, py) {
   return best;
 }
 
-function toScreen(x, y) {
+// lift: Pixel über dem Boden (W2: Mann auf der Mauer)
+function toScreen(x, y, lift = 0) {
   const { w, h } = G.view, cam = G.cam;
-  return { x: (isoX(x, y) - cam.x) * cam.zoom + w / 2, y: (isoY(x, y) - zAt(x, y) - cam.y) * cam.zoom + h / 2 };
+  return { x: (isoX(x, y) - cam.x) * cam.zoom + w / 2, y: (isoY(x, y) - zAt(x, y) - lift - cam.y) * cam.zoom + h / 2 };
 }
+const mauerLift = (u) => (u.mauer && u.mz > 0 ? u.mauer.lift * u.mz : 0);
 
 let lastFrame = 0;
 export function render() {
@@ -9640,6 +9687,10 @@ export function render() {
   for (const u of G.units) {
     if (u.hidden || (u.dead && u.kind !== 'player') || !inView(u.x, u.y)) continue;
     nFig++;
+    // W2: Auf Mauer oder Turm (banner.js mauerTick): um die Höhe des Wehrgangs angehoben. Auf der vorderen Mauer vor
+    // dem Mauerteil einsortiert, so verdecken die Zinnen (Stämme) die Beine; hinten und auf Türmen danach
+    const mp = u.mauer && u.mz > 0 ? u.mauer : null;
+    if (mp) { const lz = mp.lift * u.mz; objs.push({ d: mp.vorn ? mp.d - 0.02 : mp.d + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y) - lz, true) }); continue; }
     objs.push({ d: u.x + u.y + 0.05, z: 0, f: (c) => drawFigure(c, u, isoX(u.x, u.y), isoY(u.x, u.y) - zAt(u.x, u.y), true), box: [u.x - 0.15, u.x + 0.15, u.y - 0.15, u.y + 0.15] });
   }
   // Eigene Karren und Wagen hinter dem Zug (fuhrpark.js)
@@ -10592,7 +10643,7 @@ export function unitAtScreen(px, py) {
   let best = null, bd = 18 * G.cam.zoom + 6;
   for (const u of G.units.concat(G.remoteUnits || [])) {
     if (u.dead || u.hidden || u.kind === 'player') continue;
-    const sp = toScreen(u.x, u.y);
+    const sp = toScreen(u.x, u.y, mauerLift(u));
     const d = Math.hypot(sp.x - px, sp.y - (u.mounted ? 22 : 14) * FIG * G.cam.zoom - py);
     if (d < bd) { bd = d; best = u; }
   }

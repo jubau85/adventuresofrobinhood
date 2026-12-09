@@ -57,7 +57,7 @@ import { mpSaveNow, mpSendStand, mpAskSave } from './mpsave.js';
 import './reisende.js';
 import './verkehr.js';
 import { initLobby } from './lobby.js';
-import { bannerOrder, bannerGoto, troopsAufstellen, bannerRuheWahl, bannerRuheSelected, bannerRuheAktiv, bannerAufstellungAus, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
+import { bannerOrder, bannerGoto, bannerAngriffAuf, troopsAufstellen, bannerRuheWahl, bannerRuheSelected, bannerRuheAktiv, bannerAufstellungAus, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
 import { SHIRES } from './shires.js';
@@ -1017,6 +1017,9 @@ function setOrder(o) {
 // Rechtsklick: Gefolge und Truppen ziehen dorthin und halten den Platz; in der Schlacht die gewählten Banner
 function orderDorthin(px, py) {
   if (!G.started || panelOpen() || dialogOpen()) return;
+  // W1: Rechtsklick auf einen Feind: Die gewählten Banner greifen genau ihn an (in der Schlacht sein Banner)
+  const ziel = unitAtScreen(px, py);
+  if (ziel && ziel.team !== 'player' && bannerAngriffAuf(ziel)) { renderBattleBar(true); return; }
   const wp = screenToGround(px, py);
   if (!isWalkable(G.world, wp.x, wp.y)) { log('Dorthin kommen deine Leute nicht.', 'bad'); return; }
   if (G.bb) { if (bannerGoto(wp.x, wp.y)) renderBattleBar(true); return; }
@@ -1245,8 +1248,8 @@ function bindInput() {
       const now = performance.now();
       const dbl = !!lastClick && now - lastClick.t < 400 && Math.hypot(e.clientX - lastClick.x, e.clientY - lastClick.y) < 28;
       lastClick = dbl ? null : { t: now, x: e.clientX, y: e.clientY };
-      // Bannerschlacht: Ein Klick auf die Fahne eines deiner Banner wählt es (mit Umschalt oder Strg dazu)
-      if (G.bb && G.started && !panelOpen() && !dialogOpen()) {
+      // Ein Klick auf die Fahne eines deiner Banner wählt es (mit Umschalt oder Strg dazu), in der Schlacht und davor (W1)
+      if ((G.bb || bannerRuheAktiv()) && G.started && !panelOpen() && !dialogOpen()) {
         const id = bannerFlagAtScreen(e.clientX - r.left, e.clientY - r.top);
         if (id && bannerSelect(id, e.shiftKey || e.ctrlKey || e.metaKey)) { lastClick = null; renderBattleBar(true); return; }
       }

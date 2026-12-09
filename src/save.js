@@ -23,6 +23,8 @@ function unitData(u) {
     wesen: u.wesen || null,
     // Lebenslauf (units.js laufPlus): Schlachten, Belagerungen, Aufträge …
     lauf: u.lauf || null,
+    // Einquartiert (banner.js quartier): liegt auf der Burg, bis du ihn abholst
+    quartier: !!u.quartier,
   };
 }
 
@@ -66,7 +68,7 @@ export function deserialize(json) {
   s.player = makeUnit(s.player);
   // Ältere Spielstände: die erfüllten Aufträge des Hauses als Anfang des Lebenslaufs
   s.player.lauf = pLauf || { auftraege: (s.stats && s.stats.quests) || 0 };
-  s.companions = s.companions.map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; if (c.lauf) u.lauf = c.lauf; return u; });
+  s.companions = s.companions.map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; if (c.lauf) u.lauf = c.lauf; if (c.quartier) u.quartier = true; return u; });
   s.castle.recruits = (s.castle.recruits || []).map((c) => makeUnit(c));
   s.troops = restoreTroops(s.troops);
   for (const f of FACTION_IDS) if (s.rep[f] == null) s.rep[f] = 0;
@@ -95,7 +97,7 @@ export function restoreStand(st, w, extra) {
   const s = { ...st.s };
   G.nextId = 1;
   s.player = makeUnit(s.player);
-  s.companions = (s.companions || []).map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; return u; });
+  s.companions = (s.companions || []).map((c) => { const u = makeUnit(c); if (c.pers) u.pers = c.pers; if (c.wesen) u.wesen = c.wesen; if (c.quartier) u.quartier = true; return u; });
   s.castle = { ...(s.castle || {}), recruits: ((s.castle || {}).recruits || []).map((c) => makeUnit(c)) };
   for (const f of FACTION_IDS) if (!s.rep || s.rep[f] == null) (s.rep || (s.rep = {}))[f] = 0;
   G.s = { ...s, ...w, ...extra };

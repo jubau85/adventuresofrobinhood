@@ -27,7 +27,7 @@ import { G, log, playerColor } from './state.js';
 import { TROOPS, TROOP_IDS, FORMS, ITEMS, GROUP_TYPES, FACTIONS, LIVERY, T, RANKS, BANNER_RANKS, VET_EPITHETS, NAMES_M, dirText } from './data.js';
 import { rand, randInt, pick, clamp } from './rng.js';
 import {
-  makeUnit, makeNpc, placeNear, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
+  makeUnit, makeNpc, placeNear, unitSpeed, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
   notwehrFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild,
 } from './units.js';
@@ -37,7 +37,8 @@ import { endTactics } from './tactics.js';
 import { addRenown, changeRep, isAlly } from './politics.js';
 import { siegeStatus, hofPlatz } from './siege.js';
 import { castleSite, bLevel } from './castle.js';
-import { ringR } from './plots.js';
+import { ringR, outerR } from './plots.js';
+import { mauerPosten } from './render.js';
 import { nearestWalkable } from './world.js';
 import { cmdOfGroup, leaderDef, cmdWesen } from './heerfuehrer.js';
 import { herrById, herrDisplayName } from './herren.js';
@@ -117,7 +118,7 @@ export function troopSaveData(unitData) {
   }));
 }
 export function bannerSaveData() {
-  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, slots: b.slots || null, kraenk: b.kraenk || 0 }));
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, quartier: !!b.quartier, mauer: !!b.mauer, slots: b.slots || null, kraenk: b.kraenk || 0 }));
 }
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
@@ -388,7 +389,9 @@ function troopDismiss(u) {
 // Bis zu drei Banner bleiben als Garnison auf deiner Burg, zusätzlich zu den zehn im Feld. Sie ziehen nicht mit, halten
 // Wache im Hof und verteidigen die Burg bei einer Belagerung auf den Posten hinter der Mauer (siege.js).
 export const BN_GARRISON = 3;
-export function garrisonBanners() { return bannerList().filter((b) => b.garnison); }
+// In der Burg: Garnison (bleibt dauerhaft) oder einquartiert (W2: die Banner des Feldes, solange du sie dort lässt)
+export function inBurg(b) { return !!(b && (b.garnison || b.quartier)); }
+export function garrisonBanners() { return bannerList().filter(inBurg); }
 export function isGarrisonTroop(u) { return !!u && !!u.banner && garrisonBanners().some((b) => b.id === u.banner); }
 export function garrisonTroops() {
   const ids = garrisonBanners().map((b) => b.id);
@@ -405,7 +408,7 @@ export function garrisonBlock(bid, on) {
   if (!castleSite() || !G.s.castle.level) return 'Ohne Burg gibt es keine Garnison.';
   if (!atHomeCastle()) return 'Banner legst du auf deiner Burg in die Garnison und holst sie dort wieder ab.';
   if (G.bb) return 'Nicht mitten in der Schlacht.';
-  if (on && garrisonBanners().length >= BN_GARRISON) return `Mehr als ${BN_GARRISON} Banner fasst deine Burg nicht.`;
+  if (on && bannerList().filter((x) => x.garnison).length >= BN_GARRISON) return `Mehr als ${BN_GARRISON} Banner fasst deine Burg nicht.`;
   if (!on && bannerList().filter((x) => !x.probe && !x.garnison).length >= BN_BANNERS) return `Im Feld führst du schon ${BN_BANNERS} Banner.`;
   return null;
 }
@@ -413,10 +416,11 @@ export function setGarrison(bid, on) {
   const why = garrisonBlock(bid, on);
   if (why) { log(why, 'bad'); return false; }
   const b = bannerById(bid), c = G.s.companions.find((x) => x.id === b.lead);
-  b.garnison = !!on;
+  b.garnison = !!on; b.quartier = false;
   // Ein Gefährte, der das Banner führt, bleibt mit ihm auf der Burg
   if (c) c.status = on ? 'garnison' : c.status === 'garnison' ? 'party' : c.status;
-  for (const u of troopsOf(b.id)) { u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; if (!on) placeNear(u, G.s.player.x, G.s.player.y, 2.5); }
+  for (const u of troopsOf(b.id)) { mauerWeg(u); u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; if (!on) placeNear(u, G.s.player.x, G.s.player.y, 2.5); }
+  if (!on) b.mauer = false;
   log(on ? `${bannerName(b)} bleibt als Garnison auf der Burg.` : `${bannerName(b)} verlässt die Garnison und zieht wieder mit dir.`, 'good');
   rebuildUnits();
   return true;
@@ -427,6 +431,7 @@ function garrisonTick(u, dt, k0 = null) {
   const s = castleSite();
   if (!s) return;
   u.mounted = false;
+  if (u.mauer && mauerTick(u, dt)) return;
   const sg = G.siege, inside = sg && sg.site === s && sg.walls ? sg.walls.inside : null;
   if (u.post) {
     const e = nearestEnemy(u, 16);
@@ -448,6 +453,165 @@ function garrisonTick(u, dt, k0 = null) {
   const e = nearestEnemy(u, 8);
   if (e) { troopEngage(u, e, dt); return; }
   if (Math.hypot(u.gpost.x - u.x, u.gpost.y - u.y) > 0.4) chaseTo(u, u.gpost.x, u.gpost.y, dt, 0.3);
+}
+
+// ---------------------------------------------------------------- Auf Mauer und Türmen (W2)
+// Posten auf dem Wehrgang und den Türmen ohne Dach (render.js mauerPosten). Wer einen bekommt, geht zum Fuß im Hof,
+// steigt hinauf (u.mz von 0 bis 1, Treppe oder Leiter) und steht dann oben: Schützen schießen weiter und frei über die
+// Mauer, hinter den Zinnen prallt ein Teil der Pfeile ab (units.js applyHit), und zu Fuß erreicht sie nur, wer schon
+// im Hof steht (units.js nearestEnemy). Nahkämpfer oben schlagen auf die, die unten an der Mauer stehen (Leitern).
+// Wer hinauf darf: die Männer eines Banners in der Burg mit dem Befehl „Auf die Mauer“ (b.mauer), in einer Belagerung
+// dazu alle Schützen der Burg und die Schützen der Verteidiger jeder belagerten Burg. Bricht die Mauer an einem
+// Posten (Bresche, Fallbrücke, Leitern im Sturm: das Feld wird begehbar), steigen sie hinunter.
+const MAUER_STEIG = 1.2, MAUER_WEIT = 2, MAUER_HIEB = 0.25;
+let mauerT = -9;
+// Posten eines Ortes: deine Burg (der äußere Ring, wenn es ihn gibt; in der Belagerung der Ring, um den es geht) oder
+// eine belagerte Burg mit Mauerring
+function mauerRingVon(s, sg) {
+  if (!s || !G.world) return [];
+  const C = G.s.castle, home = s === castleSite();
+  let R;
+  if (sg && sg.site === s) { if (!sg.walls || !sg.walls.R) return []; R = sg.walls.R; }
+  else if (home) R = C && C.outer && outerR() ? outerR() : ringR();
+  else return [];
+  let lv;
+  if (home) lv = C && C.outer && outerR() && R === outerR() ? (C.outer >= 2 ? 2 : 1) : C ? C.level : 0;
+  else if (s.type === 'burg') lv = s.castleLevel ?? 2;
+  else return [];
+  return mauerPosten(s, lv, R);
+}
+// Steht die Mauer am Posten noch? (eine Bresche oder ein offener Einstieg macht das Feld begehbar)
+const mauerHeil = (p) => !isWalkable(G.world, p.tx + 0.5, p.ty + 0.5);
+export function mauerWeg(u) {
+  if (!u || !u.mauer) return;
+  if (u.mz > 0) { u.x = u.mauer.fx; u.y = u.mauer.fy; u.path = null; }
+  u.mauer = null; u.mz = 0; u.mauerOben = null; u.mauerAb = false;
+}
+function mauerHinab(u) { if (u.mz > 0) { u.mauerAb = true; u.mauerOben = null; } else mauerWeg(u); }
+// Posten verteilen (alle 0,7 s): wer schon oben ist, bleibt, solange er darf und die Mauer hält; die anderen bekommen den
+// nächsten freien Posten, Nahkämpfer lieber auf der Mauer als auf einem Turm
+function mauerVerteilen() {
+  const home = castleSite(), sg = G.siege && G.siege.walls ? G.siege : null;
+  const keep = sg && sg.L && sg.L.inKeep;
+  const plan = [];
+  // Deine Burg: Banner in der Burg
+  if (home) {
+    const hsg = sg && sg.site === home ? sg : null;
+    const posts = keep && hsg ? [] : mauerRingVon(home, hsg), men = [];
+    for (const u of garrisonTroops()) {
+      if (u.bnr) continue;
+      const b = bannerById(u.banner);
+      men.push([u, posts.length > 0 && !u.priest && !u.versprengt && !!((b && b.mauer) || (hsg && u.st.ranged))]);
+    }
+    // In der Belagerung deiner Burg auch die Wachen der Burg (siege.js raiseDefenders)
+    if (hsg && hsg.def && G.groups.includes(hsg.def)) for (const m of hsg.def.members) if (!m.dead && !m.bnr) men.push([m, posts.length > 0 && m.st.ranged]);
+    plan.push([posts, men]);
+  }
+  // Eine andere belagerte Burg: die Schützen der Verteidiger
+  if (sg && sg.site !== home && sg.def && G.groups.includes(sg.def)) {
+    const posts = keep ? [] : mauerRingVon(sg.site, sg);
+    plan.push([posts, sg.def.members.filter((m) => !m.dead && !m.bnr).map((m) => [m, posts.length > 0 && m.st.ranged])]);
+  }
+  for (const [posts, men] of plan) {
+    const used = new Set(), want = [];
+    for (const [u, soll] of men) {
+      if (u.mauer) {
+        if (soll && !u.mauerAb && posts.includes(u.mauer) && mauerHeil(u.mauer) && !used.has(u.mauer)) { used.add(u.mauer); continue; }
+        if (!u.mauerAb) mauerHinab(u);
+        continue;
+      }
+      if (soll) want.push(u);
+    }
+    for (const u of want) {
+      let best = null, bd = Infinity;
+      for (const p of posts) {
+        if (used.has(p) || !mauerHeil(p)) continue;
+        const d = Math.hypot(p.fx - u.x, p.fy - u.y) + (p.turm ? (u.st.ranged ? -1.5 : 4) : 0);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (!best) break;
+      used.add(best); u.mauer = best; u.mz = 0; u.mauerAb = false; u.mauerOben = null; u.path = null;
+    }
+  }
+}
+// Ein Schritt für einen Mann mit Posten auf der Mauer; true, solange der Posten ihn beschäftigt
+export function mauerTick(u, dt) {
+  const p = u.mauer;
+  if (!p || u.dead) return false;
+  if (u.bnr) { mauerWeg(u); return false; }
+  if (u.mauerAb) {
+    u.mz = Math.max(0, (u.mz || 0) - dt / MAUER_STEIG);
+    u.x = p.fx + (p.x - p.fx) * u.mz; u.y = p.fy + (p.y - p.fy) * u.mz; u.moving = true;
+    faceDir(u, p.fx - p.x, p.fy - p.y);
+    if (u.mz <= 0) mauerWeg(u);
+    return true;
+  }
+  if (!(u.mz > 0)) {
+    // Erst zum Fuß der Mauer im Hof
+    if (Math.hypot(p.fx - u.x, p.fy - u.y) > 0.3) { chaseTo(u, p.fx, p.fy, dt, 0.2, 1.1); return true; }
+    u.mz = 0.001;
+  }
+  if (u.mz < 1) {
+    u.mz = Math.min(1, u.mz + dt / MAUER_STEIG);
+    u.x = p.fx + (p.x - p.fx) * u.mz; u.y = p.fy + (p.y - p.fy) * u.mz; u.moving = u.mz < 1;
+    faceDir(u, p.x - p.fx, p.y - p.fy);
+    if (u.mz >= 1) u.mauerOben = p;
+    return true;
+  }
+  // Oben: Ausschau nach außen, schießen oder hinunterschlagen
+  u.x = p.x; u.y = p.y; u.moving = false; u.path = null; u.mauerOben = p;
+  const reach = u.st.ranged ? u.st.range + MAUER_WEIT : u.st.range + MAUER_HIEB;
+  const e = nearestEnemy(u, reach);
+  if (e) { if (u.cd <= 0) attack(u, e); else faceDir(u, e.x - u.x, e.y - u.y); return true; }
+  faceDir(u, -p.ix, -p.iy);
+  return true;
+}
+G.mauerTick = mauerTick;
+// Befehl an ein Banner in der Burg: auf die Mauer oder zurück in den Hof
+export function setMauer(bid, on) {
+  const b = bannerById(bid);
+  if (!b || !inBurg(b)) return false;
+  b.mauer = !!on;
+  if (!on) for (const u of troopsOf(b.id)) if (u.mauer) mauerHinab(u);
+  mauerT = -9;
+  log(on ? `${bannerName(b)} besetzt Mauer und Türme.` : `${bannerName(b)} steigt von der Mauer und hält Wache im Hof.`, 'good');
+  return true;
+}
+// Einquartieren (W2): Auf deiner Burg legst du alle Banner des Feldes (außer deinem) und dein Gefolge in die Burg.
+// Sie bleiben dort, bis du sie wieder abholst: Wache im Hof oder auf der Mauer, Verteidigung bei einer Belagerung.
+// Anders als die Garnison (höchstens drei Banner) behalten sie ihren Platz im Feld.
+export function quartierBlock(on) {
+  if (!castleSite() || !G.s.castle.level) return 'Ohne Burg gibt es kein Quartier.';
+  if (!atHomeCastle()) return 'Einquartieren und abholen kannst du nur auf deiner Burg.';
+  if (G.bb) return 'Nicht mitten in der Schlacht.';
+  if (on && !bannerList().some((b) => !b.probe && !inBurg(b) && b.lead !== 'held') && !G.s.companions.some((c) => c.status === 'party')) return 'Niemand ist da, den du einquartieren könntest.';
+  if (!on && !bannerList().some((b) => b.quartier) && !G.s.companions.some((c) => c.quartier && c.status === 'garnison')) return 'Niemand liegt im Quartier.';
+  return null;
+}
+export function quartier(on) {
+  const why = quartierBlock(on);
+  if (why) { log(why, 'bad'); return false; }
+  const p = G.s.player;
+  let nb = 0, nc = 0;
+  if (on) {
+    for (const b of bannerList()) {
+      if (b.probe || inBurg(b) || b.lead === 'held') continue;
+      b.quartier = true; nb++;
+      for (const u of troopsOf(b.id)) { u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; }
+    }
+    for (const c of G.s.companions) if (c.status === 'party') { c.status = 'garnison'; c.quartier = true; nc++; }
+    log(`Einquartiert: ${nb} Banner${nc ? ` und ${nc} aus deinem Gefolge` : ''}. Sie halten Wache auf ${castleSite().name || 'der Burg'}, bis du sie abholst.`, 'good');
+  } else {
+    for (const b of bannerList()) {
+      if (!b.quartier) continue;
+      b.quartier = false; b.mauer = false; nb++;
+      for (const u of troopsOf(b.id)) { mauerWeg(u); u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; placeNear(u, p.x, p.y, 2.5); }
+    }
+    for (const c of G.s.companions) if (c.quartier) { c.quartier = false; if (c.status === 'garnison') { c.status = 'party'; nc++; } }
+    log(`Aus dem Quartier: ${nb} Banner${nc ? ` und ${nc} aus deinem Gefolge` : ''} ziehen wieder mit dir.`, 'good');
+  }
+  rebuildUnits();
+  return true;
 }
 
 // Versprengt: Der Mann schlägt sich zur eigenen Burg durch (nach einer verlorenen Schlacht oder solange du gefangen
@@ -712,7 +876,7 @@ export function troopsBeiDir(x, y) {
   for (const u of troopList()) { if (!u.versprengt || u.dead) continue; u.versprengt = null; u.gpost = null; placeNear(u, x, y, 3); }
 }
 // Befehl „Halten“: alle Truppen bleiben, wo sie stehen
-export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; }
+export function troopsHold() { for (const u of troopList()) u.holdPos = { x: u.x, y: u.y }; ruheZiel.clear(); ruheMarsch.clear(); }
 
 // ---------------------------------------------------------------- Marsch
 // In Kolonne auf deinem Weg: Die Spur des Helden wird mitgeschrieben, jedes Banner zieht zu zweit (große zu dritt,
@@ -749,6 +913,7 @@ function trailAt(T, d, cur) {
   return { x: b.x - dx * over, y: b.y - dy * over, dx, dy };
 }
 export function updateTroops(dt) {
+  if (G.time - mauerT > 0.7) { mauerT = G.time; mauerVerteilen(); }
   const L = troopList();
   if (!L.length) return;
   const gar = new Set(garrisonBanners().map((b) => b.id));
@@ -768,9 +933,11 @@ export function updateTroops(dt) {
     return;
   }
   if (nv) versprengtSammeln(L);
+  if (ruheZiel.size) ruheZielTick();
+  if (ruheMarsch.size) ruheMarschTick(dt);
   let rk = partyMembers().length;
   const p = G.s.player;
-  const banners = bannerList().filter((b) => !b.garnison).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead && !u.versprengt) })).filter((x) => x.list.length);
+  const banners = bannerList().filter((b) => !inBurg(b)).map((b) => ({ b, list: L.filter((u) => u.banner === b.id && !u.dead && !u.versprengt) })).filter((x) => x.list.length);
   const start = 1.8 + Math.ceil(partyMembers().length / 2) * 1.05;
   let need = start;
   for (const x of banners) { x.w = x.list.length > 60 ? 4 : x.list.length > 24 ? 3 : 2; need += Math.ceil(x.list.length / x.w) * ROW_GAP + BANNER_GAP; }
@@ -799,6 +966,14 @@ function troopMarch(u, slot, dt, k = 0) {
   // wird am Platz, denn eine lange Kolonne reicht weiter als 32 Felder hinter den Helden (sonst sprangen die Letzten
   // im Zug immer wieder nach vorn und liefen zurück)
   const ref = slot || p;
+  // W1: Hat das Banner ein Angriffsziel, geht jeder auf den nächsten Mann dieser Gruppe los (wer unterwegs angegriffen
+  // wird, wehrt sich zuerst)
+  const zg = ruheZiel.size && !G.bb && !heim ? ruheZiel.get(u.banner) : null;
+  if (zg && !u.priest) {
+    let e = nearestEnemy(u, u.st.range + 0.5), bd = Infinity;
+    if (!e) for (const m of zg.members) { if (m.dead) continue; const d = Math.hypot(m.x - u.x, m.y - u.y); if (d < bd) { bd = d; e = m; } }
+    if (e) { troopEngage(u, e, dt); return; }
+  }
   if (!heim && Math.hypot(u.x - ref.x, u.y - ref.y) > 32) { nachlaufen(u, ref.x, ref.y, dt); return; }
   if (!u.priest) {
     const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
@@ -927,7 +1102,7 @@ function bnMake(bb, o) {
   b.role = bnRoleOf(b.members);
   b.start = b.members.length;
   b.startIds = new Set(b.members.map((m) => m.id));
-  for (const m of b.members) { m.bnr = b; m.tgt = null; m._bs = null; m.inForm = false; }
+  for (const m of b.members) { mauerWeg(m); m.bnr = b; m.tgt = null; m._bs = null; m.inForm = false; }
   if (!b.lead || !b.members.includes(b.lead)) {
     const best = b.members.filter((m) => !m.priest).sort((p, q) => (q.cmdLead ? 99 : 0) - (p.cmdLead ? 99 : 0) || q.level - p.level)[0];
     if (!(b.key === 'eigen')) b.lead = best || b.members[0];
@@ -1233,7 +1408,7 @@ function bnTakeRemote(bb, q, side) {
   let n = 0;
   for (const [sid, men] of by) {
     const b = bb.banners.find((x) => x.remote && x.remote.peer === q.id && x.remote.sid === sid && !x.gone);
-    if (b) { for (const m of men) { m.bnr = b; m.tgt = null; b.members.push(m); } b.start += men.length; continue; }
+    if (b) { for (const m of men) { mauerWeg(m); m.bnr = b; m.tgt = null; b.members.push(m); } b.start += men.length; continue; }
     bnRemoteBanner(bb, q, sid, men, side); n++;
   }
   return n;
@@ -1278,7 +1453,7 @@ G.ownBannerMeta = () => {
   const p = G.s.player, out = [], inBattle = new Map();
   if (G.bb) for (const b of G.bb.banners) if (b.side === 0 && b.sb && !b.shadow && (b.key === 'eigen' || b.key === 'gefolge')) inBattle.set(b.sb.id, b);
   for (const sb of bannerList()) {
-    if (sb.garnison || sb.probe) continue;
+    if (inBurg(sb) || sb.probe) continue;
     const b = inBattle.get(sb.id);
     if (!b && !troopsOf(sb.id).some((u) => !u.versprengt && Math.hypot(u.x - p.x, u.y - p.y) < 60)) continue;
     const lead = sb.lead === 'held' ? 'h' : sb.chief ? null : sb.lead === 'capt' ? `t${sb.capt}` : `c${sb.lead}`;
@@ -1337,7 +1512,7 @@ export function startBannerBattle(foes, opts = {}) {
   // Deine Banner: deins und die deiner Gefährten
   for (const sb of bannerList()) {
     // Die Garnison bleibt auf der Burg, außer bei einem Ausfall (siege.js)
-    if (sb.garnison && !opts.sally) continue;
+    if (inBurg(sb) && !opts.sally) continue;
     // (Versprengte auf dem Weg zur Burg ziehen nicht mit in die nächste Schlacht)
     const men = troopsOf(sb.id).filter((u) => !u.versprengt && Math.hypot(u.x - p.x, u.y - p.y) < 45);
     if (!men.length) continue;
@@ -1965,7 +2140,9 @@ function bnThink(b, bb) {
     } else foes = foes.concat(bb.banners.filter((o) => o.side !== b.side && bnRunning(o)));
   }
   if (b.state === 'flucht' || !foes.length) return;
-  b.tgt = b.tgt && bnTgtOk(b, b.tgt) && Math.random() < 0.8 ? b.tgt : null;
+  // W1: Ein angeklicktes Ziel gilt, solange es steht und kämpft
+  if (b.befTgt && (b.befTgt.gone || b.befTgt.side === b.side || !bnActive(b.befTgt))) b.befTgt = null;
+  b.tgt = b.befTgt || (b.tgt && bnTgtOk(b, b.tgt) && Math.random() < 0.8 ? b.tgt : null);
   const own = bb.banners.find((o) => o.side === 0 && o.key === 'eigen' && !o.gone) || null;
   const sideRef = b.side === 0 ? own || (bb.ref && bb.ref[0]) : bb.ref && bb.ref[1];
   if (!b.tgt) b.tgt = bnPickTarget(b, foes, sideRef);
@@ -1973,7 +2150,7 @@ function bnThink(b, bb) {
   if (b.pend && bb.t - b.pend.t > 4) bnRetryOrder(b, bb);
   // Frontwechsel: Wer im Nahkampf angegriffen wird (auch in Flanke oder Rücken), wendet sich dem Angreifer zu
   const flanked = b.hitBy && bnActive(b.hitBy) && bb.t - (b.hitByT ?? -99) < 3 && b.role !== 'schuetze';
-  if (flanked && b.hitBy !== b.tgt && b.key !== 'eigen') {
+  if (flanked && b.hitBy !== b.tgt && b.key !== 'eigen' && !(b.befTgt && bnDist(b, b.befTgt) < 12)) {
     b.tgt = b.hitBy;
     bnSay(b, `front${b.hitBy.id}`, `${bnWho(b)} wendet sich gegen den Angriff in der Flanke.`, b.side === 0 ? 'info' : 'good');
   }
@@ -2783,8 +2960,10 @@ export function bannerSelectAll() {
 // Banner vor dem Kampf aufstellen (Knopf „Aufstellen“ oder Rechtsklick ins Feld). Wer so steht und den Befehl „Halten“
 // hat, bleibt beim Entrollen der Banner an seinem Platz; die Auswahl gilt dann auch in der Schlacht.
 let ruheWahl = null;
+// W1: Angriffsziel je Banner (Kennung → feindliche Gruppe) und der Marsch in Formation zum Aufstellungsort
+const ruheZiel = new Map(), ruheMarsch = new Map();
 function ruheMen(sb) { return troopList().filter((u) => u.banner === sb.id && !u.dead && !u.versprengt); }
-function ruheBanner() { return bannerList().filter((sb) => !sb.garnison && !sb.probe && troopList().some((u) => u.banner === sb.id && !u.dead && !u.versprengt)); }
+function ruheBanner() { return bannerList().filter((sb) => !inBurg(sb) && !sb.probe && troopList().some((u) => u.banner === sb.id && !u.dead && !u.versprengt)); }
 export function bannerRuheAktiv() { return !G.bb && ruheBanner().length > 0; }
 export function bannerRuheSelected() {
   const all = ruheBanner(), sel = ruheWahl ? all.filter((sb) => ruheWahl.has(sb.id)) : [];
@@ -2852,11 +3031,25 @@ function ruheStellen(list, x, y, fx, fy, einzeln = false) {
     const ax = einzeln ? x : sb._auf.x, ay = einzeln ? y : sb._auf.y;
     men.forEach((u, i) => {
       const q = pts[i], gx = ax - fy * q.l + fx * q.f, gy = ay + fx * q.l + fy * q.f;
+      u.aufOff = { l: q.l, f: q.f };
       u.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : isWalkable(G.world, ax, ay) ? { x: ax, y: ay } : { x: u.x, y: u.y };
       n++;
     });
     sb.aufgestellt = { x: ax, y: ay, fx, fy };
     delete sb._auf;
+    ruheZiel.delete(sb.id);
+    // W1: Weiter weg und freie Bahn: Das Banner zieht geschlossen in seiner Formation dorthin, statt dass jeder einzeln läuft
+    // Einzelne Bäume oder Steine auf dem Weg stören nicht: Wessen Platz gerade darauf fiele, hält den letzten freien
+    const c = bnCenter(men);
+    if (c && Math.hypot(ax - c.x, ay - c.y) > 6 && ruheFreieBahn(c.x, c.y, ax, ay) >= 0.75) {
+      const d = Math.hypot(ax - c.x, ay - c.y), mx = (ax - c.x) / d, my = (ay - c.y) / d;
+      ruheMarsch.set(sb.id, { x: c.x, y: c.y, tx: ax, ty: ay, fx, fy, mx, my });
+      // Die Plätze gleich am Ausgangspunkt (in Marschrichtung), sonst liefe jeder einen Augenblick lang zum Ziel
+      for (const u of men) {
+        const o = u.aufOff || { l: 0, f: 0 }, gx = c.x - my * o.l + mx * o.f, gy = c.y + mx * o.l + my * o.f;
+        u.holdPos = isWalkable(G.world, gx, gy) ? { x: gx, y: gy } : { x: u.x, y: u.y };
+      }
+    } else ruheMarsch.delete(sb.id);
   }
   return n;
 }
@@ -2897,10 +3090,77 @@ export function troopsAufstellen(x, y, fx, fy, nur = null) {
   return { n: ruheStellen(list, 0, 0, fx, fy), tief };
 }
 // Gefolge, Truppen: „Folgen“, „Angriff“ oder „Rückzug“ heben die Aufstellung auf
-export function bannerAufstellungAus() { for (const sb of bannerList()) delete sb.aufgestellt; }
+export function bannerAufstellungAus() { for (const sb of bannerList()) delete sb.aufgestellt; ruheZiel.clear(); ruheMarsch.clear(); }
+// W1: Wie frei ist die Linie von (x0, y0) nach (x1, y1)? Anteil begehbarer Proben (alle 1,5 Felder), 0 bis 1. Wasser
+// auf dem Weg (Fluss, See) sperrt ganz: Dann sucht jeder seinen Weg einzeln, über Brücke oder Furt.
+function ruheFreieBahn(x0, y0, x1, y1) {
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(d / 1.5));
+  let frei = 0;
+  for (let i = 1; i <= n; i++) {
+    const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+    if (isWalkable(G.world, x, y)) frei++;
+    else if (tileAt(G.world, x, y) === T.WATER) return 0;
+  }
+  return frei / n;
+}
+// W1: Angriffsziele prüfen: Ist die Gruppe geschlagen, geflohen oder außer Reichweite, gilt das Ziel nicht mehr; wer
+// halten soll, hält dann dort, wo er steht
+function ruheZielTick() {
+  for (const [id, g] of ruheZiel) {
+    const sb = bannerById(id), men = sb ? ruheMen(sb) : [];
+    const lebt = g.members.filter((m) => !m.dead);
+    const c = bnCenter(men);
+    const weg = !lebt.length || !G.groups.includes(g) || (c && !lebt.some((m) => Math.hypot(m.x - c.x, m.y - c.y) < 60));
+    if (sb && men.length && !weg) continue;
+    ruheZiel.delete(id);
+    if (!sb || !men.length) continue;
+    if (G.s.order === 'halten') for (const u of men) u.holdPos = { x: u.x, y: u.y };
+    log(lebt.length ? `${bannerName(sb)}: Der Feind ist außer Reichweite, sie halten an.` : `${bannerName(sb)}: Der Feind ist geschlagen.`, lebt.length ? 'info' : 'good');
+  }
+}
+// W1: Marsch in Formation: Der Mittelpunkt zieht etwas langsamer als der langsamste Mann; hängen die Leute nach, wartet
+// er. Unterwegs blicken sie in Marschrichtung, auf den letzten Feldern drehen sie sich zur befohlenen Front.
+function ruheMarschTick(dt) {
+  for (const [id, m] of ruheMarsch) {
+    const sb = bannerById(id), men = sb ? ruheMen(sb) : [];
+    if (!men.length || G.s.order !== 'halten' || ruheZiel.has(id) || !sb.aufgestellt) { ruheMarsch.delete(id); continue; }
+    let v = Infinity, lag = 0;
+    for (const u of men) {
+      v = Math.min(v, unitSpeed(u, true));
+      if (u.holdPos) lag += Math.hypot(u.holdPos.x - u.x, u.holdPos.y - u.y);
+    }
+    lag /= men.length;
+    const k = lag > 2.5 ? 0.2 : lag > 1.4 ? 0.55 : 1;
+    const d = Math.hypot(m.tx - m.x, m.ty - m.y), step = Math.min(d, v * 0.85 * k * dt);
+    if (d > 1e-6) { m.x += (m.tx - m.x) / d * step; m.y += (m.ty - m.y) / d * step; }
+    const rest = d - step, w = Math.min(1, rest / 4);
+    let fx = m.fx * (1 - w) + m.mx * w, fy = m.fy * (1 - w) + m.my * w;
+    const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+    const ende = rest < 0.05;
+    if (ende) { m.x = m.tx; m.y = m.ty; fx = m.fx; fy = m.fy; }
+    for (const u of men) {
+      const o = u.aufOff || { l: 0, f: 0 }, gx = m.x - fy * o.l + fx * o.f, gy = m.y + fx * o.l + fy * o.f;
+      if (isWalkable(G.world, gx, gy)) u.holdPos = { x: gx, y: gy };
+      else if (!u.holdPos || ende) u.holdPos = { x: m.x, y: m.y };
+    }
+    if (ende) ruheMarsch.delete(id);
+  }
+}
 // Beim Entrollen der Banner: die Auswahl mitnehmen; wer aufgestellt war und hält, bleibt stehen
 function ruheInDieSchlacht(bb) {
   if (ruheWahl && ruheWahl.size) { const s = new Set(bb.banners.filter((b) => b.side === 0 && b.sid && ruheWahl.has(b.sid)).map((b) => b.id)); if (s.size) bb.sel = s; }
+  ruheMarsch.clear();
+  // W1: Ein Angriffsziel von vorher gilt weiter: das feindliche Banner, in dem die Gruppe jetzt steht
+  const ziele = new Map(ruheZiel);
+  ruheZiel.clear();
+  for (const b of bb.banners) {
+    const g = b.side === 0 && b.sid ? ziele.get(b.sid) : null;
+    if (!g) continue;
+    const tb = bb.banners.find((x) => x.side !== 0 && !x.gone && x.members.some((m) => m.group === g));
+    if (!tb) continue;
+    b.zielTgt = tb;
+    if (b.key === 'eigen') bnOwnOrder(b, 'angriff'); else bnApplyOrder(b, 'angriff');
+  }
   if (G.s.order !== 'halten') return;
   for (const b of bb.banners) {
     if (b.side !== 0 || !b.sb || !b.sb.aufgestellt || (b.key !== 'eigen' && b.key !== 'gefolge')) continue;
@@ -2959,6 +3219,7 @@ function bnObeyChance(b, o) {
 function bnApplyOrder(b, o) {
   const bb = G.bb;
   b.pend = null; b.ord = o; b.pursue = o === 'verfolgen'; b.selfWill = false;
+  b.befTgt = (o === 'angriff' || o === 'verfolgen') && b.zielTgt && !b.zielTgt.gone ? b.zielTgt : null; b.zielTgt = null;
   const z = b.zielPt; b.zielPt = null;
   if (o === 'halten') { b.plan = 'halten'; b.committed = false; b.hx = z ? z.x : b.ax; b.hy = z ? z.y : b.ay; b.spot = { x: b.hx, y: b.hy }; b.mode = 'halten'; }
   else if (o === 'rueckzug') { b.plan = 'halten'; b.committed = false; b.resting = false; b.state = 'bereit'; b.mode = 'rueckzug'; b.spot = bnRueckzugSpot(b, bb); }
@@ -2968,7 +3229,7 @@ function bnApplyOrder(b, o) {
     // Reiter entscheiden beim nächsten Nachdenken, ob sie geradewegs oder um die Flanke reiten
     b.mode = b.role === 'reiter' ? 'stellung' : b.role === 'schuetze' ? 'abstand' : b.form === 'keil' || b.pursue ? 'sturm' : 'vorruecken';
     const foes = bb.banners.filter((x) => x.side !== b.side && (bnActive(x) || (b.pursue && bnRunning(x))));
-    b.tgt = bnPickTarget(b, foes, null) || b.tgt;
+    b.tgt = b.befTgt || bnPickTarget(b, foes, null) || b.tgt;
   }
 }
 // Befehl an ein Gefolgsbanner: Er kommt an, wenn das Banner steht; ob er befolgt wird, entscheidet der Führer
@@ -3042,11 +3303,12 @@ function bnOwnOrder(b, o) {
   // Im Lärm hört keiner Befehle; man richtet sich nach dem Banner. Liegt es am Boden, kommt kein Befehl an.
   if (b.flag !== 'oben') return { ok: false, text: b.flag === 'unten' ? 'Dein Banner liegt am Boden: Im Lärm sieht niemand, was du willst. Erst wenn es wieder steht, folgen sie.' : 'Dein Banner ist verloren: Deine Leute sehen nicht mehr, wohin es geht.' };
   b.order = o; b.pursue = o === 'verfolgen';
+  b.befTgt = (o === 'angriff' || o === 'verfolgen') && b.zielTgt && !b.zielTgt.gone ? b.zielTgt : null; b.zielTgt = null;
   const z = b.zielPt; b.zielPt = null;
   if (o === 'halten') { b.hx = z ? z.x : b.ax; b.hy = z ? z.y : b.ay; }
   if (o === 'rueckzug') { b.spot = bnRueckzugSpot(b, G.bb); b.state = 'bereit'; }
   b.mode = o === 'halten' ? 'halten' : o === 'rueckzug' ? 'rueckzug' : o === 'verfolgen' ? 'sturm' : o === 'angriff' ? (b.form === 'keil' || b.role === 'reiter' ? 'sturm' : 'vorruecken') : 'folgen';
-  if (o === 'angriff' || o === 'verfolgen') { const foes = G.bb.banners.filter((x) => x.side === 1 && (bnActive(x) || (b.pursue && bnRunning(x)))); b.tgt = bnPickTarget(b, foes, null) || b.tgt; }
+  if (o === 'angriff' || o === 'verfolgen') { const foes = G.bb.banners.filter((x) => x.side === 1 && (bnActive(x) || (b.pursue && bnRunning(x)))); b.tgt = b.befTgt || bnPickTarget(b, foes, null) || b.tgt; }
   return { ok: true };
 }
 function bnSelWho(list) {
@@ -3060,7 +3322,7 @@ export function bannerOrder(o) {
   if (!list.length) return;
   const no = [];
   for (const b of list) {
-    b.zielPt = null;
+    b.zielPt = null; b.zielTgt = null;
     const r = b.key === 'eigen' ? bnOwnOrder(b, o) : bnGiveOrder(b, o);
     if (r.ok) { if (b.key !== 'eigen') bnTag(b, ORDER_TAG[o], '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
   }
@@ -3087,7 +3349,7 @@ export function bannerGoto(x, y) {
     let tx = x - dy * l, ty = y + dx * l;
     if (!isWalkable(G.world, tx, ty)) { tx = x; ty = y; }
     l += b.halfW + 1;
-    b.zielPt = { x: tx, y: ty };
+    b.zielPt = { x: tx, y: ty }; b.zielTgt = null;
     const r = b.key === 'eigen' ? bnOwnOrder(b, 'halten') : bnGiveOrder(b, 'halten');
     if (r.ok) { if (b.key !== 'eigen') bnTag(b, 'Dorthin', '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
   }
@@ -3095,6 +3357,40 @@ export function bannerGoto(x, y) {
   log(`${bnSelWho(list)}: Dorthin und Stellung halten!${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
   for (const r of no) if (r.text) log(r.text, 'bad');
   G.fx.push({ kind: 'text', x, y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
+  return true;
+}
+// W1: Rechtsklick auf einen Feind. In der Schlacht greifen die gewählten Banner genau sein Banner an (bis es flieht oder
+// fällt; ob ein Führer gehorcht, entscheidet er wie bei jedem Befehl). Ohne Schlacht ziehen die gewählten Banner gegen
+// seinen Haufen, auch ohne dich; ist der Haufen geschlagen oder fort, halten sie, wo sie stehen.
+export function bannerAngriffAuf(u) {
+  if (!u || u.dead) return false;
+  if (G.bb) {
+    const tb = u.bnr && !u.bnr.gone && u.bnr.side !== 0 ? u.bnr : null;
+    const list = tb ? bannerSelected() : [];
+    if (!list.length) return false;
+    const no = [];
+    for (const b of list) {
+      b.zielPt = null; b.zielTgt = tb;
+      const r = b.key === 'eigen' ? bnOwnOrder(b, 'angriff') : bnGiveOrder(b, 'angriff');
+      if (r.ok) { if (b.key !== 'eigen') bnTag(b, 'Angriff!', '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
+    }
+    const okN = list.length - no.length;
+    log(`${bnSelWho(list)}: Angriff auf ${tb.name}!${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
+    for (const r of no) if (r.text) log(r.text, 'bad');
+    G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', color: '#f4b080', t: 0, dur: 1.3 });
+    return true;
+  }
+  const g = u.group;
+  if (!g || !g.members || !(g.engaged || groupHostile(g))) return false;
+  const list = bannerRuheSelected();
+  if (!list.length) return false;
+  for (const sb of list) {
+    ruheZiel.set(sb.id, g); ruheMarsch.delete(sb.id); delete sb.aufgestellt;
+    for (const m of ruheMen(sb)) m.holdPos = null;
+  }
+  const gt = GROUP_TYPES[g.type] || {}, wer = g.label || gt.acc || gt.name || 'den Feind';
+  log(`${ruheWer(list)}: Angriff auf ${wer}!`, 'info');
+  G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', color: '#f4b080', t: 0, dur: 1.3 });
   return true;
 }
 function bnOwnForm(b, f) {
@@ -3181,7 +3477,7 @@ G.ownBearers = () => {
     return out;
   }
   for (const sb of bannerList()) {
-    if (sb.garnison || sb.probe) continue;
+    if (inBurg(sb) || sb.probe) continue;
     const u = bannerBearer(sb);
     if (!u) continue;
     const lead = sb.lead === 'held' ? null : bannerLeader(sb);
@@ -3222,11 +3518,13 @@ export function bannerFlags() {
   armyFlags(out);
   const L = troopList();
   if (!L.length) return out;
+  // W1: Die Fahnen deiner Banner lassen sich auch ohne Schlacht anklicken (wählen); die gewählten sind hervorgehoben
+  const rb = new Set(ruheBanner().map((sb) => sb.id)), rs = rb.size > 1 ? new Set(bannerRuheSelected().map((sb) => sb.id)) : null;
   for (const sb of bannerList()) {
     const u = sb.probe ? L.find((m) => m.banner === sb.id && !m.dead && !m.priest) : bannerBearer(sb);
     if (!u) continue;
     const lead = sb.lead === 'held' ? null : bannerLeader(sb);
-    out.push({ x: u.x, y: u.y, color: playerColor(), arms: G.s.arms || null, side: 0, morale: null, own: sb.lead === 'held', label: lead ? lead.name : sb.chief ? sb.chief.name : '', horn: hasHorn(sb) });
+    out.push({ x: u.x, y: u.y, lift: u.mauer && u.mz > 0 ? u.mauer.lift * u.mz : 0, color: playerColor(), arms: G.s.arms || null, side: 0, morale: null, own: sb.lead === 'held', label: lead ? lead.name : sb.chief ? sb.chief.name : '', horn: hasHorn(sb), id: sb.id, cmd: rb.has(sb.id), sel: !!(rs && rs.has(sb.id)) });
   }
   return out;
 }
