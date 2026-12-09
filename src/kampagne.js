@@ -36,6 +36,7 @@ import { isWalkable } from './world.js';
 import { isHeld, erbeHolding } from './holdings.js';
 import { startSiege, siegeAusrechnen, entsatzJetzt, endSiegeNow } from './siege.js';
 import { koenigLedger, bestEntry } from './belagerung.js';
+import { zwischenLaeuft, zwischenAus, sprechZeile } from './zwischen.js';
 
 // Spätestens an diesem Tag kommt der Bote des Königs, auch wenn die Lehrzeit noch nicht geschafft ist
 const KG_SPAET = 90;
@@ -402,7 +403,7 @@ G.kampagneGrenze = (ox, oy, nx, ny) => {
   if (!h) return false;
   const d = Math.hypot(nx - h.x, ny - h.y);
   if (d <= R.r || d <= Math.hypot(ox - h.x, oy - h.y)) return false;
-  if (now - kgGrenzMeld > 9000) { kgGrenzMeld = now; log(R.wort, 'info'); }
+  if (now - kgGrenzMeld > 9000) { kgGrenzMeld = now; log(R.wort, 'info'); sprechZeile(R.wort, 5); }
   return true;
 };
 
@@ -601,14 +602,14 @@ const KG_SCHRITTE = [
     ok: () => ratgeberDone('burg'), ziel: kgAshcombe },
   { id: 'gefolge', kap: 'heim', s: 'gefolge', t: 'Dein Gefolge mustern', x: 'Taste I oder unten „Gefolge“: Werte und Ausrüstung deiner Leute. Aus der Truhe legst du Waffen und Rüstung an.',
     ok: () => ratgeberDone('ausruest') },
-  { id: 'holz', kap: 'heim', s: 'holz', t: 'Ein Holzfällerlager bauen', x: 'Godric hat recht: Ohne Holz geht nichts. In der Burgtafel unter „Ausbau“ einen freien Bauplatz anklicken und das Holzfällerlager wählen (80 Gold). Es liefert jeden Tag Holz ins Lager.',
+  { id: 'holz', kap: 'heim', rufe: ['Oswin: „Ein Holzfällerlager, Herr. Godric sagt, ohne Holz keine Palisade.“', 'Oswin: „In der Burgtafel, unter Ausbau. Ein freier Bauplatz genügt.“'],  s: 'holz', t: 'Ein Holzfällerlager bauen', x: 'Godric hat recht: Ohne Holz geht nichts. In der Burgtafel unter „Ausbau“ einen freien Bauplatz anklicken und das Holzfällerlager wählen (80 Gold). Es liefert jeden Tag Holz ins Lager.',
     ok: () => kgBau('holzfaeller'), ziel: kgAshcombe },
   // II. Ein Fremder mit Bogen: Robert Locksley kommt aus dem Wald und zeigt dir die Jagd
-  { id: 'l_kommt', kap: 'jagd', s: 'bogen', t: 'Den Fremden mit dem Bogen empfangen', x: 'Ein Mann kommt aus dem Wald auf dich zu. Warte auf ihn oder geh ihm entgegen; der Wimpel zeigt, wo er ist.',
+  { id: 'l_kommt', kap: 'jagd', rufe: ['Oswin, leise: „Herr, da kommt einer aus dem Wald. Mit einem Bogen.“'],  s: 'bogen', t: 'Den Fremden mit dem Bogen empfangen', x: 'Ein Mann kommt aus dem Wald auf dich zu. Warte auf ihn oder geh ihm entgegen; der Wimpel zeigt, wo er ist.',
     tick: (st) => { if (!kgRobert()) { kgRobertHolen(st); kgSzene(() => { const u = kgRobert(); return u ? { x: u.x, y: u.y } : null; }, 4); } }, ok: () => kgRobertBei(),
     ziel: () => { const u = kgRobert(); return u && u.status === 'party' ? { x: u.x, y: u.y, name: KG_ROBERT, up: 30 } : null; },
     ab: () => kgKunde('Robert Locksley', 'Ein grauer Mantel, ein Eibenbogen, ein Gesicht, das viel Wetter gesehen hat.\nDer Fremde: „Ihr seid also der Herr, der aus dem Heiligen Land heimgekehrt ist. Unten im Dorf reden sie von nichts anderem.“\nDu: „Und wer fragt?“\nDer Fremde: „Robert Locksley. Johanns Vogt nennt mich einen Wolfskopf, die Bauern nennen mich einen Freund. Such dir aus, was dir besser gefällt.“\nRobert mustert die Ruine: „Mit leerem Magen baut keiner eine Burg. Komm mit in den Wald, ich zeig dir, wo das Wild steht.“\nRobert geht eine Weile mit dir: Er steht jetzt in deinem Gefolge.') },
-  { id: 'l_jagd', kap: 'jagd', s: 'bogen', t: 'Mit Robert jagen: ein Reh oder einen Hirsch erlegen',
+  { id: 'l_jagd', kap: 'jagd', rufe: ['Robert, leise: „Gegen den Wind, Burgherr. Sonst riecht es dich, bevor du es siehst.“', 'Robert: „Nicht rennen. Ein Reh hört dich auf hundert Schritt.“', 'Oswin: „Ich trag dann die Beute, Herr. Wie immer.“'],  s: 'bogen', t: 'Mit Robert jagen: ein Reh oder einen Hirsch erlegen',
     x: () => (G.s.player.st && G.s.player.st.ranged ? 'Schleich dich ans Wild (Z: gehen statt laufen) und klick es an. Bist du nah genug, legst du an und schießt. Der Wimpel zeigt das nächste Reh; das Fleisch kommt in deine Ladung.'
       : 'Robert hat dir einen Langbogen gegeben. Leg ihn an: Taste I oder unten „Gefolge“, dann in der Truhe den Langbogen als Waffe wählen.'),
     tick: (st) => {
@@ -618,9 +619,9 @@ const KG_SCHRITTE = [
     ok: (st) => (st.jagd || 0) > 0, ziel: () => { const a = kgWild(); return a ? { x: a.x, y: a.y, name: a.kind === 'hirsch' ? 'Hirsch' : 'Reh', up: 25 } : null; },
     ab: () => kgKunde('Wildbret', 'Robert kniet neben dem Tier und bricht es mit ein paar schnellen Schnitten auf: „Sauberer Schuss. Na ja, fast.“\nOswin, leise: „Herr, das ist doch des Königs Wild. Ist das nicht verboten?“\nRobert: „Verboten ist vieles, Junge. Hungern auch, wenn es nach mir ginge. Der König sitzt im Kerker des Kaisers, und deine Leute haben Hunger.“\nRobert: „Das Fleisch nimmst du mit. Und jetzt bau deine Burg. Ein Herr ohne Mauern ist nur ein Mann mit einem Schwert. Ich bleib ein paar Tage, mal sehen, was aus dir wird.“') },
   // III. Aus Trümmern eine Burg: Rittersaal, Palisade
-  { id: 'saal', kap: 'aufbau', s: 'hammer', t: 'Einen Rittersaal bauen', x: 'Im Rittersaal melden sich Leute, die dir dienen wollen (120 Gold, 15 Holz). Gebaut wird eines nach dem anderen: Ist eine Baustelle offen, warte, bis die Arbeiter fertig sind.',
+  { id: 'saal', kap: 'aufbau', rufe: ['Oswin: „Ein Rittersaal, Herr! Dann kommen Leute, die Euch dienen wollen.“'],  s: 'hammer', t: 'Einen Rittersaal bauen', x: 'Im Rittersaal melden sich Leute, die dir dienen wollen (120 Gold, 15 Holz). Gebaut wird eines nach dem anderen: Ist eine Baustelle offen, warte, bis die Arbeiter fertig sind.',
     ok: () => kgBau('halle') },
-  { id: 'palisade', kap: 'aufbau', s: 'burg', t: 'Die Holzburg errichten', x: 'In der Burgtafel den Bergfried ausbauen: Palisade und Holzturm (250 Gold, 40 Holz, zwei Tage). Fehlt Holz, warte auf das Holzfällerlager oder kauf es auf einem Markt; fehlt Gold, verkauf Fleisch und Felle aus der Jagd.',
+  { id: 'palisade', kap: 'aufbau', rufe: ['Robert: „Pfähle, Graben, Turm. Dann schläft man ruhiger.“', 'Oswin: „Zwei Tage, sagt Godric. Wenn die Zimmerleute nicht trinken.“'],  s: 'burg', t: 'Die Holzburg errichten', x: 'In der Burgtafel den Bergfried ausbauen: Palisade und Holzturm (250 Gold, 40 Holz, zwei Tage). Fehlt Holz, warte auf das Holzfällerlager oder kauf es auf einem Markt; fehlt Gold, verkauf Fleisch und Felle aus der Jagd.',
     ok: () => kgBurgBau(), ziel: kgAshcombe,
     ab: () => kgKunde('Die ersten Pfähle', 'Godric: „Die Zimmerleute haben die ersten Pfähle gesetzt. In zwei Tagen steht die Palisade, Herr, und Ashcombe ist wieder eine Burg.“\nRobert klopft mit den Knöcheln gegen einen Pfahl: „Hält. Fürs Erste. Aber eine Burg lockt auch Leute an, die gern zählen, was drin ist.“') },
   // IV. Der Steuereintreiber: erst jetzt kommt er, danach der Überfall mit Roberts Leuten
@@ -640,7 +641,7 @@ const KG_SCHRITTE = [
       if (st.steuerNein) kgKunde('Mit leeren Händen', 'Der Steuereintreiber zieht ohne dein Gold ab, aber nicht ohne die Ziegen deiner Bauern. „Das wird der Vogt erfahren“, ruft er noch über die Schulter.\nGodric: „Herr, das war mutig. Und sehr unklug.“\nRobert lacht: „Mutig, dumm und mir sympathisch. Seine Truhe ist trotzdem voll, er war vorher in drei Dörfern. Holen wir sie uns. Meine Jungs liegen schon im Farn.“');
       else kgKunde('Zähneknirschend', `${st.steuerDa > 0 ? `Die Truhe des Steuereintreibers schlägt zu, ${st.steuerDa} Gold aus deiner Kasse darin.` : 'Der Steuereintreiber zieht weiter, die Truhe voll mit den Abgaben der Dörfer.'} Draußen weint eine alte Bäuerin um ihre Ziege, die seine Wachen gleich mitgenommen haben.\nOswin: „Davon hätten wir den Saal zweimal bauen können.“\nRobert spuckt aus: „Dein Gold und das Brot deiner Bauern, auf dem Weg zu Johanns Leuten. Weißt du was? Wir holen es uns wieder.“\nRobert: „Der Kerl macht noch seine Runde durch die Dörfer. Danach kommt er mit dem vollen Zug die Straße herauf. Meine Jungs liegen schon im Farn. Kommst du mit?“`);
     } },
-  { id: 'w_lauer', kap: 'steuer', s: 'schwert', t: 'Den Steuerzug überfallen',
+  { id: 'w_lauer', kap: 'steuer', rufe: ['Robert, leise: „Kapuze auf. Keiner darf dein Gesicht sehen.“', 'Robert: „Erst die Wachen, dann die Truhe.“'],  s: 'schwert', t: 'Den Steuerzug überfallen',
     x: (st) => (st.lauer && st.lauer.angriff ? 'Kämpf mit, bis die Wachen am Boden liegen. Die Truhe gehört dann dir.'
       : 'Robert und seine Leute liegen am Weg im Farn. Geh zu ihnen; der Wimpel zeigt die Stelle. Kommt der Zug heran, schlagen sie los.'),
     tick: (st) => kgLauer(st), ok: (st) => !!st.lauerSieg,
@@ -680,7 +681,7 @@ const KG_SCHRITTE = [
   { id: 'ruhm', kap: 'recht', s: 'ruhm', t: () => `${KG_RUHM} Ruhm sammeln (${Math.min(KG_RUHM, G.s.renown)}/${KG_RUHM})`, x: 'Aufträge und Siege bringen Ruhm. Wer Ruhm hat, auf den hört man, auch am Hof des Königs.',
     ok: () => G.s.renown >= KG_RUHM },
   // VII. Im Sherwood: Roberts Lager, seine Aufträge, das Bündnis, das erste Turnier
-  { id: 'w_lager', kap: 'wald', s: 'zelt', t: 'Robert Locksley im Sherwood besuchen',
+  { id: 'w_lager', kap: 'wald', rufe: ['Oswin: „Der Sherwood, Herr. Nördlich von Nottingham, hat Robert gesagt.“'],  s: 'zelt', t: 'Robert Locksley im Sherwood besuchen',
     x: 'Sein Lager liegt im Forst von Sherwood, südlich von Ashcombe und nördlich von Nottingham. Folge dem Wimpel; im Lager drückst du E.',
     ok: () => kgDist(kgSite('sherwood')) < 12, ziel: () => kgZiel('sherwood', 60),
     ab: () => { kgWildbretAngebot(); kgKunde('Im Lager unter den Eichen', 'Unter alten Eichen brennen Feuer, über den Kesseln dampft es, Männer befiedern Pfeile. Einer pfeift, und Robert kommt aus seinem Zelt.\nRobert: „Da ist ja unser Burgherr! Setz dich. Hast du Hunger? Natürlich hast du Hunger.“\nRobert: „Arbeit gibt es hier immer: Steuerzüge, die zu schwer beladen sind, Dörfer, die hungern, Briefe, die der Vogt nicht lesen soll. Nichts davon steht in deinen Gesetzbüchern.“\nRobert: „Schau unter ‚Aufträge‘, was wir gerade brauchen. Fang mit dem Wildbret an. Jagen kannst du ja jetzt.“'); } },
@@ -688,13 +689,13 @@ const KG_SCHRITTE = [
     x: 'Im Lager im Reiter „Aufträge“: Wildbret für die hungernden Dörfer, Botschaften oder ein Steuerzug. Wildbret jagst du selbst oder kaufst es; wer Steuerzüge überfällt, verärgert die Normannen.',
     tick: () => kgWildbretAngebot(), ok: (st) => (st.robert || 0) > 0, ziel: () => kgZiel('sherwood', 60),
     ab: (st) => kgFreundImWald(st) },
-  { id: 'w_turnier', kap: 'wald', s: 'lorbeer', t: 'Ein Turnier reiten', x: () => kgTurnierText(),
+  { id: 'w_turnier', kap: 'wald', rufe: ['Oswin: „Ich putze Euren Helm, Herr. Bis er glänzt.“'],  s: 'lorbeer', t: 'Ein Turnier reiten', x: () => kgTurnierText(),
     tick: (st) => { if (!G.s.tourney && st.tjAusruf !== G.s.day) { st.tjAusruf = G.s.day; turnierAusrufen(); } },
     ok: (st) => kgTurniere() > (st.tjVor || 0),
     ziel: () => { const t = G.s.tourney, s = t && !t.done ? kgSite(t.site) : null; return s ? { x: s.x, y: s.y, name: `Turnier in ${s.name}`, up: 60 } : null; },
     ab: () => kgKunde('Nach dem Turnier', 'Oswin: „Herr, die Leute haben Euren Namen gerufen! Sogar die Mägde.“\nRobert, aus dem Schatten eines Zelts: „Und nicht nur die. Johanns Leute saßen auf der Tribüne und haben sich deinen Namen aufgeschrieben.“\nOswin: „Ist das schlimm?“\nRobert: „Kommt drauf an, wie schnell du reiten kannst.“') },
   // VIII. Johann vor Ashcombe: der Prinz belagert deine Burg, du bist in der Unterzahl, bis der König und Robert kommen
-  { id: 'b_heim', kap: 'belagert', s: 'burg', t: 'Nach Ashcombe zurückeilen',
+  { id: 'b_heim', kap: 'belagert', rufe: ['Oswin: „Schneller, Herr! Ashcombe!“'],  s: 'burg', t: 'Nach Ashcombe zurückeilen',
     x: 'Johanns Heer ist auf der Straße von Nottingham. Reite heim, bevor es vor deinem Tor steht; der Wimpel zeigt den Weg.',
     ok: () => kgDist(castleSite()) < 18, ziel: kgAshcombe },
   { id: 'b_johann', kap: 'belagert', s: 'banner', t: 'Johanns Heer erwarten',
@@ -702,7 +703,7 @@ const KG_SCHRITTE = [
     tick: (st) => kgJohannTick(st), ok: (st) => st.jBlock != null || st.jEnde != null,
     ziel: () => { const sg = kgJohannsBelagerung(); return sg && kgLebt(sg.army) ? { x: sg.army.x, y: sg.army.y, name: 'Johanns Heer', up: 40 } : kgAshcombe(); },
     ab: (st) => kgJohannSpricht(st) },
-  { id: 'b_halten', kap: 'belagert', s: 'schild', t: 'Ashcombe halten, bis Hilfe kommt',
+  { id: 'b_halten', kap: 'belagert', rufe: ['Oswin: „Sie kommen an die Palisade!“', 'Oswin: „Haltet aus, Herr. Robert hat es versprochen.“', 'Robert: „Für König Richard!“'],  s: 'schild', t: 'Ashcombe halten, bis Hilfe kommt',
     x: (st) => (st.jEntsatz != null ? 'Hörner im Rücken des Lagers: Das Heer des Königs und Roberts Männer fallen über die Belagerer her. Halte durch!'
       : st.jSturm != null ? 'Sie stürmen! Halte die Palisade. Hinter den Pfählen kämpft jeder mit Vorteil; bleib bei deinen Männern.'
         : 'Johanns Leute zimmern Sturmleitern. Stell deine Männer auf die Palisade und halte dich am Tor bereit. Die Belagerungstafel zeigt, wie es steht.'),
@@ -710,7 +711,7 @@ const KG_SCHRITTE = [
     ziel: (st) => { const g = kgGruppe(st.rHeer), sg = kgJohannsBelagerung(); return g ? { x: g.x, y: g.y, name: 'Das Heer des Königs', up: 40 } : sg && kgLebt(sg.army) ? { x: sg.army.x, y: sg.army.y, name: 'Johanns Heer', up: 40 } : null; },
     ab: (st) => kgNachEntsatz(st) },
   // IX. Für den König: Nottingham
-  { id: 'r_zug', kap: 'notts', s: 'banner', t: 'Nach Nottingham ziehen', bereit: (st) => G.s.day > (st.introAus ?? Infinity) || G.s.day >= KG_SPAET,
+  { id: 'r_zug', kap: 'notts', rufe: ['Oswin: „Nach Nottingham, Herr! Mit dem König!“'],  s: 'banner', t: 'Nach Nottingham ziehen', bereit: (st) => G.s.day > (st.introAus ?? Infinity) || G.s.day >= KG_SPAET,
     warte: 'Ruh dich aus, handle oder jage. Es heißt, ein Bote sei aus dem Süden unterwegs.',
     x: 'Das Heer des Königs sammelt sich vor Nottingham. Nimm deine Männer mit; der Wimpel führt dich hin.',
     tick: () => kgEid(), ok: () => allegiance() === 'richard' && (kgDist(kgSite('nottingham')) < KG_DA || kgKoenigs('nottingham')), ziel: () => kgZiel('nottingham', 150) },
@@ -740,7 +741,20 @@ const KG_SCHRITTE = [
     ab: () => { addRenown(20); kgKunde('England ist geeint', 'Keine Burg hält mehr zu Prinz Johann. Der König reitet durch ein befriedetes Land, und wo er Hof hält, nennt man deinen Namen unter seinen Getreuen.'); } },
 ];
 
-// Nachrichten nacheinander: die nächste erst, wenn die vorige weggeklickt oder abgelaufen ist
+// Zurufe unterwegs: Zu manchen Schritten sagen Oswin oder Robert etwas, als kurze Sprechblase über dem Kopf (zwischen.js
+// sprechblase), jede Zeile einmal, gut eine halbe Minute auseinander. Wer nicht in der Nähe ist, schweigt.
+let kgRufS = '', kgRufI = 0, kgRufT = 0;
+function kgRufe(x) {
+  if (!x.rufe || G.mp || zwischenLaeuft() || G.s.captive) return;
+  const jetzt = kgJetzt();
+  if (kgRufS !== x.id) { kgRufS = x.id; kgRufI = 0; kgRufT = jetzt + 12000; return; }
+  if (kgRufI >= x.rufe.length || jetzt < kgRufT) return;
+  const k = typeof document !== 'undefined' ? document.getElementById('kunde') : null;
+  if (k && !k.hidden) { kgRufT = jetzt + 4000; return; }
+  if (sprechZeile(x.rufe[kgRufI])) { kgRufI++; kgRufT = jetzt + 32000; } else kgRufT = jetzt + 8000;
+}
+
+// Nachrichten nacheinander: die nächste erst, wenn die vorige weggeklickt oder abgelaufen ist (oder die Szene vorbei ist)
 const kgPost = [];
 function kgKunde(t, x) {
   log(`${t}: ${x.replace(/\n/g, ' ')}`, 'gold');
@@ -749,7 +763,7 @@ function kgKunde(t, x) {
 }
 function kgZeige() {
   const k = typeof document !== 'undefined' ? document.getElementById('kunde') : null;
-  if (!kgPost.length || !G.onKunde || (k && !k.hidden)) return;
+  if (!kgPost.length || !G.onKunde || (k && !k.hidden) || zwischenLaeuft()) return;
   const [t, x] = kgPost.shift();
   G.onKunde(t, x);
 }
@@ -812,6 +826,7 @@ export function kampagneSkip() {
   if (!st || st.frei || !KG_LEHRE.includes(KG_SCHRITTE[st.i].kap)) return;
   st.introAus = G.s.day;
   for (const k of KG_LEHRE) st.k[k] = true;
+  zwischenAus();
   // Robert geht zurück in den Sherwood, der Steuereintreiber und der Steuerzug der Lehrzeit ziehen ab, ebenso Johanns Heer
   kgRobertGeht();
   kgSzeneAus();
@@ -841,6 +856,7 @@ export function kampagneTick(force = false) {
   if (st.frei) return;
   let x = KG_SCHRITTE[st.i];
   if (!x) { kgFrei(st); return; }
+  kgRufe(x);
   // Wer die Einleitung liegen lässt, den holt der Bote trotzdem ein
   if (KG_LEHRE.includes(x.kap) && x.kap !== 'belagert' && G.s.day >= KG_SPAET) { kampagneSkip(); x = KG_SCHRITTE[st.i]; }
   for (let n = 0; n < 6 && x; n++) {

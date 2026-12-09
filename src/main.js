@@ -77,6 +77,7 @@ import { heimParteien, birth } from './familie.js';
 import { bodenZone, bodenAnteile } from './boden.js';
 // Zuletzt: Das Klangbett liest Orte, Wetter und Kampf (units.js) und darf die Reihenfolge der übrigen Module nicht ändern
 import { soundscape, soundscapeAus, soundscapeLage } from './klangbett.js';
+import { zwischenTick } from './zwischen.js';
 
 const keys = new Set();
 let viewCanvas, mini;
@@ -1440,7 +1441,8 @@ function updateFx(dt) {
 function updateCamera(dt) {
   const p = G.s.player;
   // Kleine Kampagne: In einer kurzen Szene schwenkt die Kamera zu dem, was gerade geschieht (kampagne.js)
-  const sz = G.kampagneKamera ? G.kampagneKamera() : null;
+  // Zwischensequenz (zwischen.js): zu dem, der gerade spricht
+  const sz = (G.zwischenKamera && G.zwischenKamera()) || (G.kampagneKamera ? G.kampagneKamera() : null);
   const fx = sz ? sz.x : p.x, fy = sz ? sz.y : p.y;
   const tx = isoX(fx, fy), ty = isoY(fx, fy) - groundZ(G.world, fx, fy) - 12;
   // Weiter weg als anderthalb Bildschirme (nach einer Reise, aus der Gefangenschaft, beim Laden): hinspringen statt über
@@ -1594,7 +1596,8 @@ function frameBody(now, ohneBild = false) {
     readInput();
     // Im Mehrspieler läuft die Welt weiter, auch wenn jemand eine Tafel offen hat
     // Mehrspieler: Zu Beginn steht die Welt still, bis alle geladen haben (mp.js startWait)
-    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused() && !G.mpWarten;
+    // Zwischensequenz (zwischen.js): Die Welt steht, solange jemand spricht
+    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused() && !G.mpWarten && !(G.zwischenPause && G.zwischenPause());
     if (G.loadingArt) G.loadFrames = (G.loadFrames || 0) + 1;
     if (!ohneBild) prefetchArt(dt);
     if (running) {
@@ -1621,6 +1624,8 @@ function frameBody(now, ohneBild = false) {
     if (ohneBild) return;
     adaptResolution(dt);
     updateCamera(dt);
+    // Sprechblasen wandern mit der Kamera; die Szene zählt wirkliche Zeit, auch wenn die Welt steht
+    zwischenTick(roh);
     hudT -= dt;
     if (hudT <= 0) { updateHUD(); hudT = 0.2; }
     miniT -= dt;

@@ -32,6 +32,11 @@
   <div id="prompt" hidden></div>
   <div id="kunde" hidden role="status" aria-live="polite"><canvas id="kunde-bild" width="480" height="680" hidden role="img" aria-label="Bild zur Nachricht"></canvas><b id="kunde-titel"></b><p id="kunde-text"></p><span class="muted">Klicken zum Schließen</span></div>
   <div id="battlebar" hidden aria-label="Schlachtleiste"></div>
+  <!-- Sprechblasen und Zwischensequenzen (src/zwischen.js) -->
+  <div id="blasen" aria-live="polite"></div>
+  <div id="szenentitel" hidden></div>
+  <div id="untertitel" hidden role="status" aria-live="polite"></div>
+  <button id="zw-ueber" class="zw-ueber" type="button" aria-label="Szene überspringen">Leertaste oder Klick: weiter · Esc oder hier: überspringen</button>
 
   <nav id="toolbar" aria-label="Befehle">
     <button data-tool="party" aria-label="Gefolge & Ausrüstung" data-tipt="Gefolge & Ausrüstung" data-tipx="Deine Gefährten ausrüsten, Banner und Truppen führen, Leute auf Reisen und Handelsfahrten schicken." data-tips="gefolge" data-tipk="I"><i class="ico" data-sym="gefolge"></i><span>Gefolge</span><kbd>I</kbd></button>

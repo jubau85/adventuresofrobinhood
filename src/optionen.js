@@ -22,7 +22,7 @@ export const HAUSSTILE = [
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
 // nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js)
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false, grafikkarte: true };
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false, grafikkarte: true, zwischen: true };
 
 export function opts() {
   if (!G.opt) {

@@ -105,6 +105,7 @@ import {
 } from './stimmung.js';
 import { SCHRITTE, initRatgeber, renderRatgeber, ratgeberMark, ratgeberDone, ratgeberReset, ratgeberState } from './ratgeber.js';
 import { renderKampagne, initKampagne } from './kampagne.js';
+import { zwischenStart } from './zwischen.js';
 
 export function byId(id) { return document.getElementById(id); }
 
@@ -3004,6 +3005,7 @@ function optionenPanel() {
       <div class="gfx" role="group" aria-label="Lebensbalken"><span class="label">Lebensbalken</span>${onoff('lebensbalken')}</div>
       <div class="gfx" role="group" aria-label="Trefferzahlen"><span class="label">Trefferzahlen</span>${onoff('trefferzahlen')}</div>
       <div class="gfx" role="group" aria-label="Bildrate"><span class="label">Bildrate (F3)</span>${onoff('fps')}</div>
+      <div class="gfx" role="group" aria-label="Zwischensequenzen"><span class="label">Gespräche als Szene mit Sprechblasen</span>${onoff('zwischen')}</div>
       <h3>Kampf</h3>
       <div class="gfx" role="group" aria-label="Held wehrt sich selbst"><span class="label">Held geht auf nahe Gegner los</span>${onoff('selbstwehr')}</div>
       <p class="hint">Aus (Standard): Dein Held kämpft nur, wenn du einen Gegner anklickst oder die Leertaste drückst. An: Er stellt sich Gegnern in seiner Nähe und schlägt zu, sobald einer in Reichweite ist.</p>
@@ -3562,6 +3564,8 @@ export function initUI() {
   let kundeT = null;
   G.onKunde = (titel, text, opt = null) => {
     if (!kunde) return;
+    // Gespräch mit Sprechern (kampagne.js): als Zwischensequenz mit Sprechblasen (zwischen.js), sonst im Kasten
+    if (!(opt && opt.bild) && String(text).includes('\n') && zwischenStart(titel, text)) return;
     byId('kunde-titel').textContent = titel; byId('kunde-text').textContent = text; kunde.hidden = false;
     // Mit Bild (Hochzeit): bleibt länger stehen
     const cv = byId('kunde-bild'), bild = opt && opt.bild;

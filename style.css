@@ -198,6 +198,43 @@ body.szene::after { bottom: 0; transform-origin: bottom; }
 @keyframes szene-ein { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { body.szene::before, body.szene::after { animation: none; } }
 #kunde.gespraech p { white-space: pre-line; text-align: left; }
+/* Zwischensequenz (zwischen.js): breite Balken, die Leisten treten zurück, Sprechblasen über den Köpfen */
+body.zwischen::before, body.zwischen::after { content: ''; position: fixed; left: 0; right: 0; height: 12vh; background: #000; z-index: 11; pointer-events: none; animation: szene-ein 0.6s ease-out; }
+body.zwischen::before { top: 0; transform-origin: top; }
+body.zwischen::after { bottom: 0; transform-origin: bottom; }
+body.zwischen #hud, body.zwischen #ratgeber, body.zwischen #minimap, body.zwischen #log, body.zwischen #prompt, body.zwischen #kunde,
+body.zwischen #battlebar, body.zwischen #toolbar { visibility: hidden; }
+#blasen { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+.blase {
+  position: absolute; left: 0; top: 0; max-width: min(340px, calc(100vw - 24px)); padding: 7px 12px 8px; border-radius: 14px;
+  background: #fbf5e4; color: var(--ink); border: 2px solid #3a2a1a; box-shadow: 0 3px 10px rgba(10, 6, 2, 0.45);
+  font: 15px/1.35 var(--font-body); animation: blase-ein 0.22s ease-out; will-change: transform;
+}
+.blase b { display: block; font: 400 15px/1.1 var(--font-head); color: var(--wax); margin-bottom: 2px; }
+.blase b i { font: italic 13px var(--font-body); color: var(--ink-soft); }
+/* Zipfel zur Figur; --zipfel: Abstand vom linken Rand */
+.blase::before, .blase::after { content: ''; position: absolute; top: 100%; left: var(--zipfel, 50%); width: 0; height: 0; border-style: solid; }
+.blase::before { margin-left: -11px; border-width: 13px 11px 0 11px; border-color: #3a2a1a transparent transparent transparent; }
+.blase::after { margin-left: -8px; margin-top: -1px; border-width: 10px 8px 0 8px; border-color: #fbf5e4 transparent transparent transparent; }
+.blase.ohne-zipfel::before, .blase.ohne-zipfel::after { display: none; }
+.blase.kurz { max-width: min(260px, calc(100vw - 24px)); font-size: 14px; padding: 5px 10px 6px; border-width: 1.5px; opacity: 0.96; }
+.blase.kurz b { font-size: 13px; }
+.blase.szene { font-size: 17px; max-width: min(400px, calc(100vw - 24px)); }
+@keyframes blase-ein { from { opacity: 0; } to { opacity: 1; } }
+/* Erzähler und Sprecher ohne Figur im Bild: unten im Balken wie ein Untertitel */
+#untertitel { position: fixed; z-index: 13; left: 50%; bottom: 1.2vh; transform: translateX(-50%); width: min(820px, calc(100% - 48px)); max-height: 10vh; overflow: hidden;
+  color: #f3ead2; text-align: center; font: 18px/1.35 var(--font-body); text-shadow: 0 1px 2px #000; pointer-events: none; }
+#untertitel b { font: 400 17px var(--font-head); color: var(--gold); margin-right: 8px; }
+#untertitel.erzaehler { font-style: italic; color: #d9ccae; }
+#szenentitel { position: fixed; z-index: 13; left: 50%; top: 3.2vh; transform: translateX(-50%); color: var(--gold); font: 400 clamp(20px, 3.4vh, 34px) var(--font-head);
+  letter-spacing: 0.04em; text-shadow: 0 2px 4px #000; pointer-events: none; white-space: nowrap; }
+#szenentitel.neu { animation: titel-ein 1.2s ease-out; }
+@keyframes titel-ein { from { opacity: 0; letter-spacing: 0.2em; } to { opacity: 1; letter-spacing: 0.04em; } }
+.zw-ueber { display: none; position: fixed; z-index: 13; right: 16px; bottom: calc(12vh + 8px); padding: 3px 10px; border: 1px solid rgba(241, 231, 207, 0.35); border-radius: 6px;
+  background: rgba(10, 6, 2, 0.55); color: #d9ccae; font: 13px var(--font-ui); cursor: pointer; }
+body.zwischen .zw-ueber { display: block; }
+body:not(.zwischen) #untertitel, body:not(.zwischen) #szenentitel { display: none; }
+@media (prefers-reduced-motion: reduce) { body.zwischen::before, body.zwischen::after, .blase, #szenentitel.neu { animation: none; } }
 /* Hochzeit (hochzeit.js): Bild des Paares, Warenliste */
 .hz-kopf { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 8px; }
 .hz-kopf p { margin: 0 0 6px; }
