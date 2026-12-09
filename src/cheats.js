@@ -1,7 +1,7 @@
 // Testmodus: Cheats zum Ausprobieren. Unendlich Gold und Rohstoffe, unverwundbar, sofort bauen,
 // Sofortreise über die Karte, dazu Knöpfe, die Ereignisse sofort auslösen. Taste F9 oder Menü.
 
-import { G, log } from './state.js';
+import { G, log, NUR_ENGLAND } from './state.js';
 import { claimShire, shireAt, HOME_SHIRE, SHIRES } from './shires.js';
 import { GOOD_IDS, FACTION_IDS, BUILDINGS, BUILDING_IDS, DAYS_PER_SEASON, DAY_LEN } from './data.js';
 import { passHours } from './sim.js';
@@ -29,11 +29,12 @@ export const CHEATS = {
   reise: 'Sofortreise über die Karte',
 };
 
-export function cheatOn(k) { return !!(G.s && G.s.cheat && G.s.cheat[k]); }
-export function anyCheat() { return !!(G.s && G.s.cheat && Object.values(G.s.cheat).some(Boolean)); }
+// Die England-Ausgabe (state.js NUR_ENGLAND) hat keinen Testmodus: Schalter und Proben wirken dort nicht
+export function cheatOn(k) { return !NUR_ENGLAND && !!(G.s && G.s.cheat && G.s.cheat[k]); }
+export function anyCheat() { return !NUR_ENGLAND && !!(G.s && G.s.cheat && Object.values(G.s.cheat).some(Boolean)); }
 
 export function toggleCheat(k) {
-  if (!CHEATS[k]) return;
+  if (!CHEATS[k] || NUR_ENGLAND) return;
   if (!G.s.cheat) G.s.cheat = {};
   G.s.cheat[k] = !G.s.cheat[k];
   log(`Testmodus: ${CHEATS[k]} ${G.s.cheat[k] ? 'an' : 'aus'}.`, 'gold');
@@ -44,7 +45,7 @@ export function toggleCheat(k) {
 // Jedes Bild: Kasse und Lager auffüllen, Lebenspunkte voll halten
 export function updateCheats() {
   const c = G.s && G.s.cheat;
-  if (!c) return;
+  if (!c || NUR_ENGLAND) return;
   if (c.gold && G.s.gold < 99999) G.s.gold = 99999;
   if (c.res) { const st = G.s.castle.storage; for (const g of GOOD_IDS) if ((st[g] || 0) < 999) st[g] = 999; }
   if (c.god) { const p = G.s.player; p.hp = p.st.maxHp; for (const u of partyMembers()) u.hp = u.st.maxHp; }
@@ -213,7 +214,7 @@ const CHEAT_ACTIONS = {
 
 export function cheatDo(id) {
   const f = CHEAT_ACTIONS[id];
-  if (!f) return;
+  if (!f || NUR_ENGLAND) return;
   if (!G.s.cheat) G.s.cheat = {};
   G.s.cheat.used = true;
   f();

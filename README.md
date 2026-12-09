@@ -10,6 +10,8 @@ Das Spiel ist ein geistiger Nachfolger der isometrischen Abenteuerspiele der fr�
 
 **Windows:** das Setup „Occidens Europe 1194 Setup <Version>.exe“ ausführen (gebaut mit `cd desktop && node build-setup.mjs`).
 
+**England-Ausgabe:** „Occidens Europe 1194 England Setup <Version>.exe“ (gebaut mit `cd desktop && node build-setup.mjs --england`) enthält nur die kleine Kampagne in England. Große Kampagne, Mehrspieler, Testfeld und Testmodus (F9) gibt es dort nicht. Sie installiert sich unter eigenem Namen neben der vollen Fassung, mit eigenem Ordner für Spielstände und Protokolle (`%APPDATA%\Occidens Europe 1194 England\`). Aus den Quellen lässt sie sich mit `index.html?ausgabe=england` ausprobieren.
+
 **Nur noch als Desktop-Spiel (seit 0.8.41):** Die Karte hat 12256 × 12256 Felder. Sie braucht beim Aufbau rund 4 GB Arbeitsspeicher und gut eine Minute; die Desktop-Anwendung gibt dem Spiel dafür mehr Speicher als ein Browser. Eine Fassung für den Browser wird nicht mehr ausgeliefert. Das Setup braucht ein 64-Bit-Windows und mindestens 8 GB Arbeitsspeicher.
 
 **Protokoll für Fehlerberichte (seit 0.8.48):** Jeder Spielstart schreibt eine Protokolldatei nach `%APPDATA%\Occidens Europe 1194\protokolle\` (die letzten 20 bleiben). Darin stehen Fehler mit Stelle, die Meldungen des Spiels mit Uhrzeit und Spielzeit, Ladezeiten, Hänger über eine Sekunde, alle 30 Sekunden Bildrate, Rechen- und Zeichenzeit und Speicher, im Mehrspieler dazu Mitspieler (kommen, gehen, wie lange still), Uhrsprünge, Datenmengen je Nachrichtenart und wie weit gespiegelte Figuren springen. Im Spielmenü (Esc) öffnet „Protokoll öffnen“ den Ordner; die Fehleranzeige hat denselben Knopf. Bei Fehlern oder Desyncs bitte die Dateien aller Mitspieler mitschicken.

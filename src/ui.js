@@ -1,6 +1,6 @@
 // Oberfläche: Kopfleiste, Meldungen, Tafeln (Siedlung, Burg, Gefolge, Aufträge, Politik, Karte, Menü).
 
-import { G, log, homeName, playerColor, versionText } from './state.js';
+import { G, log, homeName, playerColor, versionText, NUR_ENGLAND } from './state.js';
 import { protokollZeigen, protokollPfad, fehlerBericht, BERICHT_AN } from './protokoll.js';
 import { oberflaecheFest, setOberflaecheFest, felderVerschoben, anordnungZuruecksetzen, initAnordnung } from './anordnung.js';
 import {
@@ -2947,7 +2947,7 @@ function menuPanel() {
       <button class="btn" data-act="chronik">Chronik</button>
       <button class="btn" data-act="bericht" title="Beschreibung und Protokoll an den Entwickler schicken">Fehler melden</button>
       <button class="btn" data-act="protokoll" title="Fehler, Ladezeiten und Mehrspieler-Messwerte dieses Spielstarts">Protokoll öffnen</button>
-      <button class="btn" data-act="cheats">Testmodus (Cheats)</button>
+      ${NUR_ENGLAND ? '' : '<button class="btn" data-act="cheats">Testmodus (Cheats)</button>'}
       <button class="btn danger" data-act="newgame">Neues Spiel</button>
     </div>
     <p class="hint">Das Spiel speichert jeden Morgen von selbst, als Datei auf diesem PC.</p>
@@ -3038,6 +3038,7 @@ function steamInGame(mp) {
 }
 function mpMenu() {
   const mp = G.mp;
+  if (!mp && NUR_ENGLAND) return '';
   if (!mp) return `<div class="mp-box"><span class="label">Mehrspieler</span>
       <p class="hint">Eine Partie mit anderen beginnt im Startmenü unter „Mehrspieler …“: Dort wählt jeder Ritter, Wappen und Grafschaft.</p></div>`;
   const rows = mpRoster().map((r) => `<li><span class="dot" style="background:${esc(r.color || '#888')}"></span>${esc(r.name)}${r.you ? ' (du)' : ''}${r.host ? ' · Gastgeber' : ''} <span class="muted">${r.seat ? esc(seatName(r.seat)) : ''}</span></li>`).join('');
@@ -3114,7 +3115,7 @@ function helpStart() {
     </div></div>`;
 }
 function helpKeys() {
-  return `<div class="keygroups">${KEYS.map(([s, t, rows]) => `<section><h3>${sym(s)}${t}</h3><dl class="keys">${rows.map(([k, d]) => `<dt>${esc(k)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></section>`).join('')}</div>`;
+  return `<div class="keygroups">${KEYS.map(([s, t, rows]) => `<section><h3>${sym(s)}${t}</h3><dl class="keys">${rows.filter(([k]) => !(NUR_ENGLAND && k === 'F9')).map(([k, d]) => `<dt>${esc(k)}</dt><dd>${esc(d)}</dd>`).join('')}</dl></section>`).join('')}</div>`;
 }
 function helpLexikon() {
   const list = Object.entries(LEX).sort((x, y) => x[1].t.localeCompare(y[1].t, 'de')).map(([k, e]) => {
@@ -3523,7 +3524,7 @@ const ACTIONS = {
     log(`Fehlerbericht erstellt: ${r.name}. Häng die Datei an die Mail an und schick sie ab.`, 'good');
     G.ui.berichtText = '';
   },
-  cheats: () => openPanel('cheat'),
+  cheats: () => { if (!NUR_ENGLAND) openPanel('cheat'); },
   cheat: (d) => { toggleCheat(d.c); updateHUD(); },
   cheatdo: (d) => { cheatDo(d.do); updateHUD(); },
   music: () => { if (G.toggleMusic) G.toggleMusic(); },

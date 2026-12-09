@@ -16,9 +16,17 @@ Unicode true
 !ifndef OUT
   !define OUT "..\release\Occidens Europe 1194 Setup ${VERSION}.exe"
 !endif
-!define NAME "Occidens Europe 1194"
-!define EXE "Occidens Europe 1194.exe"
-!define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OccidensEurope1194"
+; Die England-Ausgabe (build-setup.mjs --england) setzt NAME, EXE und UNKEY selbst und OHNE_ALT: Sie steht neben der
+; vollen Fassung und räumt keine alte Installation ab
+!ifndef NAME
+  !define NAME "Occidens Europe 1194"
+!endif
+!ifndef EXE
+  !define EXE "Occidens Europe 1194.exe"
+!endif
+!ifndef UNKEY
+  !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OccidensEurope1194"
+!endif
 !define ALTNAME "A Knight's Tale"
 !define ALTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AKnightsTale"
 
@@ -55,7 +63,9 @@ Section "Spiel" SecMain
   SetShellVarContext current
   ; Ein laufendes Spiel würde das Überschreiben verhindern
   nsExec::Exec 'taskkill /IM "${EXE}" /F'
+!ifndef OHNE_ALT
   nsExec::Exec 'taskkill /IM "${ALTNAME}.exe" /F'
+!endif
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   File "..\build\icon.ico"
@@ -72,6 +82,7 @@ Section "Spiel" SecMain
   WriteRegStr HKCU "${UNKEY}" "Publisher" "${NAME}"
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
+!ifndef OHNE_ALT
   ; Alte Installation unter dem früheren Namen abräumen (nur deren Programmordner, nie die Spielstände)
   Delete "$DESKTOP\${ALTNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${ALTNAME}"
@@ -83,6 +94,7 @@ Section "Spiel" SecMain
 altkey:
   DeleteRegKey HKCU "${ALTKEY}"
 altfertig:
+!endif
 SectionEnd
 
 Section "Uninstall"

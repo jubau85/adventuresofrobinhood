@@ -4,7 +4,7 @@
 // die Oberfläche. main.js reicht über initLobby die Dinge herein, die zum Spielstart gehören (Profil aus dem Startmenü
 // als Vorschlag, Welt erschaffen, als Gast einsteigen, Ladetafel).
 
-import { G, log } from './state.js';
+import { G, log, NUR_ENGLAND } from './state.js';
 import { byId, esc } from './ui.js';
 import { CHARGES, CHARGE_IDS, armsSVG, chargeSVG } from './heraldry.js';
 import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mpLobbySaved, mpChat, lobbyView, mpLaufendBeitreten, lobbySeatInfo, seatIds } from './mp.js';
@@ -24,6 +24,8 @@ const steamState = () => { const S = desktopSteam(); try { return S ? S.status()
 
 export function initLobby(h) {
   lbHooks = h;
+  // England-Ausgabe (state.js NUR_ENGLAND): kein Mehrspieler, auch keine Steam-Einladungen
+  if (NUR_ENGLAND) return;
   byId('btn-mp').addEventListener('click', openLobby);
   const box = byId('lobby');
   box.addEventListener('click', onLobbyClick);

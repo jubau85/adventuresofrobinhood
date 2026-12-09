@@ -12,6 +12,9 @@
 //            <fragment>.pakete.json.
 //   --desktop <ordner> schreibt die Fassung für die Desktop-App (desktop/): eine volle Seite, alle Bilder und Töne als
 //            Dateien daneben (kopiert), die Schriften lokal aus assets/schriften/ statt von Google Fonts.
+//   --ausgabe england baut die England-Ausgabe (src/state.js NUR_ENGLAND): nur die kleine Kampagne, ohne Große
+//            Kampagne, Mehrspieler, Testfeld und Testmodus. Die Einzelseite heißt dann dist/a-knights-tale-england.html,
+//            die Desktop-Fassung bekommt ausgabe.json (desktop/main.js: eigener Programmname und Benutzerordner).
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync, rmSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -20,7 +23,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8')).version;
-console.log(`Version ${VERSION}`);
+const AUSGABE = process.argv.includes('--ausgabe') && process.argv[process.argv.indexOf('--ausgabe') + 1] === 'england' ? 'england' : 'voll';
+const AUSGABE_NAME = 'Occidens Europe 1194 England';
+console.log(`Version ${VERSION}${AUSGABE === 'england' ? ' · Ausgabe England' : ''}`);
 const ORDER = ['orte1194', 'doerfer', 'data', 'geo', 'burgstile', 'assets', 'rng', 'iso', 'state', 'naehe', 'protokoll', 'trachten', 'gewerke', 'boden', 'optionen', 'nah3d_daten', 'nah3d_tiere', 'nah3d', 'gpu2d', 'world', 'units', 'tactics', 'wesen', 'reliquien', 'banner', 'shires', 'herrschaften_daten', 'herrschaften', 'plots', 'animals', 'greifvoegel', 'life', 'siege', 'belagerung', 'wirtschaft', 'dynamics', 'tournament', 'reiterspiele', 'justice', 'mines', 'cheats', 'economy', 'politics', 'strassen', 'castle', 'fuhrpark', 'betriebe', 'holdings', 'travels', 'war', 'heerfuehrer', 'familie', 'bergfried', 'bergfried_bilder', 'bergfriedbild', 'net', 'mp', 'pvp', 'mpwelt', 'mpdorf', 'mpturnier', 'reisende', 'verkehr', 'gesandte', 'boten', 'herren_namen', 'herren', 'feste', 'hochzeit', 'nordsee', 'fluss', 'flotte', 'camps', 'gefangen', 'landfrieden', 'fehden', 'lehen', 'herrpolitik', 'heerfolge', 'haeuser', 'herrsinn', 'mpherren', 'stimmung', 'sim', 'weather', 'pferde', 'figuren', 'griffe_daten', 'heraldry', 'wappen1194_daten', 'wappen', 'render', 'titleart', 'geraeusche', 'geraeusch_dateien', 'audio', 'klangbett', 'symbole', 'erklaer', 'ratgeber', 'kampagne', 'anordnung', 'ui', 'pixelfont', 'intro', 'shiremap', 'lobby', 'save', 'mpsave', 'main'];
 
 // Aufnahmen zur Geräuschliste (src/geraeusche.js): assets/sound/id/<Kennung>.mp3, Spielarten als <Kennung>_2.mp3 …
@@ -139,11 +144,12 @@ function page(extern = [], layout = null) {
     return `url(data:${MIME[p.slice(p.lastIndexOf('.'))]};base64,${buf.toString('base64')})`;
   });
   let html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  if (AUSGABE === 'england') html = html.replace('<title>Occidens – Europe 1194</title>', '<title>Occidens – Europe 1194 · England</title>');
   html = html.replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}</style>`);
   // Spielversion (aus dem Code): Partien im Heimnetz mit anderer Version lassen sich nicht betreten. Dazu die
   // Versionsnummer für Menschen (tools/version.mjs), im Startmenü und im Spielmenü zu sehen
   const build = createHash('sha1').update(js).digest('hex').slice(0, 10);
-  html = html.replace('<script type="module" src="src/main.js"></script>', () => `<script>\nwindow.__aktBuild = '${build}';\nwindow.__aktVersion = '${VERSION}';\n(function () {\n'use strict';\n${code}\n})();\n</script>`);
+  html = html.replace('<script type="module" src="src/main.js"></script>', () => `<script>\nwindow.__aktBuild = '${build}';\nwindow.__aktVersion = '${VERSION}';\n${AUSGABE === 'england' ? "window.__aktAusgabe = 'england';\n" : ''}(function () {\n'use strict';\n${code}\n})();\n</script>`);
   return { html, artBytes, kept };
 }
 // Die Geräuschaufnahmen (gut 50 MB) und die Musik nach Lage (17 MB) nicht in die Einzelseite: dort klingt der erzeugte
@@ -152,7 +158,7 @@ const { html, artBytes } = page(['assets/sound/id/', 'assets/musik/lage/']);
 if (artBytes) console.log(`Grafiken und Töne eingebettet: ${(artBytes / 1024).toFixed(0)} KB`);
 
 mkdirSync(join(ROOT, 'dist'), { recursive: true });
-const out = join(ROOT, 'dist', 'a-knights-tale.html');
+const out = join(ROOT, 'dist', AUSGABE === 'england' ? 'a-knights-tale-england.html' : 'a-knights-tale.html');
 writeFileSync(out, html);
 console.log(`Geschrieben: ${out} (${(html.length / 1024).toFixed(0)} KB)`);
 
@@ -203,6 +209,7 @@ if (di > 0 && process.argv[di + 1]) {
   const fr = page(['assets/']);
   let dhtml = fr.html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/, '<link rel="stylesheet" href="assets/schriften/schriften.css">');
   writeFileSync(join(dir, 'index.html'), dhtml);
+  if (AUSGABE === 'england') writeFileSync(join(dir, 'ausgabe.json'), JSON.stringify({ ausgabe: 'england', name: AUSGABE_NAME }, null, 1));
   const files = new Set(fr.kept);
   for (const f of readdirSync(join(ROOT, 'assets', 'schriften'))) files.add(`assets/schriften/${f}`);
   // 3D-Nahansicht (src/nah3d.js): three.js und die Figurenmodelle werden zur Laufzeit geholt, nicht im Code genannt

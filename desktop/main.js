@@ -11,7 +11,16 @@ const steam = require('./steam.js');
 
 // Im fertigen Paket liegt das Spiel neben der App unter resources/game (electron-builder extraResources)
 const GAME = app.isPackaged ? path.join(process.resourcesPath, 'game') : path.join(__dirname, 'game');
-const TITLE = `Occidens – Europe 1194 ${app.getVersion()}`;
+// England-Ausgabe (build-setup.mjs --england schreibt game/ausgabe.json): nur die kleine Kampagne. Sie hat einen eigenen
+// Programmnamen und damit einen eigenen Benutzerordner, steht also neben der vollen Fassung, und die Spielstände bleiben
+// getrennt.
+const AUSGABE = (() => { try { return JSON.parse(fs.readFileSync(path.join(GAME, 'ausgabe.json'), 'utf8')); } catch (e) { return null; } })();
+const ENGLAND = !!(AUSGABE && AUSGABE.ausgabe === 'england' && AUSGABE.name);
+if (ENGLAND) {
+  app.setName(AUSGABE.name);
+  app.setPath('userData', path.join(app.getPath('appData'), AUSGABE.name));
+}
+const TITLE = ENGLAND ? `Occidens – Europe 1194 · England ${app.getVersion()}` : `Occidens – Europe 1194 ${app.getVersion()}`;
 
 // Der Vorspann spielt seine Musik gleich beim Start, ohne vorher auf einen Klick zu warten
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -33,6 +42,7 @@ protocol.registerSchemesAsPrivileged([
 // Früher hieß das Spiel „A Knight's Tale“ (Benutzerordner nach dem Programmnamen): Spielstände und Einstellungen
 // beim ersten Start einmal aus dem alten Ordner übernehmen. Der alte Ordner bleibt stehen.
 (function uebernimmAltenOrdner() {
+  if (ENGLAND) return;
   try {
     const neu = app.getPath('userData'), alt = path.join(app.getPath('appData'), "A Knight's Tale");
     if (neu === alt || !fs.existsSync(alt) || fs.existsSync(path.join(neu, 'saves'))) return;

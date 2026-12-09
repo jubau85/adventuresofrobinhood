@@ -54,6 +54,21 @@ node ../tools/version.mjs          # zeigt die Nummer
 node ../tools/version.mjs minor    # 0.8.3 -> 0.9.0 (größere Neuerungen)
 ```
 
+## England-Ausgabe
+
+```
+node build-setup.mjs --england   # release/england/Occidens Europe 1194 England Setup <version>.exe
+```
+
+Nur die kleine Kampagne (England 1194, Ashcombe mit Ratgeber): Das Startmenü zeigt weder Große Kampagne noch
+Mehrspieler noch Testfeld, F9 und der Knopf „Testmodus“ fehlen, Cheats wirken nicht (`src/state.js` `NUR_ENGLAND`).
+`tools/build.mjs --ausgabe england` setzt dafür `window.__aktAusgabe` und legt `game/ausgabe.json` an; `main.js` liest
+sie und gibt der App den Namen „Occidens Europe 1194 England“ und damit einen eigenen Benutzerordner. electron-builder
+bekommt eigenen Produktnamen und eigene appId, das NSIS-Setup eigenen Namen, eigene EXE und eigenen Eintrag unter
+„Apps“ (`setup.nsi` mit `NAME`, `EXE`, `UNKEY`, `OHNE_ALT`). So stehen beide Ausgaben nebeneinander. Die Spielstände
+sind getrennt (im Browser unter dem Schlüssel `a-knights-tale-v4-england`), und die England-Ausgabe lädt nur Stände
+der kleinen Kampagne. Die Versionsnummer zählt wie beim normalen Setup hoch.
+
 ## Steam-Build
 
 ```

@@ -7,6 +7,10 @@
 //   node build-setup.mjs --gleiche-version  Nummer behalten (nur zum Ausprobieren, nicht zum Weitergeben)
 //   node build-setup.mjs --steam            danach aus demselben Programmordner auch den Steam-Build mit Zip
 //                                           (build-steam.mjs --vorhanden --zip, siehe STEAM.md)
+//   node build-setup.mjs --england          die England-Ausgabe: nur die kleine Kampagne, ohne Große Kampagne,
+//                                           Mehrspieler, Testfeld und Testmodus (src/state.js NUR_ENGLAND). Eigener
+//                                           Name „Occidens Europe 1194 England“, eigene appId und eigener Benutzerordner,
+//                                           installiert sich neben der vollen Fassung; Ausgabe in release/england/.
 // Braucht makensis: Linux „apt install nsis“, Windows NSIS von nsis.sourceforge.io.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -19,11 +23,16 @@ const vi = process.argv.indexOf('--version');
 const version = vi > 0 && process.argv[vi + 1] ? setVersion(process.argv[vi + 1]) : process.argv.includes('--gleiche-version') ? readVersion() : bumpVersion('patch');
 console.log(`Version ${version}`);
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: DIR, stdio: 'inherit', ...opts });
-run(process.execPath, [join(DIR, '..', 'tools', 'build.mjs'), '--desktop', 'game']);
-run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', '--win', 'dir'], { shell: process.platform === 'win32' });
-const src = join(DIR, 'release', 'win-unpacked');
-if (!existsSync(src)) throw new Error('release/win-unpacked fehlt');
-const out = join(DIR, 'release', `Occidens Europe 1194 Setup ${version}.exe`);
-run('makensis', ['-V2', `-DVERSION=${version}`, `-DSRC=${src}`, `-DOUT=${out}`, join(DIR, 'installer', 'setup.nsi')]);
+const ENGLAND = process.argv.includes('--england');
+const NAME = ENGLAND ? 'Occidens Europe 1194 England' : 'Occidens Europe 1194';
+const REL = ENGLAND ? join('release', 'england') : 'release';
+run(process.execPath, [join(DIR, '..', 'tools', 'build.mjs'), '--desktop', 'game', ...(ENGLAND ? ['--ausgabe', 'england'] : [])]);
+const eb = ENGLAND ? [`-c.productName=${NAME}`, '-c.appId=com.aknightstale.england', `-c.directories.output=${REL}`] : [];
+run(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['electron-builder', '--win', 'dir', ...eb], { shell: process.platform === 'win32' });
+const src = join(DIR, REL, 'win-unpacked');
+if (!existsSync(src)) throw new Error(`${REL}/win-unpacked fehlt`);
+const out = join(DIR, REL, `${NAME} Setup ${version}.exe`);
+const nsi = ENGLAND ? [`-DNAME=${NAME}`, `-DEXE=${NAME}.exe`, '-DUNKEY=Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OccidensEurope1194England', '-DOHNE_ALT'] : [];
+run('makensis', ['-V2', `-DVERSION=${version}`, `-DSRC=${src}`, `-DOUT=${out}`, ...nsi, join(DIR, 'installer', 'setup.nsi')]);
 console.log(`Installer: ${out} (${(statSync(out).size / 1024 / 1024).toFixed(0)} MB)`);
-if (process.argv.includes('--steam')) run(process.execPath, [join(DIR, 'build-steam.mjs'), '--vorhanden', '--zip']);
+if (process.argv.includes('--steam') && !ENGLAND) run(process.execPath, [join(DIR, 'build-steam.mjs'), '--vorhanden', '--zip']);

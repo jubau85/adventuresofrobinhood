@@ -59,9 +59,18 @@ export function log(text, kind = 'info', chatter = false) {
 // Name und Farben des Spielers (im Startmenü gewählt)
 // Versionsnummer (tools/build.mjs schreibt sie in die gebaute Seite; aus den Quellen gestartet: Entwicklungsstand)
 export function gameVersion() { return (typeof window !== 'undefined' && window.__aktVersion) || null; }
+// Ausgabe des Spiels: 'voll' (ganz Europa, Mehrspieler, Testfeld und Testmodus) oder 'england' (nur die kleine Kampagne:
+// ohne Große Kampagne, Mehrspieler, Testfeld und Cheats). Der Build setzt sie (tools/build.mjs --ausgabe england, Setup
+// mit desktop/build-setup.mjs --england); aus den Quellen zum Ausprobieren mit index.html?ausgabe=england
+export const AUSGABE = (() => {
+  if (typeof window === 'undefined') return 'voll';
+  if (window.__aktAusgabe === 'england') return 'england';
+  try { return new URLSearchParams(window.location.search).get('ausgabe') === 'england' ? 'england' : 'voll'; } catch (e) { return 'voll'; }
+})();
+export const NUR_ENGLAND = AUSGABE === 'england';
 export function versionText() {
-  const v = gameVersion(), b = typeof window !== 'undefined' && window.__aktBuild;
-  return v ? `Version ${v}${b ? ` · Build ${b.slice(0, 7)}` : ''}` : 'Entwicklungsstand (aus den Quellen)';
+  const v = gameVersion(), b = typeof window !== 'undefined' && window.__aktBuild, a = NUR_ENGLAND ? ' · Ausgabe England' : '';
+  return v ? `Version ${v}${a}${b ? ` · Build ${b.slice(0, 7)}` : ''}` : `Entwicklungsstand (aus den Quellen)${a}`;
 }
 // Stärke von Gegnern, die mit der Spielzeit wächst (Räuber, Gegenangriffe, Belagerer): in den ersten Jahren rasch, dann
 // gegen die Obergrenze a + b. Früher wuchsen sie ohne Ende mit dem Tag; im Langzeitlauf (50 Jahre) griffen nach 40

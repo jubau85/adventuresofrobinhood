@@ -1,6 +1,6 @@
 // Einstieg: Spielstart, Hauptschleife, Eingabe, Kamera.
 
-import { G, log, homeName, versionText } from './state.js';
+import { G, log, homeName, versionText, NUR_ENGLAND } from './state.js';
 import { plogFehler, protokollZeigen, protokollPfad, fehlerBericht } from './protokoll.js';
 import { DAY_LEN, CLASSES, GROUP_TYPES, FACTIONS, HERALDRY, SAVE_VERSION } from './data.js';
 import { CHARGES, CHARGE_IDS, chargeSVG, preloadChargeArt, PLATE_W, PLATE_H } from './heraldry.js';
@@ -415,6 +415,18 @@ function buildSetupForm() {
     buildWorldThen(seed, true, () => newGame({ ...o, seat, seed }));
   });
   initGrossKarte();
+  if (NUR_ENGLAND) nurEnglandMenue();
+}
+
+// England-Ausgabe (state.js NUR_ENGLAND): nur die kleine Kampagne, ohne Große Kampagne, Mehrspieler, Testfeld und Testmodus
+function nurEnglandMenue() {
+  for (const id of ['btn-gross', 'btn-mp', 'btn-test', 'testfeld-pick']) { const el = byId(id); el.hidden = true; el.style.display = 'none'; }
+  const neu = byId('btn-new');
+  neu.querySelector('b').innerHTML = 'Neues Spiel <i>(mit Ratgeber)</i>';
+  const eb = document.querySelector('#title .eyebrow');
+  if (eb) eb.textContent = 'England, im Jahre des Herrn 1194';
+  const h1 = document.querySelector('#title h1');
+  if (h1) h1.insertAdjacentHTML('beforeend', ' <small class="ausgabe">England</small>');
 }
 
 // ---------------------------------------------------------------- Hauptmenü und große Kampagne
@@ -1185,7 +1197,7 @@ function onKey(e) {
   }
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (k === 'escape') { if (panelOpen() && !(G.s.abroad && G.ui.panel === 'see')) closePanel(); else openPanel('menu'); e.preventDefault(); return; }
-  if (k === 'f9') { togglePanel('cheat'); e.preventDefault(); return; }
+  if (k === 'f9') { if (!NUR_ENGLAND) togglePanel('cheat'); e.preventDefault(); return; }
   // Bildraten-Anzeige ein und aus (auch in den Optionen)
   if (k === 'f3') { setOpt('fps', !opts().fps); e.preventDefault(); return; }
   // Meldungen und Schlachtleiste ein- und ausblenden

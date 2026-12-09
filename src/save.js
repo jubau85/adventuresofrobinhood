@@ -3,7 +3,7 @@
 
 import { SHIRES } from './shires.js';
 import { prepareSeatLayouts } from './castle.js';
-import { G } from './state.js';
+import { G, NUR_ENGLAND } from './state.js';
 import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
 import { wegeNachLaden } from './strassen.js';
@@ -130,9 +130,13 @@ function storeRead(key) {
   return localStorage.getItem(key);
 }
 
+// Die England-Ausgabe (state.js NUR_ENGLAND) speichert unter eigenem Schlüssel: Im Browser teilen sich beide Ausgaben den
+// Speicher, und ein Spielstand der großen Karte ließe sich dort nicht spielen
+const STAND_KEY = NUR_ENGLAND ? `${SAVE_KEY}-england` : SAVE_KEY;
+
 export function saveGame() {
   try {
-    return storeWrite(SAVE_KEY, serialize()) !== false;
+    return storeWrite(STAND_KEY, serialize()) !== false;
   } catch (e) {
     return false;
   }
@@ -140,10 +144,11 @@ export function saveGame() {
 
 export function readSave() {
   try {
-    const raw = storeRead(SAVE_KEY);
+    const raw = storeRead(STAND_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (data.v !== SAVE_VERSION) return null;
+    if (NUR_ENGLAND && !(data.s && data.s.england)) return null;
     return data;
   } catch (e) {
     return null;

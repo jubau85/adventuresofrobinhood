@@ -2733,3 +2733,21 @@ Was sich nicht ändert:
 - `BETRIEB_BAU` (betriebe.js): Ware → Werk; Stahl, Werkzeug, Nägel, Waffen → `schmiede`; Kleider, Schuhe, Sättel, Schmuck, Kerzen, Bücher → `laden`. `betriebHaus()` wählt das Haus nach Abstand zum Markt plus 40 je belegtem Prüfpunkt neben dem Giebel (3 × 3 Punkte bis 0,8 Felder: Hindernisse anderer Häuser, Mauern, Wasser, dazu Marktstände, Brunnen und Kleinzeug des Ortes (`werkKram()`), die kein Hindernis sind, ein Vordach aber verdecken; `werkSeite()` prüft beide Giebelseiten und merkt `h.werkFlip`). `b.hv = 3` merkt, dass das Haus nach dieser Regel gewählt ist; ältere Spielstände wählen einmal neu. `h.werk`, `h.werkVon`, `h.werkFlip` hängen nur an der Welt (nicht im Spielstand), `werkLoesen()` nimmt sie beim Aufgeben wieder ab.
 - render.js: `houseSprite()` fragt zuerst `werkBau()`: `werkKey()` nimmt `<gegend>_werk_<art>`, sonst Schmiede oder Laden der Gegend, ohne Gegend (Flandern) die von `nord`; `kitBau(…, force = werkFlip)` legt das Vordach an die freie Seite. Das Zwischenbild (`drawHouseFast`) hat das Werk im Schlüssel. `WERK_LEUTE` gibt je Werk drei Stellen in Metern (Giebel `x1`, Vorderseite `y0`) mit Werkzeug oder Tätigkeit und Blickrichtung; `werkLeute()` setzt sie über Maßstab und Spiegelung des Bildes in Felder um (Stufe 1 bis 3: Meister, Geselle, Lehrling) und zeichnet sie tagsüber (`darkness() ≤ 0,35`) mit `drawWorker` (3D-Modell `handwerker`), nicht bei verlassenem, brennendem oder stark beschädigtem Haus.
 - Probe: `w8_probe.cjs` (acht Betriebe in einer Stadt: Häuser verschieden, Werk gesetzt, Platz am Vordach, kein Stand oder Brunnen davor, Bilder je Werkhaus, alter Spielstand wählt neu, Aufgeben).
+
+## England-Ausgabe (0.8.60)
+
+Eine eigene Fassung nur mit der kleinen Kampagne: England 1194, Heimkehr nach Ashcombe mit dem Ratgeber, Handlungsbogen
+Richard gegen Johann. Sie entsteht aus denselben Quellen; ein Schalter entscheidet (`src/state.js`: `AUSGABE`,
+`NUR_ENGLAND`). Der Build setzt ihn (`tools/build.mjs --ausgabe england`, Setup mit `desktop/build-setup.mjs --england`),
+aus den Quellen genügt `index.html?ausgabe=england`.
+
+- **Startmenü** (`main.js` `nurEnglandMenue`): Große Kampagne, Mehrspieler und Testfeld sind ausgeblendet. Der Knopf
+  heißt „Neues Spiel (mit Ratgeber)“, Titel und Zeile darüber nennen England. Die Versionszeile endet mit „Ausgabe England“.
+- **Kein Testmodus**: F9 tut nichts, das Spielmenü hat keinen Knopf „Testmodus“, die Hilfe nennt F9 nicht. `cheats.js`
+  schaltet in dieser Ausgabe nichts ein (`cheatOn`, `anyCheat`, `toggleCheat`, `cheatDo`, `updateCheats`).
+- **Kein Mehrspieler**: `lobby.js` `initLobby` bindet weder die Lobby noch Steam-Einladungen an; das Spielmenü zeigt
+  keinen Mehrspieler-Kasten.
+- **Eigener Spielstand**: Im Browser unter `a-knights-tale-v4-england`; die England-Ausgabe lädt nur Stände der kleinen
+  Kampagne (`s.england`). Die Desktop-App heißt „Occidens Europe 1194 England“ (eigene appId, eigene EXE, eigener Eintrag
+  unter „Apps“) und hat damit einen eigenen Benutzerordner für Spielstände, Einstellungen und Protokolle. Sie steht neben
+  der vollen Fassung; beide lassen sich zugleich installieren und starten.
