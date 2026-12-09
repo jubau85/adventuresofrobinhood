@@ -194,10 +194,17 @@ export function persHint(p) {
 // Deine eigene Burg: das Aufgebot aus deinen Dörfern, ab der zweiten Ausbaustufe Sergeanten, ab der dritten Ritter
 // Heimburg: Wer bei dir dient, hängt am Ausbau. Burgstufe (0 Ruine, 1 Holzburg, 2 Steinburg, 3 Festung) und ein heiles
 // Gebäude der nötigen Stufe; die Unterkunft füllt dazu den Vorrat (je Stufe die Hälfte mehr). Regionale Leute
-// (Langbogner, Axtkämpfer, Speerwerfer) nur, wo sie zu Hause sind.
+// (Langbogner, Axtkämpfer, Speerwerfer und die Leute der Gegend aus W7: Wehrleute, Galloway-Krieger, Birkebeiner,
+// Almogavaren, Bogenreiter, Stadtreiter, Dienstmannen, Drużyna, Hirdmannen) nur, wo sie zu Hause sind. In al-Andalus
+// dienen dir keine christlichen Truppen (ohne), dafür die Leute des Kalifen
 const HEIM_TRUPPEN = [
   { id: 'aufgebot', lv: 0 }, { id: 'dorfbogner', lv: 0 },
   { id: 'schleuderer', lv: 1 }, { id: 'speerwerfer', lv: 1 }, { id: 'axtkaempfer', lv: 1 }, { id: 'langbogner', lv: 1 },
+  { id: 'wehrleute', lv: 1 }, { id: 'fusssergeant', lv: 1 }, { id: 'galloway', lv: 1 }, { id: 'birkebeiner', lv: 1 }, { id: 'almogavar', lv: 1 },
+  { id: 'almohade_speer', lv: 1, bau: ['kaserne', 1] }, { id: 'szekler', lv: 1, bau: ['stall', 1] }, { id: 'pruzzenreiter', lv: 1, bau: ['stall', 1] },
+  { id: 'andalus_bogen', lv: 2, bau: ['schmiede', 1] }, { id: 'berber_reiter', lv: 2, bau: ['stall', 1] }, { id: 'stadtreiter', lv: 2, bau: ['stall', 1] },
+  { id: 'druzyna', lv: 2, bau: ['stall', 1] }, { id: 'hirdmann', lv: 2, bau: ['kaserne', 2] }, { id: 'ministeriale', lv: 2, bau: ['stall', 2] },
+  { id: 'andalus_reiter', lv: 3, bau: ['stall', 2] },
   { id: 'speerknecht', lv: 1, bau: ['kaserne', 1] },
   { id: 'priester', lv: 1, bau: ['kapelle', 1] },
   { id: 'schwertknecht', lv: 2, bau: ['schmiede', 1] },
@@ -221,7 +228,7 @@ function heimFehlt(id) {
   return need.length ? `Dafür braucht deine Burg: ${need.join(' und ')}.${brand ? ` ${HEIM_BAU_NAME[e.bau[0]]} ist abgebrannt: erst ausbessern.` : ''}` : null;
 }
 export function siteTroopKinds(site) {
-  if (isHeim(site)) return HEIM_TRUPPEN.map((e) => e.id).filter((id) => { const t = TROOPS[id]; return !t.realms || t.realms.includes(site.realm); });
+  if (isHeim(site)) return HEIM_TRUPPEN.map((e) => e.id).filter((id) => { const t = TROOPS[id]; return (!t.realms || t.realms.includes(site.realm)) && !(t.ohne && t.ohne.includes(site.realm)); });
   // ohne: in diesen Reichen gibt es sie nicht (in al-Andalus keine Ritter, Sergeanten und Speerknechte der Christen)
   return TROOP_IDS.filter((id) => { const t = TROOPS[id]; return t.where.includes(site.type) && (!t.realms || t.realms.includes(site.realm)) && !(t.ohne && t.ohne.includes(site.realm)); });
 }

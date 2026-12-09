@@ -409,7 +409,7 @@ export const TROOPS = {
     desc: 'Hirtenjungen mit der Schleuder. Billig und weit, doch gegen Schild und Kettenhemd richten Steine wenig aus.',
   },
   speerwerfer: {
-    name: 'Speerwerfer', one: 'Speerwerfer', where: ['dorf', 'markt', 'halle'], realms: ['wa', 'ir', 'sc', 'ar', 'na', 'ka', 'le', 'pt', 'an'], cls: 'soldat', eq: { waffe: 'wurfspeer', ruestung: 'gambeson', schild: 'rundschild' }, look: 'wald',
+    name: 'Speerwerfer', one: 'Speerwerfer', where: ['dorf', 'markt', 'halle'], realms: ['wa', 'ir', 'sc', 'ar', 'na', 'ka', 'le', 'pt', 'an', 'ko'], cls: 'soldat', eq: { waffe: 'wurfspeer', ruestung: 'gambeson', schild: 'rundschild' }, look: 'wald',
     cost: 30, wage: 2, lv: [1, 3], stock: [2, 5], up: { to: 'speerknecht', rank: 2 }, upIn: { an: { to: 'almohade_speer', rank: 2 } },
     desc: 'Leichtes Fußvolk aus den Bergen mit einem Bündel Wurfspeere und Rundschild: Auf kurze Entfernung treffen die Speere hart, dann geht es ins Handgemenge.',
   },
@@ -474,6 +474,88 @@ export const TROOPS = {
     name: 'Garde des Kalifen', one: 'Gardist', pl: 'Gardisten', where: ['stadt'], realms: ['an'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'rundschild' }, look: 'wache',
     cost: 150, wage: 7, lv: [2, 4], stock: [0, 2], chance: 0.5, rep: 20,
     desc: 'Die Fußgarde um das Zelt des Kalifen, Männer aus dem Land jenseits der Sahara mit langen Speeren und großen Schilden aus Antilopenleder. Sie weichen nicht: In der Schlacht stehen sie als lebende Mauer.',
+  },
+  // Regionale Truppen und Sondereinheiten der übrigen Reiche (W7), jede um 1194 belegt. Helm und Tracht nach Gegend
+  // (render.js, TROOP_REGION und Werbeort)
+  wehrleute: {
+    name: 'Wehrleute der Waffenassise', one: 'Wehrmann', pl: 'Wehrleute', where: ['dorf', 'markt', 'halle', 'stadt'], realms: ['en', 'nd'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'holzschild' }, look: 'soldat',
+    cost: 32, wage: 2, lv: [1, 2], stock: [3, 7], up: { to: 'speerknecht', rank: 2 },
+    desc: 'Freie Männer, die nach der Waffenassise König Heinrichs (1181) Speer, Eisenhut und Gambeson im Haus haben müssen. Keine Berufskrieger, aber zahlreich und billiger als Speerknechte.',
+  },
+  fusssergeant: {
+    name: 'Sergeanten der Kommunen', one: 'Fußsergeant', pl: 'Fußsergeanten', where: ['stadt', 'markt', 'abtei'], realms: ['fr'], cls: 'knecht', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'holzschild' }, look: 'soldat',
+    cost: 30, wage: 2, lv: [1, 2], stock: [4, 9], up: { to: 'speerknecht', rank: 2 },
+    desc: 'In der Prisée des sergents von 1194 hat König Philipp aufschreiben lassen, wie viele Fußsergeanten jede Stadt und Abtei ihm stellt. Speer, Gambeson und Eisenhut: zahlreich und billig, aber schnell entmutigt.',
+  },
+  brabanzone: {
+    name: 'Brabanzonen', one: 'Brabanzone', where: ['stadt', 'markt'], realms: ['fl', 'nl'], cls: 'reisiger', eq: { waffe: 'streitaxt', ruestung: 'kettenhemd', schild: 'rundschild' }, look: 'soldat',
+    cost: 110, wage: 7, lv: [2, 3], stock: [1, 4], chance: 0.8, up: { to: 'sergeant', rank: 2 },
+    desc: 'Söldner aus Brabant und Flandern, die gefürchtetsten Kriegsleute der Zeit: Sie dienen Richard wie Philipp, je nachdem, wer zahlt, und das Laterankonzil von 1179 hat sie gebannt. Kettenhemd, Axt und Schild, erfahren und hart, aber teuer.',
+  },
+  rottenknecht: {
+    name: 'Rottenknechte', one: 'Rottenknecht', where: ['markt', 'burg', 'dorf'], realms: ['aq', 'ok', 'rh', 'na'], cls: 'soldat', eq: { waffe: 'falchion', ruestung: 'lederwams', schild: 'rundschild' }, look: 'soldat',
+    cost: 65, wage: 4, lv: [1, 3], stock: [1, 5], up: { to: 'schwertknecht', rank: 2 },
+    desc: 'Söldnerrotten aus Navarra, der Gascogne und den Bergen, die man in Aquitanien Cotereaux nennt. Mercadier führt solche Leute für König Richard. Schnell und beutegierig, mit Falchion und Rundschild.',
+  },
+  ministeriale: {
+    name: 'Ministerialen', one: 'Dienstmann', pl: 'Dienstmannen', where: ['burg'], realms: ['de', 'at', 'ch'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, sidearm: 'langschwert', look: 'soldat',
+    cost: 300, wage: 12, lv: [2, 4], stock: [0, 2], chance: 0.6, rep: 5,
+    desc: 'Unfreie Ritter im Dienst des Kaisers und der Fürsten. Sie halten Burgen und reiten im Kettenhemd mit der Lanze wie edle Ritter, sind aber an ihren Herrn gebunden. Billiger als ein freier Ritter und kaum schwächer.',
+  },
+  hirdmann: {
+    name: 'Hirdmannen', one: 'Hirdmann', where: ['burg', 'stadt'], realms: ['dk', 'no', 'se'], cls: 'reisiger', eq: { waffe: 'langschwert', ruestung: 'kettenhemd', schild: 'rundschild' }, look: 'sachsen',
+    cost: 140, wage: 7, lv: [2, 3], stock: [0, 3], chance: 0.6, rep: 10,
+    desc: 'Die eidgebundene Gefolgschaft der Könige des Nordens: Kettenhemd, Spangenhelm, Schwert und Rundschild. Sie stehen in der ersten Reihe und weichen nicht.',
+  },
+  birkebeiner: {
+    name: 'Birkebeiner', one: 'Birkebeiner', where: ['dorf', 'markt', 'halle'], realms: ['no'], cls: 'soldat', eq: { waffe: 'streitaxt', ruestung: 'lederwams', schild: 'rundschild' }, look: 'wald',
+    cost: 40, wage: 3, lv: [1, 3], stock: [2, 6], up: { to: 'hirdmann', rank: 2 },
+    desc: 'König Sverres Kriegsvolk, einst so arm, dass sie die Beine in Birkenrinde wickelten. Schnell in Wald und Bergen, mit Axt und Schild, gefürchtet für Überfälle bei Nacht.',
+  },
+  druzyna: {
+    name: 'Drużyna des Herzogs', one: 'Drużynnik', pl: 'Drużynnicy', where: ['burg'], realms: ['pl'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'kettenhemd', schild: 'drachenschild', pferd: 'klepper' }, sidearm: 'langschwert', look: 'soldat',
+    cost: 190, wage: 9, lv: [2, 3], stock: [0, 3], chance: 0.7, rep: 5,
+    desc: 'Die berittene Gefolgschaft der piastischen Herzöge, auf Kosten des Fürsten gerüstet: Kettenhemd, Spangenhelm, Speer und Schild. Schneller als die Ritter des Westens und gut im Nachsetzen.',
+  },
+  pruzzenreiter: {
+    name: 'Pruzzische Reiter', one: 'Pruzzischer Reiter', pl: 'Pruzzische Reiter', where: ['dorf', 'halle', 'markt'], realms: ['pr'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'lederwams', schild: 'rundschild', pferd: 'klepper' }, sidearm: 'beil', look: 'wald',
+    cost: 90, wage: 5, lv: [1, 3], stock: [1, 4],
+    desc: 'Heidnische Reiter aus dem Bernsteinland auf kleinen, zähen Pferden. Leicht gerüstet, schnell bei Überfällen über die Grenze, gegen eine Lanzenreihe aber verloren.',
+  },
+  szekler: {
+    name: 'Székler-Bogenreiter', one: 'Bogenreiter', where: ['dorf', 'markt', 'burg'], realms: ['hu'], cls: 'reisiger', eq: { waffe: 'kurzbogen', ruestung: 'lederwams', pferd: 'klepper' }, look: 'sachsen',
+    cost: 130, wage: 6, lv: [1, 3], stock: [1, 4],
+    desc: 'Grenzwächter an den Pässen im Osten Ungarns, Reiter nach alter Art der Steppe: Sie schießen im Galopp und wenden, bevor der Feind heran ist. Ohne Panzer und gegen einen Ansturm schwerer Reiter verloren.',
+  },
+  genueser: {
+    name: 'Genueser Armbrustschützen', one: 'Genueser', pl: 'Genueser', where: ['stadt', 'markt'], realms: ['it', 'ko'], cls: 'armbruster', eq: { waffe: 'armbrust', ruestung: 'gambeson' }, look: 'soldat',
+    cost: 95, wage: 6, lv: [2, 3], stock: [1, 4],
+    desc: 'Die Armbrustschützen der Seestädte Genua und Pisa üben schon als Knaben und verdingen sich an jeden Herrn am Mittelmeer. Besser geübt als die Armbruster anderswo.',
+  },
+  sizil_bogen: {
+    name: 'Sarazenische Bogenschützen', one: 'Bogenschütze', where: ['stadt', 'burg'], realms: ['si'], cls: 'schuetze', eq: { waffe: 'kurzbogen', ruestung: 'gambeson' }, look: 'wache',
+    cost: 50, wage: 3, lv: [1, 3], stock: [1, 5],
+    desc: 'Muslime aus dem Westen Siziliens, die schon den normannischen Königen als Bogenschützen dienten. Seit Kaiser Heinrich nach dem Reich greift, werben ihre Hauptleute bei jedem, der zahlt.',
+  },
+  stadtreiter: {
+    name: 'Stadtreiter', one: 'Stadtreiter', where: ['stadt', 'markt'], realms: ['ka', 'le', 'pt'], cls: 'reisiger', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'drachenschild', pferd: 'klepper' }, sidearm: 'kurzschwert', look: 'soldat',
+    cost: 115, wage: 6, lv: [1, 3], stock: [1, 4], up: { to: 'sergeant', rank: 2 },
+    desc: 'Bürger der Grenzstädte, die nach ihrem Stadtrecht ein Pferd halten und dafür keine Abgaben zahlen (caballeros villanos). Sie reiten jeden Sommer auf Beute ins Land der Almohaden und kennen jeden Weg.',
+  },
+  ordensritter: {
+    name: 'Ordensritter', one: 'Ordensritter', where: ['burg'], realms: ['ka', 'le', 'ar', 'pt'], cls: 'ritter', eq: { waffe: 'lanze', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, sidearm: 'langschwert', look: 'soldat',
+    cost: 520, wage: 15, lv: [3, 5], stock: [0, 1], chance: 0.35, rep: 20,
+    desc: 'Ritter der Orden von Calatrava, Santiago und Évora und der Templer: Mönche mit dem Schwert, die an der Grenze gegen die Almohaden stehen. Strenge Zucht, schwer gerüstet, nur für Herren mit hohem Ansehen.',
+  },
+  almogavar: {
+    name: 'Almogavaren', one: 'Almogávar', where: ['dorf', 'markt', 'halle'], realms: ['ar'], cls: 'soldat', eq: { waffe: 'wurfspeer' }, sidearm: 'dolch', look: 'wald',
+    cost: 35, wage: 2, lv: [1, 3], stock: [2, 6], up: { to: 'speerwerfer', rank: 1 },
+    desc: 'Hirten und Jäger aus den Bergen Aragóns und Kataloniens, die vom Beutezug ins Land der Mauren leben: zwei Wurfspieße, ein langes Messer, kein Panzer. Sie marschieren tagelang ohne Tross.',
+  },
+  galloway: {
+    name: 'Männer aus Galloway', one: 'Galloway-Krieger', pl: 'Galloway-Krieger', where: ['dorf', 'halle', 'markt'], realms: ['sc'], cls: 'soldat', eq: { waffe: 'speer', schild: 'rundschild' }, look: 'soldat',
+    cost: 22, wage: 2, lv: [1, 2], stock: [3, 8], up: { to: 'axtkaempfer', rank: 2 },
+    desc: 'Die wilden Männer aus Galloway kämpfen ohne Panzer, nur mit Speer und kleinem Schild. Ihr Ansturm ist furchtbar, doch an Kettenhemden und Pfeilen zerbricht er, wie 1138 in der Standartenschlacht.',
   },
 };
 export const TROOP_IDS = Object.keys(TROOPS);

@@ -7702,7 +7702,8 @@ function modelFor(u, m) {
   else if (SOLDAT[r]) key = SOLDAT[r];
   else key = u.cls === 'soldat' || u.look === 'soldat' || u.look === 'wache' || u.look === 'franken' || u.look === 'sachsen' ? 'soldat' : 'bauer';
   // Irische Kerne und gälische Krieger ohne Panzer kämpfen im Leinenhemd mit Mantel (bauer_gael); Bogner bleiben Jäger
-  if ((key === 'soldat' || key === 'soldat_leder') && (r === 'lederwams' || !r) && u.group && (u.group.faction === 'iren' || u.group.faction === 'schotten') && trachtFor(u) === 'gael') {
+  // Die Männer aus Galloway (W7) ebenso
+  if ((key === 'soldat' || key === 'soldat_leder') && (r === 'lederwams' || !r) && (u.tt === 'galloway' || (u.group && (u.group.faction === 'iren' || u.group.faction === 'schotten') && trachtFor(u) === 'gael'))) {
     if (FIG3D.bauer_gael && modelReady('bauer_gael')) key = 'bauer_gael';
   }
   // Fußsoldaten nach Gegend: Spangenhelm im Norden und Osten, Spitzhelm in Ungarn, Turbanhelm bei Almohaden und Sarazenen
@@ -7730,10 +7731,22 @@ function trachtFor(u) {
   return u.tracht;
 }
 const SOLD_REGION = [[/^(daene|schwede|birke|hirdmann|pruzze|woj|polen_|huskarl|freisasse|sachs_|thane)/, 'nord'], [/^ungar_/, 'ungarn'], [/^(almohade|sarazene|berber)/, 'sarazen']];
-// Angeworbene Truppen nach ihrer Art (u.tt): die Axtkämpfer aus dem Norden tragen den Spangenhelm
-const TROOP_REGION = { axtkaempfer: 'nord', almohade_speer: 'sarazen', andalus_bogen: 'sarazen', berber_reiter: 'sarazen', andalus_reiter: 'sarazen', kalifengarde: 'sarazen' };
+// Angeworbene Truppen nach ihrer Art (u.tt): die Axtkämpfer aus dem Norden tragen den Spangenhelm, die Székler den
+// ungarischen Spitzhelm, die sizilischen Bogenschützen Turban und Kaftan (W7)
+const TROOP_REGION = { axtkaempfer: 'nord', almohade_speer: 'sarazen', andalus_bogen: 'sarazen', berber_reiter: 'sarazen', andalus_reiter: 'sarazen', kalifengarde: 'sarazen',
+  ministeriale: 'nord', hirdmann: 'nord', birkebeiner: 'nord', druzyna: 'nord', pruzzenreiter: 'nord', szekler: 'ungarn', sizil_bogen: 'sarazen' };
+// Alle übrigen Truppen tragen den Helm der Gegend, in der sie geworben wurden (u.herkunft): Spangenhelm im Reich, im
+// Norden und in Polen, Spitzhelm in Ungarn, Turbanhelm in al-Andalus; sonst den normannischen Nasalhelm
+const REALM_SOLD_REGION = { de: 'nord', at: 'nord', ch: 'nord', dk: 'nord', se: 'nord', no: 'nord', pl: 'nord', pr: 'nord', hu: 'ungarn', an: 'sarazen' };
 function soldRegion(u) {
   if (u.tt && TROOP_REGION[u.tt]) return TROOP_REGION[u.tt];
+  if (u.tt) {
+    if (u._sreg === undefined) {
+      const s = u.herkunft ? G.world.sites.find((x) => x.id === u.herkunft) : null;
+      u._sreg = (s && REALM_SOLD_REGION[s.realm]) || null;
+    }
+    return u._sreg;
+  }
   const t = u.npcType;
   if (!t) return null;
   for (const [re, r] of SOLD_REGION) if (re.test(t)) return r;
