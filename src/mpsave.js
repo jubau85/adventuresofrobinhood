@@ -12,7 +12,8 @@ import { saveData, writeMpSave } from './save.js';
 import { SAVE_VERSION } from './data.js';
 import { SHIRES } from './shires.js';
 
-// Nach einer Antwort eines Gastes kurz warten, ob noch mehr kommen, dann einmal schreiben
+// Nach einer Antwort eines Gastes kurz warten, ob noch mehr kommen, dann einmal schreiben (nach der echten Uhr: Bei wenigen
+// Bildern je Sekunde ist dt gedeckelt, main.js, und die Partie würde sonst viel später geschrieben)
 const STAND_WAIT = 2.5, STAND_MAX = 4e6;
 
 // Was dem Spieler allein gehört: alles außer der gemeinsamen Welt, den Märkten, dem Belagerungsbuch (die
@@ -71,7 +72,7 @@ mpOn('stand', (mp, from, d) => {
   const seat = mpSeatOf(from);
   if (!seat || !SHIRES[seat] || seat === mp.seat || !validStand(d)) return;
   (mp.stands || (mp.stands = {}))[seat] = standEntry(d);
-  mp.saveDue = STAND_WAIT;
+  mp.saveAt = performance.now() / 1000 + STAND_WAIT;
 });
 // Der Gastgeber geht: Wer nach ihm Gastgeber wird, braucht die Stände (auch den seinen), um sie weiter zu sichern
 mpOn('staende', (mp, from, d) => {
@@ -80,10 +81,10 @@ mpOn('staende', (mp, from, d) => {
   for (const [seat, e] of Object.entries(d.stands)) if (SHIRES[seat] && e && validStand(e.data)) out[seat] = standEntry(e.data);
   mp.stands = out;
 });
-mpOnTick((mp, dt) => {
-  if (mp.role !== 'host' || !(mp.saveDue > 0)) return;
-  mp.saveDue -= dt;
-  if (mp.saveDue <= 0) { mp.saveDue = 0; mpSaveNow(false); }
+mpOnTick((mp) => {
+  if (mp.role !== 'host' || !(mp.saveAt > 0) || performance.now() / 1000 < mp.saveAt) return;
+  mp.saveAt = 0;
+  mpSaveNow(false);
 });
 
 G.mpBeforeLeave = (mp) => {
