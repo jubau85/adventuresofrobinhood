@@ -2621,3 +2621,14 @@ Was sich nicht ändert:
 - Kasten: `renderKampagne` belegt `#ratgeber` (Kapitel mit römischer Nummer, Schritte des Kapitels, beim Warten „Auf Nachricht warten“), sonst zeichnet der Ratgeber (`ratgeberNeu`). „Einleitung überspringen“ mit Ja/Nein (`kampagneSkip`), springt zum Treueid.
 - Ziel: `G.kampagneZiel()` liefert Ort, Name und Höhe für render.js `eventMarks` (`kind: 'ziel'`): gelber Wimpel in der Welt und auf der Minikarte, am Bildrand Pfeil mit Meilen. Randpfeile weichen der Minikarte und dem Kasten `#ratgeber` aus.
 - Probe (`w23b_probe.cjs`): beide Wege bis zum Ende, Nachrichten in der richtigen Reihenfolge, 0 Fehler.
+
+**Reiterspiele in al-Andalus (F3).** reiterspiele.js, eingehängt in tournament.js:
+- `rsArt(site)`: Orte mit `realm === 'an'` bekommen `tr.art = 'reiter'` (gesetzt beim Ausrufen, in `cheatTourney`, `tourneyHost`, sonst `tourneyArt(tr)` aus dem Ort). Texte von Herold, Anmeldung, Gerede, Karte und Absage richten sich danach.
+- Platz: `tourneyRects(lx, ly, n, art)` setzt den Zielpfahl (`RS_ZIEL`, render.js `drawZielpfahl` mit steckenden Rohrspeeren aus `rsStecken()`) statt der Schranke, `REITER_DEKO` statt `TOURNEY_DEKO`. `rideRoute` umgeht keine Schranke.
+- Teilnehmer: `LOCAL_KNIGHTS.an` (Namen mit `ibn`, Berberreiter als `fremde`); NPCs mit `tt = 'andalus_reiter'` (Modell soldat_sarazen mit Turban), Wurfspeer, Rundschild, Renner.
+- Ablauf in `t.rs` (`st`: `zielwurf`, `rohr`, `ende`; `ph`: `aufstellen`, `lauf`, `sammeln`, `anritt`). `updateTourney` gibt in der Stufe `spiel` an `rsUpdate` ab.
+  - Zielwurf: je Reiter `RS_ZW_LAEUFE` Läufe, Richtung nach Zelt, Wurf bei `RS_ZW_KW` des Laufs. Güte über die Zielleiste (`t.aim` mit `label`), NPCs `rsNpcQ`. Wertung `rsZwWerten`.
+  - Rohrspeerspiel: anwesende Reiter nach Zielwurf sortiert (bei ungerader Zahl fällt der letzte heraus), im Schlangenmuster auf zwei Gruppen verteilt, Gassen nach Rang. Vier Anritte, abwechselnd greift eine Gruppe an. Wurf bei `RS_AR_WURF`, `rsArWerten` paart je Gasse Angreifer und Gejagten (vorbei, gefangen, Schild, Treffer).
+  - Ende: Siegergruppe +1 je Reiter, Rangliste nach Summe, Zielwurf, Zufall. `rsKrone` gibt Preis, Ruhm, Ansehen und `herrenTurnierSieger`.
+- Mehrspieler: Der Gastgeber rechnet und schickt bei jeder Wendung und jede Sekunde den ganzen Stand (`{e: 'rs'}` über `tjSend`), Gäste spiegeln ihn (`rsApply`, `rsSpaet` für spät Gekommene). Die Wurfgüte des Gastes geht als `lanze` mit `rs: 1` zum Gastgeber (`rsLance`), der bis 1,2 s darauf wartet.
+- Proben: `rs_sp.cjs` (Einzelspiel bis zur Rangliste), `mp_rs.cjs` (Gastgeber und Gast, gleiche Punkte, Gruppen, Rangliste), `tjost_sp.cjs` (Tjost unverändert).

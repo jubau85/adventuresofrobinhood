@@ -332,7 +332,7 @@ function plunderShared(s) {
   G.s.abandoned[s.id] = G.s.blight[s.id];
   if (G.evacuate) G.evacuate(s);
   const tr = G.s.tourney;
-  if (tr && tr.site === s.id && !tr.done) { tr.done = true; log(`Das Turnier in ${s.name} fällt aus.`, 'bad'); }
+  if (tr && tr.site === s.id && !tr.done) { tr.done = true; log(`${tr.art === 'reiter' ? 'Die Reiterspiele' : 'Das Turnier'} in ${s.name} ${tr.art === 'reiter' ? 'fallen' : 'fällt'} aus.`, 'bad'); }
 }
 G.plunderShared = plunderShared;
 

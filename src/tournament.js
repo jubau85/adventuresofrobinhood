@@ -16,6 +16,7 @@ import { isBlighted } from './dynamics.js';
 import { sfxAt } from './audio.js';
 import { CHARGES } from './heraldry.js';
 import { mpBroadcast, mpSendTo, mpCommand, mpWorldSoon } from './mp.js';
+import { RS_ZIEL, rsArt, rsBegin, rsUpdate, rsGedrueckt, rsStatus, rsSnap, rsMerk, rsSpaet, rsApply, rsLance } from './reiterspiele.js';
 
 const KNIGHT_NAMES = [
   'Sir Baldwin de Montclair', 'Sir Aymer de Rochefort', 'Sir Gilbert of Wycombe', 'Sir Raoul le Hardi', 'Sir Thurstan of Holderness',
@@ -41,9 +42,13 @@ const LOCAL_KNIGHTS = {
   hu: { m: ['Miklós', 'Lőrinc', 'Dénes', 'Péter', 'Lampert', 'Sebes', 'Mog', 'Csák', 'Pósa'], how: 'von' },
   it: { m: ['Guido', 'Oberto', 'Ugo', 'Gherardo', 'Alberto', 'Ottone', 'Rinaldo', 'Lanfranco', 'Bonifacio', 'Ruggero', 'Tancredi'], how: 'da' },
   es: { m: ['Rodrigo', 'Gonzalo', 'Fernando', 'Pedro', 'Gutierre', 'Nuño', 'Lope', 'Diego', 'Martín', 'Álvaro', 'Ramiro'], how: 'de' },
+  // al-Andalus (F3): Reiter mit Vatersnamen; statt fahrender Ritter kommen Berberreiter aus dem Maghreb (fremde)
+  an: { m: ['Yusuf', 'Ali', 'Umar', 'Yahya', 'Ibrahim', 'Musa', 'Isa', 'Abd Allah', 'Abd al-Rahman', 'Sulayman', 'Idris', 'Talha', 'Hasan', 'Zakariya', 'Uthman', 'Khalid'], how: 'ibn',
+    fathers: ['Ali', 'Umar', 'Yahya', 'Said', 'Musa', 'Hakam', 'Abd Allah', 'Ibrahim', 'Khalid', 'Hasan', 'Sulayman', 'Marwan', 'Hafs', 'Ishaq'],
+    fremde: ['Yaghmur al-Zanati', 'Ali al-Sanhaji', 'Yusuf al-Hintati', 'Abu Bakr al-Kumi', 'Tashfin al-Masmudi', 'Idris al-Haskuri', 'Mansur al-Jazuli', 'Wanudin al-Haskuri', 'Yintan al-Gadmiwi', 'Musa al-Tinmalli'] },
 };
 const KNIGHT_REGION = { en: 'en', wa: 'wa', sc: 'sc', ir: 'ir', nd: 'fr', aq: 'fr', fr: 'fr', ok: 'fr', ko: 'fr', fl: 'fl', rh: 'de', de: 'de', dk: 'dk', pl: 'pl', pr: 'pl',
-  nl: 'nl', se: 'sk', no: 'sk', at: 'at', ch: 'de', hu: 'hu', it: 'it', si: 'it', ka: 'es', le: 'es', ar: 'es', na: 'es', pt: 'es', an: 'es' };
+  nl: 'nl', se: 'sk', no: 'sk', at: 'at', ch: 'de', hu: 'hu', it: 'it', si: 'it', ka: 'es', le: 'es', ar: 'es', na: 'es', pt: 'es', an: 'an' };
 function knightsFor(site, n = 8) {
   const P = LOCAL_KNIGHTS[KNIGHT_REGION[site.realm]] || LOCAL_KNIGHTS.en;
   const places = G.world.sites.filter((s) => s !== site && ['burg', 'stadt', 'markt', 'dorf', 'halle', 'abtei'].includes(s.type) && KNIGHT_REGION[s.realm] === KNIGHT_REGION[site.realm]
@@ -52,6 +57,7 @@ function knightsFor(site, n = 8) {
   const local = Math.min(n - 2, places.length, firsts.length);
   for (let i = 0; i < local; i++) {
     const place = places[i].name.replace(/^(Burg|Schloss|Castell|Château|Castle|Abtei|Kloster) /, ''), first = firsts[i];
+    if (P.how === 'ibn') { const f = pick(P.fathers.filter((x) => x !== first)); if (!out.includes(`${first} ibn ${f}`)) out.push(`${first} ibn ${f}`); continue; }
     if (/^[a-zäöü]/.test(place)) { out.push(P.how === 'of' ? `Sir ${first} of ${places[i].name}` : `${first} ${P.how === 'de' ? 'de' : 'von der'} ${places[i].name}`); continue; }
     if (P.how === 'of') out.push(`Sir ${first} of ${place}`);
     else if (P.how === 'ap') out.push(`${first} ap ${pick(P.fathers)}`);
@@ -59,7 +65,7 @@ function knightsFor(site, n = 8) {
     else out.push(`${first} ${P.how} ${place}`);
   }
   // Fahrende Ritter aus der Fremde füllen auf
-  for (const g of KNIGHT_NAMES.slice().sort(() => Math.random() - 0.5)) { if (out.length >= n) break; if (!out.includes(g)) out.push(g); }
+  for (const g of (P.fremde || KNIGHT_NAMES).slice().sort(() => Math.random() - 0.5)) { if (out.length >= n) break; if (!out.includes(g)) out.push(g); }
   return out;
 }
 const KNIGHT_COLS = ['#9a2f2a', '#2c4f86', '#3f6b2f', '#5e2f6e', '#a8791f', '#2b2a2e', '#1f6a6a', '#b34a1a', '#6a6a6a', '#8a2a5a', '#c9a227', '#3a3a7a'];
@@ -69,6 +75,13 @@ const IMPACT = 0.585;         // Anteil des Durchgangs bis zum Zusammenprall
 const LANE = 0.55;            // Abstand der Bahnen von der Schranke
 
 const ease = (k) => 0.35 * k * k + 0.65 * k;
+// Tjost oder (in al-Andalus) Reiterspiele (reiterspiele.js); steht in der Liste, ältere Spielstände nach dem Ort
+export function tourneyArt(tr) {
+  if (!tr) return 'tjost';
+  if (!tr.art) { const s = G.world.sites.find((x) => x.id === tr.site); tr.art = rsArt(s); }
+  return tr.art;
+}
+const tjReiter = (tr) => tourneyArt(tr) === 'reiter';
 const akk = (n) => n.replace(/^Der /, 'den ');
 
 // ---------------------------------------------------------------- Mehrspieler
@@ -82,9 +95,9 @@ const tjSeat = () => (G.mp && G.mp.seat) || null;
 const tjMe = (k) => !!k && (G.mp ? !!k.seat && k.seat === tjSeat() : !!k.player);
 const tjHuman = (k) => !!k && !!(k.player || k.seat);
 const tjHost = () => !G.mp || G.mp.role === 'host';
-const tjRemote = (seat) => (G.remoteUnits || []).find((u) => u.rk === 'held' && u.seat === seat && !u.dead) || null;
+export const tjRemote = (seat) => (G.remoteUnits || []).find((u) => u.rk === 'held' && u.seat === seat && !u.dead) || null;
 // Was der eigene Held hört und sieht (der Gastgeber führt das Turnier auch, wenn nur ein Gast dort ist)
-const tjHear = (t, r = 70) => Math.hypot(G.s.player.x - t.lx, G.s.player.y - t.ly) < r;
+export const tjHear = (t, r = 70) => Math.hypot(G.s.player.x - t.lx, G.s.player.y - t.ly) < r;
 let tjPend = 0, tjNewsKey = null, tjNewsAt = 0, tjLastSnap = null;
 function tjHeroes() {
   const out = [G.s.player];
@@ -93,12 +106,13 @@ function tjHeroes() {
 }
 // Kennung der Liste: Meldungen für eine andere (ältere) Liste gelten nicht
 function tjSig(tr) { return [...`${tr.site}|${tr.day}|${tr.knights.map((k) => `${k.name}/${k.seat || ''}`).join(',')}`].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7); }
-function tjSend(t, d) { if (G.mp && !t.mirror) mpBroadcast('turnier', { s: t.sig, ...d }); }
-function tjToHost(type, d) { const mp = G.mp; if (mp && mp.hostId) mpSendTo(mp.hostId, type, d); }
+export function tjSend(t, d) { if (G.mp && !t.mirror) mpBroadcast('turnier', { s: t.sig, ...d }); }
+export function tjToHost(type, d) { const mp = G.mp; if (mp && mp.hostId) mpSendTo(mp.hostId, type, d); }
 function heraldText(tr, s) {
   const n = tr.day - G.s.day, when = n <= 0 ? 'Heute' : n === 1 ? 'Morgen' : `In ${n} Tagen (Tag ${tr.day})`;
   const lords = tr.knights.filter((k) => k.herr).map((k) => k.name);
   const wer = lords.length ? ` Es reiten ${lords.length > 1 ? `${lords.slice(0, -1).join(', ')} und ${lords[lords.length - 1]}` : lords[0]}.` : '';
+  if (tjReiter(tr)) return `Herolde rufen aus: ${when} werden vor ${s.name} Reiterspiele gehalten${tr.host ? `, ausgerichtet von ${tr.host.name}` : ''}: Zielwurf im Galopp und Rohrspeerspiel! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold.${wer} Der Platz ist auf der Karte markiert.`;
   return `Herolde rufen aus: ${when} wird vor ${s.name} ein Turnier gehalten${tr.host ? `, ausgerichtet von ${tr.host.name}` : ''}! Preis ${tr.prize} Gold, Startgeld ${tr.fee} Gold.${wer} Die Schranken sind auf der Karte markiert.`;
 }
 // Die Liste: die Herren der Gegend (fehden.js lädt sie ein, sie reiten mit ihrem Gefolge hin), dazu Ritter aus den
@@ -132,8 +146,9 @@ export function pavilionSpot(lx, ly, i) {
   const sd = i % 2 === 0 ? -1 : 1, row = Math.floor(i / 2);
   return { x: lx + sd * (8.4 + (row % 2) * 0.9), y: ly - 1.9 + row * 1.15 };
 }
-export function tourneyRects(lx, ly, n = 8) {
-  const r = [{ x: lx, y: ly, wx: 12.1, wy: 0.16 }, { x: lx, y: ly - 3, wx: 7.3, wy: 1.45 }];
+// In al-Andalus (art 'reiter') steht statt der Schranke der Pfahl mit der Zielscheibe (reiterspiele.js, RS_ZIEL)
+export function tourneyRects(lx, ly, n = 8, art = 'tjost') {
+  const r = [art === 'reiter' ? { x: lx + RS_ZIEL.dx, y: ly + RS_ZIEL.dy, wx: 0.3, wy: 0.3 } : { x: lx, y: ly, wx: 12.1, wy: 0.16 }, { x: lx, y: ly - 3, wx: 7.3, wy: 1.45 }];
   for (const sd of [-1, 1]) r.push({ x: lx + sd * 6.4, y: ly - 0.2, wx: 0.2, wy: 0.2 });
   for (let i = 0; i < n; i++) { const p = pavilionSpot(lx, ly, i); r.push({ x: p.x, y: p.y, wx: 0.9, wy: 0.9 }); }
   return r;
@@ -206,10 +221,10 @@ export function findLists(s, weit = false) {
 // Schranke, Tribüne und Zelte als Hindernisse, solange sie stehen (am Vortag und am Turniertag)
 function syncObstacles() {
   const W = G.world, L = tourneyLayout();
-  const sig = L ? `${L.lx}|${L.ly}|${L.knights.length}` : '';
+  const sig = L ? `${L.lx}|${L.ly}|${L.knights.length}|${L.art}` : '';
   if (W._tourSig === sig) return;
   W._tourSig = sig;
-  setTempObstacles(W, 'turnier', L ? tourneyRects(L.lx, L.ly, L.knights.length) : null);
+  setTempObstacles(W, 'turnier', L ? tourneyRects(L.lx, L.ly, L.knights.length, L.art) : null);
 }
 
 function announce() {
@@ -226,7 +241,7 @@ function announce() {
     const big = s.type === 'stadt' ? 1.5 : s.type === 'burg' ? 1.2 : 1;
     G.s.tourney = {
       site: s.id, day, lx: lists.lx, ly: lists.ly, prize: Math.round(randInt(140, 220) * big / 10) * 10, fee: Math.round(randInt(20, 35) * big),
-      knights: tjListe(s, day, s.type === 'stadt' ? 4 : 3), joined: false, done: false,
+      knights: tjListe(s, day, s.type === 'stadt' ? 4 : 3), joined: false, done: false, art: rsArt(s),
     };
     G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
     log(heraldText(G.s.tourney, s), 'gold');
@@ -248,12 +263,12 @@ export function cheatTourney() {
     if (G.tour) endTour();
     G.s.tourney = {
       site: s.id, day: G.s.day, lx: lists.lx, ly: lists.ly, prize: 200, fee: 25,
-      knights: tjListe(s, G.s.day, 3), joined: false, done: false,
+      knights: tjListe(s, G.s.day, 3), joined: false, done: false, art: rsArt(s),
     };
     p.x = lists.lx + 1; p.y = lists.ly + 3.2; p.path = null;
     for (const c of partyMembers()) { c.x = p.x + 0.6; c.y = p.y + 0.4; }
     G.cam.x = isoX(p.x, p.y); G.cam.y = isoY(p.x, p.y) - 12;
-    log(`Testmodus: Heute zur zehnten Stunde ist Turnier vor ${s.name}. Melde dich in ${s.name} (E) oder beim Herold an den Schranken an, oder schau zu.`, 'gold');
+    log(`Testmodus: Heute zur zehnten Stunde ist ${tjReiter(G.s.tourney) ? 'Reiterspiel' : 'Turnier'} vor ${s.name}. Melde dich in ${s.name} (E) oder beim Herold an den Schranken an, oder schau zu.`, 'gold');
     if (G.mp) mpWorldSoon();
     return true;
   }
@@ -266,7 +281,7 @@ export function dailyTourney() {
   // F5: Kommt ein Feind vor den Ort, rufen die Herolde das Turnier ab
   if (tr && !tr.done && G.s.day <= tr.day && !(G.tour && G.tour.stage !== 'warten') && ortBelagert(tr.site)) {
     const s = G.world.sites.find((x) => x.id === tr.site), name = s ? s.name : 'dem Ort';
-    const text = `Die Herolde rufen ab: Das Turnier vor ${name} fällt aus. Ein feindliches Heer liegt vor den Mauern.`;
+    const text = `Die Herolde rufen ab: ${tjReiter(tr) ? 'Die Reiterspiele' : 'Das Turnier'} vor ${name} ${tjReiter(tr) ? 'fallen' : 'fällt'} aus. Ein feindliches Heer liegt vor den Mauern.`;
     if (tr.joined && !G.mp) { G.s.gold += tourneyFee(tr); log(`${text} Dein Startgeld (${tourneyFee(tr)} Gold) bekommst du zurück.`, 'info'); }
     else log(text, 'info');
     if (G.mp) mpBroadcast('turnier-ab', { text });
@@ -289,7 +304,7 @@ export function dailyTourney() {
 // Ohne dich: Die Gänge werden ausgewürfelt, nach Können gewichtet; die Herren gewinnen und verlieren Ehre (fehden.js)
 function finishUnseen(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site);
-  if (tourneyJoined(tr)) { log(`Du bist nicht zum Turnier in ${s.name} erschienen. Das Startgeld ist verfallen.`, 'bad'); }
+  if (tourneyJoined(tr)) { log(`Du bist nicht zu${tjReiter(tr) ? ' den Reiterspielen' : 'm Turnier'} in ${s.name} erschienen. Das Startgeld ist verfallen.`, 'bad'); }
   let runde = tr.knights.filter((k) => !tjHuman(k)).sort(() => Math.random() - 0.5);
   while (runde.length > 1) {
     const next = [];
@@ -305,7 +320,7 @@ function finishUnseen(tr) {
   const w = runde[0] || tr.knights[0];
   if (G.herrenTurnierSieger) G.herrenTurnierSieger(w);
   const p = G.s.player;
-  if (Math.hypot(s.x - p.x, s.y - p.y) < 120 * MAP_K) log(`${w.name} hat das Turnier von ${s.name} gewonnen, heißt es.`);
+  if (Math.hypot(s.x - p.x, s.y - p.y) < 120 * MAP_K) log(`${w.name} hat ${tjReiter(tr) ? 'die Reiterspiele' : 'das Turnier'} von ${s.name} gewonnen, heißt es.`);
   tr.done = true;
 }
 
@@ -320,7 +335,7 @@ export function canJoin(tr) { return !!G.s.player.eq.pferd && !tourneySperre() &
 export function joinTourney() {
   const tr = G.s.tourney;
   if (!tr || !canJoin(tr)) return false;
-  const told = `Du trägst dich in die Turnierliste ein. Sei am Tag ${tr.day} ab der zehnten Stunde bei den Schranken.`;
+  const told = tjReiter(tr) ? `Du trägst dich in die Liste der Reiterspiele ein. Sei am Tag ${tr.day} ab der zehnten Stunde auf dem Platz.` : `Du trägst dich in die Turnierliste ein. Sei am Tag ${tr.day} ab der zehnten Stunde bei den Schranken.`;
   if (G.mp) {
     // Die Liste führt der Gastgeber: Er trägt dich ein, das Startgeld zahlst du, wenn er zusagt
     tjPend = performance.now();
@@ -365,6 +380,14 @@ function heroldWeg() {
 function heroldWann(tr) { return tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `am Tag ${tr.day}`; }
 function heroldRuf(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site), fee = tourneyFee(tr);
+  if (tjReiter(tr)) {
+    if (G.tour && G.tour.stage !== 'warten') return pick(['Macht die Bahn frei!', 'Ehre dem Geschickten!', 'Seht, wie die Rohre fliegen!']);
+    return pick([
+      `Hört, hört! Reiterspiele ${heroldWann(tr)} vor ${s ? s.name : 'den Toren'}!`,
+      `${tr.prize} Gold für den besten Reiter! Wer reitet mit?`,
+      fee ? `Startgeld ${fee} Gold. Tragt Euch bei mir ein!` : 'Wer den Rohrspeer werfen will, trage sich bei mir ein!',
+    ]);
+  }
   if (G.tour && G.tour.stage !== 'warten') return pick(['Haltet die Schranken frei!', 'Ehre dem Tapferen!', 'Seht, wie die Lanzen splittern!']);
   return pick([
     `Hört, hört! Turnier ${heroldWann(tr)} vor ${s ? s.name : 'den Toren'}!`,
@@ -413,9 +436,10 @@ export function heroldAnsprechen(frage) {
   if (G.tour && G.tour.stage !== 'warten') { sag('Die Liste ist geschlossen, Herr. Schaut zu und jubelt!'); log('Das Turnier hat schon begonnen, der Herold nimmt niemanden mehr auf.', 'bad'); return true; }
   const sp = tourneySperre();
   if (sp) { sag(`Euer Name ist gesperrt bis Tag ${sp.bis}, Herr. Wer ein Ross in den Schranken tötet, reitet Jahr und Tag nicht mit.`); log(`Der Herold weist dich ab: Du bist bis Tag ${sp.bis} von den Turnieren ausgeschlossen.`, 'bad'); return true; }
-  if (!p.eq.pferd) { sag('Ohne Ross kein Tjost, Herr!'); log('Der Herold schickt dich fort: Ohne Pferd kannst du nicht tjosten.', 'bad'); return true; }
+  if (!p.eq.pferd) { sag(tjReiter(tr) ? 'Ohne Pferd keine Reiterspiele, Herr!' : 'Ohne Ross kein Tjost, Herr!'); log(tjReiter(tr) ? 'Der Herold schickt dich fort: Ohne Pferd kannst du nicht mitreiten.' : 'Der Herold schickt dich fort: Ohne Pferd kannst du nicht tjosten.', 'bad'); return true; }
   if (G.s.gold < fee) { sag(`Das Startgeld beträgt ${fee} Gold, Herr.`); log(`Dir fehlt das Startgeld von ${fee} Gold.`, 'bad'); return true; }
-  const text = `Der Herold von ${s ? s.name : 'den Schranken'}: „Turnier ${heroldWann(tr)}, acht Ritter, drei Runden. Dem Sieger winken ${tr.prize} Gold. ${fee ? `Das Startgeld beträgt ${fee} Gold.` : 'Ihr richtet aus, Ihr reitet ohne Startgeld.'} Soll ich Euren Namen in die Liste schreiben?“`;
+  const was = tjReiter(tr) ? `Reiterspiele ${heroldWann(tr)}, acht Reiter: erst der Zielwurf im Galopp, dann das Rohrspeerspiel in zwei Gruppen. Dem besten Reiter winken ${tr.prize} Gold.` : `Turnier ${heroldWann(tr)}, acht Ritter, drei Runden. Dem Sieger winken ${tr.prize} Gold.`;
+  const text = `Der Herold von ${s ? s.name : 'den Schranken'}: „${was} ${fee ? `Das Startgeld beträgt ${fee} Gold.` : 'Ihr richtet aus, Ihr reitet ohne Startgeld.'} Soll ich Euren Namen in die Liste schreiben?“`;
   frage(text, fee ? `Eintragen (${fee} Gold)` : 'Eintragen', () => {
     if (joinTourney()) sag(G.mp ? 'Ich schreibe Euch ein …' : `Gott mit Euch, ${p.name}! Seid zur zehnten Stunde hier.`);
   });
@@ -478,7 +502,7 @@ export function tourneyHost(seat, a) {
   const name = typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : 'Ein Herr';
   G.s.tourney = {
     site: site.id, day: G.s.day + cfg.days, lx: lists.lx, ly: lists.ly, prize: cfg.prize, fee: cfg.fee,
-    knights: tjHostKnights(site, cfg, G.s.day + cfg.days), joined: false, done: false, host: { seat: seat || 'solo', name, size: a.size },
+    knights: tjHostKnights(site, cfg, G.s.day + cfg.days), joined: false, done: false, host: { seat: seat || 'solo', name, size: a.size }, art: rsArt(site),
   };
   G.s.flags.tourneys = (G.s.flags.tourneys || 0) + 1;
   if (G.mp) mpWorldSoon();
@@ -556,7 +580,7 @@ function setupTour(tr) {
   const s = G.world.sites.find((x) => x.id === tr.site);
   const mirror = !tjHost();
   const t = { tr, site: s, lx: tr.lx, ly: tr.ly, stage: 'warten', t: 0, knights: [], spectators: [], match: null, queue: [], round: 0, lock: false, aim: null, cheer: 0,
-    mirror, sig: tjSig(tr), snapT: 0, seen: new Set() };
+    mirror, sig: tjSig(tr), snapT: 0, seen: new Set(), art: tourneyArt(tr), rs: null };
   // Ritter an ihren Zelten. me: dein Held; human: ein Spieler (du oder ein Mitspieler, der mit seinem eigenen Helden
   // reitet; fehlt der gerade, steht ein unsichtbarer Platzhalter an seinem Zelt)
   tr.knights.forEach((k, i) => {
@@ -567,6 +591,11 @@ function setupTour(tr) {
       const tent = tentSpot(t, i);
       stand = { x: tent.x, y: tent.y, stand: true, st: {}, eq: {}, level: 1 };
       u = tjRemote(k.seat) || stand;
+    } else if (t.art === 'reiter') {
+      // Andalusische Reiter: Kaftan und Turbanhelm (render.js, TROOP_REGION), Lederschild, Rohrspeere, leichte Pferde, kein Wappen
+      u = makeUnit({ kind: 'npc', cls: 'ritter', name: k.name, level: 3 + Math.round(k.skill * 6), eq: { waffe: 'wurfspeer', ruestung: k.herr ? 'kettenhemd' : 'lederwams', schild: 'rundschild', pferd: 'renner' }, x: 0, y: 0 });
+      u.tt = 'andalus_reiter'; u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
+      u.mounted = true; u.noSep = true; u.tourney = true;
     } else {
       u = makeUnit({ kind: 'npc', cls: 'ritter', name: k.name, level: 3 + Math.round(k.skill * 6), eq: { waffe: 'langschwert', ruestung: 'kettenruestung', schild: 'wappenschild', pferd: 'schlachtross' }, x: 0, y: 0 });
       u.lookObj = { tunic: k.col, trim: '#e8d9a8' };
@@ -586,14 +615,16 @@ function setupTour(tr) {
   // Beim Gast schauen die Bewohner des Gastgebers zu (mpdorf.js); wer später kommt, übernimmt gleich dessen letzten Stand
   if (mirror) {
     rebuildUnits();
-    if (tjLastSnap && tjLastSnap.s === t.sig && performance.now() - tjLastSnap.at < 3000) applySnap(t, tjLastSnap);
+    if (t.art === 'reiter') rsSpaet(t);
+    else if (tjLastSnap && tjLastSnap.s === t.sig && performance.now() - tjLastSnap.at < 3000) applySnap(t, tjLastSnap);
     return;
   }
   // Zuschauer vor der Tribüne und an den Seiten
   const n = (G.fpsAvg || 60) >= 40 ? 26 : 14;
   const roles = ['buerger', 'bauer', 'magd', 'buerger', 'kind', 'baeuerin', 'haendler', 'handwerker'];
   for (let k = 0; k < n; k++) {
-    const front = k % 3 !== 2;
+    // Bei den Reiterspielen stehen alle vorn: An den Seiten sammeln sich die Gruppen
+    const front = t.art === 'reiter' || k % 3 !== 2;
     const spot = front ? { x: t.lx - 5 + rand(0, 10), y: t.ly + 1.9 + rand(0, 1.3) } : { x: t.lx + (k % 2 ? -1 : 1) * rand(5.6, 7.5), y: t.ly + rand(-0.6, 2.2) };
     if (!isWalkable(G.world, spot.x, spot.y)) continue;
     const v = makeVillager(s, roles[k % roles.length]);
@@ -651,12 +682,13 @@ export function updateTourney(dt) {
   for (const k of t.knights) if (k.u.downT > 0) { k.u.downT -= dt; k.u.moving = false; k.u.run = false; if (k.u.downT <= 0) k.u.downT = 0; }
   for (const v of t.spectators) updateSpectator(v, t, dt);
   // Der Gastgeber schickt jede Sekunde den ganzen Stand
-  if (!t.mirror && G.mp) { t.snapT += dt; if (t.snapT >= 1) { t.snapT = 0; tjSend(t, snapOf(t)); } }
+  if (!t.mirror && G.mp) { t.snapT += dt; if (t.snapT >= 1) { t.snapT = 0; const sn = t.art === 'reiter' ? rsSnap(t) : snapOf(t); if (sn) tjSend(t, sn); } }
   if (t.stage === 'warten') {
     for (const k of t.knights) if (!k.human) idleKnight(k, dt);
-    if (!t.mirror && hourOf() >= 10) { beginJoust(t); tjSend(t, { e: 'los' }); }
+    if (!t.mirror && hourOf() >= 10) { if (t.art === 'reiter') rsBegin(t); else { beginJoust(t); tjSend(t, { e: 'los' }); } }
     return;
   }
+  if (t.art === 'reiter' && t.stage === 'spiel') { rsUpdate(t, dt); return; }
   if (t.stage === 'tjost') {
     for (const k of t.knights) if (!k.human && (!t.match || (t.match.a !== k && t.match.b !== k))) idleKnight(k, dt);
     if (!t.match) {
@@ -709,7 +741,7 @@ function startMatch(t, [a, b]) {
   beginMatch(t, a, b, t.round);
   tjSend(t, { e: 'match', a: a.i, b: b.i, r: t.round });
 }
-function tjPresent(t, k) {
+export function tjPresent(t, k) {
   const u = k.me ? G.s.player : tjRemote(k.seat);
   return !!u && Math.hypot(u.x - t.lx, u.y - t.ly) <= 30;
 }
@@ -834,14 +866,14 @@ function updateMatch(t, m, dt) {
 }
 
 // Blickrichtung setzen: dirX/dirY für die Pferde und 3D-Figuren, facing für die gezeichneten
-function face(u, dx, dy) {
+export function face(u, dx, dy) {
   const d = Math.hypot(dx, dy) || 1;
   u.dirX = dx / d; u.dirY = dy / d;
   const sx = dx - dy;
   if (Math.abs(sx) > 0.02) u.facing = sx > 0 ? 1 : -1;
 }
 
-function rideTo(u, x, y, dt, v) {
+export function rideTo(u, x, y, dt, v) {
   u.run = v > 2.4;
   const dx = x - u.x, dy = y - u.y, d = Math.hypot(dx, dy);
   const step = Math.min(d, v * dt);
@@ -886,7 +918,7 @@ function routeTo(t, u, x, y) {
   return (u.tRoute = { x, y, pts });
 }
 function rideRoute(t, u, x, y, dt, v) {
-  if (!t) { rideTo(u, x, y, dt, v); return; }
+  if (!t || t.art === 'reiter') { rideTo(u, x, y, dt, v); return; }
   const r = routeTo(t, u, x, y);
   let p = r.pts[0];
   while (r.pts.length > 1 && Math.hypot(p.x - u.x, p.y - u.y) < 0.15) { r.pts.shift(); p = r.pts[0]; }
@@ -894,7 +926,7 @@ function rideRoute(t, u, x, y, dt, v) {
 }
 
 // ---------------------------------------------------------------- Zielen (dein Durchgang)
-function playerZone() {
+export function playerZone() {
   const p = G.s.player;
   const horse = ROSS[p.eq.pferd] ? 0.05 : p.eq.pferd === 'zelter' || p.eq.pferd === 'renner' ? 0.025 : 0;
   return clamp(0.11 + p.level * 0.012 + horse, 0.11, 0.3);
@@ -908,6 +940,7 @@ export function joustPress() {
   const t = G.tour;
   if (!t || !t.aim || t.aim.pressed !== null) return false;
   t.aim.pressed = t.aim.m;
+  if (t.art === 'reiter') { rsGedrueckt(t); return true; }
   // Als Gast gleich dem Gastgeber sagen, wie gut die Lanze kam: Er wertet den Durchgang
   const m = t.match;
   if (t.mirror && m && m.me && !m.sentQ) { m.sentQ = true; tjToHost('lanze', { s: t.sig, a: m.a.i, b: m.b.i, p: m.pass, q: aimQuality(t.aim).q }); }
@@ -1142,7 +1175,7 @@ function updateSpectator(v, t, dt) {
   v.act = t.cheer > 0 && (v.id % 3 !== 0 || t.cheer > 3) ? 'jubeln' : (v.id % 4 === 0 ? 'reden' : 'stehen');
 }
 
-function shout(t, lines) {
+export function shout(t, lines) {
   // Beim Gast rufen die Bewohner, die der Gastgeber schickt (mpdorf.js)
   const crowd = t.mirror ? (G.peasants || []).filter((v) => v.mirror && !v.hidden && !v.dead && Math.hypot(v.x - t.lx, v.y - t.ly) < 9) : t.spectators;
   const vs = crowd.filter((v) => !v.say);
@@ -1167,6 +1200,7 @@ export function companionWatch(k) {
 export function tourneyStatus() {
   const t = G.tour;
   if (!t) return null;
+  if (t.art === 'reiter') return rsStatus(t);
   if (t.stage === 'warten') return `Turnier in ${t.site.name}: Beginn zur zehnten Stunde`;
   if (t.stage === 'ende') return `Turnier in ${t.site.name}: vorbei`;
   const m = t.match;
@@ -1212,6 +1246,8 @@ export function tourneyNet(d) {
   if (!d || typeof d !== 'object') return;
   const tr = G.s.tourney, t = G.tour;
   if (d.e === 'st') tjLastSnap = { ...d, at: performance.now() };
+  // Reiterspiele (reiterspiele.js): immer der ganze Stand
+  if (d.e === 'rs') { rsMerk(d); if (t && t.mirror && d.s === t.sig && t.art === 'reiter') rsApply(t, d); return; }
   // Wer angemeldet ist, aber nicht da, hört trotzdem, dass er kampflos verloren hat
   if (d.e === 'kampflos' && (!t || t.sig !== d.s) && tr && tjSig(tr) === d.s) {
     const k = tr.knights[d.k], o = tr.knights[d.o];
@@ -1265,6 +1301,7 @@ export function tourneyNet(d) {
 }
 // Beim Gastgeber: Ein Gast sagt, wie gut seine Lanze kam
 export function tourneyLance(seat, d) {
+  if (G.tour && G.tour.art === 'reiter') { rsLance(G.tour, seat, d); return; }
   const t = G.tour, m = t && t.match;
   if (!m || t.mirror || !d || !seat || d.s !== t.sig || d.a !== m.a.i || d.b !== m.b.i || d.p !== m.pass || m.resolved) return;
   const side = m.a.human && m.a.seat === seat ? 'a' : m.b.human && m.b.seat === seat ? 'b' : null;
@@ -1276,6 +1313,6 @@ export function tourneyLance(seat, d) {
 export function tourneyLayout() {
   const tr = G.s.tourney;
   if (!tr || G.s.day < tr.day - 1 || G.s.day > tr.day) return null;
-  return { lx: tr.lx, ly: tr.ly, knights: tr.knights, building: G.s.day < tr.day, host: G.world.sites.find((s) => s.id === tr.site) };
+  return { lx: tr.lx, ly: tr.ly, knights: tr.knights, building: G.s.day < tr.day, host: G.world.sites.find((s) => s.id === tr.site), art: tourneyArt(tr) };
 }
 if (typeof window !== 'undefined') window.__ritterTurnier = { knightsFor, joustPress, joinTourney };

@@ -50,7 +50,7 @@ import {
   canRaid, raidBlock, raidable, startRaid, isBlighted, isAbandoned, canDonate, donate, donateCost, atone, atoneCost, siteHouses, underConstruction, standing,
   dorfBauGrund, dorfBauKosten, dorfBauArt,
 } from './dynamics.js';
-import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, tourneySperre, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney, tourneyErsetztText } from './tournament.js';
+import { tourneyAt, canJoin, joinTourney, tourneyJoined, tourneyIsMe, tourneyPending, tourneyFee, tourneySperre, TJ_AUSRICHTEN, hostTourneyBlock, hostTourney, tourneyErsetztText, tourneyArt } from './tournament.js';
 import { FEST_ARTEN, festKosten, festGaeste, festSperre, planFest } from './feste.js';
 import { hochzeit, hochzeitView, hochzeitBild, hzTagWahl, hzStufeWahl, hzGastWahl, hzZukaufWahl, hzEinladen } from './hochzeit.js';
 import { siegeAt, siegeStatus, sideBlock, sideOffer, joinSiege, canCallStorm, callStorm, hasHomeGate, homeGateClosed, setHomeGate, abortOwnSiege, siegeInfo, workPrice, workBlock, buildSiegeWork, siegeTalk, siegeBribe, answerHerald, siegeSally, siegeAskHelp, siegeHelpBlock, sallyBlock, sallyOut } from './siege.js';
@@ -1136,13 +1136,16 @@ function tourneyAction(site) {
   const when = tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `am Tag ${tr.day}`;
   // Im Mehrspieler stehen Mitspieler mit ihrem Sitz in der Liste (tournament.js)
   const names = tr.knights.map((k) => `<span class="swatch" style="--c:${k.col}"></span>${esc(tourneyIsMe(k) ? `${G.s.player.name} (du)` : k.seat ? `${k.name} (Mitspieler)` : k.name)}`).join(', ');
-  const p = G.s.player;
+  const p = G.s.player, reiter = tourneyArt(tr) === 'reiter';
   let btn;
   if (tourneyJoined(tr)) btn = '<span class="chip">Angemeldet</span>';
   else if (tourneyPending()) btn = '<span class="chip">Die Herolde tragen dich ein …</span>';
   else if (tourneySperre()) btn = `<span class="chip">Gesperrt bis Tag ${tourneySperre().bis}</span>`;
-  else if (!p.eq.pferd) btn = '<span class="chip">Ohne Pferd kein Tjost</span>';
+  else if (!p.eq.pferd) btn = `<span class="chip">${reiter ? 'Ohne Pferd keine Reiterspiele' : 'Ohne Pferd kein Tjost'}</span>`;
   else btn = `<button class="btn primary" data-act="tjoin" ${canJoin(tr) ? '' : 'disabled'}>${tourneyFee(tr) ? `${fmt(tr.fee)} Gold` : 'Mitreiten'}</button>`;
+  // In al-Andalus Reiterspiele statt Tjost (reiterspiele.js)
+  if (reiter) return `<h3>Reiterspiele ${when}</h3>
+    <div class="action"><div><b>Reiterspiele vor den Toren</b><p>Acht Reiter. Zuerst der Zielwurf im Galopp: Zweimal reitest du an der Scheibe vorbei und wirfst den Rohrspeer, wenn die Marke im goldenen Feld ist (Mitte 3 Punkte, Scheibe 2, Rand 1). Dann das Rohrspeerspiel in zwei Gruppen: Greift deine Gruppe an, wirfst du; wirst du gejagt, hebst du im goldenen Feld den Lederschild. Wer die meisten Punkte hat, gewinnt ${fmt(tr.prize)} Gold und viel Ruhm, der Zweite ein Drittel. Ab der zehnten Stunde auf dem Platz sein! Eintragen kannst du dich hier oder beim Herold am Platz.</p><p class="muted">${names}</p></div>${btn}</div>`;
   return `<h3>Turnier ${when}</h3>
     <div class="action"><div><b>Tjost vor den Toren</b><p>Acht Ritter, drei Runden, Lanzen und Schilde stellt der Herold. Preis: ${fmt(tr.prize)} Gold und viel Ruhm. Senke die Lanze im richtigen Moment, aber nicht viel zu früh: Eine tief gesenkte Spitze fährt ins Pferd des Gegners, und wer ein Ross tötet, ist Jahr und Tag gesperrt und zahlt Buße. Ab der zehnten Stunde bei den Schranken sein! Eintragen kannst du dich hier oder beim Herold an den Schranken.</p><p class="muted">${names}</p></div>${btn}</div>`;
 }
@@ -1187,7 +1190,11 @@ export function rumor(site) {
   else { const army = G.groups.find((g) => g.army && g.members.length); if (army) opts.push(`Man sagt, ein großes Heer zieht ${dirText(site, army)}.`); }
   if (G.siege) opts.push(`${G.siege.site.type === 'spieler' ? homeName() : G.siege.site.name} wird belagert, heißt es.`);
   const tr = G.s.tourney;
-  if (tr && !tr.done) { const ts = siteById(tr.site); opts.push(`Am Tag ${tr.day} ist Turnier in ${ts.name}. Da reiten die besten Lanzen des Landes!`); opts.push(`Ich wette zwei Pfennige auf ${tr.knights[Math.floor(Math.random() * tr.knights.length)].name} beim Turnier in ${ts.name}.`); }
+  if (tr && !tr.done) {
+    const ts = siteById(tr.site), rs = tourneyArt(tr) === 'reiter';
+    opts.push(rs ? `Am Tag ${tr.day} sind Reiterspiele in ${ts.name}. Da fliegen die Rohrspeere!` : `Am Tag ${tr.day} ist Turnier in ${ts.name}. Da reiten die besten Lanzen des Landes!`);
+    opts.push(`Ich wette zwei Pfennige auf ${tr.knights[Math.floor(Math.random() * tr.knights.length)].name} ${rs ? 'bei den Reiterspielen' : 'beim Turnier'} in ${ts.name}.`);
+  }
   const rich = G.groups.find((g) => GROUP_TYPES[g.type] && GROUP_TYPES[g.type].tax && g.members.length);
   if (rich) opts.push(`Ein Steuereintreiber ist mit voller Kasse ${dirText(site, rich)} unterwegs.`);
   return opts.length ? opts[Math.floor(Math.random() * opts.length)] : 'Es ist ruhig in letzter Zeit. Zu ruhig, wenn Ihr mich fragt.';
@@ -1851,7 +1858,7 @@ function festeView(site) {
     const why = hostTourneyBlock(k);
     return `<article class="bcard">
       <header><b>${esc(c.name)}</b><span class="lvl">in ${c.days} Tagen</span></header>
-      <p class="muted">Schranken, Tribüne und Zelte vor deiner Burg. Acht Ritter, darunter ${c.herren} Herren der Gegend. Du zahlst Preisgeld und Ausrichtung, die Startgelder (${c.fee} Gold je Ritter) bekommst du. Danach Ruhm +${c.renown}. Du kannst selbst ohne Startgeld mitreiten.</p>
+      <p class="muted">${site && site.realm === 'an' ? `Reiterspiele vor deiner Burg: Bahn mit Zielscheibe, Tribüne und Zelte. Acht Reiter, darunter ${c.herren} Herren der Gegend; Zielwurf im Galopp und Rohrspeerspiel.` : `Schranken, Tribüne und Zelte vor deiner Burg. Acht Ritter, darunter ${c.herren} Herren der Gegend.`} Du zahlst Preisgeld und Ausrichtung, die Startgelder (${c.fee} Gold je Ritter) bekommst du. Danach Ruhm +${c.renown}. Du kannst selbst ohne Startgeld mitreiten.</p>
       <div class="chips">${goldChip(c.prize + c.cost)}<span class="chip">Preis ${fmt(c.prize)}</span></div>
       ${why ? `<p class="muted small">${esc(why)}</p>` : tourneyErsetztText() ? `<p class="muted small">${esc(tourneyErsetztText())}</p>` : ''}
       <button class="btn${why ? '' : ' primary'}" data-act="hosttj" data-size="${k}" ${why ? 'disabled' : ''}>Turnier ausrufen</button>
@@ -2402,7 +2409,7 @@ function eventTargets() {
   if (tr && !tr.done) {
     const host = G.world.sites.find((x) => x.id === tr.site);
     const when = tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `am Tag ${tr.day}`;
-    out.push({ k: 'tourney', t: { x: host.x, y: host.y + 0.6 }, site: host, text: `<b>Turnier in ${esc(host.name)}</b> ${when}, ${dirText(p, host)}` });
+    out.push({ k: 'tourney', t: { x: host.x, y: host.y + 0.6 }, site: host, text: `<b>${tourneyArt(tr) === 'reiter' ? 'Reiterspiele' : 'Turnier'} in ${esc(host.name)}</b> ${when}, ${dirText(p, host)}` });
   }
   return out;
 }

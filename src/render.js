@@ -29,7 +29,8 @@ import { graveSlot, graveCount, funeralProps, smithState, smithCycle } from './l
 import { seasonIndex, darkness, warmth } from './sim.js';
 import { unitLook, heraldLook } from './units.js';
 import { questTarget } from './politics.js';
-import { tourneyLayout, pavilionSpot, tourneyCore } from './tournament.js';
+import { tourneyLayout, pavilionSpot, tourneyCore, tourneyArt } from './tournament.js';
+import { RS_ZIEL, rsStecken } from './reiterspiele.js';
 import { gallowsFor, vuOffenesGrab } from './justice.js';
 import { snowLevel, lookSeason, treeSeason, objSeason, snowHier, weatherKind, precip, blitzLage, windNow, windName, windStufe } from './weather.js';
 import { abandonedId } from './dynamics.js';
@@ -893,7 +894,8 @@ function tourneyParts() {
   const z = groundZ(W, lx, ly);
   const add = (x, y, f, dd = 0) => parts.push({ x, y, d: x + y + dd, z, f });
   if (tourneyPartsPainted(L, add, host)) return parts;
-  for (let i = -6; i < 6; i++) {
+  if (L.art === 'reiter') { const zx = lx + RS_ZIEL.dx, zy = ly + RS_ZIEL.dy; add(zx, zy, (c) => drawZielpfahl(c, zx, zy)); }
+  else for (let i = -6; i < 6; i++) {
     const x0 = lx + i, x1 = x0 + 1;
     add(x0 + 0.5, ly, (c) => drawTiltPiece(c, x0, x1, ly, i % 2 ? host : '#e8dcc0', i === -6, i === 5));
   }
@@ -998,14 +1000,32 @@ const TOURNEY_DEKO = [['herold', 0, -1.7], ['preistisch', -1.3, -1.7], ['aufstei
   ['lanzenstaender', -7.6, -2.5], ['lanzenstaender', 7.6, -2.5], ['schildbaum', -7.6, -3.5], ['schildbaum', 7.6, -3.5],
   ['lanzenbock', -7.5, 2.6], ['lanzenbock', 7.5, 2.6], ['ruestungsstaender', -7.0, 2.1], ['ruestungsstaender', 7.0, 2.1],
   ['faesser', -4.4, -3.7], ['faesser', 4.4, -3.7]];
+const REITER_DEKO = [['herold', 1.6, -1.8], ['preistisch', -1.6, -1.8], ['aufsteigeblock', -6.9, -1.4], ['aufsteigeblock', 6.9, -1.4], ['faesser', -4.4, -3.7], ['faesser', 4.4, -3.7]];
+// Zielscheibe der Reiterspiele: Pfahl mit runder bemalter Scheibe, darin die Rohre, die heute schon getroffen haben
+function drawZielpfahl(c, x, y) {
+  drawShadow(c, x, y, 0.5, 0.3, 26, 0.18);
+  const [bx, by] = P(x, y, 0), [tx, ty] = P(x, y, 30);
+  c.strokeStyle = '#5a3d26'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(bx, by); c.lineTo(tx, ty); c.stroke();
+  c.lineWidth = 1.4; c.beginPath(); c.moveTo(bx - 4, by + 1); c.lineTo(bx, by - 4); c.lineTo(bx + 4, by + 1); c.stroke();
+  const [sx, sy] = P(x, y + 0.05, 24);
+  for (const [r, col] of [[7.4, '#e8dcc0'], [5.6, '#9a2f2a'], [3.8, '#e8dcc0'], [1.9, '#2b2a2e']]) { c.fillStyle = col; c.beginPath(); c.ellipse(sx, sy, r, r * 1.08, 0, 0, Math.PI * 2); c.fill(); }
+  c.strokeStyle = 'rgba(40,28,18,0.7)'; c.lineWidth = 0.9; c.beginPath(); c.ellipse(sx, sy, 7.4, 8, 0, 0, Math.PI * 2); c.stroke();
+  const st = rsStecken();
+  if (st) for (const r of st) {
+    const px = sx + r.dx * 22, py = sy + r.dy * 22, ex = px + Math.cos(r.a) * 13, ey = py - 3 + Math.sin(r.a) * 4;
+    c.strokeStyle = '#c2a86e'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(px, py); c.lineTo(ex, ey); c.stroke();
+  }
+}
 function tourneyPartsPainted(L, add, host) {
   if (!thPick('schranke_x') || !thPick('tribuene_x') || !thPick('zelt_rund')) return false;
-  const { lx, ly } = L;
-  for (let i = -6; i < 6; i++) { const x = lx + i + 0.5; add(x, ly, (c) => p5(c, thPick('schranke_x') || 'th_schranke_x', x, ly, 1, false, host)); }
+  const { lx, ly } = L, reiter = L.art === 'reiter';
+  // Reiterspiele in al-Andalus (reiterspiele.js): keine Schranke, sondern der Pfahl mit der Zielscheibe; kein Rüstzeug der Ritter
+  if (reiter) { const zx = lx + RS_ZIEL.dx, zy = ly + RS_ZIEL.dy; add(zx, zy, (c) => drawZielpfahl(c, zx, zy)); }
+  else for (let i = -6; i < 6; i++) { const x = lx + i + 0.5; add(x, ly, (c) => p5(c, thPick('schranke_x') || 'th_schranke_x', x, ly, 1, false, host)); }
   for (const dx of [-1.9, 1.9]) add(lx + dx, ly - 3, (c) => drawTribune(c, lx + dx, ly - 3, host, !L.building));
   for (const side of [-1, 1]) add(lx + side * 6.4, ly - 0.2, (c) => p5(c, thPick('fahne') || 'th_fahne', lx + side * 6.4, ly - 0.2, 0.7, side > 0, host));
   L.knights.forEach((k, i) => { const { x, y } = pavilionSpot(lx, ly, i), n = ZELTE[i % ZELTE.length]; add(x, y, (c) => p5(c, thPick(n) || `th_${n}`, x, y, 0.85, i % 2 === 1, k.col)); });
-  for (const [n, dx, dy] of TOURNEY_DEKO) add(lx + dx, ly + dy, (c) => p5(c, thPick(n) || `th_${n}`, lx + dx, ly + dy, 1, dx > 0, host));
+  for (const [n, dx, dy] of reiter ? REITER_DEKO : TOURNEY_DEKO) add(lx + dx, ly + dy, (c) => p5(c, thPick(n) || `th_${n}`, lx + dx, ly + dy, 1, dx > 0, host));
   return true;
 }
 
@@ -1330,7 +1350,7 @@ function drawAimBar(c, w, h, aim) {
   c.fillStyle = 'rgba(28,20,14,0.86)'; c.fillRect(bx - 16, by - 34, bw + 32, 62);
   c.strokeStyle = '#d6ad4c'; c.lineWidth = 1.2; c.strokeRect(bx - 16, by - 34, bw + 32, 62);
   c.font = '600 14px "Alegreya Sans", sans-serif'; c.textAlign = 'center'; c.fillStyle = '#f3ead2';
-  c.fillText(aim.pressed === null ? (w < 720 ? 'Tippen, wenn die Marke im Gold ist!' : 'Lanze senken: Leertaste oder Klick im goldenen Feld') : 'Die Lanze ist gesenkt …', w / 2, by - 14);
+  c.fillText(aim.pressed === null ? (w < 720 ? 'Tippen, wenn die Marke im Gold ist!' : aim.label || 'Lanze senken: Leertaste oder Klick im goldenen Feld') : aim.nach || 'Die Lanze ist gesenkt …', w / 2, by - 14);
   c.fillStyle = '#4a3a2a'; c.fillRect(bx, by, bw, 12);
   const z0 = bx + (aim.c - aim.w / 2) * bw, zw = aim.w * bw;
   const g = c.createLinearGradient(z0, 0, z0 + zw, 0);
@@ -9662,7 +9682,7 @@ export function render() {
     const x = pr.x + (pr.tx - pr.x) * k, y = pr.y + (pr.ty - pr.y) * k;
     const d = Math.hypot(pr.tx - pr.x, pr.ty - pr.y);
     // Indirektes Feuer (units.js, ohne Sichtlinie) steigt in einem hohen Bogen über Mauer oder Dach
-    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.ind ? 9 : pr.bolt ? 1.5 : pr.pk === 'speer' ? 2.6 : pr.pk === 'stein' ? 2.2 : 4) + zAt(x, y);
+    const zz = 14 + (pr.z0 || 0) * (1 - k) + Math.sin(k * Math.PI) * d * (pr.ind ? 9 : pr.bolt ? 1.5 : pr.pk === 'speer' || pr.pk === 'rohr' ? 2.6 : pr.pk === 'stein' ? 2.2 : 4) + zAt(x, y);
     const sx = isoX(x, y), sy = isoY(x, y) - zz;
     const dx = isoX(pr.tx, pr.ty) - isoX(pr.x, pr.y), dy = isoY(pr.tx, pr.ty) - isoY(pr.x, pr.y);
     const l = Math.hypot(dx, dy) || 1;
@@ -9671,10 +9691,12 @@ export function render() {
       wc.fillStyle = '#6e6a62'; wc.beginPath(); wc.arc(sx, sy, 1.3, 0, Math.PI * 2); wc.fill();
       continue;
     }
-    // Pfeil 0,75 m, Wurfspeer 1,4 m mit Eisenspitze; der Bogen der Flugbahn kippt Spitze und Ende
-    const len = pr.pk === 'speer' ? 18 : 7, tilt = (k - 0.5) * (pr.pk === 'speer' ? 7 : pr.ind ? 10 : 4);
+    // Pfeil 0,75 m, Wurfspeer 1,4 m mit Eisenspitze, Rohrspeer der Reiterspiele (reiterspiele.js) stumpf und hell;
+    // der Bogen der Flugbahn kippt Spitze und Ende
+    const sp = pr.pk === 'speer' || pr.pk === 'rohr';
+    const len = sp ? 18 : 7, tilt = (k - 0.5) * (sp ? 7 : pr.ind ? 10 : 4);
     const ex = sx - (dx / l) * len, ey = sy - (dy / l) * len + tilt;
-    wc.strokeStyle = pr.pk === 'speer' ? '#6b4a2a' : '#3a2a1a'; wc.lineWidth = pr.pk === 'speer' ? 1.3 : 1.4;
+    wc.strokeStyle = pr.pk === 'rohr' ? '#c2a86e' : pr.pk === 'speer' ? '#6b4a2a' : '#3a2a1a'; wc.lineWidth = sp ? 1.3 : 1.4;
     wc.beginPath(); wc.moveTo(ex, ey); wc.lineTo(sx, sy); wc.stroke();
     if (pr.pk === 'speer') { wc.strokeStyle = '#a9adb2'; wc.lineWidth = 1.6; wc.beginPath(); wc.moveTo(sx - (sx - ex) * 0.16, sy - (sy - ey) * 0.16); wc.lineTo(sx, sy); wc.stroke(); }
   }
@@ -10404,7 +10426,8 @@ export function eventMarks() {
   if (tr && !tr.done) {
     const host = G.world.sites.find((s) => s.id === tr.site);
     const when = tr.day === G.s.day ? 'heute' : tr.day === G.s.day + 1 ? 'morgen' : `Tag ${tr.day}`;
-    out.push({ kind: 'tourney', x: tr.lx, y: tr.ly, label: `Turnier in ${host ? host.name : ''} · ${when}`, short: `Turnier ${when}`, col: '#ffd65a', reach: tr.day - G.s.day <= 1 ? 170 : 0 });
+    const was = tourneyArt(tr) === 'reiter' ? 'Reiterspiele' : 'Turnier';
+    out.push({ kind: 'tourney', x: tr.lx, y: tr.ly, label: `${was} in ${host ? host.name : ''} · ${when}`, short: `${was} ${when}`, col: '#ffd65a', reach: tr.day - G.s.day <= 1 ? 170 : 0 });
   }
   // Kleine Kampagne: das Ziel des aktuellen Schritts (kampagne.js), als goldener Wimpel, auch am Bildrand
   const kz = G.kampagneZiel ? G.kampagneZiel() : null;
