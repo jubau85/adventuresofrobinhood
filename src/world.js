@@ -1101,6 +1101,7 @@ function* worldSteps(seed, opts) {
   scaleBuildings(W);
   placeCamps(W);
   placeWayside(W);
+  placeMills(W);
   yield [0.84, 'Hügel und Täler'];
   computeHeights(W);
   flattenSites(W);
@@ -1293,6 +1294,63 @@ function placeWayside(W) {
   }
   for (const s of W.sites) {
     if (s.type === 'einsiedelei' && s.feature === 'quelle') push({ kind: 'prop', prop: 'votivbaum', x: s.x + 3.0, y: s.y - 1.3, v: hash2(s.tx, s.ty, 737), site: s.id });
+  }
+}
+
+// Mühlen um 1194 (W11, tools/staetten_baukasten.py): Wassermühlen an fast jedem Ort mit Fluss (das Domesday Book zählt in
+// England an die 6000), das unterschlächtige Rad im Fluss; im Süden aus Bruchstein mit Mönch-und-Nonne-Ziegeln.
+// Bockwindmühlen gibt es erst seit wenigen Jahren und nur im flachen Land: im Osten Englands, in der Normandie und in den
+// Niederlanden (Flandern hat seine gemalten, flemishExtras). Ans Ende der Gebäudeliste, mit eigenem Zufall je Ort, damit
+// sich nichts anderes verschiebt und Spielstände passen.
+// Lage im Bild: Das Rad steht am rechten Giebel (Spiel +x); gespiegelt (flip) steht es nach Spiel +y.
+const MUEHLE_ORTE = { dorf: 1, markt: 1, stadt: 2, abtei: 1, burg: 1 };
+const MUEHLE_SUED = new Set(['it', 'ko', 'ka', 'le', 'ar', 'na', 'pt', 'si', 'an', 'ok']);
+const WINDMUEHLE_REICH = { en: 0.05, nd: 0.05, nl: 0.04 };
+function placeMills(W) {
+  const N = W.N, tl = W.tiles;
+  const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? -1 : tl[y * N + x]);
+  const land = (t) => t === T.GRASS || t === T.SAND;
+  // Fließendes Wasser: kein Meer, schmal (auch die doppelt breiten großen Flüsse; ein See ist breiter)
+  const fluss = (x, y) => at(x, y) === T.WATER && !W.sea[y * N + x] && countAround(W, x, y, 4, T.WATER) <= 28;
+  const push = (b) => { b.idx = W.buildings.length; W.buildings.push(b); markCost(W, b); };
+  for (const s of W.sites) {
+    const n = MUEHLE_ORTE[s.type];
+    if (!n || (s.realm === 'fl' && s.type !== 'abtei')) continue;
+    const rng = mulberry32((W.seed ^ strHash(s.id) ^ 0x3a17) >>> 0);
+    const R = Math.round(s.clear + 6), sued = MUEHLE_SUED.has(s.realm);
+    const spots = [];
+    for (let y = s.ty - R; y <= s.ty + R; y++) for (let x = s.tx - R; x <= s.tx + R; x++) {
+      const d = Math.hypot(x - s.tx, y - s.ty);
+      if (d < Math.min(3, s.clear * 0.4) || d > R || !land(at(x, y))) continue;
+      for (const flip of [false, true]) {
+        // Wasser vor dem Rad, Land unter dem Haus und dahinter (kein Weg)
+        const wx = flip ? x : x + 1, wy = flip ? y + 1 : y, hx = flip ? x : x - 1, hy = flip ? y - 1 : y;
+        const t = at(hx, hy);
+        if (!fluss(wx, wy) || t < 0 || t === T.WATER || t === T.ROAD || t === T.BRIDGE) continue;
+        spots.push([x, y, flip, d + rng() * 4]);
+      }
+    }
+    spots.sort((a, b) => a[3] - b[3]);
+    let placed = 0;
+    for (const [x, y, flip] of spots) {
+      if (placed >= n) break;
+      const bx = x + 0.5, by = y + 0.5;
+      if (!freeSpot(W, bx, by, 1.0) || (placed && W.buildings.some((b) => b.muehle && b.site === s.id && Math.hypot(b.x - bx, b.y - by) < 5))) continue;
+      push({ kind: 'deko', name: sued ? 'wassermuehle_sued' : 'wassermuehle', muehle: 'wasser', x: bx, y: by, wx: flip ? 1.25 : 1.45, wy: flip ? 1.45 : 1.25, flip, solid: true, site: s.id, label: `Wassermühle von ${s.name}` });
+      placed++;
+    }
+    // Bockwindmühle: selten, auf freiem flachem Land vor dem Ort, wo keine Wassermühle steht
+    const wk = WINDMUEHLE_REICH[s.realm];
+    if (placed || !wk || s.type === 'burg' || rng() > wk) continue;
+    if (s.realm === 'en' && GEO.lonW + (s.tx + 0.5) * GEO.dLon < -2.4) continue;
+    for (let k = 0; k < 60; k++) {
+      const a = rng() * Math.PI * 2, r = s.clear + 1.5 + rng() * 4;
+      const x = Math.floor(s.x + Math.cos(a) * r), y = Math.floor(s.y + Math.sin(a) * r);
+      if (at(x, y) !== T.GRASS || countAround(W, x, y, 4, T.HILLS) || countAround(W, x, y, 2, T.WATER) || countAround(W, x, y, 1, T.ROAD)) continue;
+      if (!freeSpot(W, x + 0.5, y + 0.5, 2.2)) continue;
+      push({ kind: 'deko', name: 'bockwindmuehle', muehle: 'wind', x: x + 0.5, y: y + 0.5, wx: 1.0, wy: 1.0, solid: true, site: s.id, label: `Windmühle von ${s.name}` });
+      break;
+    }
   }
 }
 

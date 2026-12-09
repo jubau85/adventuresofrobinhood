@@ -32,7 +32,7 @@ function kbRaster(W) {
   if (KB.bgW === W && KB.bgN === W.buildings.length) return KB.bg;
   const m = new Map();
   for (const b of W.buildings) {
-    if (!(b.tavern || b.smithy || b.kloster || b.kind === 'stall' || b.lm === 'kathedrale' || b.kind === 'well' || b.kind === 'ship' || b.kind === 'church' || b.kind === 'fire' || b.kind === 'house' || b.kind === 'landmark')) continue;
+    if (!(b.tavern || b.smithy || b.kloster || b.kind === 'stall' || b.lm === 'kathedrale' || b.kind === 'well' || b.kind === 'ship' || b.kind === 'church' || b.kind === 'fire' || b.kind === 'house' || b.kind === 'landmark' || b.muehle)) continue;
     const k = Math.floor(b.x / KB_ZELLE) * 65536 + Math.floor(b.y / KB_ZELLE);
     let l = m.get(k);
     if (!l) m.set(k, (l = []));
@@ -427,6 +427,13 @@ function kbStaetten(L) {
       if (id && n < 2) { loopAt(`werk${b.werk}`, id, b.x, b.y, 0.5, 10); n++; }
       if (b.werk === 'zimmerei' && ruhig && Math.random() < 0.2 * 0.06) sfxAt('HWK-010', b.x, b.y, 0.55, 10);
     }
+  }
+  // Mühlen (world.js placeMills): Das Wasserrad klappert, solange der Fluss offen ist; die Bockwindmühle knarrt und
+  // rauscht nur, wenn ihre Flügel im Wind gehen (wie im Bild, render.js muehleBild)
+  const mu = kbGebaeude(W, L.x, L.y, 12, (b) => b.muehle)[0];
+  if (mu) {
+    if (mu.muehle === 'wind') { if (windNow().str >= 0.25) loopAt('muehle', 'HWK-016', mu.x, mu.y, 0.6, 14); }
+    else if (!iceAt(W, mu.x + (mu.flip ? 0 : 1), mu.y + (mu.flip ? 1 : 0))) loopAt('muehle', 'HWK-015', mu.x, mu.y, 0.65, 13);
   }
   // Hafen bei Tag: Der Tretkran lädt die Schiffe
   if (s && s.port && !L.nacht && (L.inStadt || L.ortD < 6)) {

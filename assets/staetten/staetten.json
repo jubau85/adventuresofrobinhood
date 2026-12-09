@@ -1,4 +1,396 @@
 {
+"bockwindmuehle_f0": {
+"zelle": [
+"bockwindmuehle",
+1180,
+0,
+579,
+581
+],
+"p5": [
+93.33,
+141.8,
+0.3333
+]
+},
+"bockwindmuehle_f0_winter": {
+"zelle": [
+"bockwindmuehle",
+1759,
+0,
+579,
+581
+],
+"p5": [
+93.33,
+141.8,
+0.3333
+]
+},
+"bockwindmuehle_f1": {
+"zelle": [
+"bockwindmuehle",
+1190,
+591,
+567,
+566
+],
+"p5": [
+89.33,
+139.47,
+0.3333
+]
+},
+"bockwindmuehle_f1_winter": {
+"zelle": [
+"bockwindmuehle",
+1757,
+591,
+562,
+566
+],
+"p5": [
+87.67,
+139.47,
+0.3333
+]
+},
+"bockwindmuehle_f2": {
+"zelle": [
+"bockwindmuehle",
+0,
+1162,
+578,
+546
+],
+"p5": [
+93.0,
+132.8,
+0.3333
+]
+},
+"bockwindmuehle_f2_winter": {
+"zelle": [
+"bockwindmuehle",
+578,
+1162,
+576,
+546
+],
+"p5": [
+92.33,
+132.8,
+0.3333
+]
+},
+"bockwindmuehle_f3": {
+"zelle": [
+"bockwindmuehle",
+1154,
+1162,
+592,
+542
+],
+"p5": [
+97.67,
+131.47,
+0.3333
+]
+},
+"bockwindmuehle_f3_winter": {
+"zelle": [
+"bockwindmuehle",
+1746,
+1162,
+592,
+542
+],
+"p5": [
+97.67,
+131.47,
+0.3333
+]
+},
+"bockwindmuehle_f4": {
+"zelle": [
+"bockwindmuehle",
+0,
+591,
+595,
+571
+],
+"p5": [
+98.67,
+140.13,
+0.3333
+]
+},
+"bockwindmuehle_f4_winter": {
+"zelle": [
+"bockwindmuehle",
+595,
+591,
+595,
+571
+],
+"p5": [
+98.67,
+140.13,
+0.3333
+]
+},
+"bockwindmuehle_f5": {
+"zelle": [
+"bockwindmuehle",
+0,
+0,
+590,
+591
+],
+"p5": [
+97.0,
+143.47,
+0.3333
+]
+},
+"bockwindmuehle_f5_winter": {
+"zelle": [
+"bockwindmuehle",
+590,
+0,
+590,
+591
+],
+"p5": [
+97.0,
+143.47,
+0.3333
+]
+},
+"wassermuehle_f0": {
+"zelle": [
+"wassermuehle",
+0,
+0,
+469,
+446
+],
+"p5": [
+64.67,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f0_winter": {
+"zelle": [
+"wassermuehle",
+469,
+0,
+463,
+446
+],
+"p5": [
+62.67,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f1": {
+"zelle": [
+"wassermuehle",
+932,
+0,
+470,
+446
+],
+"p5": [
+65.0,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f1_winter": {
+"zelle": [
+"wassermuehle",
+1402,
+0,
+463,
+446
+],
+"p5": [
+62.67,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f2": {
+"zelle": [
+"wassermuehle",
+1865,
+0,
+470,
+446
+],
+"p5": [
+65.0,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f2_winter": {
+"zelle": [
+"wassermuehle",
+0,
+446,
+463,
+446
+],
+"p5": [
+62.67,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f3": {
+"zelle": [
+"wassermuehle",
+463,
+446,
+470,
+446
+],
+"p5": [
+65.0,
+86.07,
+0.3333
+]
+},
+"wassermuehle_f3_winter": {
+"zelle": [
+"wassermuehle",
+933,
+446,
+463,
+446
+],
+"p5": [
+62.67,
+86.07,
+0.3333
+]
+},
+"wassermuehle_sued_f0": {
+"zelle": [
+"wassermuehle_sued",
+0,
+0,
+482,
+391
+],
+"p5": [
+69.0,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f0_winter": {
+"zelle": [
+"wassermuehle_sued",
+482,
+0,
+468,
+391
+],
+"p5": [
+64.33,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f1": {
+"zelle": [
+"wassermuehle_sued",
+950,
+0,
+482,
+391
+],
+"p5": [
+69.0,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f1_winter": {
+"zelle": [
+"wassermuehle_sued",
+1432,
+0,
+468,
+391
+],
+"p5": [
+64.33,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f2": {
+"zelle": [
+"wassermuehle_sued",
+1900,
+0,
+482,
+391
+],
+"p5": [
+69.0,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f2_winter": {
+"zelle": [
+"wassermuehle_sued",
+0,
+391,
+468,
+391
+],
+"p5": [
+64.33,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f3": {
+"zelle": [
+"wassermuehle_sued",
+468,
+391,
+482,
+391
+],
+"p5": [
+69.0,
+69.4,
+0.3333
+]
+},
+"wassermuehle_sued_f3_winter": {
+"zelle": [
+"wassermuehle_sued",
+950,
+391,
+468,
+391
+],
+"p5": [
+64.33,
+69.4,
+0.3333
+]
+},
 "schranke_offen": {
 "zelle": [
 "schranke_offen",

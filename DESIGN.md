@@ -430,6 +430,19 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   nach Boden (`fehlKlang`), Pferde bei Treffern, Aufstieg, Beute, Feuer und Löschen, Messe und Begräbnis, Handel
   (`handelKlang`; `G.goldStill` hält dann das Münzklimpern zurück), Truhe des Burglagers, Kerkerschlüssel,
   Gesandte, Siegel bei Bündnis und Sühne, Buhrufe beim Turnierfoul, Jagdhorn bei Hochwild.
+- **Mühlen (W11, 0.8.59):** Um 1194 hat fast jeder Ort am Fluss seine Wassermühle (Domesday: an die 6000 in
+  England); die Bockwindmühle ist dagegen ganz neu (erste Nachrichten um 1185 aus Yorkshire, der Normandie und
+  Flandern). `world.js placeMills` stellt nach allen nummerierten Gebäuden (eigener Zufall je Ort, Spielstände
+  passen) an Dörfern, Marktflecken, Städten, Abteien und Burgen eine Wassermühle an einen schmalen Fluss (kein Meer,
+  kein See; nur gut jeder zehnte Ort liegt an einem Fluss der Karte), das Rad über dem Wasser: am rechten Giebel (Spiel +x) oder gespiegelt nach +y (`b.flip`). Im Süden
+  (Italien, Iberien, Okzitanien) aus Bruchstein mit Mönch-und-Nonne-Ziegeln (`wassermuehle_sued`). Bockwindmühlen
+  stehen selten (4–5 % der Orte ohne Wassermühle) auf flachem Land im Osten Englands, in der Normandie und in den
+  Niederlanden; Flandern behält seine gemalten. Die Bilder kommen aus `tools/staetten_baukasten.py` (`wassermuehle`,
+  `wassermuehle_sued`, `bockwindmuehle`, je Bild `_f<k>` eine Drehstellung, ein Bogen je Mühle): das Rad in vier
+  Stellungen bis zur nächsten Schaufel, die Flügel in sechs bis zum nächsten Flügel. `render.js muehleBild` hält das
+  Rad an, wenn der Fluss davor zugefroren ist, und lässt die Flügel erst ab einer Brise gehen, schneller bei Wind;
+  der Klang folgt dem Bild (`kbStaetten`: HWK-015 Wasserrad, HWK-016 Windmühle). Der Burgacker auf Stufe 3 zeigt
+  dieselbe Bockwindmühle (`drawBockmuehle`).
 
 ## Ausbauplan
 

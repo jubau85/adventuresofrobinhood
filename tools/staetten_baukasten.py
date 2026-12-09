@@ -943,6 +943,123 @@ def fischerboot():
     return 1.4
 
 
+# ---------------------------------------------------------------- Mühlen (um 1194)
+# Wassermühlen standen an fast jedem Bach (das Domesday Book zählt in England an die 6000); unterschlächtiges Rad an der
+# Giebelseite, die Welle läuft durch die Wand zum Mahlgang. Bockwindmühlen sind um 1194 neu (erste Nachrichten aus
+# Yorkshire, der Normandie und Flandern um 1180–1190): ein Kasten aus Holz auf einem Hausbaum mit Kreuzschwellen und
+# Streben, vier Gatterflügel mit Segeltuch, hinten der Steert und die Leiter zur Tür.
+# Rad und Flügel drehen sich: je Mühle vier Bilder (Teil der Drehung bis zur nächsten gleichen Stellung).
+MUEHLE_RAD = (2.95, 0.0, 1.55)  # Mitte des Wasserrads (Blender x, y, z), vor dem rechten Giebel (Spiel +x)
+
+
+def welle(x0, x1, y, z, r, m='balken', achse='x', n=10):
+    """Runde Welle von x0 bis x1 (oder längs y bei achse='y') in Höhe z."""
+    o = zyl(0, 0, 0, r, abs(x1 - x0), m, n=n)
+    o.rotation_euler = (0, math.pi / 2, 0) if achse == 'x' else (math.pi / 2, 0, 0)
+    o.location = ((x0 + x1) / 2, y, z) if achse == 'x' else (y, (x0 + x1) / 2, z)
+    return o
+
+
+def wasserrad(phase, r=1.7, breit=0.7, n=12):
+    """Unterschlächtiges Wasserrad in der y-z-Ebene, Welle längs x; phase 0…1 ist der Teil der Drehung bis zur nächsten
+    Schaufel."""
+    cx, cy, cz = MUEHLE_RAD
+    M = Mesh('wasserrad')
+    a0 = phase * 2 * math.pi / n
+    pt = lambda x, rr, a: (x, cy + rr * math.cos(a), cz + rr * math.sin(a))
+    for sx in (-breit / 2, breit / 2):
+        # Felgen: Kranz aus kurzen Balken, je vier durchgehende Arme
+        for k in range(2 * n):
+            balken(M, pt(cx + sx, r * 0.9, a0 + k * math.pi / n), pt(cx + sx, r * 0.9, a0 + (k + 1) * math.pi / n), 0.1, 'balken')
+        for k in range(4):
+            a = a0 + k * math.pi / 4
+            balken(M, pt(cx + sx, r * 0.88, a + math.pi), pt(cx + sx, r * 0.88, a), 0.08, 'balken')
+    # Schaufeln zwischen den Felgen, radial nach außen
+    for k in range(n):
+        a = a0 + k * 2 * math.pi / n
+        x0, x1 = cx - breit / 2 - 0.06, cx + breit / 2 + 0.06
+        p0, p1 = pt(0, r * 0.74, a), pt(0, r * 1.02, a)
+        M.quad([(x0, p0[1], p0[2]), (x1, p0[1], p0[2]), (x1, p1[1], p1[2]), (x0, p1[1], p1[2])], [(0, 0), (1, 0), (1, 1), (0, 1)], 'holz')
+    M.done(solid=0.05)
+    welle(cx - 0.75, cx + 0.55, cy, cz, 0.15)
+    welle(cx - breit / 2 - 0.05, cx + breit / 2 + 0.05, cy, cz, 0.26, 'eisen', n=12)
+
+
+def wassermuehle(phase=0.0, sued=False):
+    """Wassermühle (1,6 × 1,3 Felder): Mühlenhaus mit Steinsockel, Rad am rechten Giebel (Spiel +x, dort fließt das
+    Wasser), Mehlsäcke und ein alter Mühlstein an der Tür. Im Süden Bruchstein mit Mönch-und-Nonne-Ziegeln."""
+    L, D = 5.0, 4.0
+    spec = dict(L=L, D=D, H=3.4, wall='bruchstein' if sued else 'putz', roof='rundziegel' if sued else 'stroh', form='sattel',
+                pitch=28 if sued else 50, over=0.4, thick=0.14 if sued else 0.3, sockel=None if sued else 'bruchstein',
+                fachwerk=not sued, fenster=[1.3], fensterz=2.3, tuerx=-0.9, kram=False)
+    H.house(spec)
+    wasserrad(phase)
+    # Lager der Welle außen: Steinpfeiler; Gerinne aus Bohlen unter dem Rad
+    P_ = Mesh('radlager')
+    box(P_, MUEHLE_RAD[0] + 0.7, 0, -0.2, 0.45, 0.6, MUEHLE_RAD[2] + 0.05, 'bruchstein')
+    for sy in (-1, 1): box(P_, MUEHLE_RAD[0], sy * 2.0, -0.2, 1.1, 0.18, 0.35, 'balken')
+    box(P_, MUEHLE_RAD[0], 0, -0.25, 1.1, 4.2, 0.1, 'holz')
+    P_.done()
+    for i in range(3): E.sack(-0.2 + i * 0.42, -D / 2 - 0.45 - (i % 2) * 0.14)
+    o = zyl(0, 0, 0, 0.62, 0.22, 'kalkstein', n=20)
+    o.rotation_euler = (math.radians(75), 0, math.radians(20)); o.location = (-2.15, -D / 2 - 0.35, 0.6)
+    E.platte(0, -D / 2 - 0.6, 5.2, 1.6, 0.012, 'fleck')
+    return 6.0
+
+
+def bockwindmuehle(phase=0.0):
+    """Bockwindmühle (1 × 1 Feld am Boden, Flügel 13 m weit): Kasten auf dem Hausbaum, Kreuzschwellen auf Steinen,
+    vier Streben; Flügel vorn (Blender −y, zur Kamera), Steert und Leiter hinten."""
+    M = Mesh('bock')
+    for (dx, dy) in ((1, 0), (0, 1)):
+        balken(M, (-2.2 * dx, -2.2 * dy, 0.4), (2.2 * dx, 2.2 * dy, 0.4), 0.26, 'balken')
+        for s_ in (-1, 1):
+            box(M, s_ * 2.0 * dx, s_ * 2.0 * dy, 0, 0.55, 0.55, 0.28, 'bruchstein')
+            balken(M, (s_ * 1.8 * dx, s_ * 1.8 * dy, 0.5), (0, 0, 2.4), 0.2, 'balken')
+    M.done()
+    zyl(0, 0, 0.3, 0.28, 2.8, 'balken', n=10)
+    # Mühlenkasten aus Brettern, Satteldach mit dem First von vorn nach hinten
+    Lx, Ly, z0, Hk = 3.3, 3.8, 3.0, 4.4
+    K_ = Mesh('kasten')
+    box(K_, 0, 0, z0, Lx, Ly, Hk, 'holz')
+    for x in (-Lx / 2, Lx / 2):
+        for y in (-Ly / 2, Ly / 2): box(K_, x, y, z0 - 0.05, 0.16, 0.16, Hk + 0.1, 'balken')
+    box(K_, 0, 0, z0 - 0.2, Lx + 0.12, Ly + 0.12, 0.22, 'balken')
+    box(K_, 0, Ly / 2 + 0.03, z0 + 0.1, 0.8, 0.05, 1.7, 'tuer')
+    box(K_, Lx / 2 + 0.03, -0.4, z0 + 2.2, 0.05, 0.5, 0.5, 'dunkel')
+    K_.done()
+    E.lok(lambda: E.satteldach(Ly, Lx, z0 + Hk, 42, 0.3, 'schindel', 0.1), 0, 0, 90)
+    G_ = Mesh('giebel'); zf = z0 + Hk + Lx / 2 * math.tan(math.radians(42))
+    for y in (-Ly / 2, Ly / 2):
+        G_.quad([(-Lx / 2, y, z0 + Hk), (Lx / 2, y, z0 + Hk), (0.01, y, zf), (-0.01, y, zf)], [(0, 0), (Lx, 0), (Lx / 2, 1.3), (Lx / 2, 1.3)], 'holz')
+    G_.done(solid=0.05)
+    # Steert und Leiter hinten (+y)
+    S_ = Mesh('steert')
+    balken(S_, (0, Ly / 2 - 0.2, z0 + 0.2), (0, Ly / 2 + 4.4, 0.35), 0.18, 'balken')
+    S_.done()
+    E.leiter((-0.5, Ly / 2 + 3.0, 0.0), (-0.5, Ly / 2 + 0.05, z0 + 0.1), 0.6)
+    # Flügel: Welle aus der Stirnseite, Nabe vorn, vier Gatterflügel mit Tuch
+    hx, hy, hz = 0.0, -Ly / 2 - 0.75, z0 + Hk * 0.78
+    welle(hy, -Ly / 2 + 0.3, hx, hz, 0.2, achse='y')
+    F = Mesh('fluegel'); Tu = Mesh('tuch')
+    a0 = phase * math.pi / 2 + math.radians(20)
+    lang, innen, gb = 6.0, 1.0, 1.6
+    for k in range(4):
+        a = a0 + k * math.pi / 2
+        ux, uz = math.cos(a), math.sin(a)
+        vx, vz = -uz, ux  # quer zum Flügel (Gatterseite)
+        q = lambda d, b, dy=-0.05: (hx + ux * d + vx * b, hy + dy, hz + uz * d + vz * b)
+        balken(F, q(0, 0, 0), q(lang, 0, 0), 0.17, 'balken')
+        for j in range(9): balken(F, q(innen + (lang - innen) * j / 8, 0), q(innen + (lang - innen) * j / 8, gb), 0.06, 'holz')
+        balken(F, q(innen, gb), q(lang, gb), 0.07, 'holz')
+        d0, d1 = innen + 0.25, lang - 0.35
+        Tu.quad([q(d0, 0.1, -0.1), q(d1, 0.1, -0.1), q(d1, gb - 0.1, -0.1), q(d0, gb - 0.1, -0.1)], [(0, 0), (1, 0), (1, 1), (0, 1)], 'leinen')
+    F.done(); Tu.done(solid=0.02)
+    kuppel(hx, hy - 0.1, hz, 0.32, 0.32, 'balken')
+    E.platte(0, 0, 5.0, 5.0, 0.012, 'fleck')
+    return 12.0
+
+
 # Name -> (Bauen, Zelle in Bildpunkten)
 SZENEN = {
     'stollen_eisen': (lambda: stollen('eisen'), 820), 'stollen': (lambda: stollen('grau'), 820), 'stollen_salz': (lambda: stollen('salz'), 820),
@@ -962,6 +1079,14 @@ SZENEN = {
 DREHBAR = {'ramme': (ramme, 640), 'pfaehle': (pfaehle, 460), 'fischerboot': (fischerboot, 420)}
 for _n, (_f, _c) in DREHBAR.items():
     for _d in range(8): SZENEN[f'{_n}_d{_d}'] = (_f, _c, _d)
+# In Bildern der Drehung (Rad, Flügel): Name -> (Bauen mit phase, Zelle, Bilder); Bögen nach dem Namen ohne _f<k>.
+# Das Rad dreht sich in vier Bildern um eine Schaufel weiter (30°), die Flügel in sechs Bildern um einen Flügel (90°).
+GEDREHT = {'wassermuehle': (lambda ph: wassermuehle(ph), 700, 4), 'wassermuehle_sued': (lambda ph: wassermuehle(ph, True), 700, 4),
+           'bockwindmuehle': (bockwindmuehle, 900, 6)}
+BOGEN = {}
+for _n, (_f, _c, _b) in GEDREHT.items():
+    for _k in range(_b):
+        SZENEN[f'{_n}_f{_k}'] = ((lambda f=_f, k=_k, b=_b: f(k / b)), _c); BOGEN[f'{_n}_f{_k}'] = _n
 
 
 def main():
@@ -993,7 +1118,7 @@ def main():
             key = name + ('_winter' if winter else '')
             sc.render.filepath = os.path.join(OUT, key + '.png')
             bpy.ops.render.render(write_still=True)
-            meta[key] = {'fuss': [round(fx * cell, 1), round((1 - fy) * cell, 1)], 'zelle': cell, 'gruppe': name.rsplit('_d', 1)[0] if dreh else name}
+            meta[key] = {'fuss': [round(fx * cell, 1), round((1 - fy) * cell, 1)], 'zelle': cell, 'gruppe': name.rsplit('_d', 1)[0] if dreh else BOGEN.get(name, name)}
             json.dump(meta, open(jp, 'w'), indent=1)
             print('fertig', key, flush=True)
 
