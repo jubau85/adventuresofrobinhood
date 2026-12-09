@@ -218,6 +218,7 @@ export function bundBlock(id) {
 }
 export function herrBundAnbieten(id) {
   if (bundBlock(id)) return false;
+  if (G.sfx) G.sfx('BRG-026', 0.7);
   herrPol(id).bund = true;
   addRenown(3);
   log(`${herrNameGross(id)} schlägt ein: Ihr seid verbündet. ${hpEr(id, 'Er', 'Sie')} schickt dir Männer, wenn du eine Burg belagerst, und sagt dir keine Fehde an.`, 'gold');
@@ -272,6 +273,7 @@ export function friedenBlock(id) {
 function hpFriedenStand(id) { const p = herrPol(id); p.march = null; p.offer = null; p.honour = 0; }
 export function herrFriedenKaufen(id) {
   if (friedenBlock(id)) return false;
+  if (G.sfx) G.sfx('BRG-026', 0.7);
   const cost = herrSuehnePreis(id);
   G.s.gold -= cost; hpKasse(id, cost);
   hpFriedenStand(id);

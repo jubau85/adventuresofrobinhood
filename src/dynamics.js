@@ -11,6 +11,7 @@ import { addCargo, cargoFree } from './economy.js';
 import { hourOf } from './sim.js';
 import { buildingUp, refreshBuildingBlocks, updateBuildingBlock } from './world.js';
 import { DEFENDER_NPC, repairBuilding } from './siege.js';
+import { sfxAt } from './audio.js';
 
 const GROWING = { stadt: 1, markt: 1, dorf: 1, burg: 1, halle: 1 };
 
@@ -103,6 +104,8 @@ function hurt(b, amount, fire = false) {
 }
 
 export function igniteHouse(b, dur = 55) {
+  // Das Strohdach fängt Feuer (beim Überfall wird vorher die Fackel angezündet)
+  if (!(b.fire > G.time)) { if (G.raid) sfxAt('FEU-004', b.x, b.y, 0.6, 20); sfxAt('FEU-010', b.x, b.y, 0.8, 26); }
   b.fire = G.time + dur;
   // Alle in der Nähe lassen alles stehen und liegen
   for (const v of G.peasants || []) if (v.home && v.home.id === b.site && !v.funeral && !v.hidden && v.role !== 'kind') v.task = null;
@@ -116,6 +119,7 @@ export function igniteHouse(b, dur = 55) {
 export function douse(b) {
   if (!(b.fire > G.time)) return;
   b.fire -= 6;
+  sfxAt('FEU-009', b.x, b.y, 0.7, 18);
   const f = G.fires && G.fires.find((x) => x.b === b);
   if (f) f.doused++;
   // Kein Staubwölkchen mehr: render.js sieht am kürzeren Brand, dass gelöscht wurde, und lässt Dampf aufzischen
@@ -152,6 +156,7 @@ export function dailyDynamics() {
       if (standing(b) && b.dmg >= (sieged ? 0.55 : 0.9) && !(b.fire > G.time)) {
         b.dmg = 0; delete G.s.damage[b.idx];
         setCons(b, -1);
+        sfxAt('FEU-012', b.x, b.y, 0.85, 30);
         note(s, `In ${s.name} ist ein ausgebranntes Haus eingestürzt.`);
       }
     }
@@ -273,6 +278,8 @@ export function startRaid(s) {
   if (!g) return false;
   g.faction = s.faction; g.engaged = true; g.provoked = true; g.raid = s.id; g.wait = 99999; g.path = null;
   G.raid = { site: s, group: g, t: 0 };
+  // Eine Frau schreit, die Sturmglocke läutet (in der Stadt läuten alle, und Panik bricht aus)
+  sfxAt('DRF-014', s.x + 1, s.y + 1, 0.8, 40); sfxAt(s.type === 'stadt' ? 'STA-036' : 'KIR-003', s.x, s.y, 0.85, 60);
   G.s.lastRaid = G.s.day;
   for (const v of G.peasants) if (v.home === s && !v.funeral) { v.task = null; v.act = null; v.carry = null; }
   G.s.blight[s.id] = Math.max(G.s.blight[s.id] || 0, G.s.day + 10);
@@ -434,6 +441,8 @@ export function atone(s) {
   G.s.gold -= cost;
   delete G.s.blight[s.id];
   if (G.s.abandoned && G.s.abandoned[s.id]) { delete G.s.abandoned[s.id]; if (G.repopulate) G.repopulate(s); }
+  // Der Priester sprengt Weihwasser und spricht den Segen über den Ort
+  sfxAt('KIR-017', s.x, s.y, 0.7, 40); sfxAt('KIR-022', s.x, s.y, 0.65, 40);
   log(`Du zahlst ${cost} Gold Sühne an ${s.name} und lässt Messen für die Toten lesen. Langsam kehrt das Leben zurück.`, 'good');
   changeRep(s.faction, 10);
   changeRep('kirche', 4);

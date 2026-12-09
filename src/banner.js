@@ -45,6 +45,8 @@ import { herrById, herrDisplayName } from './herren.js';
 import { herrWesen, herrFarbe } from './lehen.js';
 import { unitWesen, wesenAusPers, persAusWesen, wesenWert, wesenAnteil, wesenHaupt, omenFuer, WESEN_WERTE, wesenLerne, wesenNeu, wesenBekannt, wesenName } from './wesen.js';
 import { vuName, leuteVorname } from './justice.js';
+import { sfx, sfxAt } from './audio.js';
+import { klangNach, klangSchlachtfeld } from './klangbett.js';
 import { siteById } from './economy.js';
 import { extrasMorale, enemyDread, woundBonus, woundDaysCut, flagLossMul, canRally, afterBattle, extrasWages, bannerExtras, dismissExtra } from './reliquien.js';
 
@@ -557,6 +559,7 @@ export function mauerTick(u, dt) {
     // Erst zum Fuß der Mauer im Hof
     if (Math.hypot(p.fx - u.x, p.fy - u.y) > 0.3) { chaseTo(u, p.fx, p.fy, dt, 0.2, 1.1); return true; }
     u.mz = 0.001;
+    sfxAt('SCH-018', u.x, u.y, 0.5, 16);
   }
   if (u.mz < 1) {
     u.mz = Math.min(1, u.mz + dt / MAUER_STEIG);
@@ -772,6 +775,7 @@ export function drillTroops(atHome, kaserne) {
   const cap = RANKS[1].xp + 20, gain = Math.round(8 * (1 + kaserne * 0.5));
   let n = 0;
   for (const u of L) { if ((u.xp || 0) >= cap) continue; troopGain(u, Math.min(gain, cap - (u.xp || 0)), true); n++; }
+  if (n) { sfx('NAH-036', 0.7); klangNach('KST-010', 1.5, 0.6); if (bLevel('kaserne') >= 2) klangNach('FRN-016', 3, 0.6); }
   log(n ? `Deine Leute exerzieren acht Stunden: Reihen schließen, Schildwall, Keil, Schwenken. ${n} Mann lernen dazu.` : 'Deine Leute können nichts mehr lernen, was man auf dem Hof lernen kann. Den Rest lehrt nur die Schlacht.', n ? 'good' : 'info');
   return n;
 }
@@ -1546,6 +1550,10 @@ export function startBannerBattle(foes, opts = {}) {
   const own = bb.banners.filter((b) => b.side === 0), foe = bb.banners.filter((b) => b.side === 1);
   const men = (l) => l.reduce((a, b) => a + b.members.length, 0);
   log(`Die Banner werden entrollt! ${own.length} Banner mit ${men(own)} Mann gegen ${foe.length} Banner mit ${men(foe)} Mann.`, 'bad');
+  // Schlachtruf und Kriegstrommel (die Almohaden schlagen die Heerpauken); segnet ein Feldgeistlicher, antwortet das Heer
+  sfx('KST-011', 0.8);
+  sfx(foes.some((g) => GROUP_TYPES[g.type] && GROUP_TYPES[g.type].faction === 'almohaden') ? 'SIG-005' : 'SIG-004', 0.75);
+  if (own.some((b) => b.priest)) { sfx('KIR-024', 0.7); klangNach('KIR-021', 4, 0.75); }
   for (const b of own) if (b.priest) { const pr = b.members.find((m) => m.priest); log(`Der Feldgeistliche segnet ${b.key === 'eigen' ? 'dein Banner' : b.name.replace('Banner von', 'das Banner von')}: Gott ist mit uns!`, 'good'); if (pr) pr.blessT = 4; }
   // Die Zeit steht still, bis du die Banner aufgestellt hast (im Mehrspieler nicht: sie läuft für alle weiter)
   if (G.mp) {
@@ -2055,7 +2063,7 @@ function bnRout(b, bb, yields = false) {
     b.yielded = true;
     bnSay(b, 'ergibt', `${bnWho(b)} streckt die Waffen und bittet um Gnade!`, b.side === 0 ? 'bad' : 'good');
     G.fx.push({ kind: 'text', x: b.ax, y: b.ay, text: 'Gnade!', color: b.side === 0 ? '#ff9a5a' : '#ffd84a', t: 0, dur: 4, big: true });
-  } else bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good');
+  } else { bnSay(b, `flucht${Math.floor(bb.t / 20)}`, `${bnWho(b)} flieht!`, b.side === 0 ? 'bad' : 'good'); sfxAt('KST-014', b.ax, b.ay, 0.8, 35); }
   for (const o of bb.banners) {
     if (o === b || o.gone || bnDist(o, b) > 16) continue;
     if (o.side === b.side) bnShock(o, 6); else o.morale += 5;
@@ -2110,6 +2118,8 @@ function bnSetForm(b, f, own = false) {
     b.formT = G.bb.t;
   }
   b.form = f; b.dirty = true;
+  // Die Schilde schlagen aneinander, der Schildwall steht
+  if (f === 'schildwall' && G.bb) sfxAt('RUE-002', b.ax, b.ay, 0.7, 30);
   if (b.key !== 'eigen' && b.formSaid !== f && G.bb) {
     b.formSaid = f;
     const p = G.s.player;
@@ -2323,6 +2333,7 @@ function bnThinkHorse(b, bb, foes, tg, own) {
   } else {
     b.mode = 'sturm';
     bnSay(b, `sturm${Math.floor(bb.t / 40)}`, `${bnWho(b)} legt die Lanzen ein: Ansturm!`, b.side === 0 ? 'good' : 'bad');
+    sfxAt('PFD-020', b.ax, b.ay, 0.85, 40);
   }
 }
 
@@ -2748,6 +2759,7 @@ function bnEnd(bb, win) {
     for (const b of bb.banners) if (b.side === 0 && (b.key === 'eigen' || b.key === 'gefolge') && (win === 1 || b.state === 'flucht')) for (const m of b.members) fluechtig.add(m);
   }
   G.bb = null;
+  if (!bb.probe) { const p = G.s.player; klangSchlachtfeld(p.x, p.y); }
   bnRelease(bb);
   let nV = 0;
   for (const u of troopList()) if (!u.dead && !u.probe && fluechtig.has(u)) { u.versprengt = { t: G.time }; u.gpost = null; u.holdPos = null; nV++; }
@@ -3333,6 +3345,7 @@ export function bannerOrder(o) {
     const r = b.key === 'eigen' ? bnOwnOrder(b, o) : bnGiveOrder(b, o);
     if (r.ok) { if (b.key !== 'eigen') bnTag(b, ORDER_TAG[o], '#f4e6a0', true); } else { no.push(r); if (r.tag) bnTag(b, r.tag, '#ffb070', true); }
   }
+  if (no.length < list.length) sfx('KST-010', 0.7);
   const okN = list.length - no.length;
   log(`${bnSelWho(list)}: ${ORDER_SAY[o]}${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
   for (const r of no) if (r.text) log(r.text, 'bad');

@@ -627,7 +627,8 @@ export function openPanel(kind, arg = null, tab = null) {
   if (kind === 'town' && arg && isHomeBase(arg)) { kind = 'castle'; arg = null; tab = null; }
   // Im Kerker gibt es nur den Kerker (und Menü, Chronik, Hilfe, Politik) (gefangen.js)
   if (G.s && G.s.captive && !['kerker', 'menu', 'chronik', 'help', 'politics', 'bericht'].includes(kind)) { kind = 'kerker'; arg = null; tab = null; }
-  if (G.sfx && TAFEL_KLANG[kind] && G.ui.panel !== kind) { G.sfx(TAFEL_KLANG[kind], 0.7); if (kind === 'kerker') G.sfx('BRG-019', 0.8); }
+  if (G.sfx && TAFEL_KLANG[kind] && G.ui.panel !== kind) { G.sfx(TAFEL_KLANG[kind], 0.7); if (kind === 'kerker') { G.sfx('BRG-019', 0.8); G.sfx('DRF-022', 0.6); } }
+  if (G.ui.panel === 'castle' && kind !== 'castle') truhenKlang('castle', G.ui.tab, null);
   G.ui.panel = kind;
   G.ui.arg = arg;
   G.ui.tab = tab || DEFAULT_TAB[kind];
@@ -646,11 +647,19 @@ export function openPanel(kind, arg = null, tab = null) {
   byId('panel-body').scrollTop = 0;
 }
 
+// Das Burglager ist eine Truhe: auf beim Öffnen des Reiters, zu beim Verlassen
+function truhenKlang(panel, alt, neu) {
+  if (!G.sfx || panel !== 'castle' || alt === neu) return;
+  if (neu === 'lager') G.sfx('BRG-022', 0.7);
+  else if (alt === 'lager') G.sfx('BRG-023', 0.7);
+}
+
 export function closePanel() {
   // In der Fremde bleibt die Tafel offen, bis du heimfährst (nordsee.js)
   if (G.s && G.s.abroad && G.ui.panel === 'see') return;
   // Im Kerker führt jede Tafel zurück in den Kerker
   if (G.s && G.s.captive) { if (G.ui.panel !== 'kerker') openPanel('kerker'); return; }
+  truhenKlang(G.ui.panel, G.ui.tab, null);
   G.ui.panel = null;
   byId('panel').hidden = true;
   hideTip();
@@ -3214,7 +3223,7 @@ const ACTIONS = {
   pvpja: (d) => { pvpAccept(d.seat); refreshPanel(); },
   pvpnein: (d) => { pvpDecline(d.seat); refreshPanel(); },
   pvpgold: (d) => { pvpGift(d.seat, Number(d.g)); refreshPanel(); },
-  tab: (d) => { G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
+  tab: (d) => { truhenKlang(G.ui.panel, G.ui.tab, d.tab); G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },
@@ -3332,6 +3341,7 @@ const ACTIONS = {
     const site = G.ui.arg, cost = innCost();
     if (G.s.gold < cost) return;
     G.s.gold -= cost;
+    if (G.sfx) { G.goldStill = true; G.sfx('TAV-008', 0.7); G.sfx('MEN-011', 0.6); }
     const h = hourOf();
     passHours(((7 - h + 24) % 24) || 24);
     const p = G.s.player;

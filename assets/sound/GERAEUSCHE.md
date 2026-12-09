@@ -18,7 +18,7 @@ Jede Kennung der gelieferten Liste steht für ein Geräusch an einer festen Stel
 
 **Ersatz:** Bis eine Aufnahme da ist, spielt bei manchen Kennungen ein im Spiel erzeugter Klang (Spalte „Ersatz“); bei allen anderen bleibt es still. Klangbetten haben keinen Ersatz.
 
-**Stand:** 599 Kennungen, davon 292 schon an Stellen im Spiel gebunden. Die übrigen warten auf Dinge, die es im Spiel noch nicht gibt (Bienenkörbe, Mühlen, Pranger, Nachtwächter, Jagdgesellschaft, Innenräume …); sie kommen mit den nächsten Schritten dazu.
+**Stand (0.8.59):** 599 Kennungen, davon 528 an Stellen im Spiel gebunden (W10: Bord und See, Belagerungslager, Burgtore, Tafeln, Kirche, Feuer, Kampfdetails, Handel, Wirtshaus, Siegel). Die übrigen 71 warten auf Dinge, die es im Spiel noch nicht gibt (Mühlen, Kaninchen, Badehaus, Münzstätte, Glockenturm, Waldbrand, Bogenwettbewerb, Tränke, Jagdgesellschaft …); sie kommen mit diesen Dingen dazu.
 
 Lautheit wie im Sound-Brief: Geräusche um −18 LUFS, Klangbetten um −22 LUFS.
 

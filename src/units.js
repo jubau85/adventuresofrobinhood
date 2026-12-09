@@ -149,6 +149,7 @@ export function equip(u, invIndex) {
 
 export function unequip(u, slot) {
   if (!u.eq[slot]) return;
+  if (slot === 'waffe' || slot === 'schild') sfx('RUE-012', 0.6);
   G.s.inventory.push(u.eq[slot]);
   u.eq[slot] = null;
   const ratio = u.hp / u.st.maxHp;
@@ -551,7 +552,8 @@ const schussKlang = (pk) => SCHUSS_KLANG[pk || 'pfeil'] || SCHUSS_KLANG.pfeil;
 function nahKlang(a, shield, parried, heavy, crit) {
   const w = waffenKlang(a);
   if (parried) return Math.random() < 0.3 ? 'NAH-006' : 'NAH-004';
-  if (shield) return w === 'schwert' && Math.random() < 0.25 ? 'NAH-008' : KLANG_SCHILD[w];
+  if (shield) return w === 'schwert' && Math.random() < 0.25 ? 'NAH-008' : w === 'axt' && Math.random() < 0.25 ? 'NAH-020' : KLANG_SCHILD[w];
+  if (w === 'faust' && !heavy && Math.random() < 0.4) return 'NAH-034';
   if (heavy) return w === 'schwert' && Math.random() < 0.3 ? 'NAH-010' : KLANG_RUESTUNG[w];
   if (crit && w === 'schwert') return 'NAH-012';
   if (crit && w === 'kolben') return 'NAH-035';
@@ -594,6 +596,7 @@ export function attack(u, t) {
     // Sichtlinie (world.js): Steht eine Mauer oder ein Haus dazwischen, geht der Schuss im hohen Bogen darüber (indirekt)
     // Von der Mauer herab (oder auf einen Mann oben auf der Mauer) sieht man frei (W2)
     const ind = !u.mauerOben && !t.mauerOben && G.world && !sichtFrei(G.world, u.x, u.y, t.x, t.y) ? 1 : 0;
+    if (u === G.s.player && pk === 'pfeil' && Math.random() < 0.5) sfxAt('FRN-002', u.x, u.y, 0.5);
     sfxAt(schussKlang(pk)[0], u.x, u.y, 0.8);
     salve('ab', u.x, u.y, 'FRN-006');
     G.projectiles.push({ x: u.x, y: u.y, tx: t.x, ty: t.y, target: t, att: u, t: 0, dur: Math.max(0.18, d / (SHOT_V[pk] || 15)) * (ind ? 1.4 : 1), bolt: pk === 'bolzen', pk, ind });
@@ -782,6 +785,10 @@ function applyHit(a, t, ranged = false, ox = a.x, oy = a.y, charge = false, crit
   const shield = sh && face > 0 && Math.random() < 0.4 * face, heavy = (t.st.armorDef || 0) >= 6;
   if (ranged) { const k = schussKlang(shotKind(a)); sfxAt(shield ? k[1] : heavy ? (Math.random() < 0.3 && k === SCHUSS_KLANG.pfeil ? 'FRN-011' : k[2]) : k[3], t.x, t.y, crit ? 1 : 0.8); }
   else sfxAt(nahKlang(a, shield, parried, heavy, crit), t.x, t.y, crit ? 1 : 0.8);
+  if (t.mounted && !blockedSchlag(parried, shield, ranged)) {
+    if (crit || charge) kampfStimme('PFD-003', t, 0.7, 1.5);
+    else if (t === G.s.player && Math.random() < 0.15) kampfStimme('PFD-002', t, 0.6, 3);
+  }
   // Abgefangen: mit dem Schild gedeckt oder mit der Klinge pariert (render.js zeigt das statt des Zusammenzuckens)
   if (parried || (shield && !ranged)) { t.guardK = sh && (shield || Math.random() < 0.6) ? 'abwehr' : 'parade'; t.guardAt = G.time; }
   // Was man sieht: Späne vom Schild, Funken an Klinge und Kettenhemd, sonst Blut; dazu ein Stoß nach hinten, bei einer
@@ -828,6 +835,17 @@ export function shootAnimal(u, a) {
   G.projectiles.push({ x: u.x, y: u.y, tx, ty, target: a, att: u, t: 0, dur, animal: true, dmg, bolt: pk === 'bolzen', pk });
 }
 
+// Wo ein Pfeil oder Bolzen danebengeht: ins Wasser, an Mauer und Stein, ins Holz im Wald, sonst in den Boden
+function fehlKlang(p) {
+  const W = G.world;
+  if (!W) return 'FRN-013';
+  const x = Math.floor(p.tx), y = Math.floor(p.ty), ti = tileAt(W, x, y);
+  if (ti === T.WATER) return 'FRN-015';
+  if (W.block && x >= 0 && y >= 0 && x < W.N && y < W.N && W.block[y * W.N + x]) return p.bolt ? 'FRN-027' : 'FRN-014';
+  if (ti === T.FOREST && Math.random() < 0.5) return p.bolt ? 'FRN-028' : 'FRN-008';
+  return 'FRN-013';
+}
+const blockedSchlag = (parried, shield, ranged) => parried || (shield && !ranged);
 export function updateProjectiles(dt) {
   for (let i = G.projectiles.length - 1; i >= 0; i--) {
     const p = G.projectiles[i];
@@ -840,7 +858,8 @@ export function updateProjectiles(dt) {
         else sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6);
       } else if (p.visual) { /* nur zu sehen: der Pfeil eines Mitspielers */ }
       else if (!tg.dead && Math.hypot(tg.x - p.tx, tg.y - p.ty) < 1.2) { salve('ein', p.tx, p.ty, 'FRN-007'); applyHit(p.att, tg, p.ind ? 'ind' : true, p.x, p.y); }
-      else { salve('ein', p.tx, p.ty, 'FRN-007'); sfxAt(p.pk === 'stein' ? 'FRN-034' : 'FRN-013', p.tx, p.ty, 0.6); }
+      else { salve('ein', p.tx, p.ty, 'FRN-007'); sfxAt(p.pk === 'stein' ? 'FRN-034' : fehlKlang(p), p.tx, p.ty, 0.6); }
+      if (p.bolt && !p.visual && p.att && !p.att.dead) kampfStimme('FRN-020', p.att, 0.5, 0.7);
       G.projectiles.splice(i, 1);
     }
   }
@@ -917,6 +936,7 @@ export function grantXp(u, amount) {
     computeStats(u);
     u.hp += u.st.maxHp - old;
     log(`${u.kind === 'player' ? 'Du erreichst' : `${u.name} erreicht`} Stufe ${u.level}.`, 'good');
+    sfx('UI-015', 0.75);
   }
 }
 
@@ -936,7 +956,11 @@ function unitDown(t, killer) {
   // Fällt einer auf der Mauer (W2), stürzt er in den Hof hinunter
   if (t.mauer) { t.x = t.mauer.fx; t.y = t.mauer.fy; t.mauer = null; t.mz = 0; t.mauerOben = null; t.mauerAb = false; }
   // Todesschrei oder Röcheln, dann der Sturz: in Rüstung scheppert es
-  if (!t.wagon) { kampfStimme(Math.random() < 0.6 ? 'KST-005' : 'KST-006', t, 0.8, 0.5); kampfStimme((t.st && t.st.armorDef || 0) >= 4 ? 'RUE-011' : 'SCH-020', t, 0.7, 0.3); }
+  if (!t.wagon) {
+    kampfStimme(Math.random() < 0.6 ? 'KST-005' : 'KST-006', t, 0.8, 0.5); kampfStimme((t.st && t.st.armorDef || 0) >= 4 ? 'RUE-011' : 'SCH-020', t, 0.7, 0.3);
+    // Das Schwert fällt aus der Hand: auf Pflaster und Brücke klirrt es, auf Erde dumpf
+    if (waffenKlang(t) === 'schwert' && Math.random() < 0.3 && G.world) { const ti = tileAt(G.world, Math.floor(t.x), Math.floor(t.y)); kampfStimme(ti === T.ROAD || ti === T.BRIDGE ? 'NAH-014' : 'NAH-015', t, 0.55, 0.4); }
+  }
   // Wer einen Herrn erschlägt (herren.js): Im Mehrspieler trägt der die Folgen, nicht der Gastgeber
   if (t.herrLead) t.killer = killer || null;
   // Lebenslauf: Wer von deinen Leuten den Gegner niederstreckt (Bauern und Tiere zählen nicht)
@@ -1019,6 +1043,7 @@ export function victorySpoils(type, items, herrId = null, quest = false) {
       const it = pick(items);
       G.s.inventory.push(it);
       loot.push(ITEMS[it].name);
+      sfx(['waffe', 'schild', 'ruestung', 'helm'].includes(ITEMS[it].slot) ? 'UI-004' : 'UI-006', 0.6);
     }
   }
   if (gt.goods) {
@@ -1236,7 +1261,7 @@ export function updateUnits(dt) {
       u.kbT -= dt;
       if (isWalkable(G.world, nx, ny)) { u.x = nx; u.y = ny; } else u.kbT = 0;
     }
-    if (u.combatT > 0) u.combatT -= dt;
+    if (u.combatT > 0) { u.combatT -= dt; if (u.combatT <= 0 && u === G.s.player && waffenKlang(u) === 'schwert' && !u.dead) sfxAt('NAH-002', u.x, u.y, 0.55, 12); }
     if (u.team !== 'player' && !(u.group && (u.group.engaged || u.group.feud)) && !nearHero(u)) { u.run = false; u.catchUp = false; continue; }
     u.run = wantsRun(u);
     u.catchUp = false;
@@ -2264,6 +2289,7 @@ export function sail(fromId, toId) {
   G.s.gold -= cost;
   passHours(route.hours);
   landParty(to);
+  sfx(route.river ? 'SEE-025' : 'SEE-011', 0.7);
   if (route.river) log(`Nach ${route.hours} Stunden auf ${route.river === 'Rhein' || route.river === 'Main' || route.river === 'Po' || route.river === 'Ebro' || route.river === 'Shannon' || route.river === 'Severn' || route.river === 'Trent' ? 'dem' : 'der'} ${route.river} legt der Flusskahn in ${to.name} an.${cost ? ` Fahrgeld: ${cost} Gold.` : ''}`, 'good');
   else log(`Nach ${route.hours} Stunden auf See legt ${route.ship === 'Kogge' ? 'die' : 'das'} ${route.ship} in ${to.name} an.${cost ? ` Fährlohn: ${cost} Gold.` : ' Die Franzosen verlangen von dir keinen Fährlohn.'}`, 'good');
   return true;

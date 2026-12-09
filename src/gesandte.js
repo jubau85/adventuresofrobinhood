@@ -83,6 +83,7 @@ export function sendGesandtschaft(zielKey, wache = 2, geschenk = false) {
   if (z.why) { log(z.why, 'bad'); return false; }
   const cost = (GESANDT_WACHE[wache] || 20) + (geschenk ? GESANDT_GESCHENK : 0);
   if (G.s.gold < cost) { log(`Für Leibwache${geschenk ? ' und Geschenk' : ''} fehlen dir ${cost - G.s.gold} Gold.`, 'bad'); return false; }
+  if (G.sfx) G.sfx('BRG-024', 0.7);
   if (gsGast()) {
     const s = siteById(z.site), f = family(), tage = gsReiseTage(castleSite(), s);
     G.s.gold -= cost;

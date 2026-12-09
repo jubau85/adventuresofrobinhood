@@ -216,6 +216,8 @@ export function flotteEinschiffen() {
   const f = flotte();
   f.see = true; f.v = 0; f.ziel = null;
   f.h = f.pos[0].h;
+  // Leinen los, das Segel wird gesetzt
+  if (G.sfx) { G.sfx('SEE-011', 0.7); G.sfx('SEE-003', 0.55); }
   G.pendingSite = null; G.pendingBuild = null; G.pendingPostern = null; G.clickMarker = null;
   flVerstecke(f.pos[0]);
   const b = flotteBedarf(), zahl = {};
@@ -250,6 +252,7 @@ export function flotteAnlanden() {
   if (ziel && !inEngland(G.world, ziel.x, ziel.y)) { log('Diese Küste liegt jenseits der Grenze. Die kleine Kampagne spielt in England und Wales: Fahr an die englische oder walisische Küste.', 'bad'); return false; }
   if (!ziel) { log('Kein Ufer in Reichweite. Fahr dichter an Land (bis auf zwei, drei Felder) oder in einen Hafen.', 'bad'); return false; }
   f.see = false; f.v = 0; f.ziel = null; f.hafen = hafen ? hafen.id : null; f.land = { x: ziel.x, y: ziel.y };
+  if (G.sfx) G.sfx('SEE-010', 0.7); // Anker fällt
   // Im Hafen legen sich die Schiffe ordentlich an den Steg
   if (hafen) flLegeAn(f, hafen, steg);
   p.onShip = false; p.hidden = false; p.x = ziel.x; p.y = ziel.y; p.path = null;

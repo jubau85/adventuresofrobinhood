@@ -43,6 +43,8 @@ export function addHook(name, fn) {
 }
 export function log(text, kind = 'info', chatter = false) {
   G.messages.push({ text, kind, t: performance.now(), chatter });
+  // Geht nicht: zu wenig Geld oder Waren
+  if (kind === 'bad' && G.sfx && /^(Nicht genug|Zu wenig)/.test(text)) G.sfx('UI-019', 0.6);
   if (G.plog && !chatter) G.plog('meldung', `${kind === 'info' ? '' : kind + ': '}${text}`);
   if (G.messages.length > 60) G.messages.shift();
   // Chronik: alles zum Nachlesen, mit Tag und Uhrzeit (wird mit dem Spielstand gesichert)

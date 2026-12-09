@@ -233,7 +233,8 @@ export function birth(female = Math.random() < 0.5) {
   const txt = `${mother} ${mother === 'Du' ? 'hast' : 'hat'} ${c.female ? 'eine Tochter' : 'einen Sohn'} geboren: ${c.name}. Die Glocken läuten in ${G.s.castleName || 'deiner Burg'}.`;
   log(txt, 'gold');
   if (G.onKunde) G.onKunde(c.female ? 'Eine Tochter ist geboren!' : 'Ein Sohn ist geboren!', `${txt} Unter Burg, Reiter „Familie“, siehst du deine Kinder.`);
-  if (G.sfx) G.sfx('KIR-002', 0.9);
+  // Glocken und die Taufe in der Burgkapelle
+  if (G.sfx) { G.sfx('KIR-002', 0.9); G.sfx('KIR-018', 0.6); }
   return c;
 }
 let onBirth = () => {};

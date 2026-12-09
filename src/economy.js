@@ -373,6 +373,14 @@ export function itemBuyPrice(site, id) {
 
 export function itemSellPrice(id) { return Math.max(1, Math.round(ITEMS[id].price * 0.4)); }
 
+// Handel abgeschlossen: ein eigener Klang statt des Münzklimperns; ein neues Pferd wiehert
+function handelKlang(pferd) {
+  if (!G.sfx) return;
+  G.goldStill = true;
+  G.sfx('UI-016', 0.7);
+  if (pferd) G.sfx('PFD-002', 0.6);
+}
+
 export function buyItem(site, id) {
   const p = itemBuyPrice(site, id);
   if (G.s.gold < p) { log('Nicht genug Gold.', 'bad'); return false; }
@@ -383,6 +391,7 @@ export function buyItem(site, id) {
   const d = orderDays(site, id);
   if (d > 0) {
     const g = orderG(site, id), ready = orderReady(site, id), vor = ordersAt(site).filter((o) => orderGOf(o, site) === g).length;
+    handelKlang(false);
     bestellListe().push({ id: (G.s.orderSeq = (G.s.orderSeq || 0) + 1), item: id, site: site.id, ready, paid: p, g });
     const h = ITEM_HELFER[id] && ITEMS[id].tier >= 2 ? ITEM_HELFER[id] : null;
     const was = `${g === 'pferde' ? `Der ${PFERDE_NAME[gwStufe(site, g)]} holt es von der Weide und reitet es ein` : `Der ${gwName(g)} macht es dir`}${h && site.type !== 'spieler' ? `, ${HELFER_SATZ[h]}` : ''}`;
@@ -390,6 +399,7 @@ export function buyItem(site, id) {
     return true;
   }
   G.s.inventory.push(id);
+  handelKlang(ITEMS[id].slot === 'pferd');
   log(`Gekauft: ${ITEMS[id].name} für ${p} Gold. Anlegen kannst du es unter „Gefolge“.`, 'good');
   return true;
 }
@@ -400,5 +410,6 @@ export function sellItem(index) {
   const p = itemSellPrice(id);
   G.s.inventory.splice(index, 1);
   G.s.gold += p;
+  handelKlang(false);
   log(`Verkauft: ${ITEMS[id].name} für ${p} Gold.`);
 }

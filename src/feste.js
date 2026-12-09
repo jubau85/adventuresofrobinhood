@@ -6,6 +6,7 @@
 //   Wer selbst nicht da ist, lässt den Kastellan feiern: halber Ruhm.
 // Im Mehrspieler lädt jeder für seine eigene Burg; die Herren rechnet der Gastgeber (festEinladen, mpturnier.js).
 import { G, log, homeName, ortBelagert } from './state.js';
+import { klangNach } from './klangbett.js';
 import { GOODS, FACTIONS } from './data.js';
 import { changeRep, addRenown } from './politics.js';
 import { hourOf } from './sim.js';
@@ -97,6 +98,8 @@ export function festTick(dt) {
     const cfg = FEST_ARTEN[f.size];
     log(`In der Halle von ${homeName()} brennen die Fackeln: ${festGross(cfg.der)} ${cfg.name} beginnt. Spielleute spielen auf, die Tafel biegt sich.`, 'gold');
     G.celebrate = { label: `${cfg.name} auf ${homeName()}`, t0: G.time, x: p.x, y: p.y };
+    // Die Busine ruft zur Tafel, dann das Tischgebet
+    if (G.sfx) { G.sfx('SIG-003', 0.8); klangNach('KIR-030', 5, 0.7); }
   }
 }
 

@@ -409,6 +409,7 @@ function freeHerr(id, text) {
 export function freeHero(how) {
   const k = G.s.captive, p = G.s.player;
   if (!k) return;
+  if (G.sfx) G.sfx('DRF-022', 0.7);
   if (k.mensch) { haftEnde(k, how); return; }
   const site = siteById(k.at) || castleSite();
   G.s.captive = null;

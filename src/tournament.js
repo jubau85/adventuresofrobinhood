@@ -1019,6 +1019,7 @@ function passFx(t, m, ra, rb) {
   // Ins Pferd gestoßen: Es wiehert und scheut; stirbt es, stürzt der Reiter mit ihm und der Stoßende ist aus dem Turnier
   if (TJ_FOUL[ra] || TJ_FOUL[rb]) {
     sfxAt('PFD-006', t.lx, t.ly, 1, 30);
+    sfxAt('TUR-007', t.lx, t.ly, 0.8, 40);
     if (ra === 'pferdtot') horseDown(m.b, m, m.a);
     if (rb === 'pferdtot') horseDown(m.a, m, m.b);
     shout(t, ['Schande!', 'Das arme Tier!', 'Pfui!', 'Ins Pferd, der Feigling!']);

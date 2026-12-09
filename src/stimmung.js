@@ -240,6 +240,7 @@ export function leuteAufstandBeginn(h) {
   L.auf[h.key] = a;
   L.tief[h.key] = 0;
   leuteHaufenSetzen(h, a);
+  if (G.sfx) G.sfx('STA-037', 0.8);
   log(`Aufstand in ${h.name}! Die Bauern ${h.heim ? `um ${s.name}` : `von ${s.name}`} verweigern Abgaben und Frondienst und rotten sich mit Knüppeln, Äxten und Sensen zusammen. Schlag sie nieder, gib nach oder kauf sie frei (Burg, Reiter „Leute“).`, 'bad');
   leuteOrtCache = null;
 }

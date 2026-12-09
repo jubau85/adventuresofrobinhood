@@ -361,8 +361,17 @@ function closeGates(sg) {
   sg.closedTiles = tiles;
   for (const [x, y] of tiles) W.block[y * W.N + x] = 1;
   stepAside(sg.site);
-  if (w.gates.length) { sfxAt('BRG-006', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 1, 40); sfxAt('BRG-021', w.gates[0][0] + 0.5, w.gates[0][1] + 0.5, 0.7, 30); }
+  if (w.gates.length) {
+    const gx = w.gates[0][0] + 0.5, gy = w.gates[0][1] + 0.5, lv = sgTorStufe(sg.site);
+    sfxAt('BRG-006', gx, gy, 1, 40); sfxAt('BRG-021', gx, gy, 0.7, 30);
+    // Die Wache schlägt Alarm; ab der Steinburg fällt das Fallgitter, an der Festung geht die Zugbrücke hoch
+    sfxAt('BRG-018', gx, gy, 0.8, 40); sfxAt('SIG-006', sg.site.x, sg.site.y, 0.75, 50);
+    if (lv >= 2) sfxAt('BRG-003', gx, gy, 0.9, 40);
+    if (lv >= 3) sfxAt('BRG-002', gx, gy, 0.9, 40);
+  }
 }
+// Ausbaustufe für Tor-Klänge: 1 Holz, 2 Stein (Fallgitter), 3 Festung (Zugbrücke); Stadtmauern haben Fallgitter
+function sgTorStufe(s) { return isHome(s) ? G.s.castle.level || 0 : s.cityWall ? 2 : s.castleLevel ?? 2; }
 
 // Wer in einem gerade geschlossenen Tor steht, tritt beiseite
 function stepAside(site) {
@@ -381,6 +390,12 @@ function openGates(sg) {
   if (isHome(sg.site) && homeGateClosed()) return;
   for (const [x, y] of sg.closedTiles || (sg.walls ? sg.walls.gates : [])) W.block[y * W.N + x] = 0;
   sg.closedTiles = null;
+  const w = sg.walls, lv = sgTorStufe(sg.site);
+  if (w && w.gates.length) {
+    const gx = w.gates[0][0] + 0.5, gy = w.gates[0][1] + 0.5;
+    if (lv >= 2) sfxAt('BRG-004', gx, gy, 0.85, 40);
+    if (lv >= 3) sfxAt('BRG-001', gx, gy, 0.85, 40);
+  }
 }
 
 // ---------------------------------------------------------------- Burgtor von deiner Burg
@@ -404,6 +419,9 @@ export function setHomeGate(closed) {
   if (closed) stepAside(homeSite());
   const gt = homeGateTiles()[0];
   if (gt) sfxAt(closed ? 'BRG-006' : 'BRG-005', gt[0] + 0.5, gt[1] + 0.5, 1, 40);
+  const torLv = G.s.castle.level || 0;
+  if (gt && torLv >= 2) sfxAt(closed ? 'BRG-003' : 'BRG-004', gt[0] + 0.5, gt[1] + 0.5, 0.85, 40);
+  if (gt && torLv >= 3) sfxAt(closed ? 'BRG-002' : 'BRG-001', gt[0] + 0.5, gt[1] + 0.5, 0.85, 40);
   if (sieged) { sg.gatesClosed = !!closed; sg.closedTiles = closed ? homeGateTiles() : null; }
   log(closed ? `Das Tor von ${homeName()} schlägt zu, die Riegel fallen. Durch die Pforte (E) kommst du weiter hinein und hinaus.`
     : sieged ? `Das Tor von ${homeName()} steht offen, mitten in der Belagerung! Jetzt können die Angreifer durchs Tor.` : `Das Tor von ${homeName()} steht wieder offen.`, closed ? 'good' : sieged ? 'bad' : '');
@@ -818,17 +836,19 @@ export function updateSiege(dt) {
     const pool = houses.length ? houses : vh;
     for (let k = 0; k < nb; k++) {
       const tr = sg.tres[k];
+      // Zwei Sekunden nach dem Schuss wird die Blide wieder gespannt
+      if (tr.fired && !tr.gespannt && G.time - tr.fired > 2) { tr.gespannt = true; sfxAt('BEL-009', tr.x, tr.y, 0.6, 30); }
       tr.next -= dt;
       if (tr.next > 0) continue;
       tr.next = rand(6, 10);
       // Meist zielt die Blide auf die Mauer, bis die Bresche offen ist, sonst auf die Dächer
       if (sg.walls && !sg.walls.st.open && (Math.random() < 0.8 || !pool.length)) {
-        tr.fired = G.time; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + sg.walls.st.bx) / 2, (tr.y + sg.walls.st.by) / 2, 0.6, 40);
+        tr.fired = G.time; tr.gespannt = false; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + sg.walls.st.bx) / 2, (tr.y + sg.walls.st.by) / 2, 0.6, 40);
         sg.shots.push({ x0: tr.x, y0: tr.y, x1: sg.walls.st.bx + rand(-0.6, 0.6), y1: sg.walls.st.by + rand(-0.6, 0.6), t: -0.35, dur: 1.6, wall: true });
       } else if (pool.length) {
         const b = pick(pool);
         if (!b.idx && b.idx !== 0) b.idx = `v${(s.villageSpots || []).indexOf(b)}`;
-        tr.fired = G.time; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + b.x) / 2, (tr.y + b.y) / 2, 0.6, 40);
+        tr.fired = G.time; tr.gespannt = false; sfxAt('BEL-010', tr.x, tr.y, 0.9, 40); sfxAt('BEL-011', (tr.x + b.x) / 2, (tr.y + b.y) / 2, 0.6, 40);
         sg.shots.push({ x0: tr.x, y0: tr.y, x1: b.x, y1: b.y, t: -0.35, dur: 1.6, b });
       }
     }
@@ -888,7 +908,7 @@ function stormTick(sg, dt) {
   // Der Rammbock arbeitet am Tor: Hält das Tor nicht mehr, ist es offen
   if (sg.ramT > 0) {
     sg.ramT -= dt;
-    if (w && w.gates.length && Math.random() < dt * 0.6) { const g = w.gates[0]; sfxAt('BEL-001', g[0] + 0.5, g[1] + 0.5, 0.9, 40); G.fx.push({ kind: 'staub', x: g[0] + 0.5, y: g[1] + 0.5, t: 0, dur: 0.8, col: '#8a7a60' }); }
+    if (w && w.gates.length && Math.random() < dt * 0.6) { const g = w.gates[0]; sfxAt(Math.random() < 0.5 ? 'BEL-002' : 'BEL-001', g[0] + 0.5, g[1] + 0.5, 0.9, 40); G.fx.push({ kind: 'staub', x: g[0] + 0.5, y: g[1] + 0.5, t: 0, dur: 0.8, col: '#8a7a60' }); }
     if (sg.ramT <= 0 && w) {
       for (const [x, y] of w.gates) W.block[y * W.N + x] = 0;
       sg.gateBroken = true;
@@ -1165,6 +1185,12 @@ function applyEvent(sg, e, ctx) {
   if (e.k === 'abzug') {
     if (tell) log(`Die Belagerer brechen ihr Lager vor ${siteName(s)} ab: ${L.aFood <= 0 ? 'Hunger' : L.aSick > 0.25 ? 'Seuche' : 'Mutlosigkeit'} treibt sie fort.`, isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad');
     return endSiege(sg, 'abgezogen');
+  }
+  // Brandpfeile setzen Turm oder Ramme in Brand (sie brennen eine Weile); die Gegenmine lässt den Stollen einstürzen
+  if (ctx.near && e.k === 'zerstoert' && sg.walls && sg.camp) {
+    const w = sg.walls.breachOut;
+    if (e.id === 'turm' || e.id === 'ramme') { sfxAt('FRN-017', sg.walls.st.bx, sg.walls.st.by, 0.8, 40); sfxAt('FRN-018', w.x, w.y, 0.7, 40); sg.brennt = { x: w.x, y: w.y, bis: G.time + 45 }; }
+    if (e.id === 'stollen') sfxAt('BEL-018', (w.x + sg.camp.x) / 2, (w.y + sg.camp.y) / 2, 0.9, 40);
   }
   if (e.k === 'werk' || e.k === 'zerstoert' || e.k === 'einsturz') {
     if (tell) log(`Belagerung von ${siteName(s)}: ${L.news.length ? L.news[L.news.length - 1].text : SIEGE_WORKS[e.id] ? SIEGE_WORKS[e.id].name : ''}`, e.k === 'zerstoert' ? (isOwnSite(s) || sg.side === 'def' ? 'good' : 'bad') : (isOwnSite(s) || sg.side === 'def' ? 'bad' : 'info'));

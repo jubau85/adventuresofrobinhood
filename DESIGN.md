@@ -420,6 +420,16 @@ zurückgewonnene Normandie, später mit mehreren Spielern.
   den Gebetsstunden. Kampf (`units.js`: Waffe, Schuss, Treffer auf Luft, Schild, Rüstung, Fleisch, Stimmen, Salven),
   Belagerung, Turnier, Tiere, Tafeln, Speichern, Aufträge, Hochzeit, Geburt und Hinrichtung rufen ihre Kennungen
   direkt. Welche Kennungen ein Lauf ausgelöst hat, zeigt `audioDebug().versucht`.
+- **Mehr Klänge an vorhandenen Orten (W10, 0.8.59):** 528 von 599 Kennungen sind gebunden. `klangbett.js` kennt
+  dazu Bord (See nach Fahrt, Wind und Sturm, Rudern, Segelsetzen), Brücke, Gaukler, Aufruhr, Stall, Messe, Kerker,
+  Burgtafel (Fest, Regen im Holzbau, Kaminfeuer), Belagerungslager (Schnarchen, Wecken, Stollen, brennende Werke),
+  Baustelle der Burg, Werkstätten nach `b.werk`, Galgen, Stadttor, Hafen, Wildlager, Abtei und Turnierplatz.
+  `klangNach(id, sek)` spielt einen Klang später (das Amen nach dem Segen), `klangSchlachtfeld(x, y)` legt nach
+  einer Bannerschlacht eine Minute lang das Bett der Plünderer auf das Feld. Ereignisse rufen ihre Kennungen
+  selbst: Tore nach Burgstufe (`sgTorStufe`), Blide spannen, Ramme, Bannerbefehle und Schlachtbeginn, Fehlschüsse
+  nach Boden (`fehlKlang`), Pferde bei Treffern, Aufstieg, Beute, Feuer und Löschen, Messe und Begräbnis, Handel
+  (`handelKlang`; `G.goldStill` hält dann das Münzklimpern zurück), Truhe des Burglagers, Kerkerschlüssel,
+  Gesandte, Siegel bei Bündnis und Sühne, Buhrufe beim Turnierfoul, Jagdhorn bei Hochwild.
 
 ## Ausbauplan
 

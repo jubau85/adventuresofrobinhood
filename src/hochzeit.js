@@ -14,6 +14,7 @@
 //   schlicht ein, auf den letzten Tag der Jahreszeit.
 // Im Mehrspieler gehört das Fest dem eigenen Helden; die Herren rechnet der Gastgeber (festEinladen, mpturnier.js).
 import { G, log, homeName } from './state.js';
+import { klangNach } from './klangbett.js';
 import { GOODS, FACTIONS, DAYS_PER_SEASON, SEASONS } from './data.js';
 import { changeRep } from './politics.js';
 import { hourOf, seasonIndex } from './sim.js';
@@ -215,7 +216,8 @@ export function hochzeitTick(dt) {
     const karg = h.q < 0.5;
     log(karg ? `In der Halle von ${homeName()} wird Hochzeit gefeiert, doch die Tafel ist karg. Die Gäste tuscheln.` : `In der Halle von ${homeName()} brennen die Fackeln: Das Hochzeitsfest beginnt. Spielleute spielen auf, die Tafel biegt sich, und ${h.name} sitzt an deiner Seite.`, karg ? 'bad' : 'gold');
     G.celebrate = { label: `Hochzeit auf ${homeName()}`, t0: G.time, x: p.x, y: p.y };
-    if (G.sfx) G.sfx('KIR-002', 0.9);
+    // Glocken, der Priester segnet das Paar, die Gäste antworten „Amen“
+    if (G.sfx) { G.sfx('KIR-002', 0.9); G.sfx('KIR-022', 0.7); klangNach('KIR-020', 4, 0.7); }
   }
 }
 

@@ -463,6 +463,8 @@ export function takeAnimal(a) {
 }
 
 function killAnimal(a) {
+  // Hochwild oder Bär erlegt: das Jagdhorn verkündet die Strecke
+  if (HOCHWILD[a.kind] || a.kind === 'baer') sfxAt('JAG-001', a.x, a.y, 0.7, 40);
   dropAnimal(a, 30);
   animalReward(a);
 }

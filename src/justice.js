@@ -320,7 +320,7 @@ export function updateJustice(dt) {
     chaseTo(dig, e.grave.x + 0.45, e.grave.y + 0.1, dt, 0.1, 0.6);
     dig.act = 'hacke'; dig.grave = true;
     zug.forEach((v, k) => { if (v !== dig && v !== e.priest) { const a = 0.6 + (k / zug.length) * Math.PI * 1.6; chaseTo(v, e.grave.x + Math.cos(a) * 0.95, e.grave.y + Math.sin(a) * 0.75, dt, 0.1, 0.6); v.act = v === e.frau ? 'beten' : null; } });
-    if (e.t > 7) { e.stage = 'segen'; e.t = 0; dig.act = null; dig.grave = false; }
+    if (e.t > 7) { e.stage = 'segen'; e.t = 0; dig.act = null; dig.grave = false; sfxAt('KIR-029', e.grave.x, e.grave.y, 0.7, 22); }
     return;
   }
   if (e.stage === 'segen') {

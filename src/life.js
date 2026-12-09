@@ -3,6 +3,7 @@
 // aufs Feld, an den Amboss oder hinter den Marktstand, mittags ein Schwatz, abends nach Hause.
 
 import { G, homeName, log, ortBelagert } from './state.js';
+import { sfxAt, loopAt } from './audio.js';
 import { nahListe, nahRaus } from './naehe.js';
 import { siteColor } from './holdings.js';
 import { changeRep, addRenown } from './politics.js';
@@ -1014,6 +1015,7 @@ export function updateFunerals(dt) {
       // Vorneweg der Priester mit dem Kreuz, dann die Bahre, dahinter die Trauernden
       f.priest.act = 'kreuz';
       chaseTo(f.priest, f.grave.x, f.grave.y - 0.75, dt, 0.15, 0.62);
+      loopAt(`prozession${f.site.id}`, 'KIR-016', f.priest.x, f.priest.y, 0.55, 20);
       all.slice(1).forEach((v, k) => {
         const lead = all[k];
         const dx = lead.x - v.x, dy = lead.y - v.y, d = Math.hypot(dx, dy);
@@ -1026,7 +1028,7 @@ export function updateFunerals(dt) {
       digger.act = 'hacke'; digger.grave = true;
       f.bearers[0].carry = null;
       all.forEach((v, k) => { if (v !== digger && v !== f.priest) { const a = (k / all.length) * Math.PI * 2; chaseTo(v, f.grave.x + Math.cos(a) * 0.9, f.grave.y + Math.sin(a) * 0.7, dt, 0.1, 0.6); v.act = 'beten'; } });
-      if (f.t > 7) { f.stage = 'messe'; f.t = 0; digger.act = 'beten'; digger.grave = false; }
+      if (f.t > 7) { f.stage = 'messe'; f.t = 0; digger.act = 'beten'; digger.grave = false; sfxAt('KIR-029', f.grave.x, f.grave.y, 0.7, 22); sfxAt('KIR-009', f.grave.x, f.grave.y, 0.5, 14); }
     } else if (f.stage === 'messe') {
       f.priest.act = 'segnen';
       const lines = [[0.5, f.priest, 'Requiem aeternam dona eis, Domine.'], [5, f.priest, 'Et lux perpetua luceat eis.'], [9.5, f.mourners[0] || f.bearers[0], 'Ruhe in Frieden.'], [13, f.priest, 'Requiescant in pace.'], [16.5, f.bearers[0], 'Amen.']];
