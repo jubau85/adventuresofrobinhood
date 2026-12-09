@@ -16,6 +16,7 @@ import { hourOf, seasonIndex, darkness } from './sim.js';
 import { precip, weatherKind, snowLevel, regnetEs } from './weather.js';
 import { bodenAnteile } from './boden.js';
 import { screenToWorld } from './iso.js';
+import { nahListe } from './naehe.js';
 import { sfx, sfxAt, loopAt, setBeds, hatAufnahme } from './audio.js';
 // Ein Kampf läuft (wie inCombat in units.js, ohne dieses Modul zu laden)
 const kbKampf = () => G.groups.some((g) => g.engaged);
@@ -28,7 +29,7 @@ function kbRaster(W) {
   if (KB.bgW === W && KB.bgN === W.buildings.length) return KB.bg;
   const m = new Map();
   for (const b of W.buildings) {
-    if (!(b.tavern || b.smithy || b.kloster || b.kind === 'stall' || b.kind === 'well' || b.kind === 'ship' || b.kind === 'church' || b.kind === 'fire' || b.kind === 'house' || b.kind === 'landmark')) continue;
+    if (!(b.tavern || b.smithy || b.kloster || b.kind === 'stall' || b.lm === 'kathedrale' || b.kind === 'well' || b.kind === 'ship' || b.kind === 'church' || b.kind === 'fire' || b.kind === 'house' || b.kind === 'landmark')) continue;
     const k = Math.floor(b.x / KB_ZELLE) * 65536 + Math.floor(b.y / KB_ZELLE);
     let l = m.get(k);
     if (!l) m.set(k, (l = []));
@@ -87,14 +88,19 @@ function kbBetten(L) {
   const sg = G.siege;
   if (sg && sg.site && Math.hypot(sg.site.x - L.x, sg.site.y - L.y) < 45) out.push([L.nacht ? 'BEL-021' : 'BEL-020', 0.8]);
   const kaempfer = L.kampf ? kbKaempfer(L) : 0;
-  if (kaempfer >= 40) out.push(['SLA-001', 0.9]);
+  if (kaempfer >= 12 && L.regen > 0.45) out.push(['SLA-008', 0.85]);
+  else if (kaempfer >= 40) out.push(['SLA-001', 0.9]);
   else if (kaempfer >= 12) out.push(['SLA-004', 0.75]);
+  else if (L.kampf && kbKaempfer(L, 70) >= 20) out.push(['SLA-003', 0.6]);
   const tr = G.s.tourney;
   if (G.tour && tr && tr.lx !== undefined && Math.hypot(tr.lx - L.x, tr.ly - L.y) < 25) out.push(['TUR-001', 0.8]);
   // Orte
   if (L.inStadt) {
-    if (L.regen > 0.3) out.push(['STA-006', 0.75]);
+    if (kbBrennt(L) >= 3) out.push(['STA-028', 0.9]);
+    else if (L.regen > 0.3) out.push(['STA-006', 0.75]);
     else if (winter) out.push(['STA-007', 0.7]);
+    else if (zt === 'tag' && kbDomNah(L)) out.push(['STA-017', 0.75]);
+    else if (zt === 'tag' && !kbMarktNah(L) && kbStrasse(L)) out.push(['STA-003', 0.75]);
     else out.push([zt === 'morgen' ? 'STA-001' : zt === 'tag' ? (kbMarktNah(L) ? 'STA-009' : 'STA-002') : zt === 'abend' ? 'STA-004' : 'STA-005', 0.75]);
     if (s.port && L.meer > 0.05) out.push(['SEE-020', 0.6]);
   } else if (s && s.type === 'stadt' && L.ortD < 22) {
@@ -104,7 +110,7 @@ function kbBetten(L) {
     else if (winter) out.push(['DRF-006', 0.7]);
     else if (s.type === 'markt' && zt === 'tag') out.push(['DRF-007', 0.7]);
     else out.push([zt === 'morgen' ? 'DRF-001' : zt === 'tag' ? 'DRF-002' : zt === 'abend' ? 'DRF-003' : 'DRF-004', 0.7]);
-    if (G.world.buildings && kbBrennt(L) >= 3) out.push(['FEU-013', 0.85]);
+    if (G.world.buildings && kbBrennt(L) >= 3) out.push(['FEU-013', 0.85], ['DRF-016', 0.75]);
   } else if (nah && (s.type === 'burg' || s.type === 'spieler') && !L.nacht) {
     out.push(['BRG-009', 0.65]);
   } else if (nah && s.type === 'abtei' && !L.nacht) {
@@ -144,12 +150,24 @@ function kbBetten(L) {
 // Skandinavien und das Baltikum: Nadelwald
 const KB_NORD = new Set(['se', 'no', 'pr', 'dk']);
 function kbNordwald(L) { return !!L.ort && KB_NORD.has(L.ort.realm); }
+// Ein paar Tiere einer Art in der Nähe (für Melken und Schafschur)
+function kbTiere(L, kind) {
+  const p = G.s.player;
+  if (!p) return false;
+  let n = 0;
+  for (const a of nahListe('tiere', G.animals, 60, G.heroes && G.heroes.length ? G.heroes : [p])) if (a.kind === kind && !a.dead && Math.abs(a.x - L.x) < 14 && Math.abs(a.y - L.y) < 14 && ++n >= 2) return true;
+  return false;
+}
 function kbMarktNah(L) { return kbGebaeude(G.world, L.x, L.y, 9, (b) => b.kind === 'stall').length > 0; }
+// Vor dem Dom: eine Kathedrale ganz nah bei der Bildmitte
+function kbDomNah(L) { return kbGebaeude(G.world, L.x, L.y, 8, (b) => b.kind === 'landmark' && b.lm === 'kathedrale').length > 0; }
+// Auf einer Straße der Stadt (gepflasterter Weg unter der Bildmitte)
+function kbStrasse(L) { const W = G.world, x = Math.floor(L.x), y = Math.floor(L.y); return x >= 0 && y >= 0 && x < W.N && y < W.N && W.tiles[y * W.N + x] === T.ROAD; }
 function kbBrennt(L) { return kbGebaeude(G.world, L.x, L.y, 14, (b) => b.fire > G.time).length; }
-function kbKaempfer(L) {
+function kbKaempfer(L, r = 25) {
   let n = 0;
   for (const u of G.combatants || G.units) {
-    if (!u.dead && u.combatT > 0 && Math.abs(u.x - L.x) < 25 && Math.abs(u.y - L.y) < 25 && ++n >= 40) break;
+    if (!u.dead && u.combatT > 0 && Math.abs(u.x - L.x) < r && Math.abs(u.y - L.y) < r && ++n >= 40) break;
   }
   return n;
 }
@@ -184,10 +202,27 @@ function kbRufe(L) {
     if (L.h >= 4.5 && L.h < 8) r.push(['HOF-026', 3]);
     if (L.weide > 0.4 || s.realm === 'ch' || s.realm === 'at') r.push(['HOF-008', 1.5]);
   }
+  // Dorfleben am Tag: Türen, Fensterläden, Wasser vor die Tür, ein Pfiff nach dem Hund, Kinder, Arbeit nach der Jahreszeit
+  if (s && L.ortD < 6 && !L.nacht && (s.type === 'dorf' || s.type === 'hof' || s.type === 'halle' || s.type === 'markt')) {
+    r.push(['DRF-018', 0.4], ['DRF-019', 0.4], ['MEN-012', 0.4], ['MEN-006', 0.15], ['MEN-015', 0.15], ['MEN-013', 0.3]);
+    if (zt === 'morgen') r.push(['DRF-023', 1], ['DRF-025', 0.8], ['MEN-008', 0.3]);
+    if (zt === 'morgen' && kbTiere(L, 'kuh')) r.push(['HOF-009', 1]);
+    if (L.jz === 0 && zt === 'tag' && kbTiere(L, 'schaf')) r.push(['HOF-014', 0.8]);
+    if (L.jz === 0 && zt !== 'abend') r.push(['HWK-022', 0.6]);
+    if (L.jz === 2 && zt === 'tag') r.push(['HWK-018', 1], ['HWK-019', 0.5], ['HWK-020', 0.8], ['HWK-021', 0.5]);
+    if (L.jz === 3 && zt === 'tag') r.push(['HWK-021', 0.6]);
+    if (s.type === 'markt') r.push(['HWK-026', 0.4], ['HWK-027', 0.4]);
+  }
+  // Holzfäller im Wald: ein Baum fällt
+  if (!L.nacht && !winter && L.wald > 0.35 && s && L.ortD < 25) r.push(['HWK-007', 0.4], ['NAT-014', 0.2]);
+  // Vor der Stadt: die Klapper eines Aussätzigen
+  if (s && s.type === 'stadt' && !L.inStadt && L.ortD < 12 && !L.nacht) r.push(['DRF-027', 0.3]);
   if (L.inStadt) {
-    if (!L.nacht) r.push(['STA-021', 0.6], ['STA-023', 0.4], ['MEN-004', 0.4], ['MEN-001', 0.4], ['MEN-002', 0.3], ['MEN-014', 0.2]);
-    if (L.h >= 6 && L.h < 9) r.push(['STA-024', 0.3]);
-    if (L.nacht) r.push(['STA-022', 1.5]);
+    if (!L.nacht) r.push(['STA-021', 0.6], ['SIG-007', 0.3], ['STA-023', 0.4], ['MEN-004', 0.4], ['MEN-001', 0.4], ['MEN-002', 0.3], ['MEN-014', 0.2],
+      ['MEN-003', 0.3], ['MEN-005', 0.15], ['MEN-006', 0.15], ['MEN-015', 0.15], ['STA-026', 0.12], ['DRF-018', 0.3], ['DRF-020', 0.15],
+      ['HWK-010', 0.2], ['HWK-011', 0.2], ['HWK-026', 0.25], ['HWK-027', 0.25], ['MEN-013', 0.25]);
+    if (L.h >= 6 && L.h < 9) r.push(['STA-024', 0.3], ['DRF-023', 0.4]);
+    if (L.nacht) r.push(['STA-022', 1.5], ['HOF-045', 0.4], ['MEN-016', 0.15]);
     if (s && s.port) r.push(['SEE-009', 0.4]);
   }
   if (winter && L.ort && L.ortD < 4) r.push(['NAT-040', 0.5], ['NAT-041', 0.5]);
@@ -195,13 +230,18 @@ function kbRufe(L) {
   if (L.regen > 0.15 && L.ort && L.ortD < 4) r.push(['NAT-033', 0.5]);
   return r;
 }
-function kbRufen(L) {
-  const r = kbRufe(L);
+// Eine Kennung nach Gewicht aus [[Kennung, Gewicht], ...]
+function kbWahl(r) {
   let sum = 0;
   for (const e of r) sum += e[1];
-  if (sum <= 0) return;
   let k = Math.random() * sum, id = r[0][0];
   for (const e of r) { k -= e[1]; if (k <= 0) { id = e[0]; break; } }
+  return id;
+}
+function kbRufen(L) {
+  const r = kbRufe(L);
+  if (!r.length) return;
+  const id = kbWahl(r);
   // Irgendwo im Bild oder knapp daneben: von dort kommt der Ruf (links, rechts, nah, fern)
   const a = Math.random() * Math.PI * 2, d = 6 + Math.random() * 14;
   sfxAt(id, L.x + Math.cos(a) * d, L.y + Math.sin(a) * d, 0.8, 30);
@@ -221,7 +261,11 @@ function kbOrte(L) {
   // Wirtshaus am Abend: Spielmann und Stimmen, gedämpft durch die Wand
   if (L.h >= 17 || L.h < 1) {
     const t = kbGebaeude(W, L.x, L.y, 12, (b) => b.tavern)[0];
-    if (t) loopAt('wirtshaus', 'TAV-012', t.x, t.y, 0.7, 14);
+    if (t) {
+      loopAt('wirtshaus', 'TAV-012', t.x, t.y, 0.7, 14);
+      // Drinnen: Krüge stoßen an, Würfel fallen, es wird gelacht, selten geht ein Krug zu Bruch oder eine Bank um
+      if (!G.fast && Math.random() < 0.2 * 0.12) sfxAt(kbWahl([['TAV-003', 3], ['TAV-007', 2], ['MEN-003', 2], ['TAV-004', 1], ['TAV-005', 1], ['TAV-011', 0.4], ['TAV-010', 0.2]]), t.x, t.y, 0.6, 14);
+    }
   }
   // Markt bei Tag: Händler preisen an, es wird gefeilscht
   if (zt === 'tag' || (zt === 'morgen' && L.h >= 7)) {
@@ -233,7 +277,11 @@ function kbOrte(L) {
     const w = kbGebaeude(W, L.x, L.y, 8, (b) => b.kind === 'well')[0];
     if (w) {
       if (L.inStadt) loopAt('brunnen', 'STA-018', w.x, w.y, 0.55, 9);
-      else if (Math.random() < 0.02) sfxAt('DRF-024', w.x, w.y, 0.7, 12);
+      else {
+        if (Math.random() < 0.02) sfxAt('DRF-024', w.x, w.y, 0.7, 12);
+        // Am Dorfbrunnen wird geschwatzt, nebenan spielen Kinder (nicht bei Regen)
+        if (L.regen < 0.3) { loopAt('plausch', 'DRF-008', w.x + 1, w.y, 0.45, 10); if (zt === 'tag') loopAt('kinder', 'DRF-012', w.x - 2, w.y + 2, 0.45, 12); }
+      }
     }
   }
   // Klostergesang zu den Stundengebeten
@@ -245,13 +293,34 @@ function kbOrte(L) {
   // Schmiede bei der Arbeit (Esse, Blasebalg); die Schläge selbst kommen aus playWork
   if (L.h >= 7 && L.h < 18) {
     const sm = kbGebaeude(W, L.x, L.y, 10, (b) => b.smithy)[0];
-    if (sm) loopAt('schmiede', 'HWK-002', sm.x, sm.y, 0.5, 12);
+    if (sm) {
+      loopAt('schmiede', 'HWK-002', sm.x, sm.y, 0.5, 12);
+      if (!G.fast && Math.random() < 0.2 * 0.05) sfxAt(Math.random() < 0.6 ? 'HWK-003' : 'HWK-005', sm.x, sm.y, 0.6, 12);
+    }
   }
   // Schiffe am Kai: Tauwerk knarrt, Segel schlagen im Wind
   const sh = kbGebaeude(W, L.x, L.y, 10, (b) => b.kind === 'ship')[0];
   if (sh) loopAt('schiff', 'SEE-005', sh.x, sh.y, 0.6, 12);
+  kbHerden(L);
   // Frösche am Wasser in Frühling und Sommer, abends und nachts
   if ((L.jz === 0 || L.jz === 1) && L.wasser > 0.03 && L.meer < 0.1 && (zt === 'abend' || L.nacht)) loopAt('froesche', 'WLD-033', L.x + 3, L.y - 2, 0.55, 20);
+}
+
+// Herden in der Nähe: ab drei Tieren einer Art klingt die Herde als Schleife an ihrer Mitte (Rinder auf der Weide,
+// Schafe, Ziegen mit Glocken, Schweine am Trog, Hühnerschar); nachts ruhen sie
+const KB_HERDE = { kuh: 'HOF-003', schaf: 'HOF-012', ziege: 'HOF-048', schwein: 'HOF-017', huhn: 'HOF-023' };
+function kbHerden(L) {
+  if (L.nacht) return;
+  const p = G.s.player;
+  if (!p) return;
+  const sum = {};
+  for (const a of nahListe('tiere', G.animals, 60, G.heroes && G.heroes.length ? G.heroes : [p])) {
+    const id = KB_HERDE[a.kind];
+    if (!id || a.dead || Math.abs(a.x - L.x) > 16 || Math.abs(a.y - L.y) > 16) continue;
+    const e = sum[a.kind] || (sum[a.kind] = { x: 0, y: 0, n: 0 });
+    e.x += a.x; e.y += a.y; e.n++;
+  }
+  for (const k in sum) { const e = sum[k]; if (e.n >= 3) loopAt(`herde_${k}`, k === 'schwein' && L.inStadt ? 'STA-025' : KB_HERDE[k], e.x / e.n, e.y / e.n, k === 'huhn' ? 0.5 : 0.6, 16); }
 }
 
 // Unterwegs: Wagen und marschierende Trupps in der Nähe
@@ -273,7 +342,7 @@ function kbUnterwegs(L) {
       if (m.mounted) reiter++;
     }
     if (n >= 6 && trupps < 2) {
-      loopAt(`trupp${trupps}`, reiter > n / 2 ? 'PFD-018' : 'SCH-016', mx / n, my / n, 0.8, 26);
+      loopAt(`trupp${trupps}`, reiter > n / 2 ? 'PFD-018' : n >= 20 ? 'SLA-014' : 'SCH-016', mx / n, my / n, 0.8, 26);
       trupps++;
     }
   }
@@ -284,7 +353,7 @@ function kbUnterwegs(L) {
     mx += u.x; my += u.y; n++;
     if (u.mounted) reiter++;
   }
-  if (n >= 6) loopAt('eigene', reiter > n / 2 ? 'PFD-018' : 'SCH-016', mx / n, my / n, 0.8, 26);
+  if (n >= 6) loopAt('eigene', reiter > n / 2 ? 'PFD-018' : n >= 20 ? 'SLA-014' : 'SCH-016', mx / n, my / n, 0.8, 26);
 }
 
 // Schritte und Hufe des Helden nach dem Boden: Erde, Gras, Laub, Kies, Stein, Holz, Schlamm, Schnee, Wasser

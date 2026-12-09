@@ -517,9 +517,12 @@ const VOICE = { kuh: ['HOF-001', 1 / 45, 5], schaf: ['HOF-010', 1 / 35, 3.5], hu
   hund: ['HOF-034', 1 / 70, 8], wildschwein: ['WLD-012', 1 / 30, 5], baer: ['WLD-006', 1 / 50, 9], ente: ['HOF-030', 1 / 45, 6],
   klepper: ['PFD-004', 1 / 70, 8], packpferd: ['PFD-004', 1 / 70, 8], schlachtross: ['PFD-001', 1 / 90, 10],
   auerochse: ['WLD-041', 1 / 70, 10], wisent: ['WLD-042', 1 / 50, 8], wildpferd: ['WLD-046', 1 / 60, 9], rentier: ['WLD-048', 1 / 40, 6] };
-// Ab und zu eine andere Stimme derselben Art: Lamm, Kalb, Zicklein, Ferkel, Küken, Henne nach dem Legen, Bock
-const VOICE_ALT = { 'HOF-010': ['HOF-011', 0.3], 'HOF-001': ['HOF-005', 0.15], 'HOF-015': ['HOF-047', 0.25], 'HOF-016': ['HOF-018', 0.2],
-  'HOF-021': ['HOF-024', 0.15], 'PFD-004': ['PFD-001', 0.3] };
+// Ab und zu eine andere Stimme derselben Art: Lamm, Kalb, Kuh kaut wieder, Stier, Zicklein, Ziegenbock, Ferkel, Sau im
+// Schlamm, Küken, Henne nach dem Legen, Maultier schnaubt, raufende Hunde, Pferd scharrt ([Kennung, Anteil], der Reihe nach)
+const VOICE_ALT = { 'HOF-010': [['HOF-011', 0.3]], 'HOF-001': [['HOF-005', 0.15], ['HOF-004', 0.15], ['HOF-006', 0.06]],
+  'HOF-015': [['HOF-047', 0.25], ['HOF-049', 0.12]], 'HOF-016': [['HOF-018', 0.2], ['HOF-017', 0.1], ['HOF-020', 0.08]],
+  'HOF-021': [['HOF-024', 0.15], ['HOF-022', 0.1]], 'PFD-004': [['PFD-001', 0.3], ['PFD-017', 0.15]],
+  'HOF-032': [['HOF-033', 0.35]], 'HOF-034': [['HOF-040', 0.05]] };
 const voiceT = {};
 function animalVoices(dt) {
   const p = G.s.player, now = G.time;
@@ -545,7 +548,7 @@ function animalVoices(dt) {
     if (now - (voiceT[kind] || -99) < gap) continue;
     voiceT[kind] = now;
     const alt = VOICE_ALT[kind];
-    if (alt && Math.random() < alt[1]) kind = alt[0];
+    if (alt) { let w = Math.random(); for (const [k, q] of alt) { if (w < q) { kind = k; break; } w -= q; } }
     // Der Hütehund treibt bellend die Schafe; nachts fallen die anderen Hunde ein oder einer heult den Mond an
     if (kind === 'HOF-034' && a.hirte && a.moving) kind = 'HOF-013';
     else if (kind === 'HOF-034' && nacht) { const w = Math.random(); if (w < 0.25) kind = 'HOF-039'; else if (w < 0.55) kind = 'HOF-036'; }
@@ -743,6 +746,8 @@ export function updateAnimals(dt) {
       if (a.kind === 'wolf' || a.kind === 'baer') raeuber.push(a);
       if (a.kind === 'baer' && baerDroht(a, p, d, dt)) { ang.push(a); continue; }
       if (a.kind === 'wolf' && a.flee <= 0 && d < 10 && wolfsHunger(a, p, dt)) { angreifen(a, p); rudelMit(a, p); ang.push(a); continue; }
+      // Ein Wolf schleicht nah heran und knurrt, ehe das Rudel zuschlägt (oder es bleibt beim Knurren)
+      if (a.kind === 'wolf' && a.flee <= 0 && d < 7 && !p.hidden && (darkness() > 0.45 || seasonIndex() === 3) && !(G.time - (a.knurrT || -99) < 12) && Math.random() < dt * 0.15) { a.knurrT = G.time; sfxAt('WLD-003', a.x, a.y, 0.85, 24); }
       const sd = (SCHEU[a.kind] || 0) * (p.mounted ? 1.5 : 1);
       if (d < sd && a.flee <= 0) {
         fluchtLaut(a);
