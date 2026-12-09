@@ -558,7 +558,7 @@ export function closeDialog(accept) {
 
 // ---------------------------------------------------------------- Tafeln
 // Symbole der Tafeln und Reiter (symbole.js)
-const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auftrag', politics: 'politik', kerker: 'kerker', map: 'karte', menu: 'menue', optionen: 'zahnrad', help: 'hilfe', chronik: 'chronik', victory: 'krone', cheat: 'schluessel', siege: 'tor', camp: 'zelt', see: 'schiff', bericht: 'auftrag' };
+const PANEL_SYM = { town: 'ort', castle: 'burg', party: 'gefolge', quests: 'auftrag', politics: 'politik', kerker: 'kerker', map: 'karte', menu: 'menue', optionen: 'zahnrad', help: 'hilfe', chronik: 'chronik', victory: 'krone', cheat: 'schluessel', siege: 'tor', camp: 'zelt', lager: 'zelt', see: 'schiff', bericht: 'auftrag' };
 const TAB_SYM = {
   info: 'info', markt: 'markt', waren: 'amboss', auftraege: 'auftrag', truppen: 'truppen', ausbau: 'hammer', halle: 'kelch', gefolge: 'gefolge',
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
@@ -697,7 +697,7 @@ function renderPanel() {
   const k = G.ui.panel;
   const out = ({
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
-    map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel, bericht: berichtPanel,
+    map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel, bericht: berichtPanel, lager: lagerPanel,
   })[k]();
   const ps = k === 'town' && G.ui.arg && G.ui.arg.type === 'burg' ? 'burg' : PANEL_SYM[k];
   byId('panel-title').innerHTML = `${ps ? sym(ps, 'ptitle') : ''}${esc(out.title)}`;
@@ -845,6 +845,20 @@ function townInfo(site) {
       ${raidAction(site)}
     </div>
   </div>`;
+}
+
+// ---------------------------------------------------------------- Lagerplatz vor einer feindlichen Burg (W3)
+// Du stehst außerhalb der Bogenschussweite vor der Burg: Hier rufst du dein Aufgebot, das Lager steht genau hier
+function lagerPanel() {
+  const { site } = G.ui.arg, f = site.faction;
+  const am = besiegeActions(site);
+  return {
+    title: `Lagerplatz vor ${site.name}`,
+    sub: `${esc(siteTypeName(site))} · ${swatch(f)}${esc(FACTIONS[f].name)} · ${repPill(f)}`,
+    tabs: [],
+    body: `<p class="lede">Hier, außer Reichweite der Schützen auf der Mauer, schlägt dein Aufgebot sein Feldlager auf. Die Söldner ziehen von hinten heran, vor den Zelten stellen sie das Trebuchet auf.</p>
+      <div class="actions">${am || `<div class="notice"><p>Vor ${esc(site.name)} lässt sich gerade keine Belagerung beginnen.</p></div>`}</div>`,
+  };
 }
 
 // ---------------------------------------------------------------- Erobern und Halten (holdings.js)
@@ -2831,7 +2845,9 @@ function mapPanel() {
               if (d < bd) { bd = d; best = s; }
             }
           }
-          const tip = best ? `${best.name} · ${best.klein ? 'Weiler' : siteTypeName(best)}` : '';
+          const wq = miniToWorld(q.x, q.y, mapView);
+          const lmTip = mapLod(mapState.zoom) >= 3 && (G.lagerMarken || []).find((m) => Math.hypot(m.x - wq.x, m.y - wq.y) * mapView.s < Math.min(9, bd));
+          const tip = lmTip ? `Lagerplatz vor ${lmTip.site.name} · Klick: hinziehen und belagern` : best ? `${best.name} · ${best.klein ? 'Weiler' : siteTypeName(best)}` : '';
           if (cv.title !== tip) cv.title = tip;
           return;
         }
@@ -2855,6 +2871,15 @@ function mapPanel() {
         let target = wp, site = null, best = 7 / Math.max(1, mapView.s);
         best = Math.max(best, 4);
         for (const s of G.world.sites) { const dd = Math.hypot(s.x - wp.x, s.y - wp.y); if (dd < best) { best = dd; site = s; target = s; } }
+        // Ein Lagerplatz (Zelt vor einer feindlichen Burg, W3) liegt näher als jeder Ort: dorthin, dann gleich die Tafel
+        const dSite = site ? Math.hypot(site.x - wp.x, site.y - wp.y) : Infinity;
+        const lm = (G.lagerMarken || []).find((m) => { const dl = Math.hypot(m.x - wp.x, m.y - wp.y); return dl < dSite && dl * mapView.s < 10; });
+        if (lm && setPlayerPath(lm.x, lm.y)) {
+          G.pendingSite = null; G.pendingLager = { site: lm.site, x: lm.x, y: lm.y };
+          log(`Du ziehst zum Lagerplatz vor ${lm.site.name}.`);
+          closePanel();
+          return;
+        }
         travelTo(target, site);
       };
       cv.onwheel = (e) => {
@@ -3417,12 +3442,13 @@ const ACTIONS = {
   castleall: () => { G.ui.arg = null; G.ui.tab = 'ausbau'; byId('panel-body').scrollTop = 0; },
   hire: (d) => hire(Number(d.i)),
   besiege: (d) => {
-    const site = G.ui.arg, n = Number(d.n);
+    // Aus der Ortstafel kommt der Ort, vom Lagerplatz (W3) Ort und Lagerstelle
+    const a = G.ui.arg, site = a && a.site ? a.site : a, camp = a && a.camp ? a.camp : null, n = Number(d.n);
     // Hat sich seit dem Öffnen der Tafel etwas geändert (Kampf in der Nähe, Gold), sagt es die Tafel deutlich
     const block = besiegeBlock(site, n);
     if (block) { log(block, 'bad'); refreshPanel(); return; }
     const bh = burgHerr(site);
-    confirmDialog(bh ? `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold. Fällt die Burg, zahlt ${herrName(bh)} Lösegeld und wird dein Vasall.${herrInFehde(bh) ? '' : ' Ohne Fehdebrief gilt das als Überfall: Er sagt dir die Fehde an.'}` : `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold, und die ${FACTIONS[site.faction].short} werden dir das nicht verzeihen (Ansehen −25 sofort).`, 'Belagern', () => { if (startOwnSiege(site, n)) closePanel(); else refreshPanel(); });
+    confirmDialog(bh ? `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold. Fällt die Burg, zahlt ${herrName(bh)} Lösegeld und wird dein Vasall.${herrInFehde(bh) ? '' : ' Ohne Fehdebrief gilt das als Überfall: Er sagt dir die Fehde an.'}` : `${site.name} mit ${n} Söldnern belagern? Das kostet ${levyCost(n)} Gold, und die ${FACTIONS[site.faction].short} werden dir das nicht verzeihen (Ansehen −25 sofort).`, 'Belagern', () => { if (startOwnSiege(site, n, camp)) closePanel(); else refreshPanel(); });
   },
   sabort: () => confirmDialog('Die Belagerung aufgeben? Die Söldner ziehen ab, das Handgeld ist fort.', 'Aufgeben', () => { abortOwnSiege(); closePanel(); }),
   warswear: (d) => {

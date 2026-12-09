@@ -2110,6 +2110,28 @@ function drawLonghall(c, b) {
 const CAMP_TENT = { '#6d6a4a': 1, '#7a6a4a': 1, '#8a7a5a': 1, '#6a5a3a': 1, '#5c6640': 1, '#d8ccb0': 1 };
 // Zelte: an Lagerfeuern, bei den Waldleuten und in der Burgruine das Flickzelt, auf dem Markt und vor belagerten Städten das runde
 // Prunkzelt in der Farbe des Zelts
+// Lagerplatz (W3): Steinkreis für das Lagerfeuer, daneben ein Pflock mit einem Wimpel in deiner Farbe
+function drawLagerMarke(c, m) {
+  const t = performance.now() / 1000, col = playerColor();
+  const [cx, cy] = P(m.x, m.y, 0);
+  c.fillStyle = 'rgba(60,40,20,0.22)';
+  c.beginPath(); c.ellipse(cx, cy, 9, 4.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#8d877c'; c.strokeStyle = '#4e4a43'; c.lineWidth = 0.6;
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2, sx = cx + Math.cos(a) * 7, sy = cy + Math.sin(a) * 3.5;
+    c.beginPath(); c.ellipse(sx, sy, 1.7, 1.1, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  }
+  const [bx, by] = P(m.x + 0.9, m.y - 0.3, 0), [tx, ty] = P(m.x + 0.9, m.y - 0.3, 30);
+  c.strokeStyle = '#5a3d22'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(bx, by); c.lineTo(tx, ty); c.stroke();
+  const w = Math.sin(t * 3.1) * 1.6, w2 = Math.sin(t * 3.1 + 1.2) * 2.2;
+  c.fillStyle = col; c.strokeStyle = shade(col, 0.6); c.lineWidth = 0.7;
+  c.beginPath(); c.moveTo(tx, ty + 1);
+  c.quadraticCurveTo(tx + 7, ty + 1 + w, tx + 15, ty + 4 + w2);
+  c.quadraticCurveTo(tx + 7, ty + 7 + w, tx, ty + 9);
+  c.closePath(); c.fill(); c.stroke();
+}
+
 function drawTent(c, b) {
   const camp = CAMP_TENT[b.color] || (b.site && String(b.site).startsWith('feuer'));
   const tn = camp ? 'zelt_lager' : 'zelt_markt';
@@ -9663,6 +9685,8 @@ export function render() {
     }
     for (const sh of sg.shots) objs.push({ d: 1e6, z: 0, f: (c) => drawSiegeShot(c, sh) });
   }
+  // Lagerplatz vor feindlichen Burgen (W3, main.js): Pflock mit Wimpel in deiner Farbe und ein Steinkreis
+  for (const m of G.lagerMarken || []) if (inView(m.x, m.y)) objs.push({ d: m.x + m.y, z: zAt(m.x, m.y), f: (c) => drawLagerMarke(c, m) });
   for (const part of tourneyParts()) if (inView(part.x, part.y)) objs.push(part);
   // Zunftschilder deiner Betriebe (betriebe.js)
   for (const sc of betriebSchilder()) if (inView(sc.x, sc.y)) objs.push({ d: sc.x + sc.y + 0.6, z: zAt(sc.x, sc.y), f: (c) => drawBetriebSchild(c, sc) });
@@ -10408,6 +10432,14 @@ export function drawMap(c, w, h, opts = {}) {
   if (lod >= 2) drawCommanders(c, v, w, h, big, lod);
   // Grafen, Sheriffs und Bischöfe (herren.js) in der nahen Stufe
   if (big && lod >= 3 && G.drawHerrenMap) G.drawHerrenMap(c, v, w, h, miniPos);
+  // Lagerplätze vor feindlichen Burgen in der Nähe (W3): ein kleines Zelt in deiner Farbe
+  if (big && lod >= 3) for (const m of G.lagerMarken || []) {
+    const q = miniPos(m.x, m.y, v);
+    if (q.x < -8 || q.y < -8 || q.x > w + 8 || q.y > h + 8) continue;
+    c.fillStyle = playerColor(); c.strokeStyle = 'rgba(20,12,6,0.9)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(q.x, q.y - 6); c.lineTo(q.x + 5, q.y + 3); c.lineTo(q.x - 5, q.y + 3); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(q.x, q.y - 6); c.lineTo(q.x, q.y - 10); c.stroke();
+  }
   c.textAlign = 'center';
   for (const { mk, q, r, cap } of marks) {
     const k = big ? 0.35 : ((G.time || 0) * 0.8) % 1;

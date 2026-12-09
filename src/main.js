@@ -21,15 +21,15 @@ import { burnOuterPlots, castleSite, castleBonusAt, dailyBalance, dailyCastle, r
 import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHoldings, loseHolding } from './holdings.js';
 import { callStorm } from './siege.js';
 import { startTrip, planTrip, updateTrips } from './travels.js';
-import { initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport } from './war.js';
+import { initWar, dailyWar, swearTo, takeSeat, war, sideOfSeat, sendSupport, allegiance, theaterOf } from './war.js';
 import { initCommanders, updateCommanders, dailyCommanders } from './heerfuehrer.js';
 import { DIFFICULTY } from './lehen.js';
-import { dailyHerrpolitik, herrPol, herrFehdeAnsagen, herrErobert } from './herrpolitik.js';
+import { dailyHerrpolitik, herrPol, herrFehdeAnsagen, herrErobert, burgHerr, herrInFehde } from './herrpolitik.js';
 import { changeHerrRel } from './fehden.js';
 import { endSiegeNow, dailySiege } from './siege.js';
 import { tollTick, tollStations, siteEco, fairsNow, netSize, dailyWirtschaft } from './wirtschaft.js';
 import { EXTRAS, extrasPool, extraById, assignExtra, buyExtra, buyRelic, relicOffer, extraOffers, supplyState, dailySupply, rationsInCargo, extrasMorale, enemyDread, dailyOmens, isTruceDay, weekday, afterBattle, canRally } from './reliquien.js';
-import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite } from './siege.js';
+import { applyDamage, restoreSiege, startSiege, siegeStatus, nearSiegeCamp, isSiegeGroup, posternNear, usePostern, posternRoute, setHomeGate, homeGateClosed, hasHomeGate, homeSite, lagerPunkt, imLagerBand } from './siege.js';
 import { initDynamics, applyCons, updateDynamics, raidVictim, startRaid } from './dynamics.js';
 import { updateTourney, joustPress, tourneyStatus, dailyTourney, joinTourney, findLists, tourneyRects, heroldAnsprechen, istHerold } from './tournament.js';
 import { initWeather, updateWeather, precip } from './weather.js';
@@ -48,7 +48,7 @@ import {
 import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole, seatIds, lobbySeatInfo } from './mp.js';
 import { drawLobbyMap, lobbyMapPick } from './shiremap.js';
-import './pvp.js';
+import { pvpState } from './pvp.js';
 import './mpwelt.js';
 import './mpdorf.js';
 import './mpturnier.js';
@@ -60,7 +60,7 @@ import { initLobby } from './lobby.js';
 import { bannerOrder, bannerGoto, bannerAngriffAuf, troopsAufstellen, bannerRuheWahl, bannerRuheSelected, bannerRuheAktiv, bannerAufstellungAus, bannerFormKey, bannerSelect, bannerSelectAll, bannerPause, bannerSlow, bannerPaused, bannerTimeScale, troopsHold, bannerShow, probeBattle, bannerHud, bannerForm, makeTroop, troopOffers, hireTroops, newBanner, bannerList, troopList, startBannerBattle, bannerDuel, setGarrison } from './banner.js';
 import { introWanted, startIntro } from './intro.js';
 import { nearestWalkable, isWalkable } from './world.js';
-import { SHIRES } from './shires.js';
+import { SHIRES, shireOwner, isHumanOwner } from './shires.js';
 import { giveAlms, dorfBeleben } from './life.js';
 import { rescueCondemned, updateJustice, canRescue, gallowsFor, vuName } from './justice.js';
 import { darkness, seasonIndex, hourOf } from './sim.js';
@@ -698,6 +698,46 @@ function checkPois(dt) {
   }
 }
 
+// ---------------------------------------------------------------- Lagerplatz vor feindlichen Burgen (W3)
+// Vor einer Grafschaftsburg, die dir feind ist, zeigt ein Steinkreis mit Wimpel den Lagerplatz. Dort oder irgendwo im
+// Band rings um die Burg (außerhalb der Bogenschussweite) beginnst du mit E die Belagerung, ohne erst hineinzugehen.
+function lagerFeind(s) {
+  if (isHostileFaction(s.faction)) return true;
+  const bh = burgHerr(s);
+  if (bh && herrInFehde(bh)) return true;
+  const o = shireOwner(s.id);
+  if (G.mp && G.mp.seat && isHumanOwner(o) && o.slice(2) !== G.mp.seat && pvpState(G.mp.seat, o.slice(2)) === 'fehde') return true;
+  // Im Krieg: Burgen der Gegenseite dessen, dem du die Treue geschworen hast
+  const al = allegiance(), th = theaterOf(s), side = th && al ? sideOfSeat(th, s) : null;
+  return !!(side && side !== al);
+}
+// Feindliche Grafschaftsburgen in der Nähe (alle 2 s neu); ihren Lagerplatz zeichnet render.js
+let lagerT = 0;
+function lagerZiele(dt) {
+  lagerT -= dt;
+  if (lagerT > 0) return;
+  lagerT = 2;
+  const p = G.s.player, out = [];
+  if (!G.siege && !G.s.captive) for (const s of G.world.sites) {
+    if (s.type !== 'burg' || !SHIRES[s.id] || Math.abs(s.x - p.x) > 70 || Math.abs(s.y - p.y) > 70) continue;
+    if (isHeld(s) || isHomeBase(s) || !lagerFeind(s)) continue;
+    const pt = lagerPunkt(s);
+    if (pt) out.push({ site: s, x: pt.x, y: pt.y });
+  }
+  G.lagerMarken = out;
+}
+// Stehst du im Band vor einer dieser Burgen, gilt deine Stelle als Lagerplatz (nah am Pflock: der Pflock selbst)
+function lagerHier() {
+  if (G.siege) return null;
+  const p = G.s.player;
+  for (const m of G.lagerMarken || []) {
+    if (!imLagerBand(m.site, p.x, p.y)) continue;
+    return { site: m.site, camp: Math.hypot(m.x - p.x, m.y - p.y) < 2.5 ? { x: m.x, y: m.y } : { x: p.x, y: p.y } };
+  }
+  return null;
+}
+function openLager(l) { G.pendingLager = null; G.s.player.path = null; openPanel('lager', l); }
+
 function nearestSite() {
   const p = G.s.player;
   let best = null, bd = Infinity;
@@ -730,7 +770,12 @@ function interactHere() {
   if (s) enterSite(s);
   else if (flotteNahe() && !inCombat()) flotteEinschiffen();
   else if (nearSiegeCamp()) { G.pendingCamp = false; G.s.player.path = null; openPanel('siege'); }
-  else { const fc = nearestForestCamp(); if (fc && !inCombat()) { G.s.player.path = null; openPanel('camp', fc); } }
+  else {
+    const fc = nearestForestCamp();
+    if (fc && !inCombat()) { G.s.player.path = null; openPanel('camp', fc); return; }
+    const l = !inCombat() && lagerHier();
+    if (l) openLager(l);
+  }
 }
 
 // Eigene Burg: Ein Klick auf ein Gebäude oder einen Bauplatz öffnet nur dieses Gebäude,
@@ -782,6 +827,10 @@ function checkNearSite() {
   if (pb && !inCombat() && Math.hypot(pb.x - G.s.player.x, pb.y - G.s.player.y) < pb.r) { openCastleBuilding(pb); return; }
   if (pb && !G.s.player.path) G.pendingBuild = null;
   if (!s && G.pendingCamp && nearSiegeCamp() && !inCombat()) { interactHere(); return; }
+  // Über die Karte zum Lagerplatz gereist (ui.js): angekommen, gleich die Tafel
+  const pl = G.pendingLager;
+  if (pl && !s && !inCombat() && Math.hypot(pl.x - G.s.player.x, pl.y - G.s.player.y) < 2.5) { const l = lagerHier(); if (l && l.site === pl.site) { openLager(l); return; } }
+  if (pl && !G.s.player.path) G.pendingLager = null;
   const pp = G.pendingPostern;
   if (pp && posternNear()) {
     G.pendingPostern = null;
@@ -804,6 +853,9 @@ function checkNearSite() {
   } else if (!s && nearestForestCamp() && !inCombat()) {
     const fc = nearestForestCamp();
     showPrompt(`<kbd>E</kbd> ${esc(fc.name)}: ${fc.camp === 'soeldner' ? 'Söldner anheuern, handeln' : 'handeln'}${G.s.freedAt && G.s.freedAt[fc.id] ? ' · <b>ein Geretteter wartet</b>' : ''}${battleText(' · ')}`);
+  } else if (!s && !inCombat() && lagerHier()) {
+    const l = lagerHier();
+    showPrompt(`<kbd>E</kbd> Lagerplatz vor ${esc(l.site.name)}: hier das Feldlager aufschlagen und belagern${battleText(' · ')}`);
   } else if (s && !inCombat()) {
     const blocked = s.faction && isHostileFaction(s.faction) && !isHeld(s) && !isHomeBase(s);
     showPrompt(`<kbd>E</kbd> ${isHomeBase(s) ? `Burg ${esc(homeName())} verwalten` : isHeld(s) ? `Deine Burg ${esc(s.name)} verwalten` : `${esc(s.name)} betreten`}${blocked ? ' <span class="warn">(feindlich)</span>' : ''}${battleText(' · ')}`);
@@ -1541,6 +1593,7 @@ function frameBody(now, ohneBild = false) {
       updateFx(dt);
       checkNearSite();
       checkPois(dt);
+      lagerZiele(dt);
       // Zollstellen an Brücken und vor Stadttoren (wirtschaft.js)
       tollTick(dt);
     }

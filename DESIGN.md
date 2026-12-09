@@ -2659,3 +2659,16 @@ Was sich nicht ändert:
 - Einquartieren (`quartier(on)`, nur auf der eigenen Burg, nicht in der Schlacht): alle Feldbanner außer deinem bekommen `b.quartier`, das Gefolge `status = 'garnison'` mit `c.quartier`. `inBurg(b)` = Garnison oder Quartier; überall, wo Garnisonsbanner aus dem Feld fallen, gilt jetzt `inBurg`. Die Grenze von drei Garnisonsbannern zählt nur `b.garnison`. Gespeichert: `quartier`, `mauer` je Banner, `quartier` je Gefährte.
 - Tafel Gefolge → Banner: Knopf „Auf die Mauer“/„In den Hof“ je Banner in der Burg, Zeile „Einquartieren“ mit beiden Richtungen.
 - Probe: `w2_probe.cjs` (Stufe 1 und 2: Posten, hinauf, auf Mauerfeldern, hinab; Knöpfe; Quartier hin und zurück; Belagerung der Heimburg: nur Schützen oben).
+
+**Lagerplatz vor feindlichen Orten (W3).** siege.js, main.js, ui.js, render.js, holdings.js, mpwelt.js:
+- siege.js `lagerPunkt(s)`: Punkt auf dem Kreis `campDist(s) + 1,5` um den Ort, ab Süden abwechselnd links und rechts in 48 Schritten gesucht; begehbar, gleiche Landmasse (`landAt`), nicht im Abstand 3 zu einer Straße (`nahStrasse`), sonst der erste begehbare als Notfall. Zwischenspeicher je Welt und Ort, neu gesucht, wenn der Punkt nicht mehr begehbar ist.
+- `imLagerBand(s, x, y)`: Abstand zwischen `campDist(s) - 1` und `campDist(s) + LAGER_BAND` (10), begehbar, gleiche Landmasse.
+- `findCamp(target, fest)`: mit `fest` steht das Lager fest, gesucht werden nur Herkunft und Weg der Söldner. `startSiege` nimmt `opts.camp` nur, wenn es im Band liegt.
+- main.js `lagerFeind(s)`: feindliche Partei (`isHostileFaction`), Burgherr in Fehde (`burgHerr`, `herrInFehde`), Mitspieler-Besitzer in Fehde (`pvpState`), im Krieg andere Seite (`sideOfSeat` gegen `allegiance()`).
+- `lagerZiele(dt)` alle 2 s: ohne laufende Belagerung und nicht gefangen alle Burgen und Grafschaftssitze bis 70 Felder, nicht eigen, nicht Heimat, feindlich → `G.lagerMarken = [{site, x, y}]`.
+- `lagerHier()`: erste Marke, in deren Band der Held steht; Lager am Markenpunkt, wenn er näher als 2,5 Felder ist, sonst an seiner Stelle. Ansage über `showPrompt`, E in `interactHere` (nach dem Waldlager) öffnet `openPanel('lager', {site, camp})`.
+- ui.js `lagerPanel`: Kopf wie die Ortstafel, Text, `besiegeActions(site)`. Die Aktion `besiege` liest `G.ui.arg.site` und `.camp` und ruft `startOwnSiege(site, n, camp)`.
+- Karte: Klick nahe einer Marke (näher als der nächste Ort, unter 10 px) setzt `G.pendingLager` und den Weg; `checkNearSite` öffnet die Tafel bei Ankunft. Tooltip „Lagerplatz vor X“. Zelt in Spielerfarbe ab lod 3.
+- render.js `drawLagerMarke`: neun Steine im Kreis, Pfahl, wehender Wimpel in `playerColor()`.
+- Mehrspieler: `G.mpOwnSiege(s, n, cost, camp)` schickt `camp`, der Gastgeber prüft die Zahlen und gibt sie an `startSiege` weiter (dort wieder `imLagerBand`).
+- Probe: `w3_probe.cjs` (Marke, Ansage, Tafel, Lager genau am Platz und an eigener Stelle, Aufgebot kommt an, keine Marke vor freundlicher Burg, Kartenklick).

@@ -287,15 +287,16 @@ function levyUnits(s, n) {
   };
 }
 
-export function startOwnSiege(s, n) {
+// camp: Lagerplatz, den du selbst gewählt hast (W3); ohne ihn sucht das Aufgebot sich einen
+export function startOwnSiege(s, n, camp = null) {
   const why = besiegeBlock(s, n);
   if (why) { log(why, 'bad'); return false; }
   // Mehrspieler-Gast: Der Gastgeber stellt das Aufgebot auf und rechnet die Belagerung (mpwelt.js)
   if (G.onBreach) G.onBreach(s, 'belagerung');
-  if (G.mpOwnSiege && G.mpOwnSiege(s, n, levyCost(n))) return true;
+  if (G.mpOwnSiege && G.mpOwnSiege(s, n, levyCost(n), camp)) return true;
   const human = isHumanOwner(shireOwner(s.id));
   const helpers = siegeHelpers(s);
-  if (!startSiege(s, 'heer_spieler', null, { makeUnits: levyUnits(s, n), lead: true })) {
+  if (!startSiege(s, 'heer_spieler', null, { makeUnits: levyUnits(s, n), lead: true, camp })) {
     log(`Vor ${s.name} findet sich kein Platz für ein Feldlager.`, 'bad');
     return false;
   }
@@ -311,7 +312,7 @@ export function startOwnSiege(s, n) {
     for (const f of Object.keys(FACTIONS)) if (rivalsOf(f, s.faction)) changeRep(f, 4);
   }
   const help = helpers.map((h) => `${h.n} ${FACTIONS[h.f].short}`).join(', ');
-  log(`Du rufst dein Aufgebot zusammen: ${n} Söldner mit Trebuchet${help ? `, dazu schicken deine Verbündeten Männer (${help})` : ''}. Sie ziehen vor ${s.name} und schlagen ein Feldlager auf. Im Lager (E) gibst du das Zeichen zum Sturm.`, 'gold');
+  log(`Du rufst dein Aufgebot zusammen: ${n} Söldner mit Trebuchet${help ? `, dazu schicken deine Verbündeten Männer (${help})` : ''}. Sie ziehen vor ${s.name} und schlagen ${camp ? 'an deinem Lagerplatz ' : ''}ein Feldlager auf. Im Lager (E) gibst du das Zeichen zum Sturm.`, 'gold');
   return true;
 }
 

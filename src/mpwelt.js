@@ -492,10 +492,10 @@ mpOn('belagerungEnde', (mp, from, d) => {
 // Ein Gast führt eine Belagerung an: Der Gastgeber stellt sein Aufgebot in seiner Farbe auf
 // Verbündete Herren und Vasallen des Gastes (herrpolitik.js herrHelfer) schicken Männer in ihren Farben mit; hält ein Herr
 // die Burg und liegt nicht mit dem Gast in Fehde, wird daraus jetzt eine
-G.mpOwnSiege = (s, n, cost) => {
+G.mpOwnSiege = (s, n, cost, camp = null) => {
   if (!isGuest()) return false;
   const hilfe = (G.herrHelferFuer ? G.herrHelferFuer(s) : []).map((h) => ({ n: h.n, color: h.color }));
-  mpCommand('belagern', { site: s.id, n, color: G.s.color, hilfe }, (r) => {
+  mpCommand('belagern', { site: s.id, n, color: G.s.color, hilfe, camp: camp ? { x: +camp.x, y: +camp.y } : null }, (r) => {
     if (r && r.ok) {
       G.s.gold -= cost;
       if (G.herrBelagerungBeginnt) G.herrBelagerungBeginnt(s);
@@ -521,7 +521,9 @@ mpAddCommand('belagern', (mp, from, a) => {
     for (const h of hilfe) for (let j = 0; j < h.n; j++) { const m = makeNpc(j % 3 === 2 ? 'armbrust' : 'soldat', pos.x + rand(-1, 1), pos.y + rand(-1, 1), bonus); m.tunic = h.color; m.livery = h.color; m.ally = 'herr'; out.push(m); }
     return out;
   };
-  if (!startSiege(s, 'heer_spieler', null, { makeUnits: make })) return { ok: false };
+  // Lagerplatz des Gastes (W3): nur, wenn er im erlaubten Band vor der Burg liegt (startSiege prüft das)
+  const camp = a.camp && Number.isFinite(+a.camp.x) && Number.isFinite(+a.camp.y) ? { x: +a.camp.x, y: +a.camp.y } : null;
+  if (!startSiege(s, 'heer_spieler', null, { makeUnits: make, camp })) return { ok: false };
   const sg = G.siege;
   sg.leadSeat = seat; sg.sides = { [seat]: 'att' };
   if (victim && victim !== mp.seat) sg.sides[victim] = 'def';

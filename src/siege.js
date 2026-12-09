@@ -160,11 +160,11 @@ function nahStrasse(W, x, y, r) {
   return false;
 }
 // Lager vor dem Ort, bevorzugt auf der Seite der Straße zum Tor, aber neben der Straße (nicht im Torweg), und der Weg dorthin
-function findCamp(target) {
+function findCamp(target, fest = null) {
   const W = G.world;
   let camp = null, from = null, path = null;
   for (let tries = 0; tries < 8 && !path; tries++) {
-    camp = null; from = null;
+    camp = fest ? { x: fest.x, y: fest.y } : null; from = null;
     let notfall = null;
     for (let k = 0; k < 40 && !camp; k++) {
       const a = Math.PI * 0.5 + rand(-1.1, 1.1) + (tries % 2 ? Math.PI : 0) + (tries >= 4 ? rand(-1.6, 1.6) : 0), r = campDist(target) + rand(0, 3);
@@ -197,7 +197,39 @@ function campDist(s) {
   return (s.clear || 7) + 6;
 }
 
+// Lagerplatz vor einer Burg (W3): Dort beginnst du eine Belagerung von außen, ohne erst hineinzugehen. Ein fester
+// Vorschlag je Burg (außerhalb der Bogenschussweite, auf festem Boden, abseits der Straße); im Band ringsum darfst du
+// das Lager auch selbst aufschlagen, wo es dir passt.
+const LAGER_BAND = 10;
+let lagerWelt = null;
+const lagerCache = new Map();
+export function lagerPunkt(s) {
+  const W = G.world;
+  if (lagerWelt !== W) { lagerWelt = W; lagerCache.clear(); }
+  const alt = lagerCache.get(s.id);
+  if (alt !== undefined && (!alt || isWalkable(W, alt.x, alt.y))) return alt;
+  const r = campDist(s) + 1.5;
+  let pt = null, notfall = null;
+  // Von Süden aus (dorthin blickt die Kamera) abwechselnd links und rechts herum
+  for (let k = 0; k < 48 && !pt; k++) {
+    const a = Math.PI * 0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 24);
+    const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
+    if (!isWalkable(W, x, y) || landAt(W, x, y) !== s.land) continue;
+    if (!nahStrasse(W, x, y, 3)) pt = { x, y };
+    else if (!notfall) notfall = { x, y };
+  }
+  pt = pt || notfall;
+  lagerCache.set(s.id, pt);
+  return pt;
+}
+// Steht (x, y) im Band, in dem ein Lager vor s liegen darf?
+export function imLagerBand(s, x, y) {
+  const d = Math.hypot(x - s.x, y - s.y), r = campDist(s);
+  return d >= r - 1 && d <= r + LAGER_BAND && isWalkable(G.world, x, y) && landAt(G.world, x, y) === s.land;
+}
+
 // opts.makeUnits(pos): eigene Truppen statt der üblichen des Heeres (dein Aufgebot, holdings.js); opts.lead: du führst
+// opts.camp: das Lager steht genau dort (Lagerplatz, W3)
 export function startSiege(target = null, armyType = null, scale = null, opts = {}) {
   if (G.siege) return false;
   const W = G.world, p = G.s.player, land = landAt(W, p.x, p.y);
@@ -209,7 +241,7 @@ export function startSiege(target = null, armyType = null, scale = null, opts = 
     target = pick(cand);
     armyType = ATTACKER[target.faction][target.realm];
   }
-  const fc = findCamp(target);
+  const fc = findCamp(target, opts.camp && imLagerBand(target, opts.camp.x, opts.camp.y) ? opts.camp : null);
   if (!fc) return false;
   const { camp, from, path } = fc;
   const sz = scale ?? ((G.fpsAvg || 60) >= 40 ? 0.8 : 0.6);
