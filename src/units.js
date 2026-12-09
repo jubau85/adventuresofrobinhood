@@ -1509,6 +1509,22 @@ export function notwehrFeind(u) {
   if (v.team !== 'remote' && !isEnemy(u, v)) return null;
   return Math.hypot(v.x - u.x, v.y - u.y) <= u.st.range + (u.st.ranged ? 0.5 : 1.2) ? v : null;
 }
+// Befehl „Folgen“ (Spieltest: „Die reiten auch in die Feinde und lassen sich abschießen“): Das Gefolge bleibt beim
+// Helden und schützt ihn. Es greift an, wer dem Helden zu nahe kommt, wen der Held selbst angreift und wer sie eben
+// getroffen hat; Schützen schießen von ihrem Platz aus auf alles in Reichweite. Einem Gegner, der weiter weg ist,
+// setzt niemand nach, und wer sich vom Helden entfernt, wird losgelassen. Ausschwärmen gibt es nur auf „Angriff“.
+const FOLGE_NAH = 4.5, FOLGE_LEINE = 8;
+export function folgeFeind(u, p) {
+  const t = p.attackTarget;
+  if (t && !t.dead && t.hp > 0 && isEnemy(u, t) && Math.hypot(t.x - p.x, t.y - p.y) < FOLGE_LEINE) return t;
+  const nw = notwehrFeind(u);
+  if (nw) return nw;
+  if (u.st.ranged) {
+    const e = nearestEnemy(u, u.st.range, u);
+    return e && Math.hypot(e.x - p.x, e.y - p.y) < u.st.range + FOLGE_NAH ? e : null;
+  }
+  return nearestEnemy(u, FOLGE_NAH, p) || nearestEnemy(u, u.st.range + 0.5);
+}
 export function rueckzugZiel(u, k) {
   const c = castleSite();
   if (!c || Math.hypot(c.x - u.x, c.y - u.y) > RUECKZUG_WEIT) return null;
@@ -1532,7 +1548,8 @@ function updateCompanion(u, k, dt) {
   let enemy = null;
   if (order === 'rueckzug') enemy = notwehrFeind(u);
   else if (order === 'halten') enemy = nearestEnemy(u, u.st.range + 1.5) || nearestBeast(u, u.st.range + 1.5);
-  else enemy = nearestEnemy(u, order === 'angriff' ? 16 : 9, p) || nearestEnemy(u, u.st.range + 0.5) || nearestBeast(u, 12);
+  else if (order === 'angriff') enemy = nearestEnemy(u, 16, p) || nearestEnemy(u, u.st.range + 0.5) || nearestBeast(u, 12);
+  else enemy = folgeFeind(u, p) || nearestBeast(u, u.st.ranged ? u.st.range : 4);
   if (enemy) { engage(u, enemy, dt); return; }
   // Bogenschützen im Gefolge schießen bei der Jagd mit
   const prey = p.huntTarget;

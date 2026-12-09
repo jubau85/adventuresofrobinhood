@@ -29,7 +29,7 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, unitSpeed, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
-  notwehrFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild,
+  notwehrFeind, folgeFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
@@ -987,7 +987,8 @@ function troopMarch(u, slot, dt, k = 0) {
   }
   if (!heim && Math.hypot(u.x - ref.x, u.y - ref.y) > 32) { nachlaufen(u, ref.x, ref.y, dt); return; }
   if (!u.priest) {
-    const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : nearestEnemy(u, order === 'angriff' ? 14 : 8, p) || nearestEnemy(u, u.st.range + 0.5);
+    // Beim Folgen bleiben die Truppen beim Helden, statt in jeden Feind in der Nähe zu laufen (units.js folgeFeind)
+    const e = order === 'rueckzug' ? notwehrFeind(u) : order === 'halten' ? nearestEnemy(u, u.st.range + 1.5) : order === 'angriff' ? nearestEnemy(u, 14, p) || nearestEnemy(u, u.st.range + 0.5) : folgeFeind(u, p);
     if (e) { troopEngage(u, e, dt); return; }
   }
   if (heim) { rueckzugGehen(u, heim, dt); return; }

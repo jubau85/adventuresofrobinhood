@@ -1079,7 +1079,7 @@ function setOrder(o) {
   // In der Bannerschlacht gilt der Befehl deinem Banner (banner.js)
   // In der Bannerschlacht gilt er den gewählten Bannern (ohne Auswahl deinem); ob sie gehorchen, entscheiden ihre Führer
   if (G.bb) { bannerOrder(o); renderBattleBar(true); return; }
-  log({ folgen: 'Gefolge: Folgt mir!', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!', rueckzug: 'Gefolge: Rückzug! Greift niemanden an, wehrt euch nur. Ist die Burg nah, zurück in den Hof.' }[o]);
+  log({ folgen: 'Gefolge: Folgt mir! Sie bleiben bei dir und schützen dich, statt dem Feind nachzulaufen.', halten: 'Gefolge: Stellung halten!', angriff: 'Gefolge: Angriff!', rueckzug: 'Gefolge: Rückzug! Greift niemanden an, wehrt euch nur. Ist die Burg nah, zurück in den Hof.' }[o]);
 }
 
 // Rechtsklick: Gefolge und Truppen ziehen dorthin und halten den Platz; in der Schlacht die gewählten Banner
