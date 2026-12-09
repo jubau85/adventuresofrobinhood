@@ -64,7 +64,7 @@ const WV_GRUPPEN = 180, WV_FIGUREN = 1800, WV_JE_GRUPPE = 250, WV_NAH = 45, WV_F
 // p.seat: für wen; im Kampf heißt die Gruppe nur für den, gegen den sie kämpft (foes)
 function encGroupFuer(g, p, now, st) {
   const lead = g.members[0];
-  const fl = (g.engaged && (!g.foes || g.foes.has(p.seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0);
+  const fl = (g.engaged && (!g.foes || g.foes.has(p.seat)) ? 1 : 0) | (g.provoked ? 2 : 0) | (g.army ? 4 : 0) | (g.defender ? 8 : 0) | (g.zollHalt ? 16 : 0);
   const ms = [];
   for (const m of g.members.slice(0, WV_JE_GRUPPE)) {
     const k = memberKey(m), v = st.voll.get(m.id);
@@ -146,7 +146,7 @@ mpOn('gruppen', (mp, from, d) => {
     g.faction = FACTIONS[faction] ? faction : null; g.herrHeer = typeof herrHeer === 'string' && herrHeer ? herrHeer : null; g.questId = questId || null; g.questOwner = qOwner || null; g.leadSeat = leadSeat || null;
     // Ein Herr (herren.js): Die Begegnung rechnet der Gast mit seinem eigenen Verhältnis zu ihm
     g.herrId = typeof herrId === 'string' && herrId ? herrId : null;
-    g.engaged = !!(fl & 1) || (g.localEngage || 0) > G.time; g.provoked = !!(fl & 2); g.army = !!(fl & 4); g.defender = fl & 8 ? 1 : null;
+    g.engaged = !!(fl & 1) || (g.localEngage || 0) > G.time; g.provoked = !!(fl & 2); g.army = !!(fl & 4); g.defender = fl & 8 ? 1 : null; g.zollStand = !!(fl & 16);
     g.tx = numW(x, g.x); g.ty = numW(y, g.y);
     const was = new Map(g.members.map((m) => [m.id, m])), keep = [];
     for (const q of ms.slice(0, 260)) {

@@ -347,8 +347,12 @@ export function tollTick(dt) {
   tollT = 0.4;
   const p = G.s && G.s.player;
   if (!p || p.dead || G.s.abroad) return;
+  if (G.mp && G.mp.role === 'guest') zollGast();
   for (const t of tollStations()) {
-    if (Math.abs(t.x - p.x) > 2.2 || Math.abs(t.y - p.y) > 2.2 || Math.hypot(t.x - p.x, t.y - p.y) > 2) continue;
+    if (Math.abs(t.x - p.x) > 3.2 || Math.abs(t.y - p.y) > 3.2) continue;
+    // Für den Herrn mit seinem Gefolge heben die Zöllner den Schlagbaum (W5)
+    if (!zollBelegt(t) && Math.hypot(t.x - p.x, t.y - p.y) < 3) t.offenBis = Math.max(t.offenBis || 0, G.time + 3);
+    if (Math.hypot(t.x - p.x, t.y - p.y) > 2) continue;
     const paid = G.s.tollPaid || (G.s.tollPaid = {});
     const key = `${t.site}:${t.kind}`;
     if (paid[key] === G.s.day) continue;
@@ -358,6 +362,8 @@ export function tollTick(dt) {
     if (r.why === 'leer') continue;
     paid[key] = G.s.day;
     if (!r.due) { if (free && free !== 'frei') log(free, 'good'); continue; }
+    // Ein Zöllner kommt heran und zählt die Ladung (nur zu sehen, du musst nicht warten)
+    if (!zollBelegt(t)) t.halt = { spieler: true, t0: G.time, bis: G.time + 4.5, wagen: { x: p.x, y: p.y } };
     if (G.s.gold >= r.due) {
       G.s.gold -= r.due;
       log(`${t.name}: Die Zöllner zählen deine Ladung und nehmen ${r.due} Gold (${Math.round(t.rate * 100)} % vom Wert).`, 'info');
@@ -374,5 +380,120 @@ export function tollTick(dt) {
     log(`${t.name}: Kein Gold für den Zoll. Die Zöllner behalten ${took.length} ${took.length === 1 ? 'Stück' : 'Stück'} deiner Ladung.`, 'bad');
   }
 }
+// ---------------------------------------------------------------- Zollkontrolle (W5)
+// Bauernkarren, Händlerwagen und Gaukler halten vor der Schranke. Ein Zöllner geht zum Wagen und sieht die Ladung
+// durch, dann hebt sich der Schlagbaum, und der Zug fährt weiter; wer danach kommt, wartet dahinter. Liegt die
+// Zollstelle in deinem Land, geht der Zoll an dich. Die Gruppen rechnet der Gastgeber; Gäste sehen den Halt über ein
+// Merkmal der Gruppe (mpwelt.js, Bit 16) und spielen den Zöllner selbst nach.
+// Der Wagen hält ZOLL_HALT Felder vor dem Schlagbaum; wer dahinter ankommt, wartet ZOLL_REIHE Felder weiter hinten
+const ZOLL_HALT = 2, ZOLL_REIHE = 2.6, ZOLL_ZEIT = [7, 10], ZOLL_OFFEN = 5, ZOLL_WAGEN = new Set(['karren', 'handel', 'gaukler']);
+let zollW = null, zollGrid = null;
+function zollGitter() {
+  const W = G.world;
+  if (zollW === W && zollGrid) return zollGrid;
+  zollW = W; zollGrid = new Map();
+  for (const t of tollStations()) {
+    const k = `${Math.floor(t.x / 16)},${Math.floor(t.y / 16)}`;
+    if (!zollGrid.has(k)) zollGrid.set(k, []);
+    zollGrid.get(k).push(t);
+  }
+  return zollGrid;
+}
+// Die nächste Zollstelle im Umkreis r (bis 16 Felder) oder null
+export function zollStelleBei(x, y, r) {
+  if (!G.world) return null;
+  const gr = zollGitter(), cx = Math.floor(x / 16), cy = Math.floor(y / 16);
+  let best = null, bd = r;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of gr.get(`${cx + i},${cy + j}`) || []) {
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+// Steht gerade jemand an der Schranke (ein Zug in der Kontrolle oder der Zöllner beim Helden)?
+export function zollBelegt(t) {
+  const h = t && t.halt;
+  if (!h) return false;
+  if (G.time > h.bis + 0.5 || (!h.spieler && !G.groups.includes(h.g))) { t.halt = null; if (h.spieler) t.offenBis = Math.max(t.offenBis || 0, G.time + 2); return false; }
+  return true;
+}
+const zollWagen = (g) => g.members.some((m) => m.wagon && ZOLL_WAGEN.has(m.wagon));
+// Aus dem Gruppenschritt (units.js): true, solange der Zug an der Schranke steht
+export function zollHalt(g) {
+  const h = g.zollHalt;
+  if (h) {
+    if (g.engaged || g.feud || !g.members.length) { zollLos(g, false); return false; }
+    if (G.time < h.bis) return true;
+    zollLos(g, true);
+    return false;
+  }
+  if (!g.path || g.army || g.engaged || g.feud || g.mirror || (g.zollChk || 0) > G.time) return false;
+  g.zollChk = G.time + 0.4;
+  if (!g.local || !zollWagen(g)) {
+    // Fußvolk, Pilger und Reiter gehen durch; der Schlagbaum hebt sich für sie
+    const t = zollStelleBei(g.x, g.y, 2.4);
+    if (t && !zollBelegt(t)) t.offenBis = Math.max(t.offenBis || 0, G.time + 3);
+    return false;
+  }
+  const t = zollStelleBei(g.x, g.y, ZOLL_HALT + ZOLL_REIHE);
+  if (!t || (g.zollDurch && g.zollDurch.includes(t.key || zollKey(t)))) return false;
+  // Nur wer auf die Schranke zufährt; wer schon vorbei ist, fährt weiter
+  const nx = g.path[g.pathI];
+  // Liegt die Schranke hinter dem Zug, lässt er sie aus (Fahrtrichtung, nicht Abstand: die Wegpunkte liegen oft weit auseinander)
+  if (nx && (nx.x - g.x) * (t.x - g.x) + (nx.y - g.y) * (t.y - g.y) < 0) { (g.zollDurch || (g.zollDurch = [])).push(zollKey(t)); return false; }
+  // Steht schon einer an der Schranke: mit Abstand dahinter warten, aber nicht ewig (nach 30 s ohne Kontrolle durch)
+  if (zollBelegt(t)) {
+    g.zollChk = 0;
+    if (!g.zollWarte) g.zollWarte = G.time;
+    if (G.time - g.zollWarte < 30) return true;
+    g.zollWarte = 0; (g.zollDurch || (g.zollDurch = [])).push(zollKey(t)); return false;
+  }
+  g.zollWarte = 0;
+  // Sonst bis an den Schlagbaum heranfahren
+  if (Math.hypot(g.x - t.x, g.y - t.y) > ZOLL_HALT) { g.zollChk = G.time + 0.1; return false; }
+  const wagen = g.members.find((m) => m.wagon) || g.members[0];
+  const bis = G.time + ZOLL_ZEIT[0] + Math.random() * (ZOLL_ZEIT[1] - ZOLL_ZEIT[0]);
+  g.zollHalt = { k: zollKey(t), t, bis };
+  t.halt = { g, t0: G.time, bis, wagen };
+  t.offenBis = 0;
+  zollEinnahme(t, g);
+  return true;
+}
+function zollKey(t) { return t.key || (t.key = `${t.site}:${t.kind}`); }
+function zollLos(g, fertig) {
+  const h = g.zollHalt;
+  g.zollHalt = null;
+  if (!h) return;
+  (g.zollDurch || (g.zollDurch = [])).push(h.k);
+  if (h.t.halt && h.t.halt.g === g) { h.t.halt = null; if (fertig) h.t.offenBis = G.time + ZOLL_OFFEN; }
+}
+// In deinem Land: Der Zoll der fremden Wagen geht an dich (Bauernkarren nach dem Wert der Ladung, Händler mehr)
+function zollEinnahme(t, g) {
+  const s = siteByIdW(t.site);
+  if (!s || !(G.ownLand && G.ownLand(s))) return;
+  const worth = g.load && GOODS[g.load.good] ? GOODS[g.load.good].base * g.load.n : g.type === 'haendler' ? 160 : 60;
+  const due = Math.max(1, Math.round(worth * t.rate));
+  G.s.gold += due;
+  G.s.zollEin = (G.s.zollEin || 0) + due;
+  const p = G.s.player;
+  if (p && Math.hypot(p.x - t.x, p.y - t.y) < 30) G.fx.push({ kind: 'text', x: t.x + 1.1, y: t.y - 0.9, text: `+${due} Zoll`, color: '#ffd84a', t: 0, dur: 2.2 });
+}
+function siteByIdW(id) { return G.world && G.world.sites.find((x) => x.id === id); }
+// Gast: Züge, die beim Gastgeber an der Schranke stehen (g.zollStand), zeigen hier dieselbe Kontrolle
+let zollGastFrueher = new Set();
+function zollGast() {
+  const jetzt = new Set();
+  for (const g of G.groups) {
+    if (!g.mirror || !g.zollStand || !g.members.length) continue;
+    const t = zollStelleBei(g.tx ?? g.x, g.ty ?? g.y, ZOLL_HALT + 1.5);
+    if (!t) continue;
+    jetzt.add(t);
+    if (!t.halt || t.halt.g !== g) t.halt = { g, t0: G.time, bis: G.time + 6, wagen: g.members.find((m) => m.wagon) || g.members[0], gast: true };
+    else t.halt.bis = Math.max(t.halt.bis, G.time + 2.2);
+  }
+  for (const t of zollGastFrueher) if (!jetzt.has(t) && t.halt && t.halt.gast) { t.halt = null; t.offenBis = G.time + ZOLL_OFFEN; }
+  zollGastFrueher = jetzt;
+}
+
 // Für die Tests: Zahl der Handelswege
 export function netSize() { return G.world ? tradeNet().length : 0; }

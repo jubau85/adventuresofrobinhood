@@ -28,6 +28,7 @@ import { shireFerryFactor } from './shires.js';
 import { armyVictory } from './war.js';
 import { cmdDest, cmdNoPath, cmdPathCheck, cmdHostile, cmdOfGroup } from './heerfuehrer.js';
 import { truceBreach } from './reliquien.js';
+import { zollHalt } from './wirtschaft.js';
 import { flotteAnBord, flotteTick } from './flotte.js';
 import { updateTroops, updateBannerMember, updateBannerBattle, bannerHit, bannerDown, troopDown, bannerHeroDown, bannerMarchDest, bannerRearSpot, armySlot } from './banner.js';
 
@@ -2111,6 +2112,8 @@ export function updateGroups(dt) {
       g.holdChk = G.time + 8; g.path = null; g.wait = rand(0, 2); g.arrived = false;
       if (!bel) g.hold = null;
     }
+    // W5: Karren halten an der Zollschranke (wirtschaft.js)
+    if ((g.path || g.zollHalt) && !g.army && zollHalt(g)) continue;
     if (!g.path) {
       if (g.wait > 0) { g.wait -= gdt; continue; }
       if (G.pathBudget > 0) { G.pathBudget--; const t0 = performance.now(); chooseDest(g); pathZeit(t0); }

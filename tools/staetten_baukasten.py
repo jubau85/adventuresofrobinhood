@@ -784,23 +784,28 @@ def zollhaus():
     return 3.6
 
 
-def schranke():
+def schranke(offen=False):
     """Schlagbaum über die Straße (vom Pfosten bei Spiel (−0,7; 0,7) zur Gabel bei (0,9; −0,9)): Pfosten, langer Baum
-    mit zwei roten Ringen, Gegengewicht aus Stein, Gabel am Ende."""
+    mit zwei roten Ringen, Gegengewicht aus Stein, Gabel am Ende. Offen: der Baum steht um den Pfosten hochgeklappt
+    (das Gegengewicht unten), die Gabel bleibt leer an der Straße."""
     a = (-0.7 * T, -0.7 * T); b = (0.9 * T, 0.9 * T)
     M = Mesh('schranke')
     box(M, a[0], a[1], 0, 0.3, 0.3, 1.35, 'balken')
     ux, uy = (b[0] - a[0]), (b[1] - a[1]); L_ = math.hypot(ux, uy); ux, uy = ux / L_, uy / L_
     za = 1.25; zb = 0.95
-    p0 = (a[0] - ux * 1.0, a[1] - uy * 1.0, za + 0.06)
-    balken(M, p0, (b[0], b[1], zb), 0.13, 'holz')
+    if offen:
+        th = math.radians(76)
+        P = lambda s_: (a[0] + ux * s_ * math.cos(th), a[1] + uy * s_ * math.cos(th), za + s_ * math.sin(th))
+    else:
+        P = lambda s_: (a[0] + ux * s_, a[1] + uy * s_, za + (zb - za) * s_ / L_)
+    p0 = P(-1.0); p0 = (p0[0], p0[1], p0[2] + 0.06)
+    balken(M, p0, P(L_), 0.13, 'holz')
     for t0 in (0.35, 0.7):
-        q0 = (a[0] + ux * L_ * t0, a[1] + uy * L_ * t0, za + (zb - za) * t0); q1 = (a[0] + ux * L_ * (t0 + 0.06), a[1] + uy * L_ * (t0 + 0.06), za + (zb - za) * (t0 + 0.06))
-        balken(M, q0, q1, 0.15, 'fetzen_rot')
-    box(M, p0[0], p0[1], za - 0.25, 0.42, 0.42, 0.36, 'quader')
+        balken(M, P(L_ * t0), P(L_ * (t0 + 0.06)), 0.15, 'fetzen_rot')
+    box(M, p0[0], p0[1], p0[2] - 0.31, 0.42, 0.42, 0.36, 'quader')
     for s_ in (-1, 1): balken(M, (b[0] + uy * 0.18 * s_, b[1] - ux * 0.18 * s_, 0), (b[0] + uy * 0.1 * s_, b[1] - ux * 0.1 * s_, zb + 0.1), 0.08, 'balken')
     M.done()
-    return 1.8
+    return 7.6 if offen else 1.8
 
 
 def ramme():
@@ -948,7 +953,7 @@ SZENEN = {
     'louvre_bau': (louvre_bau, 1100), 'reginald': (reginald, 1100), 'rundturm_ir': (lambda: rundturm_ir(False), 1200),
     'cashel': (lambda: rundturm_ir(True), 1200), 'messehalle': (messehalle, 1150), 'stonehenge': (stonehenge, 1100),
     'tor_huegel': (tor_huegel, 1500), 'abtei_brand': (abtei_brand, 1900),
-    'zollhaus': (zollhaus, 560), 'schranke': (schranke, 760), 'belagerungsturm': (belagerungsturm, 820),
+    'zollhaus': (zollhaus, 560), 'schranke': (schranke, 760), 'schranke_offen': (lambda: schranke(True), 1000), 'belagerungsturm': (belagerungsturm, 820),
     'belagerungsturm_bruecke': (lambda: belagerungsturm(True), 900), 'leitern': (leitern, 560), 'leiter_steil': (leiter_steil, 560),
     'mineneingang_1': (lambda: mineneingang(1), 560), 'mineneingang_2': (lambda: mineneingang(2), 560), 'balkenstapel': (balkenstapel, 460),
     'pferchzaun': (pferchzaun, 760),

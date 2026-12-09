@@ -1,4 +1,32 @@
 {
+"schranke_offen": {
+"zelle": [
+"schranke_offen",
+0,
+0,
+433,
+390
+],
+"p5": [
+55.0,
+101.97,
+0.3333
+]
+},
+"schranke_offen_winter": {
+"zelle": [
+"schranke_offen",
+433,
+0,
+433,
+390
+],
+"p5": [
+55.0,
+101.97,
+0.3333
+]
+},
 "abtei_brand": {
 "zelle": [
 "abtei_brand",
