@@ -131,13 +131,14 @@ ARTEN = {
         farben=dict(ruecken='#8c6a48', bauch='#d2bea0', beine='#5a4430', schnauze='#3e3024', spitze='#3e3024', nase='#1a1512'),
         aalstrich='#3e3024', hufe=True, px_m=120),
     # Esel: grau, heller Bauch und Maul, lange Ohren, kurze Stehmähne, Quaste am Schwanz
-    'esel': art(name='Esel', bx=0.12,
-        rumpf=[(0.45, 0.90, 0.10), (0.36, 0.92, 0.19), (0.02, 0.90, 0.20), (-0.30, 0.92, 0.20), (-0.40, 0.98, 0.15)],
-        hals=[(-0.50, 1.07, 0.12), (-0.58, 1.18, 0.10)],
-        kopf=[(-0.62, 1.24, 0.09), (-0.70, 1.15, 0.085), (-0.79, 1.02, 0.07), (-0.83, 0.98, 0.065)],
+    # Gang: kurze, flache Trippelschritte, die Hufe lange am Boden; Takt nach der gelaufenen Strecke (takt, vorlauf)
+    'esel': art(name='Esel', bx=0.12, stand=0.64, hub=0.10, schritt=0.55, takt=True,
+        rumpf=[(0.45, 0.89, 0.11), (0.36, 0.91, 0.215), (0.02, 0.88, 0.235), (-0.30, 0.91, 0.225), (-0.40, 0.98, 0.165)],
+        hals=[(-0.50, 1.07, 0.13), (-0.58, 1.18, 0.105)],
+        kopf=[(-0.62, 1.24, 0.095), (-0.70, 1.15, 0.09), (-0.79, 1.02, 0.075), (-0.83, 0.98, 0.07)],
         schwanz=[(0.48, 0.92, 0.025), (0.53, 0.75, 0.022), (0.55, 0.58, 0.035)],
         v=[(-0.33, 0.82), (-0.35, 0.36), (-0.36, 0.0)], h=[(0.36, 0.84), (0.30, 0.58), (0.42, 0.30), (0.40, 0.0)],
-        r_bein=(0.095, 0.05, 0.045),
+        r_bein=(0.105, 0.058, 0.05),
         ohren=[dict(at=(0.06, -0.62, 1.32), groesse=(0.04, 0.015, 0.16), kipp=(-15, 0, -20))],
         extra=['maehne'],
         farben=dict(ruecken='#7a736a', bauch='#cfc6b8', beine='#6a635a', schnauze='#ddd4c6', spitze='#2a2622', nase='#2a2622'),
@@ -1463,8 +1464,9 @@ def make_glb(key):
     rennen = round(max(1.6, min(4.0, 2.3 * math.sqrt(0.45 / max(0.1, bein)))), 2)
     info = {'px_m': float(A['px_m']), 'hoehe': round(hoehe, 3), 'gehen': gehen, 'rennen': rennen,
             'eckpunkte': len(tier.data.vertices), 'bew': {n: round(max(1, c) / FPS, 4) for n, c in CLIPS.items()}}
-    # Vorlauf je Doppelschritt in Metern (nur die Vierbeiner mit gang_vier 'sprung'; die übrigen behalten den festen Takt)
-    vl = vorlauf(A, bein) if key in ARTEN and A['gang'] == 'sprung' else None
+    # Vorlauf je Doppelschritt in Metern (die Vierbeiner mit gang_vier 'sprung' und die mit takt, etwa der Esel; die übrigen
+    # behalten den festen Takt)
+    vl = vorlauf(A, bein) if key in ARTEN and (A['gang'] == 'sprung' or A.get('takt')) else None
     if vl: info['vorlauf'] = {'gehen': vl[0], 'rennen': vl[1]}
     print('GLB', key, json.dumps(info), flush=True)
     return info

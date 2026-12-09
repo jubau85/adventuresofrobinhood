@@ -8,7 +8,7 @@ export const NAH3D_TIER = {
   baer: { px_m: 46.2, hoehe: 0.88, gehen: 0.98, rennen: 1.96, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
   elch: { px_m: 27.72, hoehe: 1.84, gehen: 0.8, rennen: 1.6, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
   ente: { px_m: 250.8, hoehe: 0.32, gehen: 2.4, rennen: 4.0, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
-  esel: { px_m: 49.5, hoehe: 1.34, gehen: 0.85, rennen: 1.7, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
+  esel: { px_m: 49.5, hoehe: 1.34, gehen: 0.85, rennen: 1.7, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417}, vorlauf: {"gehen":0.705,"rennen":2.805} },
   fuchs: { px_m: 132.0, hoehe: 0.55, gehen: 1.48, rennen: 2.97, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
   gaemse: { px_m: 72.6, hoehe: 1.08, gehen: 0.98, rennen: 1.96, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },
   gans: { px_m: 145.2, hoehe: 0.72, gehen: 1.48, rennen: 2.97, bew: {"stehen":2.0,"gehen":1.0,"rennen":0.6667,"grasen":2.0,"erlegt":0.0417} },

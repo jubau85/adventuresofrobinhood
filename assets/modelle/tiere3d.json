@@ -109,7 +109,7 @@
   "hoehe": 1.34,
   "gehen": 0.85,
   "rennen": 1.7,
-  "eckpunkte": 4650,
+  "eckpunkte": 4522,
   "bew": {
    "stehen": 2.0,
    "gehen": 1.0,
@@ -117,7 +117,11 @@
    "grasen": 2.0,
    "erlegt": 0.0417
   },
-  "verdichtet": 284100
+  "vorlauf": {
+   "gehen": 0.705,
+   "rennen": 2.805
+  },
+  "verdichtet": 278228
  },
  "katze": {
   "px_m": 260.0,

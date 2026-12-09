@@ -2221,6 +2221,11 @@ Reh, Huhn und Ente, die die gemalten ersetzen.
   14-spaltigen Bögen laufen im selben Takt. Das Wippen im Lauf (`bob`) gilt nur dem Bogen, in 3D hebt die Bewegung
   selbst den Rumpf. Der ruhige Gang des Rehs ist auf 0,55 des Tempos gesenkt (`GEH_TEMPO` in animals.js, etwa 1 m/s
   statt 1,8), sonst trippelte es 2,6 Doppelschritte je Sekunde; die Flucht bleibt gleich schnell.
+- **Esel: Trippelgang (W9, 0.8.59):** `art(… stand=0.64, hub=0.10, schritt=0.55, takt=True)`: kurze, flache Schritte,
+  die Hufe lange am Boden; Rumpf, Hals und Kopf kräftiger, Beine dicker (`r_bein` 0,105/0,058/0,05). `takt=True` lässt
+  `make_glb` den `vorlauf` auch für Trab-Tiere schreiben (Esel: gehen 0,705 m, rennen 2,805 m je Doppelschritt), so folgt
+  der Beintakt wie beim Reh der Strecke. Bogen mit `tiere_packen.py --k-behalten 1` gepackt (gleicher Maßstab).
+  Probe `esel_gang.cjs`: Bogen und 3D gehend und fliehend, keine Fehler.
   Erlegte Tiere und die Pferde bleiben Bögen; die Grenze je Bild gilt für Figuren und Tiere gemeinsam.
 
 ## Herden, Rudel und Hirten
