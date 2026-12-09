@@ -5,11 +5,12 @@
 // fertige Ware verkauft er auf dem Markt, solange sie dort noch etwas gilt; den Rest holst du ab und bringst ihn dorthin,
 // wo er teurer ist. Jeden Sonntag schickt dir jeder Meister seine Rechnung (Chronik).
 import { G, log } from './state.js';
-import { GOODS } from './data.js';
+import { GOODS, T } from './data.js';
 import { RECIPES, siteEco, ecoTarget } from './wirtschaft.js';
 import { buyPrice, sellPrice, cargoFree, addCargo, siteById } from './economy.js';
 import { castleSite } from './castle.js';
 import { shireOfSite, shireOwner } from './shires.js';
+import { tileAt, inObstacle } from './world.js';
 
 export const BETRIEB_MAX = 6, BETRIEB_ORT_MAX = 2;
 export const BETR_STUFE = ['', 'Werkstatt', 'Werkstatt mit Gesellen', 'Großer Betrieb'];
@@ -43,23 +44,77 @@ export function betriebNah(site) {
 }
 // Das Haus des Betriebs: ein festes Wohnhaus des Ortes, möglichst nah am Markt (gemerkt als Nummer des Hauses in der
 // Welt). render.js hängt dort ein Zunftschild in deiner Farbe mit dem Bild der Ware auf.
+// Seit 0.8.59 (W8) wird das Haus zum Werkhaus seines Handwerks (tools/haus_baukasten.py werk_<art>): ein Haus der Gegend
+// mit offenem Vordach am Giebel, darunter Backofen, Braukessel, Lohgruben, Färbebottiche, Webstuhl, Hobelbank,
+// Brennofen oder Salztrog; Schmiedewaren kommen aus der Schmiede, Kleider, Schuhe, Sättel, Schmuck, Kerzen und Bücher aus
+// einem Laden der Gegend. Das Vordach braucht Platz neben dem Haus: gewählt wird ein Haus, an dessen Giebel kein anderes
+// Haus, keine Mauer und kein Wasser liegt (h.werkFlip: Vordach zur Seite +y, das Bild gespiegelt).
+export const BETRIEB_BAU = {
+  brot: 'backhaus', bier: 'brauhaus', met: 'brauhaus', leder: 'gerberei', pergament: 'gerberei', tuch: 'faerberei',
+  leinen: 'bleiche', hering: 'salzerei', glas: 'toepferei', toepferware: 'toepferei',
+  stahl: 'schmiede', werkzeug: 'schmiede', naegel: 'schmiede', waffen: 'schmiede',
+  balken: 'zimmerei', truhen: 'zimmerei', faesser: 'zimmerei', holzgeschirr: 'zimmerei', raeder: 'zimmerei',
+  kleider: 'laden', schuhe: 'laden', saettel: 'laden', schmuck: 'laden', kerzen: 'laden', buecher: 'laden',
+};
+// Wie viele Prüfpunkte neben dem Giebel belegt sind (Haus, Mauer, Wasser); flip: an der Seite +y statt +x
+// Marktstände, Brunnen und Kleinzeug des Ortes sind keine Hindernisse, verdecken aber ein Vordach dahinter
+const WERK_KRAM = new Set(['stall', 'well', 'prop', 'fence', 'deko', 'fire']);
+let werkKramCache = { W: null, m: new Map() };
+function werkKram(W, site) {
+  if (werkKramCache.W !== W) werkKramCache = { W, m: new Map() };
+  let l = werkKramCache.m.get(site);
+  if (!l) { l = W.buildings.filter((o) => o.site === site && WERK_KRAM.has(o.kind)); werkKramCache.m.set(site, l); }
+  return l;
+}
+function werkPlatzBelegt(W, h, flip) {
+  let n = 0;
+  const kram = werkKram(W, h.site);
+  for (const t of [0.25, 0.5, 0.8]) for (const u of [-0.38, 0, 0.38]) {
+    const x = flip ? h.x + u * h.wx : h.x + h.wx / 2 + t, y = flip ? h.y + h.wy / 2 + t : h.y + u * h.wy;
+    const o = inObstacle(W, x, y);
+    if (tileAt(W, x, y) === T.WATER || (o && o.b !== h)) { n++; continue; }
+    for (const k of kram) if (Math.abs(k.x - x) < (k.wx || 0.4) / 2 + 0.2 && Math.abs(k.y - y) < (k.wy || 0.4) / 2 + 0.2) { n++; break; }
+  }
+  return n;
+}
+function werkSeite(W, h) {
+  const natur = (h.wy || 1) / (h.wx || 1) >= 1.2, a = werkPlatzBelegt(W, h, natur), b = werkPlatzBelegt(W, h, !natur);
+  return b < a ? { flip: !natur, belegt: b } : { flip: natur, belegt: a };
+}
+function werkSetzen(b, h) {
+  const W = G.world;
+  if (h.werkVon !== b.id || h.werk !== BETRIEB_BAU[b.art]) {
+    h.werk = BETRIEB_BAU[b.art] || 'laden'; h.werkVon = b.id; h.werkFlip = werkSeite(W, h).flip;
+  }
+  return h;
+}
 const betrOhneHaus = new Set();
 export function betriebHaus(b) {
   const W = G.world;
   if (!W || betrOhneHaus.has(b.id)) return null;
   const alt = b.haus != null ? W.buildings[b.haus] : null;
-  if (alt && alt.site === b.site && alt.kind === 'house') return alt;
+  // b.hv: Haus nach der Wahl mit Platz für das Werk-Vordach (ältere Spielstände wählen einmal neu)
+  if (alt && alt.site === b.site && alt.kind === 'house' && b.hv === 3) return werkSetzen(b, alt);
+  if (alt && alt.werkVon === b.id) { alt.werk = null; alt.werkVon = null; }
   const s = siteById(b.site);
   const belegt = new Set(betrListe().filter((o) => o !== b && o.site === b.site && o.haus != null).map((o) => o.haus));
   let best = null, bd = Infinity;
   if (s) for (const h of W.buildings) {
-    if (h.site !== b.site || h.kind !== 'house' || h.tavern || h.smithy || h.kloster || h.speicher || h.bootshaus || belegt.has(h.idx)) continue;
+    if (h.site !== b.site || h.kind !== 'house' || h.tavern || h.smithy || h.kloster || h.speicher || h.bootshaus || belegt.has(h.idx) || h.cons < 1) continue;
     const d = Math.hypot(h.x - s.x, h.y - s.y);
-    if (d < bd) { bd = d; best = h; }
+    if (d >= bd) continue;
+    // Häuser mit freiem Platz am Giebel zuerst, dann das nächste am Markt
+    const sc = d + werkSeite(W, h).belegt * 40;
+    if (sc < bd) { bd = sc; best = h; }
   }
   if (!best) { betrOhneHaus.add(b.id); return null; }
-  b.haus = best.idx;
-  return best;
+  b.haus = best.idx; b.hv = 3;
+  return werkSetzen(b, best);
+}
+// Gibt der Spieler den Betrieb auf, wird das Werkhaus wieder ein Wohnhaus
+function werkLoesen(b) {
+  const W = G.world, h = W && b.haus != null ? W.buildings[b.haus] : null;
+  if (h && h.werkVon === b.id) { h.werk = null; h.werkVon = null; h.werkFlip = undefined; }
 }
 // Die Schilder: Wandpunkt an der rechten Vorderseite des Hauses, Höhe etwas unter der Traufe
 export function betriebSchilder() {
@@ -106,6 +161,7 @@ export function betriebAufgeben(id) {
   if (!b || !betriebNah(site)) return false;
   let erl = Math.round(b.wert * 0.35);
   for (const [g, n] of Object.entries(b.lager)) erl += betrMarktAb(site, g, n, 0).erl;
+  werkLoesen(b);
   L.splice(i, 1);
   G.s.gold += erl;
   log(`${betrName(b)} aufgegeben: ${erl} Gold für Haus, Werkzeug und Lager.`);

@@ -1249,6 +1249,228 @@ def schmiede(spec):
         box(K, x1 + 0.45 + dx, y1 - 0.35 + dy * 0.5, 0, 0.3 - i * 0.05, 0.3 - i * 0.05, 0.12 + 0.05 * (3 - i), 'dunkel')
     T.done(); K.done()
 
+# ---------------------------------------------------------------- Werkstätten der eigenen Betriebe (W8, 0.8.59)
+# Ein Betrieb in der Stadt (src/betriebe.js) bekommt sein eigenes Werkhaus: ein Haus der Gegend, am rechten Giebel ein
+# offenes Vordach mit dem Gerät seines Handwerks, wie die Schmiede. Backhaus mit gemauertem Kuppelofen, Brauhaus mit
+# Kupferkessel über dem Herd und Maischbottich, Gerberei mit Lohgruben und Häuten auf dem Trockengestell, Färberei mit
+# Farbbottichen und frisch gefärbten Tuchbahnen, Bleiche mit Webstuhl und Leinen, Zimmerei mit Hobelbank, Sägebock und
+# Bauholz, Töpferei mit Brennofen und Drehscheibe, Salzerei mit Heringsfässern und Salztrog. Schmiede und Laden haben die
+# Gegenden schon. Der Rauchpunkt (rauch_xyz) liegt über Ofen, Herd oder Esse.
+_mat_werk = mat
+def mat(kind):
+    if kind in MATS: return MATS[kind]
+    WF = {'kupfer': ((0.70, 0.36, 0.18), 0.35, 0.85), 'wuerze': ((0.20, 0.11, 0.04), 0.12, 0), 'lohe': ((0.26, 0.15, 0.07), 0.15, 0),
+          'farbe_blau': ((0.10, 0.17, 0.42), 0.12, 0), 'farbe_rot': ((0.50, 0.08, 0.06), 0.12, 0), 'farbe_gelb': ((0.70, 0.55, 0.12), 0.12, 0),
+          'haut': ((0.66, 0.52, 0.36), 0.8, 0), 'tonerde': ((0.48, 0.32, 0.22), 0.95, 0), 'span': ((0.80, 0.66, 0.44), 0.9, 0),
+          'sack': ((0.70, 0.62, 0.46), 0.95, 0), 'ofenlehm': ((0.56, 0.44, 0.32), 0.95, 0), 'tuch_weiss': ((0.90, 0.88, 0.82), 0.9, 0)}
+    if kind not in WF: return _mat_werk(kind)
+    m, nt, bsdf, uv = node_mat(kind)
+    farbe, rau, met = WF[kind]
+    n = nt.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 7; n.inputs['Detail'].default_value = 4
+    nt.links.new(uv.outputs['UV'], n.inputs['Vector'])
+    d = tuple(c * 0.75 for c in farbe)
+    nt.links.new(ramp(nt, n.outputs['Fac'], [(0.3, d), (0.7, farbe)]), bsdf.inputs['Base Color'])
+    bsdf.inputs['Roughness'].default_value = rau; bsdf.inputs['Metallic'].default_value = met
+    if rau > 0.5: bump(nt, bsdf, n.outputs['Fac'], 0.4, 0.02)
+    MATS[kind] = m
+    return m
+
+def werk_vordach(spec, t_=1.9, za=2.0, ya=None):
+    """Offenes Pultdach am rechten Giebel auf Pfosten; ya: vordere Kante (sonst über die ganze Hausbreite)."""
+    L, D, H = spec['L'], spec['D'], spec['H']
+    x1, y0, y1 = L / 2, -D / 2, D / 2
+    if ya is None: ya = y0 - 0.25
+    dach = 'schnee' if spec.get('winter') else ('schindel' if spec['roof'] in STROHDACH else spec['roof'])
+    zw = max(za + 0.15, min(2.6, H - 0.1))
+    T = Mesh('werkdach'); K = Mesh('werkpfosten')
+    T.quad([(x1, ya, zw), (x1 + t_, ya, za), (x1 + t_, y1 + 0.25, za), (x1, y1 + 0.25, zw)], [(0, 0), (t_, 0), (t_, y1 + 0.25 - ya), (0, y1 + 0.25 - ya)], dach)
+    for yy in (ya + 0.37, y1 - 0.12): box(K, x1 + t_ - 0.15, yy, 0, 0.16, 0.16, za - 0.05, 'balken')
+    box(K, x1 + t_ - 0.15, (ya + 0.25 + y1) / 2, za - 0.22, 0.16, y1 - ya - 0.25, 0.18, 'balken')
+    T.done(); K.done()
+    return x1, y0, y1
+
+def bottich(x, y, r, h, fluessig, z=0.0):
+    zyl(x, y, z, r, h, 'holz', r1=r * 1.08, n=16)
+    for dz in (0.12, h - 0.1): zyl(x, y, z + dz, r * 1.02 + (dz / h) * r * 0.06, 0.04, 'eisen', n=16)
+    zyl(x, y, z + h - 0.06, r * 1.0, 0.03, fluessig, n=16)
+
+def werk_backhaus(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.0, 2.05, ya=0.0)
+    K = Mesh('backhaus')
+    # Kuppelofen aus Bruchstein und Lehm vorn im Freien, Mundloch nach vorn, darin Glut; Rauchabzug hinten
+    ox, oy = x1 + 0.95, y0 + 0.95
+    box(K, ox, oy, 0, 1.4, 1.7, 0.72, 'bruchstein')
+    K.done()
+    kuppel(ox, oy, 0.72, 0.66, 0.6, 'ofenlehm')
+    K = Mesh('backhaus2')
+    box(K, ox, oy - 0.83, 0.74, 0.44, 0.08, 0.3, 'dunkel'); box(K, ox, oy - 0.8, 0.75, 0.3, 0.04, 0.12, 'glut')
+    box(K, ox, oy + 0.55, 1.1, 0.26, 0.26, 0.8, 'bruchstein')
+    # Scheitholz hinten, Brotschieber am Pfosten, Tisch mit Laiben und Mehlsäcke vor der Tür
+    box(K, x1 + 1.55, y1 - 0.25, 0, 0.55, 0.5, 0.75, 'scheit')
+    lehne(K, x1 + 1.78, 0.62, 1.7, 'holz')
+    box(K, x1 + 0.6, y1 - 0.45, 0, 0.7, 0.5, 0.8, 'holz')
+    tx = spec.get('tuerx', 0.0) - 1.0
+    box(K, tx, y0 - 0.55, 0.72, 1.1, 0.5, 0.05, 'holz')
+    for du in (-0.45, 0.45): box(K, tx + du, y0 - 0.55, 0, 0.07, 0.4, 0.72, 'holz')
+    K.done()
+    for i in range(5): kuppel(tx - 0.38 + i * 0.19, y0 - 0.55 + (0.08 if i % 2 else -0.08), 0.8, 0.09, 0.06, 'brot')
+    for i in range(2): kuppel(x1 - 0.8 + i * 0.34, y0 - 0.4 - i * 0.04, 0.22, 0.2, 0.26, 'sack')
+    spec['rauch_xyz'] = (ox, oy + 0.55, 2.2)
+
+def werk_brauhaus(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.2, 2.1)
+    K = Mesh('brauhaus')
+    # Herd mit Glut, darauf der Kupferkessel; Abzug aus Stein durchs Vordach
+    hx, hy = x1 + 0.75, y0 + 0.95
+    box(K, hx, hy, 0, 1.0, 1.0, 0.5, 'bruchstein'); box(K, hx, hy - 0.5, 0.08, 0.4, 0.04, 0.22, 'glut')
+    box(K, hx - 0.2, hy + 0.6, 0.5, 0.45, 0.3, 2.3, 'bruchstein')
+    K.done()
+    zyl(hx, hy, 0.5, 0.42, 0.5, 'kupfer', r1=0.46, n=18); zyl(hx, hy, 0.96, 0.4, 0.03, 'wuerze', n=18)
+    # Maischbottich und Kühlbottich, Fässer gestapelt, Malzsäcke
+    bottich(x1 + 1.6, y0 + 0.55, 0.42, 0.75, 'wuerze')
+    bottich(x1 + 1.65, y1 - 0.75, 0.34, 0.5, 'wuerze')
+    fass(x1 + 0.55, y1 - 0.45); fass(x1 + 1.05, y1 - 0.45); fass(x1 + 0.8, y1 - 0.45, 0.72, liegend=True)
+    fass(x1 - 0.1 - 1.2, y0 - 0.45)
+    for i in range(3): kuppel(x1 + 2.0, y0 + 1.3 + i * 0.36, 0.22, 0.18, 0.25, 'sack')
+    spec['rauch_xyz'] = (hx - 0.2, hy + 0.6, 2.9)
+
+def werk_gerberei(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.1, 2.05, ya=-0.2)
+    K = Mesh('gerberei')
+    # Trockengestell unter dem Vordach: Stange, daran Häute
+    sx = x1 + 1.0
+    box(K, sx, (-0.05 + y1) / 2, 1.75, 0.07, y1 + 0.1, 0.07, 'holz')
+    for i in range(4):
+        yy = -0.05 + 0.25 + i * (y1 - 0.25) / 4
+        box(K, sx, yy, 0.55, 0.02, 0.62 + (i % 2) * 0.14, 1.15, 'haut')
+    # Schabebaum vorn: schräger Stamm auf zwei Beinen mit Haut darüber
+    bx, by = x1 + 0.9, y0 - 0.1
+    K.quad([(bx - 0.75, by - 0.12, 0.25), (bx + 0.55, by - 0.12, 0.95), (bx + 0.55, by + 0.12, 0.95), (bx - 0.75, by + 0.12, 0.25)], [(0, 0), (1.5, 0), (1.5, 0.24), (0, 0.24)], 'holz')
+    K.quad([(bx - 0.35, by - 0.16, 0.48), (bx + 0.45, by - 0.16, 0.92), (bx + 0.45, by + 0.16, 0.92), (bx - 0.35, by + 0.16, 0.48)], [(0, 0), (0.9, 0), (0.9, 0.32), (0, 0.32)], 'haut')
+    for dx in (0.15, 0.5): box(K, bx + dx, by, 0, 0.06, 0.3, 0.8 if dx > 0.3 else 0.65, 'holz')
+    K.done()
+    # Lohgruben (eingelassene Bottiche) vor dem Haus und am Giebel, Haufen Eichenlohe
+    for (vx, vy) in ((x1 + 2.05, y0 + 0.35), (x1 + 2.05, y0 + 1.25), (x1 - 0.6, y0 - 0.65)):
+        bottich(vx, vy, 0.38, 0.45, 'lohe')
+    kuppel(x1 + 1.85, y1 - 0.25, 0.0, 0.45, 0.35, 'lohe')
+
+def werk_faerberei(spec, tuecher=('tuch_blau', 'tuch_rot', 'tuch_gelb', 'tuch_gruen', 'tuch_blau'), baeder=('farbe_blau', 'farbe_rot', 'farbe_gelb')):
+    x1, y0, y1 = werk_vordach(spec, 2.1, 2.1)
+    K = Mesh('faerberei')
+    # Färbebottiche, der mittlere über einer Feuerstelle
+    for i, f in enumerate(baeder):
+        vx, vy = x1 + 0.6, y0 + 0.55 + i * 0.95
+        if i == 1:
+            box(K, vx, vy, 0, 0.8, 0.8, 0.3, 'bruchstein'); box(K, vx - 0.41, vy, 0.06, 0.03, 0.3, 0.16, 'glut')
+        bottich(vx, vy, 0.36, 0.55, f, z=0.3 if i == 1 else 0.0)
+    # Stange unter der Dachkante, daran frisch gefärbte Tuchbahnen
+    sx = x1 + 1.75
+    box(K, sx, 0, 1.9, 0.07, y1 * 2 + 0.2, 0.07, 'holz')
+    for i, t in enumerate(tuecher):
+        yy = y0 + 0.35 + i * (y1 - y0 - 0.6) / max(1, len(tuecher) - 1)
+        box(K, sx, yy, 0.35, 0.02, 0.42, 1.55, t)
+    K.done()
+    spec['rauch_xyz'] = (x1 + 0.6, y0 + 1.5, 1.4)
+
+def werk_bleiche(spec):
+    x1, y0, y1 = werk_vordach(spec, 1.9, 2.05)
+    K = Mesh('bleiche')
+    # Webstuhl unter dem Vordach: Rahmen, Kettfäden, Brustbaum
+    wx, wy = x1 + 0.8, 0.2
+    for dy in (-0.55, 0.55):
+        box(K, wx - 0.35, wy + dy, 0, 0.08, 0.08, 1.6, 'balken'); box(K, wx + 0.35, wy + dy, 0, 0.08, 0.08, 1.0, 'balken')
+    box(K, wx, wy, 1.55, 0.06, 1.2, 0.08, 'balken'); box(K, wx + 0.35, wy, 0.95, 0.08, 1.2, 0.08, 'balken')
+    K.quad([(wx - 0.33, wy - 0.5, 1.52), (wx + 0.33, wy - 0.5, 0.98), (wx + 0.33, wy + 0.5, 0.98), (wx - 0.33, wy + 0.5, 1.52)], [(0, 0), (0.8, 0), (0.8, 1), (0, 1)], 'leinen')
+    box(K, wx + 0.55, wy, 0, 0.3, 0.8, 0.45, 'holz')
+    # Leinenbahnen auf der Leine und zum Bleichen auf dem Rasen
+    sx = x1 + 1.65
+    box(K, sx, 0, 1.85, 0.06, y1 * 2 + 0.2, 0.06, 'holz')
+    for i in range(3): box(K, sx, y0 + 0.5 + i * 1.0, 0.45, 0.02, 0.5, 1.35, 'tuch_weiss')
+    box(K, x1 - 1.0, y0 - 0.75, 0.0, 1.6, 0.6, 0.015, 'tuch_weiss')
+    K.done()
+    for i in range(3): kuppel(x1 + 1.3, y1 - 0.3 - i * 0.3, 0.12, 0.12, 0.14, 'heu')
+
+def werk_zimmerei(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.2, 2.1)
+    K = Mesh('zimmerei')
+    # Hobelbank, Sägebock mit Stamm, Bauholz gestapelt, Späne
+    hx, hy = x1 + 0.8, y0 + 0.75
+    box(K, hx, hy, 0.78, 0.5, 1.5, 0.1, 'holz')
+    for dy in (-0.6, 0.6): box(K, hx, hy + dy, 0, 0.4, 0.08, 0.78, 'holz')
+    box(K, hx - 0.1, hy, 0.88, 0.12, 0.3, 0.1, 'span')
+    K.done()
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.17, depth=1.9, location=(x1 + 1.7, y0 + 0.7, 0.62), rotation=(math.pi / 2, 0, 0))
+    bpy.context.active_object.data.materials.append(mat('scheit'))
+    K = Mesh('zimmerei2')
+    for dy in (-0.7, 0.7):
+        box(K, x1 + 1.7, y0 + 0.7 + dy, 0, 0.5, 0.06, 0.45, 'holz')
+    for lage in range(4):
+        for j in range(3 - lage // 2):
+            box(K, x1 + 0.4 + j * 0.3, y1 - 0.45, lage * 0.2, 0.22, 1.9 if lage % 2 == 0 else 1.7, 0.2, 'balken')
+    box(K, x1 + 1.2, y0 + 0.4, 0.0, 1.2, 1.1, 0.02, 'span')
+    K.done()
+    # Ein Fass in Arbeit und ein Rad am Pfosten
+    fass(x1 + 2.05, y1 - 0.9)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.48, depth=0.07, location=(x1 + 2.15, y0 + 1.6, 0.5), rotation=(0, math.pi / 2, 0))
+    bpy.context.active_object.data.materials.append(mat('holz'))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.1, depth=0.2, location=(x1 + 2.15, y0 + 1.6, 0.5), rotation=(0, math.pi / 2, 0))
+    bpy.context.active_object.data.materials.append(mat('eisen'))
+
+def werk_toepferei(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.0, 2.05, ya=-0.15)
+    # Stehender Brennofen vorn im Freien, unter dem Dach Drehscheibe und Bretter voll Töpfe, Tonhaufen
+    kx, ky = x1 + 0.95, y0 + 0.5
+    zyl(kx, ky, 0, 0.72, 1.15, 'ofenlehm', r1=0.62, n=18)
+    kuppel(kx, ky, 1.15, 0.62, 0.42, 'ofenlehm')
+    K = Mesh('toepferei')
+    box(K, kx, ky - 0.7, 0.05, 0.36, 0.06, 0.3, 'dunkel'); box(K, kx, ky - 0.68, 0.07, 0.26, 0.04, 0.16, 'glut')
+    box(K, x1 + 1.75, ky - 0.15, 0, 0.35, 0.35, 0.35, 'scheit')
+    dx = x1 + 0.7
+    zyl(dx, 0.75, 0, 0.06, 0.62, 'holz', n=8); zyl(dx, 0.75, 0.62, 0.3, 0.05, 'holz', n=16); zyl(dx, 0.75, 0.0, 0.42, 0.06, 'holz', n=16)
+    zyl(dx, 0.75, 0.67, 0.11, 0.18, 'tonerde', r1=0.08, n=12)
+    box(K, dx + 0.45, 0.75, 0, 0.4, 0.4, 0.42, 'holz')
+    for lage in (0.45, 1.05):
+        box(K, x1 + 1.85, (0.0 + y1) / 2, lage, 0.38, y1 - 0.1, 0.04, 'holz')
+    K.done()
+    for lage in (0.49, 1.09):
+        for i in range(5):
+            yy = 0.12 + i * (y1 - 0.3) / 5
+            zyl(x1 + 1.85, yy, lage, 0.1, 0.22, 'ton', r1=0.07, n=12)
+    kuppel(x1 + 0.3, y1 - 0.35, 0.0, 0.4, 0.3, 'tonerde')
+    for i in range(4): zyl(x1 + 1.55 + (i % 2) * 0.25, y0 - 0.2 - (i // 2) * 0.25, 0, 0.13, 0.3, 'ton', r1=0.09, n=12)
+    spec['rauch_xyz'] = (kx, ky, 1.75)
+
+def werk_salzerei(spec):
+    x1, y0, y1 = werk_vordach(spec, 2.1, 2.05)
+    K = Mesh('salzerei')
+    # Salztrog mit Hering, Salzhaufen, Fässer gestapelt
+    tx, ty = x1 + 0.75, y0 + 0.8
+    box(K, tx, ty, 0, 0.6, 1.4, 0.65, 'holz'); box(K, tx, ty, 0.65, 0.5, 1.3, 0.01, 'fisch')
+    for dy in (-0.7, 0.7): box(K, tx, ty + dy, 0.0, 0.62, 0.04, 0.68, 'holz')
+    K.done()
+    kuppel(x1 + 1.75, y0 + 0.5, 0.0, 0.45, 0.4, 'salz')
+    for i in range(3): fass(x1 + 0.45 + i * 0.55, y1 - 0.4)
+    fass(x1 + 0.72, y1 - 0.4, 0.72, liegend=True); fass(x1 + 1.27, y1 - 0.4, 0.72, liegend=True)
+    fass(x1 + 1.9, y0 + 1.4); fass(x1 + 1.9, y0 + 1.95)
+    for i in range(2): kuppel(x1 - 0.5 - i * 0.4, y0 - 0.45, 0.2, 0.19, 0.24, 'sack')
+
+WERKE = {'backhaus': werk_backhaus, 'brauhaus': werk_brauhaus, 'gerberei': werk_gerberei, 'faerberei': werk_faerberei,
+         'bleiche': werk_bleiche, 'zimmerei': werk_zimmerei, 'toepferei': werk_toepferei, 'salzerei': werk_salzerei}
+# In welchen Gegenden es das Werkhaus gibt (nach wirtschaft.js RECIPES: Bier und Met nur im Norden, Tuch und Leinen in den
+# Tuchländern, Hering an Nord- und Ostsee)
+WERK_GEGENDEN = {
+    'brauhaus': ['england', 'wales', 'schottland', 'irland', 'nord', 'rheinland', 'alpen', 'skandinavien', 'osten', 'frankreich'],
+    'faerberei': ['england', 'nord', 'frankreich', 'rheinland', 'alpen', 'italien'],
+    'bleiche': ['nord', 'frankreich', 'rheinland', 'alpen'],
+    'salzerei': ['nord', 'skandinavien'],
+}
+for _g in GEGENDEN:
+    _b = {k: v for k, v in GEGENDEN[_g][WIRT[_g]].items() if k not in _OHNE}
+    _l = min(_b['L'], 4.6); _d = min(_b['D'], 3.8)
+    for _w in WERKE:
+        if _w in WERK_GEGENDEN and _g not in WERK_GEGENDEN[_w]: continue
+        GEGENDEN[_g][f'werk_{_w}'] = dict(_b, L=_l, D=_d, tuerx=-0.5, fenster=[-_l / 2 + 0.7], werk=_w, kram=False)
+
 # ---------------------------------------------------------------- Bühne: Kamera, Sonne, Schattenfänger
 def scene_for(spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1265,6 +1487,7 @@ def scene_for(spec):
     top = spec['bau'](spec) if spec.get('bau') else tower(spec) if spec.get('turm') else rundhaus(spec) if spec.get('rund') else house(spec)
     if spec.get('wirtshaus'): wirtshaus(spec)
     if spec.get('schmiede'): schmiede(spec); top = max(top, spec['H'] + 1.3)
+    if spec.get('werk'): WERKE[spec['werk']](spec); top = max(top, spec['H'] + 0.5)
     # Auf Stelzen (Speicher im Norden): alles anheben, darunter Pfosten mit Steinplatten
     if spec.get('stelzen'):
         hs = spec['stelzen']
@@ -1343,6 +1566,7 @@ def main():
                 if spec.get('rauch') and spec.get('form', 'sattel') not in ('flach', 'pult'):
                     ridge = spec['H'] + (D / 2) * math.tan(math.radians(spec.get('pitch', 45)))
                     rauch = px(dreh((spec.get('rauchx', L * 0.2), 0, ridge + 0.4)))
+                if spec.get('rauch_xyz'): rauch = px(dreh(spec['rauch_xyz']))
                 if spec.get('giebel_vorn'): L, D = D, L
                 meta[key] = {'fusspunkt': px((0, 0, 0)), 'zelle': cell, 'pxm': PX_M, 'grund': [L, D], 'hoehe': round(top, 2), 'rauch': rauch,
                              # Ecken der Grundfläche im Bild (zur Prüfung)
