@@ -144,7 +144,6 @@ let castleParts = [];
 let lights = [];
 let smoke = [];
 let snow = [];
-let birds = [], birdTimer = 6;
 let minimapBase = null, minimapSeason = -1, miniGen = 0, nahKarte = null;
 let patchNoise = null;
 let baseZ = 0;            // Geländehöhe unter dem gerade gezeichneten Objekt
@@ -9370,41 +9369,9 @@ function drawBlitz(c, w, h) {
   c.restore();
 }
 
-// Vogelschwärme hoch über der Landschaft: in Weltkoordinaten (ziehen beim Scrollen nicht mit), wachsen mit dem
-// Zoom und verblassen beim nahen Hineinzoomen, denn dann fliegen sie über der Kamera hinweg.
-// Für Tests: sofort einen Schwarm losschicken
-export function birdsNow() { birdTimer = 0; return birds.length; }
-function drawBirds(c, w, h, dt) {
-  const z = G.cam.zoom, cx = G.cam.x, cy = G.cam.y;
-  const fade = z <= 1.9 ? 1 : Math.max(0, 1 - (z - 1.9) / 1.1);
-  const halfW = w / 2 / z, halfH = h / 2 / z;
-  birdTimer -= dt;
-  if (birdTimer <= 0) {
-    birdTimer = rand(12, 28);
-    if (darkness() < 0.25 && birds.length < 3 && fade > 0.2) {
-      const left = Math.random() < 0.5;
-      const n = 4 + Math.floor(Math.random() * 6);
-      const flock = { x: cx + (left ? -1 : 1) * (halfW + 40), y: cy + rand(-0.75, 0.1) * halfH, vx: (left ? 1 : -1) * rand(40, 65), vy: rand(-6, 6), members: [] };
-      for (let k = 0; k < n; k++) flock.members.push({ dx: -Math.abs(k - n / 2) * 9 * Math.sign(flock.vx), dy: (k - n / 2) * 7, p: Math.random() * 6 });
-      birds.push(flock);
-    }
-  }
-  const k = Math.min(1.8, Math.max(0.55, z * 0.75));
-  if (fade > 0) { c.strokeStyle = `rgba(35,30,28,${0.75 * fade})`; c.lineWidth = 1.4 * k; }
-  for (let i = birds.length - 1; i >= 0; i--) {
-    const f = birds[i];
-    f.x += f.vx * dt; f.y += f.vy * dt;
-    if (fade > 0) {
-      c.beginPath();
-      for (const m of f.members) {
-        const x = (f.x + m.dx - cx) * z + w / 2, y = (f.y + m.dy - cy) * z + h / 2, flap = Math.sin(G.time * 11 + m.p) * 2.6 * k;
-        c.moveTo(x - 5 * k, y - flap); c.quadraticCurveTo(x - 2 * k, y - 1.5 * k, x, y); c.quadraticCurveTo(x + 2 * k, y - 1.5 * k, x + 5 * k, y - flap);
-      }
-      c.stroke();
-    }
-    if (Math.abs(f.x - cx) > halfW + 400 || Math.abs(f.y - cy) > halfH + 400) birds.splice(i, 1);
-  }
-}
+// Die gezeichneten Vogelschwärme (dunkle Striche über dem Bild) sind entfernt: Sie sahen aus wie Schatten auf der Wiese.
+// Vögel gibt es als echte Figuren (greifvoegel.js). birdsNow bleibt für alte Proben.
+export function birdsNow() { return 0; }
 
 // ---------------------------------------------------------------- Retro-Modus
 // Eigene 32-Farben-Palette im Stil der Amiga-Ära, dazu geordnetes Dithering.
@@ -9519,7 +9486,6 @@ export function resetRender() {
   G.castleDirty = true;
   minimapBase = null;
   smoke = [];
-  birds = [];
 }
 
 // Alle Zwischenbilder freigeben (beim Neuladen einer neuen Fassung im selben Fenster)
@@ -9910,10 +9876,9 @@ export function render() {
     if (pr.pk === 'speer') { wc.strokeStyle = '#a9adb2'; wc.lineWidth = 1.6; wc.beginPath(); wc.moveTo(sx - (sx - ex) * 0.16, sy - (sy - ey) * 0.16); wc.lineTo(sx, sy); wc.stroke(); }
   }
 
-  // Retro-Modus: Vögel, Nacht und Schnee noch in die Pixelebene, dann Palette und Dithering
+  // Retro-Modus: Nacht und Schnee noch in die Pixelebene, dann Palette und Dithering
   if (retro) {
     wc.setTransform(ws, 0, 0, ws, 0, 0);
-    drawBirds(wc, w, h, dt);
     quantizeRetro(wc, lowCv.width, lowCv.height);
   }
   if (low) {
@@ -9925,7 +9890,6 @@ export function render() {
 
   // Ab hier Bildschirmkoordinaten
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (!retro) drawBirds(ctx, w, h, dt);
 
   ctx.font = 'bold 13px "Alegreya Sans", sans-serif';
   ctx.textAlign = 'center';

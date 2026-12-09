@@ -94,8 +94,9 @@ const LAND_NAME = { en: 'England', wa: 'Wales', nd: 'der Normandie', aq: 'Anjou 
   nl: 'den Niederlanden', se: 'Schweden', no: 'Norwegen', at: 'Österreich', ch: 'Hochburgund und Savoyen', hu: 'Ungarn', it: 'Italien', si: 'Sizilien',
   ka: 'Kastilien', le: 'León', ar: 'Aragón', na: 'Navarra', pt: 'Portugal', an: 'al-Andalus' };
 function homeRealm() { const h = castleSite(); return (h && h.realm) || 'en'; }
-// Wem du hier schwören kannst (in England Richard oder Johann)
-export function oathChoices() { return OATH_BY_REALM[homeRealm()] || ['richard', 'john']; }
+// Wem du hier schwören kannst (in England Richard oder Johann). In der kleinen Kampagne (G.s.england) hat der Held mit
+// Richard das Kreuz genommen: Er schwört nur dem König, eine Wahl gibt es nicht (kampagne.js kgEid).
+export function oathChoices() { return G.s && G.s.england ? ['richard'] : OATH_BY_REALM[homeRealm()] || ['richard', 'john']; }
 export function oathLand() { return LAND_NAME[homeRealm()] || 'deinem Land'; }
 // Ein Herr, der auf einem der beiden Kriegsschauplätze eine Seite ist
 export function isWarSide(k) { return THEATER_IDS.some((t) => !!THEATERS[t].sides[k]); }

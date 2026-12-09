@@ -8,7 +8,7 @@
 // Die Angebote stehen unter Aufträge (J) und im Rittersaal der Burg, drei Tage lang. Angenommen wird über acceptQuest wie
 // am Aushang (Bande, Mehrspieler-Befehl an den Gastgeber, Frist). Daneben kommt alle vier Tage ein Bote, wenn du weniger
 // als zwei Aufträge hast. Im Mehrspieler hat jeder Mensch seine eigenen Boten; die Figur am Tor stellt nur, wer die Gruppen
-// rechnet (Einzelspiel und Gastgeber).
+// rechnet (Einzelspiel und Gastgeber). In der kleinen Kampagne kommen sie erst nach der Lehrzeit (G.kampagneBotenSperre).
 import { G, log, homeName } from './state.js';
 import { FACTIONS, GOODS, GROUP_TYPES, NPC_TYPES, DAY_LEN } from './data.js';
 import { randInt, pick } from './rng.js';
@@ -42,6 +42,7 @@ function boten() {
 export function botenAngebote() { return (G.s && G.s.boten && G.s.boten.angebote) || []; }
 
 const btJetzt = () => G.s.day * DAY_LEN + G.s.time;
+const btSperre = () => !!(G.kampagneBotenSperre && G.kampagneBotenSperre());
 const btGast = () => !!(G.mp && G.mp.role === 'guest');
 const btDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // Eigene Nummern, damit sie nicht mit den Aushängen kollidieren (im Mehrspieler kommen die vom Gastgeber)
@@ -211,6 +212,8 @@ export function botenTick(dt) {
   if (!G.s || !G.world || G.s.testfeld || G.s.captive) return;
   const B = boten();
   if ((btFigT -= dt) <= 0) { btFigT = 5; btFigur(false); }
+  // Kleine Kampagne: In der Lehrzeit kommt kein Bote (kampagne.js), die Ruhe zählt erst ab dem offenen Spiel
+  if (btSperre()) { B.ruhe = 0; B.nq = G.s.quests.length; return; }
   const nq = G.s.quests.length;
   if (nq > B.nq) B.ruhe = 0;
   B.nq = nq;
@@ -228,7 +231,8 @@ export function dailyBoten() {
   const vorher = B.angebote.length;
   B.angebote = B.angebote.filter((a) => a.bis >= G.s.day && siteById(a.q.from));
   if (vorher && !B.angebote.length) log('Die Boten auf deiner Burg haben nicht länger gewartet und sind weitergeritten.', 'info');
-  if (!B.angebote.length && G.s.quests.length < 2 && G.s.day - B.last >= BOTEN_ABSTAND && !G.s.captive && !G.siege) botenKommen();
+  if (btSperre()) B.last = G.s.day;
+  else if (!B.angebote.length && G.s.quests.length < 2 && G.s.day - B.last >= BOTEN_ABSTAND && !G.s.captive && !G.siege) botenKommen();
   btFigur(false);
 }
 

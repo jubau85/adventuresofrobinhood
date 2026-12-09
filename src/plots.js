@@ -35,7 +35,8 @@ export function ringR(type = castleType()) { const d = CASTLE_TYPES[type]; retur
 export function outerR(type = castleType()) { return !seatCastles() && G.s && G.s.castle && G.s.castle.outer ? ringR(type) + RING2 : 0; }
 
 // Lage der Plätze, je Burgart einmal berechnet. Kachelversatz zur Burgmitte: Die Mauer liegt auf ±R, innen bleiben
-// der Bergfried (−3 … 0 in beiden Richtungen) und der Weg vom Tor (x −1 … 0) frei. Davor bleibt ein Feld Abstand zur
+// der Bergfried (−3 … 0 in beiden Richtungen) und der Weg vom Tor (x −1 … 0) frei; in Ashcombe verteilt spreadInner
+// die Plätze über den Hof, in den Sitzburgen des Mehrspielers liegen sie wie bisher dicht um die Mitte. Davor bleibt ein Feld Abstand zur
 // Mauer, zwischen den Plätzen ein Weg, und die Straße zum Tor bleibt offen. Wasser, Straßen und Wald sind tabu.
 export function plotLayout(s, type = castleType()) {
   const seat = seatCastles(), R = ringR(type), key = `plots_${type}_${R}`;
@@ -58,12 +59,14 @@ export function plotLayout(s, type = castleType()) {
   const candIn = [];
   for (let y = -(R - 1); y <= R - 2; y++) for (let x = -(R - 1); x <= R - 2; x++) candIn.push([x, y]);
   candIn.sort((a, b) => Math.hypot(a[0] + 0.5 - 1, a[1] + 0.5) - Math.hypot(b[0] + 0.5 - 1, b[1] + 0.5) || a[1] - b[1] || a[0] - b[0]);
-  for (const [x, y] of candIn) {
-    if (out.length >= def.inner) break;
-    let ok = true;
-    for (let j = 0; j < 2 && ok; j++) for (let i = 0; i < 2; i++) if (!freeIn(x + i, y + j) || used.has(K(x + i, y + j))) { ok = false; break; }
-    if (ok) take(x, y, 2, true);
-  }
+  if (seat) {
+    for (const [x, y] of candIn) {
+      if (out.length >= def.inner) break;
+      let ok = true;
+      for (let j = 0; j < 2 && ok; j++) for (let i = 0; i < 2; i++) if (!freeIn(x + i, y + j) || used.has(K(x + i, y + j))) { ok = false; break; }
+      if (ok) take(x, y, 2, true);
+    }
+  } else spreadInner(def.inner, R, used, K, take);
   // Davor: 3 × 3-Lagen mit einem Feld Abstand zueinander, nah an der Mauer zuerst
   const tileOk = (x, y) => {
     const t = tileAt(W, s.x + x, s.y + y);
@@ -93,6 +96,39 @@ export function plotLayout(s, type = castleType()) {
   if (hb) out.push({ i: out.length, ...hb });
   s[key] = out;
   return out;
+}
+
+// Ashcombe (seit 0.8.62): Der Hof ist seit der größeren Burg weit, die Plätze verteilen sich über ihn statt dicht am
+// Bergfried zu kleben. Ein Platz hält ein Feld Abstand zum nächsten und zum Lager der Ruine (Zelt und Feuer rechts vor
+// dem Bergfried, 1 … 2), und das Feld an der Mauer bleibt frei (dort stehen die Posten); an den beiden vorderen Mauern
+// sind es zwei Felder, sonst verdecken Mauer und Ecktürme das Gebäude. Am Bergfried (−3 … 0) und am
+// Weg vom Tor (x −1 … 0) darf ein Platz anliegen, sonst fände die enge Turmburg keine sechs Plätze. Jeder neue Platz kommt dorthin, wo er von allem, was schon steht, am
+// weitesten weg ist (Bergfried, Lager, die Plätze davor); bei Gleichstand entscheidet die Lage, also fest je Burgart.
+function spreadInner(n, R, used, K, take) {
+  const lim = R - 2;
+  const keep = (x, y) => x >= -3 && x <= 0 && y >= -3 && y <= 0;
+  const lager = (x, y) => x >= 1 && x <= 2 && y >= 1 && y <= 2;
+  const weg = (x, y) => (x === -1 || x === 0) && y >= 0;
+  const anchors = [[-1.5, -1.5], [1.5, 1.5]];
+  for (let k = 0; k < n; k++) {
+    let best = null, bd = -1;
+    // Vorn (+x, +y) zeigen Mauer und Türme zum Betrachter: dort ein Feld mehr Abstand, sonst verdecken sie den Platz
+    for (let y = -lim; y <= lim - 2; y++) for (let x = -lim; x <= lim - 2; x++) {
+      let ok = true;
+      for (let j = -1; j < 3 && ok; j++) for (let i = -1; i < 3; i++) {
+        const a = x + i, b = y + j, inside = i >= 0 && i < 2 && j >= 0 && j < 2;
+        if (lager(a, b) || used.has(K(a, b)) || (inside && (weg(a, b) || keep(a, b)))) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const cx = x + 0.5, cy = y + 0.5;
+      let d = Infinity;
+      for (const [ax, ay] of anchors) d = Math.min(d, Math.hypot(cx - ax, cy - ay));
+      if (d > bd + 1e-9) { bd = d; best = [x, y]; }
+    }
+    if (!best) break;
+    take(best[0], best[1], 2, true);
+    anchors.push([best[0] + 0.5, best[1] + 0.5]);
+  }
 }
 
 // Richtung zum Wasser: Spiel +x, −x, +y, −y

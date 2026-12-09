@@ -2265,7 +2265,7 @@ function questsPanel() {
   }).join('');
   return {
     title: 'Aufträge', sub: `${G.s.quests.length} von 6 möglichen`, tabs: [],
-    body: `${goal}${botenHtml()}${list ? `<h3>Deine Aufträge</h3><div class="quests">${list}</div>` : '<p class="muted">Du hast keine Aufträge. Siedlungen vergeben Arbeit an Leute, die sich nützlich machen, und wer eine Weile nichts zu tun hat, bekommt Besuch von Boten auf der Burg.</p>'}`,
+    body: `${goal}${botenHtml()}${list ? `<h3>Deine Aufträge</h3><div class="quests">${list}</div>` : `<p class="muted">Du hast keine Aufträge. Siedlungen vergeben Arbeit an Leute, die sich nützlich machen${G.kampagneBotenSperre && G.kampagneBotenSperre() ? '.' : ', und wer eine Weile nichts zu tun hat, bekommt Besuch von Boten auf der Burg.'}</p>`}`,
   };
 }
 
