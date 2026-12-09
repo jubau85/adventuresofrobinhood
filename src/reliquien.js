@@ -13,16 +13,17 @@ import { GOODS, FOOD_GOODS, FOOD_PRICE } from './data.js';
 import { pick } from './rng.js';
 import { changeRep, addRenown } from './politics.js';
 import { castleSite, homeBesieged, bLevel } from './castle.js';
+import { SHIRES } from './shires.js';
 import { troopGone, bannerName } from './banner.js';
 import { rebuildUnits } from './units.js';
 
 // ---------------------------------------------------------------- Zubehör
 export const EXTRAS = {
-  wundarzt: { name: 'Wundarzt', cost: 150, wage: 3, where: ['stadt', 'abtei'], text: 'Bindet Wunden noch im Getümmel: Ein Fünftel mehr Gefallene sind nur verwundet und kommen schneller wieder auf die Beine.' },
-  hornblaeser: { name: 'Hornbläser', cost: 90, wage: 2, where: ['burg', 'stadt'], text: 'Das Horn hört man auch, wenn das Banner fällt: Der Mutverlust ist halb so groß, die Männer +3 Mut.' },
-  prachtbanner: { name: 'Prachtbanner aus Seide', cost: 160, wage: 0, where: ['stadt'], goods: { seide: 1, tuch: 2 }, text: 'Golden bestickt, weithin zu sehen: +6 Mut für das Banner, und die Feinde sehen es ungern (−2).' },
+  wundarzt: { name: 'Wundarzt', cost: 150, wage: 3, where: ['stadt', 'abtei'], cap: { stadt: 1, abtei: 1 }, text: 'Bindet Wunden noch im Getümmel: Ein Fünftel mehr Gefallene sind nur verwundet und kommen schneller wieder auf die Beine.' },
+  hornblaeser: { name: 'Hornbläser', cost: 90, wage: 2, where: ['burg', 'stadt'], cap: { burg: 1, stadt: 1 }, text: 'Das Horn hört man auch, wenn das Banner fällt: Der Mutverlust ist halb so groß, die Männer +3 Mut.' },
+  prachtbanner: { name: 'Prachtbanner aus Seide', cost: 160, wage: 0, where: ['stadt'], cap: { stadt: 1 }, ding: true, goods: { seide: 1, tuch: 2 }, text: 'Golden bestickt, weithin zu sehen: +6 Mut für das Banner, und die Feinde sehen es ungern (−2).' },
   reliquie: { name: 'Reliquie', wage: 0, text: 'Getragen in einem Schrein: viel Mut, und einmal in der Schlacht sammelt sie Wankende. Geht sie verloren, ist das ein Unglück.' },
-  kaplan: { name: 'Feldkaplan', cost: 200, wage: 3, where: ['abtei'], army: true, text: 'Liest vor der Schlacht die Messe für das ganze Heer (+4 Mut für alle Banner) und deutet böse Vorzeichen zum Guten.' },
+  kaplan: { name: 'Feldkaplan', cost: 200, wage: 3, where: ['abtei'], cap: { abtei: 1 }, fest: true, army: true, text: 'Liest vor der Schlacht die Messe für das ganze Heer (+4 Mut für alle Banner) und deutet böse Vorzeichen zum Guten.' },
 };
 // Reliquien: Kraft (Mut), wie oft es sie gibt
 export const RELICS = [
@@ -94,16 +95,42 @@ export function relicOffer(s) {
   const church = (G.s.rep && G.s.rep.kirche) || 0;
   return { ...r, price: Math.round((240 + r.power * 45) * (church >= 20 ? 0.8 : 1) / 10) * 10, gift: church >= 40 };
 }
+// Sonderleute gibt es je Ort nur begrenzt (W4). `cap` je Ortsart; Grafensitze, große Städte und die eigene Burg haben
+// einen mehr (außer `fest`). Für jeden Gekauften findet sich erst nach EXTRA_NACH Tagen ein neuer. Gemerkt wird je Ort
+// und Art der Kauftag in `G.s.extraKauf`.
+export const EXTRA_NACH = 6;
+export function extraCap(s, kind) {
+  const d = EXTRAS[kind];
+  if (!s || !d || !d.cap || !d.cap[s.type]) return 0;
+  const gross = !d.fest && ((s.cityR || 0) >= 15 || !!SHIRES[s.id] || s === castleSite());
+  return d.cap[s.type] + (gross ? 1 : 0);
+}
+function extraKaeufe(s, kind) {
+  const all = G.s.extraKauf && G.s.extraKauf[s.id], day = G.s.day || 1;
+  return ((all && all[kind]) || []).filter((t) => day - t < EXTRA_NACH);
+}
+// Wie viele sind hier noch zu haben, und in wie vielen Tagen kommt der nächste?
+export function extraVorrat(s, kind) {
+  const cap = extraCap(s, kind), k = extraKaeufe(s, kind), day = G.s.day || 1;
+  return { cap, frei: Math.max(0, cap - k.length), bald: k.length ? Math.max(1, Math.min(...k) + EXTRA_NACH - day) : 0 };
+}
+function extraGekauft(s, kind) {
+  const all = G.s.extraKauf || (G.s.extraKauf = {}), o = all[s.id] || (all[s.id] = {});
+  o[kind] = extraKaeufe(s, kind).concat(G.s.day || 1);
+}
 export function extraOffers(s) {
   const out = [];
   if (!s) return out;
   for (const [k, d] of Object.entries(EXTRAS)) {
     if (!d.where || !d.where.includes(s.type)) continue;
+    const v = extraVorrat(s, k);
+    if (!v.cap) continue;
     let why = null;
     if (k === 'kaplan' && extrasPool().some((e) => e.kind === 'kaplan')) why = 'Einen Feldkaplan hast du schon.';
+    if (!why && !v.frei) why = `${d.ding ? 'Hier ist gerade keins mehr zu haben' : 'Hier ist gerade keiner mehr zu haben'}; ${d.ding ? 'ein neues ist' : 'ein neuer ist'} in ${v.bald === 1 ? 'einem Tag' : `${v.bald} Tagen`} da.`;
     if (d.goods) { const st = G.s.towns[s.id] && G.s.towns[s.id].stock; const miss = Object.entries(d.goods).filter(([g, n]) => !st || (st[g] || 0) < n).map(([g]) => GOODS[g].name); if (miss.length) why = `Hier fehlt ${miss.join(' und ')}.`; }
     if (G.s.gold < d.cost) why = why || 'Nicht genug Gold.';
-    out.push({ kind: k, name: d.name, cost: d.cost, wage: d.wage, text: d.text, goods: d.goods, why });
+    out.push({ kind: k, name: d.name, cost: d.cost, wage: d.wage, text: d.text, goods: d.goods, why, cap: v.cap, frei: v.frei, bald: v.bald });
   }
   return out;
 }
@@ -113,6 +140,7 @@ export function buyExtra(s, kind) {
   if (o.why) { log(o.why, 'bad'); return false; }
   G.s.gold -= d.cost;
   if (d.goods) for (const [g, n] of Object.entries(d.goods)) { G.s.towns[s.id].stock[g] -= n; if (G.onStock) G.onStock(s.id, g, -n); }
+  extraGekauft(s, kind);
   const e = { uid: newUid(), kind };
   extrasPool().push(e);
   if (kind === 'kaplan') G.s.kaplan = e.uid;

@@ -2672,3 +2672,11 @@ Was sich nicht ändert:
 - render.js `drawLagerMarke`: neun Steine im Kreis, Pfahl, wehender Wimpel in `playerColor()`.
 - Mehrspieler: `G.mpOwnSiege(s, n, cost, camp)` schickt `camp`, der Gastgeber prüft die Zahlen und gibt sie an `startSiege` weiter (dort wieder `imLagerBand`).
 - Probe: `w3_probe.cjs` (Marke, Ansage, Tafel, Lager genau am Platz und an eigener Stelle, Aufgebot kommt an, keine Marke vor freundlicher Burg, Kartenklick).
+
+**Sonderleute je Ort begrenzt (W4).** reliquien.js, ui.js:
+- `EXTRAS[k].cap` je Ortsart: Hornbläser Burg 1, Stadt 1; Wundarzt Stadt 1, Abtei 1; Prachtbanner Stadt 1 (`ding`: „keins“ statt „keiner“); Feldkaplan Abtei 1 (`fest`, ohne Aufschlag; dazu wie bisher nur einer im Heer).
+- `extraCap(s, k)`: `cap[s.type]`, +1 für Grafensitze (`SHIRES[s.id]`), große Städte (`cityR >= 15`) und die eigene Burg (`castleSite()`). Ohne Eintrag kein Angebot.
+- `G.s.extraKauf[siteId][kind]` hält die Kauftage; `extraVorrat(s, k)` zählt nur Käufe jünger als `EXTRA_NACH` (6 Tage, eine Jahreszeit) und gibt `{cap, frei, bald}`. `buyExtra` trägt den Kauf ein (`extraGekauft`), alte Tage fallen dabei heraus.
+- `extraOffers` setzt `why`, wenn `frei` 0 ist, und gibt `cap`, `frei`, `bald` mit. ui.js `extrasShop` zeigt „Hier zu haben: x von y“ und wann der nächste kommt.
+- Mehrspieler: Der Vorrat steht im Spielstand jedes Spielers, jeder hat also seinen eigenen.
+- Probe: `w4_probe.cjs` (Zahlen je Ortsart, dritter Kauf in York gesperrt, andere Stadt unabhängig, nach 6 Tagen wieder voll, Tafel und gesperrter Knopf).
