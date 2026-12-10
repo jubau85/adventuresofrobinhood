@@ -10652,6 +10652,8 @@ function drawEventIcon(c, mk, x, y, r) {
 
 // Im Bild: ein Schild über dem Ort. Außerhalb: ein Pfeil am Bildrand mit Entfernung.
 function drawEventPointers(c, w, h) {
+  // In einer Zwischensequenz (zwischen.js) ist die Oberfläche ausgeblendet, die Wimpel am Rand auch
+  if (G.zwischenPause && G.zwischenPause()) return;
   const p = G.s.player;
   const t = G.time || 0;
   for (const mk of eventMarks()) {
