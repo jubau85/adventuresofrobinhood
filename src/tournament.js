@@ -14,6 +14,7 @@ import { changeRep, addRenown } from './politics.js';
 import { makeVillager } from './life.js';
 import { isBlighted } from './dynamics.js';
 import { sfxAt } from './audio.js';
+import { sprechZeile } from './zwischen.js';
 import { CHARGES } from './heraldry.js';
 import { mpBroadcast, mpSendTo, mpCommand, mpWorldSoon } from './mp.js';
 import { RS_ZIEL, rsArt, rsBegin, rsUpdate, rsGedrueckt, rsStatus, rsSnap, rsMerk, rsSpaet, rsApply, rsLance } from './reiterspiele.js';
@@ -305,10 +306,21 @@ export function dailyTourney() {
   if (!G.s.tourney && G.s.day >= 3 && G.s.day - (G.s.lastTourney || 0) >= 5 && Math.random() < 0.3) announce();
 }
 // Kleine Kampagne: Die Herolde rufen gleich ein Turnier aus (in der Nähe des Helden); wahr, wenn eines ansteht
-export function turnierAusrufen() {
+// lehr: das Turnier der Lehrzeit (W40). Robert hat versprochen, die Herren seien nur Strohpuppen auf Pferden: Es reiten
+// junge, unerfahrene Ritter, das goldene Feld ist breiter, der Anlauf ruhiger, und du sitzt fester im Sattel.
+export function turnierAusrufen(lehr = false) {
   if (!G.s.tourney) announce();
-  return !!(G.s.tourney && !G.s.tourney.done);
+  const tr = G.s.tourney;
+  if (lehr && tr && !tr.done && !G.mp && !tr.lehr) {
+    tr.lehr = true;
+    for (const k of tr.knights) if (!tjHuman(k)) k.skill = Math.min(k.skill ?? 0.5, Math.round(rand(0.12, 0.3) * 100) / 100);
+    if (G.tour && G.tour.stage === 'warten') endTour();
+  }
+  return !!(tr && !tr.done);
 }
+// Läuft das Turnier der Lehrzeit? (nur im Einzelspiel)
+export function tjLehr(t) { return !G.mp && !!(t && t.tr && t.tr.lehr); }
+const TJ_LEHR_ZONE = 1.9, TJ_LEHR_TEMPO = 1.3, TJ_LEHR_SITZ = 0.35;
 
 // Ohne dich: Die Gänge werden ausgewürfelt, nach Können gewichtet; die Herren gewinnen und verlieren Ehre (fehden.js)
 function finishUnseen(tr) {
@@ -773,6 +785,10 @@ function beginMatch(t, a, b, round) {
     p.mounted = true; p.lance = true; p.lanceDown = false; p.lanceBroken = false;
     const foe = a.me ? b : a;
     if (fresh) log(`${ROUND_NAME[Math.min(2, round)]}: Du gegen ${foe.name}. Senke die Lanze im richtigen Moment (Leertaste oder Klick)!`, 'gold');
+    if (fresh && round === 0 && tjLehr(t)) {
+      const tipp = 'Oswin: „Herr, schaut auf die Leiste unten! Die weiße Marke wandert nach rechts. Erst wenn sie im goldenen Feld steht, senkt Ihr die Lanze. Nicht zu früh!“';
+      log(tipp, 'gold'); sprechZeile(tipp, 9);
+    }
   } else if (fresh && tjHear(t) && (round === 2 || t.knights.filter((k) => !k.out).length === 2)) log(`Das Finale: ${a.name} gegen ${b.name}!`, 'gold');
   else if (fresh && tjHear(t) && a.human && b.human) log(`${ROUND_NAME[Math.min(2, round)]}: ${a.name} und ${b.name} reiten gegeneinander!`, 'gold');
   for (const k of [a, b]) { k.u.lance = true; k.u.lanceDown = false; k.u.lanceBroken = false; k.u.mounted = true; }
@@ -813,7 +829,7 @@ function updateMatch(t, m, dt) {
     return;
   }
   if (m.phase === 'anlauf') {
-    const dur = m.human ? PASS_T : PASS_T * 0.85;
+    const dur = m.human ? PASS_T * (tjLehr(t) ? TJ_LEHR_TEMPO : 1) : PASS_T * 0.85;
     const k = Math.min(1, m.t / dur), e = ease(k);
     for (const kn of [m.a, m.b]) {
       const s = laneStart(t, m, kn), u = kn.u;
@@ -829,7 +845,9 @@ function updateMatch(t, m, dt) {
     if (!m.hit && k >= IMPACT) {
       m.hit = true; m.hitT = 0;
       if (m.me) {
-        const r = aimQuality(t.aim);
+        let r = aimQuality(t.aim);
+        // In der Lehrzeit fährt die Lanze nicht ins Pferd: Viel zu früh ist nur zu früh
+        if (tjLehr(t)) r = tjLehrQ(t.aim, r);
         m.myQ = r.q;
         if (r.why) G.fx.push({ kind: 'text', x: G.s.player.x, y: G.s.player.y + 0.6, text: r.why, color: '#ff9a80', t: -0.4, dur: 1.8 });
         if (t.mirror && !m.sentQ) { m.sentQ = true; tjToHost('lanze', { s: t.sig, a: m.a.i, b: m.b.i, p: m.pass, q: r.q }); }
@@ -943,7 +961,9 @@ export function playerZone() {
 }
 
 function startAim(t) {
-  t.aim = { m: 0, c: rand(0.78, 0.88), w: playerZone(), pressed: null };
+  const lehr = tjLehr(t);
+  t.aim = { m: 0, c: rand(0.78, 0.86), w: Math.min(0.42, playerZone() * (lehr ? TJ_LEHR_ZONE : 1)), pressed: null,
+    label: lehr ? 'Lanze senken, wenn die weiße Marke im goldenen Feld steht: Leertaste oder Klick' : null };
 }
 
 export function joustPress() {
@@ -959,6 +979,16 @@ export function joustPress() {
 
 // Wie gut die Lanze kam (0–1). Viel zu früh gesenkt (mehr als doppelt so weit vor dem Ziel wie das Fenster breit ist)
 // sinkt die Spitze tief und fährt womöglich ins Pferd des Gegners: Das zählt als -1 (strike: Pferd getroffen).
+// Lehrzeit (W40): Wer im goldenen Feld senkt, trifft immer ordentlich (mindestens halbe Güte); knapp daneben streift die
+// Lanze noch den Schild, und viel zu früh ist nur zu früh (nicht ins Pferd)
+function tjLehrQ(aim, r) {
+  if (!aim || aim.pressed === null) return r;
+  const d = Math.abs(aim.pressed - aim.c);
+  if (r.q < 0) return { q: 0, why: 'Viel zu früh gesenkt! Warte auf das goldene Feld.' };
+  if (r.q > 0) return { q: 0.5 + r.q * 0.5, why: null };
+  if (d < aim.w) return { q: 0.25, why: aim.pressed < aim.c ? 'Etwas zu früh, nur gestreift!' : 'Etwas zu spät, nur gestreift!' };
+  return r;
+}
 function aimQuality(aim) {
   if (!aim || aim.pressed === null) return { q: 0, why: 'Die Lanze kam nicht herunter!' };
   const d = Math.abs(aim.pressed - aim.c);
@@ -993,10 +1023,14 @@ const TJ_FOUL = { pferd: 1, pferdtot: 1 };
 // Nur wer das Turnier führt (Einzelspiel, Gastgeber), wertet; die Gäste bekommen das Ergebnis (gang)
 function resolvePass(t, m) {
   // Ein schwacher Computer-Ritter zielt hin und wieder ganz daneben (wie der Spieler, der viel zu früh senkt)
-  const qNpc = (k) => { const q = k.skill + rand(-0.38, 0.22); return q < 0 ? -1 : clamp(q, 0, 1); };
+  const lehr = tjLehr(t);
+  // In der Lehrzeit reiten junge Ritter: Sie treffen seltener und kaum je mit voller Wucht
+  const qNpc = (k) => { const q = k.skill + (lehr ? rand(-0.45, 0.1) : rand(-0.38, 0.22)); return q < 0 ? (lehr ? 0 : -1) : clamp(q, 0, 1); };
   const qOf = (k, side) => (k.me ? (m.myQ ?? 0) : k.human ? (m.q[side + m.pass] ?? 0) : qNpc(k));
-  const ra = strike(qOf(m.a, 'a'), stability(m.b));
-  let rb = strike(qOf(m.b, 'b'), stability(m.a));
+  // In der Lehrzeit sitzt du fester im Sattel (W40)
+  const sitz = (k) => stability(k) + (lehr && k.me ? TJ_LEHR_SITZ : 0);
+  const ra = strike(qOf(m.a, 'a'), sitz(m.b));
+  let rb = strike(qOf(m.b, 'b'), sitz(m.a));
   if (ra === 'pferdtot' && rb === 'pferdtot') rb = 'pferd';
   m.ptsA = Math.max(0, m.ptsA + Math.min(2, PTS[ra])); m.ptsB = Math.max(0, m.ptsB + Math.min(2, PTS[rb]));
   passFx(t, m, ra, rb);
@@ -1085,6 +1119,7 @@ function endMatch(t, m) {
   if (m.foul) win = m.foul === m.a ? m.b : m.a;
   else if (m.unhorsed) win = m.unhorsed === m.a ? m.b : m.a;
   else if (m.ptsA !== m.ptsB) win = m.ptsA > m.ptsB ? m.a : m.b;
+  else if (tjLehr(t) && m.me) win = m.a.me ? m.a : m.b; // Lehrzeit: Bei Gleichstand geben die Richter dir den Gang
   else { win = Math.random() < 0.5 ? m.a : m.b; lot = true; }
   const lose = win === m.a ? m.b : m.a;
   tjSend(t, { e: 'ende', a: m.a.i, b: m.b.i, w: win.i, lot, pa: m.ptsA, pb: m.ptsB, r: t.round, un: m.unhorsed ? m.unhorsed.i : -1, fo: m.foul ? m.foul.i : -1 });

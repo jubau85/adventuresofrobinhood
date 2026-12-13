@@ -748,5 +748,35 @@
   "meter": 0.9,
   "winkel": 0,
   "ppm": 128
+ },
+ "pilgerstab_0": {
+  "art": "lang",
+  "griff": [
+   127.7,
+   6.0
+  ],
+  "meter": 1.75,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "pilgerstab_45": {
+  "art": "lang",
+  "griff": [
+   127.7,
+   4.5
+  ],
+  "meter": 1.75,
+  "winkel": 0,
+  "ppm": 128
+ },
+ "pilgerstab_80": {
+  "art": "lang",
+  "griff": [
+   127.7,
+   4.5
+  ],
+  "meter": 1.75,
+  "winkel": 0,
+  "ppm": 128
  }
 }

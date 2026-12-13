@@ -75,7 +75,15 @@ ipcMain.on('saves:read', (e, key) => {
 ipcMain.on('saves:remove', (e, key) => {
   try { fs.rmSync(saveFile(key), { force: true }); e.returnValue = true; } catch (err) { e.returnValue = false; }
 });
-ipcMain.on('app:info', (e) => { e.returnValue = { version: app.getVersion(), platform: process.platform, second }; });
+// Sprache (W41): Das Setup legt die dort gewählte Sprache als sprache.txt in den Programmordner („pl“ oder „de“);
+// dazu die Sprache von Windows. Was im Spiel unter Optionen gewählt ist, geht vor (src/sprache.js).
+function setupSprache() {
+  try { const t = fs.readFileSync(path.join(path.dirname(process.execPath), 'sprache.txt'), 'utf8').trim().toLowerCase(); return t === 'pl' || t === 'de' ? t : null; } catch (e) { return null; }
+}
+function systemSprachen() {
+  try { return typeof app.getPreferredSystemLanguages === 'function' ? app.getPreferredSystemLanguages() : [app.getLocale()]; } catch (e) { return []; }
+}
+ipcMain.on('app:info', (e) => { e.returnValue = { version: app.getVersion(), platform: process.platform, second, sprache: setupSprache(), systemSprachen: systemSprachen() }; });
 // Was die Grafikkarte macht (Bildraten-Anzeige, Protokoll): je Bereich „enabled“ oder „disabled_software“ usw.
 ipcMain.on('app:gpu', (e) => { try { e.returnValue = app.getGPUFeatureStatus(); } catch (x) { e.returnValue = null; } });
 // Protokoll zur Fehlersuche (src/protokoll.js): eine Datei je Start unter <Benutzerordner>/protokolle/, die letzten 20

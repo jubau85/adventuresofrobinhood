@@ -126,6 +126,24 @@ def schleuder():
     s = cyl(0.03, 0.07, 0.12, mat('stein', (0.5, 0.48, 0.44), 0.9, 0.0, 0.3), n=8)
     cyl(0.018, 0.87, 0.9, SEIL(), n=8)
 
+@waffe
+def pilgerstab():
+    # Pilgerstab (W39): mannshoher Eschenstab (1,75 m) mit eiserner Spitze unten, gedrechseltem Knauf oben, einem
+    # zweiten Knauf eine Handbreit darunter, Lederband am Griff und der Jakobsmuschel. Pilger stützen sich darauf und
+    # wehren sich damit, statt eine Keule zu tragen.
+    cyl(0.017, 0.06, 1.66, HOLZ(), r1=0.015)
+    cyl(0.017, 0.0, 0.07, EISEN(), n=10, r1=0.004)            # Spitze (Zwinge) für den Weg
+    cyl(0.019, 0.06, 0.09, EISEN(), n=10)                      # Ring über der Spitze
+    cyl(0.028, 1.64, 1.70, HOLZ(), n=12, r1=0.032)             # Knauf, unten schmal
+    cyl(0.032, 1.70, 1.75, HOLZ(), n=12, r1=0.012)             # Knauf, oben gerundet
+    cyl(0.024, 1.46, 1.50, HOLZ(), n=12, r1=0.017)             # zweiter Knauf
+    cyl(0.020, 0.92, 1.06, LEDER(), n=10)                      # Lederband, wo die Hand greift
+    # Jakobsmuschel unter dem zweiten Knauf (Fächer, etwas größer als echt, damit sie im Spiel noch zu sehen ist)
+    muschel = mat('muschel', (0.86, 0.78, 0.62), 0.7, 0.0, 0.1)
+    pts = [(0.0, 1.34)] + [(0.05 * math.sin(a), 1.34 + 0.075 * math.cos(a)) for a in [(-1.25 + 0.25 * k) for k in range(11)]]
+    platte(pts, 0.008, muschel, y=-0.022)
+    cyl(0.004, 1.40, 1.46, SEIL(), n=6, y=-0.02)               # Schnur der Muschel
+
 for name, f in WAFFEN.items():
     if WANT and name not in WANT: continue
     reset(); f(); speichern(name)

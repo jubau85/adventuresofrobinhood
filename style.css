@@ -356,6 +356,11 @@ canvas.hz-bild.klein { width: 84px; height: 119px; }
 #toolbar button.wink { border-color: var(--gold); color: var(--gold); animation: winkPuls 1.4s ease-in-out infinite; }
 @keyframes winkPuls { 0%, 100% { box-shadow: 0 0 0 0 rgba(224,184,96,0.0), inset 0 0 0 1px var(--gold); } 50% { box-shadow: 0 0 10px 3px rgba(224,184,96,0.75), inset 0 0 0 1px var(--gold); } }
 @media (prefers-reduced-motion: reduce) { #toolbar button.wink { animation: none; box-shadow: 0 0 8px 2px rgba(224,184,96,0.6); } }
+/* W38: Hinweis auf weitere Aufträge nach dem ersten Kampagnen-Auftrag */
+.kg-auftrag-hinweis { border-color: var(--gold-deep); }
+h3.kg-wink { color: var(--wax); animation: kgWinkText 1.4s ease-in-out infinite; }
+@keyframes kgWinkText { 0%, 100% { text-shadow: none; } 50% { text-shadow: 0 0 8px rgba(224,184,96,0.9); } }
+@media (prefers-reduced-motion: reduce) { h3.kg-wink { animation: none; } }
 /* Lehrzeit (W37): Was der aktuelle Schritt noch nicht braucht, ist grau und nicht bedienbar */
 #toolbar button.gesperrt, .tab.gesperrt { opacity: 0.38; filter: grayscale(1); cursor: not-allowed; }
 #toolbar button.gesperrt:hover { border-color: inherit; color: inherit; }
@@ -796,6 +801,9 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .menu-laut .gfx { display: flex; align-items: center; gap: 10px; }
 .menu-laut .label { min-width: 11em; margin: 0; font-family: var(--uncial); font-size: 14px; font-weight: 400; letter-spacing: 0.02em; text-transform: none; color: #2e1d10; }
 .menu-laut output { font-family: var(--font-body); font-size: 14px; color: #3a2614; }
+/* W41: Sprachwahl im Hauptmenü */
+.sprachwahl { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+.sprachwahl .btn { min-width: 6.5em; }
 .music-toggle {
   position: fixed; z-index: 31; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(14px + env(safe-area-inset-top, 0px));
   padding: 6px 12px; border-radius: 16px; cursor: pointer;

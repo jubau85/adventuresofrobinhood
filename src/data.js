@@ -296,6 +296,8 @@ export const LAND_GOODS = GOOD_IDS.filter((g) => !GOODS[g].fern);
 // zu Pferd zählt das Pferd mit
 export const ITEMS = {
   knueppel: { name: 'Knüppel', slot: 'waffe', kg: 1.5, kind: 'keule', atk: 2, range: 1.15, cd: 1.0, price: 8, tier: 0 },
+  // Pilgerstab (W39): Pilger stützen sich darauf und wehren sich damit; etwas mehr Reichweite als ein Knüppel
+  pilgerstab: { name: 'Pilgerstab', slot: 'waffe', kg: 1.3, kind: 'stab', atk: 2, range: 1.45, cd: 1.1, price: 6, tier: 0 },
   kurzschwert: { name: 'Kurzschwert', slot: 'waffe', kg: 1.2, kind: 'schwert', atk: 4, range: 1.2, cd: 0.95, price: 45, tier: 1 },
   speer: { name: 'Speer', slot: 'waffe', kg: 2, kind: 'speer', atk: 4, range: 1.7, cd: 1.15, price: 35, tier: 1 },
   // Lanze: zu Pferd im Ansturm verheerend (units.js, attack), kann dabei splittern; zu Fuß ein langer, langsamer Speer
@@ -625,7 +627,7 @@ export const NPC_TYPES = {
   aufruehrer_speer: { cls: 'bandit', name: 'Aufständischer mit Spieß', eq: { waffe: 'speer' }, lv: [1, 2], look: 'bauer' },
   aufruehrer_schleuder: { cls: 'bandit', name: 'Aufständischer Schleuderer', eq: { waffe: 'schleuder' }, lv: [1, 2], look: 'bauer' },
   aufruehrer_fuehrer: { cls: 'bandit', name: 'Rädelsführer', eq: { waffe: 'beil', ruestung: 'lederwams' }, lv: [2, 3], look: 'bauer' },
-  pilger: { cls: 'zivil', name: 'Pilger', eq: { waffe: 'knueppel' }, lv: [1, 1], look: 'pilger' },
+  pilger: { cls: 'zivil', name: 'Pilger', eq: { waffe: 'pilgerstab' }, lv: [1, 1], look: 'pilger' },
   wache: { cls: 'soldat', name: 'Söldnerwache', eq: { waffe: 'speer', ruestung: 'gambeson', schild: 'rundschild' }, lv: [1, 2], look: 'wache' },
   waldmann: { cls: 'waldlaeufer', name: 'Waldmann', eq: { waffe: 'langbogen', ruestung: 'lederwams' }, lv: [1, 3], look: 'wald' },
   huskarl: { cls: 'soldat', name: 'Huskarl', eq: { waffe: 'daenenaxt', ruestung: 'kettenhemd' }, lv: [2, 3], look: 'sachsen' },

@@ -159,6 +159,23 @@ function nahStrasse(W, x, y, r) {
   }
   return false;
 }
+// F15: Liegt zwischen zwei Punkten offenes Wasser (Fluss, See)? Auch ein zugefrorener Fluss zählt, er taut wieder auf.
+function wasserDazwischen(ax, ay, bx, by) {
+  const W = G.world, N = W.N, d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d * 2));
+  for (let k = 0; k <= n; k++) {
+    const x = Math.floor(ax + ((bx - ax) * k) / n), y = Math.floor(ay + ((by - ay) * k) / n);
+    if (x >= 0 && y >= 0 && x < N && y < N && W.tiles[y * N + x] === T.WATER) return true;
+  }
+  return false;
+}
+// F15: Kommt man vom Lager geradewegs an die Mauer, ohne über einen Fluss zu müssen? (Nottingham liegt am Trent: Ein
+// Lager am Südufer sah die Burg, aber die Stürmer kamen nie hinüber.) Geprüft wird bis kurz vor den äußersten Ring.
+function lagerAnLand(target, x, y) {
+  const d = Math.hypot(target.x - x, target.y - y), rand0 = Math.max(2, (isHome(target) ? outerR() || ringR() : target.ringR || 4) + 1);
+  if (d <= rand0) return true;
+  const f = (d - rand0) / d;
+  return !wasserDazwischen(x, y, x + (target.x - x) * f, y + (target.y - y) * f);
+}
 // Lager vor dem Ort, bevorzugt auf der Seite der Straße zum Tor, aber neben der Straße (nicht im Torweg), und der Weg dorthin
 function findCamp(target, fest = null) {
   const W = G.world;
@@ -169,7 +186,7 @@ function findCamp(target, fest = null) {
     for (let k = 0; k < 40 && !camp; k++) {
       const a = Math.PI * 0.5 + rand(-1.1, 1.1) + (tries % 2 ? Math.PI : 0) + (tries >= 4 ? rand(-1.6, 1.6) : 0), r = campDist(target) + rand(0, 3);
       const x = target.x + Math.cos(a) * r, y = target.y + Math.sin(a) * r;
-      if (!isWalkable(W, x, y) || landAt(W, x, y) !== target.land) continue;
+      if (!isWalkable(W, x, y) || landAt(W, x, y) !== target.land || (tries < 7 && !lagerAnLand(target, x, y))) continue;
       if (!nahStrasse(W, x, y, 3)) camp = { x, y };
       else if (!notfall) notfall = { x, y };
     }
@@ -178,7 +195,7 @@ function findCamp(target, fest = null) {
     for (let k = 0; k < 60 && !from; k++) {
       const a = Math.atan2(camp.y - target.y, camp.x - target.x) + rand(-0.5, 0.5) * (1 + k / 15), r = 22 + (k % 20) * 0.6;
       const x = camp.x + Math.cos(a) * r, y = camp.y + Math.sin(a) * r;
-      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > campDist(target) + 6) from = { x, y };
+      if (isWalkable(W, x, y) && landAt(W, x, y) === target.land && Math.hypot(x - target.x, y - target.y) > campDist(target) + 6 && (k > 40 || !wasserDazwischen(x, y, camp.x, camp.y))) from = { x, y };
     }
     if (from) path = findPath(W, from.x, from.y, camp.x, camp.y, 80000);
     // Liegt der Anmarschpunkt jenseits eines Flusses, wäre der Weg ein weiter Umweg über die nächste Brücke: andere Seite
@@ -214,7 +231,7 @@ export function lagerPunkt(s) {
   for (let k = 0; k < 48 && !pt; k++) {
     const a = Math.PI * 0.5 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 24);
     const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r;
-    if (!isWalkable(W, x, y) || landAt(W, x, y) !== s.land) continue;
+    if (!isWalkable(W, x, y) || landAt(W, x, y) !== s.land || !lagerAnLand(s, x, y)) continue;
     if (!nahStrasse(W, x, y, 3)) pt = { x, y };
     else if (!notfall) notfall = { x, y };
   }
@@ -335,7 +352,7 @@ function setupWalls(sg) {
   }
   let st = prev && prev.open ? prev : null;
   if (!st) {
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, ersatz = null;
     const R = wb.R || 4, mid = Math.max(3, Math.round(R * 0.4)), sh = wb.square ? castleShape(s, R) : null;
     const nearCorner = (x, y) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => sh.corner(x + a, y + b));
     for (const t of wall) {
@@ -343,9 +360,14 @@ function setupWalls(sg) {
       // Bei Burgen nicht an den Ecktürmen, sondern mitten in der Mauer
       if (sh ? nearCorner(t[0], t[1]) : wb.square && Math.abs(t[0] - s.tx) >= mid && Math.abs(t[1] - s.ty) >= mid) continue;
       const d = Math.hypot(t[0] + 0.5 - sg.camp.x, t[1] + 0.5 - sg.camp.y);
-      if (d < bd) { bd = d; best = t; }
+      if (d >= bd) continue;
+      // F15: Vor der Bresche muss fester Boden sein, ohne Fluss zwischen ihr und dem Lager
+      const ox = t[0] + 0.5 - s.x, oy = t[1] + 0.5 - s.y, ol = Math.hypot(ox, oy) || 1, vx = t[0] + 0.5 + (ox / ol) * 2.4, vy = t[1] + 0.5 + (oy / ol) * 2.4;
+      if (!isWalkable(W, vx, vy) && !nearestWalkable(W, Math.floor(vx), Math.floor(vy), 1)) { if (!ersatz) ersatz = t; continue; }
+      if (wasserDazwischen(vx, vy, sg.camp.x, sg.camp.y)) { if (!ersatz) ersatz = t; continue; }
+      bd = d; best = t;
     }
-    if (!best) best = wall[0];
+    if (!best) best = ersatz || wall[0];
     const tiles = wall.filter((t) => Math.hypot(t[0] - best[0], t[1] - best[1]) < 1.5);
     const bx = tiles.reduce((a, t) => a + t[0], 0) / tiles.length + 0.5, by = tiles.reduce((a, t) => a + t[1], 0) / tiles.length + 0.5;
     st = { bx, by, tiles, dmg: prev ? Math.max(0, prev.dmg || 0) : 0, open: false };
@@ -462,13 +484,13 @@ function syncWall(sg) {
   if (r.hp <= 0 && !st.open) openBreach(sg);
 }
 
-function openBreach(sg) {
+function openBreach(sg, still = false) {
   const st = sg.walls.st, W = G.world, p = G.s.player;
   if (st.open) return;
   st.open = true; st.dmg = 1; st.since = G.s.day;
   const r = sg.L && activeRing(sg.L);
   if (r) r.hp = 0;
-  sfxAt('BEL-013', st.bx, st.by, 1, 45);
+  if (!still) sfxAt('BEL-013', st.bx, st.by, 1, 45);
   for (const [x, y] of st.tiles) W.block[y * W.N + x] = 0;
   // Führt kein Weg durch die Lücke (Mauer mit Treppenstufen), wird sie verbreitert
   const w = sg.walls;
@@ -482,6 +504,7 @@ function openBreach(sg) {
       st.tiles.push([x, y]);
     }
   }
+  if (still) return;
   G.fx.push({ kind: 'staub', x: st.bx, y: st.by, t: 0, dur: 2.6, col: '#8a8070' });
   if (Math.hypot(sg.site.x - p.x, sg.site.y - p.y) < 80) log(`Die Mauer von ${siteName(sg.site)} bricht! Eine Bresche klafft, Schutt liegt im Graben.`, 'bad');
 }
@@ -833,6 +856,7 @@ export function updateSiege(dt) {
     else if (sg.stage === 'sturm') stormFar(sg);
     return;
   }
+  lagerPruefen(sg);
   if (sg.stage === 'anmarsch') {
     if (Math.hypot(army.x - sg.camp.x, army.y - sg.camp.y) < 3 || (!army.path && sg.t > 30)) beginBlockade(sg);
     else if (sg.t > 420) return endSiege(sg, 'abgezogen');
@@ -872,6 +896,46 @@ export function updateSiege(dt) {
     return;
   }
   if (sg.stage === 'sturm') stormTick(sg, dt);
+}
+
+// F15: Steht das Lager jenseits eines Flusses (Spielstände von vor 0.8.65, z. B. am Südufer des Trent vor Nottingham),
+// zieht das Heer auf die Burgseite um. Eine Bresche, zu der kein Weg führt, schlagen die Bliden an der neuen Seite.
+function lagerPruefen(sg) {
+  if (sg.lagerOk || sg.mirror || sg.stage === 'anmarsch' || !alive(sg.army)) return;
+  sg.lagerOk = true;
+  const s = sg.site, W = G.world, N = W.N, army = sg.army;
+  if (lagerAnLand(s, sg.camp.x, sg.camp.y)) return;
+  const fc = findCamp(s);
+  if (!fc || !lagerAnLand(s, fc.camp.x, fc.camp.y)) return;
+  // Ein laufender Sturm bricht ab und beginnt gleich wieder von der neuen Seite
+  const imSturm = sg.stage === 'sturm' ? sg.entry : null;
+  if (imSturm) { closePassage(sg); sg.storm = false; sg.stormF = 0; sg.pushIn = false; backToCamp(sg); }
+  const neu = makeSiegeObj(s, army, fc.camp);
+  sg.camp = neu.camp; sg.ang = neu.ang; sg.tres = neu.tres; sg.tre = neu.tre; sg.tents = neu.tents;
+  for (const m of army.members) {
+    if (sg.walls && sg.walls.inside(m.x, m.y)) continue;
+    const q = walkPt(sg.camp.x + rand(-1.8, 1.8), sg.camp.y + rand(-1.8, 1.8));
+    m.x = q.x; m.y = q.y; m.path = null; m.chase = null;
+  }
+  army.x = sg.camp.x; army.y = sg.camp.y; army.path = null; army.wait = 0;
+  const w = sg.walls;
+  if (w) {
+    const offen = w.st.open;
+    if (!offen || wasserDazwischen(w.breachOut.x, w.breachOut.y, sg.camp.x, sg.camp.y)) {
+      // Die alte Lücke wird wieder Mauer, die Bresche liegt nun dem neuen Lager gegenüber
+      if (offen) { for (const [x, y] of w.st.tiles) W.block[y * N + x] = 1; delete G.s.walls[w.key]; }
+      const zu = sg.gatesClosed && !sg.gateBroken ? sg.closedTiles || w.gates : [];
+      for (const [x, y] of zu) W.block[y * N + x] = 0;
+      setupWalls(sg);
+      for (const [x, y] of zu) W.block[y * N + x] = 1;
+      if (offen && sg.walls) openBreach(sg, true);
+      stepAside(s);
+      syncWall(sg);
+    }
+  }
+  if (humanDist(s.x, s.y) < 80) log(`Das Heer vor ${siteName(s)} verlegt sein Lager über den Fluss auf die Seite der Burg. Von dort führt ein Weg an die Mauer.`, 'gold');
+  if (imSturm) sg.stormNow = imSturm;
+  saveLedger(sg);
 }
 
 // ---------------------------------------------------------------- Sturm

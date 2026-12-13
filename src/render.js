@@ -7145,6 +7145,8 @@ const WEAPON_GEG = {
   // Weitere Waffen (tools/waffen_neu.py): nur als 3D-Blicke, gedreht nach der Richtung der Figur
   dolch: ['dolch', 1], beil: ['beil', 1], falchion: ['falchion', 1], streitkolben: ['streitkolben', 1], daenenaxt: ['daenenaxt', 1],
   wurfspeer: ['wurfspeer', 1], schleuder: ['schleuder', 1],
+  // Pilgerstab (W39): nur als 3D-Blicke, mannshoch, die Hand am Lederband
+  pilgerstab: ['pilgerstab', 1],
   // Bauerngerät des Aufgebots: die gemalte Heugabel, Sense und Hacke aus den Meshy-Handdingen der Dorfleute
   mistgabel: ['heugabel', 1], sense: ['sense', 1], feldhacke: ['hacke', 1],
 };
@@ -7154,10 +7156,10 @@ const TOOL_GEG = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer
 // dreht. Schilde um die Hochachse (0° Schauseite … 180° Rückseite), lange Dinge um ihre Längsachse (0° flach … 80° hochkant).
 // GEG3: Blick -> [Griff x, Griff y, Länge oder Höhe in Metern, Bildpunkte je Meter]
 // GEG3-ANFANG (erzeugt aus assets/gegenstaende3d/gegenstaende.json)
-const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"beil_0":[12.4,3.0,0.6,128],"beil_45":[12.4,3.0,0.6,128],"beil_80":[12.4,3.0,0.6,128],"daenenaxt_0":[62.1,3.0,1.62,128],"daenenaxt_45":[62.1,4.0,1.62,128],"daenenaxt_80":[62.1,4.0,1.62,128],"dolch_0":[12.6,9.0,0.38,256],"dolch_45":[12.6,8.0,0.38,256],"dolch_80":[12.7,6.0,0.38,256],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"falchion_0":[11.5,7.5,0.9,128],"falchion_45":[11.5,5.5,0.9,128],"falchion_80":[11.5,3.5,0.9,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"kriegslanze_0":[46.4,12.5,3.4,128],"kriegslanze_45":[46.4,27.5,3.4,128],"kriegslanze_80":[46.4,37.5,3.4,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"schleuder_0":[101.2,5.5,0.9,128],"schleuder_45":[101.2,5.5,0.9,128],"schleuder_80":[101.2,5.5,0.9,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"streitkolben_0":[12.8,7.5,0.665,128],"streitkolben_45":[12.8,6.5,0.665,128],"streitkolben_80":[12.8,6.5,0.665,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"wurfspeer_0":[76.2,2.0,1.48,128],"wurfspeer_45":[76.6,2.0,1.48,128],"wurfspeer_80":[76.6,2.0,1.48,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
+const GEG3 = {"axt_0":[13.8,5.0,0.9,128],"axt_45":[13.8,5.0,0.9,128],"axt_80":[13.8,5.0,0.9,128],"beil_0":[12.4,3.0,0.6,128],"beil_45":[12.4,3.0,0.6,128],"beil_80":[12.4,3.0,0.6,128],"daenenaxt_0":[62.1,3.0,1.62,128],"daenenaxt_45":[62.1,4.0,1.62,128],"daenenaxt_80":[62.1,4.0,1.62,128],"dolch_0":[12.6,9.0,0.38,256],"dolch_45":[12.6,8.0,0.38,256],"dolch_80":[12.7,6.0,0.38,256],"drachenschild_0":[30.0,71.0,1.1,128],"drachenschild_135":[22.0,71.0,1.1,128],"drachenschild_180":[30.0,71.0,1.1,128],"drachenschild_45":[22.5,71.0,1.1,128],"drachenschild_75":[13.0,71.0,1.1,128],"fackel_0":[20.0,5.0,0.6,128],"fackel_45":[20.0,5.0,0.6,128],"fackel_80":[20.0,4.0,0.6,128],"falchion_0":[11.5,7.5,0.9,128],"falchion_45":[11.5,5.5,0.9,128],"falchion_80":[11.5,3.5,0.9,128],"hacke_0":[16.6,20.5,1.3,128],"hacke_45":[16.6,13.0,1.3,128],"hacke_80":[16.6,4.5,1.3,128],"hammer_0":[15.3,19.0,0.4,256],"hammer_45":[15.3,16.0,0.4,256],"hammer_80":[15.3,7.5,0.4,256],"holzschild_0":[23.0,45.0,0.7,128],"holzschild_135":[17.5,45.0,0.7,128],"holzschild_180":[23.0,45.0,0.7,128],"holzschild_45":[17.5,45.0,0.7,128],"holzschild_75":[9.5,45.0,0.7,128],"kriegslanze_0":[46.4,12.5,3.4,128],"kriegslanze_45":[46.4,27.5,3.4,128],"kriegslanze_80":[46.4,37.5,3.4,128],"pilgerstab_0":[127.7,6.0,1.75,128],"pilgerstab_45":[127.7,4.5,1.75,128],"pilgerstab_80":[127.7,4.5,1.75,128],"rundschild_0":[52.0,51.5,0.8,128],"rundschild_135":[37.5,51.5,0.8,128],"rundschild_180":[52.0,51.5,0.8,128],"rundschild_45":[37.5,51.5,0.8,128],"rundschild_75":[15.5,51.5,0.8,128],"saege_0":[14.3,18.0,0.7,128],"saege_45":[14.3,14.5,0.7,128],"saege_80":[14.3,5.5,0.7,128],"schaufel_0":[12.3,17.0,1.2,128],"schaufel_45":[12.3,13.0,1.2,128],"schaufel_80":[12.3,5.0,1.2,128],"schleuder_0":[101.2,5.5,0.9,128],"schleuder_45":[101.2,5.5,0.9,128],"schleuder_80":[101.2,5.5,0.9,128],"sense_0":[66.1,27.5,1.7,128],"sense_45":[66.1,19.5,1.7,128],"sense_80":[66.1,6.5,1.7,128],"sichel_0":[7.6,17.5,0.5,128],"sichel_45":[7.6,12.5,0.5,128],"sichel_80":[7.6,4.5,0.5,128],"spitzhacke_0":[13.8,31.5,0.9,128],"spitzhacke_45":[13.8,22.5,0.9,128],"spitzhacke_80":[13.8,5.0,0.9,128],"streitkolben_0":[12.8,7.5,0.665,128],"streitkolben_45":[12.8,6.5,0.665,128],"streitkolben_80":[12.8,6.5,0.665,128],"turnierlanze_0":[89.6,22.0,3.5,128],"turnierlanze_45":[89.6,22.5,3.5,128],"turnierlanze_80":[89.6,22.5,3.5,128],"wappenschild_0":[30.0,49.0,0.75,128],"wappenschild_135":[22.0,49.0,0.75,128],"wappenschild_180":[30.0,49.0,0.75,128],"wappenschild_45":[22.0,49.0,0.75,128],"wappenschild_75":[9.0,49.0,0.75,128],"wurfspeer_0":[76.2,2.0,1.48,128],"wurfspeer_45":[76.6,2.0,1.48,128],"wurfspeer_80":[76.6,2.0,1.48,128],"zange_0":[7.6,4.5,0.5,128],"zange_45":[7.6,4.5,0.5,128],"zange_80":[7.6,2.5,0.5,128]};
 // GEG3-ENDE
 const GEG3_OF = { axt: 'axt', hammer: 'hammer', hacke: 'hacke', sichel: 'sichel', holzschild: 'holzschild', rundschild: 'rundschild', langschild: 'drachenschild', wappenschild: 'wappenschild', zange: 'zange', schaufel: 'schaufel', fackel: 'fackel', spitzhacke: 'spitzhacke', sense: 'sense', saege: 'saege',
-  dolch: 'dolch', beil: 'beil', falchion: 'falchion', streitkolben: 'streitkolben', daenenaxt: 'daenenaxt', wurfspeer: 'wurfspeer', schleuder: 'schleuder' };
+  dolch: 'dolch', beil: 'beil', falchion: 'falchion', streitkolben: 'streitkolben', daenenaxt: 'daenenaxt', wurfspeer: 'wurfspeer', schleuder: 'schleuder', pilgerstab: 'pilgerstab' };
 // Blick je Richtung der Figur (dirIndex 0 … 7: 1 zum Betrachter, 3 und 7 zur Seite, 5 vom Betrachter weg)
 const SHIELD_VIEW = [45, 0, 45, 75, 135, 180, 135, 75];
 const LONG_VIEW = [45, 80, 45, 0, 45, 80, 45, 0];
@@ -7187,6 +7189,8 @@ function weaponAngle(it, sw, anim) {
   // Wurfspeer: schräg hoch getragen, beim Wurf über die Schulter nach vorn; die Schleuder hängt und kreist beim Schuss
   if (it.kind === 'wurfspeer') return sw > 0 ? -0.35 - sw * 0.9 : -0.9;
   if (it.kind === 'schleuder') return -Math.PI / 2 - sw * Math.PI * 4;
+  // Pilgerstab: fast senkrecht neben sich, die Spitze am Boden; im Kampf von oben herab geschlagen
+  if (it.kind === 'stab') return sw > 0 ? -1.75 + sw * 1.45 : -1.42;
   // Lange Hiebwaffe für beide Hände (Dänenaxt): in Ruhe aufrecht vor der Schulter statt mit dem Blatt am Boden
   if (anim === 'reiten_schlag' && gearFrame !== null) return REIT_HIEB[Math.min(REIT_HIEB.length - 1, gearFrame)];
   if (anim === 'hacken' && gearFrame !== null && sw > 0) return FUSS_HACKEN[Math.min(FUSS_HACKEN.length - 1, gearFrame)];
@@ -7230,6 +7234,12 @@ function drawWeapon(c, u, by) {
       c.beginPath(); c.moveTo(-2, 0); c.lineTo(9, -1); c.stroke();
       c.strokeStyle = '#3a3a3a'; c.lineWidth = 1.5;
       c.beginPath(); c.moveTo(8, -5); c.quadraticCurveTo(10, -1, 8, 3); c.stroke();
+      break;
+    case 'stab':
+      c.rotate(sw > 0 ? -1.75 + sw * 1.45 : -1.42);
+      c.strokeStyle = '#7a5a3a'; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(-12, 0); c.lineTo(10, 0); c.stroke();
+      c.fillStyle = '#7a5a3a'; c.beginPath(); c.arc(10, 0, 1.6, 0, Math.PI * 2); c.fill();
       break;
     case 'wurfspeer':
     case 'speer': {
@@ -8474,6 +8484,10 @@ function drawWeaponPlain(c, it) {
     c.fillStyle = it.kind === 'keule' ? '#6b4a2a' : '#a2a8ae';
     if (it.kind === 'axt') { c.beginPath(); c.moveTo(9, -1); c.lineTo(13, 5); c.lineTo(13, -3); c.closePath(); c.fill(); }
     else c.fillRect(9, -3, 4, 6);
+  } else if (it.kind === 'stab') {
+    c.strokeStyle = '#7a5a3a'; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(-12, 0); c.lineTo(10, 0); c.stroke();
+    c.fillStyle = '#7a5a3a'; c.beginPath(); c.arc(10, 0, 1.6, 0, Math.PI * 2); c.fill();
   } else if (it.kind === 'speer' || it.kind === 'wurfspeer') {
     c.strokeStyle = '#7a5a3a'; c.lineWidth = 1.6;
     c.beginPath(); c.moveTo(-10, 0); c.lineTo(16, 0); c.stroke();

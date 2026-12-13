@@ -76,6 +76,7 @@ import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, 
 import { WEATHER_NAME, weatherKind, windNow, windName } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
 import { AUFLOESUNGEN, SCHLACHTGROESSEN, HAUSSTILE, opts, setOpt } from './optionen.js';
+import { SPRACHEN, sprache, spracheWahl, setSprache } from './sprache.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -119,7 +120,8 @@ const fmt = (n) => Math.round(n).toLocaleString('de-DE');
 export function updateHUD() {
   const s = G.s;
   if (!s) return;
-  const set = (id, v) => { const el = byId(id); if (el && el.textContent !== String(v)) el.textContent = v; };
+  // __de: zuletzt gesetzter (deutscher) Wert, die Anzeige kann übersetzt sein (sprache.js)
+  const set = (id, v) => { const el = byId(id); if (el && el.__de !== String(v)) { el.__de = String(v); el.textContent = v; } };
   set('hud-gold', fmt(s.gold));
   set('hud-renown', fmt(s.renown));
   set('hud-party', `${partyMembers().length}/${partyCap()}`);
@@ -557,7 +559,8 @@ let dialogYes = null, dialogNo = null;
 // alt: eine dritte Wahl { label, fn } (etwa: Gaukler aufspielen lassen oder auf die Burg einladen)
 let dialogAlt = null;
 export function confirmDialog(text, yesLabel, onYes, onNo = null, alt = null, arms = null) {
-  byId('dialog-text').textContent = text;
+  const dt = byId('dialog-text');
+  dt.textContent = text; dt.dataset.de = text; // der deutsche Text, auch wenn die Anzeige übersetzt ist (sprache.js)
   // Ein Wappen neben dem Text (Begegnung mit einem Herrn)
   const ic = byId('dialog-arms');
   if (ic) { ic.hidden = !arms; ic.innerHTML = arms ? armsSVG(arms, 56, (G.wappenText && G.wappenText(arms)) || 'Wappen') : ''; }
@@ -1503,8 +1506,10 @@ function townQuests(site) {
     return questCard(q, btn);
   }).join('');
   const offers = town.quests.map((q) => questCard(q, `<button class="btn" data-act="accept" data-q="${q.id}">Annehmen</button>`)).join('');
-  return `${mine ? `<h3>Deine Aufträge hier</h3><div class="quests">${mine}</div>` : ''}
-    <h3>Angebote</h3>
+  // W38: nach dem ersten Kampagnen-Auftrag auf die übrigen Angebote hinweisen
+  const hw = G.kampagneAuftragHinweis ? G.kampagneAuftragHinweis(site) : '';
+  return `${hw ? `<div class="notice kg-auftrag-hinweis"><p>${esc(hw)}</p></div>` : ''}${mine ? `<h3>Deine Aufträge hier</h3><div class="quests">${mine}</div>` : ''}
+    <h3${hw && offers ? ' class="kg-wink"' : ''}>Angebote</h3>
     ${offers ? `<div class="quests">${offers}</div>` : '<p class="muted">Im Moment gibt es hier nichts zu tun. Schau in ein paar Tagen wieder vorbei.</p>'}`;
 }
 
@@ -3022,6 +3027,9 @@ function optionenPanel() {
   return {
     title: 'Optionen', sub: 'Gilt für dieses Gerät, nicht für den Spielstand', tabs: [],
     body: `<div class="menu optionen">
+      <h3>Sprache · Język</h3>
+      <div class="gfx" role="group" aria-label="Sprache" data-noi18n><span class="label">Sprache · Język</span>${seg('sprache', SPRACHEN, spracheWahl())}</div>
+      <p class="hint">${spracheWahl() === 'auto' ? `Automatisch: ${sprache() === 'pl' ? 'Polski' : 'Deutsch'} (beim Setup gewählt oder die Sprache von Windows). ` : ''}Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.</p>
       <h3>Grafik</h3>
       <div class="gfx" role="group" aria-label="Stil"><span class="label">Stil</span>
         ${[['klar', 'Klar'], ['pixel', 'Pixel'], ['retro', 'Retro']].map(([m, n]) => `<button class="btn sm${G.gfx === m ? ' primary' : ''}" data-act="gfx" data-mode="${m}" aria-pressed="${G.gfx === m}">${n}</button>`).join('')}</div>
@@ -3583,6 +3591,7 @@ const ACTIONS = {
   ratgeberan: () => { const st = ratgeberState(); if (st) { st.aus = false; st.zu = false; } setOpt('ratgeber', true); },
   hilfereset: () => { try { localStorage.removeItem('ritter-tafelhilfe'); } catch (e) { /* ohne Speicher */ } ratgeberReset(); log('Die Erklärungen erscheinen wieder beim ersten Öffnen jeder Tafel.', 'good'); },
   optv: (d) => { setOpt(d.k, d.v); renderPanel(); },
+  sprache: (d) => { setSprache(d.v); renderPanel(); if (G.onSprache) G.onSprache(); },
   vollbild: () => { if (G.toggleFullscreen) G.toggleFullscreen(); setTimeout(() => { if (G.ui.panel === 'optionen') renderPanel(); }, 400); },
   logm: (d) => { while (logMode() !== d.v) cycleLogMode(); renderPanel(); },
   bbs: (d) => { while (battleBarSize() !== d.v) cycleBattleBar(); renderPanel(); },

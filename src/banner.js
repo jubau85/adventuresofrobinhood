@@ -2817,7 +2817,7 @@ function bnEnd(bb, win) {
     if (side === 1) {
       if (win !== 1) {
         g.engaged = false; g.foes = null; g.path = null; g.wait = rand(4, 8); g.peace = G.time + 120;
-        if (g.members.length && 1 - g.members.length / startN >= 0.4 && G.groups.includes(g)) victorySpoils(g.type, g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel'), g.herrHeer, !!g.questId);
+        if (g.members.length && 1 - g.members.length / startN >= 0.4 && G.groups.includes(g)) victorySpoils(g.type, g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel' && id !== 'pilgerstab'), g.herrHeer, !!g.questId);
       } else { g.engaged = false; g.path = null; g.wait = rand(6, 10); g.peace = G.time + 60; }
     } else { g.feud = null; g.path = null; g.wait = rand(3, 6); g.peace = G.time + 30; }
   }

@@ -1018,7 +1018,7 @@ function unitDown(t, killer) {
 }
 
 function groupDestroyed(g) {
-  const items = g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel');
+  const items = g.fallen.flatMap((m) => Object.values(m.eq).filter(Boolean)).filter((id) => id !== 'knueppel' && id !== 'pilgerstab');
   // Geldtruhe des Steuereintreibers, gerettete Reisende (verkehr.js)
   if (G.onGroupDestroyed) G.onGroupDestroyed(g);
   // Mehrspieler: Den letzten Schlag hat ein Mitspieler geführt, Beute und Ehre gehen an ihn (mpwelt.js)

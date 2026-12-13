@@ -29,7 +29,7 @@ import { ringR, outerR } from './plots.js';
 import { troopList } from './banner.js';
 import { allegiance, swearTo, sideOfSeat, takeSeat, theaterSeats, goalProgress, warEnded } from './war.js';
 import { siteById } from './economy.js';
-import { addRenown, changeRep, makeQuest } from './politics.js';
+import { addRenown, changeRep, makeQuest, acceptQuest } from './politics.js';
 import { makeUnit, placeNear, rebuildUnits, removeGroup, engageGroup, partyMembers, spawnGroup } from './units.js';
 import { wildBei } from './animals.js';
 import { turnierAusrufen } from './tournament.js';
@@ -107,6 +107,41 @@ function kgOrt(st) {
   }
   return s;
 }
+// W38: Der erste Auftrag in „Recht und Ordnung“: Wegelagerer am nächsten Dorf (meist Saxilby), automatisch angenommen
+function kgQ(st) { return st && st.kgQ != null ? G.s.quests.find((q) => q.id === st.kgQ) || null : null; }
+function kgAuftragOrt(st) {
+  const geht = (s) => s && s.faction && s.lord !== 'spieler' && s.type !== 'einsiedelei' && G.s.towns[s.id];
+  const o = kgOrt(st);
+  if (geht(o)) return o;
+  const h = castleSite() || G.s.player;
+  return G.world.sites.filter((s) => (s.type === 'dorf' || s.type === 'markt' || s.type === 'stadt') && geht(s))
+    .sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y))[0] || null;
+}
+function kgAuftragGeben(st) {
+  if (st.kgQ != null || st.kgQVersuch === G.s.day || G.mp || ratgeberDone('auftrag')) return;
+  st.kgQVersuch = G.s.day;
+  const s = kgAuftragOrt(st);
+  if (!s) return;
+  const q = makeQuest(s, 'banditen');
+  q.days = 8; q.kg = true;
+  q.desc = `Eine Bande lauert am Weg vor ${s.name} und nimmt Bauern und Pilgern ab, was sie tragen. Zerschlag sie und hol dir in ${s.name} die Belohnung.`;
+  G.s.towns[s.id].quests.push(q);
+  acceptQuest(s.id, q.id);
+  if (!G.s.quests.includes(q)) { G.s.towns[s.id].quests = G.s.towns[s.id].quests.filter((x) => x !== q); return; }
+  // Ohne Bande lässt sich der Auftrag nicht erfüllen: dann sucht sich der Spieler selbst einen
+  if (q.groupId == null) { G.s.quests = G.s.quests.filter((x) => x !== q); return; }
+  st.kgQ = q.id; st.kgQOrt = s.id;
+  kgKunde(`Ein Auftrag aus ${s.name}`, `Der Schulze von ${s.name} kommt atemlos herangeritten, die Mütze in der Hand: „Herr, vor unserem Dorf lauert eine Bande. Gestern haben sie zwei Pilger ausgeraubt, heute den Müller. Helft uns, und das Dorf zahlt, was es kann.“\nGodric: „Euer erster Auftrag, Herr. Er steht jetzt unter J (Aufträge), und auf der Karte ist die Bande gelb umkreist. Wenn sie zerschlagen ist, holt Ihr Euch in ${s.name} die Belohnung.“`);
+}
+// Nach der Abgabe: in diesem Ort auf die weiteren Angebote im Reiter „Aufträge“ hinweisen (ui.js townQuests), bis einer angenommen ist
+G.kampagneAuftragHinweis = (site) => {
+  const st = kampagneState();
+  if (!st || st.frei || !site || st.kgQHinweis !== site.id) return '';
+  const x = KG_SCHRITTE[st.i];
+  if (!x || x.kap !== 'recht' || G.s.quests.some((q) => q.from === site.id)) { st.kgQHinweis = null; return ''; }
+  return `Weitere Aufträge: Unter „Angebote“ hängen in ${site.name} noch mehr Aufträge aus. Mit „Annehmen“ übernimmst du einen; er steht dann unter J (Aufträge). Jede Siedlung hat im Reiter „Aufträge“ ihre eigenen Angebote.`;
+};
+
 // Die nächste Räuberbande (für das Zeichen am Bildrand), einmal je Sekunde neu gesucht
 let kgBandeT = 0, kgBandeG = null;
 function kgBande() {
@@ -322,7 +357,7 @@ function kgFreundImWald(st) {
   kgKunde('Ein Rat von Robert', 'Robert stochert im Feuer: „Noch was. Du willst mehr Gold? Dann reit ein Turnier. Die feinen Herren zahlen Preisgeld, und für einen, der vor Akkon gefochten hat, sind die doch nur Strohpuppen auf Pferden.“\nOswin, mit leuchtenden Augen: „Ein Turnier, Herr! Ich putze Euren Helm, bis er glänzt.“\nRobert: „Die Herolde rufen gerade eins aus. Reit hin und zeig ihnen, wer du bist.“');
   st.tjVor = kgTurniere();
   st.tjAusruf = G.s.day;
-  turnierAusrufen();
+  turnierAusrufen(true);
 }
 function kgTurniere() { const l = G.s.player.lauf; return (l && l.turniere) || 0; }
 // Läuft gerade ein Turnier am Platz (nach dem Warten)? ich: nur, wenn der Held selbst mitreitet
@@ -795,11 +830,26 @@ const KG_SCHRITTE = [
   { id: 'werben', kap: 'recht', s: 'truppen', t: () => `Vier Männer anwerben (${Math.min(4, troopList().filter((u) => !u.dead).length)}/4)`,
     x: 'Im Reiter „Truppen werben“ einer Siedlung oder unter „Truppen“ in deiner Burg. Geworbene Männer reiten in deinem Banner mit.',
     ok: () => troopList().filter((u) => !u.dead).length >= 4 },
-  { id: 'auftrag', kap: 'recht', s: 'auftrag', t: 'Einen Auftrag annehmen', x: 'Im Reiter „Aufträge“ einer Siedlung. Angenommene Aufträge stehen unter J und sind auf der Karte gelb umkreist.',
-    ok: () => ratgeberDone('auftrag') },
-  { id: 'bande', kap: 'recht', s: 'schwert', t: 'Eine Räuberbande schlagen',
-    x: () => (kgBande() ? 'Der Wimpel am Bildrand führt zur nächsten Bande. Zieh mit deinen Männern hin und stell die Räuber.' : 'Gerade ist keine Bande in der Nähe bekannt. Frag in den Siedlungen nach Aufträgen gegen Wegelagerer.'),
-    ok: (st) => (st.sieg || 0) > 0, ziel: () => { const g = kgBande(); return g ? { x: g.x, y: g.y, name: 'Räuberbande', up: 60 } : null; } },
+  // W38: Den ersten Auftrag bringt der Schulze des nächsten Dorfs selbst (kgAuftragGeben); nur wenn das nicht geht, sucht der Spieler einen
+  { id: 'auftrag', kap: 'recht', s: 'auftrag', t: (st) => { const o = st.kgQOrt ? kgSite(st.kgQOrt) : null; return o ? `Ein Auftrag aus ${o.name}` : 'Einen Auftrag annehmen'; },
+    x: 'Im Reiter „Aufträge“ einer Siedlung. Angenommene Aufträge stehen unter J und sind auf der Karte gelb umkreist.',
+    tick: (st) => kgAuftragGeben(st), ok: () => ratgeberDone('auftrag') },
+  { id: 'bande', kap: 'recht', s: 'schwert', t: (st) => { const q = kgQ(st), o = q && kgSite(q.from); return q && q.state === 'erfuellt' && o ? `Die Belohnung in ${o.name} abholen` : 'Eine Räuberbande schlagen'; },
+    x: (st) => {
+      const q = kgQ(st), o = q && kgSite(q.from);
+      if (q && q.state === 'erfuellt' && o) return `Die Bande ist zerschlagen. Reite nach ${o.name}, drück dort E und hol im Reiter „Aufträge“ die Belohnung ab.`;
+      if (q && o) return `Der Wimpel am Bildrand führt zur Bande aus dem Auftrag von ${o.name}. Zieh mit deinen Männern hin und stell die Räuber; danach gibt es in ${o.name} die Belohnung.`;
+      return kgBande() ? 'Der Wimpel am Bildrand führt zur nächsten Bande. Zieh mit deinen Männern hin und stell die Räuber.' : 'Gerade ist keine Bande in der Nähe bekannt. Frag in den Siedlungen nach Aufträgen gegen Wegelagerer.';
+    },
+    // Mit dem Auftrag aus dem Dorf: erst wenn die Belohnung abgeholt ist (st.kgQFertig); ist er verfallen oder aufgegeben, genügt ein Sieg
+    ok: (st) => (st.kgQ != null && kgQ(st) ? false : !!st.kgQFertig || (st.sieg || 0) > 0),
+    ziel: (st) => {
+      const q = kgQ(st), o = q && kgSite(q.from);
+      if (q && q.state === 'erfuellt' && o) return { x: o.x, y: o.y, name: o.name, up: 40 };
+      const qg = q && q.groupId != null ? G.groups.find((g) => g.id === q.groupId) : null;
+      const g = qg || kgBande();
+      return g ? { x: g.x, y: g.y, name: 'Räuberbande', up: 60 } : null;
+    } },
   { id: 'streife', kap: 'recht', s: 'schild', t: (st) => `Die Wege sichern (${Math.min(3, st.sieg || 0)}/3 Siege)`,
     x: () => (kgBande() ? 'Noch mehr Räuber treiben sich herum, manche mit einem Raubritter an der Spitze. Der Wimpel führt zur nächsten Bande.' : 'Gerade ist keine Bande in der Nähe bekannt. Aufträge gegen Wegelagerer gibt es in den Siedlungen.'),
     ok: (st) => (st.sieg || 0) >= 3, ziel: () => { const g = kgBande(); return g ? { x: g.x, y: g.y, name: 'Räuberbande', up: 60 } : null; } },
@@ -815,7 +865,13 @@ const KG_SCHRITTE = [
     tick: () => kgWildbretAngebot(), ok: (st) => (st.robert || 0) > 0, ziel: () => kgZiel('sherwood', 60),
     ab: (st) => kgFreundImWald(st) },
   { id: 'w_turnier', kap: 'wald', rufe: ['Oswin: „Ich putze Euren Helm, Herr. Bis er glänzt.“'],  s: 'lorbeer', t: 'Ein Turnier reiten', x: () => kgTurnierText(),
-    tick: (st) => { if (!G.s.tourney && st.tjAusruf !== G.s.day) { st.tjAusruf = G.s.day; turnierAusrufen(); } if (kgTurnierLaeuft(true)) st.tjDabei = true; },
+    // W40: Das Turnier der Lehrzeit ist zu gewinnen (tournament.js turnierAusrufen(true)); auch ein schon ausgerufenes wird es, solange es noch nicht läuft
+    tick: (st) => {
+      const tr = G.s.tourney;
+      if (!tr && st.tjAusruf !== G.s.day) { st.tjAusruf = G.s.day; turnierAusrufen(true); }
+      else if (tr && !tr.lehr && !tr.done && !(G.tour && G.tour.stage !== 'warten')) turnierAusrufen(true);
+      if (kgTurnierLaeuft(true)) st.tjDabei = true;
+    },
     // F13: Mitreiten genügt; gewonnen oder verloren, sobald das Turnier vorbei ist (oder der Held den Platz verlässt), geht es weiter
     ok: (st) => kgTurniere() > (st.tjVor || 0) || (!!st.tjDabei && !kgTurnierLaeuft(false)),
     ziel: () => { const t = G.s.tourney, s = t && !t.done ? kgSite(t.site) : null; return s ? { x: s.x, y: s.y, name: `Turnier in ${s.name}`, up: 60 } : null; },
@@ -1069,6 +1125,16 @@ G.kampagneSteuerUeberfall = (g) => {
 G.kampagneAuftrag = (q) => {
   const st = kampagneState();
   if (st && q && q.from === 'sherwood') st.robert = (st.robert || 0) + 1;
+  // W38: Der erste Auftrag ist abgegeben: auf die weiteren Angebote im selben Ort hinweisen
+  if (st && q && st.kgQ === q.id) {
+    st.kgQFertig = true; st.kgQHinweis = q.from;
+    const s = kgSite(q.from), town = s && G.s.towns[s.id];
+    // Der Hinweis soll nicht ins Leere zeigen: mindestens ein Angebot hängt aus
+    if (town && !town.quests.some((x) => x.state === 'offen')) town.quests.push(makeQuest(s));
+    const wort = `Oswin: „In ${s ? s.name : 'diesem Ort'} hängen noch mehr Aufträge aus, Herr. Seht im Reiter ‚Aufträge‘ unter ‚Angebote‘ nach.“`;
+    log(wort, 'gold');
+    sprechZeile(wort, 6);
+  }
 };
 // Wild erlegt, solange Robert dir das Jagen zeigt (animals.js hitAnimal)
 G.kampagneJagd = (kind) => {

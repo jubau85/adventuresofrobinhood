@@ -36,6 +36,7 @@ import { initWeather, updateWeather, precip } from './weather.js';
 import { strassenBauTick } from './strassen.js';
 import { updateCheats, cheatDo, teleport } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
+import { spracheStart, SPRACHEN, sprache, spracheWahl, setSprache } from './sprache.js';
 import { abroadCheck } from './nordsee.js';
 import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
 import { updateTime, passHours } from './sim.js';
@@ -169,7 +170,7 @@ function welcomeLord(site, name) {
 G.uiConfirm = (...a) => confirmDialog(...a);
 G.uiDialogOpen = () => dialogOpen();
 // Einen offenen Dialog mit genau diesem Text schließen (Mehrspieler: die Frage nach dem Zeitraffer ist entschieden)
-G.uiDialogZu = (text) => { if (dialogOpen() && byId('dialog-text').textContent === text) closeDialog(false); };
+G.uiDialogZu = (text) => { if (dialogOpen() && byId('dialog-text').dataset.de === text) closeDialog(false); };
 let guestWorld = null;
 function startGuest(d, who) {
   const w = { ...d.world, shires: shiresIn(d.world.shires, d.seat) };
@@ -492,6 +493,7 @@ function initGrossKarte() {
   byId('setup-form').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); titleStep('menu'); } });
   // Lautstärke im Hauptmenü (dieselben Regler wie in den Optionen)
   byId('title-laut').addEventListener('input', (e) => { if (e.target.closest('[data-vol]')) lautSetzen(e.target); });
+  { const ts = byId('title-sprache'); if (ts) ts.addEventListener('click', (e) => { const b = e.target.closest('[data-sprache]'); if (b) { setSprache(b.dataset.sprache); G.onSprache(); } }); }
 }
 
 // ---------------------------------------------------------------- Testfeld
@@ -613,8 +615,17 @@ function showTitle() {
   byId('continue-info').textContent = info ? `Gespeichert: ${info}` : '';
   titleStep('menu');
   byId('title-laut').innerHTML = lautRegler();
+  titelSprache();
   byId('title').hidden = false;
 }
+// Sprachwahl im Hauptmenü (W41): dieselbe Einstellung wie in den Optionen
+function titelSprache() {
+  const el = byId('title-sprache');
+  if (!el) return;
+  const w = spracheWahl();
+  el.innerHTML = SPRACHEN.map(([v, n]) => `<button type="button" class="btn sm${w === v ? ' primary' : ''}" data-sprache="${v}" aria-pressed="${w === v}">${v === 'auto' ? `Auto (${sprache() === 'pl' ? 'Polski' : 'Deutsch'})` : n}</button>`).join('');
+}
+G.onSprache = () => { titelSprache(); if (G.started) updateHUD(); };
 
 function loadGame() {
   const data = readSave();
@@ -1730,6 +1741,8 @@ function boot(hotData) {
   // Speicher einer älteren Fassung im selben Fenster freigeben
   try { if (window.__aktRelease) window.__aktRelease(); } catch (e) { /* ältere Fassung ohne Aufräumen */ }
   window.__aktRelease = releaseRender;
+  // Sprache zuerst: Was ab jetzt auf den Bildschirm kommt, erscheint gleich übersetzt (sprache.js)
+  spracheStart();
   loadArt();
   preloadChargeArt();
   viewCanvas = byId('view');

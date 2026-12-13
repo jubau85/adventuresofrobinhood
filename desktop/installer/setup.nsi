@@ -49,7 +49,15 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${NAME}"
 !define MUI_UNICON "..\build\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
-!define MUI_FINISHPAGE_RUN_TEXT "${NAME} jetzt starten"
+!define MUI_FINISHPAGE_RUN_TEXT "$(TXT_STARTEN)"
+; Sprache des Setups und des Spiels (W41): Beim Start fragt das Setup nach Deutsch oder Polski, vorgewählt ist die
+; Sprache von Windows (bei einer Aktualisierung die zuletzt gewählte). Das Spiel liest die Wahl aus sprache.txt.
+!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
+!define MUI_LANGDLL_REGISTRY_KEY "${UNKEY}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
+!define MUI_LANGDLL_WINDOWTITLE "${NAME}"
+!define MUI_LANGDLL_INFO "Sprache / Język:"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -58,6 +66,20 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${NAME}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "Polish"
+!insertmacro MUI_RESERVEFILE_LANGDLL
+
+LangString TXT_STARTEN ${LANG_GERMAN} "${NAME} jetzt starten"
+LangString TXT_STARTEN ${LANG_POLISH} "Uruchom teraz ${NAME}"
+LangString TXT_DEINST ${LANG_GERMAN} "${NAME} deinstallieren"
+LangString TXT_DEINST ${LANG_POLISH} "Odinstaluj ${NAME}"
+
+Function .onInit
+  !insertmacro MUI_LANGDLL_DISPLAY
+FunctionEnd
+Function un.onInit
+  !insertmacro MUI_UNGETLANGUAGE
+FunctionEnd
 
 Section "Spiel" SecMain
   SetShellVarContext current
@@ -69,10 +91,18 @@ Section "Spiel" SecMain
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   File "..\build\icon.ico"
+  ; Die im Setup gewählte Sprache für das Spiel (desktop/main.js setupSprache)
+  FileOpen $1 "$INSTDIR\sprache.txt" w
+  StrCmp $LANGUAGE ${LANG_POLISH} 0 +3
+  FileWrite $1 "pl"
+  Goto +2
+  FileWrite $1 "de"
+  FileClose $1
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
   CreateDirectory "$SMPROGRAMS\${NAME}"
   CreateShortcut "$SMPROGRAMS\${NAME}\${NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon.ico"
-  CreateShortcut "$SMPROGRAMS\${NAME}\${NAME} deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
+  Delete "$SMPROGRAMS\${NAME}\${NAME} deinstallieren.lnk"
+  CreateShortcut "$SMPROGRAMS\${NAME}\$(TXT_DEINST).lnk" "$INSTDIR\Deinstallieren.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
