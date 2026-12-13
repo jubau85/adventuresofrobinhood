@@ -63,9 +63,25 @@ function spBauen(tab) {
     if (!k.includes('{}')) { exakt.set(k, v); continue; }
     const teile = k.split('{}');
     if (teile.every((t) => !t.trim())) continue;
-    const re = new RegExp(`^${teile.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)')}$`, 's');
+    const esc = teile.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const re = new RegExp(`^${esc.join('(.*?)')}$`, 's');
+    // „{} {} von dir ab.“ (Gruppe + Verb), „{} {} {} an!“: Werte nur durch Leerzeichen getrennt, da gibt es mehrere Schnitte.
+    // Solche Läufe fängt ein grobes Muster als ein Stück; spMuster probiert die Schnitte an den Leerzeichen durch.
+    // Auch Werte ganz ohne Trenner („Der {}{} beginnt.“: „Frühling“ + „ des Jahres 1195“) bilden einen Lauf.
+    const laeufe = [], trenn = [];
+    for (let i = 1, k = 1, tr = []; i < teile.length; i++) {
+      if (i < teile.length - 1 && /^\s*$/.test(teile[i])) { k++; tr.push(teile[i]); } else { laeufe.push(k); trenn.push(tr); k = 1; tr = []; }
+    }
+    let grob = null;
+    if (laeufe.some((k) => k > 1)) {
+      let src = esc[0], j = 1;
+      for (const k of laeufe) { src += `(.*?)${esc[j + k - 1]}`; j += k; }
+      grob = new RegExp(`^${src}$`, 's');
+    }
     const lang = teile.reduce((a, t) => (t.length > a.length ? t : a), '');
-    const m = { re, v, lang, n: teile.length - 1, festLen: teile.join('').length };
+    // Ein kurzes Bruchstück ohne Satzzeichen („Der Steuereintreiber der {}“) nimmt keinen ganzen Satz als Wert
+    const frag = teile.join('').length <= 40 && !/[.!?:;„“]/.test(teile.join(''));
+    const m = { re, grob, laeufe, trenn, frag, v, lang, n: teile.length - 1, festLen: teile.join('').length };
     const kopf = teile[0].slice(0, 3);
     if (kopf.length === 3) { if (!nachKopf.has(kopf)) nachKopf.set(kopf, []); nachKopf.get(kopf).push(m); } else offen.push(m);
   }
@@ -129,24 +145,100 @@ function spZerlegen(de, x, exakt) {
 // {-n} in der Übersetzung: Wert n wird verbraucht, aber nicht gezeigt (ein deutsches Füllwort wie „dem“/„der“ vor einem Fluss)
 function spEinsetzen(v, werte) {
   let i = 0;
-  return v.replace(/\{-\d+\}/g, '').replace(/\{(\d*)\}/g, (all, n) => { const w = n ? werte[Number(n) - 1] : werte[i++]; return w === undefined ? all : w; });
+  // Ein Wert, mit dem ein neuer Satz beginnt („… pada! {2} płaci …“), fängt groß an („Książę John“)
+  return v.replace(/\{-\d+\}/g, '').replace(/\{(\d*)\}/g, (all, n, off, str) => {
+    const w = n ? werte[Number(n) - 1] : werte[i++];
+    if (w === undefined) return all;
+    const vor = str.slice(0, off);
+    if (/[.!?]$/.test(vor) && /^\s+\S/.test(w)) return w.replace(/^(\s+)(.*)$/su, (x, ws, rest) => ws + spGross(rest));
+    return /[.!?]\s+$/.test(vor) ? spGross(w) : w;
+  });
 }
+// Die möglichen Wertefolgen eines Musters für s: eine (gewöhnlich), oder bei Läufen „{} {}“ jeder Schnitt an Leerzeichen
+function spSchnitte(m, s) {
+  if (!m.grob) { const r = m.re.exec(s); return r ? [r.slice(1)] : []; }
+  const r = m.grob.exec(s);
+  if (!r) return [];
+  let folgen = [[]];
+  for (let li = 0; li < m.laeufe.length; li++) {
+    const k = m.laeufe[li], txt = r[li + 1], sep = m.trenn[li];
+    if (k === 1) { folgen = folgen.map((f) => [...f, txt]); continue; }
+    const teil = [];
+    // k Stücke: bei einem Leerzeichen als Trenner nicht leer und am Leerzeichen geschnitten; ohne Trenner vor einem
+    // Leerzeichen oder Satzzeichen, auch leer (ein weggelassener Zusatz). Der erste Schnitt ist der alte (alles hinten).
+    const gehe = (ab, idx, acc) => {
+      if (teil.length + folgen.length > 120) return;
+      if (idx === k - 1) { if (ab < txt.length || !sep[idx - 1]) teil.push([...acc, txt.slice(ab)]); return; }
+      const leer = !sep[idx];
+      for (let c = ab; c <= txt.length; c++) {
+        if (leer) { if (c === ab || c === txt.length || /[\s,(;:]/.test(txt[c])) gehe(c, idx + 1, [...acc, txt.slice(ab, c)]); }
+        else if (c > ab && txt[c] === ' ') gehe(c + 1, idx + 1, [...acc, txt.slice(ab, c)]);
+      }
+    };
+    gehe(0, 0, []);
+    if (!teil.length) { const r2 = m.re.exec(s); return r2 ? [r2.slice(1)] : []; }
+    folgen = folgen.flatMap((f) => teil.map((t) => [...f, ...t]));
+    if (folgen.length > 120) folgen = folgen.slice(0, 120);
+  }
+  return folgen;
+}
+// Ob das zuletzt getroffene Muster mit einem Wert beginnt („{1} jest rycerzem!“): dann kann die Zeile klein anfangen
+let spMusterVorn = false;
+// Wie viel deutscher Text die letzte Übersetzung wirklich abgedeckt hat (Einträge, feste Teile der Muster, Titel und
+// Namen; nicht: Werte, die nur durchgereicht werden). spMuster wählt damit unter mehreren Schnitten.
+let spDeckung = 0, spMusterDeck = 0;
 function spMuster(s, ix, tiefe, streng = false) {
   const probe = (list) => {
     for (const m of list) {
       if (m.lang && !s.includes(m.lang)) continue;
       if (streng && m.festLen * 2 < s.length) continue;
-      const r = m.re.exec(s);
-      if (!r) continue;
-      const roh = r.slice(1), werte = roh.map((w) => (tiefe < 1 ? spZeile(w, tiefe + 1) : w));
-      // Ein Muster mit wenig festem Text („Ein {}“, „{} Gold, {} Holz{}“) gilt nicht, wenn es nur deutsche Satzteile
-      // einrahmen würde, die selbst unübersetzt bleiben
-      if (m.festLen * 2 < s.length && roh.some((w, i) => w === werte[i] && w.length > 24 && /[a-zäöüß]{3,} [a-zäöüß]{3,}/.test(w))) continue;
-      return spEinsetzen(m.v, werte);
+      let best = null;
+      for (const roh of spSchnitte(m, s)) {
+        // … und keine Aufzählung („+20 Gold, 5 Abgaben …, 2“ in „{} Rationen gegessen{}“)
+        if (m.frag && roh.some((w) => /\p{Ll}[.!?]$|[!?](\s|$)|\.\s+\p{Lu}|,\s/u.test(w))) continue;
+        // Werte zwei Ebenen tief übersetzen: „Die Krone in Winchester: … {} England …“ setzt einen ganzen Satz ein, der
+        // selbst wieder ein Eintrag ist; „… gehalten! … {} Die Schranken …“ setzt „Es reiten {}.“ mit einer Namensliste ein
+        let deck = 0;
+        // Ein Muster mit nur einem Wert („Kriegsnachricht: {}“, „{} zu Hilfe und stellt“) rahmt nur ein: keine neue Ebene
+        const tz = m.n === 1 ? Math.max(tiefe, 1) : tiefe + 1;
+        const werte = roh.map((w) => { if (tz > 2) return w; const x = spZeile(w, tz); deck += spDeckung; return x; });
+        // Ein Muster mit wenig festem Text („Ein {}“, „{} Gold, {} Holz{}“) gilt nicht, wenn es nur deutsche Satzteile
+        // einrahmen würde, die selbst unübersetzt bleiben (zwei ganze kleingeschriebene Wörter: „wird vor“, nicht „Philip fitz“)
+        if (m.festLen * 2 < s.length && roh.some((w, i) => w === werte[i] && w.length > 24 && /(?<!\p{L})[a-zäöüß]{3,} [a-zäöüß]{3,}/u.test(w))) continue;
+        // der Schnitt, bei dem am meisten Text übersetzt wird
+        if (!best || deck > best.n) best = { werte, n: deck };
+      }
+      if (!best) continue;
+      spMusterVorn = /^\{\d*\}/.test(m.v.replace(/\{-\d+\}/g, ''));
+      spMusterDeck = m.festLen + best.n;
+      return spEinsetzen(m.v, best.werte).replace(/(\S) {2,}(?=\S)/g, '$1 ');
     }
     return null;
   };
   return probe(ix.nachKopf.get(s.slice(0, 3)) || []) ?? probe(ix.offen);
+}
+const spGross = (t) => (/^\p{Ll}/u.test(t) ? t.charAt(0).toLocaleUpperCase() + t.slice(1) : t);
+// „Sheriff Robert Besant“, „Bischof Hugh of Lincoln“: der Titel wird übersetzt (klein, wie mitten im Satz), der Name
+// bleibt. Nur wenn der Rest wie ein Name aussieht (große Anfänge, Namenswörtchen, Ordnungszahl), nie bei einem Satz.
+const SP_TITEL = /^(Graf|Gräfin|Herzog|Herzogin|Markgraf|Pfalzgraf|Landgraf|Vizegraf|Burggraf|Fürst|Fürstin|Herr|Herrin|Ban|König|Königin|Kaiser|Kaiserin|Prinz|Prinzessin|Jarl|Dauphin|Richter|Erzbischof|Bischof|Abt|Äbtissin|Fürstabt|Fürstäbtissin|Prior|Priorin|Meister|Kalif|Emir|Wali|Sayyid|Sheriff|Patriarch|Papst|Ritter|Kastellan|Vogt) (\p{Lu}.*)$/u;
+const SP_NAMENSWORT = /^(?:\p{Lu}[\p{L}’'.-]*|de|del|della|di|da|du|des|le|la|of|fitz|von|van|der|den|ten|af|al|el|ibn|bin|ben|d’\p{L}+|[IVX]+\.?)$/u;
+const spNamensartig = (x) => x.split(' ').every((w) => SP_NAMENSWORT.test(w));
+function spTitelName(x) {
+  const m = x.match(SP_TITEL);
+  if (!m || !spNamensartig(m[2])) return null;
+  const t = spIndex.exakt.get(`Titel ${m[1]}`) ?? spIndex.exakt.get(m[1]);
+  return t ? `${t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${m[2]}` : null;
+}
+// Namenslisten „Graf A, Graf B und Sheriff C“: jedes Stück für sich, „und“ in der Zielsprache. Nur wenn jedes Stück
+// übersetzt ist oder ein bloßer Name, damit kein deutscher Satzteil stehen bleibt (null sonst)
+function spListe(x) {
+  const m = x.match(/^(.+) und ([^,]+)$/), und = spIndex.exakt.get('und');
+  if (!m || !und) return null;
+  const teile = [...m[1].split(', '), m[2]];
+  if (teile.length > 12 || teile.some((p) => !p || p.length > 60 || /[.!?:;„“]/.test(p))) return null;
+  const neu = teile.map((p) => spZeile(p, 3));
+  if (neu.some((p, i) => p === teile[i] && !spNamensartig(p.trim()))) return null;
+  return `${neu.slice(0, -1).map((p) => p.trim()).join(', ')} ${und} ${neu[neu.length - 1].trim()}`;
 }
 // „Marktgeld +0“, „Sold −4“, „Angriff 4“: Name übersetzen, Zahl bleibt (null, wenn der Name keine Übersetzung hat)
 function spMitZahl(x) {
@@ -180,10 +272,19 @@ function spAufzaehlung(kern) {
 // Muster, Gesprächszeile), keine Teilübersetzung über Aufzählungen und Sätze (für zusammengesetzte Absätze, spGruppe)
 function spZeile(s, tiefe = 0, streng = false) {
   const kern = spNorm(s);
-  if (!kern || !/[A-Za-zÄÖÜäöüß]/.test(kern)) return s;
+  if (!kern || !/[A-Za-zÄÖÜäöüß]/.test(kern)) { spDeckung = 0; return s; }
   const ix = spIndex;
-  let t = ix.exakt.get(kern);
-  if (t === undefined) t = spMuster(kern, ix, tiefe, streng);
+  let t = ix.exakt.get(kern), vorn = false, deck = kern.length;
+  // „Ein Komet mit feurigem Schweif steht am Himmel.“: der Eintrag steht ohne Punkt (die Vorlage setzt ihn dahinter)
+  if (t === undefined && /[^.][.!]$/.test(kern)) { const o = ix.exakt.get(kern.slice(0, -1)); if (o !== undefined && !/[.!?]$/.test(o)) t = o + kern.slice(-1); }
+  if (t === undefined) { t = spMuster(kern, ix, tiefe, streng); vorn = t != null && spMusterVorn; deck = spMusterDeck; }
+  if (t == null) { t = spTitelName(kern); vorn = t != null; deck = kern.length; }
+  if (t == null && !streng && tiefe <= 2 && kern.includes(' und ')) { t = spListe(kern); vorn = t != null; }
+  // Ein Wert in Klammern („ (um Land und für seine Partei)“, „(Beistand für Prinz John)“): innen übersetzen
+  if (t == null && tiefe <= 2 && /^\([^()]+\)$/.test(kern)) {
+    const innen = kern.slice(1, -1), r = spZeile(innen, Math.max(tiefe, 1), streng);
+    if (r !== innen) { t = `(${r.trim()})`; vorn = false; deck = spDeckung + 2; }
+  }
   // Eine Gesprächszeile „Sprecher: „Rede““: Kopf und Rede je für sich
   if (t == null && tiefe < 1) {
     const m = kern.match(/^([^:„“]{1,60}):\s*„([\s\S]*)[“”]$/);
@@ -192,6 +293,8 @@ function spZeile(s, tiefe = 0, streng = false) {
     const q = t == null && kern.match(/^„([^„]*)[“”]$/);
     if (q) { const r = spZeile(q[1], 1); if (r !== q[1]) t = `„${r.trim()}”`; }
   }
+  // Ein eingesetzter Wert als Aufzählung („+20 Gold, 5 Abgaben angeschrieben (offen 5), −4 Sold, 2 Rationen gegessen“)
+  if (t == null && tiefe === 1 && !streng) { t = spAufzaehlung(kern); deck = t != null ? Math.floor(kern.length / 2) : deck; }
   if (t == null && tiefe < 1 && !streng) {
     // „Titel: Absatz“ (die Chronik setzt die Überschrift einer Nachricht vor ihren Text)
     const n = t == null && kern.match(/^([^:„“]{1,60}):\s+([\s\S]+)$/);
@@ -220,13 +323,21 @@ function spZeile(s, tiefe = 0, streng = false) {
             const roh = ende ? satz.slice(0, -1) : satz, a = spAufzaehlung(roh) ?? spMitZahl(roh);
             if (a != null) { aus.push(a.trim() + ende); treffer = true; } else aus.push(satz);
             i++;
-          } else { aus.push(r.trim()); treffer = true; i = j; }
+          } else {
+            // ein neuer Satz beginnt groß („szeryf X atakuje.“ nach einem Punkt)
+            const neu = i === 0 || /[.!?]$/.test(saetze[i - 1]);
+            aus.push(neu && /^\p{Lu}/u.test(saetze[i]) ? spGross(r.trim()) : r.trim()); treffer = true; i = j;
+          }
         }
         if (treffer) t = aus.join(' ');
       }
     }
   }
-  if (t == null) return s;
+  if (t == null) { spDeckung = 0; return s; }
+  spDeckung = deck;
+  // Eine ganze Zeile, die mit einem eingesetzten Titel anfängt, beginnt groß („szeryf X atakuje“ → „Szeryf X atakuje“).
+  // Nur dann: Einträge der Tabelle bleiben, wie sie stehen („chorągwie“ steht oft mitten im Satz)
+  if (tiefe === 0 && vorn && /^\p{Lu}/u.test(kern)) t = spGross(t);
   const vor = /^\s/.test(s) ? ' ' : '', nach = /\s$/.test(s) ? ' ' : '';
   return vor + t + nach;
 }
