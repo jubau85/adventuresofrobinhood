@@ -104,6 +104,11 @@ export function tipText(title, text) { return ` data-tipt="${escT(title)}" data-
 let tipEl = null, tipCur = null, tipTimer = 0, tipPinned = false;
 
 function tipContent(el) {
+  const html = tipInhalt(el);
+  // W37: Gesperrt in der Lehrzeit (ui.js fokusLeisten): der Grund unter der Erklärung
+  return html && el.dataset.sperre ? `${html}<p class="tip-sperre">${escT(el.dataset.sperre)}</p>` : html;
+}
+function tipInhalt(el) {
   const key = el.dataset.tip;
   if (key && LEX[key]) {
     const e = LEX[key];

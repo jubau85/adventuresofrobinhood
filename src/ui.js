@@ -143,10 +143,13 @@ export function updateHUD() {
   if (ride) ride.classList.toggle('on', !!s.player.mounted);
   const fast = document.querySelector('[data-tool="fast"]');
   if (fast) fast.classList.toggle('on', G.fast);
-  // Kleine Kampagne: In Wartezeiten leuchten Reiten und Zeitraffer (kampagne.js, W30/W31)
+  // Kleine Kampagne: In Wartezeiten leuchten Reiten und Zeitraffer (kampagne.js, W30/W31), Gefolge und Karte in dem
+  // Schritt, der sie braucht (W37)
   const wink = G.kampagneWink || (() => false);
   if (fast) fast.classList.toggle('wink', wink('fast'));
   if (ride) ride.classList.toggle('wink', wink('ride'));
+  for (const t of ['party', 'map']) { const b = document.querySelector(`[data-tool="${t}"]`); if (b) b.classList.toggle('wink', wink(t)); }
+  fokusLeisten();
   // Boten warten auf der Burg (boten.js): Punkt am Aufträge-Knopf
   const qb = document.querySelector('[data-tool="quests"]');
   if (qb) qb.classList.toggle('ruf', botenAngebote().length > 0);
@@ -155,6 +158,29 @@ export function updateHUD() {
   renderBattleBar();
   // Kleine Kampagne: Kapitel und Ziele im Kasten des Ratgebers (kampagne.js)
   if (!renderKampagne()) renderRatgeber();
+}
+
+// ---------------------------------------------------------------- Lehrzeit-Fokus (kampagne.js, W37)
+// Was die Lehrzeit noch nicht braucht, ist grau und nicht bedienbar (Knöpfe, Reiter) oder ausgeblendet (Kopfleiste).
+// '' heißt frei, sonst steht der Grund in der Erklärblase.
+export function fokusSperre(was) { return G.kampagneFokus ? G.kampagneFokus(was) : ''; }
+const FOKUS_TOOL = { party: 'tafel:party', quests: 'tafel:quests', politics: 'tafel:politics', map: 'tafel:map', order: 'tool:order', fast: 'tool:fast' };
+const FOKUS_HUD = { 'hud-renown': 'hud:ruhm', 'hud-party': 'hud:gefolge', 'hud-cargo': 'hud:ladung' };
+let fokusSig = null;
+function fokusLeisten() {
+  const sp = {};
+  for (const [t, k] of Object.entries(FOKUS_TOOL)) sp[t] = fokusSperre(k);
+  for (const [id, k] of Object.entries(FOKUS_HUD)) sp[id] = fokusSperre(k);
+  const sig = JSON.stringify(sp);
+  if (sig === fokusSig) return;
+  fokusSig = sig;
+  for (const t of Object.keys(FOKUS_TOOL)) {
+    const b = document.querySelector(`#toolbar [data-tool="${t}"]`);
+    if (!b) continue;
+    b.classList.toggle('gesperrt', !!sp[t]);
+    if (sp[t]) { b.setAttribute('aria-disabled', 'true'); b.dataset.sperre = sp[t]; } else { b.removeAttribute('aria-disabled'); delete b.dataset.sperre; }
+  }
+  for (const id of Object.keys(FOKUS_HUD)) { const el = byId(id); if (el && el.parentElement) el.parentElement.classList.toggle('fokus-aus', !!sp[id]); }
 }
 
 // ---------------------------------------------------------------- Schlachtleiste (banner.js)
@@ -628,6 +654,9 @@ const DEFAULT_TAB = { town: 'info', castle: 'ausbau', party: 'gefolge', quests: 
 const TAFEL_KLANG = { party: 'UI-011', map: 'UI-012', quests: 'BRG-025', chronik: 'UI-013', menu: 'UI-018', optionen: 'UI-018', help: 'UI-018',
   town: 'UI-017', castle: 'UI-017', camp: 'UI-017', see: 'UI-017', siege: 'BRG-025', politics: 'UI-013', kerker: 'BRG-020', victory: 'KST-013' };
 export function openPanel(kind, arg = null, tab = null) {
+  // W37: Tafeln, die die Lehrzeit noch nicht braucht (Gefolge, Aufträge, Politik, Karte), bleiben zu
+  const fs = fokusSperre(`tafel:${kind}`);
+  if (fs) { log(fs, 'info'); return; }
   // Die Burg deiner Grafschaft (Mehrspieler) ist deine Heimburg: dieselbe Tafel wie in Ashcombe
   if (kind === 'town' && arg && isHomeBase(arg)) { kind = 'castle'; arg = null; tab = null; }
   // Im Kerker gibt es nur den Kerker (und Menü, Chronik, Hilfe, Politik) (gefangen.js)
@@ -711,14 +740,21 @@ export function refreshPanel() {
 
 function renderPanel() {
   const k = G.ui.panel;
-  const out = ({
+  const bau = () => ({
     town: townPanel, castle: castlePanel, party: partyPanel, quests: questsPanel, politics: politicsPanel, kerker: kerkerPanel,
     map: mapPanel, menu: menuPanel, optionen: optionenPanel, help: helpPanel, chronik: chronikPanel, victory: victoryPanel, cheat: cheatPanel, siege: siegePanel, camp: campPanel, see: seePanel, bericht: berichtPanel, lager: lagerPanel,
   })[k]();
+  let out = bau();
+  // W37: Ein Reiter, den die Lehrzeit noch nicht braucht, öffnet nicht; die Tafel zeigt dann den ersten freien
+  const rs = (id) => fokusSperre(`reiter:${k}:${id}`);
+  if (out.tabs && out.tabs.length && rs(G.ui.tab)) {
+    const frei = out.tabs.find(([id]) => !rs(id));
+    if (frei) { G.ui.tab = frei[0]; out = bau(); }
+  }
   const ps = k === 'town' && G.ui.arg && G.ui.arg.type === 'burg' ? 'burg' : PANEL_SYM[k];
   byId('panel-title').innerHTML = `${ps ? sym(ps, 'ptitle') : ''}${esc(out.title)}`;
   byId('panel-sub').innerHTML = out.sub || '';
-  byId('panel-tabs').innerHTML = (out.tabs || []).map(([id, label]) => `<button class="tab${id === G.ui.tab ? ' active' : ''}" data-act="tab" data-tab="${id}">${TAB_SYM[id] ? sym(TAB_SYM[id]) : ''}${esc(label)}</button>`).join('');
+  byId('panel-tabs').innerHTML = (out.tabs || []).map(([id, label]) => { const r = rs(id); return `<button class="tab${id === G.ui.tab ? ' active' : ''}${r ? ' gesperrt' : ''}" data-act="tab" data-tab="${id}"${r ? ` aria-disabled="true"${tipText(label.replace(/ \(.*\)$/, ''), r)}` : ''}>${TAB_SYM[id] ? sym(TAB_SYM[id]) : ''}${esc(label)}</button>`; }).join('');
   byId('panel-tabs').hidden = !(out.tabs && out.tabs.length > 1);
   byId('panel-body').innerHTML = hilfeBox() + out.body;
   const hb = byId('panel-hilfe');
@@ -3233,7 +3269,7 @@ const ACTIONS = {
   pvpja: (d) => { pvpAccept(d.seat); refreshPanel(); },
   pvpnein: (d) => { pvpDecline(d.seat); refreshPanel(); },
   pvpgold: (d) => { pvpGift(d.seat, Number(d.g)); refreshPanel(); },
-  tab: (d) => { truhenKlang(G.ui.panel, G.ui.tab, d.tab); G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
+  tab: (d) => { const r = fokusSperre(`reiter:${G.ui.panel}:${d.tab}`); if (r) { log(r, 'info'); return; } truhenKlang(G.ui.panel, G.ui.tab, d.tab); G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },

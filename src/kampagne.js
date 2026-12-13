@@ -419,7 +419,7 @@ function kgSteuerWeit(st) {
   const g = kgGruppe(st.steuerG), h = castleSite();
   return !!(g && h && Math.hypot(g.x - h.x, g.y - h.y) > 22);
 }
-// W30/W31: Welche Knöpfe der Befehlsleiste leuchten (ui.js, 'ride' und 'fast'): beim Warten auf die Palisade beide, beim
+// W30/W31/W37: Welche Knöpfe der Befehlsleiste leuchten (ui.js, 'ride', 'fast', 'party', 'map'): beim Warten auf die Palisade beide, beim
 // Warten auf den Steuereintreiber der Zeitraffer
 G.kampagneWink = (tool) => {
   const st = kampagneState();
@@ -428,9 +428,65 @@ G.kampagneWink = (tool) => {
   if (!x) return false;
   if (tool === 'fast' && G.fast) return false;
   if (tool === 'ride' && (G.s.player.mounted || !G.s.player.st.horse)) return false;
+  // W37: Gefolge und Karte leuchten in dem Schritt, der sie braucht, bis die Tafel offen ist
+  if (tool === 'party' || tool === 'map') return x.id === (tool === 'party' ? 'gefolge' : 'dorf') && G.ui.panel !== tool;
   if (x.bereit && !x.bereit(st)) return !!(x.wink && x.wink.includes(tool));
   return x.id === 'w_steuer' && tool === 'fast' && st.steuerDa == null && kgSteuerWeit(st);
 };
+
+// ---------------------------------------------------------------- Was die Lehrzeit schon zeigt (W37)
+// Während der Lehrzeit sieht und bedient der Spieler nur, was der aktuelle Schritt braucht: Knöpfe der Befehlsleiste,
+// Tasten, Anzeigen der Kopfleiste und Reiter der Tafeln kommen nach und nach dazu. Je Eintrag der Schritt, ab dem er frei
+// ist (null: erst nach der Lehrzeit), und sein Name für die Erklärblase. Gesperrtes ist grau und nicht bedienbar (ui.js,
+// main.js über G.kampagneFokus), Anzeigen der Kopfleiste bleiben bis dahin ausgeblendet.
+const KG_FOKUS = {
+  // Tafeln und Knöpfe der Befehlsleiste
+  'tafel:party': ['gefolge', 'Die Gefolge-Tafel'], 'tafel:quests': ['auftrag', 'Die Liste der Aufträge'],
+  'tafel:politics': [null, 'Die Politik'], 'tafel:map': ['dorf', 'Die große Karte'],
+  'tool:order': ['werben', 'Befehle an das Gefolge'], 'tool:fast': ['holz', 'Der Zeitraffer'],
+  // Anzeigen der Kopfleiste
+  'hud:ruhm': ['werben', 'Ruhm'], 'hud:gefolge': ['gefolge', 'Gefolge'], 'hud:ladung': ['l_jagd', 'Ladung'],
+  // Reiter der Gefolge-Tafel
+  'reiter:party:banner': ['werben', 'Banner und Truppen'], 'reiter:party:ladung': ['l_jagd', 'Die Ladung'], 'reiter:party:reisen': [null, 'Reisen und Handel'],
+  // Reiter in Städten, Dörfern und fremden Burgen
+  'reiter:town:waren': ['werben', 'Die Handwerker'], 'reiter:town:auftraege': ['auftrag', 'Die Aufträge'], 'reiter:town:truppen': ['werben', 'Das Werben'],
+  'reiter:town:fuhr': ['truhe', 'Der Stellmacher'], 'reiter:town:betriebe': [null, 'Eigene Betriebe'], 'reiter:town:werft': [null, 'Die Werft'], 'reiter:town:wege': [null, 'Der Wegebau'],
+  // Reiter der Burgtafel
+  'reiter:castle:halle': ['saal', 'Der Rittersaal'], 'reiter:castle:ruest': ['truhe', 'Die Rüstkammer'], 'reiter:castle:markt': ['markt', 'Der Burgmarkt'],
+  'reiter:castle:bergfried': [null, 'Der Bergfried'], 'reiter:castle:feste': [null, 'Feste und eigene Turniere'], 'reiter:castle:familie': [null, 'Die Familie'],
+  'reiter:castle:leute': [null, 'Die Leute deines Landes'], 'reiter:castle:truppen': ['werben', 'Das Werben'], 'reiter:castle:fuhr': ['truhe', 'Die Karren'],
+  'reiter:castle:wege': [null, 'Der Wegebau'],
+  // Reiter der großen Karte
+  'reiter:map:krieg': [null, 'Die Kriegskarte'], 'reiter:map:grafschaften': [null, 'Die Grafschaften'], 'reiter:map:herren': [null, 'Herren und Lehen'],
+};
+// Neue Knöpfe in der Befehlsleiste, wenn sie frei werden
+const KG_FOKUS_KNOPF = { 'tafel:party': 'Gefolge (I)', 'tafel:quests': 'Aufträge (J)', 'tafel:map': 'Karte (M)', 'tool:order': 'Befehle an das Gefolge (F)', 'tool:fast': 'Zeitraffer (T)' };
+// Steht die Kampagne in der Lehrzeit? Dann der Schritt, sonst null
+function kgLehrSchritt(st) {
+  if (!st || st.frei || G.mp) return null;
+  const x = KG_SCHRITTE[st.i];
+  return x && KG_LEHRE.includes(x.kap) ? x : null;
+}
+// '' = frei, sonst der Grund für die Erklärblase und die Meldung
+G.kampagneFokus = (was) => {
+  const f = KG_FOKUS[was];
+  if (!f) return '';
+  const st = kampagneState();
+  if (!kgLehrSchritt(st)) return '';
+  const ab = f[0] == null ? -1 : kgIdx(f[0]);
+  if (ab >= 0 && st.i >= ab) return '';
+  if (ab < 0) return `Noch gesperrt: ${f[1]} (erst nach der Lehrzeit).`;
+  if (KG_SCHRITTE[ab].kap === KG_SCHRITTE[st.i].kap) return `Noch gesperrt: ${f[1]} (kommt in diesem Kapitel noch).`;
+  return `Noch gesperrt: ${f[1]} (ab dem Kapitel „${KG_KAPITEL[KG_SCHRITTE[ab].kap].t}“).`;
+};
+// Beim Weitergehen: Was ist jetzt neu in der Befehlsleiste? Am Ende der Lehrzeit ist alles frei.
+function kgFokusNeu(alt, neu) {
+  const xa = KG_SCHRITTE[alt], xn = KG_SCHRITTE[neu];
+  if (G.mp || !xa || !KG_LEHRE.includes(xa.kap)) return;
+  if (!xn || !KG_LEHRE.includes(xn.kap)) { log('Die Lehrzeit ist vorbei: Alle Knöpfe, Reiter und Anzeigen sind jetzt frei.', 'gold'); return; }
+  const neuDa = Object.keys(KG_FOKUS_KNOPF).filter((k) => { const j = KG_FOKUS[k][0] == null ? -1 : kgIdx(KG_FOKUS[k][0]); return j > alt && j <= neu; });
+  if (neuDa.length) log(`Neu in der Befehlsleiste: ${neuDa.map((k) => KG_FOKUS_KNOPF[k]).join(', ')}.`, 'gold');
+}
 
 // ---------------------------------------------------------------- Die Bauliste der Lehrzeit
 // Erst das Holzfällerlager, dann Rittersaal und Holzburg, dann Felder oder Schafzucht; danach ist alles frei (castle.js buildInfo)
@@ -887,7 +943,7 @@ const KG_V3 = ['burg', 'gefolge', 'holz', 'l_kommt', 'l_jagd', 'saal', 'palisade
 const KG_V2 = ['burg', 'gefolge', 'holz', 'saal', 'palisade', 'dorf', 'markt', 'acker', 'truhe', 'werben', 'auftrag', 'bande', 'streife', 'ruhm', 'r_zug', 'r_nott', 'r_pont', 'r_krone', 'r_england'];
 function kgNext(st, from) { return from + 1 < KG_SCHRITTE.length ? from + 1 : -1; }
 function kgIdx(id) { return KG_SCHRITTE.findIndex((x) => x.id === id); }
-function kgBeginne(st, i) { st.i = i; st.seit = G.s.day; st.versuch = 0; }
+function kgBeginne(st, i) { const alt = st.i; st.i = i; st.seit = G.s.day; st.versuch = 0; if (alt !== i) kgFokusNeu(alt, i); }
 // Die Lehrzeit überspringen (auch mitten in der Belagerung von Ashcombe): weiter mit dem Boten des Königs (am nächsten
 // Tag) und dem Zug nach Nottingham. Steht Ashcombe noch als Ruine da, bringt
 // der Vogt, was er vor Johanns Leuten versteckt hat, damit es für die Holzburg reicht.

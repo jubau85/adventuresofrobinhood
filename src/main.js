@@ -1168,8 +1168,17 @@ function togglePanel(kind) {
   else openPanel(kind);
 }
 
+// W37: Was die Lehrzeit noch nicht braucht, bleibt gesperrt (kampagne.js G.kampagneFokus); dann eine kurze Meldung
+const TOOL_FOKUS = { party: 'tafel:party', quests: 'tafel:quests', politics: 'tafel:politics', map: 'tafel:map', order: 'tool:order', fast: 'tool:fast' };
+function fokusGesperrt(was) {
+  const sp = G.kampagneFokus && was ? G.kampagneFokus(was) : '';
+  if (sp) log(sp, 'info');
+  return !!sp;
+}
+
 function tool(name) {
   if (!G.started || dialogOpen()) return;
+  if (fokusGesperrt(TOOL_FOKUS[name])) return;
   switch (name) {
     case 'party': togglePanel('party'); break;
     case 'quests': togglePanel('quests'); break;
@@ -1221,22 +1230,22 @@ function onKey(e) {
     case 'z': toggleLaufen(); break;
     case 'numlock': toggleAutoLauf(); break;
     case ' ': if (!joustPress()) attackNearest(); e.preventDefault(); break;
-    case 'f': cycleOrder(); break;
-    case '1': setOrder('folgen'); break;
-    case '2': setOrder('halten'); break;
-    case '3': setOrder('angriff'); break;
+    case 'f': if (!fokusGesperrt('tool:order')) cycleOrder(); break;
+    case '1': if (!fokusGesperrt('tool:order')) setOrder('folgen'); break;
+    case '2': if (!fokusGesperrt('tool:order')) setOrder('halten'); break;
+    case '3': if (!fokusGesperrt('tool:order')) setOrder('angriff'); break;
     // Bannerschlacht: Formation deines Banners, Zeit anhalten, Zeitlupe
     // ohne Schlacht (W14): Formation der gewählten Banner für die nächste Schlacht
     case '4': case '5': case '6': case '7': if (!G.bb && !bannerRuheAktiv()) return; bannerFormKey(k); renderBattleBar(true); break;
     // Bannerschlacht: Fliehenden nachsetzen, alle Banner wählen
     case '8': if (!G.bb) return; bannerOrder('verfolgen'); renderBattleBar(true); break;
     // Rückzug: Gefolge, Truppen und (in der Schlacht) die gewählten Banner lösen sich vom Feind
-    case '9': setOrder('rueckzug'); break;
+    case '9': if (!fokusGesperrt('tool:order')) setOrder('rueckzug'); break;
     case '0': if (!G.bb && !bannerRuheAktiv()) return; bannerSelectAll(); renderBattleBar(true); break;
     case 'q': if (!G.bb) return; log(bannerPause() ? 'Die Zeit steht still. Befehle gehen trotzdem; weiter mit Q.' : 'Die Schlacht geht weiter.', 'gold'); break;
     case 'x': if (!G.bb) return; log(bannerSlow() ? 'Zeitlupe: Die Schlacht läuft halb so schnell.' : 'Die Schlacht läuft wieder in voller Zeit.', 'gold'); break;
     case 'c': if (!G.bb) return; bannerShow(); break;
-    case 't': toggleFast(); break;
+    case 't': if (!fokusGesperrt('tool:fast')) toggleFast(); break;
     case 'l': toggleMusic(); break;
     case 'k': toggleSfx(); break;
     case 'g': G.cycleGfx(); break;
