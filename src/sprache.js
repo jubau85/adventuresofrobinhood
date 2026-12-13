@@ -277,6 +277,11 @@ function spZeile(s, tiefe = 0, streng = false) {
   let t = ix.exakt.get(kern), vorn = false, deck = kern.length;
   // „Ein Komet mit feurigem Schweif steht am Himmel.“: der Eintrag steht ohne Punkt (die Vorlage setzt ihn dahinter)
   if (t === undefined && /[^.][.!]$/.test(kern)) { const o = ix.exakt.get(kern.slice(0, -1)); if (o !== undefined && !/[.!?]$/.test(o)) t = o + kern.slice(-1); }
+  // „Wirkt sanft und meidet Streit“ (der Code macht den Anfang groß): der Eintrag steht klein („wirkt sanft …“) (F19)
+  if (t === undefined && /^\p{Lu}\p{Ll}/u.test(kern)) {
+    const o = ix.exakt.get(kern.charAt(0).toLocaleLowerCase() + kern.slice(1));
+    if (o !== undefined && / /.test(kern)) t = spGross(o);
+  }
   if (t === undefined) { t = spMuster(kern, ix, tiefe, streng); vorn = t != null && spMusterVorn; deck = spMusterDeck; }
   if (t == null) { t = spTitelName(kern); vorn = t != null; deck = kern.length; }
   if (t == null && !streng && tiefe <= 2 && kern.includes(' und ')) { t = spListe(kern); vorn = t != null; }
@@ -294,11 +299,14 @@ function spZeile(s, tiefe = 0, streng = false) {
       if (neu.some((p, i) => i % 2 === 0 && p !== teile[i])) { t = neu.join(''); deck = Math.floor(kern.length / 2); }
     }
   }
-  // Menge und Ware „2 Stahl“, „1 Feines Tuch“: die Ware übersetzen, ohne sie zu beugen („2× Stal“) (F19)
-  if (t == null && !streng && tiefe >= 1 && tiefe <= 3) {
+  // Menge und Ware „2 Stahl“, „1 Feines Tuch“: die Ware übersetzen, ohne sie zu beugen („2× Stal“). Steht die
+  // Übersetzung klein da, ist sie schon die Mehrzahl nach einer Zahl („64 Meilen“ → „64 mil“, „3 Baustellen“ →
+  // „3 place budowy“), dann ohne „ד; nur das auch als ganzer Text (F19)
+  if (t == null && !streng && tiefe <= 3) {
     const m = kern.match(/^(\d[\d.,]*)\s+(\p{Lu}[\p{L} -]{1,28})$/u);
     const w = m && ix.exakt.get(m[2]);
-    if (w) { t = `${m[1]}× ${w}`; deck = kern.length; }
+    if (w && /^\p{Ll}/u.test(w)) { t = `${m[1]} ${w}`; deck = kern.length; }
+    else if (w && tiefe >= 1) { t = `${m[1]}× ${w}`; deck = kern.length; }
   }
   // „Bäcker (Getreide → Brot)“, „Aylesbury (Dorf)“: vorn und in der Klammer je für sich (F19)
   if (t == null && !streng && tiefe <= 2) {
