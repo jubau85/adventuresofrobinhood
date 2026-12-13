@@ -11,6 +11,7 @@ import { PIXFONT } from './pixelfont.js';
 import { drawTitleArt, drawCastle, drawKnight } from './titleart.js';
 import { startAudio, setHush, introOut, audioRunning, musicEnabled, audioBuffer, audioFailed } from './audio.js';
 import { ART } from './assets.js';
+import { tr } from './sprache.js';
 
 const IV_STORY = [
   { bild: 'kerker', text: 'Im Jahre des Herrn 1194. Auf der Heimkehr vom Kreuzzug fiel König Richard Löwenherz in die Hand seiner Feinde. Über ein Jahr lag er in fremden Kerkern, fern von England.' },
@@ -174,7 +175,7 @@ function ivGate(I) {
   c.fillText('K & K', W / 2, H / 2 - s * 0.3);
   c.font = `500 ${Math.max(15, s * 0.22)}px "Alegreya Sans", sans-serif`;
   c.fillStyle = `rgba(255,236,200,${0.35 + 0.5 * a})`;
-  c.fillText('Klicken oder eine Taste drücken', W / 2, H / 2 + s * 0.65);
+  c.fillText(tr('Klicken oder eine Taste drücken'), W / 2, H / 2 + s * 0.65);
 }
 
 // ================================================================ Studio
@@ -1078,8 +1079,10 @@ function ivSlide(I, i) {
     const img = ART[`intro_g${i + 1}`];
     I.pics[i] = img && img.complete !== false && (img.naturalWidth || img.width) ? ivFromImage(img, s.bild) : ivPaint(s.bild, 1194 + i * 77);
   }
-  I.slide = { i, phase: 'ein', t: 0, chars: 0, lines: ivWrap(s.text, IV_LW - IV_TX * 2), total: s.text.length };
-  if (I.sr) I.sr.textContent = s.text;
+  // Die Untertitel stehen als Pixelschrift im Bild, also an der Seitenübersetzung vorbei: hier eigens übersetzen (F18)
+  const text = tr(s.text);
+  I.slide = { i, phase: 'ein', t: 0, chars: 0, lines: ivWrap(text, IV_LW - IV_TX * 2), total: text.length };
+  if (I.sr) I.sr.textContent = text;
 }
 
 function ivStoryNext(I) {
@@ -1257,7 +1260,7 @@ function ivFinaleDraw(I) {
     }
   }
   if (t > 2 && !I.ending && Math.floor(t * 1.6) % 2 === 0) {
-    const msg = 'Drücke eine Taste';
+    const msg = tr('Drücke eine Taste');
     ivPrint(F, msg, Math.round((F.w - ivTextW(msg)) / 2), F.h - 22, IV_TEXT, IV_SHADOW);
   }
   const k = Math.round(ivClamp(t / 1.0) * 8) / 8;

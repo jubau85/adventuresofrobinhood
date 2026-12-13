@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 TTF = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf'
 SIZE = 12
-CHARS = ''.join(chr(c) for c in range(32, 127)) + 'ÄÖÜäöüßéèàç„“”‚‘’–—…«»·°'
+CHARS = ''.join(chr(c) for c in range(32, 127)) + 'ÄÖÜäöüßéèàç„“”‚‘’–—…«»·°' + 'ąćęłńóśźżĄĆĘŁŃÓŚŹŻ'  # Polnisch (W41)
 
 font = ImageFont.truetype(TTF, SIZE)
 asc, desc = font.getmetrics()
