@@ -255,7 +255,7 @@ function spAufzaehlung(kern) {
     const teile = kern.split(sep);
     // Stücke mit Satzgrenzen sind keine Aufzählung (dafür ist der Satz-Rückfall da)
     if (teile.some((x) => /[.!?]\s/.test(x))) continue;
-    if (sep === ', ' && (teile.length > 8 || teile.some((x) => (x.length > 40 && !/^[^()]+ \([^()]*→[^()]*\)$/.test(x)) || /[.!?:;„“]/.test(x)))) continue;
+    if (sep === ', ' && (teile.length > 16 || teile.some((x) => (x.length > 40 && !/^[^()]+ \([^()]*→[^()]*\)$/.test(x)) || /[.!?:;„“]/.test(x)))) continue;
     const stueck = (x) => {
       const r = spZeile(x, 1);
       if (r !== x) return r;
@@ -302,11 +302,14 @@ function spZeile(s, tiefe = 0, streng = false) {
   // Menge und Ware „2 Stahl“, „1 Feines Tuch“: die Ware übersetzen, ohne sie zu beugen („2× Stal“). Steht die
   // Übersetzung klein da, ist sie schon die Mehrzahl nach einer Zahl („64 Meilen“ → „64 mil“, „3 Baustellen“ →
   // „3 place budowy“), dann ohne „ד; nur das auch als ganzer Text (F19)
+  // Mit Vorzeichen (Tagesbericht „+4 Fleisch“) steht die Zahl hinter der Ware („mięso +4“), mit „ד bleibt es („2 × Pola“)
   if (t == null && !streng && tiefe <= 3) {
-    const m = kern.match(/^(\d[\d.,]*)\s+(\p{Lu}[\p{L} -]{1,28})$/u);
-    const w = m && ix.exakt.get(m[2]);
-    if (w && /^\p{Ll}/u.test(w)) { t = `${m[1]} ${w}`; deck = kern.length; }
-    else if (w && tiefe >= 1) { t = `${m[1]}× ${w}`; deck = kern.length; }
+    const m = kern.match(/^([+−-]?)(\d[\d.,]*)(\s*×)?\s+(\p{Lu}[\p{L} -]{1,28})$/u);
+    const w = m && ix.exakt.get(m[4]);
+    if (w && m[1]) { t = `${/^\p{Lu}\p{Ll}/u.test(w) ? w.charAt(0).toLocaleLowerCase() + w.slice(1) : w} ${m[1]}${m[2]}`; deck = kern.length; }
+    else if (w && m[3]) { t = `${m[2]} × ${w}`; deck = kern.length; }
+    else if (w && /^\p{Ll}/u.test(w)) { t = `${m[2]} ${w}`; deck = kern.length; }
+    else if (w && tiefe >= 1) { t = `${m[2]}× ${w}`; deck = kern.length; }
   }
   // „Bäcker (Getreide → Brot)“, „Aylesbury (Dorf)“: vorn und in der Klammer je für sich (F19)
   if (t == null && !streng && tiefe <= 2) {
