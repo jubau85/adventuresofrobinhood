@@ -139,6 +139,8 @@ addHook('onGroupArrive', (g) => {
 addHook('onGroupDestroyed', (g) => {
   // Kleine Kampagne: der Steuerzug, den du mit Robert Locksley überfällst (G.kgLauer)
   if (g.kgLauer && G.kampagneLauerSieg) G.kampagneLauerSieg(g);
+  // F12: Der erste Steuereintreiber der Kampagne fällt, bevor er an deinem Tor ist: Die Geschichte geht trotzdem weiter
+  if (g.kgSteuer && G.kampagneSteuerUeberfall) G.kampagneSteuerUeberfall(g);
   // Die Geldtruhe des Steuereintreibers
   if (g.chest && !(g.lastKiller && g.lastKiller.team === 'remote')) {
     G.s.gold += g.chest;
@@ -482,6 +484,19 @@ G.kgSteuerSenden = (forderung) => {
   const g = vogt && castleSite() && sendCollector(vogt, 'spieler', Math.round(shireTax(HOME_SHIRE) * DAYS_PER_SEASON * 0.5), SHIRES[HOME_SHIRE].name);
   if (!g) return null;
   g.kgSteuer = true; g.kgForderung = forderung;
+  // W31: Er hat die Dörfer schon hinter sich und ist auf der Straße von Pontefract nicht mehr weit von deiner Burg
+  const home = castleSite(), l = Math.hypot(vogt.x - home.x, vogt.y - home.y) || 1;
+  const pos = l > 45 ? wegSpot(home.x, home.y, 30, 40, (vogt.x - home.x) / l, (vogt.y - home.y) / l) : null;
+  if (pos) {
+    const x0 = g.x, y0 = g.y;
+    g.x = pos.x; g.y = pos.y;
+    for (const m of g.members) {
+      m.x = pos.x + Math.max(-2, Math.min(2, m.x - x0)); m.y = pos.y + Math.max(-2, Math.min(2, m.y - y0));
+      if (!isWalkable(G.world, m.x, m.y)) { m.x = pos.x; m.y = pos.y; }
+      m.path = null;
+    }
+    sendTo(g, g.taxTarget);
+  }
   return g;
 };
 // Der Hinterhalt: Robert Locksleys Leute liegen 25 bis 40 Felder von deiner Burg am Weg, der Steuerzug kommt ein Stück

@@ -14,7 +14,7 @@ import {
   newBanner, disbandBanner, moveTroops, dismissTroops, setBannerPlan, setBannerForm, PLANS, PLAN_IDS, BN_MAX, troopWages, troopSample,
   bannerHud, bannerFormKey, bannerPause, bannerSlow, bannerCyclePlan, bannerOrder, bannerSelect, bannerSelectAll, probeBattle, troopList, bannerRuheHud,
   troopRank, bannerRank, bannerBond, bannerBearer, setBearer, freeVeterans, promoteInfo, promoteTroops, drillTroops, troopsAll, BN_BANNERS, bannerShow,
-  setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON, inBurg, setMauer, quartier, quartierBlock,
+  setGarrison, garrisonBlock, garrisonBanners, BN_GARRISON, inBurg, setMauer, mauerBlock, mauerAlle, quartier, quartierBlock,
 } from './banner.js';
 import {
   OVERSEAS_IDS, voyage, voyageBlock, voyageCost, sailHome, homeBlock, sailCoast, coastHours, kogge, koggeAt, koggeBlock,
@@ -143,6 +143,10 @@ export function updateHUD() {
   if (ride) ride.classList.toggle('on', !!s.player.mounted);
   const fast = document.querySelector('[data-tool="fast"]');
   if (fast) fast.classList.toggle('on', G.fast);
+  // Kleine Kampagne: In Wartezeiten leuchten Reiten und Zeitraffer (kampagne.js, W30/W31)
+  const wink = G.kampagneWink || (() => false);
+  if (fast) fast.classList.toggle('wink', wink('fast'));
+  if (ride) ride.classList.toggle('wink', wink('ride'));
   // Boten warten auf der Burg (boten.js): Punkt am Aufträge-Knopf
   const qb = document.querySelector('[data-tool="quests"]');
   if (qb) qb.classList.toggle('ruf', botenAngebote().length > 0);
@@ -448,7 +452,7 @@ function bannerView() {
       ${!own && !lead && !b.chief ? '<p class="warn">Der Bannerführer ist nicht im Gefolge. Ohne ihn kämpft das Banner ohne Führung.</p>' : ''}
       ${bearerRow}${b.probe ? '' : bannerSlotsHtml(b)}${honors}
       ${vets.length ? `<p class="muted"><b>Veteranen:</b> ${vets.map((u) => `${esc(u.name)} (${esc(RANKS[troopRank(u)].name)}${u.kills ? `, ${u.kills} besiegt` : ''})`).join(' · ')}</p>` : ''}
-      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}${b.quartier ? '<p class="good"><b>Im Quartier:</b> Liegt auf deiner Burg, bis du es abholst, und verteidigt sie bei einer Belagerung. Im Feld behält es seinen Platz.</p>' : ''}${inBurg(b) ? `<p class="muted"><b>Wache:</b> ${b.mauer ? 'Auf Mauer und Türmen. Schützen schießen von oben, die Zinnen fangen manchen Pfeil ab.' : 'Im Hof. Bei einer Belagerung steigen die Schützen von selbst auf die Mauer.'} <button class="btn sm" data-act="bnmauer" data-b="${b.id}" data-on="${b.mauer ? 0 : 1}">${b.mauer ? 'In den Hof' : 'Auf die Mauer'}</button></p>` : ''}
+      ${b.garnison ? '<p class="good"><b>Garnison:</b> Bleibt auf deiner Burg, hält Wache im Hof und verteidigt sie bei einer Belagerung.</p>' : ''}${b.quartier ? '<p class="good"><b>Im Quartier:</b> Liegt auf deiner Burg, bis du es abholst, und verteidigt sie bei einer Belagerung. Im Feld behält es seinen Platz.</p>' : ''}${inBurg(b) ? `<p class="muted"><b>Wache:</b> ${b.mauer ? 'Auf Mauer und Türmen. Schützen schießen von oben, die Zinnen fangen manchen Pfeil ab.' : 'Im Hof. Bei einer Belagerung steigen die Schützen von selbst auf die Mauer.'} <button class="btn sm" data-act="bnmauer" data-b="${b.id}" data-on="${b.mauer ? 0 : 1}">${b.mauer ? 'In den Hof' : 'Auf die Mauer'}</button></p>` : ''}${!inBurg(b) && !b.probe && homeBesieged() ? (() => { const why = mauerBlock(b); return `<p class="muted"><b>Belagerung:</b> Feinde liegen vor deiner Burg. <button class="btn sm" data-act="bnmauer" data-b="${b.id}" data-on="1" ${why ? `disabled title="${esc(why)}"` : ''}>Auf Mauer und Palisade</button></p>`; })() : ''}
       <div class="row">${plan}${form}${own || b.probe || b.quartier ? '' : `<button class="btn sm" data-act="bngarnison" data-b="${b.id}" data-on="${b.garnison ? 0 : 1}" ${garrisonBlock(b.id, !b.garnison) ? `disabled title="${esc(garrisonBlock(b.id, !b.garnison))}"` : ''}>${b.garnison ? 'Aus der Garnison holen' : 'In die Garnison legen'}</button>`}${own ? '' : `<button class="btn sm danger" data-act="bndisband" data-b="${b.id}">Banner auflösen</button>`}</div>
       ${rows ? `<div class="table-wrap"><table class="market"><tbody>${rows}</tbody></table></div>` : '<p class="muted">Noch keine Truppen. Werben kannst du in Dörfern, Marktflecken, Städten, Abteien und auf Burgen (Reiter „Truppen werben“) und auf deiner eigenen Burg.</p>'}
     </article>`;
@@ -666,6 +670,8 @@ export function closePanel() {
   hideTip();
 }
 
+// Zwischensequenzen schließen die offene Tafel (zwischen.js, W33)
+G.zwTafelZu = () => closePanel();
 export function panelOpen() { return !!G.ui.panel; }
 
 // Aus anderen Modulen (nordsee.js): eine Tafel öffnen oder (null) schließen
@@ -1131,7 +1137,7 @@ function siegePanel() {
           <dt>Verteidiger</dt><dd>${swatch(off.fs)}${sg.def ? `Besatzung: <b>${st.def}</b> Mann` : 'Die Besatzung hinter den Mauern'} · ${repPill(off.fs)}</dd>
         </dl>`}
       </div>
-      <div class="actions">${inside ? letterActions(s) : ''}${roleAct}${own ? '' : siegeActions()}</div>
+      <div class="actions">${inside ? letterActions(s) : ''}${roleAct}${own ? '' : siegeActions()}${own && homeBesieged() && bannerList().some((b) => !b.probe && !b.mauer) ? `<button class="btn" data-act="mauerAlle" ${bannerList().some((b) => !b.probe && !b.mauer && !mauerBlock(b)) ? '' : 'disabled title="Kein Banner steht bei der Burg bereit."'}>Alle Banner auf Mauer und Palisade</button>` : ''}</div>
     </div>`,
   };
 }
@@ -1817,9 +1823,10 @@ function castleHall() {
     <p>${unitStatsLine(u)}</p>
     <p class="muted">${SLOTS.filter((s) => u.eq[s]).map((s) => ITEMS[u.eq[s]].name).join(', ') || 'ohne Ausrüstung'}</p>
     <div class="chips">${goldChip(u.cost)}<span class="chip">Sold ${u.wage}/Tag</span></div>
-    <button class="btn primary" data-act="hire" data-i="${i}" ${G.s.gold >= u.cost ? '' : 'disabled'}>Anwerben</button>
+    <button class="btn primary" data-act="hire" data-i="${i}" ${G.s.gold >= u.cost && !homeBesieged() ? '' : 'disabled'}>Anwerben</button>
   </article>`).join('');
   return `<p class="meta">Im Feld ${partyMembers().length}/${partyCap()} · In der Garnison ${G.s.companions.filter((c) => c.status === 'garnison').length} · Neue Anwärter ${next ? `in ${next} ${next === 1 ? 'Tag' : 'Tagen'}` : 'morgen'}</p>
+    ${homeBesieged() ? '<div class="notice bad"><p>Feinde liegen vor der Burg: Solange sie nicht abziehen, meldet sich niemand.</p></div>' : ''}
     ${cards ? `<div class="rgrid">${cards}</div>` : '<p class="muted">Heute hat sich niemand gemeldet.</p>'}
     <p class="hint">Wer nicht mehr ins Gefolge passt, bleibt in der Garnison und verteidigt ${esc(homeName())}.${isAlly('waldleute') ? '' : ' Langbogenschützen kommen nur, wenn die Waldleute dir vertrauen.'}</p>`;
 }
@@ -3280,6 +3287,7 @@ const ACTIONS = {
   spanel: () => openPanel('siege'),
   bngarnison: (d) => { setGarrison(Number(d.b), d.on === '1'); refreshPanel(); },
   bnmauer: (d) => { setMauer(Number(d.b), d.on === '1'); refreshPanel(); },
+  mauerAlle: () => { mauerAlle(); refreshPanel(); },
   quartier: (d) => { quartier(d.on === '1'); refreshPanel(); },
   tor: () => {
     const sg = G.siege;

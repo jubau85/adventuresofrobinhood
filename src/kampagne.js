@@ -25,6 +25,7 @@ import { GROUP_TYPES, DAY_LEN } from './data.js';
 import { sym } from './symbole.js';
 import { ratgeberDone, ratgeberNeu } from './ratgeber.js';
 import { castleSite, bBuilt, partyCap } from './castle.js';
+import { ringR, outerR } from './plots.js';
 import { troopList } from './banner.js';
 import { allegiance, swearTo, sideOfSeat, takeSeat, theaterSeats, goalProgress, warEnded } from './war.js';
 import { siteById } from './economy.js';
@@ -324,6 +325,12 @@ function kgFreundImWald(st) {
   turnierAusrufen();
 }
 function kgTurniere() { const l = G.s.player.lauf; return (l && l.turniere) || 0; }
+// Läuft gerade ein Turnier am Platz (nach dem Warten)? ich: nur, wenn der Held selbst mitreitet
+function kgTurnierLaeuft(ich) {
+  const t = G.tour;
+  if (!t || t.stage === 'warten') return false;
+  return !ich || !!(t.knights && t.knights.some((k) => k.me));
+}
 function kgTurnierText() {
   const t = G.s.tourney, s = t && !t.done ? kgSite(t.site) : null;
   if (!s) return 'Die Herolde rufen bald das nächste Turnier aus. Warte ein, zwei Tage, die Nachricht kommt von selbst.';
@@ -407,13 +414,34 @@ G.kampagneGrenze = (ox, oy, nx, ny) => {
   return true;
 };
 
+// W31: Ist der Steuereintreiber noch weit von der Burg? Dann leuchtet der Zeitraffer
+function kgSteuerWeit(st) {
+  const g = kgGruppe(st.steuerG), h = castleSite();
+  return !!(g && h && Math.hypot(g.x - h.x, g.y - h.y) > 22);
+}
+// W30/W31: Welche Knöpfe der Befehlsleiste leuchten (ui.js, 'ride' und 'fast'): beim Warten auf die Palisade beide, beim
+// Warten auf den Steuereintreiber der Zeitraffer
+G.kampagneWink = (tool) => {
+  const st = kampagneState();
+  if (!st || st.frei || G.mp) return false;
+  const x = KG_SCHRITTE[st.i];
+  if (!x) return false;
+  if (tool === 'fast' && G.fast) return false;
+  if (tool === 'ride' && (G.s.player.mounted || !G.s.player.st.horse)) return false;
+  if (x.bereit && !x.bereit(st)) return !!(x.wink && x.wink.includes(tool));
+  return x.id === 'w_steuer' && tool === 'fast' && st.steuerDa == null && kgSteuerWeit(st);
+};
+
 // ---------------------------------------------------------------- Die Bauliste der Lehrzeit
-// Erst das Holzfällerlager, dann Rittersaal und Holzburg; mit dem Land um Ashcombe ist alles frei (castle.js buildInfo)
+// Erst das Holzfällerlager, dann Rittersaal und Holzburg, dann Felder oder Schafzucht; danach ist alles frei (castle.js buildInfo)
 G.kampagneBauSperre = (id) => {
   const st = kampagneState();
   if (!st || st.frei || G.mp) return '';
-  const ok = st.i < kgIdx('saal') ? ['holzfaeller'] : st.i < kgIdx('dorf') ? ['holzfaeller', 'halle', 'burg'] : null;
-  return !ok || ok.includes(id) ? '' : 'Später, sagt Godric';
+  // W34: Beim Schritt „Felder oder Schafzucht“ ist nur das baubar, alles andere bleibt grau
+  const i = st.i, acker = kgIdx('acker');
+  const ok = i < kgIdx('saal') ? ['holzfaeller'] : i < kgIdx('dorf') ? ['holzfaeller', 'halle', 'burg']
+    : i < acker ? ['holzfaeller', 'halle', 'burg', 'felder', 'schafzucht'] : i === acker ? ['felder', 'schafzucht'] : null;
+  return !ok || ok.includes(id) ? '' : i === acker ? 'Erst Felder oder Schafzucht, sagt Godric' : 'Später, sagt Godric';
 };
 
 // ---------------------------------------------------------------- Johann vor Ashcombe
@@ -458,6 +486,7 @@ function kgJohannStart(st) {
   const sg = G.siege;
   st.jStart = kgSek();
   st.jMann = sg.army.members.length;
+  st.jHeer = sg.army.id;
   kgSzene(() => { const a = kgJohannsBelagerung(); return a && kgLebt(a.army) ? { x: a.army.x, y: a.army.y } : null; }, 5);
   kgKunde('Hinter der Palisade', `Godric schiebt hinter dir den Riegel vor das Tor.\nGodric: „${kgVerteidiger()} sind wir, Herr, wenn man den Jungen mitzählt. Da draußen kommen ${st.jMann}.“\nDu: „Hinter einer Palisade zählt einer für zwei.“\nGodric: „Dann fehlen uns immer noch ein paar.“\nOswin: „Und Robert? Er hat gesagt, er ist für uns da.“\nGodric: „Ich hab den Müllerjungen in den Sherwood geschickt. Wenn er durchkommt.“`);
 }
@@ -562,6 +591,7 @@ function kgNachEntsatz(st) {
   st.jFlucht = true;
   const hof = kgGruppe(st.jHof);
   if (hof && n) { hof.forced = { x: n.x, y: n.y + 6 }; hof.path = null; hof.wait = 0; hof.feud = null; hof.engaged = false; }
+  kgHeerFlieht(st, n);
   let rg = kgGruppe(st.rHeer);
   if (!rg) rg = kgRichardKommt(st);
   if (rg && n) { rg.home = { x: n.x + 8, y: n.y + 10 }; rg.feud = null; rg.engaged = false; rg.wait = Math.max(rg.wait || 0, 30); }
@@ -579,10 +609,33 @@ function kgNachEntsatz(st) {
       : 'Johanns Leute fliehen in alle Richtungen, zwischen den Langbögen aus dem Wald und den Reitern unter dem Löwenbanner.';
   kgKunde('Der König ist zurück', `${anfang} Der Prinz selbst gibt seinem Pferd die Sporen und ist als Erster fort.\nEin Reiter in Kettenhemd hält vor deinem Tor und nimmt den Helm ab. Du kennst dieses Gesicht aus Akkon.\nKönig Richard: „Ein Ritter, der vor Akkon neben mir stand, hält eine Palisade gegen das Heer meines Bruders. Das hätte ich mir denken können.“\nRobert Locksley stützt sich auf seinen Bogen: „Ich hab ihm gesagt, wo er dich findet. Er war ohnehin auf dem Weg nach Nottingham.“\nKönig Richard: „Und dorthin reiten wir. Mein Bruder flieht zu seinen Leuten in Nottingham. Sammle deine Männer, Freund, und folge mir.“\nGodric, mit nassen Augen: „Der König, Herr. Hier, in Ashcombe.“`);
 }
+// F14: Johanns Heer flieht nach dem Entsatz Richtung Nottingham. Wer noch im Hof von Ashcombe steht, ist eingeschlossen
+// und ergibt sich (er verschwindet), damit dir niemand in der eigenen Burg bleibt.
+function kgHeerFlieht(st, n) {
+  const g = kgGruppe(st.jHeer), h = castleSite();
+  if (!g) return;
+  let drin = 0;
+  if (h) {
+    const r = (outerR() || ringR() || 4) + 0.5;
+    for (const m of g.members.slice()) {
+      if (Math.hypot(m.x - h.x, m.y - h.y) > r) continue;
+      m.dead = true; drin++;
+      g.members.splice(g.members.indexOf(m), 1);
+    }
+  }
+  if (!g.members.length) { removeGroup(g); st.jHeer = null; }
+  else {
+    g.feud = null; g.engaged = false; g.stormTo = null; g.siegeDone = true; g.sucht = false;
+    g.peace = G.time + 99999; g.path = null; g.wait = 0;
+    g.forced = n ? { x: n.x + 0.5, y: n.y + 8 } : null;
+  }
+  if (drin) log(`${drin} von Johanns Leuten sitzen in deinem Hof fest. Sie werfen die Waffen hin und werden vor das Tor geführt.`, 'good');
+  rebuildUnits();
+}
 // Die Gruppen des Kapitels verschwinden, wenn sie außer Sicht sind
 function kgBelagertAufraeumen(st) {
   if (!st.jFlucht) return;
-  for (const k of ['jHof', 'rHeer', 'rBande']) {
+  for (const k of ['jHof', 'jHeer', 'rHeer', 'rBande']) {
     const g = kgGruppe(st[k]);
     if (!g) { st[k] = null; continue; }
     if (!g.engaged && kgDist(g) > 70) { removeGroup(g); st[k] = null; }
@@ -626,8 +679,17 @@ const KG_SCHRITTE = [
     ab: () => kgKunde('Die ersten Pfähle', 'Godric: „Die Zimmerleute haben die ersten Pfähle gesetzt. In zwei Tagen steht die Palisade, Herr, und Ashcombe ist wieder eine Burg.“\nRobert klopft mit den Knöcheln gegen einen Pfahl: „Hält. Fürs Erste. Aber eine Burg lockt auch Leute an, die gern zählen, was drin ist.“') },
   // IV. Der Steuereintreiber: erst jetzt kommt er, danach der Überfall mit Roberts Leuten
   { id: 'w_steuer', kap: 'steuer', s: 'gold', t: 'Den Steuereintreiber empfangen', bereit: () => G.s.castle.level >= 1, wt: 'Warten, bis die Holzburg steht',
-    warte: 'Die Zimmerleute bauen an der Palisade. Jage, handle oder sieh dich um, bis die Holzburg steht.',
-    x: (st) => (st.steuerG ? 'Er kommt von Pontefract die Straße herauf; der Wimpel zeigt, wo er gerade ist. Erwarte ihn in deiner Burg. Bist du nicht da, zahlt dein Vogt für dich.' : 'Der Steuereintreiber bricht in Pontefract auf.'),
+    // W30: Die zwei Tage an der Palisade füllen: mit dem Pferd die Gegend erkunden (R) oder die Zeit raffen (T)
+    warte: 'Die Zimmerleute bauen zwei Tage an der Palisade. Drück R und reite los, um die Gegend zu erkunden (Dörfer, Wälder, die Straße nach Nottingham), oder drück T für den Zeitraffer: Die Tage vergehen dann viermal so schnell. Beide Knöpfe leuchten in der Befehlsleiste.',
+    wink: ['ride', 'fast'],
+    wartTick: (st) => {
+      if (st.wartAb == null) st.wartAb = kgSek();
+      if (st.wartTipp || kgSek() - st.wartAb < 6) return;
+      st.wartTipp = true;
+      kgKunde('Zwei Tage Pfähle', 'Godric: „Zwei Tage, Herr, bis die Palisade steht. Die Zimmerleute brauchen Euch dafür nicht, ehrlich gesagt.“\nRobert: „Dann sitz nicht herum. Sattel dein Pferd und reite das Land ab: die Dörfer, den Wald, die Straße nach Nottingham. Wer seine Gegend kennt, den überrascht keiner.“\nOswin: „Oder wir warten einfach, Herr. Die Tage vergehen auch ohne uns.“');
+      log('Tipp: Mit R steigst du aufs Pferd und erkundest die Gegend, mit T läuft die Zeit viermal so schnell (Zeitraffer). Beide Knöpfe leuchten in der Befehlsleiste.', 'info');
+    },
+    x: (st) => (st.steuerG ? `Er kommt von Pontefract die Straße herauf; der Wimpel zeigt, wo er gerade ist. Erwarte ihn in deiner Burg. Bist du nicht da, zahlt dein Vogt für dich.${kgSteuerWeit(st) ? ' Mit T (Zeitraffer) ist er schneller da.' : ''}` : 'Der Steuereintreiber bricht in Pontefract auf.'),
     tick: (st) => {
       kgSteuer(st);
       // Er kommt in Sicht: kurz zu ihm hinüber
@@ -638,6 +700,8 @@ const KG_SCHRITTE = [
     ziel: (st) => { const g = kgGruppe(st.steuerG); return g ? { x: g.x, y: g.y, name: 'Steuereintreiber', up: 40 } : kgAshcombe(); },
     ab: (st) => {
       st.truhe = Math.max(150, st.truhe || 0);
+      // F12: schon überfallen, bevor er am Tor war; Roberts Hinterhalt (w_lauer) ist damit erledigt
+      if (st.steuerUeberfall) return;
       if (st.steuerNein) kgKunde('Mit leeren Händen', 'Der Steuereintreiber zieht ohne dein Gold ab, aber nicht ohne die Ziegen deiner Bauern. „Das wird der Vogt erfahren“, ruft er noch über die Schulter.\nGodric: „Herr, das war mutig. Und sehr unklug.“\nRobert lacht: „Mutig, dumm und mir sympathisch. Seine Truhe ist trotzdem voll, er war vorher in drei Dörfern. Holen wir sie uns. Meine Jungs liegen schon im Farn.“');
       else kgKunde('Zähneknirschend', `${st.steuerDa > 0 ? `Die Truhe des Steuereintreibers schlägt zu, ${st.steuerDa} Gold aus deiner Kasse darin.` : 'Der Steuereintreiber zieht weiter, die Truhe voll mit den Abgaben der Dörfer.'} Draußen weint eine alte Bäuerin um ihre Ziege, die seine Wachen gleich mitgenommen haben.\nOswin: „Davon hätten wir den Saal zweimal bauen können.“\nRobert spuckt aus: „Dein Gold und das Brot deiner Bauern, auf dem Weg zu Johanns Leuten. Weißt du was? Wir holen es uns wieder.“\nRobert: „Der Kerl macht noch seine Runde durch die Dörfer. Danach kommt er mit dem vollen Zug die Straße herauf. Meine Jungs liegen schon im Farn. Kommst du mit?“`);
     } },
@@ -651,7 +715,12 @@ const KG_SCHRITTE = [
       const z = L.angriff ? kgGruppe(L.zug) : null;
       return z ? { x: z.x, y: z.y, name: 'Steuerzug', up: 40 } : { x: L.x, y: L.y, name: 'Hinterhalt', up: 30 };
     },
-    ab: () => {
+    ab: (st) => {
+      if (st.steuerUeberfall) {
+        kgKunde('Ohne Kapuze', 'Der Steuereintreiber liegt im Staub, seine Wachen sind geflohen oder tot. Robert kommt zwischen den Bäumen hervor und pfeift leise.\nRobert: „Du wartest wohl nicht gern, was? Ich hatte meine Jungs extra in den Farn gelegt.“\nOswin: „Herr ... das sagt Ihr bitte nicht dem Pater.“\nRobert: „Beim nächsten Mal mit Kapuze. Der Vogt zählt mit, wer ihm die Truhen leert.“\nRobert: „Ich muss zurück zu meinen Leuten. Unser Lager liegt im Sherwood, nördlich von Nottingham. Wenn du mal Arbeit suchst, die der Vogt nicht gern sieht, komm vorbei.“\nRobert Locksley verlässt dein Gefolge und verschwindet zwischen den Bäumen.');
+        kgRobertGeht();
+        return;
+      }
       kgKunde('Die Truhe des Vogts', 'Die Wachen liegen im Staub, die Truhe ist schwer. Robert zieht sich die Kapuze vom Kopf und grinst.\nRobert: „Unter den Kapuzen hat dich keiner erkannt. Für den Vogt waren das nur Wolfsköpfe aus dem Wald.“\nOswin, atemlos: „Herr ... das sagt Ihr bitte nicht dem Pater.“\nRobert: „Ich muss zurück zu meinen Leuten. Unser Lager liegt im Sherwood, nördlich von Nottingham. Wenn du mal Arbeit suchst, die der Vogt nicht gern sieht, komm vorbei. Und lass dir nichts gefallen, Burgherr.“\nRobert Locksley verlässt dein Gefolge und verschwindet zwischen den Bäumen.');
       kgRobertGeht();
     } },
@@ -690,8 +759,9 @@ const KG_SCHRITTE = [
     tick: () => kgWildbretAngebot(), ok: (st) => (st.robert || 0) > 0, ziel: () => kgZiel('sherwood', 60),
     ab: (st) => kgFreundImWald(st) },
   { id: 'w_turnier', kap: 'wald', rufe: ['Oswin: „Ich putze Euren Helm, Herr. Bis er glänzt.“'],  s: 'lorbeer', t: 'Ein Turnier reiten', x: () => kgTurnierText(),
-    tick: (st) => { if (!G.s.tourney && st.tjAusruf !== G.s.day) { st.tjAusruf = G.s.day; turnierAusrufen(); } },
-    ok: (st) => kgTurniere() > (st.tjVor || 0),
+    tick: (st) => { if (!G.s.tourney && st.tjAusruf !== G.s.day) { st.tjAusruf = G.s.day; turnierAusrufen(); } if (kgTurnierLaeuft(true)) st.tjDabei = true; },
+    // F13: Mitreiten genügt; gewonnen oder verloren, sobald das Turnier vorbei ist (oder der Held den Platz verlässt), geht es weiter
+    ok: (st) => kgTurniere() > (st.tjVor || 0) || (!!st.tjDabei && !kgTurnierLaeuft(false)),
     ziel: () => { const t = G.s.tourney, s = t && !t.done ? kgSite(t.site) : null; return s ? { x: s.x, y: s.y, name: `Turnier in ${s.name}`, up: 60 } : null; },
     ab: () => kgKunde('Nach dem Turnier', 'Oswin: „Herr, die Leute haben Euren Namen gerufen! Sogar die Mägde.“\nRobert, aus dem Schatten eines Zelts: „Und nicht nur die. Johanns Leute saßen auf der Tribüne und haben sich deinen Namen aufgeschrieben.“\nOswin: „Ist das schlimm?“\nRobert: „Kommt drauf an, wie schnell du reiten kannst.“') },
   // VIII. Johann vor Ashcombe: der Prinz belagert deine Burg, du bist in der Unterzahl, bis der König und Robert kommen
@@ -706,7 +776,7 @@ const KG_SCHRITTE = [
   { id: 'b_halten', kap: 'belagert', rufe: ['Oswin: „Sie kommen an die Palisade!“', 'Oswin: „Haltet aus, Herr. Robert hat es versprochen.“', 'Robert: „Für König Richard!“'],  s: 'schild', t: 'Ashcombe halten, bis Hilfe kommt',
     x: (st) => (st.jEntsatz != null ? 'Hörner im Rücken des Lagers: Das Heer des Königs und Roberts Männer fallen über die Belagerer her. Halte durch!'
       : st.jSturm != null ? 'Sie stürmen! Halte die Palisade. Hinter den Pfählen kämpft jeder mit Vorteil; bleib bei deinen Männern.'
-        : 'Johanns Leute zimmern Sturmleitern. Stell deine Männer auf die Palisade und halte dich am Tor bereit. Die Belagerungstafel zeigt, wie es steht.'),
+        : 'Johanns Leute zimmern Sturmleitern. Stell deine Männer auf die Palisade (Belagerungstafel: „Alle Banner auf Mauer und Palisade“) und halte dich am Tor bereit. Die Belagerungstafel zeigt, wie es steht.'),
     tick: (st) => kgJohannTick(st), ok: (st) => st.jEnde != null,
     ziel: (st) => { const g = kgGruppe(st.rHeer), sg = kgJohannsBelagerung(); return g ? { x: g.x, y: g.y, name: 'Das Heer des Königs', up: 40 } : sg && kgLebt(sg.army) ? { x: sg.army.x, y: sg.army.y, name: 'Johanns Heer', up: 40 } : null; },
     ab: (st) => kgNachEntsatz(st) },
@@ -860,7 +930,7 @@ export function kampagneTick(force = false) {
   // Wer die Einleitung liegen lässt, den holt der Bote trotzdem ein
   if (KG_LEHRE.includes(x.kap) && x.kap !== 'belagert' && G.s.day >= KG_SPAET) { kampagneSkip(); x = KG_SCHRITTE[st.i]; }
   for (let n = 0; n < 6 && x; n++) {
-    if (x.bereit && !x.bereit(st)) return;
+    if (x.bereit && !x.bereit(st)) { if (x.wartTick) x.wartTick(st); return; }
     if (!st.k[x.kap]) {
       st.k[x.kap] = true;
       const k = KG_KAPITEL[x.kap], ku = typeof k.kunde === 'function' ? k.kunde(st) : k.kunde;
@@ -930,6 +1000,14 @@ G.kampagneSteuerWort = () => {
 G.kampagneLauerSieg = (g) => {
   const st = kampagneState();
   if (st && st.lauer && g.id === st.lauer.zug) st.lauerSieg = true;
+};
+// F12: Der Steuereintreiber ist auf dem Weg zu dir überfallen worden (von dir oder anderen): kein neuer Eintreiber,
+// der Überfall mit Robert entfällt, die Geschichte geht weiter (verkehr.js onGroupDestroyed)
+G.kampagneSteuerUeberfall = (g) => {
+  const st = kampagneState();
+  if (!st || st.frei || st.steuerDa != null || !g || g.id !== st.steuerG) return;
+  st.steuerDa = 0; st.steuerUeberfall = true; st.lauerSieg = true; st.steuerG = null;
+  st.truhe = Math.max(150, Math.round(g.chest || 0));
 };
 // Ein Auftrag aus Roberts Lager ist erfüllt (politics.js rewardQuest)
 G.kampagneAuftrag = (q) => {

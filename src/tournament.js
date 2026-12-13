@@ -293,6 +293,8 @@ export function dailyTourney() {
     return;
   }
   if (tr && G.s.day > tr.day) {
+    // F13: Ein laufendes Turnier (Tjost, Reiterspiele, Siegerehrung) endet nicht mit dem Tageswechsel
+    if (G.tour && G.tour.stage !== 'warten') return;
     if (!tr.done) finishUnseen(tr);
     G.s.tourney = null;
     G.s.lastTourney = G.s.day;

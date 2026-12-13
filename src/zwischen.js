@@ -176,8 +176,8 @@ function zwTitel(titel) {
   t.classList.remove('neu'); void t.offsetWidth; t.classList.add('neu');
 }
 // Läuft gerade ein Fenster (Tafel, Frage)? Dann wartet die Szene, bis es zu ist.
-function zwBesetzt() {
-  if (G.ui && G.ui.panel) return true;
+function zwBesetzt(ohneTafel) {
+  if (!ohneTafel && G.ui && G.ui.panel) return true;
   for (const id of ['dialog', 'intro', 'loading']) { const e = document.getElementById(id); if (e && !e.hidden) return true; }
   return false;
 }
@@ -194,8 +194,13 @@ export function zwischenTick(dt) {
   }
   if (!zw) return;
   if (zw.warte) {
+    // W33: Eine offene Tafel (etwa das Baumenü) geht zu, wenn die Szene beginnt; Fragen und Ladebild wartet sie ab
+    if (zwBesetzt(true)) return;
+    if (G.ui && G.ui.panel && G.zwTafelZu) G.zwTafelZu();
     if (zwBesetzt()) return;
     zw.warte = false;
+    // W32: Der Zeitraffer endet, wenn eine Szene beginnt
+    if (G.fast && !G.mp) G.fast = false;
     document.body.classList.add('zwischen');
     zwTitel(zw.titel);
     zwZeigeZeile(0);

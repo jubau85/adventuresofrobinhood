@@ -36,7 +36,7 @@ import { isWalkable, tileAt, landAt } from './world.js';
 import { endTactics } from './tactics.js';
 import { addRenown, changeRep, isAlly } from './politics.js';
 import { siegeStatus, hofPlatz } from './siege.js';
-import { castleSite, bLevel } from './castle.js';
+import { castleSite, bLevel, homeBesieged, BELAGERT_NEIN } from './castle.js';
 import { ringR, outerR } from './plots.js';
 import { mauerPosten } from './render.js';
 import { nearestWalkable } from './world.js';
@@ -120,7 +120,7 @@ export function troopSaveData(unitData) {
   }));
 }
 export function bannerSaveData() {
-  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, quartier: !!b.quartier, mauer: !!b.mauer, slots: b.slots || null, kraenk: b.kraenk || 0 }));
+  return bannerList().filter((b) => !b.probe).map((b) => ({ id: b.id, lead: b.lead, capt: b.capt || null, form: b.form, plan: b.plan, xp: b.xp || 0, honors: b.honors || [], bearer: b.bearer || null, battles: b.battles || 0, wins: b.wins || 0, garnison: !!b.garnison, quartier: !!b.quartier, mauer: !!b.mauer, belagertMauer: !!b.belagertMauer, slots: b.slots || null, kraenk: b.kraenk || 0 }));
 }
 export function restoreTroops(list) {
   return (list || []).filter((d) => TROOPS[d.tt]).map((d) => {
@@ -262,6 +262,8 @@ function troopCost(id, site) {
 }
 function troopBlock(id, site) {
   const t = TROOPS[id];
+  // W35: Liegen Feinde vor der eigenen Burg, wirbt dort niemand
+  if (isHeim(site) && homeBesieged()) return `${BELAGERT_NEIN}: Jetzt wirbt hier niemand.`;
   if (isHeim(site)) return heimFehlt(id);
   if (t.rep && site.faction && (G.s.rep[site.faction] || 0) < t.rep) return `${t.cls === 'ritter' && !t.realms ? 'Ritter' : t.name} dienen dir erst, wenn du bei den ${FACTIONS[site.faction].short} mindestens ${t.rep} Ansehen hast.`;
   return null;
@@ -497,6 +499,18 @@ export function mauerWeg(u) {
   u.mauer = null; u.mz = 0; u.mauerOben = null; u.mauerAb = false;
 }
 function mauerHinab(u) { if (u.mz > 0) { u.mauerAb = true; u.mauerOben = null; } else mauerWeg(u); }
+// W36: Sind die Feinde fort, steigen die Banner, die nur für die Belagerung auf die Mauer gingen, herab und ziehen
+// wieder mit dir
+function mauerLoesen() {
+  if (homeBesieged()) return;
+  let n = 0;
+  for (const b of bannerList()) {
+    if (!b.belagertMauer) continue;
+    b.belagertMauer = false; b.quartier = false; b.mauer = false; n++;
+    for (const u of troopList()) if (u.banner === b.id) { mauerWeg(u); u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; }
+  }
+  if (n) { log(n === 1 ? 'Die Feinde sind fort: Dein Banner steigt von der Mauer und zieht wieder mit dir.' : `Die Feinde sind fort: ${n} Banner steigen von der Mauer und ziehen wieder mit dir.`, 'good'); rebuildUnits(); }
+}
 // Posten verteilen (alle 0,7 s): wer schon oben ist, bleibt, solange er darf und die Mauer hält; die anderen bekommen den
 // nächsten freien Posten, Nahkämpfer lieber auf der Mauer als auf einem Turm
 function mauerVerteilen() {
@@ -577,14 +591,41 @@ export function mauerTick(u, dt) {
   return true;
 }
 G.mauerTick = mauerTick;
+// W36: Liegen Feinde vor deiner Burg, darf jedes Banner auf Mauer und Palisade, das bei dir an der Burg steht (auch
+// dein eigenes). Es zählt dann als einquartiert (b.belagertMauer) und zieht wieder mit dir, sobald die Feinde fort sind.
+export function mauerBlock(b) {
+  if (!b || b.probe) return 'Kein Banner.';
+  if (inBurg(b)) return null;
+  if (!homeBesieged()) return 'Auf die Mauer gehen nur Banner in der Burg (Garnison oder Quartier).';
+  if (G.bb) return 'Nicht mitten in der Schlacht.';
+  const s = castleSite(), R = (outerR() || ringR() || 4) + 4;
+  if (!troopsOf(b.id).some((u) => Math.hypot(u.x - s.x, u.y - s.y) < R)) return 'Das Banner steht nicht bei der Burg.';
+  return null;
+}
+// Alle Banner bei der Burg auf die Mauer (Belagerungstafel)
+export function mauerAlle() {
+  let n = 0;
+  for (const b of bannerList()) if (!b.probe && !b.mauer && !mauerBlock(b) && setMauer(b.id, true, true)) n++;
+  if (n) log(n === 1 ? 'Ein Banner besetzt Mauer und Türme.' : `${n} Banner besetzen Mauer und Türme.`, 'good');
+  else log('Kein Banner steht bereit, das auf die Mauer könnte.', 'bad');
+  return n;
+}
 // Befehl an ein Banner in der Burg: auf die Mauer oder zurück in den Hof
-export function setMauer(bid, on) {
+export function setMauer(bid, on, still = false) {
   const b = bannerById(bid);
-  if (!b || !inBurg(b)) return false;
+  if (!b) return false;
+  if (on && !inBurg(b)) {
+    const why = mauerBlock(b);
+    if (why) { log(why, 'bad'); return false; }
+    b.quartier = true; b.belagertMauer = true;
+    for (const u of troopsOf(b.id)) { u.gpost = null; u.post = null; u.holdPos = null; u.chase = null; }
+    rebuildUnits();
+  }
+  if (!inBurg(b)) return false;
   b.mauer = !!on;
   if (!on) for (const u of troopsOf(b.id)) if (u.mauer) mauerHinab(u);
   mauerT = -9;
-  log(on ? `${bannerName(b)} besetzt Mauer und Türme.` : `${bannerName(b)} steigt von der Mauer und hält Wache im Hof.`, 'good');
+  if (!still) log(on ? `${bannerName(b)} besetzt Mauer und Türme.` : `${bannerName(b)} steigt von der Mauer und hält Wache im Hof.`, 'good');
   return true;
 }
 // Einquartieren (W2): Auf deiner Burg legst du alle Banner des Feldes (außer deinem) und dein Gefolge in die Burg.
@@ -924,7 +965,7 @@ function trailAt(T, d, cur) {
   return { x: b.x - dx * over, y: b.y - dy * over, dx, dy };
 }
 export function updateTroops(dt) {
-  if (G.time - mauerT > 0.7) { mauerT = G.time; mauerVerteilen(); }
+  if (G.time - mauerT > 0.7) { mauerT = G.time; mauerLoesen(); mauerVerteilen(); }
   const L = troopList();
   if (!L.length) return;
   const gar = new Set(garrisonBanners().map((b) => b.id));

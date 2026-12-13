@@ -70,7 +70,8 @@ export function castlePlots() {
   return C.plots;
 }
 export function castleLayout() { const s = castleSite(); return s ? plotLayout(s, castleType()) : []; }
-// Belagert? Dann ruht die Arbeit vor der Mauer
+// Belagert? Dann ruht die Arbeit vor der Mauer, und in der Burg wird weder gebaut noch geworben (W35)
+export const BELAGERT_NEIN = 'Feinde liegen vor der Burg';
 export function homeBesieged() { return !!(G.siege && G.siege.site && G.siege.site === castleSite() && G.siege.stage !== 'anmarsch'); }
 function working(p, lay) { return !!p && !p.dmg && !(homeBesieged() && !lay.inner); }
 // Höchste arbeitende Stufe eines Gebäudes (der Bergfried: Burgstufe)
@@ -421,6 +422,8 @@ export function buildInfo(id, i = null) {
   // Kleine Kampagne: In der Lehrzeit wird gebaut, was die Geschichte gerade braucht (kampagne.js)
   const sperre = G.kampagneBauSperre ? G.kampagneBauSperre(id) : '';
   if (sperre) res.reasons.unshift(sperre);
+  // W35: Liegen Feinde vor der Burg, baut niemand
+  if (homeBesieged()) res.reasons.unshift(BELAGERT_NEIN);
   res.ok = res.reasons.length === 0;
   return res;
 }
@@ -539,6 +542,7 @@ export function repairCost(i) { const p = castlePlots()[i]; return p ? { gold: 2
 export function startRepair(i) {
   const p = castlePlots()[i];
   if (!p || !p.dmg) return false;
+  if (homeBesieged()) { log(`${BELAGERT_NEIN}: Ausgebessert wird erst, wenn sie abziehen.`, 'bad'); return false; }
   if (G.s.castle.construction) { log('Die Baumeister sind beschäftigt.', 'bad'); return false; }
   const cost = repairCost(i);
   if (!payable(cost)) { log(lackText(cost), 'bad'); return false; }
@@ -550,6 +554,7 @@ export function startRepair(i) {
 export function demolish(i) {
   const plots = castlePlots(), p = plots[i], c = G.s.castle.construction;
   if (!p) return false;
+  if (homeBesieged()) { log(`${BELAGERT_NEIN}: Jetzt reißt niemand etwas ab.`, 'bad'); return false; }
   if (c && c.plot === i) { log('Hier wird gerade gebaut.', 'bad'); return false; }
   plots[i] = null;
   log(`${BUILDINGS[p.id].name} abgerissen. Der Bauplatz ist frei.`);
@@ -587,6 +592,7 @@ export function typeChangeLosses(type) {
 }
 export function startTypeChange(type) {
   if (!CASTLE_TYPES[type] || type === castleType()) return false;
+  if (homeBesieged()) { log(`${BELAGERT_NEIN}.`, 'bad'); return false; }
   if (G.s.castle.construction) { log('Die Baumeister sind beschäftigt.', 'bad'); return false; }
   const cost = typeChangeCost(type);
   if (!payable(cost)) { log(lackText(cost), 'bad'); return false; }
@@ -699,6 +705,7 @@ export function refreshRecruits() {
 export function hire(index) {
   const u = G.s.castle.recruits[index];
   if (!u) return;
+  if (homeBesieged()) { log(`${BELAGERT_NEIN}: Jetzt meldet sich niemand.`, 'bad'); return; }
   if (G.s.gold < u.cost) { log('Nicht genug Gold.', 'bad'); return; }
   G.s.gold -= u.cost;
   G.s.castle.recruits.splice(index, 1);
