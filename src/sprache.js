@@ -194,8 +194,8 @@ function spMuster(s, ix, tiefe, streng = false) {
       if (streng && m.festLen * 2 < s.length) continue;
       let best = null;
       for (const roh of spSchnitte(m, s)) {
-        // … und keine Aufzählung („+20 Gold, 5 Abgaben …, 2“ in „{} Rationen gegessen{}“)
-        if (m.frag && roh.some((w) => /\p{Ll}[.!?]$|[!?](\s|$)|\.\s+\p{Lu}|,\s/u.test(w))) continue;
+        // … und keine Aufzählung („+20 Gold, 5 Abgaben …, 2“ in „{} Rationen gegessen{}“, „Mauer … · Bergfried für 16“ in „{} Mann“)
+        if (m.frag && roh.some((w) => /\p{Ll}[.!?]$|[!?](\s|$)|\.\s+\p{Lu}|,\s| [·|] /u.test(w))) continue;
         // Werte zwei Ebenen tief übersetzen: „Die Krone in Winchester: … {} England …“ setzt einen ganzen Satz ein, der
         // selbst wieder ein Eintrag ist; „… gehalten! … {} Die Schranken …“ setzt „Es reiten {}.“ mit einer Namensliste ein
         let deck = 0;
@@ -250,7 +250,8 @@ function spMitZahl(x) {
 // Aufzählungen „Waffe · Angriff 4 · Reichweite 6“, „Pacht +20; Sold −4“ und „Dänen, Lombarden, Sizilianer“: jedes Stück für
 // sich (null, wenn kein Stück eine Übersetzung hat)
 function spAufzaehlung(kern) {
-  for (const sep of [' · ', '; ', ', ']) {
+  // „ | “ trennt die Banner eines fremden Heeres im Tooltip der Schlachtleiste (F19)
+  for (const sep of [' | ', ' · ', '; ', ', ']) {
     if (!kern.includes(sep)) continue;
     const teile = kern.split(sep);
     // Stücke mit Satzgrenzen sind keine Aufzählung (dafür ist der Satz-Rückfall da)
@@ -261,12 +262,26 @@ function spAufzaehlung(kern) {
       if (r !== x) return r;
       const z = spMitZahl(x);
       if (z != null) return z;
-      return sep !== ', ' ? spAufzaehlung(x) ?? x : x;
+      if (sep === ', ') return x;
+      return spTitelStueck(x) ?? spAufzaehlung(x) ?? x;
     };
     const neu = teile.map(stueck);
     if (neu.some((x, i) => x !== teile[i])) return neu.map((x) => x.trim()).join(sep);
   }
   return null;
+}
+// Ein Stück „Kopf: Wert“ ohne eigenen Eintrag („Banner von Hauptmann Odo: kühn, gehorsam“, „Das fremde Heer: Fußvolk 1:
+// 11, Linie, stellt sich auf“): Kopf und Wert je für sich, der Wert auch selbst wieder als „Kopf: Wert“. Nur wenn der
+// Kopf übersetzt ist oder ein Name und der Wert übersetzt ist oder nur eine Zahl (null sonst) (F19)
+function spTitelStueck(x) {
+  const m = x.match(/^([^:„“]{1,60}):\s+([^„“]+)$/);
+  if (!m) return null;
+  let k = spZeile(m[1], 1);
+  if (k === m[1]) k = spMitZahl(m[1]) ?? k;
+  if (k === m[1] && !spNamensartig(m[1].trim())) return null;
+  let w = spZeile(m[2], 1);
+  if (w === m[2]) w = spMitZahl(m[2]) ?? spTitelStueck(m[2]) ?? w;
+  return w !== m[2] || /^[\d\s.,%/:+−-]+$/.test(m[2]) ? `${k.trim()}: ${w.trim()}` : null;
 }
 // Eine Zeile (ohne Zeilenumbruch) übersetzen; Leerraum davor und danach bleibt. streng: nur ganze Treffer (Tabelle,
 // Muster, Gesprächszeile), keine Teilübersetzung über Aufzählungen und Sätze (für zusammengesetzte Absätze, spGruppe)
@@ -328,7 +343,7 @@ function spZeile(s, tiefe = 0, streng = false) {
     if (q) { const r = spZeile(q[1], 1); if (r !== q[1]) t = `„${r.trim()}”`; }
   }
   // Ein eingesetzter Wert als Aufzählung („+20 Gold, 5 Abgaben angeschrieben (offen 5), −4 Sold, 2 Rationen gegessen“)
-  if (t == null && tiefe === 1 && !streng) { t = spAufzaehlung(kern); deck = t != null ? Math.floor(kern.length / 2) : deck; }
+  if (t == null && tiefe === 1 && !streng) { t = spAufzaehlung(kern) ?? spTitelStueck(kern); deck = t != null ? Math.floor(kern.length / 2) : deck; }
   if (t == null && tiefe < 1 && !streng) {
     // „Titel: Absatz“ (die Chronik setzt die Überschrift einer Nachricht vor ihren Text)
     const n = t == null && kern.match(/^([^:„“]{1,60}):\s+([\s\S]+)$/);
