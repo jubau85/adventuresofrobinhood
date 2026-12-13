@@ -3,7 +3,7 @@
 // HTML-Marken trennen Stücke, eingesetzte Werte werden zu {}.
 //
 //   npm i --prefix /tmp/acorn acorn acorn-walk      (einmal, der Auszug braucht den Parser acorn)
-//   ACORN=/tmp/acorn node tools/sprache_auszug.mjs [--sprache pl] [--fehlend] [--aus datei.json]
+//   ACORN=/tmp/acorn node tools/sprache_auszug.mjs [--sprache pl] [--fehlend] [--klein] [--aus datei.json]
 //
 // --fehlend: nur, was in tools/sprache/<sprache>/*.json noch fehlt. --aus: als JSON schreiben
 // ([{ k, f, l, q }]: Schlüssel, Datei, Zeile, der ganze Text der Stelle als Zusammenhang), sonst eine Übersicht.
@@ -21,9 +21,13 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39'
 const ent = (s) => s.replace(/&(#?\w+);/g, (a, n) => ENT[n] ?? (n[0] === '#' ? String.fromCharCode(Number(n.slice(1))) : a));
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 // Sieht das Stück wie ein Bildschirmtext aus? (nicht: Schlüssel, Klassen, Farben, Pfade, Code)
+// --klein: auch kleingeschriebene Wörter und Wendungen („leer“, „ablegen“, „noch leer“); die meisten sind Bezeichner,
+// darum danach durch eine Häufigkeitsliste deutscher Wörter filtern (F19)
+const KLEIN = process.argv.includes('--klein');
 function istText(s) {
   const t = s.replace(/\{\}/g, ' ').trim();
   if (!/[A-Za-zÄÖÜäöüß]{2}/.test(t)) return false;
+  if (KLEIN) return /^[a-zäöüß][a-zäöüß ,.!?…–-]*$/.test(t) && !/[_]/.test(t);
   if (/^[a-z0-9_.\-/#:]+$/.test(t)) return false; // kleingeschriebener Bezeichner, Pfad, Farbe
   if (/^(rgba?|hsla?)\(|^#[0-9a-f]{3,8}$|\bpx\b|\bvar\(--|^[\w-]+:\s*[^ ]+;|=>|\bfunction\b|\bconst\b/.test(t)) return false;
   if (/^[a-z][\w-]*( [a-z][\w-]*)+$/.test(t) && !/[äöüß]/.test(t) && !/\b(und|oder|der|die|das|nicht|mit|von|zu|im|am|ein|eine|ist|du)\b/.test(t)) return false; // CSS-Klassen

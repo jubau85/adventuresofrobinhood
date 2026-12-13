@@ -2,7 +2,7 @@
 //   node tools/sprache_mischen.mjs [--sprache pl]
 // Jede Datei ist ein Objekt { "<deutscher Text mit {} für Werte>": "<Übersetzung mit {1}, {2} …>" }. Geprüft wird, dass
 // jeder Platzhalter genau einmal vorkommt; fehlerhafte Einträge werden ausgelassen und gemeldet. Spätere Dateien
-// (alphabetisch) überschreiben frühere, _basis.json kommt zuerst.
+// (alphabetisch) überschreiben frühere, _basis.json kommt zuerst. Schlüssel mit „_“ vorn sind Anmerkungen.
 import fs from 'fs';
 import path from 'path';
 
@@ -17,6 +17,7 @@ let fehl = 0;
 for (const f of dateien) {
   const o = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
   for (const [k, v] of Object.entries(o)) {
+    if (k.startsWith('_')) continue; // Anmerkung („_hinweis“), kein Text
     if (/^\d+$/.test(k)) { console.log(`${f}: Nummernschlüssel ${k} (noch nicht umgeschlüsselt)`); fehl++; continue; }
     const soll = (k.match(/\{\}/g) || []).length;
     const ist = [...new Set(String(v).match(/\{-?(\d+)\}/g) || [])].map((x) => Math.abs(Number(x.slice(1, -1)))).sort((a, b) => a - b);

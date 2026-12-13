@@ -235,7 +235,7 @@ function spListe(x) {
   const m = x.match(/^(.+) und ([^,]+)$/), und = spIndex.exakt.get('und');
   if (!m || !und) return null;
   const teile = [...m[1].split(', '), m[2]];
-  if (teile.length > 12 || teile.some((p) => !p || p.length > 60 || /[.!?:;„“]/.test(p))) return null;
+  if (teile.length > 12 || teile.some((p) => !p || p.length > 60 || /[.!?:;„“]/.test(p) || p.split('(').length !== p.split(')').length)) return null;
   const neu = teile.map((p) => spZeile(p, 3));
   if (neu.some((p, i) => p === teile[i] && !spNamensartig(p.trim()))) return null;
   return `${neu.slice(0, -1).map((p) => p.trim()).join(', ')} ${und} ${neu[neu.length - 1].trim()}`;
@@ -255,7 +255,7 @@ function spAufzaehlung(kern) {
     const teile = kern.split(sep);
     // Stücke mit Satzgrenzen sind keine Aufzählung (dafür ist der Satz-Rückfall da)
     if (teile.some((x) => /[.!?]\s/.test(x))) continue;
-    if (sep === ', ' && (teile.length > 8 || teile.some((x) => x.length > 40 || /[.!?:;„“]/.test(x)))) continue;
+    if (sep === ', ' && (teile.length > 8 || teile.some((x) => (x.length > 40 && !/^[^()]+ \([^()]*→[^()]*\)$/.test(x)) || /[.!?:;„“]/.test(x)))) continue;
     const stueck = (x) => {
       const r = spZeile(x, 1);
       if (r !== x) return r;
@@ -284,6 +284,29 @@ function spZeile(s, tiefe = 0, streng = false) {
   if (t == null && tiefe <= 2 && /^\([^()]+\)$/.test(kern)) {
     const innen = kern.slice(1, -1), r = spZeile(innen, Math.max(tiefe, 1), streng);
     if (r !== innen) { t = `(${r.trim()})`; vorn = false; deck = spDeckung + 2; }
+  }
+  // Rezeptketten „Getreide → Brot“, „Wolle + Färberwaid und Krapp → Feines Tuch“: jedes Stück für sich (F19)
+  if (t == null && !streng && tiefe <= 2 && / (→|\+) /.test(kern) && kern.length < 160) {
+    const teile = kern.split(/( → | \+ )/);
+    // nur, wenn die Kette nicht in einer Klammer steckt („Weber (Wolle + Krapp → Tuch)“ macht die Klammer-Regel unten)
+    if (teile.every((p) => p.split('(').length === p.split(')').length)) {
+      const neu = teile.map((p, i) => (i % 2 ? p : spZeile(p, Math.max(tiefe, 1)).trim()));
+      if (neu.some((p, i) => i % 2 === 0 && p !== teile[i])) { t = neu.join(''); deck = Math.floor(kern.length / 2); }
+    }
+  }
+  // Menge und Ware „2 Stahl“, „1 Feines Tuch“: die Ware übersetzen, ohne sie zu beugen („2× Stal“) (F19)
+  if (t == null && !streng && tiefe >= 1 && tiefe <= 3) {
+    const m = kern.match(/^(\d[\d.,]*)\s+(\p{Lu}[\p{L} -]{1,28})$/u);
+    const w = m && ix.exakt.get(m[2]);
+    if (w) { t = `${m[1]}× ${w}`; deck = kern.length; }
+  }
+  // „Bäcker (Getreide → Brot)“, „Aylesbury (Dorf)“: vorn und in der Klammer je für sich (F19)
+  if (t == null && !streng && tiefe <= 2) {
+    const m = kern.match(/^([^()]+?) \(([^()]+)\)$/);
+    if (m) {
+      const a = spZeile(m[1], Math.max(tiefe, 1)), b = spZeile(m[2], Math.max(tiefe, 1));
+      if ((a !== m[1] || spNamensartig(m[1].trim())) && (b !== m[2] || /^[\d\s.,%+−-]+$/.test(m[2]))) { t = `${a.trim()} (${b.trim()})`; vorn = true; deck = Math.floor(kern.length / 2); }
+    }
   }
   // Eine Gesprächszeile „Sprecher: „Rede““: Kopf und Rede je für sich
   if (t == null && tiefe < 1) {
@@ -331,6 +354,15 @@ function spZeile(s, tiefe = 0, streng = false) {
         }
         if (treffer) t = aus.join(' ');
       }
+    }
+  }
+  // Ein Textstück zwischen zwei Auszeichnungen („. Abgaben für den Herrn: 58 Gold am Tag.“, „Dorf ·“, „Bauen ›“, „ (frei)“):
+  // Satzzeichen am Rand abnehmen und den Kern übersetzen (F19)
+  if (t == null && !streng && tiefe <= 2) {
+    const m = kern.match(/^([.,;:·)]+\s*)?([\s\S]*?)(\s*(?:[·›:,(–]|\.\s*\(?))?$/u);
+    if (m && (m[1] || m[3]) && m[2] && /\p{L}/u.test(m[2])) {
+      const r = spZeile(m[2], Math.max(tiefe, 1), streng);
+      if (r !== m[2]) { t = (m[1] || '') + r.trim() + (m[3] || ''); deck = spDeckung; }
     }
   }
   if (t == null) { spDeckung = 0; return s; }
