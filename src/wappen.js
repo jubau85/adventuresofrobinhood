@@ -8,6 +8,7 @@
 import { G } from './state.js';
 import { TINKTUREN, armsSVG, drawArms } from './heraldry.js';
 import { WAPPEN_1194 } from './wappen1194_daten.js';
+import { sprache } from './sprache.js';
 
 const WP_METALLE = ['gold', 'silber'];
 const WP_FARBEN = ['rot', 'blau', 'gruen', 'schwarz'];
@@ -97,6 +98,7 @@ function wpEin(g, adj, nomen, n = 1) {
 export function wappenText(arms) {
   const r = arms && (arms.roh || null);
   if (!r) return '';
+  if (sprache() === 'pl') return wpTextPl(r);
   const feld = WP_NOM[r.field] || r.field;
   let t;
   if (r.teil === 'geteilt' || r.teil === 'gespalten' || r.teil === 'quadriert' || r.teil === 'geschacht' || r.teil === 'rauten' || r.teil === 'feh') {
@@ -112,11 +114,62 @@ export function wappenText(arms) {
   }
   return `${t}.`;
 }
+// Polnische Blasonierung (W41): „W polu czerwonym lew złoty.“ – Wappenbild vor der Farbe, wie in der polnischen Heraldik
+const WP_PL_POLE = { gold: 'złotym', silber: 'srebrnym', rot: 'czerwonym', blau: 'błękitnym', gruen: 'zielonym', schwarz: 'czarnym', purpur: 'purpurowym' };
+const WP_PL_NOM = { gold: 'złoto', silber: 'srebro', rot: 'czerwień', blau: 'błękit', gruen: 'zieleń', schwarz: 'czerń', purpur: 'purpura' };
+const WP_PL_ADJ = { gold: 'złot', silber: 'srebrn', rot: 'czerwon', blau: 'błękitn', gruen: 'zielon', schwarz: 'czarn', purpur: 'purpurow' };
+// Geschlecht, Einzahl, Mehrzahl (2–4), Mehrzahl im Genitiv (ab 5)
+const WP_PL_BILD = {
+  loewe: ['m', 'lew', 'lwy', 'lwów'], leopard: ['m', 'lampart', 'lamparty', 'lampartów'], adler: ['m', 'orzeł', 'orły', 'orłów'],
+  hirsch: ['m', 'jeleń', 'jelenie', 'jeleni'], eber: ['m', 'dzik', 'dziki', 'dzików'], rabe: ['m', 'kruk', 'kruki', 'kruków'],
+  kreuz: ['m', 'krzyż', 'krzyże', 'krzyży'], lilie: ['f', 'lilia', 'lilie', 'lilii'], stern: ['f', 'gwiazda', 'gwiazdy', 'gwiazd'],
+  turm: ['f', 'wieża', 'wieże', 'wież'], mond: ['m', 'półksiężyc', 'półksiężyce', 'półksiężyców'], rose: ['f', 'róża', 'róże', 'róż'],
+  fuenfblatt: ['m', 'pięciolist', 'pięciolisty', 'pięciolistów'], garbe: ['m', 'snop', 'snopy', 'snopów'], kugel: ['f', 'kula', 'kule', 'kul'],
+  wolfskopf: ['f', 'głowa wilka', 'głowy wilka', 'głów wilka'], schwerter: ['p', 'miecze', 'miecze', 'mieczy'],
+};
+const WP_PL_TEIL = {
+  balken: ['m', 'pas'], pfahl: ['m', 'słup'], schraeg: ['m', 'skos'], schraeg_bord: ['m', 'skos', 'z dwiema listwami'],
+  sparren: ['f', 'krokiew'], kreuz: ['m', 'krzyż'], schildhaupt: ['f', 'głowica'], bord: ['f', 'bordiura'],
+  sparren3: ['p', 'trzy krokwie'], schraeg3: ['p', 'trzy skosy'], pfaehle: ['p', 'cztery słupy'], balken_n: ['p', 'cztery pasy'],
+};
+const WP_PL_ZAHL = { 2: 'dwa', 3: 'trzy', 4: 'cztery', 6: 'sześć' };
+// Endung des Farbworts: m -y, f -a, n -e, Mehrzahl -e, Genitiv Mehrzahl -ych
+function wpPlAdj(ink, g, n = 1) {
+  const st = WP_PL_ADJ[ink] || '';
+  if (!st) return '';
+  if (n >= 5) return `${st}ych`;
+  if (n > 1 || g === 'p') return `${st}e`;
+  return st + (g === 'f' ? 'a' : g === 'n' ? 'e' : 'y');
+}
+function wpPlBild(charge, ink, n = 1) {
+  const b = WP_PL_BILD[charge];
+  if (!b) return '';
+  const [g, e, m, gen] = b;
+  if (n <= 1) return `${e} ${wpPlAdj(ink, g)}`;
+  const zahl = n === 2 && g === 'f' ? 'dwie' : WP_PL_ZAHL[n] || String(n);
+  return `${zahl} ${n >= 5 ? gen : m} ${wpPlAdj(ink, g, n)}`;
+}
+function wpTextPl(r) {
+  let t;
+  if (r.teil === 'geteilt' || r.teil === 'gespalten' || r.teil === 'quadriert' || r.teil === 'geschacht' || r.teil === 'rauten' || r.teil === 'feh') {
+    const wie = { geteilt: 'Tarcza dzielona w pas', gespalten: 'Tarcza dzielona w słup', quadriert: 'Tarcza czwórdzielna', geschacht: 'Tarcza szachowana', rauten: 'Tarcza w ukośną kratę', feh: 'Futro popielicowe' }[r.teil];
+    t = `${wie}: ${WP_PL_NOM[r.field] || r.field} i ${WP_PL_NOM[r.teilInk] || r.teilInk}`;
+    if (r.charge) t += `, na tym ${wpPlBild(r.charge, r.ink, r.n || 1)}`;
+  } else {
+    t = `W polu ${WP_PL_POLE[r.field] || r.field}`;
+    const teile = [];
+    if (r.teil && WP_PL_TEIL[r.teil]) { const [g, nm, zus] = WP_PL_TEIL[r.teil]; teile.push(`${nm} ${wpPlAdj(r.teilInk, g)}${zus ? ` ${zus}` : ''}`); }
+    if (r.charge) teile.push(wpPlBild(r.charge, r.ink, r.n || 1));
+    if (teile.length) t += ` ${teile.join(r.teil === 'bord' || r.teil === 'schildhaupt' ? ' i ' : ', a do tego ')}`;
+  }
+  return `${t}.`;
+}
 // Kleiner Schild als SVG mit Beschreibung im Titel (Tafeln)
 export function wappenMini(arms, size = 22) {
   if (!arms) return '';
   const was = wappenText(arms);
-  const quelle = arms.erfunden ? '' : arms.sicher ? ' (belegt)' : ' (zugeschrieben)';
+  const pl = sprache() === 'pl';
+  const quelle = arms.erfunden ? '' : arms.sicher ? (pl ? ' (poświadczony)' : ' (belegt)') : pl ? ' (przypisywany)' : ' (zugeschrieben)';
   return `<span class="arms-mini" title="${(was + quelle).replace(/"/g, '&quot;')}">${armsSVG(arms, size, was)}</span>`;
 }
 

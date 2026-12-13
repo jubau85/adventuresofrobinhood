@@ -723,7 +723,7 @@ G.askReturnOrKeep = (kind, ref) => {
 // Schieberegler für Musik und Geräusche (0 bis 100 %); main.js stellt G.lautstaerke und G.setLautstaerke bereit
 export function lautRegler() {
   const v = (k) => Math.round(100 * (G.lautstaerke ? G.lautstaerke(k) : 1));
-  const zeile = (k, name) => `<div class="gfx laut" role="group" aria-label="Lautstärke ${name}"><span class="label">${name}</span><input type="range" min="0" max="100" step="5" value="${v(k)}" data-vol="${k}" aria-label="Lautstärke ${name}"><output>${v(k)} %</output></div>`;
+  const zeile = (k, name) => `<div class="gfx laut" role="group" aria-label="${name}"><span class="label">${name}</span><input type="range" min="0" max="100" step="5" value="${v(k)}" data-vol="${k}" aria-label="${name}"><output>${v(k)} %</output></div>`;
   return zeile('musik', 'Lautstärke Musik') + zeile('geraeusche', 'Lautstärke Geräusche');
 }
 export function lautSetzen(el) {

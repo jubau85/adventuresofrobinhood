@@ -320,7 +320,7 @@ export function hochzeitView() {
     const tage = x.d == null ? 'weit weg' : `${Math.max(1, Math.ceil(x.d / HZ_REISE))} ${Math.ceil(x.d / HZ_REISE) > 1 ? 'Tage' : 'Tag'} Weg`;
     const fac = x.faction && FACTIONS[x.faction] ? FACTIONS[x.faction].short : (x.kind === 'bischof' || x.kind === 'abt') ? 'Kirche' : '';
     return `<div class="action"><div><b>${hzEsc(hzGross(x.name))}</b><p class="muted small">${HZ_ART[x.kind] || 'Herr'}${fac ? ` · ${hzEsc(fac)}` : ''} · ${tage} · Verhältnis ${herrHeldRel(x.id)}${fest ? ' · Familie deines Ehepartners, immer geladen' : ''}</p></div>
-      <button class="btn small${an ? ' primary' : ''}" data-act="hzgast" data-id="${hzEsc(x.id)}" ${fest ? 'disabled' : ''}>${an ? 'Geladen' : 'Laden'}</button></div>`;
+      <button class="btn small${an ? ' primary' : ''}" data-act="hzgast" data-id="${hzEsc(x.id)}" ${fest ? 'disabled' : ''}>${an ? 'Eingeladen' : 'Einladen'}</button></div>`;
   };
   const gaesteHtml = h.geladen ? '' : `<h4>Würdenträger laden <span class="muted small">(${h.gaeste.length} von höchstens ${cfg.max})</span></h4>
     ${kand.length ? kand.map(gastZeile).join('') : '<p class="muted">Bis zum Festtag kann kein Herr deine Burg erreichen.</p>'}`;
