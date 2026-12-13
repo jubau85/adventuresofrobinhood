@@ -385,7 +385,7 @@ export function flottePrompt() {
   const kn = Math.round(f.v * 2), wd = windNow(), st = windStufe(wd.str);
   const wind = st === 'Flaute' ? 'Flaute' : `${windName(wd.dir)}, ${st}`;
   const antrieb = f.v < 0.05 ? '' : flFahrt(f, f.h).segel ? ' · unter Segel' : ' · die Mannschaft rudert';
-  return `<b>Auf See</b> · ${f.schiffe.length > 1 ? `${f.schiffe.length} Schiffe in Kolonne` : `${FL_ARTEN[f.schiffe[0].art].name} „${flEsc(f.schiffe[0].name)}“`} · Fahrt ${kn} Knoten${antrieb} · Wind: ${wind} · <kbd>W A S D</kbd> steuern, Klick aufs Wasser: Kurs · <kbd>E</kbd> anlegen`;
+  return `<b>Auf See</b> · ${f.schiffe.length > 1 ? `${f.schiffe.length} Schiffe in Kolonne` : `${FL_ARTEN[f.schiffe[0].art].name} „${flEsc(f.schiffe[0].name)}“`} · Fahrt ${kn} Knoten${antrieb} · Wind: ${wind} · <kbd>W A S D</kbd> steuern, Klick aufs Wasser: Kurs · <kbd>E</kbd> am Ufer anlegen`;
 }
 
 // Täglicher Unterhalt: Mannschaft, Ruderer, Ausbesserung

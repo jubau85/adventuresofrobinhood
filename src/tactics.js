@@ -284,7 +284,10 @@ function wingPoints(g, side) {
 }
 
 export function updateTacMember(m, g, dt) {
-  const T = g.tac;
+  const T = g.tac, f = g.feud;
+  // Der Gegner kann mitten im Gefecht wegfallen (Kapitel-Ende vor Ashcombe, Belagerung aufgehoben: feud = null,
+  // Gruppe aufgelöst): dann ist das Gefecht vorbei, ehe ein Kämpfer nach ihm sucht (F20)
+  if (!f || !f.tac || !G.groups.includes(f)) { endTactics(g); return; }
   if (T.broken) { flee(m, g, dt); return; }
   if (T.state === 'verfolgen' || T.state === 'handgemenge') {
     const r = T.state === 'handgemenge' ? 40 : 14;

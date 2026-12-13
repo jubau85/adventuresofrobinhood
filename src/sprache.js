@@ -448,6 +448,9 @@ function spGruppe(el) {
   if (voll.length < 2) return false;
   // schon übersetzt (oder gerade gesetzt): nicht noch einmal
   if (texte.some((n) => spGesetzt.has(n) && n.nodeValue === spGesetzt.get(n))) return false;
+  // Beschriftung und Wert ohne Leerzeichen aneinander („<b>Verpflegung</b><span>34 Rationen …</span>“, das CSS trennt
+  // sie): kein Satz, jedes Stück für sich (sonst schluckt ein Muster „{} …“ die Beschriftung) (F19)
+  for (let i = 1; i < voll.length; i++) if (/[\p{L}\d]$/u.test(voll[i - 1].nodeValue) && /^[\p{L}\d]/u.test(voll[i].nodeValue)) return false;
   const ganz = texte.map((n) => n.nodeValue).join('');
   if (ganz.length > 3000 || !spFrei(el)) return false;
   if (ganz.includes('\n')) return false;
