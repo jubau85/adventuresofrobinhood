@@ -1,0 +1,16 @@
+{
+  "_hinweis": "F19: Reste aus dem Rundgang (Belagerungstafel, Angriffsmeldungen, Schlachtkopf, Burgbezirke)",
+  "{} greift an!": "Do ataku rusza: {1}!",
+  "{} greifen an!": "Do ataku ruszają: {1}!",
+  "{} greift {} an!": "{1} – atak na: {2}!",
+  "{} greifen {} an!": "{1} – atak na: {2}!",
+  "Brot für {}": "chleb na {1}",
+  "Essen für {}": "jedzenie na {1}",
+  "Bergfried für {} Mann": "stołp na {1} ludzi",
+  "im Bau: {}": "w budowie: {1}",
+  "{} gegen": "{1} przeciw",
+  "1 Burgbezirk": "1 okręg zamkowy",
+  "1 Burg": "1 zamek",
+  "Raubritter greifen an!": "Do ataku ruszają rycerze-rozbójnicy!",
+  "Raubritter greifen {} an!": "Rycerze-rozbójnicy – atak na: {1}!"
+}

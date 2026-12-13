@@ -369,7 +369,9 @@ function spZeile(s, tiefe = 0, streng = false) {
   if (t == null && !streng && tiefe <= 2) {
     const m = kern.match(/^([.,;:·)]+\s*)?([\s\S]*?)(\s*(?:[·›:,(–]|\.\s*\(?))?$/u);
     if (m && (m[1] || m[3]) && m[2] && /\p{L}/u.test(m[2])) {
-      const r = spZeile(m[2], Math.max(tiefe, 1), streng);
+      // („ · Seuche 3 %“ nach einer Auszeichnung: auch Name mit Zahl)
+      let r = spZeile(m[2], Math.max(tiefe, 1), streng);
+      if (r === m[2]) r = spMitZahl(m[2]) ?? r;
       if (r !== m[2]) { t = (m[1] || '') + r.trim() + (m[3] || ''); deck = spDeckung; }
     }
   }
