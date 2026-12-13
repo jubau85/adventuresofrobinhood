@@ -35,8 +35,8 @@ import { herrStufe, herrMenschVasall, herrGefangen, herrPol } from './herrpoliti
 import { SHIRES, claimShire, shireName, shireOwner, shireSites } from './shires.js';
 import { erbeHolding } from './holdings.js';
 import { family } from './familie.js';
-import { HOSTS, commanders } from './heerfuehrer.js';
-import { ALLEGIANCE, allegiance, oathNom, oathDat, warLog } from './war.js';
+import { HOSTS, commanders, reinforceHost, cmdGroup } from './heerfuehrer.js';
+import { ALLEGIANCE, allegiance, oathNom, oathDat, warLog, THEATERS, sideStrength, warEnded, theaterSeats, sideOfSeat, war, takeSeat } from './war.js';
 import { addRenown, changeRep } from './politics.js';
 import { heerbannAufstand } from './heerfolge.js';
 
@@ -671,6 +671,110 @@ G.aufstandBezwungen = (id, key = null) => {
 };
 
 // ---------------------------------------------------------------- Tageslauf (sim.js)
+// ---------------------------------------------------------------- Der rechtmäßige König (W42)
+// England 1194: König Richard ist frei und zurück im Land. Nach und nach huldigen ihm Barone, die bisher zu Prinz Johann
+// hielten: zuerst kleine Herren und solche, deren Nachbarn schon zu Richard stehen, später auch große. Je besser der Krieg
+// für Richard steht und je länger er im Land ist, desto öfter. Wer überläuft, nimmt sein Land und seine Afterlehnsleute
+// mit (seine Grafschaftsburgen wechseln die Seite), ein Teil seiner Leute stößt zu Richards Heerführern und fehlt Johann.
+// Nicht über laufen: Sheriffs (Amtleute, keine Häuser), Rebellen, Gefangene, Vasallen eines Menschen und wer einem anderen
+// Herrn untertan ist (er geht mit ihm). In der kleinen Kampagne erst, wenn der König aus der Gefangenschaft zurück ist.
+const HS_UEBERLAUF = 0.16;           // Grundwahrscheinlichkeit je zweitem Tag, dass ein Baron Johanns zu Richard übergeht
+const HS_UEBERLAUF_NAH = 260;        // Felder: Grafschaftsburgen Richards in diesem Umkreis ziehen einen Nachbarn mit
+function hsZuRichard(test = false) {
+  const T = THEATERS.england;
+  if (!T || warEnded('england') || (G.kampagneSchutz && G.kampagneSchutz())) return null;
+  const alt = T.sides.john, neu = T.sides.richard;
+  const sR = sideStrength('england', 'richard'), sJ = sideStrength('england', 'john');
+  const lage = sR / Math.max(1, sR + sJ);
+  const zeit = Math.min(1, 0.35 + G.s.day / 90);
+  if (!test && Math.random() > HS_UEBERLAUF * (0.3 + 1.4 * lage) * zeit) return null;
+  const kr = theaterSeats('england').filter((s) => sideOfSeat('england', s) === 'richard');
+  const cand = [];
+  let sum = 0;
+  for (const l of herren()) {
+    if (!hsWeltlich(l) || l.herrscher || herrState(l).dead || herrState(l).aus || herrPartei(l) !== alt) continue;
+    const seat = hsSite(l.seat);
+    if (!seat || !T.realms.includes(seat.realm) || herrOben(l) || hsVasMensch(l.id) || herrGefangen(l.id) || herrAufstand(l) || !halterOrte(l.id).length) continue;
+    const nah = kr.filter((s) => hsDist(s, seat) < HS_UEBERLAUF_NAH).length;
+    const w = herrWesen(l);
+    const gew = ((1 + 1.2 * Math.min(3, nah)) / (1 + hsMacht(l) / 60)) * (0.6 + wesenAnteil(w, 'gelb') + 0.6 * wesenAnteil(w, 'gruen'));
+    cand.push({ l, gew });
+    sum += gew;
+  }
+  if (!cand.length) return null;
+  let r = Math.random() * sum, l = cand[cand.length - 1].l;
+  for (const c of cand) { r -= c.gew; if (r <= 0) { l = c.l; break; } }
+  const mit = [l.id, ...herrUnter(l.id).filter((u) => { const f = herrById(u); return f && herrPartei(f) === alt && !hsVasMensch(u) && !herrGefangen(u); })];
+  let n = 0, men = 0;
+  for (const x of mit) {
+    const f = herrById(x), kf = herrKasse(f);
+    kf.partei = neu; kf.trotz = 0;
+    men += hsDaheim(f);
+    for (const s of halterOrte(x)) { n++; if (SHIRES[s.id] && s.type === 'burg') claimShire(s.id, neu, true, x); }
+  }
+  // Ein Teil seiner Leute stößt zu Richards Heerführern; Johann fehlen sie
+  const zu = Math.round(Math.min(60, men * 0.35));
+  if (zu > 0) reinforceHost('richard', zu);
+  hsHostSchwaechen('john', Math.round(zu * 0.6));
+  const w = war();
+  w.morale.richard = (w.morale.richard || 0) + 4;
+  w.morale.john = (w.morale.john || 0) - 3;
+  const a = allegiance(), m = mit.length - 1;
+  const text = `${hsNameGross(l.id)} sagt sich von ${oathDat('john')} los und huldigt ${oathDat('richard')} als dem rechtmäßigen König. ${n} ${n === 1 ? 'Ort wechselt' : 'Orte wechseln'} die Seite${m ? `, ${m} ${m === 1 ? 'Vasall geht' : 'Vasallen gehen'} mit` : ''}.`;
+  const kind = a === 'richard' ? 'good' : a === 'john' ? 'bad' : 'info';
+  // Wer im Thronstreit die Seite wechselt, davon spricht ganz England: die Meldung kommt immer an (Mitspieler: mpHerrKunde)
+  hsLage(text, mit, kind, true);
+  log(text, kind);
+  if (G.mpHerrKunde) G.mpHerrKunde(text, mit, kind === 'bad' ? 'info' : kind);
+  return l.id;
+}
+// Hält die Mehrheit der Grafen zu Richard, halten auch Johanns Burgvögte nicht mehr lange: Hin und wieder öffnet eine
+// Grafschaftsburg Johanns dem König die Tore (je mehr Grafen bei Richard, desto öfter). Die letzten zwei nicht: um die wird
+// gekämpft. Nicht die Burg, vor der gerade ein Lager steht, und keine, in der ein Heerführer Johanns mit vielen Leuten liegt.
+// Kleine Kampagne: erst im letzten Kapitel (G.kampagneToreZu), Nottingham und Pontefract bleiben Sache des Helden.
+const HS_TORE = 0.12;                // Wahrscheinlichkeit am Tag, wenn alle Grafen bei Richard sind (ab der Hälfte steigt sie)
+function hsToreAuf(test = false) {
+  const T = THEATERS.england;
+  if (!T || warEnded('england') || (G.kampagneToreZu && G.kampagneToreZu())) return null;
+  const alt = T.sides.john, neu = T.sides.richard;
+  let gJ = 0, gR = 0;
+  for (const l of herren()) {
+    if (!hsWeltlich(l) || l.herrscher || herrState(l).dead) continue;
+    const seat = hsSite(l.seat);
+    if (!seat || !T.realms.includes(seat.realm)) continue;
+    const p = herrPartei(l);
+    if (p === alt) gJ++;
+    else if (p === neu) gR++;
+  }
+  const q = gR / Math.max(1, gJ + gR);
+  if (!test && (q < 0.5 || Math.random() > HS_TORE * (q - 0.4) / 0.6)) return null;
+  const alle = theaterSeats('england').filter((s) => !T.goal || T.goal.includes(s.id));
+  const jo = alle.filter((s) => sideOfSeat('england', s) === 'john');
+  if (jo.length <= 2) return null;
+  const kr = alle.filter((s) => sideOfSeat('england', s) === 'richard');
+  const stark = new Set(commanders().filter((c) => c.host === 'john' && c.st !== 'gefangen' && c.men >= 60).map((c) => c.at));
+  const cand = jo.filter((s) => !s.mpHome && !(G.siege && G.siege.site === s) && !stark.has(s.id));
+  if (!cand.length) return null;
+  // Am ehesten, wo schon Nachbarburgen zum König halten
+  const gew = cand.map((s) => 1 + 2 * kr.filter((k) => hsDist(k, s) < HS_UEBERLAUF_NAH).length);
+  let r = Math.random() * gew.reduce((x, y) => x + y, 0), s = cand[cand.length - 1];
+  for (let i = 0; i < cand.length; i++) { r -= gew[i]; if (r <= 0) { s = cand[i]; break; } }
+  const w = war();
+  w.morale.richard = (w.morale.richard || 0) + 3;
+  w.morale.john = (w.morale.john || 0) - 3;
+  takeSeat(s, neu, `Die Burgleute von ${s.name} öffnen ${oathDat('richard')} die Tore`);
+  return s.id;
+}
+// Johanns Heerführern laufen die Leute davon (nur Heere, die gerade nicht leibhaftig vor jemandem stehen)
+function hsHostSchwaechen(h, men) {
+  let rest = men;
+  for (const c of commanders().filter((x) => x.host === h && x.st !== 'gefangen' && !cmdGroup(x.id)).sort((a, b) => b.men - a.men)) {
+    if (rest <= 0) break;
+    const ab = Math.min(rest, Math.max(0, c.men - 30));
+    c.men -= ab; rest -= ab;
+  }
+}
+
 export function dailyHaeuser() {
   if (!G.s || !G.world || hsGast() || G.s.testfeld) return;
   const D = difficulty(), day = G.s.day;
@@ -696,7 +800,9 @@ export function dailyHaeuser() {
   if (day % 7 === 0) { hsHeiraten(D); hsBuendeAufraeumen(); }
   if (day % 5 === 0) hsLossagen();
   if (day % 6 === 3) hsVertriebene();
+  if (day % 2 === 1) hsZuRichard();
+  hsToreAuf();
   if (G.herrSinnTag) G.herrSinnTag(D);
 }
 
-if (typeof window !== 'undefined') window.__haeuser = { dailyHaeuser, herrEhen, herrBuende, herrUnter, hausText, lageImLand, hsZugPlanen, hsZugAnkunft, hsErbfall, hsAufstandPruefen, hsAufstandLauf, hsHeiraten, hsLossagen };
+if (typeof window !== 'undefined') window.__haeuser = { dailyHaeuser, hsZuRichard, hsToreAuf, herrEhen, herrBuende, herrUnter, hausText, lageImLand, hsZugPlanen, hsZugAnkunft, hsErbfall, hsAufstandPruefen, hsAufstandLauf, hsHeiraten, hsLossagen };

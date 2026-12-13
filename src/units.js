@@ -2125,7 +2125,7 @@ export function updateGroups(dt) {
     if (g.feud && !g.tac) {
       const f = g.feud;
       g.x = lead.x; g.y = lead.y;
-      if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender || g.sucht ? 60 : 26)) endFeud(g);
+      if (!f.members.length || !G.groups.includes(f) || Math.hypot(f.x - g.x, f.y - g.y) > (g.siege || g.defender || g.sucht ? 60 : g.army && f.army ? ARMY_FEUD_WEIT : 26)) endFeud(g);
       // (Eine Belagerung rechnet selbst, wann sie nur noch gerechnet wird: siege.js)
       else if (!g.engaged && Math.hypot(g.x - p.x, g.y - p.y) > 70 && !siegeOwned(g) && !siegeOwned(f)) resolveFeud(g, f);
       if (!g.engaged) continue;
@@ -2334,9 +2334,12 @@ function lagerHeer(g) {
 }
 export function groupsFeud(a, b) {
   if (a === b || a.questId || b.questId || a.defender || b.defender) return false;
-  if (a.siege || b.siege) {
-    const h = a.siege ? a : b, o = h === a ? b : a;
-    if (o.siege || o.army || o.cmd || !lagerHeer(h)) return false;
+  // F17: Ein Heer, dessen Belagerung vorbei ist (siegeDone), ist wieder ein Heer wie jedes andere: Es zieht nicht mehr
+  // unangreifbar neben seinem Feind her
+  const sa = a.siege && !a.siegeDone, sb = b.siege && !b.siegeDone;
+  if (sa || sb) {
+    const h = sa ? a : b, o = h === a ? b : a;
+    if ((o.siege && !o.siegeDone) || o.army || o.cmd || !lagerHeer(h)) return false;
   }
   if (OUTLAWS[a.type] || OUTLAWS[b.type]) {
     if (OUTLAWS[a.type] && OUTLAWS[b.type]) return false;
@@ -2413,10 +2416,26 @@ function checkFeuds() {
   // Helfer: Freunde in der Nähe greifen deine Angreifer an, Feinde schließen sich ihnen an
   if (!inCombat() || p.dead) return;
   for (const h of gs) {
-    if (!h.members.length || h.engaged || h.feud || h.bb || h.questId || h.army || h.defender) continue;
+    if (!h.members.length || h.engaged || h.feud || h.bb || h.bbMarch || h.tac || h.questId || h.defender || h.mirror || (h.siege && !h.siegeDone)) continue;
     const d = Math.hypot(h.x - p.x, h.y - p.y);
-    if (d > 28) continue;
+    if (d > (h.army ? 40 : 28)) continue;
     const ht = GROUP_TYPES[h.type];
+    // F17: Ein Heer stößt dazu, wenn ein Heer seiner Feinde dich angreift (gleich, ob es dir wohlgesinnt ist): Verfeindete
+    // Heere ziehen nicht nebeneinander her, nur weil eines gerade mit dir beschäftigt ist
+    if (h.army) {
+      const foe = G.groups.find((e) => e !== h && e.engaged && e.army && e.members.length && !e.mirror && Math.hypot(e.x - h.x, e.y - h.y) < 40 && groupsFeud(h, e));
+      if (!foe) continue;
+      h.peace = 0;
+      // Erst heran (chooseDest: ein Heer mit foe zieht ihm entgegen), aus der Nähe dann der Kampf (die Fehde endet über
+      // ARMY_FEUD_WEIT Feldern Abstand von selbst)
+      if (Math.hypot(foe.x - h.x, foe.y - h.y) > 22) {
+        if (h.foe !== foe) { h.foe = foe; h.path = null; h.wait = 0; }
+        continue;
+      }
+      h.feud = foe; h.foe = foe; h.path = null;
+      if (nearPlayer(h, 60)) log(`${ht.nom} ${ht.pl ? 'greifen' : 'greift'} ${GROUP_TYPES[foe.type].acc} an!`, groupHostile(h) ? 'info' : 'good');
+      continue;
+    }
     if (groupHostile(h)) {
       if (d < 14 && !(G.s.safeTime > 0)) { h.engaged = true; log(`${ht.nom} ${ht.pl ? 'schließen' : 'schließt'} sich dem Angriff an!`, 'bad'); }
       continue;
@@ -2435,6 +2454,8 @@ function checkFeuds() {
   }
 }
 
+// Zwei Heere im Handgemenge stehen breiter als zwei Trupps: Ihre Fehde endet erst bei diesem Abstand (F17)
+const ARMY_FEUD_WEIT = 40;
 export function endFeud(g) {
   const f = g.feud;
   // Kurze Atempause nach einem Kampf, dann geht jeder wieder auf den nächsten Feind los

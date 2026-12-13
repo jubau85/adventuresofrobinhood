@@ -686,6 +686,9 @@ function kgNachEntsatz(st) {
   let rg = kgGruppe(st.rHeer);
   if (!rg) rg = kgRichardKommt(st);
   if (rg && n) { rg.home = { x: n.x + 8, y: n.y + 10 }; rg.feud = null; rg.engaged = false; rg.wait = Math.max(rg.wait || 0, 30); }
+  // F17: Holt das Heer des Königs Johanns Leute ein, wird gekämpft (units.js checkFeuds, Feldschlacht)
+  const jg = kgGruppe(st.jHeer);
+  if (rg && jg && jg.members.length) { rg.foe = jg; rg.peace = 0; }
   const b = kgGruppe(st.rBande);
   if (b && sh) { b.home = { x: sh.x, y: sh.y }; b.feud = null; b.engaged = false; b.wait = 30; }
   if (rg) kgSzene(kgBlick(rg.id), 4);
@@ -716,8 +719,9 @@ function kgHeerFlieht(st, n) {
   }
   if (!g.members.length) { removeGroup(g); st.jHeer = null; }
   else {
+    // F17: nur ein kurzer Vorsprung; das Heer des Königs setzt nach (kgNachEntsatz), statt neben ihm herzuziehen
     g.feud = null; g.engaged = false; g.stormTo = null; g.siegeDone = true; g.sucht = false;
-    g.peace = G.time + 99999; g.path = null; g.wait = 0;
+    g.peace = G.time + 10; g.path = null; g.wait = 0;
     g.forced = n ? { x: n.x + 0.5, y: n.y + 8 } : null;
   }
   if (drin) log(`${drin} von Johanns Leuten sitzen in deinem Hof fest. Sie werfen die Waffen hin und werden vor das Tor geführt.`, 'good');
@@ -1096,6 +1100,11 @@ G.kampagneTurnierSperre = () => {
 G.kampagneSchutz = () => {
   const st = kampagneState();
   return !!st && !st.frei && st.i < kgIdx('r_zug');
+};
+// W42: Burgvögte Johanns öffnen dem König von selbst die Tore (haeuser.js hsToreAuf) erst im letzten Kapitel
+G.kampagneToreZu = () => {
+  const st = kampagneState();
+  return !!st && !st.frei && st.i < kgIdx('r_england');
 };
 // Der Steuereintreiber hat kassiert oder ist abgewiesen worden (verkehr.js collectFromPlayer)
 G.kampagneSteuerDa = (paid, refused, chest) => {

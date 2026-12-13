@@ -316,7 +316,10 @@ function herrMaterialize(l, o) {
   const g = spawnGroup(type, { pos: { x: p.x + 0.5, y: p.y + 0.5 } });
   if (!g) return null;
   g.herrId = l.id;
-  g.faction = l.faction;
+  // F17: Wer die Seite gewechselt hat (Aufstand, Überlaufen zum rechtmäßigen König; lehen.js herrPartei), reitet für seine
+  // neue Partei: Ihre Heere greifen ihn nicht mehr an, die der alten schon
+  const pt = type !== 'bischof' && G.s && G.s.lehen && G.s.lehen.h && G.s.lehen.h[l.id] && G.s.lehen.h[l.id].partei;
+  g.faction = pt && FACTIONS[pt] ? pt : l.faction;
   const lead = g.members[0];
   lead.name = herrDisplayName(l, o);
   lead.herrLead = true;
@@ -324,7 +327,7 @@ function herrMaterialize(l, o) {
   if (type !== 'bischof') { lead.tunic = l.color; lead.livery = l.color; }
   // Sein Wappen (wappen.js) auf Schild und Schabracke; die Almohaden führen keine Wappen
   if (type === 'herr' && G.herrWappen) lead.arms = G.herrWappen(l, o);
-  const liv = LIVERY[l.faction];
+  const liv = LIVERY[g.faction];
   if (liv) for (const m of g.members) if (m !== lead && (m.cls === 'soldat' || m.cls === 'ritter')) { m.tunic = liv; m.livery = liv; }
   g.wait = 0.5;
   o.g = g.id;

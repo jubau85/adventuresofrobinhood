@@ -9791,4 +9791,11 @@ export const PL_TEXTE = {
   "Patriarch": "Patriarcha",
   "Papst": "Papież",
   "{} sucht Schutz vor {} und wird {} von {}: {} zahlt {} Zins und zieht mit {} in die Fehde.": "{1} szuka ochrony przed: {2} – odtąd to {3}, a seniorem jest {4}. {5} płaci {6} czynsz i rusza u boku seniora{-7} na waśń.",
+  "{} sagt sich von {} los und huldigt {} als dem rechtmäßigen König. {} {} die Seite{}.": "{1} porzuca stronnictwo ({2}) i składa hołd prawowitemu królowi ({3}). Liczba miejsc, które zmieniają stronę: {4}{-5}{6}.",
+  ", {} {} mit": ", liczba wasali, którzy idą za nim: {1}{-2}",
+  "Orte wechseln": "miejsca zmieniają",
+  "Ort wechselt": "miejsce zmienia",
+  "Vasallen gehen": "wasale idą",
+  "Vasall geht": "wasal idzie",
+  "Die Burgleute von {} öffnen {} die Tore": "Załoga zamku {1} otwiera bramy przed królem Ryszardem{-2}",
 };

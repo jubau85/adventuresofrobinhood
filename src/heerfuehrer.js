@@ -34,7 +34,8 @@ import { wesenAus, wesenWert, omenFuer, wesenAnteil } from './wesen.js';
 export const HOSTS = {
   richard: {
     army: 'heer_richard', faction: 'sachsen', th: 'england', side: 'richard', title: 'Richards Getreue in England',
-    realms: ['en', 'wa'], home: ['en', 'wa'], rec: 1.5, qual: 1,
+    // W42: Richards Getreue sind zum Teil Kreuzfahrer, die mit ihm in Outremer standen: im Feld etwas besser als Johanns Leute
+    realms: ['en', 'wa'], home: ['en', 'wa'], rec: 1.5, qual: 1.15,
     leaders: [
       { id: 'wulfstan', name: 'Wulfstan von Haldene', trait: 'kuehn', text: 'Ein Thane aus dem Norden, der die Vögte Prinz Johanns lieber heute als morgen aus dem Land jagen will.' },
       { id: 'godwin', name: 'Godwin Leofricson', trait: 'bedacht', text: 'Ein alter Huskarl, der jede Furt und jeden Waldweg zwischen Trent und Themse kennt.' },

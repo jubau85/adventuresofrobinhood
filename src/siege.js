@@ -1329,7 +1329,7 @@ function reliefTick(sg) {
   if (alive(sg.army) && !sg.army.feud) sg.army.feud = rg;
   if (alive(sg.army) && sg.army.members.length <= Math.max(3, Math.round((sg.aAtRelief || 1) * 0.45))) {
     log(`Die Belagerer von ${siteName(sg.site)} fliehen vor dem Entsatzheer! Die Belagerung ist aufgehoben.`, 'gold');
-    rg.feud = null; sg.reliefG = null; L.relief = null;
+    rg.feud = null; sg.reliefG = null; L.relief = null; sg.nachsetzer = rg;
     endSiege(sg, 'entsetzt');
   }
 }
@@ -1509,6 +1509,14 @@ function endSiege(sg, how, quiet = false) {
   if (army && G.groups.includes(army)) { army.siegeDone = true; army.feud = null; army.engaged = false; army.stormTo = null; army.path = null; army.wait = rand(2, 5); army.peace = G.time + 120; if (sg.lead) army.home = { ...sg.camp }; }
   if (sg.def && G.groups.includes(sg.def)) { const i = G.groups.indexOf(sg.def); G.groups.splice(i, 1); for (const m of sg.def.members) m.dead = true; }
   if (sg.reliefG && G.groups.includes(sg.reliefG)) { sg.reliefG.feud = null; sg.reliefG.engaged = false; }
+  // F17: Nach einem Entsatz ziehen die geschlagenen Belagerer nicht friedlich neben dem Entsatzheer her: Sie bekommen einen
+  // kurzen Vorsprung, das Entsatzheer setzt ihnen nach, und holt es sie ein, kommt es zur Feldschlacht (units.js checkFeuds)
+  const ns = sg.nachsetzer || sg.reliefG;
+  if (how0 === 'entsetzt' && !quiet && !sg.lead && ns && !ns.mirror && ns.members.length && G.groups.includes(ns) && army && G.groups.includes(army) && army.members.length) {
+    army.peace = G.time + 10;
+    ns.peace = 0; ns.foe = army; ns.path = null; ns.wait = Math.min(ns.wait || 0, 2);
+  }
+  sg.nachsetzer = null;
   for (const u of garrisonTroops()) u.post = null;
   // Das Heer eines Heerführers: Mannstärke und weiteren Weg übernehmen
   if (sg.cmd) cmdSiegeOver(sg, how, quiet);
