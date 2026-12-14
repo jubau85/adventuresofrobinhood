@@ -257,5 +257,9 @@
  "Der neue Sayyid von {}": "The new sayyid of {1}",
  "Der neue Sheriff von {}": "The new sheriff of {1}",
  "Mitspieler": "Fellow players",
- "ein Mitspieler": "a fellow player"
+ "ein Mitspieler": "a fellow player",
+ "Her {} von {}": "Sir {1} of {2}",
+ "Frouwe {} von {}": "Lady {1} of {2}",
+ "Her {} von {} von {}": "Sir {1} von {2} of {3}",
+ "Frouwe {} von {} von {}": "Lady {1} von {2} of {3}"
 }

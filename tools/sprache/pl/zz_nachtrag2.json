@@ -257,5 +257,9 @@
  "Der neue Sayyid von {}": "Nowy sajjid {1}",
  "Der neue Sheriff von {}": "Nowy szeryf {1}",
  "Mitspieler": "Współgracze",
- "ein Mitspieler": "współgracz"
+ "ein Mitspieler": "współgracz",
+ "Her {} von {}": "Pan {1} z {2}",
+ "Frouwe {} von {}": "Pani {1} z {2}",
+ "Her {} von {} von {}": "Pan {1} von {2} z {3}",
+ "Frouwe {} von {} von {}": "Pani {1} von {2} z {3}"
 }
