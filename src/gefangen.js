@@ -139,6 +139,8 @@ G.onHeroDown = (killer) => {
   const p = G.s.player, g = killer && killer.group;
   // In der eigenen Burg, solange sie nicht gestürmt ist: ins Hospiz statt in Gefangenschaft (units.js)
   if (G.heimGenesungMoeglich && G.heimGenesungMoeglich()) { G.heimGenesung(); return true; }
+  // F23: In der Lehrzeit der kleinen Kampagne nimmt dich keiner gefangen; deine Leute tragen dich heim (units.js playerDefeated)
+  if (G.kampagneSchutz && G.kampagneSchutz()) return false;
   // Ein Mitspieler hat dich in der Fehde niedergestreckt: Du wirst sein Gefangener (nicht in der Bannerschlacht)
   if (!G.s.captive && !G.bb) { const seat = menschFaenger(killer); if (seat) { haftBeiMensch(seat); return true; } }
   // Nicht in Belagerungen, Feld- und Bannerschlachten (dort gilt der Ausgang der Schlacht: Der Held wird vom Feld getragen,
@@ -171,6 +173,8 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 G.onCompanionDown = (u, killer) => {
   const g = killer && killer.group;
   if (!g || G.battle || (killer && killer.team === 'remote')) return false;
+  // F23: In der Lehrzeit bleiben auch die Gefährten frei (nur verwundet)
+  if (G.kampagneSchutz && G.kampagneSchutz()) return false;
   const by = captorOfGroup(g);
   if (!by || Math.random() >= 0.3) return false;
   const site = prisonFor(by, u.x, u.y);

@@ -16,7 +16,7 @@ import {
 } from './units.js';
 import { initTowns, price } from './economy.js';
 import { hzFeierJetzt } from './hochzeit.js';
-import { refreshTownQuests, isHostileFaction, addRenown } from './politics.js';
+import { refreshTownQuests, isHostileFaction, addRenown, parteiLeute } from './politics.js';
 import { burnOuterPlots, castleSite, castleBonusAt, dailyBalance, dailyCastle, refreshCastleBlock, castleObstacles, castleLayout, castlePlots, refreshRecruits, grantSeat, migrateSeat, isHomeBase, applyPeerCastles, startBuild, startTypeChange, castleOut, prepareSeatLayouts, applyStartCastle, startCastleKind, START_CASTLES } from './castle.js';
 import { applyHoldings, isHeld, grantHolding, holdingOf, startOwnSiege, dailyHoldings, loseHolding } from './holdings.js';
 import { callStorm } from './siege.js';
@@ -947,7 +947,7 @@ function clickUnit(u) {
   }
   if (u.condemned && canRescue(u)) {
     const s = G.exec.site;
-    confirmDialog(`${G.exec.h.name} vom Galgen befreien? Die Wachen von ${s.name} werden angreifen. Die ${FACTIONS[s.faction].name} sehen das gar nicht gern, die Waldleute schon.`, 'Losschneiden', () => rescueCondemned(u));
+    confirmDialog(`${G.exec.h.name} vom Galgen befreien? Die Wachen von ${s.name} werden angreifen. ${parteiLeute(s.faction, 'sehen', 'sieht')} das gar nicht gern, die Waldleute schon.`, 'Losschneiden', () => rescueCondemned(u));
     return true;
   }
   if (!g) return false;

@@ -30,7 +30,7 @@ import { GEWERKE, GEWERK_STUFE, GEWERK_GRUPPE } from './gewerke.js';
 import { FUHR, FUHR_MAX, fuhrAlle, fuhrMarkt, fuhrPreis, fuhrRueck, buyFuhr, sellFuhr, parkFuhr, nahHeim, fuhrTempo, fuhrFutter } from './fuhrpark.js';
 import {
   repStatus, isHostileFaction, isAlly, alliesCount, acceptQuest, canDeliver, deliverQuest, claimQuest,
-  deliverLetter, abandonQuest, questTarget, refreshTownQuests, giftCost, giveGift, ALLY_AT, HOSTILE_AT,
+  deliverLetter, abandonQuest, questTarget, refreshTownQuests, giftCost, giveGift, ALLY_AT, HOSTILE_AT, parteiLeute,
 } from './politics.js';
 import { botenAngebote, botenAnnehmen, botenAblehnen, BOTEN_ART } from './boten.js';
 import {
@@ -3316,7 +3316,7 @@ const ACTIONS = {
   satt: () => {
     const sg = G.siege;
     if (!sg) return;
-    confirmDialog(`Wirklich gegen ${sg.site.name} ziehen? Die ${FACTIONS[sg.site.faction].name} werden dir das übel nehmen (Ansehen −8 sofort, −6, wenn die Stadt fällt), und die Besatzung greift dich an.`, 'Dienen', () => { joinSiege('att'); refreshPanel(); });
+    confirmDialog(`Wirklich gegen ${sg.site.name} ziehen? ${parteiLeute(sg.site.faction, 'werden', 'wird')} dir das übel nehmen (Ansehen −8 sofort, −6, wenn die Stadt fällt), und die Besatzung greift dich an.`, 'Dienen', () => { joinSiege('att'); refreshPanel(); });
   },
   ssturm: () => callStorm(),
   swork: (d) => { buildSiegeWork(d.id); refreshPanel(); },
@@ -3347,7 +3347,7 @@ const ACTIONS = {
   atone: () => atone(G.ui.arg),
   raid: () => {
     const site = G.ui.arg, f = site.faction;
-    confirmDialog(`${site.name} wirklich überfallen? Die ${FACTIONS[f].name} werden dich hassen (Ansehen −25${site.type === 'abtei' ? ', bei einer Abtei −35' : ''}), die Kirche ebenso. Wer Bewohner erschlägt, macht es schlimmer. Hier wird danach lange nichts mehr gebaut.`, 'Überfallen', () => { closePanel(); startRaid(site); });
+    confirmDialog(`${site.name} wirklich überfallen? ${parteiLeute(f, 'werden', 'wird')} dich hassen (Ansehen −25${site.type === 'abtei' ? ', bei einer Abtei −35' : ''})${f === 'kirche' ? '' : ', die Kirche ebenso'}. Wer Bewohner erschlägt, macht es schlimmer. Hier wird danach lange nichts mehr gebaut.`, 'Überfallen', () => { closePanel(); startRaid(site); });
   },
   sail: (d) => { if (sail(G.ui.arg.id, d.to)) closePanel(); },
   nsail: (d) => { const from = G.s.abroad ? G.s.abroad.at : G.ui.arg.id; if (!G.s.abroad) closePanel(); if (!voyage(from, d.to) && !G.s.abroad) openPanel('town', siteById(from)); else G.ui.tab = 'markt'; },

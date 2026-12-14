@@ -245,7 +245,8 @@ export function armyVictory(g) {
 }
 
 // ---------------------------------------------------------------- Deine Rolle
-export function swearTo(side) {
+// satz: eigene Meldung statt der üblichen (kleine Kampagne: der erneuerte Eid von Akkon, sonst stünden zwei Eide da)
+export function swearTo(side, satz) {
   const old = allegiance();
   if (!ALLEGIANCE[side] || old === side || !oathChoices().includes(side)) return false;
   if (old) {
@@ -258,8 +259,8 @@ export function swearTo(side) {
   if (G.s.support && G.s.support.side !== side) G.s.support = null;
   for (const [f, v] of Object.entries(ALLEGIANCE[side].rep)) changeRep(f, v);
   if (G.onOath) G.onOath(side);
-  warLog(isWarSide(side) ? `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`
-    : `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Seine Leute sehen dich jetzt gern, und seine Feinde sind die deinen.`, 'gold');
+  warLog(satz || (isWarSide(side) ? `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Deine Grafschaften zählen für seine Seite, und seine Feinde sind jetzt die deinen.`
+    : `Du schwörst ${ALLEGIANCE[side].name} den Treueid. Seine Leute sehen dich jetzt gern, und seine Feinde sind die deinen.`), 'gold');
   G.shireTint = null;
   checkEnds();
   return true;

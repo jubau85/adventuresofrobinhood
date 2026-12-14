@@ -35,7 +35,7 @@ import { wildBei } from './animals.js';
 import { turnierAusrufen } from './tournament.js';
 import { isWalkable } from './world.js';
 import { isHeld, erbeHolding } from './holdings.js';
-import { startSiege, siegeAusrechnen, entsatzJetzt, endSiegeNow } from './siege.js';
+import { startSiege, siegeAusrechnen, entsatzJetzt, endSiegeNow, sturmAbbrechen } from './siege.js';
 import { koenigLedger, bestEntry } from './belagerung.js';
 import { zwischenLaeuft, zwischenAus, sprechZeile } from './zwischen.js';
 
@@ -579,6 +579,7 @@ function kgJohannStart(st) {
   st.jMann = sg.army.members.length;
   st.jHeer = sg.army.id;
   kgSzene(() => { const a = kgJohannsBelagerung(); return a && kgLebt(a.army) ? { x: a.army.x, y: a.army.y } : null; }, 5);
+  if (st.jWieder) return;
   kgKunde('Hinter der Palisade', `Godric schiebt hinter dir den Riegel vor das Tor.\nGodric: „${kgVerteidiger()} sind wir, Herr, wenn man den Jungen mitzählt. Da draußen kommen ${st.jMann}.“\nDu: „Hinter einer Palisade zählt einer für zwei.“\nGodric: „Dann fehlen uns immer noch ein paar.“\nOswin: „Und Robert? Er hat gesagt, er ist für uns da.“\nGodric: „Ich hab den Müllerjungen in den Sherwood geschickt. Wenn er durchkommt.“`);
 }
 // Der Prinz und seine Ritter warten beim Lager und sehen zu
@@ -606,7 +607,12 @@ function kgJohannTick(st) {
   if (!sg) {
     // Noch nicht begonnen, oder vorbei (auch aus einem Spielstand, in dem das Heer schon fort war)
     if (st.jStart == null) kgJohannStart(st);
-    else if (st.jEnde == null && !G.siege) st.jEnde = 'vorbei';
+    else if (st.jEnde == null && !G.siege && !(G.s && G.s.belag)) {
+      // F31: Gespeichert, während Johanns Heer noch anrückte (der Anmarsch steht nicht im Spielstand) und der König
+      // noch nicht da war: Johann rückt noch einmal an, statt dass die Belagerung als beendet gilt
+      if (st.jEntsatz == null) { st.jStart = null; st.jBlock = null; st.jSturm = null; st.jWieder = true; kgJohannStart(st); }
+      else st.jEnde = 'vorbei';
+    }
     return;
   }
   if (sg.stage === 'anmarsch') return;
@@ -641,6 +647,9 @@ function kgEntsatz(st) {
   g.kgRichard = true;
   g.members[0].name = KG_RICHARD;
   st.rHeer = g.id;
+  // Johanns Leute lassen von der Palisade ab und wenden sich gegen den König (sonst fielen die Mauern noch, während
+  // das Löwenbanner schon vor dem Tor weht, und der Held müsste durch die Ausfallpforte „Hilfe holen“)
+  sturmAbbrechen();
   const b = kgRobertBande(st);
   kgSzene(kgBlick(g.id), 4, false);
   log('Oswin schreit von der Palisade: „Herr! Das Löwenbanner! Das ist der König!“', 'gold');
@@ -720,7 +729,7 @@ function kgHeerFlieht(st, n) {
   if (!g.members.length) { removeGroup(g); st.jHeer = null; }
   else {
     // F17: nur ein kurzer Vorsprung; das Heer des Königs setzt nach (kgNachEntsatz), statt neben ihm herzuziehen
-    g.feud = null; g.engaged = false; g.stormTo = null; g.siegeDone = true; g.sucht = false;
+    g.feud = null; g.engaged = false; g.stormTo = null; g.siegeDone = true; g.sucht = false; g.flieht = true;
     g.peace = G.time + 10; g.path = null; g.wait = 0;
     g.forced = n ? { x: n.x + 0.5, y: n.y + 8 } : null;
   }
@@ -969,7 +978,7 @@ function kgFrei(st) {
 // Der Eid aus dem Heiligen Land: Kommt der Bote, stehst du an der Seite des Königs (eine andere Wahl gibt es hier nicht)
 function kgEid() {
   if (allegiance() === 'richard') return;
-  if (swearTo('richard')) log('Du erneuerst den Eid, den du König Richard vor Akkon geschworen hast. Seine Feinde sind die deinen.', 'gold');
+  swearTo('richard', 'Du erneuerst den Eid, den du König Richard vor Akkon geschworen hast. Seine Feinde sind die deinen.');
 }
 
 export function kampagneState() {

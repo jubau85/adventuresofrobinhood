@@ -1141,7 +1141,9 @@ function playerDefeated() {
   }
   // Im Mehrspieler kostet ein Sturz Gold und Ladung höchstens einmal am Tag: Wer immer wieder niedergeschlagen wird,
   // soll nicht leer geplündert werden
-  const zahlt = !G.mp || G.s.lossDay !== G.s.day;
+  // F23: In der Lehrzeit kostet ein Sturz nichts
+  const lehr = !G.mp && !!(G.kampagneSchutz && G.kampagneSchutz());
+  const zahlt = !lehr && (!G.mp || G.s.lossDay !== G.s.day);
   const lost = zahlt ? Math.floor(G.s.gold * 0.2) : 0;
   if (zahlt) {
     G.s.lossDay = G.s.day;
@@ -1151,7 +1153,7 @@ function playerDefeated() {
   const site = homeBase();
   // Zurück in den Hof der eigenen Burg, hinter die Mauern (nicht vor das Tor, wo der Feind wartet)
   const hof = castleSite() === site ? hofPlatz(0) : null;
-  log(`Du wurdest niedergeschlagen. ${hof ? 'Deine Leute tragen dich in den Hof' : 'Bauern bringen dich'} nach ${homeName()}. ${zahlt ? `Verloren: ${lost} Gold und die Hälfte der Ladung.` : 'Heute hast du schon einmal bezahlt: Diesmal verlierst du nichts.'}`, 'bad');
+  log(`Du wurdest niedergeschlagen. ${hof ? 'Deine Leute tragen dich in den Hof' : 'Bauern bringen dich'} nach ${homeName()}. ${zahlt ? `Verloren: ${lost} Gold und die Hälfte der Ladung.` : lehr ? 'In der Lehrzeit verlierst du dabei nichts.' : 'Heute hast du schon einmal bezahlt: Diesmal verlierst du nichts.'}`, 'bad');
   p.dead = false;
   const spot = hof || (site.type === 'spieler' ? { x: site.x + 0.3, y: site.y + 2.6 } : (nearestWalkable(G.world, Math.floor(site.x), Math.floor(site.y + (site.ringR || 4) + 2), 10) || { x: site.x, y: site.y + 8 }));
   p.x = spot.x + (hof || site.type === 'spieler' ? 0 : 0.5); p.y = spot.y + (hof || site.type === 'spieler' ? 0 : 0.5);
@@ -1164,8 +1166,15 @@ function playerDefeated() {
   rebuildUnits();
 }
 
+// Das Gefolge eines Herrn heißt in Meldungen nach ihm („Graf Robert de Beaumont mit seinem Gefolge greift das Gefolge
+// von Graf William de Ferrers an!“), sonst stünde zweimal „der Herr und sein Gefolge“ da; alle anderen nach ihrer Art
+export function gruppenName(g) {
+  const gt = GROUP_TYPES[g.type] || {};
+  const l = g.herrId && g.members.find((u) => u.herrLead && u.name && !u.dead);
+  return l ? { ...gt, name: l.name, nom: `${l.name} mit seinem Gefolge`, acc: `das Gefolge von ${l.name}`, pl: false } : gt;
+}
 export function provokeGroup(g) {
-  const gt = GROUP_TYPES[g.type];
+  const gt = gruppenName(g);
   g.provoked = true;
   engageGroup(g, 'ich');
   if (g.mirror && G.onMirrorProvoke) G.onMirrorProvoke(g);
@@ -2113,7 +2122,7 @@ export function updateGroups(dt) {
       g.path = null; g.wait = Math.max(g.wait || 0, 3);
       continue;
     }
-    const gt = GROUP_TYPES[g.type];
+    const gt = gruppenName(g);
     const lead = g.members[0];
     if (g.army) updateArmy(g, p);
     if (g.tac) {
@@ -2144,7 +2153,8 @@ export function updateGroups(dt) {
     const hostile = groupHostile(g);
     // Mehrspieler: Menschen der Mitspieler, denen die Gruppe feind ist (Banden, feindliche Partei, Seite einer Belagerung)
     if (others && G.worldAggro) { const who = G.worldAggro(g, lead); if (who) { engageGroup(g, who); continue; } }
-    if (hostile && !(G.s.safeTime > 0)) {
+    // Ein geschlagenes Heer auf der Flucht (kampagne.js: Johann nach dem Entsatz) wendet sich nicht gegen dich
+    if (hostile && !(G.s.safeTime > 0) && !g.flieht) {
       const dP = Math.hypot(p.x - lead.x, p.y - lead.y);
       if (dP < g.aggro) {
         engageGroup(g, 'ich');
@@ -2407,7 +2417,7 @@ function checkFeuds() {
       a.feud = b; b.feud = a;
       a.path = null; b.path = null;
       if (nearPlayer(att, 32)) {
-        const ta = GROUP_TYPES[att.type], td = GROUP_TYPES[def.type];
+        const ta = gruppenName(att), td = gruppenName(def);
         log(`${ta.nom} ${ta.pl ? 'greifen' : 'greift'} ${td.acc} an!`);
       }
       break;
@@ -2419,7 +2429,7 @@ function checkFeuds() {
     if (!h.members.length || h.engaged || h.feud || h.bb || h.bbMarch || h.tac || h.questId || h.defender || h.mirror || (h.siege && !h.siegeDone)) continue;
     const d = Math.hypot(h.x - p.x, h.y - p.y);
     if (d > (h.army ? 40 : 28)) continue;
-    const ht = GROUP_TYPES[h.type];
+    const ht = gruppenName(h);
     // F17: Ein Heer stößt dazu, wenn ein Heer seiner Feinde dich angreift (gleich, ob es dir wohlgesinnt ist): Verfeindete
     // Heere ziehen nicht nebeneinander her, nur weil eines gerade mit dir beschäftigt ist
     if (h.army) {
@@ -2433,7 +2443,7 @@ function checkFeuds() {
         continue;
       }
       h.feud = foe; h.foe = foe; h.path = null;
-      if (nearPlayer(h, 60)) log(`${ht.nom} ${ht.pl ? 'greifen' : 'greift'} ${GROUP_TYPES[foe.type].acc} an!`, groupHostile(h) ? 'info' : 'good');
+      if (nearPlayer(h, 60)) log(`${ht.nom} ${ht.pl ? 'greifen' : 'greift'} ${gruppenName(foe).acc} an!`, groupHostile(h) ? 'info' : 'good');
       continue;
     }
     if (groupHostile(h)) {
@@ -2492,7 +2502,7 @@ function resolveFeud(a, b) {
 function feudLost(g) {
   const f = G.groups.find((o) => o.feud === g);
   if (f && nearPlayer(g, 32)) {
-    const tw = GROUP_TYPES[f.type], tl = GROUP_TYPES[g.type];
+    const tw = gruppenName(f), tl = gruppenName(g);
     log(`${tw.nom} ${tw.pl ? 'haben' : 'hat'} ${tl.acc} besiegt.`);
   }
   if (f) endFeud(f);

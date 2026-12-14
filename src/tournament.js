@@ -1196,6 +1196,7 @@ function applyCrown(t, k) {
   const s = t.site;
   // Lebenslauf (Gefolge-Tafel): Turniere, an denen der Held selbst geritten ist, und gewonnene
   if (t.knights && t.knights.some((x) => x.me)) { laufPlus(G.s.player, 'turniere'); if (k && k.me) laufPlus(G.s.player, 'turnierSiege'); }
+  if (!t.mirror) t.tr.gekroent = true;
   if (!k) { if (!t.mirror) t.tr.done = true; return; }
   if (!t.mirror && G.herrenTurnierSieger) G.herrenTurnierSieger(k);
   if (k.me) {

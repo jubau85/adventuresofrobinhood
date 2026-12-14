@@ -10,7 +10,7 @@ import { G, log, homeName, playerColor, tagStaerke, ortBelagert } from './state.
 import { GROUP_TYPES, FACTIONS, GOODS, T, dirText, MAP_K, DAY_LEN, FOOD_PRICE } from './data.js';
 import { rationsNeeded, takeRations } from './reliquien.js';
 import { rand, pick, randInt, clamp } from './rng.js';
-import { changeRep, addRenown, isHostileFaction, isAlly } from './politics.js';
+import { changeRep, addRenown, isHostileFaction, isAlly, parteiLeute } from './politics.js';
 import { cargoFree, addCargo } from './economy.js';
 import { spawnGroup, rebuildUnits, inCombat, makeNpc, partyMembers, humanDist, placeNear, laufFeld } from './units.js';
 import { isWalkable, landAt, findPath, wallRing, palisadeBand, nearestWalkable, ringCrossings, cityInside, castleShape, castleYard, castleExtent } from './world.js';
@@ -894,7 +894,7 @@ export function updateSiege(dt) {
       }
     }
     // Sturm auf dein Zeichen oder nach dem Entschluss des Heeres (dailySiege)
-    if (sg.stormNow) { const e = sg.stormNow; sg.stormNow = null; beginStorm(sg, e); }
+    if (sg.stormNow) { const e = sg.stormNow; sg.stormNow = null; if (!sg.keinSturm) beginStorm(sg, e); }
     return;
   }
   if (sg.stage === 'sturm') stormTick(sg, dt);
@@ -1314,6 +1314,17 @@ export function entsatzJetzt(R) {
   sg.L.relief = { day: G.s.day, ...R };
   spawnRelief(sg);
   return sg.reliefG || null;
+}
+// Kleine Kampagne (kampagne.js): Fällt dem Lager das Heer des Königs in den Rücken, lassen die Belagerer von der
+// Palisade ab und wenden sich gegen den Entsatz (sonst fielen die Mauern, während der König schon vor dem Tor steht)
+export function sturmAbbrechen() {
+  const sg = G.siege;
+  if (!sg || sg.mirror || !sg.L) return false;
+  sg.stormNow = null; sg.keinSturm = true;
+  if (sg.stage !== 'sturm') return false;
+  stormRepelled(sg);
+  if (G.siege === sg && alive(sg.army) && alive(sg.reliefG)) { sg.army.feud = sg.reliefG; sg.army.engaged = false; }
+  return true;
 }
 function reliefTick(sg) {
   const rg = sg.reliefG;
@@ -1881,10 +1892,10 @@ export function sideBlock(side) {
   if (side === 'def' && feud(humanOwnerSeat(s))) return 'Mit dem Herrn dieser Burg liegst du in Fehde.';
   if (side === 'att') {
     if (sg.army.provoked || sg.army.engaged) return 'Du hast das Heer schon angegriffen. Im Lager will dich niemand sehen.';
-    if (isHostileFaction(fa)) return `Der Hauptmann lässt dich nicht ins Lager. Die ${FACTIONS[fa].name} sind dir feindlich gesinnt.`;
+    if (isHostileFaction(fa)) return `Der Hauptmann lässt dich nicht ins Lager. ${parteiLeute(fa, 'sind', 'ist')} dir feindlich gesinnt.`;
   } else {
     if (sg.def && (sg.def.provoked || sg.def.engaged)) return 'Du hast die Besatzung schon angegriffen.';
-    if (isHostileFaction(fs)) return `Die Besatzung traut dir nicht. Die ${FACTIONS[fs].name} sind dir feindlich gesinnt.`;
+    if (isHostileFaction(fs)) return `Die Besatzung traut dir nicht. ${parteiLeute(fs, 'sind', 'ist')} dir feindlich gesinnt.`;
   }
   return null;
 }

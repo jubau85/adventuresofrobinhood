@@ -22,17 +22,27 @@ export function isAlly(f) { return !!f && G.s.rep[f] >= ALLY_AT; }
 export function isHostileFaction(f) { return !!f && G.s.rep[f] <= HOSTILE_AT; }
 export function alliesCount() { return FACTION_IDS.filter((f) => isAlly(f)).length; }
 
+// „Die Sachsen sind …“: Sätze über eine Partei nennen sie nach ihren Leuten (FACTIONS.short). Früher stand der Titel da,
+// falsch gebeugt („Die Sächsische Thane sind …“, „Die Kaufmannsgilde sind …“). Kirche und Gilde stehen in der Einzahl
+// (eins statt mehr), „Kaiserliche“ heißt mit Artikel „die Kaiserlichen“.
+export function parteiLeute(f, mehr, eins) {
+  const k = FACTIONS[f] ? FACTIONS[f].short : 'Feinde', ein = k === 'Kirche' || k === 'Gilde';
+  return `Die ${/liche$/.test(k) ? `${k}n` : k} ${ein ? eins : mehr}`;
+}
 export function changeRep(f, amount, spread = false) {
   if (!f || !amount) return;
   const before = G.s.rep[f] ?? 0;
   G.s.rep[f] = clamp(Math.round(before + amount), -100, 100);
+  // F25: In der Lehrzeit der kleinen Kampagne macht dich keine Partei zum Feind (Roberts Überfall auf den Steuerzug
+  // kostete sonst bis −30 bei den Normannen, und jeder Steuereintreiber auf dem Weg zum Turnier griff an)
+  if (amount < 0 && before > HOSTILE_AT && G.s.rep[f] <= HOSTILE_AT && G.kampagneSchutz && G.kampagneSchutz()) G.s.rep[f] = HOSTILE_AT + 1;
   const after = G.s.rep[f];
   const name = FACTIONS[f].short;
   if (after !== before) log(`Ansehen ${name}: ${amount > 0 ? '+' : ''}${after - before}`, amount > 0 ? 'good' : 'bad');
-  if (before < ALLY_AT && after >= ALLY_AT) log(`Die ${FACTIONS[f].name} sind jetzt deine Verbündeten! ${FACTIONS[f].ally}`, 'gold');
-  if (before >= ALLY_AT && after < ALLY_AT) log(`Das Bündnis mit den ${FACTIONS[f].name} ist zerbrochen.`, 'bad');
-  if (before > HOSTILE_AT && after <= HOSTILE_AT) log(`Die ${FACTIONS[f].name} betrachten dich jetzt als Feind.`, 'bad');
-  if (before <= HOSTILE_AT && after > HOSTILE_AT) log(`Die ${FACTIONS[f].name} sind nicht mehr feindlich gesinnt.`, 'good');
+  if (before < ALLY_AT && after >= ALLY_AT) log(`${parteiLeute(f, 'sind jetzt deine Verbündeten!', 'ist jetzt deine Verbündete!')} ${FACTIONS[f].ally}`, 'gold');
+  if (before >= ALLY_AT && after < ALLY_AT) log(`${parteiLeute(f, 'kündigen', 'kündigt')} dir das Bündnis.`, 'bad');
+  if (before > HOSTILE_AT && after <= HOSTILE_AT) log(`${parteiLeute(f, 'betrachten', 'betrachtet')} dich jetzt als Feind.`, 'bad');
+  if (before <= HOSTILE_AT && after > HOSTILE_AT) log(`${parteiLeute(f, 'sind', 'ist')} nicht mehr feindlich gesinnt.`, 'good');
   if (spread && amount > 0) {
     const riv = FACTIONS[f].rivals.filter((r) => FACTIONS[r]);
     if (riv.length) log(`${typeof spread === 'string' ? spread : 'Was den ' + FACTIONS[f].short + ' nützt, sehen ihre Feinde ungern'}: ${riv.map((r) => FACTIONS[r].short).join(', ')} verlieren Ansehen bei dir.`, 'bad');
@@ -223,6 +233,15 @@ export function activeQuests() { return G.s.quests; }
 
 // Aufträge mit einer Gruppe: Art, Umkreis um den Ort, Mindestabstand
 const QUEST_GROUP = { banditen: ['banditen', 22, 10], jagd: ['waldleute', 24, 10], ueberfall: ['steuer', 28, 12], raubgut: ['banditen', 24, 10], kopfgeld: ['raubritter', 30, 14] };
+// Welche Gruppe ein Auftrag aufstellt: [Gruppenart, Umkreis, Mindestabstand, Größe]
+function auftragGruppenArt(q, site) {
+  let spec = QUEST_GROUP[q.type] || null;
+  // Den Steuereintreiber stellt die Partei, der die Grafschaft gehört (verkehr.js)
+  if (spec && spec[0] === 'steuer' && G.taxTypeAt) spec = [G.taxTypeAt(site), spec[1], spec[2]];
+  // Der Räuberhauptmann: in den ersten Tagen eine große Bande, später Raubritter mit Söldnern
+  if (q.type === 'kopfgeld' && G.s.day < 4) spec = ['banditen', spec[1], spec[2], 1.7];
+  return spec;
+}
 export function acceptQuest(siteId, qid) {
   const town = G.s.towns[siteId];
   const q = town.quests.find((x) => x.id === qid);
@@ -232,11 +251,7 @@ export function acceptQuest(siteId, qid) {
   q.state = 'aktiv';
   q.deadline = G.s.day + q.days;
   const site = siteById(siteId);
-  let spec = QUEST_GROUP[q.type] || null;
-  // Den Steuereintreiber stellt die Partei, der die Grafschaft gehört (verkehr.js)
-  if (spec && spec[0] === 'steuer' && G.taxTypeAt) spec = [G.taxTypeAt(site), spec[1], spec[2]];
-  // Der Räuberhauptmann: in den ersten Tagen eine große Bande, später Raubritter mit Söldnern
-  if (q.type === 'kopfgeld' && G.s.day < 4) spec = ['banditen', spec[1], spec[2], 1.7];
+  const spec = auftragGruppenArt(q, site);
   // Mehrspieler-Gast: Der Gastgeber nimmt den Auftrag für alle vom Brett und stellt die Bande auf (mpwelt.js)
   if (!(G.mpQuestGroup && G.mpQuestGroup(q, siteId, spec))) {
     if (G.onQuestTaken) G.onQuestTaken(siteId, q.id);
@@ -345,7 +360,23 @@ export function onQuestGroupDestroyed(g) {
   else log(`Auftrag „${q.title}“ erledigt. Hol dir die Belohnung in ${s.name}.`, 'gold');
 }
 
+// F24: Ist die Bande oder der Steuerzug eines laufenden Auftrags ohne Kampf verschwunden (aufgeräumt, abgezogen),
+// stellt der Auftraggeber sie neu auf; sonst bliebe der Auftrag bis zur Frist unerfüllbar (in der Lehrzeit hinge Roberts Schritt)
+function auftragGruppePruefen(q) {
+  if (q.state !== 'aktiv' || !q.groupId || (G.mp && G.mp.role === 'guest')) return;
+  if (G.groups.some((g) => g.id === q.groupId && g.members.length)) return;
+  const site = siteById(q.from), spec = site && auftragGruppenArt(q, site);
+  if (!spec) return;
+  const g = spawnGroup(spec[0], { near: { x: site.x, y: site.y, r: spec[1], rMin: spec[2] }, questId: q.id, scale: spec[3] || 1 });
+  if (!g) return;
+  q.groupId = g.id; q.tx = g.x; q.ty = g.y;
+  if (q.chief) g.chief = q.chief;
+  log(`Neue Kunde zu „${q.title}“: Man hat sie wieder bei ${site.name} gesehen.`, 'info');
+}
+export function auftraegePruefen() { for (const q of G.s.quests) auftragGruppePruefen(q); }
+
 export function dailyQuests() {
+  auftraegePruefen();
   for (const q of [...G.s.quests]) {
     if (q.state === 'aktiv' && G.s.day > q.deadline) {
       G.s.quests = G.s.quests.filter((x) => x !== q);

@@ -85,6 +85,9 @@ export function deserialize(json) {
   }
   G.nextId = Math.max(G.nextId, data.nextId);
   pruneRemovedSites();
+  // F32: Gespeichert während der Siegerehrung: Das Turnier ist entschieden (Preis bezahlt), die Ehrung selbst steht nicht
+  // im Spielstand. Sonst würfelte der Tageswechsel es ohne dich noch einmal aus („nicht erschienen“).
+  if (G.s.tourney && G.s.tourney.gekroent) G.s.tourney.done = true;
   ensureTownStock();
   spawnPeasants();
   rebuildUnits();

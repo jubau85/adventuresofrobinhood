@@ -29,7 +29,7 @@ import { rand, randInt, pick, clamp } from './rng.js';
 import {
   makeUnit, makeNpc, placeNear, unitSpeed, rebuildUnits, partyMembers, attack, chaseTo, followSlot, faceDir, moveToward, duelStep,
   nearestEnemy, isEnemy, engageGroup, spawnGroup, removeGroup, victorySpoils, groupHostile, inCombat, WALK, computeStats, groupsFeud, laufFeld,
-  notwehrFeind, folgeFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild,
+  notwehrFeind, folgeFeind, rueckzugZiel, rueckzugGehen, nachlaufen, imBild, gruppenName,
 } from './units.js';
 import { findPath } from './world.js';
 import { isWalkable, tileAt, landAt } from './world.js';
@@ -1384,7 +1384,7 @@ function bnTakeGroup(bb, g, side) {
   g.bb = bb; g.path = null;
   bb.groups.push({ g, side, startN: g.members.length });
   if (side === 1) engageGroup(g, 'ich');
-  const gt = GROUP_TYPES[g.type], cmd = cmdOfGroup(g), short = g.label || (cmd && G.cmdNameOf ? G.cmdNameOf(cmd) : gt.name);
+  const gt = GROUP_TYPES[g.type], cmd = cmdOfGroup(g), short = g.label || (cmd && G.cmdNameOf ? G.cmdNameOf(cmd) : gruppenName(g).name);
   if (g.bbLoyal == null) g.bbLoyal = bnLoyalty(g, side);
   // Dieselben Banner wie auf dem Marsch (groupBanners): Hauptmann, Fahnenträger und bei Heeren ihre Formation
   const wesen = bnFoeWesen(g), pers = bnFoePers(g, wesen), color = bnGroupColor(g);

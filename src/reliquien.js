@@ -325,7 +325,7 @@ export function dailySupply() {
     let need = st.need - takeRations(st.need);
     if (need > 0) {
       const m = nearMarket(), cost = need * (FOOD_PRICE + 1);
-      if (m && G.s.gold >= cost) { G.s.gold -= cost; log(`Die Ladung reicht nicht: Deine Truppen kaufen in ${m.name} ${need} Rationen für ${cost} Gold.`, 'info'); need = 0; }
+      if (m && G.s.gold >= cost) { G.s.gold -= cost; log(`Die Ladung reicht nicht: Deine Truppen kaufen in ${m.name} ${need === 1 ? '1 Ration' : `${need} Rationen`} für ${cost} Gold.`, 'info'); need = 0; }
     }
     if (need > 0) short += need;
     else if (st.cargo >= st.need && st.cargo - st.need < st.need * 2) {
@@ -335,7 +335,7 @@ export function dailySupply() {
   }
   if (!short) { G.s.troopHunger = 0; return; }
   G.s.troopHunger = (G.s.troopHunger || 0) + 1;
-  if (G.s.troopHunger < 2) { log(`Deine Truppen hungern: Es fehlen ${short} Rationen (Brot, Fleisch oder Fisch in der Ladung). Hungrige kämpfen mit weniger Mut, und bald laufen die ersten davon.`, 'bad'); return; }
+  if (G.s.troopHunger < 2) { log(`Deine Truppen hungern: ${short === 1 ? 'Es fehlt 1 Ration' : `Es fehlen ${short} Rationen`} (Brot, Fleisch oder Fisch in der Ladung). Hungrige kämpfen mit weniger Mut, und bald laufen die ersten davon.`, 'bad'); return; }
   const L = (G.s.troops || []).filter((u) => !u.probe && !u.dead);
   const n = Math.max(1, Math.ceil(L.length / 8));
   for (let k = 0; k < n && L.length; k++) troopGone(L.splice(Math.floor(Math.random() * L.length), 1)[0]);
