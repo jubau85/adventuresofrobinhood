@@ -1800,6 +1800,8 @@ function bnLoyalty(g, side) {
   return clamp(0.9 - Math.max(0, rep) / 70, 0.1, 0.95);
 }
 function bnGroupName(g) { const gt = GROUP_TYPES[g.type], c = cmdOfGroup(g); return g.label || (c && G.cmdNameOf ? G.cmdNameOf(c) : gt.nom); }
+// Steht ein Heerführer für die Gruppe („Graf Ranulf von Chester“), ist der Name Einzahl, auch wenn die Truppenart Mehrzahl ist
+function bnGroupPl(g) { return !g.label && cmdOfGroup(g) && G.cmdNameOf ? false : !!GROUP_TYPES[g.type].pl; }
 function bnReinforce(bb) {
   const c = bannerCenter();
   if (!c) return;
@@ -1837,7 +1839,7 @@ function bnJoin(bb, g, side) {
   for (const b of bb.banners.slice(n0)) { b.mode = b.role === 'reiter' ? 'sturm' : 'vorruecken'; b.committed = true; b.deployT = 0; }
   const ref = bannerCenter() || g;
   G.fx.push({ kind: 'text', x: g.x, y: g.y, text: side === 0 ? 'Entsatz!' : 'Neue Feinde!', color: side === 0 ? '#ffd84a' : '#ff6a4a', t: 0, dur: 5, big: true });
-  log(`${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'greifen' : 'greift'} in die Schlacht ein${side === 0 ? ' – an deiner Seite!' : '!'} (${dirText(ref, g).replace(/^\d+ Meilen /, '')})`, side === 0 ? 'gold' : 'bad');
+  log(`${bnGroupName(g)} ${bnGroupPl(g) ? 'greifen' : 'greift'} in die Schlacht ein${side === 0 ? ' – an deiner Seite!' : '!'} (${dirText(ref, g).replace(/^\d+ Meilen /, '')})`, side === 0 ? 'gold' : 'bad');
 }
 function bnSidePower(bb, side) { return bb.banners.filter((b) => b.side === side && bnActive(b)).reduce((a, b) => a + b.members.length * (0.5 + b.morale / 100), 0); }
 function bnTurncoats(bb) {
@@ -1860,7 +1862,7 @@ function bnTurncoats(bb) {
       if (o.side === to) o.morale = Math.min(100, o.morale + 6);
       else if (bnDist(o, mine[0]) < 30) o.morale -= 8;
     }
-    log(to === 1 ? `Verrat! ${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'wechseln' : 'wechselt'} mitten in der Schlacht die Seiten und ${GROUP_TYPES[g.type].pl ? 'fallen' : 'fällt'} über deine Leute her!` : `${bnGroupName(g)} ${GROUP_TYPES[g.type].pl ? 'laufen' : 'läuft'} mitten in der Schlacht zu dir über!`, to === 1 ? 'bad' : 'gold');
+    log(to === 1 ? `Verrat! ${bnGroupName(g)} ${bnGroupPl(g) ? 'wechseln' : 'wechselt'} mitten in der Schlacht die Seiten und ${bnGroupPl(g) ? 'fallen' : 'fällt'} über deine Leute her!` : `${bnGroupName(g)} ${bnGroupPl(g) ? 'laufen' : 'läuft'} mitten in der Schlacht zu dir über!`, to === 1 ? 'bad' : 'gold');
   }
 }
 // ---------------------------------------------------------------- Verrat in den eigenen Reihen
