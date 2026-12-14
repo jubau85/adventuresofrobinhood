@@ -7,12 +7,23 @@ import { COAST_GB, COAST_IRELAND, COAST_CONTINENT, COAST_SCANDINAVIA, ISLANDS, R
 import { MAP, GEO, GEO_SCALE, SETTLEMENTS, geoToTile, MAP_S } from './data.js';
 import { SHIRES } from './shires.js';
 import { drawArms } from './heraldry.js';
+import { tr } from './sprache.js';
 
 const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
 const LM_REACH = { en: 200 * MAP_S, wa: 200 * MAP_S, sc: 200 * MAP_S, ir: 200 * MAP_S, nd: 144 * MAP_S, fr: 144 * MAP_S, fl: 144 * MAP_S, aq: 144 * MAP_S, ok: 144 * MAP_S, de: 144 * MAP_S, dk: 144 * MAP_S, pl: 144 * MAP_S, se: 176 * MAP_S, no: 176 * MAP_S, hu: 160 * MAP_S, ka: 160 * MAP_S, le: 160 * MAP_S, an: 160 * MAP_S };   // Reichweite in Kacheln
 const LM_REALMS = [['ENGLAND', -1.2, 52.55], ['WALES', -3.75, 52.25], ['SCHOTTLAND', -4.3, 57.15], ['IRLAND', -8.1, 53.25], ['NORMANDIE', -0.45, 48.95], ['FRANKREICH', 2.6, 47.9], ['ANJOU', -0.2, 47.55], ['AQUITANIEN', 0.2, 45.4], ['TOULOUSE', 2.0, 43.75], ['PROVENCE', 5.9, 43.65], ['BURGUND', 4.6, 47.0], ['DAS REICH', 10.0, 51.3], ['BAYERN', 12.0, 48.4], ['DÄNEMARK', 10.0, 55.9],
   ['POLEN', 19.0, 52.0], ['NIEDERLANDE', 5.4, 52.0], ['SCHWEDEN', 14.8, 57.8], ['NORWEGEN', 8.0, 58.75], ['ÖSTERREICH', 14.8, 47.8], ['HOCHBURGUND', 7.4, 46.75], ['UNGARN', 19.6, 47.0],
   ['ITALIEN', 11.2, 44.3], ['SIZILIEN', 15.6, 40.0], ['KASTILIEN', -3.6, 40.8], ['LEÓN', -5.9, 42.2], ['ARAGÓN', -0.4, 41.6], ['NAVARRA', -1.7, 42.75], ['PORTUGAL', -8.2, 39.9], ['AL-ANDALUS', -4.6, 37.6]];
+// Reichsnamen stehen groß und gesperrt („D Ä N E M A R K“). Übersetzt wird zuerst die große Form (eigene Einträge, wo die
+// Karte das Land meint: „SCHWEDEN“), sonst der Name in gewöhnlicher Schreibung („Dänemark“), danach groß (W43)
+function lmReichName(n) {
+  let t = tr(n);
+  if (t === n) {
+    const k = n.toLocaleLowerCase('de').replace(/(^|[\s-])(\p{L})/gu, (a, b, z) => b + z.toLocaleUpperCase('de')), u = tr(k);
+    if (u !== k) t = u.toLocaleUpperCase();
+  }
+  return t.split('').join(' ');
+}
 const LM_MAX_ASPECT = 1.33;                                  // Ausschnitt höchstens 1,33-mal so hoch wie breit
 const LM_CITIES = ['london', 'york', 'paris', 'dublin', 'edinburgh', 'bordeaux', 'toulouse', 'marseille', 'lyon', 'koeln', 'luebeck', 'wien', 'prag', 'krakau',
   'utrecht', 'linkoeping', 'gran', 'mailand', 'venedig', 'rom', 'neapel', 'palermo', 'toledo', 'leon', 'barcelona', 'lissabon', 'sevilla'];
@@ -322,7 +333,7 @@ export function drawLobbyMap(cv, st) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = `600 ${Math.round(Math.max(10, W / 34) * Math.min(1.8, 1 + (z - 1) * 0.2))}px "IM Fell English SC", Georgia, serif`;
   c.fillStyle = `rgba(74,52,32,${z < 2.5 ? 0.36 : 0.2})`;
-  for (const [name, lon, lat] of LM_REALMS) { const t = lmTile([lon, lat]), x = X(t.x), y = Y(t.y); if (drin(x, y, 40)) c.fillText(name.split('').join(' '), x, y); }
+  for (const [name, lon, lat] of LM_REALMS) { const t = lmTile([lon, lat]), x = X(t.x), y = Y(t.y); if (drin(x, y, 40)) c.fillText(lmReichName(name), x, y); }
   // Große Städte zur Orientierung, solange die Grafschaftsnamen noch nicht dastehen
   const voll = z >= 2.2;
   if (!voll) {

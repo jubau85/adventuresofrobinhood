@@ -9,5 +9,14 @@
  "Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "Język obowiązuje od razu, także dla zapisów gry; zapis jest niezależny od języka.",
  "Auto ({})": "Auto ({1})",
  "Sprache · Język · Language": "Język · Sprache · Language",
- "English": "English (angielski)"
+ "English": "English (angielski)",
+ "Aquitanien": "Akwitania",
+ "Provence": "Prowansja",
+ "Burgund": "Burgundia",
+ "Bayern": "Bawaria",
+ "Hochburgund": "Górna Burgundia",
+ "León": "León",
+ "Al-Andalus": "Al-Andalus",
+ "SCHWEDEN": "SZWECJA",
+ "UNGARN": "WĘGRY"
 }

@@ -12,5 +12,15 @@
  "Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "The language applies at once, saved games included; saves are stored language-neutral.",
  "Auto ({})": "Auto ({1})",
  "dem": "the",
- "der": "the"
+ "der": "the",
+ "Aquitanien": "Aquitaine",
+ "Provence": "Provence",
+ "Burgund": "Burgundy",
+ "Bayern": "Bavaria",
+ "Hochburgund": "Upper Burgundy",
+ "León": "León",
+ "Al-Andalus": "al-Andalus",
+ "SCHWEDEN": "SWEDEN",
+ "UNGARN": "HUNGARY",
+ "NIEDERLANDE": "LOW COUNTRIES"
 }

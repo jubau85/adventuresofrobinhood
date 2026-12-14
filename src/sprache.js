@@ -75,8 +75,11 @@ function spBauen(tab) {
     if (typeof v !== 'string' || !v) continue;
     const k = spNorm(k0).replace(/\{[a-zA-Z_]\w*\}/g, '{}');
     if (!k.includes('{}')) { exakt.set(k, v); continue; }
+    neuMuster(k, v);
+  }
+  function neuMuster(k, v) {
     const teile = k.split('{}');
-    if (teile.every((t) => !t.trim())) continue;
+    if (teile.every((t) => !t.trim())) return;
     const esc = teile.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const re = new RegExp(`^${esc.join('(.*?)')}$`, 's');
     // „{} {} von dir ab.“ (Gruppe + Verb), „{} {} {} an!“: Werte nur durch Leerzeichen getrennt, da gibt es mehrere Schnitte.
@@ -101,7 +104,10 @@ function spBauen(tab) {
   }
   // Gespräche (Kampagne, Zwischenszenen) zeigt das Spiel Zeile für Zeile, Sprecher und Rede getrennt; die Tabelle hat
   // sie als ganzen Absatz. Darum werden solche Einträge an den Anführungszeichen in Stücke zerlegt (spZerlegen).
-  for (const [k0, v] of Object.entries(tab || {})) if (typeof v === 'string' && k0.includes('„')) spZerlegen(spNorm(k0), v, exakt);
+  // Stücke mit Werten („Der Schulze von {} kommt …“) werden selbst Muster (W43)
+  const zMuster = [];
+  for (const [k0, v] of Object.entries(tab || {})) if (typeof v === 'string' && k0.includes('„')) spZerlegen(spNorm(k0).replace(/\{[a-zA-Z_]\w*\}/g, '{}'), v, exakt, zMuster);
+  for (const [k, v] of zMuster) neuMuster(k, v);
   // „{}Die Kopfleiste“ / „Text.{}“: davor oder dahinter steht im Spiel eine eigene Marke (Symbol, Zusatz), der Textknoten
   // selbst hat den Wert nicht. Der Kern gilt darum auch allein.
   for (const [k0, v] of Object.entries(tab || {})) {
@@ -122,10 +128,14 @@ function spBauen(tab) {
 // Übersetzt: polnisch „…”, englisch “…” (W43)
 const spRede = (r) => (spAktiv === 'en' ? `“${r}”` : `„${r}”`);
 const SP_REDE_DE = /„([^“”„]*)[“”]/, SP_REDE_X = /[„“]([^“”„"]*)[”“"]/;
-function spSpalten(text, re) {
+function spSpalten(text, re, marken) {
   const teile = [];
   let rest = text;
-  for (let m = re.exec(rest); m; m = re.exec(rest)) { teile.push(rest.slice(0, m.index), m[1]); rest = rest.slice(m.index + m[0].length); }
+  for (let m = re.exec(rest); m; m = re.exec(rest)) {
+    teile.push(rest.slice(0, m.index), m[1]);
+    if (marken) marken.push([m[0].charAt(0), m[0].slice(-1)]);
+    rest = rest.slice(m.index + m[0].length);
+  }
   teile.push(rest);
   return teile;
 }
@@ -138,25 +148,56 @@ function spKopf(t) {
   if (m) return { erz: '', kopf: m[1].trim() };
   return { erz: s, kopf: '' };
 }
-function spZerlegen(de, x, exakt) {
-  if (de.includes('{}') || /\{\d*\}/.test(x)) return;
-  const a = spSpalten(de, SP_REDE_DE), b = spSpalten(spNorm(x), SP_REDE_X);
+// Mit Werten (W43): ein Stück mit {} wird ein Muster (muster), die Nummern seiner Werte zählen ab dem Stück. Dazu die
+// ganze Zeile „Kopf: „Rede““, wenn der Kopf für die Gesprächszeile zu lang ist („Der Schulze von {} kommt …, die Mütze
+// in der Hand: „Herr, …““)
+function spZerlegen(de, x, exakt, muster) {
+  const zahl = (t) => (t.match(/\{\}/g) || []).length;
+  if (de.includes('{}')) {
+    if (!muster || (/\{-?\d+\}/.test(x) && x.includes('{}'))) return;
+    let n = 0;
+    x = x.replace(/\{\}/g, () => `{${++n}}`);
+  } else if (/\{-?\d*\}/.test(x)) return;
+  const ma = [], mb = [];
+  const a = spSpalten(de, SP_REDE_DE, ma), b = spSpalten(spNorm(x), SP_REDE_X, mb);
   if (a.length < 3 || a.length !== b.length) return;
   const paare = [];
   const passt = (p, q) => { const l1 = p.length, l2 = q.length; return !l1 === !l2 && (!l1 || (l2 / l1 > 0.35 && l2 / l1 < 2.8) || Math.abs(l2 - l1) < 12); };
+  let vor = 0;
   for (let i = 0; i < a.length; i++) {
-    if (i % 2) { const p = a[i].trim(), q = b[i].trim(); if (!passt(p, q)) return; if (p) paare.push([p, q]); continue; }
-    const p = spKopf(a[i]), q = spKopf(b[i]);
-    if (!passt(p.erz, q.erz) || !!p.kopf !== !!q.kopf) return;
-    if (p.erz && /[A-Za-zÄÖÜäöüß]/.test(p.erz)) paare.push([p.erz.replace(/^[,;]\s*/, ''), q.erz.replace(/^[,;]\s*/, '')]);
+    if (i % 2) {
+      const p = a[i].trim(), q = b[i].trim();
+      if (!passt(p, q)) return;
+      if (p) paare.push([p, q, vor]);
+      const kp = a[i - 1].trim(), kq = b[i - 1].trim(), r = (i - 1) / 2;
+      if (p && kp.length > 40 && kp.endsWith(':') && kq.endsWith(':')) paare.push([`${kp} ${ma[r][0]}${p}${ma[r][1]}`, `${kq} ${mb[r][0]}${q}${mb[r][1]}`, vor - zahl(a[i - 1])]);
+      vor += zahl(a[i]);
+      continue;
+    }
+    let p = spKopf(a[i]), q = spKopf(b[i]);
+    // Ein Kopf nur auf einer Seite (der deutsche ist über 60 Zeichen lang): beide als Erzählung nehmen
+    if (!!p.kopf !== !!q.kopf) { p = { erz: a[i].trim(), kopf: '' }; q = { erz: b[i].trim(), kopf: '' }; }
+    if (!passt(p.erz, q.erz)) return;
+    if (p.erz && /[A-Za-zÄÖÜäöüß]/.test(p.erz)) paare.push([p.erz.replace(/^[,;]\s*/, ''), q.erz.replace(/^[,;]\s*/, ''), vor]);
     if (p.kopf) {
-      paare.push([p.kopf, q.kopf]);
+      const vk = vor + zahl(p.erz);
+      paare.push([p.kopf, q.kopf, vk]);
       // „Godric, dein alter Vogt“: die Zwischenszene zeigt den Zusatz hinter dem Komma für sich
       const kz = p.kopf.indexOf(', '), qz = q.kopf.indexOf(', ');
-      if (kz > 0 && qz > 0) paare.push([p.kopf.slice(kz + 2), q.kopf.slice(qz + 2)]);
+      if (kz > 0 && qz > 0) paare.push([p.kopf.slice(kz + 2), q.kopf.slice(qz + 2), vk + zahl(p.kopf.slice(0, kz))]);
     }
+    vor += zahl(a[i]);
   }
-  for (const [p, q] of paare) if (p && q && !exakt.has(p)) exakt.set(p, q);
+  for (const [p, q, ab] of paare) {
+    if (!p || !q) continue;
+    if (!p.includes('{}')) { if (!/\{-?\d*\}/.test(q) && !exakt.has(p)) exakt.set(p, q); continue; }
+    // ein Muster braucht genug festen Text („{}!“ allein passte auf jede Zeile)
+    if (p.replace(/\{\}/g, '').replace(/[^A-Za-zÄÖÜäöüß]/g, '').length < 10) continue;
+    const k = zahl(p);
+    let ok = true;
+    const q2 = q.replace(/\{(-?)(\d+)\}/g, (all, neg, d) => { const j = Number(d) - ab; if (j < 1 || j > k) ok = false; return `{${neg}${j}}`; });
+    if (ok) muster.push([p, q2]);
+  }
 }
 // {-n} in der Übersetzung: Wert n wird verbraucht, aber nicht gezeigt (ein deutsches Füllwort wie „dem“/„der“ vor einem Fluss)
 function spEinsetzen(v, werte) {
