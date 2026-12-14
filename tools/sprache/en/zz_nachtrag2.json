@@ -151,5 +151,7 @@
  "{} · Burg {} ({}) · gewählt von {}": "{1} · {2} Castle ({3}) · chosen by {4}",
  "{} dient an seinem Hof als Page": "{1} serves at his court as a page",
  "{} dient an seinem Hof als Knappe": "{1} serves at his court as a squire",
- "dem Hof der {} in {}": "the court of the {1} in {2}"
+ "dem Hof der {} in {}": "the court of the {1} in {2}",
+ "Her {}": "Sir {1}",
+ "Frouwe {}": "Lady {1}"
 }

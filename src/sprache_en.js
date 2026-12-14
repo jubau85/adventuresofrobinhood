@@ -10138,6 +10138,8 @@ export const EN_TEXTE = {
   "{} dient an seinem Hof als Page": "{1} serves at his court as a page",
   "{} dient an seinem Hof als Knappe": "{1} serves at his court as a squire",
   "dem Hof der {} in {}": "the court of the {1} in {2}",
+  "Her {}": "Sir {1}",
+  "Frouwe {}": "Lady {1}",
   "{} greift an!": "{1} attacks!",
   "{} greifen an!": "{1} attack!",
   "{} greift {} an!": "{1} attacks {2}!",

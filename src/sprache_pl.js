@@ -10137,6 +10137,8 @@ export const PL_TEXTE = {
   "{} dient an seinem Hof als Page": "{1} służy na jego dworze jako paź",
   "{} dient an seinem Hof als Knappe": "{1} służy na jego dworze jako giermek",
   "dem Hof der {} in {}": "dwór ({1}) – {2}",
+  "Her {}": "Pan {1}",
+  "Frouwe {}": "Pani {1}",
   "{} greift an!": "Do ataku rusza: {1}!",
   "{} greifen an!": "Do ataku ruszają: {1}!",
   "{} greift {} an!": "{1} – atak na: {2}!",

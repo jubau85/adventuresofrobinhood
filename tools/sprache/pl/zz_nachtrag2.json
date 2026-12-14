@@ -152,5 +152,7 @@
  "{} · Burg {} ({}) · gewählt von {}": "{1} · zamek {2} ({3}) · wybrane przez: {4}",
  "{} dient an seinem Hof als Page": "{1} służy na jego dworze jako paź",
  "{} dient an seinem Hof als Knappe": "{1} służy na jego dworze jako giermek",
- "dem Hof der {} in {}": "dwór ({1}) – {2}"
+ "dem Hof der {} in {}": "dwór ({1}) – {2}",
+ "Her {}": "Pan {1}",
+ "Frouwe {}": "Pani {1}"
 }
