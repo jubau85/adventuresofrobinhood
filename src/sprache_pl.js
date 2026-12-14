@@ -3872,7 +3872,7 @@ export const PL_TEXTE = {
   "Schützen": "Strzelcy",
   "Reiter": "Jazda",
   "Der Hauptmann ({})": "Setnik ({1})",
-  "Mitspieler": "Współgracz",
+  "Mitspieler": "Współgracze",
   "Banner": "Chorągiew",
   "Der Bannerträger": "Chorąży",
   "{} ist aufgerieben.": "{1} przestaje istnieć.",

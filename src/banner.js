@@ -1430,7 +1430,7 @@ function bnRemoteFoes(p) {
   return out;
 }
 function bnRemoteName(q, meta) {
-  const owner = String(q.name || 'Mitspieler').slice(0, 24);
+  const owner = String(q.name || 'Gast').slice(0, 24);
   if (!meta || meta.lead === 'h') return `Banner von ${owner}`;
   return `${meta.name || 'Banner'} (${owner})`;
 }
@@ -1451,7 +1451,7 @@ function bnRemoteBanner(bb, q, sid, men, side) {
 // Die Banner eines Mitspielers in die Schlacht nehmen (auch Männer, die später dazukommen)
 function bnTakeRemote(bb, q, side) {
   const R = bb.remote || (bb.remote = new Map());
-  if (!R.has(q.id)) R.set(q.id, { name: String(q.name || 'Mitspieler').slice(0, 24), side });
+  if (!R.has(q.id)) R.set(q.id, { name: String(q.name || 'Gast').slice(0, 24), side });
   const p = G.s.player, by = new Map();
   for (const u of q.troops.values()) {
     if (u.dead || u.rsid == null || (u.bnr && !u.bnr.gone) || Math.hypot(u.x - p.x, u.y - p.y) > 60) continue;

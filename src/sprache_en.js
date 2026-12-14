@@ -3875,7 +3875,7 @@ export const EN_TEXTE = {
   "Schützen": "Archers",
   "Reiter": "Cavalry",
   "Der Hauptmann ({})": "The captain ({1})",
-  "Mitspieler": "Fellow player",
+  "Mitspieler": "Fellow players",
   "Banner": "Banner",
   "Der Bannerträger": "The standard-bearer",
   "{} ist aufgerieben.": "{1} has been wiped out.",

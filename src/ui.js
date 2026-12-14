@@ -2368,7 +2368,7 @@ function kerkerHtml() {
 }
 
 // Kriege der Parteien, Landfrieden, deine Fehden und Feinde, Bündnisse und Eide, Gefangene und Geiseln
-const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind', mensch: 'Mitspieler' };
+const KIND_LABEL = { heerfuehrer: 'Heerführer', herr: 'Herr', gefaehrte: 'dein Gefährte', held: 'du selbst', kind: 'dein Kind', mensch: 'ein Mitspieler' };
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 function overviewView() {
   const p = G.s.player, a = allegiance();

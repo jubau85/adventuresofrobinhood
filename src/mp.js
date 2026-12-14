@@ -1101,7 +1101,7 @@ export function mpLobbyHost(opts, profile, ev = {}, saved = null) {
     for (const [id, v] of Object.entries(s.shires || {})) {
       const o = v && v.owner;
       if (!SHIRES[id] || id === s.seat || typeof o !== 'string') continue;
-      if (o.startsWith('p:') || o === 'spieler') mp.blocked[id] = (mp.stands[id] && mp.stands[id].name) || ((mp.known[o.slice(2)] || {}).name) || 'Mitspieler';
+      if (o.startsWith('p:') || o === 'spieler') mp.blocked[id] = (mp.stands[id] && mp.stands[id].name) || ((mp.known[o.slice(2)] || {}).name) || 'Gast';
     }
     mp.lobby = { difficulty: lobbyDiff(s.difficulty), start: START_CASTLES[s.startCastle] ? s.startCastle : 'holzburg', chat: [], saved: { day: s.day } };
   } else {
