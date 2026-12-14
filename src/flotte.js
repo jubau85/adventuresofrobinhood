@@ -441,7 +441,7 @@ export function werftView(site) {
   }
   // Was muss mit
   const reicht = f && b.platz <= pl;
-  html += `<div class="notice${f && !reicht ? ' bad' : ''}"><p><b>Mit an Bord müssen:</b> ${b.maenner} ${b.maenner === 1 ? 'Mann (du)' : 'Männer (du, Gefolge, Banner im Feld)'}${b.pferde ? `, ${b.pferde} Pferde${b.stall ? ` (${b.stall} davon im Stall)` : ''}` : ''}${b.karren ? `, ${b.karren} Karren` : ''}. Das sind <b>${b.platz} Plätze</b>${f ? ` von ${pl}` : ''}.</p><p class="meta">Ein Pferd ohne Stall braucht den Platz von zwei Männern, ein Karren mit Zugtier den von vier. Banner in der Garnison bleiben daheim.</p>${f && !reicht ? `<p>Es fehlen ${b.platz - pl} Plätze: Kauf noch ein Schiff.</p>` : ''}</div>`;
+  html += `<div class="notice${f && !reicht ? ' bad' : ''}"><p><b>Mit an Bord müssen:</b> ${b.maenner} ${b.maenner === 1 ? 'Mann (du)' : 'Männer (du, Gefolge, Banner im Feld)'}${b.pferde ? `, ${b.pferde} Pferde${b.stall ? ` (${b.stall} davon im Stall)` : ''}` : ''}${b.karren ? `, ${b.karren} Karren` : ''}. Das sind <b>${b.platz} Plätze${f ? ` von ${pl}` : ''}</b>.</p><p class="meta">Ein Pferd ohne Stall braucht den Platz von zwei Männern, ein Karren mit Zugtier den von vier. Banner in der Garnison bleiben daheim.</p>${f && !reicht ? `<p>Es fehlen ${b.platz - pl} Plätze: Kauf noch ein Schiff.</p>` : ''}</div>`;
   if (hier) {
     const why = flotteBlock();
     html += `<div class="actions"><div class="action"><div><b>An Bord gehen und ablegen</b><p>Alle gehen an Bord. Danach steuerst du die Flotte selbst.</p></div><button class="btn" data-act="fbord" ${why ? `disabled title="${flEsc(why)}"` : ''}>An Bord</button></div></div>`;
