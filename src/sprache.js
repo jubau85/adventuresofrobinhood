@@ -77,7 +77,7 @@ function spBauen(tab) {
     if (!k.includes('{}')) { exakt.set(k, v); continue; }
     neuMuster(k, v);
   }
-  function neuMuster(k, v) {
+  function neuMuster(k, v, zusatz = false) {
     const teile = k.split('{}');
     if (teile.every((t) => !t.trim())) return;
     const esc = teile.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -98,7 +98,7 @@ function spBauen(tab) {
     const lang = teile.reduce((a, t) => (t.length > a.length ? t : a), '');
     // Ein kurzes Bruchstück ohne Satzzeichen („Der Steuereintreiber der {}“) nimmt keinen ganzen Satz als Wert
     const frag = teile.join('').length <= 40 && !/[.!?:;„“]/.test(teile.join(''));
-    const m = { re, grob, laeufe, trenn, frag, v, lang, n: teile.length - 1, festLen: teile.join('').length };
+    const m = { re, grob, laeufe, trenn, frag, v, lang, n: teile.length - 1, festLen: teile.join('').length, zusatz };
     const kopf = teile[0].slice(0, 3);
     if (kopf.length === 3) { if (!nachKopf.has(kopf)) nachKopf.set(kopf, []); nachKopf.get(kopf).push(m); } else offen.push(m);
   }
@@ -117,6 +117,22 @@ function spBauen(tab) {
     let kern = null, w = null;
     if (k.startsWith('{}') && /^\{1\}/.test(v)) { kern = k.slice(2).trim(); w = v.slice(3).trim(); } else if (k.endsWith('{}') && /\{1\}$/.test(v)) { kern = k.slice(0, -2).trim(); w = v.slice(0, -3).trim(); }
     if (kern && w && kern.length > 3 && /[A-Za-zÄÖÜäöüß]{3}/.test(kern) && !exakt.has(kern)) exakt.set(kern, w);
+  }
+  // „Brunnenschacht in der Kreuzmauer, mit Bleirohr bis in die Geschosse“, „Edwin, Knappe ab 12“: Der Code hängt einen
+  // Zusatz mit Komma, Semikolon, Doppelpunkt oder „·“ an einen Wert, die Tabelle hat den Zusatz allein („, Knappe ab {}“).
+  // Daraus wird ein Muster „{}, Knappe ab {}“; es gilt nur, wenn auch der Wert davor übersetzt ist (zusatz, spMuster) (F22)
+  const schon = new Set(Object.keys(tab || {}).map((k0) => spNorm(k0).replace(/\{[a-zA-Z_]\w*\}/g, '{}')));
+  for (const [k0, v] of Object.entries(tab || {})) {
+    if (typeof v !== 'string' || !v) continue;
+    const k = spNorm(k0).replace(/\{[a-zA-Z_]\w*\}/g, '{}'), m = k.match(/^([,;:·–])\s(.+)$/s);
+    if (!m || m[2].replace(/\{\}/g, '').replace(/[^A-Za-zÄÖÜäöüß]/g, '').length < 8) continue;
+    const eng = m[1] !== '·' && m[1] !== '–', neu = `{}${eng ? '' : ' '}${k}`;
+    if (schon.has(neu)) continue;
+    let w = spNorm(v), i = 0;
+    if (/\{\}/.test(w)) w = w.replace(/\{\}/g, () => `{${++i}}`);
+    w = w.replace(/\{(-?)(\d+)\}/g, (all, neg, d) => `{${neg}${Number(d) + 1}}`);
+    if (!/^[,;:·–]/.test(w)) w = `${m[1]} ${w}`;
+    neuMuster(neu, `{1}${/^[,;:]/.test(w) ? '' : ' '}${w}`, true);
   }
   // Längere feste Teile zuerst: das genaueste Muster gewinnt
   for (const l of nachKopf.values()) l.sort((a, b) => b.festLen - a.festLen);
@@ -258,7 +274,8 @@ function spMuster(s, ix, tiefe, streng = false) {
       let best = null;
       for (const roh of spSchnitte(m, s)) {
         // … und keine Aufzählung („+20 Gold, 5 Abgaben …, 2“ in „{} Rationen gegessen{}“, „Mauer … · Bergfried für 16“ in „{} Mann“)
-        if (m.frag && roh.some((w) => /\p{Ll}[.!?]$|[!?](\s|$)|\.\s+\p{Lu}|,\s| [·|] /u.test(w))) continue;
+        // Ein Zusatz, der mit dem Komma beginnt („(seit Tag {}{})“ mit „3“ und „, von dir angesagt“), ist keine Aufzählung
+        if (m.frag && roh.some((w) => /\p{Ll}[.!?]$|[!?](\s|$)|\.\s+\p{Lu}|,\s| [·|] /u.test(w.replace(/^[,;]\s/, '')))) continue;
         // Werte zwei Ebenen tief übersetzen: „Die Krone in Winchester: … {} England …“ setzt einen ganzen Satz ein, der
         // selbst wieder ein Eintrag ist; „… gehalten! … {} Die Schranken …“ setzt „Es reiten {}.“ mit einer Namensliste ein
         let deck = 0;
@@ -275,7 +292,7 @@ function spMuster(s, ix, tiefe, streng = false) {
       if (!best) continue;
       const k = { m, best };
       if (best.roh.every((w, i) => best.werte[i] !== w || !/\p{L}{2}/u.test(w) || spNamensartig(w.trim()))) return k;
-      if (!erst) erst = k;
+      if (!erst && !m.zusatz) erst = k;
     }
     return null;
   };
