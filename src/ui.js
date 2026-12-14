@@ -76,7 +76,7 @@ import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, 
 import { WEATHER_NAME, weatherKind, windNow, windName } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
 import { AUFLOESUNGEN, SCHLACHTGROESSEN, HAUSSTILE, opts, setOpt } from './optionen.js';
-import { SPRACHEN, sprache, spracheWahl, setSprache } from './sprache.js';
+import { SPRACHEN, sprache, spracheWahl, setSprache, spracheName, spTausend, spKomma } from './sprache.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -114,7 +114,7 @@ export function esc(v) {
   return String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const fmt = (n) => Math.round(n).toLocaleString('de-DE');
+const fmt = (n) => spTausend(n);
 
 // ---------------------------------------------------------------- Kopfleiste & Meldungen
 export function updateHUD() {
@@ -1077,7 +1077,7 @@ function siegeLedgerHtml(info) {
   const bau = L.build.map((b) => `${esc(SIEGE_WORKS[b.id].name)} (noch ${b.left} ${b.left === 1 ? 'Tag' : 'Tage'})`);
   const r = info.ratio, ent = info.entry;
   const stormLine = info.sg.mirror ? '' : !ent ? 'Kein Weg hinein: Erst eine Bresche, ein Turm, eine Ramme oder Leitern.'
-    : `${esc(ENTRY_NAME[ent])}: Mauervorteil ${info.factor.toFixed(1).replace('.', ',')}fach, Kräfte ${r.toFixed(2).replace('.', ',')} : 1 (${r >= 1.25 ? '<span class="pos">die Angreifer sind deutlich überlegen</span>' : r >= 0.95 ? 'etwa Patt, ein blutiges Glücksspiel' : '<span class="neg">die Verteidiger sind im Vorteil</span>'})`;
+    : `${esc(ENTRY_NAME[ent])}: Mauervorteil ${spKomma(info.factor.toFixed(1))}fach, Kräfte ${spKomma(r.toFixed(2))} : 1 (${r >= 1.25 ? '<span class="pos">die Angreifer sind deutlich überlegen</span>' : r >= 0.95 ? 'etwa Patt, ein blutiges Glücksspiel' : '<span class="neg">die Verteidiger sind im Vorteil</span>'})`;
   const st = info.stocks;
   return `<dl class="facts">
     <dt>Belagerer</dt><dd><b>${info.aMen}</b> Mann · Moral ${mor(L.aMor)} · Seuche ${pct(L.aSick)} · Brot für ${days(L.aFood)}</dd>
@@ -2208,7 +2208,7 @@ function sonderForm() {
     for (const [s, d] of near) { if (orte.length >= 25 || d > 1500) break; if (!isHostileFaction(s.faction) && !dorfBauGrund(s)) orte.push([s, d]); }
     if (f.site && !orte.some(([s]) => s.id === f.site)) f.site = '';
     if (!f.site && orte[0]) f.site = orte[0][0].id;
-    const tage = (d) => String(Math.round(d * 1.25 / REISE_FELDER.reiter * 2) / 2).replace('.', ',');
+    const tage = (d) => spKomma(Math.round(d * 1.25 / REISE_FELDER.reiter * 2) / 2);
     fields = `<label>Wo? <select data-field="s.site">${orte.length ? '' : '<option value="">kein Ort in der Nähe</option>'}${orte.map(([s, d]) => `<option value="${s.id}" ${f.site === s.id ? 'selected' : ''}>${esc(s.name)} (${tage(d)} T., ${dorfBauArt(s) === 'aufbau' ? 'Wiederaufbau' : 'neues Haus'}, ${fmt(dorfBauKosten(s))} Gold)</option>`).join('')}</select></label>
       <p class="muted">Gibt es dort Brandstellen oder halbe Häuser, kommt der Wiederaufbau voran; sonst wird auf einem freien Bauplatz ein neues Haus begonnen. Ansehen bei den Leuten dort +3, bei der Kirche +1.</p>`;
   } else {
@@ -2245,7 +2245,7 @@ function tradeForm() {
   const home = homeBase();
   const dist = (s) => Math.round(Math.hypot(s.x - home.x, s.y - home.y) * 1.25 / REISE_FELDER.wagen * 2) / 2;
   const price = (s, g, buyIt) => (g ? ` · ${GOODS[g].name} ${buyIt ? buyPrice(s, g) : sellPrice(s, g)} G` : '');
-  const opt = (s, sel, g, buyIt) => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${esc(s.name)} (${String(dist(s)).replace('.', ',')} T.${price(s, g, buyIt)})</option>`;
+  const opt = (s, sel, g, buyIt) => `<option value="${s.id}" ${sel === s.id ? 'selected' : ''}>${esc(s.name)} (${spKomma(dist(s))} T.${price(s, g, buyIt)})</option>`;
   const toSel = siteById(f.to);
   const who = [f.who, f.e1].filter(Boolean);
   const pl = planTrip({ kind: 'handel', who, good: f.good, qty: f.qty === 'alle' ? 9999 : f.qty, budget: f.budget, to: f.to, buy: f.buy, to2: f.to2, repeat: f.repeat });
@@ -3027,9 +3027,9 @@ function optionenPanel() {
   return {
     title: 'Optionen', sub: 'Gilt für dieses Gerät, nicht für den Spielstand', tabs: [],
     body: `<div class="menu optionen">
-      <h3>Sprache · Język</h3>
-      <div class="gfx" role="group" aria-label="Sprache" data-noi18n><span class="label">Sprache · Język</span>${seg('sprache', SPRACHEN, spracheWahl())}</div>
-      <p class="hint">${spracheWahl() === 'auto' ? `Automatisch: ${sprache() === 'pl' ? 'Polski' : 'Deutsch'} (beim Setup gewählt oder die Sprache von Windows). ` : ''}Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.</p>
+      <h3>Sprache · Język · Language</h3>
+      <div class="gfx" role="group" aria-label="Sprache" data-noi18n><span class="label">Sprache · Język · Language</span>${seg('sprache', SPRACHEN, spracheWahl())}</div>
+      <p class="hint">${spracheWahl() === 'auto' ? `Automatisch: ${spracheName()} (beim Setup gewählt oder die Sprache von Windows). ` : ''}Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.</p>
       <h3>Grafik</h3>
       <div class="gfx" role="group" aria-label="Stil"><span class="label">Stil</span>
         ${[['klar', 'Klar'], ['pixel', 'Pixel'], ['retro', 'Retro']].map(([m, n]) => `<button class="btn sm${G.gfx === m ? ' primary' : ''}" data-act="gfx" data-mode="${m}" aria-pressed="${G.gfx === m}">${n}</button>`).join('')}</div>

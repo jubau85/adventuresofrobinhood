@@ -36,7 +36,7 @@ import { initWeather, updateWeather, precip } from './weather.js';
 import { strassenBauTick } from './strassen.js';
 import { updateCheats, cheatDo, teleport } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
-import { spracheStart, SPRACHEN, sprache, spracheWahl, setSprache } from './sprache.js';
+import { spracheStart, SPRACHEN, sprache, spracheWahl, setSprache, spracheName } from './sprache.js';
 import { abroadCheck } from './nordsee.js';
 import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
 import { updateTime, passHours } from './sim.js';
@@ -623,7 +623,7 @@ function titelSprache() {
   const el = byId('title-sprache');
   if (!el) return;
   const w = spracheWahl();
-  el.innerHTML = SPRACHEN.map(([v, n]) => `<button type="button" class="btn sm${w === v ? ' primary' : ''}" data-sprache="${v}" aria-pressed="${w === v}">${v === 'auto' ? `Auto (${sprache() === 'pl' ? 'Polski' : 'Deutsch'})` : n}</button>`).join('');
+  el.innerHTML = SPRACHEN.map(([v, n]) => `<button type="button" class="btn sm${w === v ? ' primary' : ''}" data-sprache="${v}" aria-pressed="${w === v}">${v === 'auto' ? `Auto (${spracheName()})` : n}</button>`).join('');
 }
 G.onSprache = () => { titelSprache(); if (G.started) updateHUD(); };
 

@@ -1,0 +1,16 @@
+{
+ "Sprache · Język · Language": "Language · Sprache · Język",
+ "Sprache · Język": "Language · Sprache",
+ "Sprache": "Language",
+ "Automatisch": "Automatic",
+ "Deutsch": "Deutsch (German)",
+ "Polski": "Polski (Polish)",
+ "English": "English",
+ "Optionen": "Options",
+ "Gilt für dieses Gerät, nicht für den Spielstand": "Applies to this device, not to the saved game",
+ "Automatisch: English (beim Setup gewählt oder die Sprache von Windows). Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "Automatic: English (chosen during setup or the language of Windows). The language applies at once, saved games included; saves are stored language-neutral.",
+ "Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "The language applies at once, saved games included; saves are stored language-neutral.",
+ "Auto ({})": "Auto ({1})",
+ "dem": "the",
+ "der": "the"
+}

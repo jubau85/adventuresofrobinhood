@@ -75,10 +75,10 @@ ipcMain.on('saves:read', (e, key) => {
 ipcMain.on('saves:remove', (e, key) => {
   try { fs.rmSync(saveFile(key), { force: true }); e.returnValue = true; } catch (err) { e.returnValue = false; }
 });
-// Sprache (W41): Das Setup legt die dort gewählte Sprache als sprache.txt in den Programmordner („pl“ oder „de“);
+// Sprache (W41, W43): Das Setup legt die dort gewählte Sprache als sprache.txt in den Programmordner („de“, „pl“, „en“);
 // dazu die Sprache von Windows. Was im Spiel unter Optionen gewählt ist, geht vor (src/sprache.js).
 function setupSprache() {
-  try { const t = fs.readFileSync(path.join(path.dirname(process.execPath), 'sprache.txt'), 'utf8').trim().toLowerCase(); return t === 'pl' || t === 'de' ? t : null; } catch (e) { return null; }
+  try { const t = fs.readFileSync(path.join(path.dirname(process.execPath), 'sprache.txt'), 'utf8').trim().toLowerCase(); return ['de', 'pl', 'en'].includes(t) ? t : null; } catch (e) { return null; }
 }
 function systemSprachen() {
   try { return typeof app.getPreferredSystemLanguages === 'function' ? app.getPreferredSystemLanguages() : [app.getLocale()]; } catch (e) { return []; }

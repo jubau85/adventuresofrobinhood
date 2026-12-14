@@ -99,6 +99,7 @@ export function wappenText(arms) {
   const r = arms && (arms.roh || null);
   if (!r) return '';
   if (sprache() === 'pl') return wpTextPl(r);
+  if (sprache() === 'en') return wpTextEn(r);
   const feld = WP_NOM[r.field] || r.field;
   let t;
   if (r.teil === 'geteilt' || r.teil === 'gespalten' || r.teil === 'quadriert' || r.teil === 'geschacht' || r.teil === 'rauten' || r.teil === 'feh') {
@@ -164,12 +165,50 @@ function wpTextPl(r) {
   }
   return `${t}.`;
 }
+// Englische Blasonierung (W43): „Gules, a lion Or.“ – Feld zuerst, die Farbe steht hinter dem Bild, Farben groß
+const WP_EN_INK = { gold: 'Or', silber: 'Argent', rot: 'Gules', blau: 'Azure', gruen: 'Vert', schwarz: 'Sable', purpur: 'Purpure' };
+// Einzahl, Mehrzahl
+const WP_EN_BILD = {
+  loewe: ['lion', 'lions'], leopard: ['lion passant guardant', 'lions passant guardant'], adler: ['eagle', 'eagles'], hirsch: ['stag', 'stags'],
+  eber: ['boar', 'boars'], rabe: ['raven', 'ravens'], kreuz: ['cross', 'crosses'], lilie: ['fleur-de-lis', 'fleurs-de-lis'],
+  stern: ['star', 'stars'], turm: ['tower', 'towers'], mond: ['crescent', 'crescents'], rose: ['rose', 'roses'],
+  fuenfblatt: ['cinquefoil', 'cinquefoils'], garbe: ['garb', 'garbs'], kugel: ['roundel', 'roundels'],
+  wolfskopf: ["wolf's head", "wolves' heads"], schwerter: ['two swords in saltire', 'swords'],
+};
+const WP_EN_TEIL = {
+  balken: 'a fess', pfahl: 'a pale', schraeg: 'a bend', schraeg_bord: 'a bend cotised', sparren: 'a chevron', kreuz: 'a cross',
+  schildhaupt: 'a chief', bord: 'a bordure', sparren3: 'three chevronels', schraeg3: 'three bendlets', pfaehle: 'four pallets', balken_n: 'four bars',
+};
+const WP_EN_ZAHL = { 2: 'two', 3: 'three', 4: 'four', 6: 'six' };
+const wpEnInk = (ink) => WP_EN_INK[ink] || ink;
+function wpEnBild(charge, ink, n = 1) {
+  const b = WP_EN_BILD[charge];
+  if (!b) return '';
+  if (charge === 'schwerter' && n <= 1) return `${b[0]} ${wpEnInk(ink)}`;
+  if (n > 1) return `${WP_EN_ZAHL[n] || n} ${b[1]} ${wpEnInk(ink)}`;
+  return `${/^[aeiou]/.test(b[0]) ? 'an' : 'a'} ${b[0]} ${wpEnInk(ink)}`;
+}
+function wpTextEn(r) {
+  let t;
+  if (r.teil === 'geteilt' || r.teil === 'gespalten' || r.teil === 'quadriert' || r.teil === 'geschacht' || r.teil === 'rauten' || r.teil === 'feh') {
+    const wie = { geteilt: 'Per fess', gespalten: 'Per pale', quadriert: 'Quarterly', geschacht: 'Chequy', rauten: 'Lozengy', feh: 'Vairy' }[r.teil];
+    t = `${wie} ${wpEnInk(r.field)} and ${wpEnInk(r.teilInk)}`;
+    if (r.charge) t += `, ${wpEnBild(r.charge, r.ink, r.n || 1)}`;
+  } else {
+    t = wpEnInk(r.field);
+    const teil = r.teil && WP_EN_TEIL[r.teil] ? `${WP_EN_TEIL[r.teil]} ${wpEnInk(r.teilInk)}` : '';
+    const bild = r.charge ? wpEnBild(r.charge, r.ink, r.n || 1) : '';
+    if (teil && bild) t += r.teil === 'bord' ? `, ${bild} within ${teil}` : r.teil === 'schildhaupt' ? `, ${bild}, ${teil}` : `, ${teil} and ${bild}`;
+    else if (teil || bild) t += `, ${teil || bild}`;
+  }
+  return `${t}.`;
+}
 // Kleiner Schild als SVG mit Beschreibung im Titel (Tafeln)
 export function wappenMini(arms, size = 22) {
   if (!arms) return '';
   const was = wappenText(arms);
-  const pl = sprache() === 'pl';
-  const quelle = arms.erfunden ? '' : arms.sicher ? (pl ? ' (poświadczony)' : ' (belegt)') : pl ? ' (przypisywany)' : ' (zugeschrieben)';
+  const l = sprache();
+  const quelle = arms.erfunden ? '' : arms.sicher ? { pl: ' (poświadczony)', en: ' (attested)' }[l] || ' (belegt)' : { pl: ' (przypisywany)', en: ' (attributed)' }[l] || ' (zugeschrieben)';
   return `<span class="arms-mini" title="${(was + quelle).replace(/"/g, '&quot;')}">${armsSVG(arms, size, was)}</span>`;
 }
 

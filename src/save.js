@@ -3,6 +3,7 @@
 
 import { SHIRES } from './shires.js';
 import { prepareSeatLayouts } from './castle.js';
+import { spLocale } from './sprache.js';
 import { G, NUR_ENGLAND } from './state.js';
 import { SAVE_KEY, SAVE_VERSION, FACTION_IDS } from './data.js';
 import { generateWorld } from './world.js';
@@ -177,11 +178,11 @@ export function mpSaveSummary(data = readMpSave()) {
   if (!data) return null;
   const d = new Date(data.savedAt), stands = Object.values(data.mp.stands || {}).filter((e) => e && e.name).map((e) => e.name);
   return { room: data.mp.room || 'burg', day: data.s.day, host: data.s.player.name, players: [data.s.player.name, ...stands],
-    when: `${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` };
+    when: `${d.toLocaleDateString(spLocale())} ${d.toLocaleTimeString(spLocale(), { hour: '2-digit', minute: '2-digit' })}` };
 }
 
 export function saveSummary(data = readSave()) {
   if (!data) return null;
   const d = new Date(data.savedAt);
-  return `${data.s.player.name}, Tag ${data.s.day} (${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})`;
+  return `${data.s.player.name}, Tag ${data.s.day} (${d.toLocaleDateString(spLocale())} ${d.toLocaleTimeString(spLocale(), { hour: '2-digit', minute: '2-digit' })})`;
 }

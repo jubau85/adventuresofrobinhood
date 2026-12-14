@@ -50,14 +50,14 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${NAME}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "$(TXT_STARTEN)"
-; Sprache des Setups und des Spiels (W41): Beim Start fragt das Setup nach Deutsch oder Polski, vorgewählt ist die
+; Sprache des Setups und des Spiels (W41, W43): Beim Start fragt das Setup nach Deutsch, Polski oder English, vorgewählt ist die
 ; Sprache von Windows (bei einer Aktualisierung die zuletzt gewählte). Das Spiel liest die Wahl aus sprache.txt.
 !define MUI_LANGDLL_ALLLANGUAGES
 !define MUI_LANGDLL_REGISTRY_ROOT "HKCU"
 !define MUI_LANGDLL_REGISTRY_KEY "${UNKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
 !define MUI_LANGDLL_WINDOWTITLE "${NAME}"
-!define MUI_LANGDLL_INFO "Sprache / Język:"
+!define MUI_LANGDLL_INFO "Sprache / Język / Language:"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -67,12 +67,15 @@ VIAddVersionKey /LANG=1031 "LegalCopyright" "${NAME}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "German"
 !insertmacro MUI_LANGUAGE "Polish"
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
 LangString TXT_STARTEN ${LANG_GERMAN} "${NAME} jetzt starten"
 LangString TXT_STARTEN ${LANG_POLISH} "Uruchom teraz ${NAME}"
+LangString TXT_STARTEN ${LANG_ENGLISH} "Start ${NAME} now"
 LangString TXT_DEINST ${LANG_GERMAN} "${NAME} deinstallieren"
 LangString TXT_DEINST ${LANG_POLISH} "Odinstaluj ${NAME}"
+LangString TXT_DEINST ${LANG_ENGLISH} "Uninstall ${NAME}"
 
 Function .onInit
   !insertmacro MUI_LANGDLL_DISPLAY
@@ -95,8 +98,12 @@ Section "Spiel" SecMain
   FileOpen $1 "$INSTDIR\sprache.txt" w
   StrCmp $LANGUAGE ${LANG_POLISH} 0 +3
   FileWrite $1 "pl"
-  Goto +2
+  Goto spracheFertig
+  StrCmp $LANGUAGE ${LANG_ENGLISH} 0 +3
+  FileWrite $1 "en"
+  Goto spracheFertig
   FileWrite $1 "de"
+  spracheFertig:
   FileClose $1
   WriteUninstaller "$INSTDIR\Deinstallieren.exe"
   CreateDirectory "$SMPROGRAMS\${NAME}"

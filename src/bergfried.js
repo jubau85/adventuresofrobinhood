@@ -8,6 +8,7 @@
 // n, kostet mehr und wirkt stärker. Ab der Steinburg zeigt der Reiter „Bergfried“ einen Schnitt durch die Geschosse
 // (bergfriedbild.js); ein Klick auf einen Raum zeigt ihn von innen.
 // Zustand: G.s.castle.rooms[id] = Stufe (alte Spielstände: true = 1), G.s.castle.roomCon = { id, done, lv }.
+import { spKomma } from './sprache.js';
 import { G, log, homeName } from './state.js';
 import { GOODS } from './data.js';
 import { addRenown, changeRep } from './politics.js';
@@ -82,7 +83,7 @@ export function roomEffText(id, n) {
     case 'saal': return `Alle ${p('saalTage')} Tage +1 Ruhm, Geschenke an Herren wirken stärker (+${p('saal')}).`;
     case 'kapelle': return `+${p('kapelle')} Ruhm bei jeder Hochzeit und Geburt, ${p('kapelleTage') === 1 ? 'jeden Tag' : `alle ${p('kapelleTage')} Tage`} +1 Ansehen bei der Kirche (bis 60).`;
     case 'schreibstube': return `+${pc('schreibstube')} % auf alle Einnahmen des Tages.`;
-    case 'kemenate': return `Kinder kommen öfter zur Welt (×${String(p('kemenate')).replace('.', ',')}).`;
+    case 'kemenate': return `Kinder kommen öfter zur Welt (×${spKomma(p('kemenate'))}).`;
     case 'kinderstube': return `Deine Kinder sind als Pfand mehr wert (+${p('kinderstube')} Verhältnis).`;
     case 'gaeste': return `Verbündete und verschwägerte Herren schätzen dich ${p('gaesteTage') === 1 ? 'jeden Tag' : `jeden ${['', '', 'zweiten', 'dritten'][p('gaesteTage')]} Tag`} etwas mehr (bis ${p('gaesteMax')}).`;
     case 'schatz': return `Bei Überfällen und Plünderungen verlierst du nur ${pc('schatz')} % des Goldes, das sonst verloren wäre.`;

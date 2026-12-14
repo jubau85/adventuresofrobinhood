@@ -1,5 +1,6 @@
 // Märkte, Preise, Ladung, Ausrüstungshandel.
 
+import { spKomma } from './sprache.js';
 import { G, log } from './state.js';
 import { GOODS, GOOD_IDS, ITEMS, SHOPS, NORTH_PORTS, DAYS_PER_SEASON, ALLY_TRADE, DAY_LEN } from './data.js';
 import { clamp } from './rng.js';
@@ -290,7 +291,7 @@ export function orderReady(site, id) {
 }
 export function fmtWarte(d) {
   const h = Math.max(1, Math.round(d * 24));
-  return h < 20 ? `${h} Stunden` : d < 1.25 ? 'einen Tag' : `${String(Math.round(d * 2) / 2).replace('.', ',')} Tage`;
+  return h < 20 ? `${h} Stunden` : d < 1.25 ? 'einen Tag' : `${spKomma(Math.round(d * 2) / 2)} Tage`;
 }
 function orderLabel(o, site) { return `${ITEMS[o.item].name} beim ${gwName(orderGOf(o, site))} ${site.type === 'spieler' ? 'deiner Burg' : `in ${site.name}`}`; }
 // Fertige Stücke abholen (wer vor Ort ist)

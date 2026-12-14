@@ -1,27 +1,34 @@
-// Sprache des Spiels (W41): Deutsch oder Polnisch. Gespielt, gerechnet und gespeichert wird immer auf Deutsch; übersetzt
+// Sprache des Spiels (W41, W43): Deutsch, Polnisch oder Englisch. Gespielt, gerechnet und gespeichert wird immer auf Deutsch; übersetzt
 // wird erst dort, wo Text auf den Bildschirm kommt: Textknoten und Tooltips der Seite (ein MutationObserver fängt jede
 // neue oder geänderte Zeile), Text auf den Zeichenflächen (fillText/measureText), Rückfragen (confirm/alert/prompt) und
 // der Fenstertitel. So bleiben Spielstände und Mehrspieler-Meldungen sprachneutral, und die Sprache lässt sich jederzeit
 // umschalten.
 //
-// Die Tabelle (sprache_pl.js) ist nach dem deutschen Text geschlüsselt, mit {} für eingesetzte Werte:
+// Die Tabellen (sprache_pl.js, sprache_en.js) sind nach dem deutschen Text geschlüsselt, mit {} für eingesetzte Werte:
 //   'Du gewinnst das Turnier von {}! …': 'Wygrywasz turniej w {1}! …'
 // In der Übersetzung stehen {1}, {2} … für den ersten, zweiten … Wert (die Reihenfolge darf sich ändern); ein bloßes {}
 // nimmt die Werte der Reihe nach. Eingesetzte Werte werden ihrerseits übersetzt, wenn sie als ganzer Eintrag in der
 // Tabelle stehen (Warennamen, Ortsarten …). Was fehlt, bleibt deutsch.
 //
 // Welche Sprache: die im Menü gewählte (Optionen → Sprache), sonst die beim Setup gewählte (desktop: sprache.txt im
-// Programmordner, siehe desktop/installer/setup.nsi), sonst die Sprache von Windows bzw. des Browsers.
+// Programmordner, siehe desktop/installer/setup.nsi), sonst die Sprache von Windows bzw. des Browsers. Englisch gilt
+// von selbst nur in der Desktop-App, wenn Windows weder deutsch noch polnisch eingestellt ist; im Browser bleibt es dann
+// Deutsch (so laufen auch die Proben, deren Browser englisch eingestellt ist, weiter auf Deutsch).
 
 import { opts, setOpt } from './optionen.js';
 import { PL_TEXTE } from './sprache_pl.js';
+import { EN_TEXTE } from './sprache_en.js';
 
 export const SPRACHEN = [
   ['auto', 'Auto', 'wie beim Setup gewählt, sonst die Sprache von Windows'],
   ['de', 'Deutsch', 'Deutsch'],
   ['pl', 'Polski', 'Polski'],
+  ['en', 'English', 'English'],
 ];
-const SP_TABELLEN = { pl: PL_TEXTE };
+const SP_TABELLEN = { pl: PL_TEXTE, en: EN_TEXTE };
+const SP_CODES = ['de', 'pl', 'en'];
+// Name der Sprache in ihrer eigenen Sprache (Anzeige „Auto (…)“)
+export function spracheName(l = sprache()) { return (SPRACHEN.find(([v]) => v === l) || SPRACHEN[1])[1]; }
 
 let spAktiv = 'de', spIndex = null, spCache = new Map(), spBeobachter = null, spAn = false;
 const spOrig = new WeakMap(), spGesetzt = new WeakMap(), spKnoten = new Set();
@@ -30,26 +37,33 @@ const spOrig = new WeakMap(), spGesetzt = new WeakMap(), spKnoten = new Set();
 function spSetup() {
   try {
     const i = typeof window !== 'undefined' && window.ritterDesktop && window.ritterDesktop.info ? window.ritterDesktop.info() : null;
-    if (i && (i.sprache === 'pl' || i.sprache === 'de')) return i.sprache;
+    if (i && SP_CODES.includes(i.sprache)) return i.sprache;
   } catch (e) { /* ohne Desktop */ }
   return null;
 }
 function spSystem() {
-  let l = typeof navigator !== 'undefined' ? [...(navigator.languages || []), navigator.language || ''] : [];
+  let l = typeof navigator !== 'undefined' ? [...(navigator.languages || []), navigator.language || ''] : [], desk = false;
   try {
     const i = typeof window !== 'undefined' && window.ritterDesktop && window.ritterDesktop.info ? window.ritterDesktop.info() : null;
-    if (i && Array.isArray(i.systemSprachen) && i.systemSprachen.length) l = i.systemSprachen.map(String);
+    if (i && Array.isArray(i.systemSprachen) && i.systemSprachen.length) { l = i.systemSprachen.map(String); desk = true; }
   } catch (e) { /* ohne Desktop */ }
-  return l.some((x) => /^pl\b/i.test(String(x))) && !l.slice(0, 1).some((x) => /^de\b/i.test(String(x))) ? 'pl' : 'de';
+  const deVorn = l.slice(0, 1).some((x) => /^de\b/i.test(String(x)));
+  if (l.some((x) => /^pl\b/i.test(String(x))) && !deVorn) return 'pl';
+  // W43: Ein Windows in einer anderen Sprache (Englisch, Französisch …) bekommt die englische Fassung
+  return desk && !deVorn && !l.some((x) => /^de\b/i.test(String(x))) ? 'en' : 'de';
 }
-// Die eingestellte Sprache: 'de' oder 'pl'
-export function spracheWahl() { const v = opts().sprache; return v === 'de' || v === 'pl' ? v : 'auto'; }
+// Die eingestellte Sprache: 'de', 'pl' oder 'en'
+export function spracheWahl() { const v = opts().sprache; return SP_CODES.includes(v) ? v : 'auto'; }
 export function sprache() {
   const v = spracheWahl();
   if (v !== 'auto') return v;
   return spSetup() || spSystem();
 }
 export function spracheIstDeutsch() { return spAktiv === 'de'; }
+// Zahlen in der Schreibweise der Sprache (W43): Englisch 1,200 und 1.5, sonst wie bisher 1.200 und 1,5
+export function spLocale() { return spAktiv === 'en' ? 'en-GB' : 'de-DE'; }
+export function spTausend(n) { return Math.round(n).toLocaleString(spLocale()); }
+export function spKomma(x) { const t = String(x); return spAktiv === 'en' ? t : t.replace('.', ','); }
 
 // ---------------------------------------------------------------- Tabelle
 // Einträge ohne {} werden direkt nachgeschlagen; Einträge mit {} werden zu Mustern, sortiert nach ihrem ersten festen
@@ -105,7 +119,9 @@ function spBauen(tab) {
 }
 // „Erzählung. Sprecher: „Rede“ Sprecher 2: „Rede““ → Paare für Erzählung, Sprecher und jede Rede. Nur wenn deutscher und
 // übersetzter Absatz gleich gebaut sind (gleich viele Reden, Längen passen), sonst bleibt der Eintrag ungeteilt.
-const SP_REDE_DE = /„([^“”„]*)[“”]/, SP_REDE_X = /„([^“”„"]*)[”“"]/;
+// Übersetzt: polnisch „…”, englisch “…” (W43)
+const spRede = (r) => (spAktiv === 'en' ? `“${r}”` : `„${r}”`);
+const SP_REDE_DE = /„([^“”„]*)[“”]/, SP_REDE_X = /[„“]([^“”„"]*)[”“"]/;
 function spSpalten(text, re) {
   const teile = [];
   let rest = text;
@@ -227,7 +243,8 @@ function spTitelName(x) {
   const m = x.match(SP_TITEL);
   if (!m || !spNamensartig(m[2])) return null;
   const t = spIndex.exakt.get(`Titel ${m[1]}`) ?? spIndex.exakt.get(m[1]);
-  return t ? `${t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${m[2]}` : null;
+  // Polnisch klein („król Ryszard“), Englisch groß („King Richard“)
+  return t ? `${spAktiv === 'en' ? t.charAt(0).toLocaleUpperCase() : t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${m[2]}` : null;
 }
 // Namenslisten „Graf A, Graf B und Sheriff C“: jedes Stück für sich, „und“ in der Zielsprache. Nur wenn jedes Stück
 // übersetzt ist oder ein bloßer Name, damit kein deutscher Satzteil stehen bleibt (null sonst)
@@ -337,10 +354,10 @@ function spZeile(s, tiefe = 0, streng = false) {
   // Eine Gesprächszeile „Sprecher: „Rede““: Kopf und Rede je für sich
   if (t == null && tiefe < 1) {
     const m = kern.match(/^([^:„“]{1,60}):\s*„([\s\S]*)[“”]$/);
-    if (m) { const k = spZeile(m[1], 1), r = spZeile(m[2], 1); if (r !== m[2]) t = `${k.trim()}: „${r.trim()}”`; }
+    if (m) { const k = spZeile(m[1], 1), r = spZeile(m[2], 1); if (r !== m[2]) t = `${k.trim()}: ${spRede(r.trim())}`; }
     // Die Sprechblase zeigt die Rede allein: „Herr! …“
     const q = t == null && kern.match(/^„([^„]*)[“”]$/);
-    if (q) { const r = spZeile(q[1], 1); if (r !== q[1]) t = `„${r.trim()}”`; }
+    if (q) { const r = spZeile(q[1], 1); if (r !== q[1]) t = spRede(r.trim()); }
   }
   // Ein eingesetzter Wert als Aufzählung („+20 Gold, 5 Abgaben angeschrieben (offen 5), −4 Sold, 2 Rationen gegessen“)
   if (t == null && tiefe === 1 && !streng) { t = spAufzaehlung(kern) ?? spTitelStueck(kern); deck = t != null ? Math.floor(kern.length / 2) : deck; }
@@ -564,7 +581,7 @@ export function spracheStart() {
   spAnwenden();
 }
 export function setSprache(v) {
-  setOpt('sprache', v === 'de' || v === 'pl' ? v : 'auto');
+  setOpt('sprache', SP_CODES.includes(v) ? v : 'auto');
   spAnwenden();
 }
 // Wie viele Einträge die Tabelle der Sprache hat (Optionen zeigen es an)

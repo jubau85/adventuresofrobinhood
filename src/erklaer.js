@@ -6,6 +6,7 @@
 // Tippen auf einen erklärten Begriff (.begriff) oder einen Wert der Kopfleiste schaltet die Blase ein und aus.
 import { G, homeName } from './state.js';
 import { sym } from './symbole.js';
+import { spTausend } from './sprache.js';
 import { dailyBalance, partyCap, cargoCap, foodNeed, foodStock } from './castle.js';
 import { partyMembers } from './units.js';
 import { cargoUsed } from './economy.js';
@@ -14,7 +15,7 @@ import { SIEGE_RENOWN } from './holdings.js';
 import { DAY_LEN } from './data.js';
 import { MEN_PER_RATION } from './reliquien.js';
 
-const tipFmt = (n) => Math.round(n).toLocaleString('de-DE');
+const tipFmt = (n) => spTausend(n);
 const tipPlus = (n) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${tipFmt(Math.abs(n))}`;
 const escT = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

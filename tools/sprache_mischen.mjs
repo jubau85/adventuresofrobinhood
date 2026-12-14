@@ -28,7 +28,7 @@ for (const f of dateien) {
   }
 }
 const zeilen = [...alle].map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
-const kopf = `// ${SPR === 'pl' ? 'Polnische' : SPR} Texte (W41), nach dem deutschen Text geschlüsselt; {} = eingesetzter Wert, in der Übersetzung {1}, {2} …
+const kopf = `// ${{ pl: 'Polnische', en: 'Englische' }[SPR] || SPR} Texte (W41, W43), nach dem deutschen Text geschlüsselt; {} = eingesetzter Wert, in der Übersetzung {1}, {2} …
 // (siehe sprache.js). Erzeugt von tools/sprache_mischen.mjs aus tools/sprache/${SPR}/*.json, nicht von Hand ändern.
 `;
 fs.writeFileSync(path.join(ROOT, 'src', `sprache_${SPR}.js`), `${kopf}export const ${NAME} = {\n${zeilen.join('\n')}\n};\n`);

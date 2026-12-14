@@ -5,6 +5,7 @@
 // zurück, sonst ist ein Teil der Ladung fort und die Reisenden kehren verwundet heim.
 // Die Reise läuft in Spielzeit ab (Tag plus Tageszeit), auch während du schläfst oder rastest.
 
+import { spKomma } from './sprache.js';
 import { G, log, homeName, tagStaerke } from './state.js';
 import { GOODS, GROUP_TYPES, DAY_LEN, CLASSES } from './data.js';
 import { rand, randInt } from './rng.js';
@@ -249,7 +250,7 @@ function tripLabel(plan) {
   if (pl.to2) parts.push(`weiter nach ${siteById(pl.to2).name}`);
   return `Handelsfahrt: ${parts.join(', ')}`;
 }
-export function fmtDays(d) { const r = Math.round(d * 2) / 2; return r <= 0.5 ? 'einem halben Tag' : r === 1 ? 'einem Tag' : `${String(r).replace('.', ',')} Tagen`; }
+export function fmtDays(d) { const r = Math.round(d * 2) / 2; return r <= 0.5 ? 'einem halben Tag' : r === 1 ? 'einem Tag' : `${spKomma(r)} Tagen`; }
 
 // Eine Strecke beginnt: Dauer nach Fracht und Reittieren, Überfall auswürfeln
 function startLeg(t, from) {

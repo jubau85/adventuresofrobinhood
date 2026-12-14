@@ -1,4 +1,4 @@
-// Polnische Texte (W41), nach dem deutschen Text geschlüsselt; {} = eingesetzter Wert, in der Übersetzung {1}, {2} …
+// Polnische Texte (W41, W43), nach dem deutschen Text geschlüsselt; {} = eingesetzter Wert, in der Übersetzung {1}, {2} …
 // (siehe sprache.js). Erzeugt von tools/sprache_mischen.mjs aus tools/sprache/pl/*.json, nicht von Hand ändern.
 export const PL_TEXTE = {
   "Sprache · Język": "Język · Sprache",
@@ -10,6 +10,8 @@ export const PL_TEXTE = {
   "Automatisch: Polski (beim Setup gewählt oder die Sprache von Windows). Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "Automatycznie: polski (wybrany podczas instalacji lub język systemu Windows). Język obowiązuje od razu, także dla zapisów gry; zapis jest niezależny od języka.",
   "Die Sprache gilt sofort, auch für Spielstände; gespeichert wird sprachneutral.": "Język obowiązuje od razu, także dla zapisów gry; zapis jest niezależny od języka.",
   "Auto ({})": "Auto ({1})",
+  "Sprache · Język · Language": "Język · Sprache · Language",
+  "English": "English (angielski)",
   "Spielwelt": "Świat gry",
   "Tag 1": "Dzień 1",
   "Karte öffnen (M) · Lupe unten rechts oder Mausrad: drei Zoomstufen": "Otwórz mapę (M) · lupa w prawym dolnym rogu lub kółko myszy: trzy stopnie przybliżenia",
