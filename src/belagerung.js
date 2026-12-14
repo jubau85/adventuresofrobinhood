@@ -422,7 +422,7 @@ export function sallyResult(sg, ctx) {
   if (ok && target) {
     if (L.works[target]) L.works[target]--; else L.build = L.build.filter((b) => b.id !== target);
     L.aMor -= 6; L.dMor += 6;
-    blNews(L, `Ausfall bei Nacht! Die Besatzung steckt ${SIEGE_WORKS[target].name === 'Blide' ? 'eine Blide' : `den ${SIEGE_WORKS[target].name}`} in Brand und kommt zurück. Verluste: ${dLoss} drinnen, ${aLoss} im Lager.`);
+    blNews(L, `Ausfall bei Nacht! Die Besatzung steckt ${({ blide: 'eine Blide', leitern: 'die Sturmleitern' })[target] || `den ${SIEGE_WORKS[target].name}`} in Brand und kommt zurück. Verluste: ${dLoss} drinnen, ${aLoss} im Lager.`);
     ev.push({ k: 'zerstoert', id: target });
   } else if (ok) {
     L.aMor -= 4; L.dMor += 4;

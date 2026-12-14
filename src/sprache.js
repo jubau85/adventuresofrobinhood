@@ -239,6 +239,8 @@ function spSchnitte(m, s) {
   }
   return folgen;
 }
+// Woran man deutschen Text erkennt: Umlaute oder häufige kleine Wörter (nicht in Englisch oder Polnisch)
+const SP_DEUTSCH = /[äöüßÄÖÜ]|(?<!\p{L})(und|der|die|das|den|dem|des|ein|eine|einen|einem|einer|ist|sind|wird|werden|wurde|nicht|mit|von|vor|zu|auf|aus|bei|nach|sich|sein|seine|seinen|ihr|ihre|hat|haben|im|am|zum|zur|als|noch|schon|auch|nur|er|sie|ihn|ihm|kein|keine|dich|dir|euch|wenn|dass|oder|aber|doch|hier|dort)(?!\p{L})/u;
 // Ob das zuletzt getroffene Muster mit einem Wert beginnt („{1} jest rycerzem!“): dann kann die Zeile klein anfangen
 let spMusterVorn = false;
 // Wie viel deutscher Text die letzte Übersetzung wirklich abgedeckt hat (Einträge, feste Teile der Muster, Titel und
@@ -264,8 +266,9 @@ function spMuster(s, ix, tiefe, streng = false) {
         const tz = m.n === 1 ? Math.max(tiefe, 1) : tiefe + 1;
         const werte = roh.map((w) => { if (tz > 2) return w; const x = spZeile(w, tz); deck += spDeckung; return x; });
         // Ein Muster mit wenig festem Text („Ein {}“, „{} Gold, {} Holz{}“) gilt nicht, wenn es nur deutsche Satzteile
-        // einrahmen würde, die selbst unübersetzt bleiben (zwei ganze kleingeschriebene Wörter: „wird vor“, nicht „Philip fitz“)
-        if (m.festLen * 2 < s.length && roh.some((w, i) => w === werte[i] && w.length > 24 && /(?<!\p{L})[a-zäöüß]{3,} [a-zäöüß]{3,}/u.test(w))) continue;
+        // einrahmen würde, die selbst unübersetzt bleiben (zwei ganze kleingeschriebene Wörter: „wird vor“, nicht „Philip fitz“).
+        // Nur bei deutschem Text: eine Wappenbeschreibung kommt schon übersetzt („W polu czerwonym lew złoty“, wappen.js)
+        if (m.festLen * 2 < s.length && roh.some((w, i) => w === werte[i] && w.length > 24 && /(?<!\p{L})[a-zäöüß]{3,} [a-zäöüß]{3,}/u.test(w) && SP_DEUTSCH.test(w))) continue;
         // der Schnitt, bei dem am meisten Text übersetzt wird
         if (!best || deck > best.n) best = { werte, n: deck, roh };
       }
@@ -303,6 +306,16 @@ function spHerkunft(x, ix) {
   const m = x.match(/^(\p{Lu}[\p{Ll}’'-]+) aus (\p{Lu}.*)$/u), aus = ix.exakt.get('aus (Herkunft)');
   if (!m || !aus || !spNamensartig(m[2]) || ix.exakt.has(m[1]) || ix.exakt.has(m[2])) return null;
   return `${m[1]} ${aus} ${m[2]}`;
+}
+// Artikel vor einem übersetzten Wort: englisch „the“/„a(n)“, polnisch keiner. Klein, wie mitten im Satz, wenn die
+// Übersetzung ein Begriff ist („Rammbock“: „the battering ram“, „taran“); Völker und Parteien („die Normannen“: „the
+// Normans“, „Normanowie“) und Namen bleiben groß
+const SP_VOLK = /^(Sachsen|Normannen|Kirche|Gilde|Waldleute|Franzosen|Schotten|Iren|Kaiserliche|Welfen|Dänen|Krakauer|Großpolen|Balten|Holländer|Brabanter|Schweden|Birkebeiner|Babenberger|Ungarn|Zähringer|Savoyer|Lombarden|Venezianer|Sizilianer|Kastilier|Leonesen|Aragonesen|Navarresen|Portugiesen|Almohaden|Engländer|Waliser|Normannische|Krone|König|Königin|Kaiser|Papst|Prinz|Herzog|Graf)\b/u;
+function spArtikel(art, de, r) {
+  const begriff = !SP_VOLK.test(de) && /^\p{Lu}\p{Ll}*(?: \p{Ll}|$)/u.test(r) && !/ \p{Lu}/u.test(r);
+  let w = begriff ? r.charAt(0).toLocaleLowerCase() + r.slice(1) : r;
+  if (spAktiv === 'en' && !/^(the|a|an) /i.test(w)) w = `${/^[Ee]in/.test(art) ? (/^[aeiouAEIOU]/.test(w) ? 'an' : 'a') : 'the'} ${w}`;
+  return /^\p{Lu}/u.test(art) ? spGross(w) : w;
 }
 // Namenslisten „Graf A, Graf B und Sheriff C“: jedes Stück für sich, „und“ in der Zielsprache. Nur wenn jedes Stück
 // übersetzt ist oder ein bloßer Name, damit kein deutscher Satzteil stehen bleibt (null sonst)
@@ -386,6 +399,13 @@ function spZeile(s, tiefe = 0, streng = false) {
   if (t == null) { t = spTitelName(kern); vorn = t != null; deck = kern.length; }
   if (t == null) { t = spHerkunft(kern, ix); vorn = t != null; deck = kern.length; }
   if (t == null && !streng && tiefe <= 2 && kern.includes(' und ')) { t = spListe(kern); vorn = t != null; }
+  // Ein eingesetzter Wert mit deutschem Artikel („fallen an die Normannen“, war.js; „mit dem Rammbock“, siege.js): der
+  // Rest für sich, englisch mit „the“/„a“, polnisch ohne Artikel. Nicht „des“/„eines“ (der Genitiv bräuchte „of“)
+  if (t == null && !streng && tiefe >= 1 && tiefe <= 3) {
+    const m = kern.match(/^([Dd](?:er|ie|as|en|em)|[Ee]in(?:e|en|em|er)?) (\p{Lu}[^.!?:;„“]*)$/u);
+    const r = m && spZeile(m[2], tiefe).trim();
+    if (r && r !== m[2]) { t = spArtikel(m[1], m[2], r); deck = spDeckung + m[1].length + 1; }
+  }
   // Ein Wert in Klammern („ (um Land und für seine Partei)“, „(Beistand für Prinz John)“): innen übersetzen
   if (t == null && tiefe <= 2 && /^\([^()]+\)$/.test(kern)) {
     const innen = kern.slice(1, -1), r = spZeile(innen, Math.max(tiefe, 1), streng);
@@ -487,12 +507,22 @@ function spZeile(s, tiefe = 0, streng = false) {
   const vor = /^\s/.test(s) ? ' ' : '', nach = /\s$/.test(s) ? ' ' : '';
   return vor + t + nach;
 }
+// Englisch: Das Deutsche schreibt „1 Mann“, „1 Banner“ ohne eigene Einzahl; die Tabelle setzt dort die Mehrzahl.
+// „1 men“ → „1 man“ (nicht in 11, 2,1 oder 0.1)
+const SP_EINZAHL = { men: 'man', knights: 'knight', banners: 'banner', prisoners: 'prisoner', days: 'day', years: 'year',
+  castles: 'castle', squires: 'squire', ships: 'ship', horses: 'horse', carts: 'cart', soldiers: 'soldier',
+  archers: 'archer', villages: 'village', weeks: 'week', hostages: 'hostage', riders: 'rider', crossbowmen: 'crossbowman',
+  spearmen: 'spearman', bowmen: 'bowman', footmen: 'footman', coins: 'coin', towns: 'town', guards: 'guard',
+  lances: 'lance', pages: 'page', sergeants: 'sergeant', warriors: 'warrior' };
+const SP_EINZAHL_RE = new RegExp(`(?<![\\d.,])\\b1 (${Object.keys(SP_EINZAHL).join('|')})\\b`, 'g');
+function spEinzahl(t) { return t.replace(SP_EINZAHL_RE, (_, w) => `1 ${SP_EINZAHL[w]}`); }
 // Übersetzt einen Text in die eingestellte Sprache (Deutsch: unverändert)
 export function tr(s) {
   if (spAktiv === 'de' || typeof s !== 'string' || !s) return s;
   let t = spCache.get(s);
   if (t !== undefined) return t;
   t = s.includes('\n') ? s.split('\n').map((z) => spZeile(z)).join('\n') : spZeile(s);
+  if (spAktiv === 'en' && t.includes('1 ')) t = spEinzahl(t);
   if (spCache.size > 30000) spCache = new Map();
   spCache.set(s, t);
   return t;

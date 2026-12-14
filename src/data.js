@@ -218,6 +218,11 @@ export const FACTIONS = {
   },
 };
 export const FACTION_IDS = Object.keys(FACTIONS);
+// Die Partei im Dativ („unterwirft sich den Holländern“, „steht zu der Kirche“), für Meldungen und ihre Übersetzung
+export function factionDat(id) {
+  const s = FACTIONS[id] ? FACTIONS[id].short : id;
+  return /^(Kirche|Gilde)$/.test(s) ? `der ${s}` : `den ${s}${/n$/.test(s) ? '' : 'n'}`;
+}
 // Was ein Bündnis mit den Parteien der neuen Länder bringt: Verteidigung der Burg, bessere Preise in ihren Ländern
 export const ALLY_DEFENSE = { holland: 10, brabant: 10, schweden: 10, norweger: 10, babenberger: 15, ungarn: 10, zaehringer: 15, savoyen: 10, lombarden: 5,
   sizilien: 10, kastilien: 15, leon: 10, aragon: 10, navarra: 10, portugal: 10, almohaden: 10 };

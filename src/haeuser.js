@@ -25,7 +25,7 @@
 // je Herr in lehen.h: zug { gegen, ziel, men, merc, hilfe, days, arrive }, zugTag, aufstand { seit, host, alt, neu, mit, an },
 // zinsfrei. Im Mehrspieler rechnet der Gastgeber.
 import { G, log } from './state.js';
-import { FACTIONS, DAYS_PER_SEASON } from './data.js';
+import { FACTIONS, DAYS_PER_SEASON, factionDat } from './data.js';
 import { rand, pick } from './rng.js';
 import { herren, herrById, herrState, herrDisplayName } from './herren.js';
 import { herrRel, fehdeZwischen, herrenRelAendern, herrEhreAendern, herrenFehdeAnsagen, herrenFehdeEnde, hoertDavon } from './fehden.js';
@@ -568,7 +568,7 @@ function hsVertriebene() {
     if (!FACTIONS[h] || h === herrPartei(l) || day - k.vertrieben < HS_VERTRIEBEN_TAGE) continue;
     const w = herrWesen(l);
     if (Math.random() > 0.06 * (0.4 + wesenAnteil(w, 'blau') + wesenAnteil(w, 'gelb') + 0.6 * wesenAnteil(w, 'gruen'))) continue;
-    const kNeu = herrscherVon(h, seat), wem = kNeu ? oathDat(kNeu) : `den ${FACTIONS[h].short}`;
+    const kNeu = herrscherVon(h, seat), wem = kNeu ? oathDat(kNeu) : factionDat(h);
     k.partei = h;
     let n = 0;
     for (const s of [seat, ...(SHIRES[seat.id] ? shireSites(seat.id) : [])]) if (ortHalter(s) === h) { setOrtHalter(s, l.id); n++; }

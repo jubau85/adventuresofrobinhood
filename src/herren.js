@@ -9,7 +9,7 @@
 // - Fällt ein Herr, trauert sein Land (Ansehen), nach einem Monat folgt ein Nachfolger.
 // Im Mehrspieler rechnet der Gastgeber, wie bei den übrigen Gruppen.
 import { G, log, addHook } from './state.js';
-import { DAY_LEN, FACTIONS, LIVERY } from './data.js';
+import { DAY_LEN, FACTIONS, LIVERY, factionDat } from './data.js';
 import { spawnGroup, removeGroup, humanDist, provokeGroup } from './units.js';
 import { isWalkable, nearestWalkable } from './world.js';
 import { HR_GEBIETE } from './herrschaften_daten.js';
@@ -537,7 +537,7 @@ addHook('onTravelerClick', (g, u) => {
   const wap = G.herrWappen ? G.herrWappen(l, o) : null;
   if (wap && G.wappenText) fx.text += ` Sein Wappen: ${G.wappenText(wap)}`;
   const herr = l.kind === 'sheriff' ? `der Mann des Königs in ${l.gebietName}` : `Herr von ${l.gebietName}`;
-  confirmDialog(`${Nm}, ${herr}, ${wo}, mit Rittern und Knechten. Sein Sitz ist ${seat.name}.${FACTIONS[l.faction] ? ` Er steht zu ${FACTIONS[l.faction].short === FACTIONS[l.faction].name ? FACTIONS[l.faction].name : `den ${FACTIONS[l.faction].short}`}.` : ''}${fx.text}`,
+  confirmDialog(`${Nm}, ${herr}, ${wo}, mit Rittern und Knechten. Sein Sitz ist ${seat.name}.${FACTIONS[l.faction] ? ` Er steht zu ${factionDat(l.faction)}.` : ''}${fx.text}`,
     'Grüßen', () => {
       if (!met[l.id]) {
         met[l.id] = G.s.day;
