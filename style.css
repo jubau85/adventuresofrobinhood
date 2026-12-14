@@ -27,6 +27,8 @@ html { height: 100%; box-sizing: border-box; background: var(--oak); }
 [hidden] { display: none !important; }
 *, *::before, *::after { box-sizing: inherit; }
 body { height: 100%; margin: 0; overflow: hidden; background: var(--oak); color: var(--bone); font-family: var(--font-ui); font-size: 15px; }
+/* Bis die Sprache angewendet ist, nichts zeigen: sonst blitzt der deutsche Titelbildschirm auf (main.js boot) */
+html:not(.sp-bereit) body > * { visibility: hidden; }
 button { font: inherit; color: inherit; }
 kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border: 1px solid currentColor; border-radius: 3px; opacity: 0.75; }
 

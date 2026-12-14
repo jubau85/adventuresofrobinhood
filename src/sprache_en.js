@@ -6952,7 +6952,7 @@ export const EN_TEXTE = {
   "Was ist passiert:": "What happened:",
   "(keine Beschreibung)": "(no description)",
   "---------------- Protokoll dieses Starts ----------------": "---------------- Log of this session ----------------",
-  "Occidens {}: Fehlerbericht": "Occidens {1}: bug report",
+  "Occidens {}: Fehlerbericht": "Occidens {1}: error report",
   "(der Ordner ist geöffnet)": "(the folder is open)",
   "(im Download-Ordner)": "(in the Downloads folder)",
   "Was ist passiert: {} Fassung: {} · {} · {} Das Protokoll liegt in der Datei {}{}. Bitte hänge sie an diese Mail an.": "What happened: {1} Version: {2} · {3} · {4} The log is in the file {5}{6}. Please attach it to this mail.",

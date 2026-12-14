@@ -6949,7 +6949,7 @@ export const PL_TEXTE = {
   "Was ist passiert:": "Co się stało:",
   "(keine Beschreibung)": "(brak opisu)",
   "---------------- Protokoll dieses Starts ----------------": "---------------- Dziennik tego uruchomienia ----------------",
-  "Occidens {}: Fehlerbericht": "Occidens {1}: zgłoszenie błędu",
+  "Occidens {}: Fehlerbericht": "Occidens {1}: raport błędu",
   "(der Ordner ist geöffnet)": "(folder jest otwarty)",
   "(im Download-Ordner)": "(w folderze Pobrane)",
   "Was ist passiert: {} Fassung: {} · {} · {} Das Protokoll liegt in der Datei {}{}. Bitte hänge sie an diese Mail an.": "Co się stało: {1} Wersja: {2} · {3} · {4} Dziennik znajduje się w pliku {5}{6}. Dołącz go, proszę, do tej wiadomości.",

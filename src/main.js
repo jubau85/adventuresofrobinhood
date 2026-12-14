@@ -1742,7 +1742,7 @@ function boot(hotData) {
   try { if (window.__aktRelease) window.__aktRelease(); } catch (e) { /* ältere Fassung ohne Aufräumen */ }
   window.__aktRelease = releaseRender;
   // Sprache zuerst: Was ab jetzt auf den Bildschirm kommt, erscheint gleich übersetzt (sprache.js)
-  spracheStart();
+  try { spracheStart(); } finally { document.documentElement.classList.add('sp-bereit'); }
   loadArt();
   preloadChargeArt();
   viewCanvas = byId('view');
