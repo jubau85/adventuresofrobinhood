@@ -7121,7 +7121,7 @@ export const PL_TEXTE = {
   "des Jahres {}": "roku {1}",
   "Erntezeit: Jetzt wird das Korn eingebracht. Leg Vorräte an, bis zum nächsten Herbst wächst nichts nach.": "Czas żniw: teraz zwozi się zboże. Zrób zapasy, do następnej jesieni nic już nie urośnie.",
   "Der {}{} beginnt.{}": "{1}{2} – zaczyna się nowa pora roku.{3}",
-  "· Ausgabe England": "· edycja: Anglia",
+  "· Ausgabe England": "· Wydanie: Anglia",
   "· Build {}": "· kompilacja {1}",
   "Version {}{}{}": "Wersja {1}{2}{3}",
   "Entwicklungsstand (aus den Quellen){}": "Wersja rozwojowa (ze źródeł){1}",
