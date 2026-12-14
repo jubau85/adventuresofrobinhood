@@ -287,6 +287,13 @@ function spTitelName(x) {
   // Polnisch klein („król Ryszard“), Englisch groß („King Richard“)
   return t ? `${spAktiv === 'en' ? t.charAt(0).toLocaleUpperCase() : t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${m[2]}` : null;
 }
+// „Edric aus Preston“ (Verurteilte, justice.js vuName): Vorname und Herkunftsort bleiben, nur „aus“ wird übersetzt
+// („of“, „z“). Nur wenn beides wie ein Name aussieht und der Vorname kein Wort des Wörterbuchs ist („Brot aus Getreide“)
+function spHerkunft(x, ix) {
+  const m = x.match(/^(\p{Lu}[\p{Ll}’'-]+) aus (\p{Lu}.*)$/u), aus = ix.exakt.get('aus (Herkunft)');
+  if (!m || !aus || !spNamensartig(m[2]) || ix.exakt.has(m[1]) || ix.exakt.has(m[2])) return null;
+  return `${m[1]} ${aus} ${m[2]}`;
+}
 // Namenslisten „Graf A, Graf B und Sheriff C“: jedes Stück für sich, „und“ in der Zielsprache. Nur wenn jedes Stück
 // übersetzt ist oder ein bloßer Name, damit kein deutscher Satzteil stehen bleibt (null sonst)
 function spListe(x) {
@@ -357,6 +364,7 @@ function spZeile(s, tiefe = 0, streng = false) {
   }
   if (t === undefined) { t = spMuster(kern, ix, tiefe, streng); vorn = t != null && spMusterVorn; deck = spMusterDeck; }
   if (t == null) { t = spTitelName(kern); vorn = t != null; deck = kern.length; }
+  if (t == null) { t = spHerkunft(kern, ix); vorn = t != null; deck = kern.length; }
   if (t == null && !streng && tiefe <= 2 && kern.includes(' und ')) { t = spListe(kern); vorn = t != null; }
   // Ein Wert in Klammern („ (um Land und für seine Partei)“, „(Beistand für Prinz John)“): innen übersetzen
   if (t == null && tiefe <= 2 && /^\([^()]+\)$/.test(kern)) {
