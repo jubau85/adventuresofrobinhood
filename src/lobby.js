@@ -151,7 +151,7 @@ function renderLan(err) {
   const build = window.__aktBuild || 'dev';
   const html = lbLanGames.length ? lbLanGames.map((g, i) => {
     const same = !g.build || g.build === build;
-    return `<div class="lb-lanrow"><div><b>„${esc(g.room)}“</b> bei ${esc(g.host || '?')}<span class="lb-sub">${g.players} Spieler · ${g.phase === 'game' ? 'läuft schon' : 'in der Lobby'} · ${g.local ? 'auf diesem PC' : esc(g.from)}${same ? '' : ` · andere Spielversion${g.version ? ` (${esc(g.version)})` : ''}`}</span></div>
+    return `<div class="lb-lanrow"><div><b data-noi18n>„${esc(g.room)}“</b><span class="lb-sub">Gastgeber: <span data-noi18n>${esc(g.host || '?')}</span></span><span class="lb-sub">${g.players} Spieler · ${g.phase === 'game' ? 'läuft schon' : 'in der Lobby'} · ${g.local ? 'auf diesem PC' : esc(g.from)}${same ? '' : ` · andere Spielversion${g.version ? ` (${esc(g.version)})` : ''}`}</span></div>
       <button type="button" class="btn sm primary" data-lb="lanjoin" data-i="${i}" ${same ? '' : 'disabled'}>Beitreten</button></div>`;
   }).join('') : `<p class="lb-sub">${err ? `Die Suche im Heimnetz geht gerade nicht (${esc(err)}).` : 'Suche nach Partien im Heimnetz …'}</p>`;
   // W41: Verglichen wird mit dem zuletzt gesetzten (deutschen) Text, nicht mit dem übersetzten Inhalt

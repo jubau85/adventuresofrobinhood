@@ -1572,8 +1572,7 @@ function erziehungHtml(f) {
     return `<div class="action"><div><b>${esc(c.name)}</b> <span class="muted">${c.female ? 'Tochter' : 'Sohn'}, ${esc(ageText(c))}</span></div>${kn || ''}<button class="btn" data-act="fkloster" data-c="${c.id}" data-s="${esc(ks ? ks.id : '')}" ${kw ? `disabled title="${esc(kw)}"` : ''}>Ins Kloster</button></div>`;
   }).join('');
   return `<h3>Erziehung</h3>
-    <p class="muted">Ein Sohn ab sieben Jahren kann an den Hof eines Herrn gehen: erst als Page, ab vierzehn als Knappe, mit einundzwanzig empfängt er dort die Schwertleite und reitet als Ritter in dein Gefolge. Pferd, Kleider und Waffen kosten ${PAGE_AUSSTATTUNG} Gold. Je mächtiger der Herr, desto mehr Ruhm; dazu Verhältnis +15 (und weiter steigend) und Ansehen bei seiner Partei +5.
-    Ein Kind ab sieben kann mit einer Gabe von ${KLOSTER_GABE} Gold ins Kloster gehen: Ansehen bei der Kirche +12, danach alle vier Tage +1, mit den Gelübden +3; wird es später Abt oder Äbtissin, noch einmal +10 und Ruhm. Vor den Gelübden kannst du es heimholen (Kirche −8).</p>
+    <p class="muted">Ein Sohn ab sieben Jahren kann an den Hof eines Herrn gehen: erst als Page, ab vierzehn als Knappe, mit einundzwanzig empfängt er dort die Schwertleite und reitet als Ritter in dein Gefolge. Pferd, Kleider und Waffen kosten ${PAGE_AUSSTATTUNG} Gold. Je mächtiger der Herr, desto mehr Ruhm; dazu Verhältnis +15 (und weiter steigend) und Ansehen bei seiner Partei +5. Ein Kind ab sieben kann mit einer Gabe von ${KLOSTER_GABE} Gold ins Kloster gehen: Ansehen bei der Kirche +12, danach alle vier Tage +1, mit den Gelübden +3; wird es später Abt oder Äbtissin, noch einmal +10 und Ruhm. Vor den Gelübden kannst du es heimholen (Kirche −8).</p>
     <div class="action"><div><b>An den Hof von</b><p>${hofSel}</p></div></div>
     ${kl.length ? `<div class="action"><div><b>In das Kloster</b><p>${klSel}</p></div></div>` : ''}${rows}`;
 }
