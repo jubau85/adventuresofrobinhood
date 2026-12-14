@@ -573,7 +573,7 @@ function kgJohannStart(st) {
   st.jVersuch = kgSek();
   // Es gibt nur eine Belagerung zur Zeit: Eine ferne, die dich nichts angeht, wird gleich ausgewürfelt
   if (G.siege && G.siege.site !== h) siegeAusrechnen();
-  if (G.siege || !startSiege(h, 'heer_john', 0.8)) return;
+  if (G.siege || !startSiege(h, 'heer_john', 0.8, { kampagne: true })) return;
   const sg = G.siege;
   st.jStart = kgSek();
   st.jMann = sg.army.members.length;
@@ -1101,6 +1101,9 @@ G.kampagneSchutz = () => {
   const st = kampagneState();
   return !!st && !st.frei && st.i < kgIdx('r_zug');
 };
+// F21: Außer Johann (kgJohannStart) belagert in der kleinen Kampagne niemand Ashcombe, auch nach dem Entsatz nicht;
+// es gibt auch keine Überfälle auf die Burg mehr (castle.js checkRaid, herrpolitik.js hpZiele, siege.js startSiege)
+G.kampagneHeimFrieden = () => !!kampagneState();
 // W42: Burgvögte Johanns öffnen dem König von selbst die Tore (haeuser.js hsToreAuf) erst im letzten Kapitel
 G.kampagneToreZu = () => {
   const st = kampagneState();

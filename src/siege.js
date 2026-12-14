@@ -251,6 +251,8 @@ export function imLagerBand(s, x, y) {
 // nicht ab, und die schwache Besatzung hält nicht lange (belagerung.js koenigLedger)
 export function startSiege(target = null, armyType = null, scale = null, opts = {}) {
   if (G.siege) return false;
+  // Kleine Kampagne (F21): Ashcombe belagert nur Johann (kampagne.js kgJohannStart)
+  if (target && target === castleSite() && !opts.kampagne && G.kampagneHeimFrieden && G.kampagneHeimFrieden()) return false;
   const W = G.world, p = G.s.player, land = landAt(W, p.x, p.y);
   if (!target) {
     // Grafschaftsburgen belagern die Heere im Krieg (war.js); hier geht es um Städte, Hallen und Märkte

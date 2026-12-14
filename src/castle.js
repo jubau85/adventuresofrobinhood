@@ -968,6 +968,8 @@ export function dailyCastle() {
 
 function checkRaid() {
   if (G.s.day < 5 || G.s.day < (G.s.castle.peaceUntil || 0) || !castleSite()) return;
+  // Kleine Kampagne (F21): Ashcombe belagert und überfällt außer Johann niemand (kampagne.js)
+  if (G.kampagneHeimFrieden && G.kampagneHeimFrieden()) return;
   const threats = [];
   // Kleine Kampagne (kampagne.js): In der Lehrzeit bis zum Zug nach Nottingham belagert noch kein Heer die Burg
   const lehrzeit = !!(G.kampagneSchutz && G.kampagneSchutz());

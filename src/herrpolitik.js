@@ -375,7 +375,9 @@ function hpZiele(l) {
   const s = hpSite(l.seat), home = castleSite();
   if (!s) return [];
   const held = G.world.sites.filter((o) => o !== home && isHeld(o) && o.land === s.land && Math.hypot(o.x - s.x, o.y - s.y) < 300 * MAP_K);
-  return [...(home && home.land === s.land && Math.hypot(home.x - s.x, home.y - s.y) < 360 * MAP_K ? [home] : []), ...held];
+  // Kleine Kampagne (F21): Ashcombe ist kein Ziel der Herren (kampagne.js)
+  const heim = home && !(G.kampagneHeimFrieden && G.kampagneHeimFrieden());
+  return [...(heim && home.land === s.land && Math.hypot(home.x - s.x, home.y - s.y) < 360 * MAP_K ? [home] : []), ...held];
 }
 function hpZugPlanen(l, p, k) {
   const ziele = hpZiele(l);
@@ -396,6 +398,8 @@ function hpZugAnkunft(l, p, k) {
   const t = hpSite(m.target);
   if (!t || !herrInFehde(l.id)) return;
   const id = l.id, home = t === castleSite();
+  // Ein Zug aus einem älteren Spielstand gegen Ashcombe verläuft sich (F21, kampagne.js)
+  if (home && G.kampagneHeimFrieden && G.kampagneHeimFrieden()) return;
   // Unterwegs bleiben Leute zurück (Hunger, Krankheit, im Winter mehr); Söldner gehen nach dem Zug wieder
   const days = m.days || 1, wegH = marschVerlust(m.men, days), merc = Math.max(0, (m.merc || 0) - marschVerlust(m.merc || 0, days));
   hpKasse(id, 0, -Math.min(k.men, wegH));
