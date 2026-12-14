@@ -10127,6 +10127,8 @@ export const EN_TEXTE = {
   "Das Protokoll liegt in der Datei {} (im Download-Ordner). Bitte hänge sie an diese Mail an.": "The log is in the file {1} (in your Downloads folder). Please attach it to this email.",
   "allein": "single player",
   "aus (Herkunft)": "of",
+  "Kazimierz der Gerechte": "Kazimierz the Just",
+  "Leszek der Weiße": "Leszek the White",
   "{} greift an!": "{1} attacks!",
   "{} greifen an!": "{1} attack!",
   "{} greift {} an!": "{1} attacks {2}!",

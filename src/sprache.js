@@ -284,8 +284,10 @@ function spTitelName(x) {
   const m = x.match(SP_TITEL);
   if (!m || !spNamensartig(m[2])) return null;
   const t = spIndex.exakt.get(`Titel ${m[1]}`) ?? spIndex.exakt.get(m[1]);
+  // Ein Beiname mit Artikel („Kazimierz der Gerechte“) hat seine eigene Übersetzung („Kazimierz Sprawiedliwy“)
+  const n = / (der|die|das) /.test(m[2]) ? spIndex.exakt.get(m[2]) ?? m[2] : m[2];
   // Polnisch klein („król Ryszard“), Englisch groß („King Richard“)
-  return t ? `${spAktiv === 'en' ? t.charAt(0).toLocaleUpperCase() : t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${m[2]}` : null;
+  return t ? `${spAktiv === 'en' ? t.charAt(0).toLocaleUpperCase() : t.charAt(0).toLocaleLowerCase()}${t.slice(1)} ${n}` : null;
 }
 // „Edric aus Preston“ (Verurteilte, justice.js vuName): Vorname und Herkunftsort bleiben, nur „aus“ wird übersetzt
 // („of“, „z“). Nur wenn beides wie ein Name aussieht und der Vorname kein Wort des Wörterbuchs ist („Brot aus Getreide“)

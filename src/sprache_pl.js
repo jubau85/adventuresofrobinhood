@@ -10126,6 +10126,8 @@ export const PL_TEXTE = {
   "Das Protokoll liegt in der Datei {} (im Download-Ordner). Bitte hänge sie an diese Mail an.": "Protokół jest w pliku {1} (w folderze Pobrane). Dołącz go do tej wiadomości.",
   "allein": "gra solo",
   "aus (Herkunft)": "z",
+  "Kazimierz der Gerechte": "Kazimierz Sprawiedliwy",
+  "Leszek der Weiße": "Leszek Biały",
   "{} greift an!": "Do ataku rusza: {1}!",
   "{} greifen an!": "Do ataku ruszają: {1}!",
   "{} greift {} an!": "{1} – atak na: {2}!",
