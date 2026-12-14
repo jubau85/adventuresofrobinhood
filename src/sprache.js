@@ -245,6 +245,10 @@ let spMusterVorn = false;
 // Namen; nicht: Werte, die nur durchgereicht werden). spMuster wählt damit unter mehreren Schnitten.
 let spDeckung = 0, spMusterDeck = 0;
 function spMuster(s, ix, tiefe, streng = false) {
+  // Das erste passende Muster, das alle Werte übersetzt (oder Namen und Zahlen durchreicht), gilt. Lässt es einen Wert
+  // deutsch, darf ein späteres die Zeile ganz übersetzen („Prinz John: Henry dient an seinem Hof als Page (Verhältnis
+  // +15)“: „{}: {} (Verhältnis {}{})“ statt „{} dient an seinem Hof als {}“ über alles); gibt es keins, bleibt das erste
+  let erst = null;
   const probe = (list) => {
     for (const m of list) {
       if (m.lang && !s.includes(m.lang)) continue;
@@ -263,22 +267,26 @@ function spMuster(s, ix, tiefe, streng = false) {
         // einrahmen würde, die selbst unübersetzt bleiben (zwei ganze kleingeschriebene Wörter: „wird vor“, nicht „Philip fitz“)
         if (m.festLen * 2 < s.length && roh.some((w, i) => w === werte[i] && w.length > 24 && /(?<!\p{L})[a-zäöüß]{3,} [a-zäöüß]{3,}/u.test(w))) continue;
         // der Schnitt, bei dem am meisten Text übersetzt wird
-        if (!best || deck > best.n) best = { werte, n: deck };
+        if (!best || deck > best.n) best = { werte, n: deck, roh };
       }
       if (!best) continue;
-      spMusterVorn = /^\{\d*\}/.test(m.v.replace(/\{-\d+\}/g, ''));
-      spMusterDeck = m.festLen + best.n;
-      return spEinsetzen(m.v, best.werte).replace(/(\S) {2,}(?=\S)/g, '$1 ');
+      const k = { m, best };
+      if (best.roh.every((w, i) => best.werte[i] !== w || !/\p{L}{2}/u.test(w) || spNamensartig(w.trim()))) return k;
+      if (!erst) erst = k;
     }
     return null;
   };
-  return probe(ix.nachKopf.get(s.slice(0, 3)) || []) ?? probe(ix.offen);
+  const k = probe(ix.nachKopf.get(s.slice(0, 3)) || []) ?? probe(ix.offen) ?? erst;
+  if (!k) return null;
+  spMusterVorn = /^\{\d*\}/.test(k.m.v.replace(/\{-\d+\}/g, ''));
+  spMusterDeck = k.m.festLen + k.best.n;
+  return spEinsetzen(k.m.v, k.best.werte).replace(/(\S) {2,}(?=\S)/g, '$1 ');
 }
 const spGross = (t) => (/^\p{Ll}/u.test(t) ? t.charAt(0).toLocaleUpperCase() + t.slice(1) : t);
 // „Sheriff Robert Besant“, „Bischof Hugh of Lincoln“: der Titel wird übersetzt (klein, wie mitten im Satz), der Name
 // bleibt. Nur wenn der Rest wie ein Name aussieht (große Anfänge, Namenswörtchen, Ordnungszahl), nie bei einem Satz.
 const SP_TITEL = /^(Graf|Gräfin|Herzog|Herzogin|Markgraf|Pfalzgraf|Landgraf|Vizegraf|Burggraf|Fürst|Fürstin|Herr|Herrin|Ban|König|Königin|Kaiser|Kaiserin|Prinz|Prinzessin|Jarl|Dauphin|Richter|Erzbischof|Bischof|Abt|Äbtissin|Fürstabt|Fürstäbtissin|Prior|Priorin|Meister|Kalif|Emir|Wali|Sayyid|Sheriff|Patriarch|Papst|Ritter|Kastellan|Vogt) (\p{Lu}.*)$/u;
-const SP_NAMENSWORT = /^(?:\p{Lu}[\p{L}’'.-]*|de|del|della|di|da|du|des|le|la|of|fitz|von|van|der|den|ten|af|al|el|ibn|bin|ben|d’\p{L}+|[IVX]+\.?)$/u;
+const SP_NAMENSWORT = /^(?:\p{Lu}[\p{L}’'.-]*|de|del|della|di|da|du|des|le|la|of|fitz|von|van|der|den|ten|af|al|el|ibn|bin|ben|ab|ap|d’\p{L}+|[IVX]+\.?)$/u;
 const spNamensartig = (x) => x.split(' ').every((w) => SP_NAMENSWORT.test(w));
 function spTitelName(x) {
   const m = x.match(SP_TITEL);
@@ -363,6 +371,16 @@ function spZeile(s, tiefe = 0, streng = false) {
   if (t === undefined && /^\p{Lu}\p{Ll}/u.test(kern)) {
     const o = ix.exakt.get(kern.charAt(0).toLocaleLowerCase() + kern.slice(1));
     if (o !== undefined && / /.test(kern)) t = spGross(o);
+  }
+  // Ein eingesetzter Wert als Namensliste („verschwägert mit Herr Simon und Dafydd ab Owain“): die Liste zuerst, sonst
+  // nähme ein Muster wie „Herr {}“ alles bis zum Ende und das „und“ bliebe deutsch
+  if (t === undefined && !streng && tiefe >= 1 && tiefe <= 2 && kern.includes(' und ')) { const l = spListe(kern); if (l != null) { t = l; vorn = true; } }
+  // Eingesetzte Titel in Anführungszeichen, auch mehrere mit Komma („Ein Bote ist auf … eingetroffen: „Wegelagerer
+  // vertreiben“, „Kopfgeld: Walter der Lange““, boten.js): jeder für sich, in den Anführungszeichen der Zielsprache
+  if (t === undefined && !streng && tiefe >= 1 && tiefe <= 2 && /^„[^„“”]+[“”](?:, „[^„“”]+[“”])*$/.test(kern)) {
+    const teile = kern.match(/„[^„“”]+[“”]/g).map((q) => q.slice(1, -1));
+    const neu = teile.map((p) => spZeile(p, tiefe).trim());
+    if (neu.some((p, i) => p !== teile[i])) t = neu.map(spRede).join(', ');
   }
   if (t === undefined) { t = spMuster(kern, ix, tiefe, streng); vorn = t != null && spMusterVorn; deck = spMusterDeck; }
   if (t == null) { t = spTitelName(kern); vorn = t != null; deck = kern.length; }

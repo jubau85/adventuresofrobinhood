@@ -143,5 +143,14 @@
  "allein": "gra solo",
  "aus (Herkunft)": "z",
  "Kazimierz der Gerechte": "Kazimierz Sprawiedliwy",
- "Leszek der Weiße": "Leszek Biały"
+ "Leszek der Weiße": "Leszek Biały",
+ "Burgtor: offen": "Brama zamku: otwarta",
+ "{} · Burg {} ({}) · deine Wahl": "{1} · zamek {2} ({3}) · twój wybór",
+ "{} · Burg {} ({}) · Klick wählt": "{1} · zamek {2} ({3}) · kliknij, by wybrać",
+ "{} · Burg {} ({}) · frei, Klick wählt": "{1} · zamek {2} ({3}) · wolne, kliknij, by wybrać",
+ "{} · Burg {} ({}) · schon vergeben": "{1} · zamek {2} ({3}) · już zajęte",
+ "{} · Burg {} ({}) · gewählt von {}": "{1} · zamek {2} ({3}) · wybrane przez: {4}",
+ "{} dient an seinem Hof als Page": "{1} służy na jego dworze jako paź",
+ "{} dient an seinem Hof als Knappe": "{1} służy na jego dworze jako giermek",
+ "dem Hof der {} in {}": "dwór ({1}) – {2}"
 }

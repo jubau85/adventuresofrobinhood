@@ -558,7 +558,7 @@
  "und das Geschenk geraubt": "i zrabowali dar",
  "Wegelagerer haben die Kutsche überfallen{}; die Leibwache konnte sie nicht aufhalten.": "Zbóje napadli na kolasę{1}; straż przyboczna nie zdołała ich powstrzymać.",
  "Überfall! {} {} kehrt um.": "Napad! {1} {2} zawraca.",
- "dem Hof der {}{}": "dwór ({1}){2}",
+ "dem Hof der {}{}": "dwór ({1}{2})",
  "unterwegs zu {}": "w drodze do: {1}",
  "zu Gast bei {} (bis Tag {})": "w gościnie u: {1} (do dnia {2})",
  "auf der Heimreise": "w drodze powrotnej",
