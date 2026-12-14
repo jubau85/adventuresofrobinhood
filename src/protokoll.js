@@ -68,7 +68,9 @@ export function protokollZeigen() {
 // sich das Mailprogramm mit Empfänger, Betreff und Beschreibung, und der Ordner mit der Datei, damit man sie anhängt
 // (ein Mail-Link kann selbst keine Datei mitnehmen). Ohne Server: Es geht nichts ohne dein Zutun hinaus.
 export const BERICHT_AN = 'micpitbull@gmail.com';
-export function fehlerBericht(text, version) {
+// ueb: Übersetzung (tr aus sprache.js), damit Betreff und Hinweis in der Mail in der Sprache des Spielers stehen
+export function fehlerBericht(text, version, ueb) {
+  const t = typeof ueb === 'function' ? ueb : (x) => x;
   plog('bericht', 'Fehlerbericht erstellt', { zeichen: String(text || '').length });
   plFlush();
   const jetzt = new Date(), stempel = jetzt.toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -85,9 +87,10 @@ export function fehlerBericht(text, version) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
-  const betreff = `Occidens ${version}: Fehlerbericht`;
+  const betreff = t(`Occidens ${version}: Fehlerbericht`);
   const kurz = String(text || '').slice(0, 1200);
-  const rumpf = `Was ist passiert:\n${kurz}\n\nFassung: ${version} · ${plSpielzeit()} · ${plRolle()}\n\nDas Protokoll liegt in der Datei ${name}${pfad ? ' (der Ordner ist geöffnet)' : ' (im Download-Ordner)'}. Bitte hänge sie an diese Mail an.`;
+  const hinweis = t(`Das Protokoll liegt in der Datei ${name}${pfad ? ' (der Ordner ist geöffnet)' : ' (im Download-Ordner)'}. Bitte hänge sie an diese Mail an.`);
+  const rumpf = `${t('Was ist passiert:')}\n${kurz}\n\n${t('Fassung:')} ${t(version)} · ${plSpielzeit()} · ${t(plRolle())}\n\n${hinweis}`;
   if (B) { try { B.mail(betreff, rumpf); if (pfad) B.zeigen(pfad); } catch (e) { /* ohne Mailprogramm */ } }
   else if (typeof window !== 'undefined') window.open(`mailto:${BERICHT_AN}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(rumpf)}`, '_blank');
   return { pfad, name };

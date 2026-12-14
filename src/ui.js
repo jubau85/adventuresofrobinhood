@@ -76,7 +76,7 @@ import { MINE_YIELD, leaseCost, ownsShare, leaseMine, hermitState, visitHermit, 
 import { WEATHER_NAME, weatherKind, windNow, windName } from './weather.js';
 import { CHEATS, cheatOn, anyCheat, toggleCheat, cheatDo, teleport } from './cheats.js';
 import { AUFLOESUNGEN, SCHLACHTGROESSEN, HAUSSTILE, opts, setOpt } from './optionen.js';
-import { SPRACHEN, sprache, spracheWahl, setSprache, spracheName, spTausend, spKomma } from './sprache.js';
+import { SPRACHEN, sprache, spracheWahl, setSprache, spracheName, spTausend, spKomma, tr } from './sprache.js';
 import { campGoods, buyAtCamp, campRecruits, hireAtCamp, CAMP_TEXT, townMercs, hireInTown } from './camps.js';
 import { armsSVG } from './heraldry.js';
 import { mpRoster, seatName } from './mp.js';
@@ -3573,7 +3573,7 @@ const ACTIONS = {
   berichtsenden: () => {
     const ta = byId('bericht-text'), text = ta ? ta.value.trim() : '';
     G.ui.berichtText = text;
-    const r = fehlerBericht(text, versionText());
+    const r = fehlerBericht(text, versionText(), tr);
     log(`Fehlerbericht erstellt: ${r.name}. Häng die Datei an die Mail an und schick sie ab.`, 'good');
     G.ui.berichtText = '';
   },

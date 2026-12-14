@@ -137,5 +137,9 @@
  "Grafik: {} · Welt über 2D-Bild": "Grafika: {1} · świat jako obraz 2D",
  "{} Spieler": "Graczy: {1}",
  "andere Spielversion": "inna wersja gry",
- "andere Spielversion ({})": "inna wersja gry ({1})"
+ "andere Spielversion ({})": "inna wersja gry ({1})",
+ "Occidens {}: Fehlerbericht": "Occidens {1}: zgłoszenie błędu",
+ "Das Protokoll liegt in der Datei {} (der Ordner ist geöffnet). Bitte hänge sie an diese Mail an.": "Protokół jest w pliku {1} (folder jest otwarty). Dołącz go do tej wiadomości.",
+ "Das Protokoll liegt in der Datei {} (im Download-Ordner). Bitte hänge sie an diese Mail an.": "Protokół jest w pliku {1} (w folderze Pobrane). Dołącz go do tej wiadomości.",
+ "allein": "gra solo"
 }
