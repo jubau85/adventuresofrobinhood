@@ -23,6 +23,11 @@ const SYM_PFADE = {
   angriff: '<path d="M5 4l9.3 9.3M19 4l-9.3 9.3"/><path d="M5 4h2.6M5 4v2.6M19 4h-2.6M19 4v2.6"/><path d="M11.6 15.8l4.4-4.4M8 11.4l4.4 4.4"/><path d="M15.3 14.7l3.2 3.2M8.7 14.7l-3.2 3.2"/><circle cx="19.3" cy="18.9" r="1.2"/><circle cx="4.7" cy="18.9" r="1.2"/>',
   rueckzug: '<path d="M19.5 19v-4.5a5.5 5.5 0 0 0-5.5-5.5H5"/><path d="M9.2 4.8L5 9l4.2 4.2"/>',
   zeitraffer: '<path d="M6.5 3h11M6.5 21h11"/><path d="M7.5 3c0 5 4.5 6 4.5 9s-4.5 4-4.5 9M16.5 3c0 5-4.5 6-4.5 9s4.5 4 4.5 9"/><path d="M9.6 18.4h4.8"/>',
+  naeher: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5M8 10.5h5M10.5 8v5"/>',
+  weiter: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5M8 10.5h5"/>',
+  hier: '<path d="M8 21V4"/><path d="M8 4l10 3-10 3"/><path d="M4 21h9"/>',
+  welt: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 12v9"/>',
+  heilung: '<path d="M8 7h8v2c2.6 1.2 3.6 3.3 3.6 5.4 0 3.6-3.4 5.8-7.6 5.8s-7.6-2.2-7.6-5.8C4.4 12.3 5.4 10.2 8 9z"/><path d="M8 7c0-1.3 1.8-2.2 4-2.2s4 .9 4 2.2"/><path d="M12 11.5v5M9.5 14h5"/>',
   musik: '<path d="M9 18V5.2l11-2.2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M9 9l11-2.2"/>',
   ton: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11"/>',
   menue: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -380,8 +385,11 @@ const SYM_BILD = {
   stein: 'assets/symbole/stein.webp', eisen: 'assets/symbole/eisen.webp', getreide: 'assets/symbole/getreide.webp',
   ziel: 'assets/symbole/ziel.webp', schluessel: 'assets/symbole/schluessel.webp', laden: 'assets/symbole/laden.webp',
   tafel: 'assets/symbole/tafel.webp', maus: 'assets/symbole/maus.webp', tasten: 'assets/symbole/tasten.webp',
-  kompass: 'assets/symbole/kompass.webp',
+  kompass: 'assets/symbole/kompass.webp', heilung: 'assets/symbole/heilung.webp',
+  naeher: 'assets/symbole/naeher.webp', weiter: 'assets/symbole/weiter.webp', hier: 'assets/symbole/hier.webp', welt: 'assets/symbole/welt.webp',
 };
+// Pfad des gemalten Bildes (für Zeichen auf der Spielfläche, render.js)
+export function symBildPfad(name) { return SYM_BILD[name] || null; }
 
 // Alle Symbole als ein unsichtbares SVG am Anfang von <body>; mehrfaches Einhängen schadet nicht
 export function symSprite() {

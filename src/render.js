@@ -2,6 +2,7 @@
 // Schatten, Tiere, Vögel, Tag/Nacht, Retro-Modus (Amiga-Stil) und Minikarte.
 
 import { G, homeName, playerColor, ortBelagert } from './state.js';
+import { symBildPfad } from './symbole.js';
 import { updateSeaCogs, seaCogs, ownKoggeSpot } from './nordsee.js';
 import { updateRiverBarges, riverBarges } from './fluss.js';
 import { flotteBilder } from './flotte.js';
@@ -9925,6 +9926,9 @@ export function render() {
     }
     const y = sp.y - (34 + f.t * 26) * z;
     ctx.globalAlpha = Math.max(0, 1 - f.t / f.dur);
+    // Gemaltes Zeichen (halten, angriff, heilung) statt Schriftzeichen, sobald das Bild geladen ist
+    const sb = f.sym && fxSymBild(f.sym);
+    if (sb) { ctx.drawImage(sb, sp.x - 12, y - 19, 24, 24); continue; }
     ctx.strokeStyle = 'rgba(20,10,5,0.85)'; ctx.lineWidth = 3; ctx.strokeText(f.text, sp.x, y);
     ctx.fillStyle = f.color; ctx.fillText(f.text, sp.x, y);
   }
@@ -10287,9 +10291,79 @@ export function miniToWorld(mx, my, v) {
 // Dorf = Punkt (Weiler kleiner), Lager = Zelt, Erzgrube = Schlägel und Eisen, mystischer Ort = Stern.
 // col ist die Farbe des Herrn, k die Grundgröße in Bildpunkten. Gibt die halbe Ausdehnung zurück (für die Namen).
 export const ORTSZEICHEN = [['stadt', 'Stadt'], ['burg', 'Burg'], ['abtei', 'Abtei, Kloster'], ['markt', 'Marktflecken'], ['halle', 'Halle, Hof'], ['dorf', 'Dorf'], ['weiler', 'Weiler'], ['lager', 'Lager'], ['mine', 'Erzgrube'], ['einsiedelei', 'Mystischer Ort']];
+// Gemalte Kartenzeichen (Recraft, Stil der Symbole): Medaillon mit Ring in der Farbe des Herrn, darin das Bild.
+// Dorf und Weiler bleiben Punkte; bis ein Bild geladen ist, gilt das gezeichnete Zeichen darunter.
+const OZ_BILD = {
+  stadt: 'assets/kartenzeichen/stadt.webp', burg: 'assets/kartenzeichen/burg.webp', abtei: 'assets/kartenzeichen/abtei.webp',
+  markt: 'assets/kartenzeichen/markt.webp', halle: 'assets/kartenzeichen/halle.webp', lager: 'assets/kartenzeichen/lager.webp',
+  mine: 'assets/kartenzeichen/mine.webp', einsiedelei: 'assets/kartenzeichen/einsiedelei.webp',
+};
+const OZ_IMG = {}, OZ_CACHE = {};
+// Bild in passender Größe (px Bildpunkte), halbierend verkleinert, damit die kleinen Zeichen scharf bleiben
+function ozBild(art, px) {
+  const key = `${art}:${px}`;
+  if (OZ_CACHE[key]) return OZ_CACHE[key];
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return null;
+  let im = OZ_IMG[art];
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = OZ_BILD[art]; OZ_IMG[art] = im; }
+  if (!im.complete || !im.naturalWidth) return null;
+  let src = im, w = im.naturalWidth;
+  while (w / 2 >= px) {
+    w = Math.round(w / 2);
+    const cv = document.createElement('canvas'); cv.width = cv.height = w;
+    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, w); src = cv;
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, px, px);
+  OZ_CACHE[key] = cv;
+  return cv;
+}
+// Alle Kartenzeichen laden; das Versprechen ist erfüllt, sobald sie bereitstehen (für die Legende)
+export function ozVorladen() {
+  if (typeof Image === 'undefined') return Promise.resolve();
+  return Promise.all(Object.keys(OZ_BILD).map((art) => {
+    let im = OZ_IMG[art];
+    if (!im) { im = new Image(); im.decoding = 'async'; im.src = OZ_BILD[art]; OZ_IMG[art] = im; }
+    return im.complete ? Promise.resolve() : new Promise((r) => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); });
+  }));
+}
+// Schwebende Zeichen über den Truppen (G.fx mit sym)
+const FX_SYM = {};
+function fxSymBild(name) {
+  let im = FX_SYM[name];
+  if (im === undefined) {
+    const src = symBildPfad(name);
+    im = FX_SYM[name] = src && typeof Image !== 'undefined' ? Object.assign(new Image(), { src }) : null;
+  }
+  return im && im.complete && im.naturalWidth ? im : null;
+}
 export function drawOrtszeichen(c, art, x, y, k, col) {
   const ink = '#1d140c', lw = Math.max(1.2, k * 0.32);
   c.lineJoin = 'round';
+  const bildArt = art === 'spieler' ? 'burg' : art === 'spieler_stadt' ? 'stadt' : art;
+  if (OZ_BILD[bildArt]) {
+    const r = k * 1.55, rw = Math.max(1.6, k * 0.42);
+    // Bildpunkte auf dem Gerät (die große Karte ist doppelt aufgelöst)
+    const scale = c.getTransform ? Math.max(1, Math.abs(c.getTransform().a)) : 1;
+    const side = r * 1.92, im = ozBild(bildArt, Math.max(8, Math.round(side * scale)));
+    if (im) {
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(244,232,204,0.92)'; c.fill();
+      c.lineWidth = rw; c.strokeStyle = col; c.stroke();
+      c.lineWidth = Math.max(0.6, k * 0.12); c.strokeStyle = ink;
+      c.beginPath(); c.arc(x, y, r + rw / 2, 0, Math.PI * 2); c.stroke();
+      c.drawImage(im, x - side / 2, y - side / 2, side, side);
+      if (art === 'spieler' || art === 'spieler_stadt') {
+        // Wimpel in deiner Farbe über dem Medaillon
+        const px = x + r * 0.62, top = y - r * 1.95, bot = y - r * 0.72;
+        c.strokeStyle = ink; c.lineWidth = Math.max(1, k * 0.22); c.beginPath(); c.moveTo(px, bot); c.lineTo(px, top); c.stroke();
+        c.beginPath(); c.moveTo(px, top); c.lineTo(px + r * 1.05, top + r * 0.28); c.lineTo(px, top + r * 0.56); c.closePath();
+        c.fillStyle = col; c.fill(); c.lineWidth = Math.max(0.6, k * 0.12); c.stroke();
+        return r * 1.95; // der Name steht über dem Wimpel
+      }
+      return r + rw;
+    }
+  }
   const fillStroke = () => { c.fillStyle = col; c.fill(); c.strokeStyle = ink; c.lineWidth = lw; c.stroke(); };
   if (art === 'stadt' || art === 'spieler_stadt') {
     // Mauerring mit sechs Türmen, innen ein heller Platz
@@ -10379,9 +10453,13 @@ function drawMiniLupe(c, w, h) {
   const st = G.miniStufe ?? 1, x = w - MINI_LUPE.w, y = h - MINI_LUPE.h;
   c.fillStyle = 'rgba(20,14,9,0.72)'; c.fillRect(x, y, MINI_LUPE.w, MINI_LUPE.h);
   c.strokeStyle = 'rgba(232,214,170,0.9)'; c.lineWidth = 1.4;
-  // Lupe
-  c.beginPath(); c.arc(x + 9, y + 9.5, 4.2, 0, Math.PI * 2); c.stroke();
-  c.beginPath(); c.moveTo(x + 12, y + 12.5); c.lineTo(x + 15.5, y + 16); c.stroke();
+  // Lupe (gemalt, bis das Bild geladen ist gezeichnet)
+  const lb = fxSymBild('lupe');
+  if (lb) c.drawImage(lb, x, y + 1, 20, 20);
+  else {
+    c.beginPath(); c.arc(x + 9, y + 9.5, 4.2, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.moveTo(x + 12, y + 12.5); c.lineTo(x + 15.5, y + 16); c.stroke();
+  }
   // drei Stufen: gefüllt bis zur gewählten
   for (let k = 0; k < MINI_STUFEN.length; k++) {
     const bx = x + 20 + k * 7.5, bh = 5 + k * 3.5;

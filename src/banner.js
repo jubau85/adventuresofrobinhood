@@ -3420,7 +3420,7 @@ export function bannerGoto(x, y) {
   const okN = list.length - no.length;
   log(`${bnSelWho(list)}: Dorthin und Stellung halten!${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
   for (const r of no) if (r.text) log(r.text, 'bad');
-  G.fx.push({ kind: 'text', x, y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
+  G.fx.push({ kind: 'text', x, y, text: '⚑', sym: 'halten', color: '#f4e6a0', t: 0, dur: 1.2 });
   return true;
 }
 // W1: Rechtsklick auf einen Feind. In der Schlacht greifen die gewählten Banner genau sein Banner an (bis es flieht oder
@@ -3441,7 +3441,7 @@ export function bannerAngriffAuf(u) {
     const okN = list.length - no.length;
     log(`${bnSelWho(list)}: Angriff auf ${tb.name}!${list.length > 1 && no.length ? ` (${okN} von ${list.length} gehorchen)` : ''}`, okN ? 'info' : 'bad');
     for (const r of no) if (r.text) log(r.text, 'bad');
-    G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', color: '#f4b080', t: 0, dur: 1.3 });
+    G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', sym: 'angriff', color: '#f4b080', t: 0, dur: 1.3 });
     return true;
   }
   const g = u.group;
@@ -3454,7 +3454,7 @@ export function bannerAngriffAuf(u) {
   }
   const gt = GROUP_TYPES[g.type] || {}, wer = g.label || gt.acc || gt.name || 'den Feind';
   log(`${ruheWer(list)}: Angriff auf ${wer}!`, 'info');
-  G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', color: '#f4b080', t: 0, dur: 1.3 });
+  G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.3, text: '⚔', sym: 'angriff', color: '#f4b080', t: 0, dur: 1.3 });
   return true;
 }
 function bnOwnForm(b, f) {

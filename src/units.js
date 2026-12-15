@@ -1349,7 +1349,7 @@ export function updateUnits(dt) {
     // Sichtbar: ab und zu ein grünes Kreuz über dem, der heilt (in der Burg mit Hospiz oder unter der Hand des Feldschers)
     if ((atHome || pflege > 1) && (u._heilFx = (u._heilFx || rand(0, 2.5)) - dt) <= 0) {
       u._heilFx = pflege > 1 ? 0.9 : rand(2.2, 3.4);
-      G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.25, text: '✚', color: '#86d97c', t: 0, dur: 1.3 });
+      G.fx.push({ kind: 'text', x: u.x, y: u.y - 0.25, text: '✚', sym: 'heilung', color: '#86d97c', t: 0, dur: 1.3 });
     }
   };
   regen(p);

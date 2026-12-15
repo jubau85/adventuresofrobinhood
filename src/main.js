@@ -1108,7 +1108,7 @@ function orderDorthin(px, py) {
   const p = G.s.player;
   let fx = wp.x - p.x, fy = wp.y - p.y;
   if (Math.hypot(fx, fy) < 3) { fx = p.dirX || 0.7; fy = p.dirY || 0.7; }
-  if (stelleAuf(wp.x, wp.y, fx, fy, bannerRuheWahl())) G.fx.push({ kind: 'text', x: wp.x, y: wp.y, text: '⚑', color: '#f4e6a0', t: 0, dur: 1.2 });
+  if (stelleAuf(wp.x, wp.y, fx, fy, bannerRuheWahl())) G.fx.push({ kind: 'text', x: wp.x, y: wp.y, text: '⚑', sym: 'halten', color: '#f4e6a0', t: 0, dur: 1.2 });
 }
 // Gefolge und Truppen bei (x, y) aufstellen, die Front quer zu (fx, fy); das Gefolge hinter der Ordnung
 function stelleAuf(x, y, fx, fy, nur) {

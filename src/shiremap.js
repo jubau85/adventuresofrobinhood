@@ -8,6 +8,7 @@ import { MAP, GEO, GEO_SCALE, SETTLEMENTS, geoToTile, MAP_S } from './data.js';
 import { SHIRES } from './shires.js';
 import { drawArms } from './heraldry.js';
 import { tr } from './sprache.js';
+import { sym } from './symbole.js';
 
 const LM_N = MAP / 8, LM_CELL = MAP / LM_N;              // Raster: 8 Kacheln je Zelle
 const LM_REACH = { en: 200 * MAP_S, wa: 200 * MAP_S, sc: 200 * MAP_S, ir: 200 * MAP_S, nd: 144 * MAP_S, fr: 144 * MAP_S, fl: 144 * MAP_S, aq: 144 * MAP_S, ok: 144 * MAP_S, de: 144 * MAP_S, dk: 144 * MAP_S, pl: 144 * MAP_S, se: 176 * MAP_S, no: 176 * MAP_S, hu: 160 * MAP_S, ka: 160 * MAP_S, le: 160 * MAP_S, an: 160 * MAP_S };   // Reichweite in Kacheln
@@ -221,9 +222,9 @@ function lmBind(cv) {
   if (box && !box.querySelector('.lm-zoom')) {
     const leiste = document.createElement('div');
     leiste.className = 'lm-zoom';
-    leiste.innerHTML = '<button type="button" data-lm="rein" title="Näher heran (Mausrad)" aria-label="Näher heran">+</button>'
-      + '<button type="button" data-lm="raus" title="Weiter weg (Mausrad)" aria-label="Weiter weg">−</button>'
-      + '<button type="button" data-lm="alles" title="Ganz Europa zeigen" aria-label="Ganz Europa zeigen">⤢</button>';
+    leiste.innerHTML = '<button type="button" data-lm="rein" title="Näher heran (Mausrad)" aria-label="Näher heran">' + sym('naeher') + '</button>'
+      + '<button type="button" data-lm="raus" title="Weiter weg (Mausrad)" aria-label="Weiter weg">' + sym('weiter') + '</button>'
+      + '<button type="button" data-lm="alles" title="Ganz Europa zeigen" aria-label="Ganz Europa zeigen">' + sym('welt') + '</button>';
     leiste.addEventListener('click', (e) => {
       const b = e.target.closest('[data-lm]'), c2 = box.querySelector('canvas');
       if (!b || !c2) return;

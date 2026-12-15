@@ -43,7 +43,7 @@ import { CASTLE_TYPES, TYPE_IDS, OUTER_ONLY, STACKABLE, PLOT_BUILDINGS, castleTy
 import { partyMembers, equip, unequip, previewEquip, xpNeeded, setPlayerPath, ferryRoutes, ferryCost, sail, laufVon } from './units.js';
 import { seasonIndex, yearOf, clockText, passHours, hourOf } from './sim.js';
 import { buffActive } from './life.js';
-import { drawMap, miniToWorld, mapLod, strohpuppeMalen, ORTSZEICHEN, drawOrtszeichen, ortszeichenArt } from './render.js';
+import { drawMap, miniToWorld, mapLod, strohpuppeMalen, ORTSZEICHEN, drawOrtszeichen, ortszeichenArt, ozVorladen } from './render.js';
 import { herrschaftAt, reichKurz, artName, gebietSitz } from './herrschaften.js';
 import { landAt, flussVereist, inEngland } from './world.js';
 import {
@@ -2862,7 +2862,7 @@ function mapPanel() {
     title: 'Die Karte des Abendlandes', sub: 'Mausrad oder + und − zoomen, Ziehen verschiebt. Weit draußen siehst du die Reiche, näher die Grafschaften und Herrschaften von 1194, ganz nah die Orte, Herren und Heere; dann reist ein Klick zum Ort. Übers Meer geht es nur mit dem Schiff. Fähnchen: die Heerführer mit Mannstärke, gestrichelt ihr Ziel.', tabs: mapTabs(),
     body: `<div class="maplayer" role="group" aria-label="Färbung der Karte"><span class="label">Färbung</span>${MAP_LAYERS.map(([k, n, t]) => `<button class="btn sm${mapState.layer === k ? ' primary' : ''}" data-act="maplayer" data-l="${k}" title="${esc(t)}" aria-pressed="${mapState.layer === k}">${n}</button>`).join('')}<span class="muted maplod" id="maplod"></span></div>
       <div class="mapwrap"><div class="mapbox"><canvas id="bigmap" width="720" height="720" aria-label="Karte des Abendlandes"></canvas>
-      <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" aria-label="Hineinzoomen">+</button><button class="btn sm" data-act="mapzoom" data-d="-1" aria-label="Herauszoomen">−</button><button class="btn sm" data-act="mapzoom" data-d="home" aria-label="Zu dir springen">◎</button></div></div></div>
+      <div class="mapzoom"><button class="btn sm" data-act="mapzoom" data-d="1" title="Hineinzoomen" aria-label="Hineinzoomen">${sym('naeher')}</button><button class="btn sm" data-act="mapzoom" data-d="-1" title="Herauszoomen" aria-label="Herauszoomen">${sym('weiter')}</button><button class="btn sm" data-act="mapzoom" data-d="home" title="Zu dir springen" aria-label="Zu dir springen">${sym('hier')}</button><button class="btn sm" data-act="mapzoom" data-d="alles" title="Ganz Europa zeigen" aria-label="Ganz Europa zeigen">${sym('welt')}</button></div></div></div>
       <p class="legend">${G.mp ? mpLegend() : ''}${FACTION_IDS.map((f) => `<span>${swatch(f)}${FACTIONS[f].short}</span>`).join('')}<span><span class="swatch" style="--c:#ffd65a"></span>${esc(homeName())}</span><span><span class="ring"></span>Auftrag</span><span><span class="ev"></span>Belagerung, Schlacht</span><span><span class="ev gold"></span>Turnier</span>${trips().length ? `<span><span class="swatch" style="--c:${esc(playerColor())};border-radius:50%"></span>Gefährten unterwegs</span>` : ''}<span><span class="dash"></span>Fähre</span></p><p class="legend ortsarten" aria-label="Kartenzeichen der Orte">${ORTSZEICHEN.map(([a, n]) => `<span><canvas class="oz" data-oz="${a}" width="36" height="36" aria-hidden="true"></canvas>${esc(n)}</span>`).join('')}</p><div class="mapinfo" id="mapinfo">${mapInfoHtml()}</div>${eventList()}`,
     after: () => {
       const cv = byId('bigmap');
@@ -2875,10 +2875,13 @@ function mapPanel() {
       const p = G.s.player;
       if (mapState.cx === null) { mapState.cx = p.x; mapState.cy = p.y; }
       // Legende der Ortsarten mit denselben Zeichen wie auf der Karte
-      for (const oc of document.querySelectorAll('canvas.oz')) {
-        const ox = oc.getContext('2d'); ox.clearRect(0, 0, 36, 36);
-        drawOrtszeichen(ox, oc.dataset.oz, 18, 19, 7, oc.dataset.oz === 'einsiedelei' ? '#d8f0a8' : '#c9b48a');
-      }
+      const legende = () => {
+        for (const oc of document.querySelectorAll('canvas.oz')) {
+          const ox = oc.getContext('2d'); ox.clearRect(0, 0, 36, 36);
+          drawOrtszeichen(ox, oc.dataset.oz, 18, 19, 7, oc.dataset.oz === 'einsiedelei' ? '#d8f0a8' : '#c9b48a');
+        }
+      };
+      legende();
       const lodEl = byId('maplod');
       const draw = () => {
         mapView = drawMap(c, w, w, { big: true, zoom: mapState.zoom, cx: mapState.cx, cy: mapState.cy, layer: mapState.layer });
@@ -2889,6 +2892,8 @@ function mapPanel() {
       };
       draw();
       G.ui.redrawMap = draw;
+      // Gemalte Kartenzeichen nachziehen, sobald sie geladen sind
+      ozVorladen().then(() => { if (!cv.isConnected) return; legende(); draw(); });
       const at = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
       // Ziehen verschiebt, Mausrad zoomt um den Mauszeiger, ein Klick ohne Ziehen reist
       let drag = null;
@@ -3368,6 +3373,7 @@ const ACTIONS = {
   kcoast: (d) => { if (sailCoast(G.ui.arg.id, d.to)) closePanel(); },
   mapzoom: (d) => {
     if (d.d === 'home') { mapState.cx = G.s.player.x; mapState.cy = G.s.player.y; mapState.zoom = Math.max(mapState.zoom, 7); }
+    else if (d.d === 'alles') mapState.zoom = 1;
     else mapState.zoom = Math.max(1, Math.min(MAP_ZOOM_MAX, mapState.zoom * (d.d === '1' ? 1.5 : 1 / 1.5)));
     if (G.ui.redrawMap) G.ui.redrawMap();
   },
