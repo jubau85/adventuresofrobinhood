@@ -1,5 +1,5 @@
 // Wappen: Schild in der Wappenfarbe, darauf ein Tier oder Zeichen in Gold oder Silber.
-// Die Wappenbilder sind gemalt (assets/wappen, geschnitten mit tools/wappenbilder.py). Jedes gibt es außerdem als
+// Die Wappenbilder sind gemalt (assets/wappen; seit 0.8.75 von Recraft, aufbereitet mit tools/wappenbilder_recraft.py). Jedes gibt es außerdem als
 // SVG-Pfad in einem Feld von 100 × 100, der einspringt, solange ein Bild noch lädt.
 // Zeitgenössische Wappen (seit 0.8.42, wappen1194.js) können mehr: ein Heroldsbild (teil: Balken, Pfahl, Schrägbalken,
 // Sparren, Kreuz, Schildhaupt, Bord, geteilt, gespalten, geviert, Schach, Feh, Pfähle, Balken, Rauten) in einer
@@ -161,7 +161,7 @@ const fillOf = (f, arms) => (f === 'm' ? inkOf(arms) : f === 'f' ? arms.field : 
 const inkPainted = (arms) => !arms.ink || arms.ink === 'gold' || arms.ink === 'silber';
 const artMetal = (arms) => (arms.ink === 'gold' || arms.ink === 'silber' ? arms.ink : arms.metal);
 
-// Gemalte Wappenbilder (tools/wappenbilder.py), je in Gold und Silber; der Rabe ist in beiden schwarz. Solange ein
+// Gemalte Wappenbilder (tools/wappenbilder_recraft.py), je in Gold und Silber; der Rabe ist in beiden schwarz. Solange ein
 // Bild nicht geladen ist (oder ohne Bilder), zeichnen die Pfade oben dasselbe Wappenbild.
 const CHARGE_ART = {
   loewe: ['assets/wappen/loewe_gold.webp', 'assets/wappen/loewe_silber.webp'],
@@ -188,7 +188,10 @@ function chargeArt(id, metal) {
   return im.complete && im.naturalWidth ? im : null;
 }
 // Alle Bilder gleich anfordern, damit sie beim ersten Zeichnen schon da sind
-export function preloadChargeArt() { for (const id of Object.keys(CHARGE_ART)) { chargeArt(id, 'gold'); chargeArt(id, 'silber'); } }
+export function preloadChargeArt() {
+  for (const id of Object.keys(CHARGE_ART)) { chargeArt(id, 'gold'); chargeArt(id, 'silber'); }
+  for (const d of Object.values(RITTER_BILD)) d.src.forEach(ritterImg);
+}
 // Breite und Höhe des Bildes als Anteil der Feldgröße (für die Helmzier, die auf dem Helm stehen soll)
 export function chargeFit(arms) {
   const im = arms && inkPainted(arms) && chargeArt(arms.charge, artMetal(arms));
@@ -533,6 +536,66 @@ function msCap(c) {
   c.closePath();
 }
 
+// Gemalter Ritter (Recraft, Stil „Occidens Buchmalerei“, aufbereitet mit tools/ritterbild.py), die Ritterin ist dasselbe
+// Bild mit Zopf. Waffenrock, Schild, Banner und Pferdedecke sind darin blau gemalt und werden hier in der Wappenfarbe neu
+// getönt: <name>_ton trägt die Helligkeit dieser Flächen (128 = Wappenfarbe), <name>_decke die Fläche, auf der die
+// Wappenbilder gestreut stehen, <name>_tinte die Tintenlinien, die zuletzt obenauf kommen. Lagen der Wappenbilder als
+// Anteil der Bildbreite (x, Größe) und Bildhöhe (y). Solange die Bilder laden, zeichnet drawKnightPlate wie bisher.
+const RITTER_BILD = {
+  ritter: {
+    src: ['assets/ritter/ritter.webp', 'assets/ritter/ritter_ton.webp', 'assets/ritter/ritter_decke.webp', 'assets/ritter/ritter_tinte.webp'],
+    lagen: { schild: [0.5699, 0.4335, 0.2167], banner: [[0.72, 0.0819, 0.0754], [0.5667, 0.0945, 0.0744], [0.4133, 0.1477, 0.0754]],
+      decke: [[0.2333, 0.5837], [0.32, 0.5837], [0.19, 0.6459], [0.71, 0.6459], [0.1467, 0.7081], [0.6667, 0.7081], [0.1033, 0.7703], [0.2767, 0.7703], [0.71, 0.7703], [0.1467, 0.8325], [0.2333, 0.8325], [0.32, 0.8325], [0.1033, 0.8947]], decke_s: 0.0567 },
+  },
+  ritterin: {
+    src: ['assets/ritter/ritterin.webp', 'assets/ritter/ritterin_ton.webp', 'assets/ritter/ritterin_decke.webp', 'assets/ritter/ritterin_tinte.webp'],
+    lagen: { schild: [0.5699, 0.4346, 0.2167], banner: [[0.72, 0.0833, 0.0754], [0.5667, 0.0965, 0.0734], [0.4133, 0.1505, 0.0754]],
+      decke: [[0.2333, 0.5851], [0.19, 0.6475], [0.71, 0.6475], [0.1467, 0.7098], [0.6667, 0.7098], [0.71, 0.7722], [0.1467, 0.8345], [0.2333, 0.8345], [0.1033, 0.8969]], decke_s: 0.0567 },
+  },
+};
+const ritterImgs = {};
+function ritterImg(src) {
+  if (typeof Image === 'undefined') return null;
+  let im = ritterImgs[src];
+  if (!im) { im = new Image(); im.decoding = 'async'; im.src = src; ritterImgs[src] = im; }
+  return im.complete && im.naturalWidth ? im : null;
+}
+// Fertig getöntes Bild je Wappen (die letzten paar), erst wenn Ritter und Wappenbild geladen sind
+const ritterCache = new Map();
+function ritterBild(arms, female) {
+  if (typeof document === 'undefined') return null;
+  const def = RITTER_BILD[female ? 'ritterin' : 'ritter'];
+  const ims = def.src.map(ritterImg);
+  if (ims.some((im) => !im)) return null;
+  if (arms.charge && inkPainted(arms) && CHARGE_ART[arms.charge] && !chargeArt(arms.charge, artMetal(arms))) return null;
+  const key = `${female ? 'w' : 'm'}|${armsKey(arms)}`;
+  let cv = ritterCache.get(key);
+  if (cv) return cv;
+  const [base, ton, decke, tinte] = ims, W = base.naturalWidth, H = base.naturalHeight, L = def.lagen;
+  const neu = () => { const x = document.createElement('canvas'); x.width = W; x.height = H; return x; };
+  // Farbschicht: die Wappenfarbe mit Falten und Lichtern des Bildes, nur auf den blau gemalten Flächen
+  const fl = neu(), f = fl.getContext('2d');
+  f.fillStyle = fieldHex(arms); f.fillRect(0, 0, W, H);
+  f.globalCompositeOperation = 'hard-light'; f.drawImage(ton, 0, 0);
+  f.globalCompositeOperation = 'destination-in'; f.drawImage(ton, 0, 0);
+  f.globalCompositeOperation = 'source-over';
+  if (arms.charge) {
+    // gestreut auf der Decke, beschnitten auf ihre Fläche; dann die Banner und groß der Schild
+    const st = neu(), s = st.getContext('2d');
+    for (const [x, y] of L.decke) drawCharge(s, arms, x * W, y * H, L.decke_s * W);
+    s.globalCompositeOperation = 'destination-in'; s.drawImage(decke, 0, 0);
+    f.drawImage(st, 0, 0);
+    for (const [x, y, g] of L.banner) drawCharge(f, arms, x * W, y * H, g * W);
+    drawCharge(f, arms, L.schild[0] * W, L.schild[1] * H, L.schild[2] * W * 0.72);
+  }
+  cv = neu();
+  const c = cv.getContext('2d');
+  c.drawImage(base, 0, 0); c.drawImage(fl, 0, 0); c.drawImage(tinte, 0, 0);
+  if (ritterCache.size >= 6) ritterCache.delete(ritterCache.keys().next().value);
+  ritterCache.set(key, cv);
+  return cv;
+}
+
 export function drawKnightPlate(c, w, h, arms, t = 0, opt = {}) {
   const k = Math.min(w / PLATE_W, h / PLATE_H);
   c.save();
@@ -544,6 +607,15 @@ export function drawKnightPlate(c, w, h, arms, t = 0, opt = {}) {
   const lanceCol = white ? metal : MS.rot;
   msTitle(c, opt.title);
   const [ix0, iy0, ix1, iy1] = msFrame(c, true);
+  // Der gemalte Ritter füllt den Rahmen in der Breite; ohne ihn (lädt noch) der gezeichnete mit Rosenranke
+  const bild = ritterBild(arms, !!opt.female);
+  if (bild) {
+    const iw = ix1 - ix0, ih = iw * bild.height / bild.width;
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(bild, ix0, iy0 + Math.max(0, (iy1 - iy0 - ih) / 2), iw, ih);
+    c.restore();
+    return;
+  }
   c.save(); c.beginPath(); c.rect(ix0, iy0, ix1 - ix0, iy1 - iy0); c.clip();
   msVine(c);
   c.restore();
