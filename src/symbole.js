@@ -351,10 +351,44 @@ const SYM_FARBIG = {
     '<path d="M16 8l-2.4 5.4-3-3z" fill="url(#syR)" stroke-width=".9"/><path d="M8 16l2.4-5.4 3 3z" fill="url(#syB)" stroke-width=".9"/><circle cx="12" cy="12" r=".9" fill="url(#syG)" stroke-width=".7"/>',
 };
 
+// Gemalte Fassungen der farbigen Symbole (Buchmalerei, 128 px). Jeder Pfad steht ausgeschrieben da, damit
+// tools/build.mjs die Bilder findet: in der Einzelseite eingebettet, in der Desktop-Fassung als Datei daneben.
+// Ohne Bild gilt die gezeichnete Fassung aus SYM_FARBIG
+const SYM_BILD = {
+  gold: 'assets/symbole/gold.webp', ruhm: 'assets/symbole/ruhm.webp', leben: 'assets/symbole/leben.webp',
+  gefolge: 'assets/symbole/gefolge.webp', ladung: 'assets/symbole/ladung.webp', sonne: 'assets/symbole/sonne.webp',
+  mond: 'assets/symbole/mond.webp', uhr: 'assets/symbole/uhr.webp', wolke: 'assets/symbole/wolke.webp',
+  auftrag: 'assets/symbole/auftrag.webp', politik: 'assets/symbole/politik.webp', karte: 'assets/symbole/karte.webp',
+  chronik: 'assets/symbole/chronik.webp', pferd: 'assets/symbole/pferd.webp', folgen: 'assets/symbole/folgen.webp',
+  halten: 'assets/symbole/halten.webp', angriff: 'assets/symbole/angriff.webp',
+  rueckzug: 'assets/symbole/rueckzug.webp', zeitraffer: 'assets/symbole/zeitraffer.webp',
+  musik: 'assets/symbole/musik.webp', ton: 'assets/symbole/ton.webp', menue: 'assets/symbole/menue.webp',
+  hilfe: 'assets/symbole/hilfe.webp', info: 'assets/symbole/info.webp', warnung: 'assets/symbole/warnung.webp',
+  lupe: 'assets/symbole/lupe.webp', auge: 'assets/symbole/auge.webp', markt: 'assets/symbole/markt.webp',
+  amboss: 'assets/symbole/amboss.webp', truppen: 'assets/symbole/truppen.webp', banner: 'assets/symbole/banner.webp',
+  wagen: 'assets/symbole/wagen.webp', burg: 'assets/symbole/burg.webp', turm: 'assets/symbole/turm.webp',
+  hammer: 'assets/symbole/hammer.webp', kelch: 'assets/symbole/kelch.webp', fass: 'assets/symbole/fass.webp',
+  familie: 'assets/symbole/familie.webp', krone: 'assets/symbole/krone.webp', wappen: 'assets/symbole/wappen.webp',
+  ort: 'assets/symbole/ort.webp', lorbeer: 'assets/symbole/lorbeer.webp', zahnrad: 'assets/symbole/zahnrad.webp',
+  feder: 'assets/symbole/feder.webp', kerker: 'assets/symbole/kerker.webp', schiff: 'assets/symbole/schiff.webp',
+  zelt: 'assets/symbole/zelt.webp', sprechen: 'assets/symbole/sprechen.webp', schwert: 'assets/symbole/schwert.webp',
+  schild: 'assets/symbole/schild.webp', ruestung: 'assets/symbole/ruestung.webp',
+  stiefel: 'assets/symbole/stiefel.webp', bogen: 'assets/symbole/bogen.webp',
+  erfahrung: 'assets/symbole/erfahrung.webp', brief: 'assets/symbole/brief.webp',
+  geschenk: 'assets/symbole/geschenk.webp', feuer: 'assets/symbole/feuer.webp', haus: 'assets/symbole/haus.webp',
+  kirche: 'assets/symbole/kirche.webp', tor: 'assets/symbole/tor.webp', holz: 'assets/symbole/holz.webp',
+  stein: 'assets/symbole/stein.webp', eisen: 'assets/symbole/eisen.webp', getreide: 'assets/symbole/getreide.webp',
+  ziel: 'assets/symbole/ziel.webp', schluessel: 'assets/symbole/schluessel.webp', laden: 'assets/symbole/laden.webp',
+  tafel: 'assets/symbole/tafel.webp', maus: 'assets/symbole/maus.webp', tasten: 'assets/symbole/tasten.webp',
+  kompass: 'assets/symbole/kompass.webp',
+};
+
 // Alle Symbole als ein unsichtbares SVG am Anfang von <body>; mehrfaches Einhängen schadet nicht
 export function symSprite() {
   return `<svg id="sym-sprite" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>${symFarbDefs()}${
-    Object.entries(SYM_PFADE).map(([n, p]) => SYM_FARBIG[n]
+    Object.entries(SYM_PFADE).map(([n, p]) => SYM_BILD[n]
+      ? `<symbol id="s-${n}" viewBox="0 0 24 24"><image href="${SYM_BILD[n]}" width="24" height="24" preserveAspectRatio="xMidYMid meet"/></symbol>`
+      : SYM_FARBIG[n]
       ? `<symbol id="s-${n}" viewBox="0 0 24 24" fill="none" stroke="${SYM_TINTE}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">${SYM_FARBIG[n]}</symbol>`
       : `<symbol id="s-${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</symbol>`).join('')
   }</defs></svg>`;
