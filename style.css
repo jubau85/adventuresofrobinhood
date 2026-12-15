@@ -74,6 +74,12 @@ kbd { font-family: var(--font-ui); font-size: 0.72em; padding: 0 0.35em; border:
 #hud-mode { color: #fbeedd; background: var(--rubrik); padding: 0 8px; border-radius: 1px; font-family: var(--font-caps); font-size: 14px; font-weight: 700; letter-spacing: 0.04em; }
 /* Symbole (symbole.js): Strichzeichnungen in der Schriftfarbe, 1em groß */
 .sym { display: inline-block; width: 1em; height: 1em; flex: none; vertical-align: -0.14em; }
+/* Gemalte Pfeilspitze zeigt nach oben; gedreht für unten, links, rechts */
+.sym.unten { transform: rotate(180deg); }
+.sym.links { transform: rotate(-90deg); }
+.sym.rechts { transform: rotate(90deg); }
+.sym.stern { width: 1.1em; height: 1.1em; margin: 0 -0.08em; vertical-align: -0.2em; }
+.sterne { white-space: nowrap; }
 .ico { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; }
 .ico .sym { width: 100%; height: 100%; vertical-align: 0; }
 .ico.c-gold { color: var(--gold); }
@@ -489,6 +495,8 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
   background: #f3e6c4; color: var(--rubrik); font: 700 18px/1 var(--font-body);
   box-shadow: 0 0 0 1px #6b4a26, inset 0 0 0 2px #f3e6c4, inset 0 0 0 3px rgba(179, 138, 52, 0.8); transition: background-color 0.12s, color 0.12s; }
 .close:hover { background: var(--rubrik); color: #fbeedd; box-shadow: 0 0 0 1px #4e110a, inset 0 0 0 2px var(--rubrik), inset 0 0 0 3px rgba(232, 180, 90, 0.6); }
+.close .sym { width: 20px; height: 20px; vertical-align: 0; }
+.close:hover .sym { filter: drop-shadow(0 0 1px #fbeedd) drop-shadow(0 0 1px #fbeedd); }
 /* Reiter: eckige Felder auf einer Linie; der gewählte hell, mit roter Oberkante und roter Schrift */
 .tabs { display: flex; flex-wrap: wrap; gap: 1px; padding: 0 6px; border-bottom: 1px solid rgba(107, 74, 38, 0.6); }
 .tab { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; position: relative; top: 1px; padding: 7px 10px 7px;
@@ -898,6 +906,8 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
   font-family: var(--font-ui); font-weight: 600; font-size: 14px;
 }
 .music-toggle:hover { background: rgba(20,12,8,0.85); }
+.music-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.music-toggle .sym { width: 17px; height: 17px; }
 /* Versionsnummer im Startmenü, unten links */
 .version-tag {
   position: fixed; z-index: 31; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); margin: 0;

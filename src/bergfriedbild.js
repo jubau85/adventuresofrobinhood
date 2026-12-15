@@ -8,6 +8,7 @@
 // Brunnenschacht.
 import { G, playerColor } from './state.js';
 import { GOODS } from './data.js';
+import { sym } from './symbole.js';
 import { ROOMS, ROOM_IDS, ROOM_MAX, ROOM_LOOK, STUFE_NAME, KEEP_FLOORS, roomLv, roomCon, roomBlock, roomCost, roomDays, roomNeed, roomEffText, keepName } from './bergfried.js';
 import { KEEP_BILD } from './bergfried_bilder.js';
 
@@ -237,8 +238,8 @@ export function keepRaumView(id, zeige = null) {
       <p class="muted">${bfEsc(ROOM_LOOK[id][nx])} Kosten: ${bfEsc(bfCost(roomCost(id, nx)))}, ${roomDays(id, nx)} ${roomDays(id, nx) === 1 ? 'Tag' : 'Tage'}${C.level < roomNeed(id, nx) ? `; braucht die ${BF_BURG[roomNeed(id, nx)]}` : ''}.</p>
       <button class="btn" data-act="room" data-r="${id}" ${why ? `disabled title="${bfEsc(why)}"` : ''}>${lv ? `Auf Stufe ${nx} ausbauen` : 'Einrichten'}</button>${why ? ` <span class="muted">${bfEsc(why)}</span>` : ''}`;
   }
-  return `<div class="kraum-kopf"><button class="btn" data-act="kzurueck">◂ Zum Querschnitt</button>
-      <span class="kraum-nav"><button class="btn" data-act="kraum" data-r="${prev}" title="${bfEsc(ROOMS[prev].name)}">◂</button><button class="btn" data-act="kraum" data-r="${next}" title="${bfEsc(ROOMS[next].name)}">▸</button></span></div>
+  return `<div class="kraum-kopf"><button class="btn" data-act="kzurueck">${sym('pfeil', 'links')} Zum Querschnitt</button>
+      <span class="kraum-nav"><button class="btn" data-act="kraum" data-r="${prev}" title="${bfEsc(ROOMS[prev].name)}" aria-label="${bfEsc(ROOMS[prev].name)}">${sym('pfeil', 'links')}</button><button class="btn" data-act="kraum" data-r="${next}" title="${bfEsc(ROOMS[next].name)}" aria-label="${bfEsc(ROOMS[next].name)}">${sym('pfeil', 'rechts')}</button></span></div>
     <div class="kraum-bild${locked ? ' zu' : ''}">${bild ? `<img src="${bild}" alt="${bfEsc(r.name)}">` : ''}${n !== lv ? `<div class="kraum-hinweis">Vorschau: Stufe ${n}, ${STUFE_NAME[n]}</div>` : ''}${busy ? '<div class="kraum-hinweis gold">Gerüste und Handwerker: hier wird gebaut</div>' : ''}</div>
     <div class="kraum-vorschau">${vorschau}</div>
     <h3>${bfEsc(r.name)} <span class="ksterne">${sterne}</span> <span class="muted">${lv ? STUFE_NAME[lv] : locked ? `ab ${BF_BURG[r.lv]}` : 'noch nicht eingerichtet'}</span></h3>

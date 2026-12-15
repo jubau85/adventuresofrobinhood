@@ -27,6 +27,10 @@ const SYM_PFADE = {
   weiter: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5M8 10.5h5"/>',
   hier: '<path d="M8 21V4"/><path d="M8 4l10 3-10 3"/><path d="M4 21h9"/>',
   welt: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 12v9"/>',
+  schliessen: '<path d="M6 6l12 12M18 6L6 18"/>',
+  stern: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/>',
+  pfeil: '<path d="M12 4l7 15-7-4.5L5 19z"/>',
+  bereit: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/>',
   heilung: '<path d="M8 7h8v2c2.6 1.2 3.6 3.3 3.6 5.4 0 3.6-3.4 5.8-7.6 5.8s-7.6-2.2-7.6-5.8C4.4 12.3 5.4 10.2 8 9z"/><path d="M8 7c0-1.3 1.8-2.2 4-2.2s4 .9 4 2.2"/><path d="M12 11.5v5M9.5 14h5"/>',
   musik: '<path d="M9 18V5.2l11-2.2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M9 9l11-2.2"/>',
   ton: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11"/>',
@@ -385,7 +389,7 @@ const SYM_BILD = {
   stein: 'assets/symbole/stein.webp', eisen: 'assets/symbole/eisen.webp', getreide: 'assets/symbole/getreide.webp',
   ziel: 'assets/symbole/ziel.webp', schluessel: 'assets/symbole/schluessel.webp', laden: 'assets/symbole/laden.webp',
   tafel: 'assets/symbole/tafel.webp', maus: 'assets/symbole/maus.webp', tasten: 'assets/symbole/tasten.webp',
-  kompass: 'assets/symbole/kompass.webp', heilung: 'assets/symbole/heilung.webp',
+  kompass: 'assets/symbole/kompass.webp', heilung: 'assets/symbole/heilung.webp', schliessen: 'assets/symbole/schliessen.webp', stern: 'assets/symbole/stern.webp', pfeil: 'assets/symbole/pfeil.webp', bereit: 'assets/symbole/bereit.webp',
   naeher: 'assets/symbole/naeher.webp', weiter: 'assets/symbole/weiter.webp', hier: 'assets/symbole/hier.webp', welt: 'assets/symbole/welt.webp',
 };
 // Pfad des gemalten Bildes (für Zeichen auf der Spielfläche, render.js)

@@ -11,6 +11,7 @@ import { mpLobbyHost, mpLobbyJoin, mpLobbyChoose, mpLobbyStart, mpLobbyLeave, mp
 import { drawLobbyMap, lobbyMapPick, lobbyMapSeatPos } from './shiremap.js';
 import { START_CASTLES, START_IDS } from './castle.js';
 import { DIFFICULTY } from './lehen.js';
+import { sym } from './symbole.js';
 
 let lbHooks = null, lbStep = 'wahl', lbStatus = '', lbProfile = null, lbSig = '', lbSigArms = '', lbNameT = null, lbHover = null, lbMapReq = 0, lbLanOn = false, lbLanGames = [];
 let lbSteamBusy = false, lbSteamOpen = false, lbSteamNote = '';
@@ -380,7 +381,7 @@ function renderLobbyParts() {
     return `<tr${p.id === me.id ? ' class="me"' : ''}>
       <td><span class="lb-mini">${armsSVG(p.arms || { field: p.color || '#888', metal: 'gold', charge: 'loewe' }, 20, esc(p.name))}</span>${esc(p.name)}${p.host ? ' <span class="lb-tag">Gastgeber</span>' : ''}${p.id === me.id ? ' <span class="lb-tag">du</span>' : ''}</td>
       <td>${st ? `${esc(st.name)} <span class="lb-sub">(${esc(st.castle)})</span>` : '–'}</td>
-      <td>${p.ready ? '✔' : '…'}</td></tr>`;
+      <td>${p.ready ? `<span title="Bereit">${sym('bereit')}</span>` : '…'}</td></tr>`;
   }).join(''));
   // Ritter und Grafschaft aus dem Spielstand stehen fest
   for (const id of ['lb-name', 'lb-seat']) { const el = byId(id); if (el) el.disabled = !!me.fixed; }

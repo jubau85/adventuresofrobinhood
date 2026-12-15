@@ -36,6 +36,7 @@ import { initWeather, updateWeather, precip } from './weather.js';
 import { strassenBauTick } from './strassen.js';
 import { updateCheats, cheatDo, teleport } from './cheats.js';
 import { fixedWidth, showFps, setOpt, opts } from './optionen.js';
+import { sym } from './symbole.js';
 import { spracheStart, SPRACHEN, sprache, spracheWahl, setSprache, spracheName } from './sprache.js';
 import { abroadCheck } from './nordsee.js';
 import { flotteAnBord, flotteAnlanden, flotteKlick, flotteNahe, flotteEinschiffen, flottePrompt } from './flotte.js';
@@ -583,7 +584,7 @@ function testBigBattle() {
 function updateMusicButtons() {
   const on = musicEnabled();
   const t = byId('btn-music-title');
-  t.textContent = on ? '♪ Musik an' : '♪ Musik aus';
+  t.innerHTML = `${sym('musik')}<span>${on ? 'Musik an' : 'Musik aus'}</span>`;
   t.setAttribute('aria-pressed', String(on));
   const tool = document.querySelector('[data-tool="music"]');
   if (tool) tool.classList.toggle('on', on);
