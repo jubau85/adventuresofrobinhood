@@ -598,6 +598,7 @@ const TAB_SYM = {
   lager: 'fass', ruest: 'ruestung', bergfried: 'turm', familie: 'familie', banner: 'banner', reisen: 'wagen', list: 'liste', uebersicht: 'auge',
   map: 'karte', herren: 'wappen', krieg: 'angriff', grafschaften: 'ort', mitspieler: 'sprechen', alle: 'chronik', kampf: 'schwert', erfolge: 'lorbeer',
   ladung: 'ladung', sonst: 'feder', fahrt: 'schiff', werft: 'schiff', wege: 'wagen', fuhr: 'wagen', start: 'kompass', steuerung: 'tasten', tipps: 'feder', lexikon: 'liste',
+  feste: 'musik', leute: 'haus', betriebe: 'zahnrad',
 };
 // Worum geht es hier? Kurze Erklärung je Tafel und Reiter; beim ersten Öffnen einer Tafel von selbst, sonst mit „?“
 const HILFE = {
@@ -755,7 +756,10 @@ function renderPanel() {
     if (frei) { G.ui.tab = frei[0]; out = bau(); }
   }
   const ps = k === 'town' && G.ui.arg && G.ui.arg.type === 'burg' ? 'burg' : PANEL_SYM[k];
-  byId('panel-title').innerHTML = `${ps ? sym(ps, 'ptitle') : ''}${esc(out.title)}`;
+  // Symbol der Tafel im Medaillon links vom Titel; nur neu setzen, wenn es wechselt (sonst flackert der Schatten)
+  const med = byId('panel-medaillon');
+  if (med && med.dataset.zeichen !== (ps || '')) { med.dataset.zeichen = ps || ''; med.innerHTML = ps ? sym(ps) : ''; med.hidden = !ps; }
+  byId('panel-title').textContent = out.title;
   byId('panel-sub').innerHTML = out.sub || '';
   byId('panel-tabs').innerHTML = (out.tabs || []).map(([id, label]) => { const r = rs(id); return `<button class="tab${id === G.ui.tab ? ' active' : ''}${r ? ' gesperrt' : ''}" data-act="tab" data-tab="${id}"${r ? ` aria-disabled="true"${tipText(label.replace(/ \(.*\)$/, ''), r)}` : ''}>${TAB_SYM[id] ? sym(TAB_SYM[id]) : ''}${esc(label)}</button>`; }).join('');
   byId('panel-tabs').hidden = !(out.tabs && out.tabs.length > 1);
@@ -3276,7 +3280,7 @@ const ACTIONS = {
   pvpja: (d) => { pvpAccept(d.seat); refreshPanel(); },
   pvpnein: (d) => { pvpDecline(d.seat); refreshPanel(); },
   pvpgold: (d) => { pvpGift(d.seat, Number(d.g)); refreshPanel(); },
-  tab: (d) => { const r = fokusSperre(`reiter:${G.ui.panel}:${d.tab}`); if (r) { log(r, 'info'); return; } truhenKlang(G.ui.panel, G.ui.tab, d.tab); G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); byId('panel-body').scrollTop = 0; },
+  tab: (d) => { const r = fokusSperre(`reiter:${G.ui.panel}:${d.tab}`); if (r) { log(r, 'info'); return; } truhenKlang(G.ui.panel, G.ui.tab, d.tab); G.ui.tab = d.tab; G.ui.keepRaum = null; G.ui.keepStufe = null; refreshPanel(); const pb = byId('panel-body'); pb.scrollTop = 0; pb.classList.remove('wechsel'); void pb.offsetWidth; pb.classList.add('wechsel'); },
   chronik: () => openPanel('chronik'),
   gift: () => giveGift(G.ui.arg),
   herrgabe: (d) => { herrGeschenk(d.b); refreshPanel(); },

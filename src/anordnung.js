@@ -166,4 +166,23 @@ export function initAnordnung() {
   }
   window.addEventListener('resize', allePlatzieren);
   allePlatzieren();
+  // Befehlsleiste in einer Zeile halten: erst Tastenkürzel weglassen, dann die Beschriftungen (je nach Breite und Sprache)
+  if (bar) {
+    window.addEventListener('resize', () => leisteEinpassen(bar));
+    // erst im nächsten Bild prüfen, sonst meldet der Browser eine Schleife im ResizeObserver
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(() => leisteEinpassen(bar))).observe(bar);
+    leisteEinpassen(bar);
+  }
+}
+function leisteBricht(bar) {
+  const ks = [...bar.children].filter((b) => b.offsetParent);
+  if (ks.length < 2) return false;
+  const t0 = ks[0].offsetTop;
+  return ks.some((b) => Math.abs(b.offsetTop - t0) > 4);
+}
+export function leisteEinpassen(bar = document.getElementById('toolbar')) {
+  if (!bar) return;
+  bar.classList.remove('leiste-eng', 'leiste-knapp');
+  if (leisteBricht(bar)) bar.classList.add('leiste-eng');
+  if (leisteBricht(bar)) bar.classList.add('leiste-knapp');
 }
