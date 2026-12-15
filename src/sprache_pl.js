@@ -991,7 +991,7 @@ export const PL_TEXTE = {
   "{} ist auf Reisen (Reiter „Reisen & Handel“).": "{1} jest w podróży (zakładka „Podróże i handel”).",
   "Entlassen": "Odpraw",
   "Im Feld ({}/{})": "W polu ({1}/{2})",
-  "{} · Lebenskraft {}": "{1} · żywotność {2}",
+  "{} · Lebenskraft {}": "{1} · Żywotność {2}",
   "Aus der Truhe anlegen": "Załóż ze skrzyni",
   "Kastellane": "Kasztelanowie",
   "Unterwegs": "W drodze",

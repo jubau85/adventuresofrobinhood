@@ -995,7 +995,7 @@ export const EN_TEXTE = {
   "{} ist auf Reisen (Reiter „Reisen & Handel“).": "{1} is travelling (tab “Travel & trade”).",
   "Entlassen": "Dismiss",
   "Im Feld ({}/{})": "In the field ({1}/{2})",
-  "{} · Lebenskraft {}": "{1} · vitality {2}",
+  "{} · Lebenskraft {}": "{1} · Vitality {2}",
   "Aus der Truhe anlegen": "Equip from the chest",
   "Kastellane": "Castellans",
   "Unterwegs": "Travelling",

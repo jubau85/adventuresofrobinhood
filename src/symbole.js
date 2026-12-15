@@ -88,28 +88,28 @@ const SYM_PFADE = {
 };
 
 // ---------------------------------------------------------------- Farbige Fassung (Buchmalerei)
-// Tintenrand, Pigmentfarben als Verläufe, Licht von links oben. Was hier fehlt (Haken, Kreuz, Plus …), bleibt
-// eine einfarbige Strichzeichnung in der Schriftfarbe.
-const SYM_TINTE = '#3a2414';
-// Verläufe: hell oben links, dunkel unten rechts; 'v' = senkrecht (Flammen)
+// Tintenrand und flach aufgetragene Pigmente wie in den Handschriften: nur ein leichter Schatten nach rechts unten,
+// Lichter als feine Bleiweiß-Striche. Was hier fehlt (Haken, Kreuz, Plus …), bleibt eine einfarbige Strichzeichnung.
+const SYM_TINTE = '#2b1a0e';
+// Je Pigment: Licht, Grundton, Schatten (eng beieinander, damit die Fläche flach wirkt); 'v' = senkrecht (Flammen)
 const SYM_VERLAEUFE = {
-  syG: ['#fde89a', '#e6ad3a', '#a5651a'],    // Blattgold
-  syGd: ['#e8b14a', '#b87a22', '#7a4a10'],   // Gold im Schatten
-  syR: ['#f4846a', '#c9392b', '#7c1b14'],    // Zinnober
-  syB: ['#9cc3f0', '#4274c4', '#1d3a78'],    // Azurit
-  syV: ['#a9dc8f', '#4f9e4b', '#255a2b'],    // Grünspan
-  syS: ['#ffffff', '#c4ccd4', '#66737f'],    // Stahl
-  sySd: ['#c9d0d7', '#6f7b87', '#363e47'],   // dunkler Stahl
-  syW: ['#e6ae74', '#ad6d37', '#5f3518'],    // Holz
-  syL: ['#9a6a45', '#5e3a22', '#2e1a0e'],    // Leder
-  syP: ['#fffaf0', '#f1dcaa', '#c9a463'],    // Pergament
-  syPd: ['#f6e6be', '#dcbf84', '#a9844a'],   // Pergament im Schatten
-  syK: ['#fbe4c4', '#e8b88a', '#b07a4c'],    // Haut
-  sySack: ['#f0d29c', '#c09358', '#7d5630'], // Sackleinen
-  syGlas: ['#f4fbff', '#cfe6f2', '#94bfd6'], // Glas
-  syWand: ['#fbf1d8', '#e4cfa0', '#b39466'], // Lehmwand
-  syStein: ['#f2ede3', '#bdb3a2', '#7a7262'],// Kalkstein
-  syF: ['#e8502a', '#f6a12a', '#ffe680', 'v'], // Flamme: Spitze rot, unten hell
+  syG: ['#eec962', '#d6a73e', '#b8872a'],    // Blattgold
+  syGd: ['#d4a24a', '#b57f2c', '#93621c'],   // Gold im Schatten
+  syR: ['#c8452f', '#b2311f', '#962617'],    // Mennige/Zinnober
+  syB: ['#3d62a8', '#2d4f92', '#22407a'],    // Lapis/Azurit
+  syV: ['#5a9466', '#437e54', '#336843'],    // Grünspan
+  syS: ['#e6e9ec', '#c3c9cf', '#9aa3ab'],    // Silber/Stahl
+  sySd: ['#a8b0b8', '#87919b', '#69737d'],   // dunkler Stahl
+  syW: ['#bd8450', '#a56c3a', '#87552c'],    // Holz
+  syL: ['#7c5438', '#654128', '#4f311d'],    // Leder
+  syP: ['#faf1dc', '#efdfb6', '#ddc590'],    // Pergament
+  syPd: ['#ecd8aa', '#dcc18a', '#c3a46c'],   // Pergament im Schatten
+  syK: ['#f2d2b2', '#e5bb93', '#cfa077'],    // Haut
+  sySack: ['#d9b984', '#c29960', '#a37c48'], // Sackleinen
+  syGlas: ['#eaf4f8', '#d2e6ef', '#b3d2e0'], // Glas
+  syWand: ['#f5e9cf', '#e6d2a6', '#cdb488'], // Lehmwand
+  syStein: ['#e2dccf', '#cac1b0', '#aca290'],// Kalkstein
+  syF: ['#c33e1f', '#e2802a', '#f1c656', 'v'], // Flamme: Spitze rot, unten hell
 };
 // Umrisse, an denen Füllungen enden (Wappenschild)
 const SYM_KLIPS = {
@@ -122,8 +122,8 @@ function symFarbDefs() {
     Object.entries(SYM_KLIPS).map(([id, d]) => `<clipPath id="${id}"><path d="${d}"/></clipPath>`).join('');
 }
 
-// Glanzlicht: kurzer weißer Bogen
-const symGlanz = (d, w = 1.1, o = 0.7) => `<path d="${d}" fill="none" stroke="#fff" stroke-opacity="${o}" stroke-width="${w}"/>`;
+// Licht: feiner Bleiweiß-Strich statt Glanz (schmaler und matter als ein Glanzlicht)
+const symGlanz = (d, w = 1.1, o = 0.7) => `<path d="${d}" fill="none" stroke="#fffaf0" stroke-opacity="${(o * 0.5).toFixed(2)}" stroke-width="${(w * 0.6).toFixed(2)}"/>`;
 // Dicker Strich mit Tintenrand (Bogen, Ringe, Stäbe): erst Tinte, darüber die Farbe
 const symZug = (d, farbe, w = 2) => `<path d="${d}" fill="none" stroke="${SYM_TINTE}" stroke-width="${(w + 1.3).toFixed(2)}"/><path d="${d}" fill="none" stroke="${farbe}" stroke-width="${w}"/>`;
 function symStrahlen(cx, cy, r0, r1, n, breite) {
@@ -355,7 +355,7 @@ const SYM_FARBIG = {
 export function symSprite() {
   return `<svg id="sym-sprite" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>${symFarbDefs()}${
     Object.entries(SYM_PFADE).map(([n, p]) => SYM_FARBIG[n]
-      ? `<symbol id="s-${n}" viewBox="0 0 24 24" fill="none" stroke="${SYM_TINTE}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${SYM_FARBIG[n]}</symbol>`
+      ? `<symbol id="s-${n}" viewBox="0 0 24 24" fill="none" stroke="${SYM_TINTE}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">${SYM_FARBIG[n]}</symbol>`
       : `<symbol id="s-${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</symbol>`).join('')
   }</defs></svg>`;
 }

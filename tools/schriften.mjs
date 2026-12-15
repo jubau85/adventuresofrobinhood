@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'assets', 'schriften');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const LIZENZ = ['alegreya', 'alegreyasans', 'imfellenglishsc', 'unifrakturmaguntia', 'uncialantiqua'];
+const LIZENZ = ['alegreya', 'alegreyasans', 'imfellenglishsc', 'unifrakturmaguntia', 'uncialantiqua', 'grenzegotisch', 'alegreyasc'];
 
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const href = html.match(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)[1].replace(/&amp;/g, '&');
