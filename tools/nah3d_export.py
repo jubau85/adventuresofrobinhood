@@ -327,9 +327,11 @@ def farbton_messen(bilder):
     return round(float(np.median(c)) - 2) if len(c) > 500 else 182
 
 # ---------------------------------------------------------------- Bewegungen übertragen
-def uebertragen(A, B, act, name, rng, stelle):
+def uebertragen(A, B, act, name, rng, stelle, delta=False):
     """Bewegung act des Skeletts A richtungstreu auf B übertragen (wie umsetzen in tools/sprites.py), als neue Aktion
-    name ab Bild 0, zugeschnitten auf rng (Anteile), auf der Stelle, wenn stelle."""
+    name ab Bild 0, zugeschnitten auf rng (Anteile), auf der Stelle, wenn stelle. delta: jeder Knochen von B dreht sich
+    wie der gleichnamige von A gegenüber der Ruhelage (für Skelette auf demselben Körper in derselben Ruhehaltung, z. B.
+    Meshys Skelett auf unserer Grundfigur, deren Knochenrichtungen an Kopf, Brust und Füßen abweichen)."""
     from mathutils import Quaternion
     sc = bpy.context.scene
     names = [b.name for b in B.data.bones if b.name in A.data.bones]
@@ -339,7 +341,7 @@ def uebertragen(A, B, act, name, rng, stelle):
     swing = {}
     for n in names:
         da = A.data.bones[n].matrix_local.to_3x3().col[1].normalized(); db = B.data.bones[n].matrix_local.to_3x3().col[1].normalized()
-        swing[n] = db.rotation_difference(da).to_matrix()
+        swing[n] = Matrix.Identity(3) if delta else db.rotation_difference(da).to_matrix()
     for pb in B.pose.bones: pb.rotation_mode = 'QUATERNION'
     A.animation_data_create(); A.animation_data.action = act
     if hasattr(A.animation_data, 'action_slot') and act.slots: A.animation_data.action_slot = act.slots[0]
@@ -360,7 +362,7 @@ def uebertragen(A, B, act, name, rng, stelle):
                 rest_rel = bb.parent.matrix_local.inverted() @ bb.matrix_local
                 t = (pose[bb.parent.name] @ rest_rel).to_translation()
             else:
-                t = pa.to_translation() * hk
+                t = (bb.head_local + (pa.to_translation() - ab.head_local) * hk) if delta else pa.to_translation() * hk
                 if stelle:
                     w = B.matrix_world @ t; w.x = 0; w.y = 0
                     t = B.matrix_world.inverted() @ w
@@ -418,9 +420,10 @@ def bewegungen(base, ziel, ziel_json):
     json.dump(out, open(ziel_json, 'w'), indent=1, ensure_ascii=False)
     print('BEWEGUNGEN', base, len(out), flush=True)
 
-argv = sys.argv[sys.argv.index('--') + 1:]
-if argv[0] == 'modell':
-    info = modell(argv[1], os.path.abspath(argv[2]))
-    if len(argv) > 3: json.dump(info, open(argv[3], 'w'))
-elif argv[0] == 'bewegungen':
-    bewegungen(argv[1], os.path.abspath(argv[2]), os.path.abspath(argv[3]))
+if __name__ == '__main__':  # tools/grundfigur.py holt sich uebertragen() und laden() von hier
+    argv = sys.argv[sys.argv.index('--') + 1:]
+    if argv[0] == 'modell':
+        info = modell(argv[1], os.path.abspath(argv[2]))
+        if len(argv) > 3: json.dump(info, open(argv[3], 'w'))
+    elif argv[0] == 'bewegungen':
+        bewegungen(argv[1], os.path.abspath(argv[2]), os.path.abspath(argv[3]))

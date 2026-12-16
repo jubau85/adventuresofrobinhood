@@ -1,0 +1,138 @@
+{
+ "rig": {
+  "id": "01a27c8d-1e52-77c1-89ed-d2ed0c574ef5",
+  "status": "SUCCEEDED",
+  "credits": 5
+ },
+ "anim": [
+  {
+   "id": "01a27c8f-5173-76b0-a025-a079d1de4c9f",
+   "status": "SUCCEEDED",
+   "actions": [
+    0,
+    11,
+    89,
+    30,
+    1,
+    14,
+    510,
+    21,
+    20,
+    544
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-526d-7677-801a-ad881b1ca7d4",
+   "status": "SUCCEEDED",
+   "actions": [
+    548,
+    559,
+    553,
+    555,
+    560,
+    551,
+    552,
+    524,
+    228,
+    219
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-5337-77b5-a61b-11167cdfbc9f",
+   "status": "SUCCEEDED",
+   "actions": [
+    97,
+    240,
+    242,
+    221,
+    105,
+    4,
+    237,
+    128,
+    99,
+    147
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-53f3-72f5-8d59-3177aa2eb75b",
+   "status": "SUCCEEDED",
+   "actions": [
+    149,
+    138,
+    220,
+    239,
+    224,
+    222,
+    231,
+    170,
+    165,
+    178
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-54b3-761c-9508-ba44e9b22c09",
+   "status": "SUCCEEDED",
+   "actions": [
+    179,
+    171,
+    184,
+    189,
+    188,
+    187,
+    344,
+    276,
+    274,
+    283
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-558f-7474-b57f-6b425adac04a",
+   "status": "SUCCEEDED",
+   "actions": [
+    284,
+    342,
+    343,
+    33,
+    32,
+    363,
+    56,
+    313,
+    308,
+    311
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-5658-7258-85ac-8ee2540ef70f",
+   "status": "SUCCEEDED",
+   "actions": [
+    41,
+    365,
+    298,
+    412,
+    290,
+    269,
+    266,
+    261,
+    437,
+    441
+   ],
+   "credits": 30
+  },
+  {
+   "id": "01a27c8f-5728-7220-8edf-bee2a26c2ff3",
+   "status": "SUCCEEDED",
+   "actions": [
+    31,
+    391,
+    336
+   ],
+   "credits": 9
+  }
+ ]
+}
