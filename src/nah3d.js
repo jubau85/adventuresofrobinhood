@@ -278,7 +278,10 @@ function n3GrundStoff() {
   if (!n3.renderer.capabilities.isWebGL2 || !T.DataArrayTexture) { n3G = 'aus'; return null; }
   const uni = { nahLivree: { value: new T.Color(0.6, 0.5, 0.4) }, nahMaske: { value: new T.Vector4(182, 26, 0.82, 0.18) }, nahMaskeS: { value: 0.2 }, nahMaskeAn: { value: 0 },
     nahWunde: { value: 0 }, nahWundeV: { value: 0 }, nahGradeAn: { value: 1 }, g3Pal: { value: new Float32Array(G3_PAL * 3) }, g3Kach: { value: g3Kacheln(T) },
-    g3BeinK: { value: new T.Vector4(-9, -9, -9, -9) }, g3BeinArt: { value: 0 } };
+    g3BeinK: { value: new T.Vector4(-9, -9, -9, -9) }, g3BeinArt: { value: 0 },
+    g3WTex: { value: null }, g3WU: { value: new T.Vector4() }, g3WV: { value: new T.Vector4() }, g3WAn: { value: 0 } };
+  // wappen: der Stoff der bemalten Schauseite der Schilde, die das Wappen ihres Trägers zeigen kann (N3_WAPPEN)
+  const machen = (wappen) => {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
@@ -296,10 +299,55 @@ function n3GrundStoff() {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = g3Beulen(normal, faceDirection);')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance += g3Himmel(geometry.normal, geometry.viewDir, material.roughness, metalnessFactor);')
       .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
+    if (wappen) sh.fragmentShader = sh.fragmentShader.replace('vec3 g3Farbe() {', `${N3_WAPPEN}vec3 g3Farbe() {`).replace('mix(mix(G3PAL(vG3S.x),', 'mix(mix(g3Wap(G3PAL(vG3S.x)),');
   };
-  mat.customProgramCacheKey = () => 'nah3d_grund';
-  n3G = { mat, uni, ...n3MasseStoff(uni) };
+  mat.customProgramCacheKey = () => (wappen ? 'nah3d_grund_w' : 'nah3d_grund');
+  return mat;
+  };
+  const mat = machen(false);
+  n3G = { mat, matW: machen(true), uni, ...n3MasseStoff(uni) };
   return n3G;
+}
+// Wappen auf dem Schild der Helden: statt der Wappenfarbe (erstes Fach der bemalten Schauseite) das Bild aus
+// render.js wappenSchildBild, auf die Ebene des Schildes in seinen eigenen Maßen gelegt (g3WU, g3WV: Bildkoordinaten
+// aus der Lage im Ding, n3WappenBild); das Bild ist sRGB, die Palette linear
+const N3_WAPPEN = `
+uniform sampler2D g3WTex;
+uniform vec4 g3WU;
+uniform vec4 g3WV;
+uniform float g3WAn;
+vec3 g3Wap(vec3 p) {
+  if (g3WAn < 0.5) return p;
+  vec2 t = vec2(dot(vec4(vG3P, 1.0), g3WU), dot(vec4(vG3P, 1.0), g3WV));
+  vec3 s = texture(g3WTex, clamp(t, 0.003, 0.997)).rgb;
+  return pow((s + 0.055) / 1.055, vec3(2.4));
+}
+`;
+// Lage der Schauseite je Schild (tools/waffen3d.py): Drehung in der Ebene X-Y (schildarm: 70°) und der Umriss vor der
+// Drehung [x0, x1, y0, y1] in Metern, etwas über den Rand hinaus
+const N3_SCHILD_W = { drachenschild: [70, -0.29, 0.29, -0.69, 0.43], wappenschild: [70, -0.31, 0.31, -0.46, 0.31], rundschild: [0, -0.41, 0.41, -0.41, 0.41] };
+const n3WBilder = new Map();   // "Schild|Wappen" -> { tex, U, V, fertig, bild }
+function n3WappenBild(d, schild) {
+  const L = N3_SCHILD_W[schild];
+  if (!L || !d.w || !d.mal) return null;
+  const key = `${schild}|${d.wk}`;
+  let e = n3WBilder.get(key);
+  // Solange das gemalte Wappenbild noch lädt, alle halbe Sekunde neu malen
+  if (!e || (!e.fertig && n3Bild - e.bild > 30)) {
+    let r = null;
+    try { r = d.mal(d.w, schild); } catch (err) { r = null; }
+    if (!r || !r.cv) return e || null;
+    const T = n3.T;
+    if (!e) {
+      const a = (L[0] * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a), w = L[2] - L[1], h = L[4] - L[3];
+      e = { tex: new T.CanvasTexture(r.cv), U: new T.Vector4(c / w, sn / w, 0, -L[1] / w), V: new T.Vector4(-sn / h, c / h, 0, -L[3] / h), fertig: false, bild: 0 };
+      e.tex.anisotropy = 4;
+      while (n3WBilder.size > 24) { const k0 = n3WBilder.keys().next().value; n3WBilder.get(k0).tex.dispose(); n3WBilder.delete(k0); }
+      n3WBilder.set(key, e);
+    } else { e.tex.image = r.cv; e.tex.needsUpdate = true; }
+    e.fertig = !!r.fertig; e.bild = n3Bild;
+  }
+  return e;
 }
 
 // ---------------------------------------------------------------- Massen-3D: die Grundfigur auf der Grafikkarte
@@ -759,7 +807,9 @@ function n3DingeEinzeln(f, j, zeit) {
   for (const e of j.d3) for (const t of e.d.teile) {
     let x = m.get(t);
     if (!x) {
-      x = new T.SkinnedMesh(g3DingGitter(T, t), n3G.mat);
+      // Schauseite der Schilde mit dem Stoff, der ein Wappen tragen kann (n3Bogen schaltet es je Figur)
+      const w = t.art === 'bemalt' && N3_SCHILD_W[e.d.name];
+      x = new T.SkinnedMesh(g3DingGitter(T, t), w ? n3G.matW : n3G.mat);
       x.frustumCulled = false;
       x.bind(f.skel2, new T.Matrix4());
       f.root.add(x);
@@ -1439,7 +1489,7 @@ function n3Bogen() {
     if (j.masse) {
       // zeichnet n3MasseMalen gleich für alle auf einmal
       n3Fertig.set(j.u, { key: j.key, x: j.bein ? j.x + j.W + N3_RAND : j.x, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh,
-        kn: j.kn, bew: j.bew.name, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null });
+        kn: j.kn, bew: j.bew.name, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null, grund: true });
       continue;
     }
     cam.left = j.cam[0]; cam.right = j.cam[1]; cam.bottom = j.cam[2]; cam.top = j.cam[3];
@@ -1448,6 +1498,10 @@ function n3Bogen() {
     if (j.art === 'grund') {
       uni.g3Pal.value = g3Palette(n3.T, j.a, j.gi, j.farbe, n3.c);
       uni.nahWunde.value = j.wunde; uni.nahWundeV.value = j.muster;
+      // Wappen auf dem Schild (Helden der Spieler, render.js dinge3d: w)
+      const wp = j.d3an && j.d3an.l && j.dinge && j.dinge.w ? n3WappenBild(j.dinge, j.d3an.l) : null;
+      uni.g3WAn.value = wp ? 1 : 0;
+      if (wp) { uni.g3WTex.value = wp.tex; uni.g3WU.value.copy(wp.U); uni.g3WV.value.copy(wp.V); }
     } else if (j.art === 'tier') { uni.nahMaskeAn.value = 0; uni.nahWunde.value = 0; uni.nahGradeAn.value = 0; }
     else {
       // Wappenfarbe und Maske dieses Modells
@@ -1480,7 +1534,7 @@ function n3Bogen() {
     n3.scene.remove(j.f.root);
     if (j.pf) n3.scene.remove(j.pf.root);
     n3Fertig.set(j.u, { key: j.key, x: x0, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null,
-      bew: j.bew ? j.bew.name : null, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null });
+      bew: j.bew ? j.bew.name : null, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null, grund: j.art === 'grund' });
   }
   if (masse) { const t2 = performance.now(); n3MasseMalen(platz); nah3dStats.msMasse = performance.now() - t2; }
   // Neue Fassung für gpu2d.js: einmal je Bild hochladen statt bei jedem Zeichnen
@@ -1583,7 +1637,7 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
 function n3Ergebnis(u, key, reiter) {
   const e = n3Fertig.get(u);
   if (!e || e.key !== key || !e.kn || reiter !== e.reiter || (reiter && !e.pferd && e.xb == null)) return null;
-  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e), malenBein: e.xb != null ? n3Maler(e, true) : null, pferd: e.pferd, dinge: e.dinge };
+  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e), malenBein: e.xb != null ? n3Maler(e, true) : null, pferd: e.pferd, dinge: e.dinge, grund: !!e.grund };
 }
 
 // Grundfigur für u, wenn sie den Schlüssel kleidet: undefined heißt Meshy-Körper wie bisher (Held, Mitspieler, Vorschau,
@@ -1596,7 +1650,9 @@ function n3GrundSigs() {
   return s;
 }
 function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter, pferd, dinge) {
-  if (u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
+  if (u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
+  // Helden der Spieler: immer einzeln (eigenes Gitter, Wappen auf dem Schild), auch wenn schon drei neue Gitter gebaut sind
+  const held = u.kind === 'player' || u.kind === 'remote';
   const a = g3Aussehen(u, key);
   if (!a || g3Fehler(a.g)) return undefined;
   // g3: eigene Bewegung der Grundfigur, wo die alten Körper keine haben ({ name, q: Anteil oder s: Uhr in Sekunden })
@@ -1612,16 +1668,16 @@ function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu,
   if ((a.faust || '') !== fz) { a.faust = fz; a.sicht = null; a.m3 = null; }
   // Massen-3D: die geteilten Teile (n3MasseMalen), kein eigenes Gitter
   let gi = null, m3 = null;
-  if (n3MasseAn() && n3Bank(gb, b).ok) { n3DeckPlatz(gb); m3 = g3MasseTeile(gb, a); }
+  if (!held && n3MasseAn() && n3Bank(gb, b).ok) { n3DeckPlatz(gb); m3 = g3MasseTeile(gb, a); }
   else {
     // Ein neues Gitter kostet einige Millisekunden: höchstens N3_NEU_JE_BILD je Bild, die übrigen Figuren bleiben solange Bögen
-    gi = g3GitterFuer(n3.T, gb, a, n3GrundSigs, n3Backen || n3Neu < N3_NEU_JE_BILD);
+    gi = g3GitterFuer(n3.T, gb, a, n3GrundSigs, n3Backen || held || n3Neu < N3_NEU_JE_BILD);
     if (!gi) return null;
     if (gi.neu) { gi.neu = false; n3Neu++; }
   }
   if (neu) n3ImBild++;
   n3Wunsch.set(u, { art: 'grund', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster,
-    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, m3, b, bew: bw, reiter, pferd, dinge: dinge && (dinge.r || dinge.l) ? dinge : null });
+    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, m3, b, bew: bw, reiter, pferd, dinge: dinge && (dinge.r || dinge.l) ? dinge : null, held });
   return n3Ergebnis(u, key, reiter);
 }
 

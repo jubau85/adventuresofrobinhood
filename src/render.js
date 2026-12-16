@@ -8245,10 +8245,29 @@ function dinge3d(u, anim) {
     if (u.bow && !l) l = 'kurzbogen';
   }
   if (!r && !l) return null;
-  const k = `${r}|${l}`;
+  // Helden der Spieler: das Wappen auf der Schauseite des Schildes (nah3d.js n3WappenBild malt es mit wappenSchildBild)
+  const w = l && SCHILD3D_FORM[l] && (u.kind === 'player' || u.kind === 'remote') ? riderArms(u) : null;
+  const wk = w && w.field ? armsKey(w) : '';
+  const k = `${r}|${l}|${wk}`;
   let d = dinge3dC.get(k);
-  if (!d) { d = { r, l }; dinge3dC.set(k, d); }
+  if (!d) {
+    d = { r, l, w: wk ? w : null, wk, mal: wappenSchildBild };
+    if (dinge3dC.size > 200) dinge3dC.clear();
+    dinge3dC.set(k, d);
+  }
   return d;
+}
+// Schauseite eines 3D-Schildes mit dem Wappen: das Feld über die ganze Fläche, das Heroldsbild darüber, die Wappenbilder
+// wie im Schild 100 × 116 von oben gezählt; Höhe zu Breite wie die Schauseite (tools/waffen3d.py). Der Umriss des
+// Schildes schneidet das Bild zu. fertig: das gemalte Wappenbild ist schon geladen
+const SCHILD3D_FORM = { drachenschild: 2.05, wappenschild: 1.25, rundschild: 1 };
+function wappenSchildBild(arms, schild) {
+  const W = 160, H = Math.round(W * (SCHILD3D_FORM[schild] || 1.25));
+  const cv = makeCanvas(W, H), g = cv.getContext('2d');
+  g.fillStyle = /^#[0-9a-f]{6}$/i.test(arms.field || '') ? arms.field : '#7a2a22'; g.fillRect(0, 0, W, H);
+  drawTeilRect(g, arms, 0, 0, W, Math.min(H, W * 1.16));
+  if (arms.charge) for (const [x, y, sz] of chargeSpots(arms)) drawCharge(g, arms, (x * W) / 100, (y * W) / 100, W * sz);
+  return { cv, fertig: !arms.charge || !!chargeFit(arms).art };
 }
 // Umhang in der Wappenfarbe für die Helden der Spieler (du, die Mitspieler, die Vorschau): so erkennt man jeden in jeder
 // Rüstung an seiner Farbe. Er hängt von den Schultern bis zu den Waden (zu Pferd bis zum Sattel) und weht beim Gehen nach
@@ -8425,7 +8444,8 @@ function drawModel3d(c, u, L, m, key) {
   };
   // Umhang der Spielerhelden: gemalt (hinten, Figur, vorn), wo es die Bilder gibt, sonst gezeichnet
   // Hiebe, Abwehr und Treffer tragen den Umhang des Stehens (CAPE_KAMPF); beim Fallen und Sterben keinen.
-  const capeOn = wantsCape(u) && !u._noCape, painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
+  // Die Grundfigur der Helden trägt ihren Umhang selbst (grund3d.js g3HeldEntwurf)
+  const capeOn = wantsCape(u) && !u._noCape && !(n3f && n3f.grund), painted = capeOn ? paintedCape(u, anim, dir, frame, color) : null;
   // Vorlehnen: seitlich eine Drehung um den Fußpunkt, zur Kamera hin oder von ihr weg ein leichtes Stauchen
   let lean = !m && !tiny ? leanOf(anim, frame, (M.bewegungen[anim] || { bilder: 1 }).bilder) : 0, squash = 1;
   if (lean) {

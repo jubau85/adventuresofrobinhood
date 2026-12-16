@@ -697,6 +697,44 @@ function g3Entwurf(key, r) {
   G3_FAECHER.forEach((n, i) => { const c = farben[n]; pal[i * 3] = c[0]; pal[i * 3 + 1] = c[1]; pal[i * 3 + 2] = c[2]; });
   return { g, basis, teile, form, tausch, sicht: null, pal, livree: null, konstGesetzt: null };
 }
+// Held und Heldin der Spieler (render.js modelFor: held_<Stufe>, ritterin_<Stufe>): feste Kleidung je Rüstung, darüber der
+// Umhang in der Wappenfarbe; Kopf (Haar, Bart, Haut, Augen) nach dem Namen, so hat jeder Mitspieler seinen eigenen.
+// Ohne Rüstung der schwarze Wams des Edelmanns, im Gambeson ungefärbtes Leinen, ab dem Kettenhemd der Waffenrock in der
+// Wappenfarbe, als Ritter mit Kettenbeinlingen und Nasalhelm (das Gesicht bleibt frei)
+const G3_HELD = {
+  edel: ['tunika_kurz', 'beinlinge', 'stiefel', 'guertel'],
+  gambeson: ['gambeson', 'beinlinge', 'stiefel', 'guertel_ruestung'],
+  leder: ['tunika_kurz', 'lederwams', 'beinlinge', 'stiefel', 'guertel_ruestung'],
+  kette: ['kettenhemd', 'waffenrock', 'beinlinge', 'stiefel', 'guertel_ruestung', 'kettenhaube'],
+  schuppe: ['kettenhemd_kurz', 'waffenrock', 'beinlinge', 'stiefel', 'guertel_ruestung', 'kettenhaube'],
+  ritter: ['kettenhemd', 'waffenrock', 'kettenbeinlinge', 'stiefel', 'guertel_ruestung', 'kettenhaube', 'helm_nasal'],
+};
+const G3_HELDIN = { ritterin: 'edel', ritterin_gambeson: 'gambeson', ritterin_leder: 'leder', ritterin_kette: 'kette', ritterin_schuppe: 'schuppe', ritterin_ritter: 'ritter' };
+const G3_HELD_STOFF = { edel: [0.03, 0.028, 0.032], gambeson: [0.5, 0.44, 0.33], leder: [0.07, 0.06, 0.05] };
+function g3HeldEntwurf(key, r) {
+  const frau = key.startsWith('ritterin'), stufe = frau ? G3_HELDIN[key] : key.slice(5);
+  if (!G3_HELD[stufe]) return null;
+  const g = frau ? 'frau' : 'mann';
+  const T = [...G3_HELD[stufe], 'mantel'];
+  const form = { muskel: 0.45 + r() * 0.35 };
+  if (frau) T.push(g3Wahl(r, [['haar_zopf', 3], ['haar_lang', 2]]));
+  else {
+    T.push(g3Wahl(r, [['haar_kurz', 5], ['haar_lang', 3]]));
+    const bart = g3Wahl(r, [[null, 2], ['bart_kurz', 4], ['bart_voll', 2], ['bart_schnurrbart', 1]]);
+    if (bart) T.push(bart);
+  }
+  const haut = g3Eins(r, G3_HAUT['']);
+  const farben = {
+    haut: g3Streuen(r, haut, 0.05), haar: g3Wahl(r, G3_HAAR.map((c, i) => [c, G3_HAAR_GEW[''][i]])), stoff: G3_HELD_STOFF[stufe] || [0.07, 0.06, 0.05],
+    stoff2: [0.075, 0.068, 0.062], leder: [0.2, 0.11, 0.05], eisen: [0.46, 0.47, 0.5], livree: [0.4, 0.3, 0.2], weiss: [0.78, 0.75, 0.66],
+    borte: [0.66, 0.48, 0.15], dunkel: [0.03, 0.025, 0.02], lippen: g3Mischen(haut, [0.55, 0.22, 0.2], 0.6), augweiss: [0.85, 0.82, 0.78],
+    iris: g3Eins(r, G3_IRIS), pupille: [0.02, 0.02, 0.02], holz: [0.3, 0.19, 0.09],
+  };
+  farben.stahl = farben.eisen.map((x) => Math.min(1, x * 1.45));
+  const pal = new Float32Array(G3_PAL * 3);
+  G3_FAECHER.forEach((n, i) => { const c = farben[n]; pal[i * 3] = c[0]; pal[i * 3 + 1] = c[1]; pal[i * 3 + 2] = c[2]; });
+  return { g, basis: frau ? 'ritterin' : 'held', held: true, teile: [...new Set(T)].sort(), form, tausch: { mantel: 'livree' }, sicht: null, pal, livree: null, konstGesetzt: null };
+}
 const G3_ZIVIL = new Set(['bauer', 'buerger', 'handwerker', 'frau', 'kind']);
 function g3Lin(hex) {
   const n = parseInt(String(hex).replace('#', '').slice(0, 6), 16);
@@ -710,6 +748,12 @@ function g3Setzen(pal, fach, c) { if (c) { const o = G3_FACH[fach] * 3; pal[o] =
 export function g3Aussehen(u, key) {
   let e = g3Aus.get(u);
   if (e && e.key === key) return e.a;
+  // Helden der Spieler: der Kopf nach dem Namen (gleich in jeder Rüstung und bei allen Mitspielern)
+  if (u.kind === 'player' || u.kind === 'remote') {
+    e = { key, a: g3HeldEntwurf(key, g3Zufall(g3Hash(`held|${u.name || ''}|${u.female ? 'f' : 'm'}`))) };
+    g3Aus.set(u, e);
+    return e.a;
+  }
   if (u.g3s === undefined && u.id == null) Object.defineProperty(u, 'g3s', { value: g3Zaehler++, enumerable: false });
   const a = g3Entwurf(key, g3Zufall(g3Hash(`${u.id ?? `n${u.g3s}`}|${key}`)));
   // Kittelfarbe der Dorf- und Stadtleute wie auf ihren Bögen (life.js); Haarfarbe nach Gegend (G3_HAAR_GEW)
