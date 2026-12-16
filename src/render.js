@@ -8287,14 +8287,20 @@ function drawModel3d(c, u, L, m, key) {
   const ss = screenScale(c), k = heroK(M), lv = cellLevel(ss * k);
   // 3D-Nahansicht (nah3d.js): nah herangezoomt die Figur zu Fuß live in 3D statt des Bogens; Hände und Hüfte aus dem
   // Skelett, Waffen, Schild und Umhang malt der Rest dieser Funktion wie sonst
-  // Zu Pferd nur die Grundfigur, in den acht Richtungen des Pferdebildes; ihr abgewandtes Bein kommt unter das Pferd
+  // Zu Pferd sitzt der Reiter auf dem 3D-Pferd (nah3d.js, in derselben Zelle, stufenlos gedreht); solange es lädt, auf
+  // dem Pferdebogen in dessen acht Richtungen, das abgewandte Bein unter dem Pferd
   let n3f = null;
+  const hKind = m ? (ROSS[u.eq.pferd] ? 'ross' : 'pferd') : null, hGait = m ? horseGait(u) : null;
+  const hCol = m ? (hKind === 'ross' ? (u.tunic || L.tunic || playerColor()) : HORSES[u.eq.pferd] || '#7a5232') : null;
   if (!u._snap && nah3dAn(G.cam.zoom)) {
     const A = M.bewegungen[anim], qq = q ?? (A && A.bilder > 1 ? frame / (A.bilder - 1) : 0);
-    const rd = m ? dir : u._dir;
+    const rd = u._dir;
     const ri = rd != null ? [Math.sin(rd * Math.PI / 4), Math.cos(rd * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
+    // Schlachtross: das Wappen des Reiters auf der Schabracke (nah3d.js legt das Tuch aus wappenTuch in seinen Atlas)
+    const hArms = hKind === 'ross' ? riderArms(u) : null, hTuch = hArms && hArms.charge ? hArms : null;
+    const pf = m ? { art: hKind, anim: hGait.anim, q: ((hGait.phase % 1) + 1) % 1, farbe: hCol, tuch: hTuch, tk: hTuch ? armsKey(hTuch) : '', mal: wappenTuch } : null;
     // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
-    n3f = nah3dFigur(u, key === 'ritter' ? 'held_ritter' : key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m);
+    n3f = nah3dFigur(u, key === 'ritter' ? 'held_ritter' : key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m, pf);
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;
@@ -8306,14 +8312,13 @@ function drawModel3d(c, u, L, m, key) {
   c.scale(f, 1);   // die Richtung steckt im Bild, nicht spiegeln
   figSS = ss;
   // Zu Pferd: Pferd malen, Reiter mit der Hüfte auf den Sattel
-  let ox = 0, oy = 0, horse = null, near = null;
-  if (m) {
-    const kind = ROSS[u.eq.pferd] ? 'ross' : 'pferd';
-    if (horseReady(kind)) {
-      const { anim: ha, phase } = horseGait(u);
-      const hc = kind === 'ross' ? (u.tunic || L.tunic || playerColor()) : HORSES[u.eq.pferd] || '#7a5232';
-      horse = horseFrame(kind, ha, dir, phase, hc, kind === 'ross' ? riderArms(u) : null, ss);
-    }
+  let ox = 0, oy = 0, horse = null, near = null, reins = null;
+  if (m && n3f && n3f.pferd) {
+    // 3D-Pferd: steht schon im Bild der Figur, der Reiter im Sattel; nur die Zügel vom Kopf des Pferdes
+    const kp = n3f.pt('_kopf'), sp = n3f.pt('_sattel');
+    reins = kp && sp ? { hx: kp.x, hy: kp.y, sx: sp.x, sy: sp.y } : null;
+  } else if (m) {
+    if (horseReady(hKind)) horse = horseFrame(hKind, hGait.anim, dir, hGait.phase, hCol, hKind === 'ross' ? riderArms(u) : null, ss);
     if (horse) {
       // In 3D die Mitte der beiden Hüftgelenke (beim Held liegt der Hüftknochen höher als bei der Grundfigur), sonst die Hüfte
       const lu = n3f && pt('LeftUpLeg'), ru = lu && pt('RightUpLeg');
@@ -8342,9 +8347,10 @@ function drawModel3d(c, u, L, m, key) {
     const lance = u.lance || (u.eq && ITEMS[u.eq.waffe] && ITEMS[u.eq.waffe].lance);
     // Zügel: von hinten gesehen hinter dem Reiter, sonst davor (und unter dem Schild). Wer eine Waffe führt, hält sie
     // nur in der Linken, sonst in beiden Händen.
-    if (horse && !tiny && back === behind && lh) {
+    const rz = horse || reins;
+    if (rz && !tiny && back === behind && lh) {
       const armed = lance || (u.eq && u.eq.waffe);
-      drawReins(c, horse, armed || !rh ? [{ x: ox + lh.x, y: oy + lh.y }] : [{ x: ox + lh.x, y: oy + lh.y }, { x: ox + rh.x, y: oy + rh.y }]);
+      drawReins(c, rz, armed || !rh ? [{ x: ox + lh.x, y: oy + lh.y }] : [{ x: ox + lh.x, y: oy + lh.y }, { x: ox + rh.x, y: oy + rh.y }]);
     }
     if (tiny && !lance) return;
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);

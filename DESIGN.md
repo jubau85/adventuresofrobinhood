@@ -2901,7 +2901,7 @@ Maske zum Umfärben und schreibt `src/figuren.js` (FIG3D), die Bildeinträge in 
 einen Doppelschritt, render.js lässt ihn takt-mal so schnell laufen wie den zurückgelegten Weg.
 
 **Massen-3D:** Mit der Option „3D-Figuren in jeder Zoomstufe“ (`masse3d`, Standard an) sind alle Figuren zu Fuß und
-alle Reiter (das Pferd bleibt der gemalte Bogen) auf jeder Zoomstufe echte 3D-Modelle; die Grafikkarte zeichnet sie alle auf einmal. Die Fernbilder bleiben
+alle Reiter (seit 0.8.78 samt Pferd, siehe unten) auf jeder Zoomstufe echte 3D-Modelle; die Grafikkarte zeichnet sie alle auf einmal. Die Fernbilder bleiben
 der Rückfall (Option aus, kein WebGL2, zu langsam oder kein Platz mehr im Sammelbogen). render.js nimmt dann auch fern
 nicht mehr den schnellen Bogenweg (`drawFigureSmall`), sondern `drawFigureFull` mit `nah3dFigur` (`nah3dAlle()`).
 
@@ -2930,3 +2930,49 @@ Ecken):
 Probe (Feldschlacht, 385 Einheiten, Software-WebGL): Zoom 5 bisher 48 Figuren in 3D, jetzt 191; Zoom 1,2 368 Figuren
 in 3D, Posen 1,1–1,9 ms, Zeichnen 1,1–2,9 ms je Bild (Prozessorzeit). Gleiche Szene mit und ohne Massen-3D: dieselben
 Figuren, Farben und Wappen.
+
+## Pferd in 3D (0.8.78)
+
+Reitpferd und Schlachtross unter einem Reiter sind jetzt auf jeder Zoomstufe 3D-Modelle, einzeln wie in Masse; der
+gemalte Pferdebogen mit 8 Richtungen bleibt nur noch Rückfall (Modell lädt noch, kein WebGL2, Massen-3D aus und Figur
+außerhalb des Budgets) und für Pferde ohne Reiter und Kutschpferde.
+
+**Spielmodelle** (`tools/pferd3d_export.py`, Blender): aus dem gerigten Meshy-Pferd (`quellen/meshy/pferd/pferd.glb`,
+`ross.glb`; 52 000 Ecken, 30 000 Dreiecke, 2048er Fell) werden `assets/modelle/pferd3d_pferd.glb` (750 KB) und
+`pferd3d_ross.glb` (690 KB), danach `tools/glb_verdichten.py`:
+- Rumpf auf 7000 Dreiecke verdichtet (Kollaps), und zwar **ohne** vorher zu verschweißen: Die Meshy-Inseln liegen
+  getrennt; verschweißt kippten beim Kollaps ein Fünftel der Flächen gegen ihre Normale (fleckiges, kantiges Licht).
+  Prüfung der Normalen gegen die Windung (Mittel des Skalarprodukts): Original 0,99, verschweißt 0,40, so 0,96.
+- Decke und Schabracke (224 Flächen) einmal unterteilt und 2 cm von der Rumpfachse (Linie längs in 1,1 m Höhe) weg
+  gerückt, sonst sticht der verdichtete Leib durch. Steigbügelringe auf 96 Dreiecke.
+- Eine Textur (1024): oben das Fell, unten ein Streifen Farbfelder für Leder, Decke, Metall, Schabracke. Meshy hat beim
+  Ross die Schabracke auch ins Fell gemalt (Kruppe, dunkles Cyan mit Faltenlinien): wo die Wappenmaske des Spiels sie
+  findet, auf die Helligkeit des Schabracken-Felds gehoben, die Faltenlinien in der Maske geschlossen (7 × 7).
+- 17 Knochen, darunter `sattel` (tiefster Punkt der Sitzfläche) und `kopfmitte` (Zügel); Gangarten stehen, schritt,
+  galopp, beim Reitpferd grasen (24 Bilder je Sekunde). Ursprung am Boden, Blick nach +z (three.js), Meter.
+
+**Zeichnen** (`src/nah3d.js`, Abschnitt „Pferd unter dem Reiter“): Pferd und Reiter stehen in **derselben Zelle**, der
+Tiefenpuffer verdeckt, was hinter dem Pferdeleib liegt; das abgewandte Bein braucht keine eigene Zelle mehr. Der Reiter
+sitzt mit der Mitte seiner Hüftgelenke `N3_SITZ` = 9 cm über dem Sattelknochen; beide drehen sich gemeinsam stufenlos
+(gedämpft mit `N3_PFERD_DREH`), ohne 3D-Pferd rastet der Reiter wie bisher auf 8 Richtungen.
+- Einzeln (Held, ohne Massen-3D): eigenes Skelett je Pferd (`n3PferdEinzeln`, SkeletonUtils), Stoff
+  `n3PferdStoffEinzeln`.
+- In Masse: Knochenbank des Pferdes (`n3PferdBank`) wie bei der Grundfigur, ein eigener Platz in `n3Posen` (Zelle und
+  Kamera kopiert `n3MasseMalen` vom Reiter, Palette[0] = Fell- oder Wappenfarbe), ein Aufruf je Pferdeart
+  (`n3PferdMasse`; Instanz: `iTeil.x` Platz, `iTeil.y` Tuchplatz).
+- Farbe: Das cyane Fell des Reitpferds und die cyane Schabracke des Rosses färbt die Maske wie bei den Figuren
+  (`N3_KOPF`); die Schabracke liegt mit `nahMaske.z` 1,2 statt 0,82 etwas dunkler im Licht (Bögen: Mittel 0,7).
+- **Wappen-Schabracke:** Trägt der Reiter ein Wappen mit Bild, malt render.js `wappenTuch` das Tuch wie für die Bögen
+  (Feld, Heroldsbild, Bild auf Schulter und Hinterhand, Saum in Metallfarbe; Kasten `ROSS_LAGE`, 160 Bildpunkte je
+  Meter). nah3d.js legt es in einen Atlas mit 30 Plätzen (5 × 6 zu 373 × 320, `n3TuchPlatz`, der am längsten
+  ungenutzte wird ersetzt; solange das gemalte Wappenbild lädt, alle 30 Bilder neu gemalt). Der Shader liest das Tuch an
+  der Ruhelage des Punkts (`vNahP`: Blender-y = −z, Höhe = y), so folgt das Wappen jeder Falte und Gangart.
+- Zügel: `n3PferdPunkte` gibt Sattel und Kopfmitte als Punkte `_sattel` und `_kopf` an render.js zurück.
+
+**render.js** (`drawModel3d`): Gangart (`horseGait`), Phase, Fellfarbe und beim Ross das Wappen (`riderArms`) gehen
+an `nah3dFigur`; meldet das Ergebnis `pferd`, entfällt das Bogenpferd, und `drawReins` zieht die Zügel von `_kopf` zu
+`_sattel`. Sonst wie bisher Bogenpferd, abgewandtes Bein und Reiter.
+
+Probe (Feldschlacht, 385 Einheiten, Software-WebGL, 8 Reiter vor dem Helden): Zoom 5 191 Figuren in 3D, Posen 1,0–1,5
+ms; Zoom 1,5 250 Figuren, 1,2 ms; 39–41 Aufrufe; keine Fehler, Rückfall auf die Bögen ohne Pferdemodell geprüft.
+
