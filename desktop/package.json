@@ -22,6 +22,12 @@
   "build": {
     "appId": "com.aknightstale.game",
     "productName": "Occidens Europe 1194",
+    "electronLanguages": [
+      "de",
+      "en-US",
+      "en-GB",
+      "pl"
+    ],
     "files": [
       "main.js",
       "preload.js",
