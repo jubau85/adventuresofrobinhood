@@ -8,7 +8,7 @@
 #   /opt/blender-venv/bin/python -I tools/grundfigur.py -- bewegungen <gruppe> <ziel.glb> <ziel.json>
 #   /opt/blender-venv/bin/python -I tools/grundfigur.py -- probe <glb> <bew.glb> <ziel.png> <formen> <zeilen>
 # Gruppen: mann, frau, kind (GRUPPEN); Muskeln, Gewicht, Alter als Formschlüssel.
-import bpy, json, math, os, sys
+import base64, bpy, json, math, os, sys
 import numpy as np
 from mathutils import Vector, Matrix
 
@@ -273,6 +273,7 @@ def untermenge(T, fsel, name, **extra):
     out = dict(name=name, art=T['art'], P={k: a[vs] for k, a in T['P'].items()}, F=[[rm[i] for i in T['F'][f]] for f in fsel],
                UV=[T['UV'][f] for f in fsel], W=T['W'][vs], C=T['C'][vs], extras={**T.get('extras', {}), **extra})
     if 'N' in T: out['N'] = T['N'][vs]
+    if 'KV' in T: out['KV'] = T['KV'][vs]
     return out
 
 def koerper_ganz(gruppe):
@@ -345,6 +346,8 @@ def teil_objekt(T, arm=None, formen=True):
     ca.data.foreach_set('color', T['C'].astype(np.float32).ravel())
     me.color_attributes.active_color = ca
     if 'N' in T: me.normals_split_custom_set_from_vertices(T['N'].tolist())
+    if 'KV' in T:
+        at = me.attributes.new('_KV', 'FLOAT', 'POINT'); at.data.foreach_set('value', T['KV'].astype(np.float32))
     me.materials.append(figurstoff())
     ob = bpy.data.objects.new(T['name'], me); bpy.context.scene.collection.objects.link(ob)
     if formen and len(T['P']) > 1:
@@ -447,6 +450,107 @@ def ao_backen(objs, samples=48):
         alt.data.foreach_set('color', c.ravel()); me.color_attributes.remove(ao); me.color_attributes.active_color = alt
         yield ob, c
 
+# ---------------------------------------------------------------- Deckung: was unter einem Kleid liegt, fällt weg
+# Jede Ecke jedes Teils kennt ihre nächste Körperecke (Index KV im vereinfachten Körper) und ihren Abstand über der
+# Haut (KD), gepackt in das Eckmerkmal _KV = KV + KD / KD_SKALA. Jedes Kleid speichert in extras 'deckt' je Körperecke,
+# wie weit über der Haut es dort liegt (mm, 0 = deckt nicht), nur wo es sich mit denselben Knochen bewegt wie die Haut
+# darunter (sonst gäbe es Löcher, z. B. am Arm unter dem Mantel). Das Spiel (und die Probe) lassen ein Dreieck eines
+# Teils weg, wenn an allen drei Ecken ein anderes sichtbares Kleid weiter außen liegt: so sticht nichts durch.
+KD_SKALA = 0.256
+DECK_MAX = 0.15
+DECK_TOL = 3.0  # mm: ein Kleid einer höheren Schicht verdeckt eine Ecke, wenn es dort höchstens so viel tiefer liegt
+# (in Bewegung verschieben sich die Schichten gegeneinander; die Reihenfolge der Schichten ist sicherer als der Abstand).
+# Nur für Haar, Bart und Hosen (Schicht < 2), die auch über einem Kleid liegen können (langes Haar auf dem Rücken);
+# Haut und Kleider ab Schicht 2 verdeckt ein Teil höherer Schicht überall, wo es über ihnen liegt.
+
+def kv_setzen(T, kd_baum, Pk, Nk, eigen=False, haut=None):
+    """KV: nächste Körperecke; KD: Höhe über der Haut (Abstand zur Körperfläche, nicht zur Ecke: die Ecken des
+    vereinfachten Körpers liegen weit auseinander, der Abstand zur Ecke wäre sonst seitlich um Millimeter zu groß)."""
+    pb = T['P']['basis']
+    if eigen: T['KV'] = np.arange(len(pb), dtype=np.float64); return
+    idx = np.array([kd_baum.find(p.tolist())[1] for p in pb])
+    if haut is not None:
+        kd = np.zeros(len(pb))
+        for i, p in enumerate(pb):
+            loc, nrm, _, dist = haut.find_nearest(Vector(p))
+            if loc is not None: kd[i] = dist if (Vector(p) - loc).dot(nrm) >= 0 else 0.0
+    else:
+        kd = np.linalg.norm(pb - Pk[idx], axis=1)
+    T['KV'] = idx + np.clip(kd, 0, KD_SKALA * 0.999) / KD_SKALA
+
+def deckt_kodieren(q):
+    m = q > 0
+    return f'{len(q)}:' + base64.b64encode(np.packbits(m, bitorder='little').tobytes() + q[m].astype(np.uint8).tobytes()).decode()
+
+def deckt_lesen(s):
+    n, b = s.split(':'); n = int(n); raw = base64.b64decode(b); nb = (n + 7) // 8
+    m = np.unpackbits(np.frombuffer(raw[:nb], np.uint8), bitorder='little')[:n].astype(bool)
+    q = np.zeros(n, np.uint8); q[m] = np.frombuffer(raw[nb:], np.uint8); return q
+
+BEIN_RUMPF = ('Hips', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg')
+UMSCHLUSS = 0.35  # m: so weit dürfen die waagerechten Strahlen der Umschlussprobe reichen
+RAND_SICHER = 0.025  # m: so weit vom Rand eines Kleides entfernt wird seine Deckung nicht mehr verkleinert
+RUND = [Vector((np.cos(a), np.sin(a), 0.0)) for a in np.radians(np.arange(0, 360, 45))]
+
+def deckung(k, Nk, T, kanten):
+    """Abstand (mm) des Teils T über jeder Körperecke entlang ihrer Normale, um einen Ring nach innen verkleinert. An
+    Becken und Beinen zählt auch der Strahl waagerecht von der Körpermitte nach außen: so liegen auch die Innenseiten der
+    Schenkel unter einem Rock (sonst drücken sie bei breitem Stand vorn durch)."""
+    from mathutils.bvhtree import BVHTree
+    Pk = k['P']['basis']; Wk = k['W']; pt = T['P']['basis']; tri = dreiecke(T['F']); Wt = T['W']
+    bvh = BVHTree.FromPolygons(pt.tolist(), tri.tolist())
+    dmax = T['extras'].get('deck_max', DECK_MAX); h = np.zeros(len(Pk))
+    dom = Wk.argmax(1); bein = np.isin(dom, [KI[b] for b in BEIN_RUMPF])
+    oben = np.isin(dom, [KI[b] for b in ('Hips', 'LeftUpLeg', 'RightUpLeg')])
+    yc = Pk[bein, 1].mean() if bein.any() else 0.0
+    ort = np.full((len(Pk), 3), np.nan)   # wo der Strahl das Teil getroffen hat
+    def treffer(i, o, n):
+        loc, _, fi, dist = bvh.ray_cast(o - n * 0.003, n, dmax + 0.003)
+        if loc is None: return 0.0
+        t = tri[fi]; B = baryzentrisch(np.array([loc]), pt[t[0]][None], pt[t[1]][None], pt[t[2]][None])[0]
+        wg = (Wt[t] * B[:, None]).sum(0)
+        # gleiche Knochen: genug gemeinsames Gewicht, oder der Hauptknochen der Haut zieht auch das Kleid (Röcke vorn
+        # zwischen den Beinen hängen an beiden Oberschenkeln)
+        if np.minimum(wg, Wk[i]).sum() < 0.55 and wg[dom[i]] < 0.3: return 0.0
+        ort[i] = loc
+        return max(0.001, dist - 0.003)
+    for i in range(len(Pk)):
+        o = Vector(Pk[i]); h[i] = treffer(i, o, Vector(Nk[i]))
+        if not h[i] and bein[i]:
+            r = Vector((Pk[i][0], Pk[i][1] - yc, 0.0))
+            if r.length > 1e-4: h[i] = treffer(i, o, r.normalized())
+        if not h[i] and oben[i]:
+            # ringsum umschlossen (Innenseite der Schenkel unter dem Rock): alle waagerechten Strahlen treffen das Teil
+            ds = []
+            for v in RUND:
+                loc, _, _, dist = bvh.ray_cast(o, v, UMSCHLUSS)
+                if loc is None: break
+                ds.append((dist, loc))
+            else:
+                d0, l0 = min(ds, key=lambda x: x[0]); h[i] = max(0.001, d0); ort[i] = l0
+    # Am Rand des Teils um einen Ring kleiner (kleinster Wert der Nachbarn), damit nichts knapp unter dem Saum fehlt;
+    # wo der Treffer weiter als RAND_SICHER vom Rand des Teils liegt, bleibt der Wert (an den Schenkeln ist ein Ring
+    # einige Zentimeter breit: sonst bliebe über dem Rocksaum ein Streifen Hose stehen, der in Bewegung durchsticht)
+    e = np.zeros_like(h)
+    e[:] = h; np.minimum.at(e, kanten[:, 0], h[kanten[:, 1]]); np.minimum.at(e, kanten[:, 1], h[kanten[:, 0]])
+    tk = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
+    _, inv, cnt = np.unique(tk, axis=0, return_inverse=True, return_counts=True)
+    rand = np.unique(tk[cnt[inv.ravel()] == 1].ravel())
+    getroffen = ~np.isnan(ort[:, 0]) & (h > 0)
+    if len(rand) and getroffen.any():
+        from mathutils.kdtree import KDTree
+        rb = KDTree(len(rand))
+        for k_, v in enumerate(rand): rb.insert(pt[v].tolist(), k_)
+        rb.balance()
+        for i in np.nonzero(getroffen)[0]:
+            if rb.find(ort[i].tolist())[2] > RAND_SICHER: e[i] = h[i]
+    elif not len(rand): e[:] = h
+    return deckt_kodieren(np.clip(np.round(e * 1000), 0, 255).astype(np.uint8))
+
+def kanten_von(F):
+    t = dreiecke(F); e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    return np.unique(np.sort(e, 1), axis=0)
+
 # ---------------------------------------------------------------- Ausgabe einer Gruppe
 KOERPER_VERH = 0.36  # Anteil der Flächen des Körpers nach dem Vereinfachen
 # Gesichtsschutz: Gewicht 0 sperrt Ecken ganz (Blender), darum höchstens 0.8; die Stärke wirkt gegen die (in Metern
@@ -463,13 +567,30 @@ def gruppe_bauen(gruppe, teile_fn=None, ao=True):
     schutz = GESICHT_SCHUTZ * smooth(-(P[:, 1] - y0), 0.03, 0.07) * smooth(P[:, 2], jz - 0.02, jz)
     k = vereinfachen(k, KOERPER_VERH, schutz, GESICHT_STAERKE)
     weitere = teile_fn(gruppe, k) if teile_fn else []
-    weitere = [vereinfachen(T, T.get('extras', {}).get('verh', 0.3)) for T in weitere]
+    weitere = [vereinfachen(T, T.get('extras', {}).get('verh', 1.0)) for T in weitere]
     alle = [k, augen] + weitere
     if ao:
-        objs = [teil_objekt(T, None, formen=False) for T in alle]
-        for T, (ob, c) in zip(alle, ao_backen(objs)): T['C'] = c.astype(np.float64)
-        for ob in objs: bpy.data.objects.remove(ob, do_unlink=True)
+        # Körper mit Augen, dann jedes weitere Teil einzeln über dem Körper (Kleider verdecken sich nicht gegenseitig)
+        kobj = [teil_objekt(T, None, formen=False) for T in (k, augen)]
+        for T, (ob, c) in zip((k, augen), ao_backen(kobj)): T['C'] = c.astype(np.float64)
+        for T in weitere:
+            ob = teil_objekt(T, None, formen=False)
+            for _, c in ao_backen([ob], samples=32): T['C'] = c.astype(np.float64)
+            bpy.data.objects.remove(ob, do_unlink=True)
+        for ob in kobj: bpy.data.objects.remove(ob, do_unlink=True)
     for T in alle: T['N'] = normalen(T)
+    # Deckung (siehe oben): Körperecken, Zuordnung jeder Ecke, Abstand jedes Kleides über der Haut
+    from mathutils.kdtree import KDTree
+    Pk = k['P']['basis']; Nk = k['N'] / (np.linalg.norm(k['N'], axis=1, keepdims=True) + 1e-12)
+    baum = KDTree(len(Pk))
+    for i, p in enumerate(Pk): baum.insert(p.tolist(), i)
+    baum.balance(); kanten = kanten_von(k['F'])
+    from mathutils.bvhtree import BVHTree
+    haut = BVHTree.FromPolygons(Pk.tolist(), dreiecke(k['F']).tolist())
+    kv_setzen(k, baum, Pk, Nk, eigen=True); kv_setzen(augen, baum, Pk, Nk)
+    for T in weitere:
+        kv_setzen(T, baum, Pk, Nk, haut=haut)
+        T['extras']['deckt'] = deckung(k, Nk, T, kanten)
     out = aufteilen(k) + [augen] + weitere
     for T in out: print('  Teil', T['name'], len(T['P']['basis']), flush=True)
     return out
@@ -482,7 +603,7 @@ def gruppe_ausgeben(gruppe, teile, ziel):
     bpy.ops.export_scene.gltf(filepath=ziel, export_format='GLB', use_selection=True, export_yup=True, export_animations=False,
                               export_skins=True, export_morph=True, export_morph_normal=False, export_extras=True,
                               export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_normals=True,
-                              export_texcoords=True, export_def_bones=False, export_materials='EXPORT')
+                              export_texcoords=False, export_def_bones=False, export_materials='EXPORT', export_attributes=True)
     print('GRUPPE', gruppe, len(teile), 'Teile', os.path.getsize(ziel) // 1024, 'KB', flush=True)
     return arm, objs
 
@@ -543,51 +664,123 @@ def bewegungen_ausgeben(gruppe, ziel, ziel_json):
     print('BEWEGUNGEN', gruppe, len(acts), os.path.getsize(ziel) // 1024, 'KB', flush=True)
 
 # ---------------------------------------------------------------- Probebogen
+PROBE_FARBEN = dict(haut=(0.62, 0.42, 0.3), stoff=(0.42, 0.3, 0.17), stoff2=(0.17, 0.25, 0.16), leder=(0.26, 0.15, 0.08),
+                    eisen=(0.42, 0.43, 0.45), livree=(0.55, 0.07, 0.05), weiss=(0.8, 0.77, 0.68), haar=(0.12, 0.07, 0.04))
+KACHELN = ['haut', 'leinen', 'wolle', 'leder', 'kette', 'haar', 'fell', 'metall']
+
+def probe_kacheln():
+    img = bpy.data.images.load(os.path.join(WURZEL, 'assets', 'modelle', 'grund_kacheln.png'))
+    w, h = img.size; px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4); n = h // 2; out = {}
+    for i, nm in enumerate(KACHELN):
+        r, c = i // 4, i % 4
+        blk = px[h - (r + 1) * n:h - r * n, c * n:(c + 1) * n]
+        im = bpy.data.images.new('k_' + nm, n, n); im.pixels.foreach_set(blk.ravel()); im.colorspace_settings.name = 'Non-Color'
+        out[nm] = im
+    return out
+
+def probe_stoff(ob, kacheln, haar):
+    """Material für die Probe aus den extras des Teils: Farbfach, Masken (G Borte/Brauen, B Lippen/Dunkel), Kachel."""
+    name = ob.name.split('.')[0]; ex = {k: ob.get(k) for k in ('farbe', 'farben', 'kachel', 'kachel_m', 'glanz')}
+    farben = json.loads(ex['farben']) if isinstance(ex['farben'], str) else (ex['farben'] or {})
+    if name.startswith('koerper_augen'): basis, zweit, dritt, kach = (0.85, 0.82, 0.78), (0.22, 0.15, 0.08), (0.02, 0.02, 0.02), None
+    elif name.startswith('koerper'): basis, zweit, dritt, kach = PROBE_FARBEN['haut'], haar, (0.55, 0.22, 0.2), 'haut'
+    else:
+        slot = ex['farbe'] or 'stoff'
+        basis = tuple(farben.get('haupt', PROBE_FARBEN['stoff'])) if slot == 'eigen' else (haar if slot == 'haar' else PROBE_FARBEN.get(slot, (0.5, 0.5, 0.5)))
+        zweit = tuple(farben.get('zweit', (0.65, 0.47, 0.16))); dritt = tuple(farben.get('dritt', (0.04, 0.03, 0.03))); kach = ex['kachel']
+    m = bpy.data.materials.new('p_' + ob.name); m.use_nodes = True; nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Color'
+    sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(vc.outputs['Color'], sep.inputs['Color'])
+    def rgb(c):
+        n = nt.nodes.new('ShaderNodeRGB'); n.outputs[0].default_value = (*c[:3], 1); return n.outputs[0]
+    def mix(fac, a, b_, art='MIX'):
+        n = nt.nodes.new('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = art
+        if isinstance(fac, float): n.inputs['Factor'].default_value = fac
+        else: nt.links.new(fac, n.inputs['Factor'])
+        nt.links.new(a, n.inputs['A']); nt.links.new(b_, n.inputs['B']); return n.outputs['Result']
+    c = mix(sep.outputs['Green'], rgb(basis), rgb(zweit)); c = mix(sep.outputs['Blue'], c, rgb(dritt))
+    if kach in kacheln:
+        tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = (1 / (ex['kachel_m'] or 0.15),) * 3; nt.links.new(tc.outputs['Object'], mp.inputs['Vector'])
+        it = nt.nodes.new('ShaderNodeTexImage'); it.image = kacheln[kach]; it.projection = 'BOX'; it.projection_blend = 0.3
+        nt.links.new(mp.outputs['Vector'], it.inputs['Vector'])
+        ma = nt.nodes.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.inputs[1].default_value = 0.9; ma.inputs[2].default_value = 0.55
+        nt.links.new(it.outputs['Color'], ma.inputs[0])
+        k3 = nt.nodes.new('ShaderNodeCombineColor')
+        for i in range(3): nt.links.new(ma.outputs[0], k3.inputs[i])
+        c = mix(1.0, c, k3.outputs[0], 'MULTIPLY')
+    sh = nt.nodes.new('ShaderNodeCombineColor')
+    for i in range(3): nt.links.new(sep.outputs['Red'], sh.inputs[i])
+    c = mix(1.0, c, sh.outputs[0], 'MULTIPLY')
+    nt.links.new(c, b.inputs['Base Color'])
+    gl = float(ex['glanz'] or (0.8 if ex['farbe'] == 'eisen' else 0))
+    b.inputs['Metallic'].default_value = gl * 0.8; b.inputs['Roughness'].default_value = 0.45 if gl > 0.5 else 0.8
+    ob.data.materials.clear(); ob.data.materials.append(m)
+
+def verdeckte_weg(objs):
+    """Wie im Spiel: Dreiecke, die an allen Ecken unter einem anderen sichtbaren Kleid liegen, unsichtbar machen."""
+    deck = {o.name: (deckt_lesen(o['deckt']), o.get('schicht', 2)) for o in objs if o.get('deckt')}
+    unsicht = bpy.data.materials.get('unsichtbar')
+    if not unsicht:
+        unsicht = bpy.data.materials.new('unsichtbar'); unsicht.use_nodes = True; nt = unsicht.node_tree
+        for n in list(nt.nodes):
+            if n.type != 'OUTPUT_MATERIAL': nt.nodes.remove(n)
+        tr = nt.nodes.new('ShaderNodeBsdfTransparent'); nt.links.new(tr.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+    weg_sum = 0
+    for o in objs:
+        at = o.data.attributes.get('_KV')
+        if at is None: continue
+        x = np.zeros(len(o.data.vertices), np.float32); at.data.foreach_get('value', x)
+        kv = np.floor(x + 1e-4).astype(np.int64); kd = np.clip(x - kv, 0, 1) * KD_SKALA * 1000
+        weg = np.zeros(len(kv), bool); sch = o.get('schicht', 0)
+        for nm, (q, sm) in deck.items():
+            if nm != o.name and sm > sch:
+                h = q[np.clip(kv, 0, len(q) - 1)].astype(float); weg |= (h > 0) & ((h > kd - DECK_TOL) | (sch >= 2))
+        if not weg.any(): continue
+        o.data.materials.append(unsicht); mi = len(o.data.materials) - 1
+        idx = np.array([weg[list(p.vertices)].all() for p in o.data.polygons])
+        m = np.zeros(len(idx), np.int32); m[idx] = mi; o.data.polygons.foreach_set('material_index', m); weg_sum += int(idx.sum())
+    print('  verdeckt weg', weg_sum, 'Flächen', flush=True)
+
 def probe(glb, bew_glb, ziel, formen, zeilen, farben=None):
-    """Rendert die Gruppe aus glb (alle Teile) in mehreren Formen (Liste {Formschlüssel: Wert}) und Bewegungen
-    (Liste (Spielname, Anteil)) als Bogen. farben: Teilname -> (r, g, b) für die Probe."""
+    """Rendert die Gruppe aus glb in mehreren Figuren (Liste {Formschlüssel: Wert, '_teile': [Teilnamen], '_haar': rgb})
+    und Bewegungen (Liste (Spielname, Anteil)) als Bogen. Ohne '_teile' nur der Körper."""
     leeren(); sc = bpy.context.scene
-    figs = []
+    kacheln = probe_kacheln(); figs = []
     for k, fw in enumerate(formen):
         vor = set(sc.objects)
         bpy.ops.import_scene.gltf(filepath=glb)
         neu = [o for o in sc.objects if o not in vor]
         arm = next(o for o in neu if o.type == 'ARMATURE')
-        for o in neu:
-            if o.type != 'MESH': continue
+        meshes = [o for o in neu if o.type == 'MESH']
+        vis = set(fw.get('_teile') or [])
+        sichtbar = [o for o in meshes if o.name.split('.')[0] in vis]
+        verdeckt = set(); plaetze = set()
+        for o in sichtbar:
+            verdeckt |= set((o.get('verdeckt') or '').split(',')); plaetze |= set((o.get('verdeckt_plaetze') or '').split(','))
+        gezeigt = []
+        for o in meshes:
+            nm = o.name.split('.')[0]
+            if nm.startswith('koerper'): zeigen = nm[8:] not in verdeckt
+            else: zeigen = o in sichtbar and (o.get('platz') not in plaetze)
+            if not zeigen: o.hide_render = True; o.hide_viewport = True; continue
+            gezeigt.append(o)
             if o.data.shape_keys:
                 for kb in o.data.shape_keys.key_blocks[1:]:
                     kb.slider_max = 3.0; kb.value = fw.get(kb.name, 0.0)
-            vis = fw.get('_teile'); 
-            if vis is not None and not any(o.name.startswith(t) for t in vis): o.hide_render = True
+            probe_stoff(o, kacheln, tuple(fw.get('_haar', PROBE_FARBEN['haar'])))
+        if fw.get('_deckung', True): verdeckte_weg(gezeigt)
         figs.append(arm)
     vor = set(sc.objects); vor_act = set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=bew_glb)
     for o in [o for o in sc.objects if o not in vor]: bpy.data.objects.remove(o, do_unlink=True)
     acts = {a.name.split('|')[-1] if '|' in a.name else a.name: a for a in bpy.data.actions if a not in vor_act}
     for k, arm in enumerate(figs): arm.location = ((k - (len(figs) - 1) / 2) * 0.95, 0, 0)
-    # Material: Eckfarbe (Schatten im Rot, Masken) grob einfärben
-    for m in bpy.data.materials:
-        if not m.use_nodes: continue
-        nt = m.node_tree; b = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
-        if not b: continue
-        for l in list(b.inputs['Base Color'].links): nt.links.remove(l)
-        a = nt.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'Color'
-        sep = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(a.outputs['Color'], sep.inputs['Color'])
-        haut = nt.nodes.new('ShaderNodeRGB'); haut.outputs[0].default_value = (0.62, 0.42, 0.3, 1)
-        haar = nt.nodes.new('ShaderNodeRGB'); haar.outputs[0].default_value = (0.12, 0.07, 0.04, 1)
-        lip = nt.nodes.new('ShaderNodeRGB'); lip.outputs[0].default_value = (0.55, 0.22, 0.2, 1)
-        m1 = nt.nodes.new('ShaderNodeMix'); m1.data_type = 'RGBA'; nt.links.new(sep.outputs['Green'], m1.inputs['Factor'])
-        nt.links.new(haut.outputs[0], m1.inputs['A']); nt.links.new(haar.outputs[0], m1.inputs['B'])
-        m2 = nt.nodes.new('ShaderNodeMix'); m2.data_type = 'RGBA'; nt.links.new(sep.outputs['Blue'], m2.inputs['Factor'])
-        nt.links.new(m1.outputs['Result'], m2.inputs['A']); nt.links.new(lip.outputs[0], m2.inputs['B'])
-        mu = nt.nodes.new('ShaderNodeMix'); mu.data_type = 'RGBA'; mu.blend_type = 'MULTIPLY'; mu.inputs['Factor'].default_value = 1
-        nt.links.new(m2.outputs['Result'], mu.inputs['A']); nt.links.new(sep.outputs['Red'], mu.inputs['B'])
-        nt.links.new(mu.outputs['Result'], b.inputs['Base Color'])
     cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; cam.ortho_scale = max(2.2, len(figs) * 0.95 + 0.3)
     co = bpy.data.objects.new('cam', cam); sc.collection.objects.link(co); sc.camera = co
     el = math.radians(12); co.location = (0, -12 * math.cos(el), 0.88 + 12 * math.sin(el)); co.rotation_euler = (math.pi / 2 - el, 0, 0)
-    sun = bpy.data.lights.new('sonne', 'SUN'); sun.energy = 3.0; so = bpy.data.objects.new('sonne', sun)
+    sun = bpy.data.lights.new('sonne', 'SUN'); sun.energy = 3.0; sun.angle = math.radians(12); so = bpy.data.objects.new('sonne', sun)
     so.rotation_euler = (math.radians(50), 0, math.radians(-35)); sc.collection.objects.link(so)
     w = sc.world or bpy.data.worlds.new('w'); sc.world = w
     try:
@@ -611,8 +804,12 @@ def probe(glb, bew_glb, ziel, formen, zeilen, farben=None):
 
 if __name__ == '__main__':
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    if argv[0] == 'gruppe':      # gruppe <mann|frau|kind> <ziel.glb>
-        teile = gruppe_bauen(argv[1]); gruppe_ausgeben(argv[1], teile, os.path.abspath(argv[2]))
+    if argv[0] == 'gruppe':      # gruppe <mann|frau|kind> <ziel.glb> [nackt] [ohne_ao] [nur=a,b,…]: mit Kleiderschrank
+        import kleider
+        nur = next((set(a[4:].split(',')) for a in argv[3:] if a.startswith('nur=')), None)
+        fn = None if 'nackt' in argv[3:] else (lambda g, k: kleider.alle(g, k, nur))
+        teile = gruppe_bauen(argv[1], fn, ao='ohne_ao' not in argv[3:])
+        gruppe_ausgeben(argv[1], teile, os.path.abspath(argv[2]))
     elif argv[0] == 'bewegungen':  # bewegungen <gruppe> <ziel.glb> <ziel.json>
         bewegungen_ausgeben(argv[1], os.path.abspath(argv[2]), os.path.abspath(argv[3]))
     elif argv[0] == 'probe':     # probe <glb> <bew.glb> <ziel.png> <formen-json> <zeilen-json>
