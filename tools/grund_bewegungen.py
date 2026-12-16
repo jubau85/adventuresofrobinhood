@@ -112,8 +112,11 @@ class Koerper:
             # Bein
             n = f'{S}UpLeg'
             H[n] = H['Hips'] + D['Hips'] @ (self.kopf[n] - self.kopf['Hips'])
-            # Fußgelenk: Verschiebung gegenüber dem Stand oder (fuss_w) Lage vom Boden unter der Figur, Weltachsen
-            A = Vector(P[f'{s}fuss_w']) * k if f'{s}fuss_w' in P else self.kopf[f'{S}Foot'] + g(f'{s}fuss') * k
+            # Fußgelenk: Verschiebung gegenüber dem Stand, (fuss_w) Lage vom Boden unter der Figur oder (fuss_b) vom Hüftgelenk
+            # in der Ruhelage aus (Reiten: die Steigbügel hängen am Sattel, nicht am Boden), Weltachsen
+            if f'{s}fuss_b' in P: A = self.kopf[n] + Vector(P[f'{s}fuss_b']) * k
+            elif f'{s}fuss_w' in P: A = Vector(P[f'{s}fuss_w']) * k
+            else: A = self.kopf[f'{S}Foot'] + g(f'{s}fuss') * k
             gier = R(0, 0, P.get(f'{s}fuss_dreh', 0.0))
             knie = gier @ Vector(P.get(f'{s}knie', tuple(VOR + aus * 0.12)))
             self._ik(D, H, n, f'{S}Leg', f'{S}Foot', A, knie)
@@ -362,11 +365,12 @@ def graben():
     return keys, 2.2, True
 
 # ---------------------------------------------------------------- Zu Pferd
-# Das Spiel (src/render.js drawModel3d) setzt die Hüfte auf den Sattelpunkt des Pferdes; die Hüfte bleibt hier in der
-# Ruhelage. Oberschenkel nach vorn und außen um den Pferdeleib, Unterschenkel hängen am Bauch herab, die Fersen tief im
-# Bügel. Die Linke führt die Zügel vor dem Sattelknauf.
+# Das Spiel (src/render.js drawModel3d) setzt die Hüftgelenke auf den Sattelpunkt des Pferdes; die Hüfte bleibt hier in
+# der Ruhelage. Oberschenkel nach vorn und außen um den Pferdeleib, Unterschenkel hängen am Bauch herab, die Fersen tief
+# im Bügel, die Füße vom Hüftgelenk aus gesetzt (so passen auch Held und Heldin mit ihren anderen Maßen). Die Linke führt
+# die Zügel vor dem Sattelknauf.
 def _sitz(**w):
-    s = dict(lfuss_w=(0.29, -0.12, 0.18), rfuss_w=(-0.29, -0.12, 0.18), lfuss_neig=-12, rfuss_neig=-12, lfuss_dreh=8, rfuss_dreh=-8,
+    s = dict(lfuss_b=(0.18, -0.124, -0.754), rfuss_b=(-0.18, -0.124, -0.754), lfuss_neig=-12, rfuss_neig=-12, lfuss_dreh=8, rfuss_dreh=-8,
              lknie=(0.45, -1, 0.25), rknie=(-0.45, -1, 0.25), huefte=(-2, 0, 0), ruecken=(4, 0, 0), hals=(0, 0, 0), kopf=(4, 0, 0),
              lhand_w=(0.07, -0.34, 1.10), lklinge=(0, -1, 0.6), lellbogen=(1, 0.6, -0.6))
     s.update(w)

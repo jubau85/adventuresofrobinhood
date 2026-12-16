@@ -104,6 +104,8 @@ BEW = {
 # Auf der Stelle (Hüfte waagerecht zum Ursprung): wie in tools/sprites.py alle Geh- und Laufbewegungen und --stelle
 STELLE = {'gehen', 'laufen', 'schleichen', 'eimer', 'huepfen', 'springen'}
 SCHLEIFE = {'gehen', 'laufen', 'schleichen', 'eimer', 'huepfen', 'stehen', 'kampfhaltung'}
+REITER = {'held', 'ritterin'}
+REITEN = ('reiten', 'reiten_waffe', 'reiten_schlag', 'reiten_stich')
 
 # ---------------------------------------------------------------- Hilfen
 def leeren():
@@ -405,6 +407,12 @@ def bewegungen(base, ziel, ziel_json):
             print('  ', base, spiel, '<-', mname, round(dauer, 2), 's', flush=True)
         for o in neu: bpy.data.objects.remove(o, do_unlink=True)
         for a in acts: bpy.data.actions.remove(a)
+    # Der Held (Mann und Frau) reitet in 3D mit den Reit-Bewegungen der Grundfigur (tools/grund_bewegungen.py), auf sein
+    # Skelett gerechnet: Zügel, erhobene Waffe, Hieb und Stoß vom Pferd
+    if base in REITER:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import grund_bewegungen as GB
+        GB.alle(B, out, nur=REITEN)
     # Ausfuhr aller Aktionen des Skeletts (Modus ACTIONS); NLA-Spuren wirken in Blender 5 nicht ohne Weiteres und
     # ergaben nur die Ruhehaltung. Eine Aktion zugewiesen, damit der Exporter das Skelett als Träger erkennt.
     B.animation_data_create()

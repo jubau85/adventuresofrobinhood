@@ -8309,7 +8309,9 @@ function drawModel3d(c, u, L, m, key) {
       horse = horseFrame(kind, ha, dir, phase, hc, kind === 'ross' ? riderArms(u) : null, ss);
     }
     if (horse) {
-      const hip = pt('Hips') || { x: 0, y: -22 };
+      // In 3D die Mitte der beiden Hüftgelenke (beim Held liegt der Hüftknochen höher als bei der Grundfigur), sonst die Hüfte
+      const lu = n3f && pt('LeftUpLeg'), ru = lu && pt('RightUpLeg');
+      const hip = (ru ? { x: (lu.x + ru.x) / 2, y: (lu.y + ru.y) / 2 } : null) || pt('Hips') || { x: 0, y: -22 };
       // Das Hüftgelenk liegt rund 9 cm über der Sitzfläche
       ox = horse.sx - hip.x; oy = horse.sy - hip.y - 0.09 * FIG3D_H / 1.8;
       if (u._snap) c.translate(-ox, -oy);   // Vorlage: der Fußpunkt des Reiters bleibt am Ursprung

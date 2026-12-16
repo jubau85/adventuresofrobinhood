@@ -157,7 +157,7 @@ vec3 nahFarbe(vec3 c) {
 function n3Vorbereiten(g) {
   const T = n3.T;
   const uni = { nahLivree: { value: new T.Color(0.6, 0.5, 0.4) }, nahMaske: { value: new T.Vector4(182, 26, 0.82, 0.18) }, nahMaskeS: { value: 0.2 }, nahMaskeAn: { value: 0 },
-    nahWunde: { value: 0 }, nahWundeV: { value: 0 }, nahGradeAn: { value: 1 } };
+    nahWunde: { value: 0 }, nahWundeV: { value: 0 }, nahGradeAn: { value: 1 }, g3BeinK: { value: new T.Vector4(-9, -9, -9, -9) }, g3BeinArt: { value: 0 } };
   const fertig = new Set();
   g.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -168,11 +168,17 @@ function n3Vorbereiten(g) {
       fertig.add(m);
       m.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, uni);
+        // Reiter (wie die Grundfigur, N3_GRUND_V): Anteil der Ecke am abgewandten Bein, je nach g3BeinArt nur dieses Bein
+        // (1) oder alles außer ihm (2)
         sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vNahP;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNahP = position;');
+          .replace('#include <common>', `#include <common>\nvarying vec3 vNahP;\nvarying float vG3Bein;\n#ifdef USE_SKINNING\nuniform vec4 g3BeinK;
+float g3Im(float i) { vec4 d = abs(g3BeinK - vec4(i)); return step(min(min(d.x, d.y), min(d.z, d.w)), 0.5); }\n#endif`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\nvNahP = position;\n#ifdef USE_SKINNING
+vG3Bein = skinWeight.x * g3Im(skinIndex.x) + skinWeight.y * g3Im(skinIndex.y) + skinWeight.z * g3Im(skinIndex.z) + skinWeight.w * g3Im(skinIndex.w);
+#else\nvG3Bein = 0.0;\n#endif`);
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', `#include <common>\n${N3_KOPF}`)
+          .replace('#include <common>', `#include <common>\nuniform float g3BeinArt;\nvarying float vG3Bein;\n${N3_KOPF}`)
+          .replace('#include <clipping_planes_fragment>', 'if (g3BeinArt > 0.5 && ((vG3Bein > 0.5) != (g3BeinArt < 1.5))) discard;\n#include <clipping_planes_fragment>')
           .replace('#include <map_fragment>', '#include <map_fragment>\nnahW = nahGewicht(diffuseColor.rgb);')
           .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
       };
@@ -278,6 +284,9 @@ function n3Weg(u, f) {
   if (f.skel) f.skel.dispose();
   n3Fig.delete(u);
 }
+// Knochen, deren Lage render.js braucht (pt): Hände für Waffe und Schild, Hüfte und Kopf, die Hüftgelenke für den Sitz
+// im Sattel
+const N3_PUNKTE = ['RightHand', 'LeftHand', 'Hips', 'Head', 'LeftUpLeg', 'RightUpLeg'];
 function n3Instanz(u, key, m) {
   const T = n3.T;
   let f = n3Fig.get(u);
@@ -285,7 +294,7 @@ function n3Instanz(u, key, m) {
   if (!f) {
     const root = T.SkeletonUtils.clone(m.gltf.scene);
     const knochen = {};
-    root.traverse((o) => { if (o.isBone && (o.name === 'RightHand' || o.name === 'LeftHand' || o.name === 'Hips' || o.name === 'Head')) knochen[o.name] = o; });
+    root.traverse((o) => { if (o.isBone && N3_PUNKTE.includes(o.name)) knochen[o.name] = o; });
     const alle = [];
     root.traverse((o) => { if (o.isBone) alle.push(o); });
     f = { key, root, knochen, alle, mixer: new T.AnimationMixer(root), acts: new Map(), cur: null, prev: null, prevT: 0, f0: 0, ang: null, t: 0 };
@@ -312,7 +321,8 @@ function n3GrundInstanz(u, key, b, gi, a) {
     if (mesh.morphTargetInfluences) w.forEach((x, i) => { mesh.morphTargetInfluences[i] = x; });
     root.add(mesh);
     const knochen = {};
-    for (const n of ['RightHand', 'LeftHand', 'Hips', 'Head', 'RightToeBase']) if (nach.get(n)) knochen[n] = nach.get(n);
+    for (const n of N3_PUNKTE) if (nach.get(n)) knochen[n] = nach.get(n);
+    if (nach.get('RightToeBase')) knochen.RightToeBase = nach.get('RightToeBase');
     f = { key, grund: true, gi, a, root, mesh, skel, knochen, alle, mixer: new T.AnimationMixer(root), acts: new Map(), cur: null, prev: null, prevT: 0, f0: 0, ang: null, t: 0 };
     n3Fig.set(u, f);
   }
@@ -394,7 +404,11 @@ function n3Rahmen(j, f, upm, rand, obenK) {
 function n3PoseFigur(j) {
   const f = n3Instanz(j.u, j.key, j.m), a = n3Aktion(f, j.b, j.anim);
   if (!a) return false;
-  n3Stellen(f, a, j.q, j.richtung, N3_DREH);
+  n3Stellen(f, a, j.q, j.richtung, j.reiter ? 1e3 : N3_DREH);
+  if (j.reiter) {
+    if (!f.skb) f.root.traverse((o) => { if (o.isSkinnedMesh && !f.skb) f.skb = o.skeleton.bones; });
+    j.bein = f.skb ? n3FernBein(j.m, f.skb, f) : null;
+  }
   // Maßstab wie bei den Bögen: eine Figur von M.meter Höhe ist FIG3D_H Einheiten hoch (senkrecht projiziert, × cos 30°)
   const upm = N3_FIGH / (j.M.meter * Math.cos(N3_EL));
   n3Rahmen(j, f, upm, 0.32 * j.M.meter / 1.8, 1.2);
@@ -412,7 +426,7 @@ function n3PoseGrund(j) {
   const zeit = g3Zeit(j.bew, j.q, j.lauf);
   // Reiter wenden mit dem Pferd (dessen Bild hat acht feste Richtungen), sonst gedämpft
   n3Stellen(f, a, j.q, j.richtung, j.reiter ? 1e3 : N3_DREH, zeit);
-  if (j.reiter) j.bein = n3FernBein(j.gb, f);
+  if (j.reiter) j.bein = n3FernBein(j.gb, f.alle, f);
   // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
   const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
   n3Rahmen(j, f, upm, 0.32, 1.2);
@@ -427,12 +441,14 @@ function n3PoseGrund(j) {
 }
 // Reiter: welches Bein liegt weiter weg von der Kamera (hinter dem Pferdeleib)? Mit etwas Spiel, damit es von vorn und
 // hinten (beide gleich weit) nicht hin und her springt. Gibt die Knochennummern dieses Beins (für g3BeinK).
+// c: Grundfigur oder Modell (merkt sich die Nummern), knochen: die Knochen in der Reihenfolge des Skeletts
 const N3_BEIN = { Left: ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase'], Right: ['RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'] };
-function n3FernBein(gb, f) {
-  const nr = gb.beinNr || (gb.beinNr = { Left: N3_BEIN.Left.map((n) => gb.namen.indexOf(n)), Right: N3_BEIN.Right.map((n) => gb.namen.indexOf(n)) });
-  const v = n3.v, B = n3.blick;
-  v.setFromMatrixPosition(f.alle[nr.Left[0]].matrixWorld); const l = v.dot(B);
-  v.setFromMatrixPosition(f.alle[nr.Right[0]].matrixWorld); const r = v.dot(B);
+function n3FernBein(c, knochen, f) {
+  if (!c.beinNr) { const namen = knochen.map((k) => k.name); c.beinNr = { Left: N3_BEIN.Left.map((n) => namen.indexOf(n)), Right: N3_BEIN.Right.map((n) => namen.indexOf(n)) }; }
+  const nr = c.beinNr, v = n3.v, B = n3.blick;
+  if (nr.Left[0] < 0 || nr.Right[0] < 0) return null;
+  v.setFromMatrixPosition(knochen[nr.Left[0]].matrixWorld); const l = v.dot(B);
+  v.setFromMatrixPosition(knochen[nr.Right[0]].matrixWorld); const r = v.dot(B);
   if (!f.fern || Math.abs(l - r) > 0.03) f.fern = l > r ? 'Left' : 'Right';
   return nr[f.fern];
 }
@@ -609,23 +625,25 @@ export function nah3dAn(zoom) {
 // { pt(name), malen(c) }: pt liefert die Lage eines Knochens (RightHand, LeftHand, Hips, Head) in Figureneinheiten
 // relativ zum Fußpunkt, bei der Grundfigur pt('_griff') auch Griff und Klinge der Waffe (n3Griff).
 // lauf: { z, s } fortlaufende Zyklen und Sekunden, g3: eigene Bewegung der Grundfigur ({ name, q } oder { name, s }).
-// reiter: zu Pferd (nur die Grundfigur): dann auch malenBein(c, dx, dy), das abgewandte Bein allein, das render.js unter
-// das Pferd malt; malen(c, dx, dy) malt dann den Reiter ohne dieses Bein.
+// reiter: zu Pferd (Grundfigur, Held und Heldin mit der Reit-Bewegung aus g3): dann auch malenBein(c, dx, dy), das
+// abgewandte Bein allein, das render.js unter das Pferd malt; malen(c, dx, dy) malt dann den Reiter ohne dieses Bein.
 export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null, g3 = null, reiter = false) {
   if (typeof n3 !== 'object') return null;
   const held = u.kind === 'player', neu = !n3Wunsch.has(u);
   if (neu && !held && n3ImBild >= n3Grenze) return null;
   const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter);
-  if (gr !== undefined || reiter) return gr || null;
-  const M = NAH3D_FIG[key];
-  if (!M || !NAH3D_BEW[M.grund] || !NAH3D_BEW[M.grund][anim]) return null;
+  if (gr !== undefined) return gr || null;
+  const M = NAH3D_FIG[key], BW = M && NAH3D_BEW[M.grund];
+  // Zu Pferd die Reit-Bewegung der Grundfigur (g3), wo der Körper sie hat (Held und Heldin), sonst der Bogen
+  if (reiter) { if (!g3 || !BW || !BW[g3.name]) return null; anim = g3.name; q = g3.q ?? 0; }
+  if (!BW || !BW[anim]) return null;
   const m = n3Modell(key), b = n3Bewegungen(M.grund);
   if (!m || !b) return null;
   if (neu) n3ImBild++;
-  n3Wunsch.set(u, { art: 'figur', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster, M, m, b, held });
+  n3Wunsch.set(u, { art: 'figur', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster, M, m, b, held, reiter });
   const e = n3Fertig.get(u);
-  if (!e || e.key !== key || !e.kn) return null;
-  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e) };
+  if (!e || e.key !== key || !e.kn || reiter !== (e.xb != null)) return null;
+  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e), malenBein: reiter ? n3Maler(e, true) : null };
 }
 
 // Grundfigur für u, wenn sie den Schlüssel kleidet: undefined heißt Meshy-Körper wie bisher (Held, Mitspieler, Vorschau,
