@@ -292,23 +292,34 @@ export function g3MasseTeile(b, a) {
 }
 export const G3_DECK_TOL = G3_TOL;
 // ---------------------------------------------------------------- Dinge in der Hand (tools/waffen3d.py)
-// Waffen, Schilde und Werkzeuge als starre Teile, ganz an einen Knochen gehängt: an die Faust (GRUND3D[g].griff:
-// Handfläche p, Daumenachse d; X zu den Fingern, Y entlang d, Z zum Handrücken, links gespiegelt) oder, beim Spannen der
-// Armbrust, an die Zehen des rechten Fußes (wie nah3d.js n3Griff 'rfuss'). So zeichnen sie Shader, Licht, Tiefe und
-// Palette der Grundfigur mit, einzeln wie in Masse. Werkstoffe der Datei (Gitter "<ding>.<art>"): Palettenfächer
-// [Grund, Zweit, Dritt], Glanz, Kachel und ihr Maß; hell: so weit reicht die Helligkeit im Modell (Schneiden bis 1,4)
+// Waffen, Schilde und Werkzeuge als starre Teile in ihren eigenen Maßen (Meter; Griff im Ursprung, X zu den Fingern, Y
+// entlang der Daumenachse, Z zum Handrücken). Jedes hängt ganz an einem eigenen Knochen hinter dem Skelett (G3_DING_KN:
+// rechts, + 1 links), dessen Lage nah3d.js je Bild aus der Hand und der Haltung des Dings rechnet (n3DingLage): fest in
+// der Faust, aufrecht wie ein Stab beim Stehen und Gehen, der Schild mit der Schauseite nach vorn. So zeichnen sie Shader,
+// Licht, Tiefe und Palette der Grundfigur mit, einzeln wie in Masse. Werkstoffe der Datei (Gitter "<ding>.<art>"):
+// Palettenfächer [Grund, Zweit, Dritt], Glanz, Kachel und ihr Maß; hell: so weit reicht die Helligkeit im Modell
 const G3_DING_ART = {
   metall: { f: ['stahl', 'eisen', 'dunkel'], glanz: 0.8, kachel: 'metall', m: 0.1, hell: 1.4 },
   holz: { f: ['holz', 'leder', 'weiss'], glanz: 0, kachel: 'haar', m: 0.3, hell: 1 },
   leder: { f: ['leder', 'holz', 'dunkel'], glanz: 0, kachel: 'leder', m: 0.15, hell: 1 },
   bemalt: { f: ['livree', 'holz', 'leder'], glanz: 0, kachel: 'leinen', m: 0.15, hell: 1 },
 };
-const G3_DING_SCHICHT = 9;   // über allen Deckern: kein Kleid verdeckt eine Waffe
-let g3DingQ = null;          // { st, dinge: Map(Name -> [{ art, p, n, c, ck, idx }]) }
+export const G3_DING_KN = 24;   // erster Knochen der Dinge (das Meshy-Skelett hat 24)
+const G3_DING_SCHICHT = 9;      // über allen Deckern: kein Kleid verdeckt eine Waffe
+// Haltung je Ding (sonst fest in der Faust): stab aufrecht beim Stehen und Gehen, schild mit der Schauseite nach vorn
+// (dreh: so weit liegt seine Längsachse in der Datei zum Ellbogen gedreht, tools/waffen3d.py schildarm)
+const G3_DING_HALT = {
+  speer: { art: 'stab' }, wurfspeer: { art: 'stab' }, mistgabel: { art: 'stab' }, pilgerstab: { art: 'stab' }, sense: { art: 'stab' },
+  daenenaxt: { art: 'stab' },
+  holzschild: { art: 'schild', dreh: 0 }, rundschild: { art: 'schild', dreh: 0 },
+  drachenschild: { art: 'schild', dreh: 70 }, wappenschild: { art: 'schild', dreh: 70 },
+};
+export function g3DingHalt(name) { return G3_DING_HALT[name] || null; }
+let g3DingQ = null;   // { st, dinge: Map(Name -> [{ art, p, n, c, ck, idx }]), fertig: Map("Name|Hand" -> Ding) }
 // Datei laden (loader: GLTFLoader aus nah3d.js); true, sobald sie da ist
 export function g3DingeLaden(loader) {
   if (!g3DingQ) {
-    g3DingQ = { st: 'laedt', dinge: new Map() };
+    g3DingQ = { st: 'laedt', dinge: new Map(), fertig: new Map() };
     loader.load('assets/modelle/waffen3d.glb', (gltf) => {
       try {
         gltf.scene.updateMatrixWorld(true);
@@ -319,9 +330,20 @@ export function g3DingeLaden(loader) {
           const art = punkt > 0 ? nm.slice(punkt + 1) : Object.keys(G3_DING_ART).find((x) => nm.endsWith(x));
           if (!art || !G3_DING_ART[art]) return;
           const ding = punkt > 0 ? nm.slice(0, punkt) : nm.slice(0, -art.length);
-          const g = o.geometry.clone().applyMatrix4(o.matrixWorld), ca = g.getAttribute('color');
+          // Erst lesen (verdichtete Normalen als Ganzzahlen), dann die Lage des Knotens anwenden
+          const g = o.geometry, ca = g.getAttribute('color');
           if (!g.index || !ca) return;
           const r = { art, p: g3Lies(g.getAttribute('position')), n: g3Lies(g.getAttribute('normal')), c: g3Lies(ca), ck: ca.itemSize, idx: g.index.array };
+          const m = o.matrixWorld.elements;
+          if (!o.matrixWorld.equals(new o.matrixWorld.constructor())) {
+            for (let v = 0; v < r.p.length; v += 3) {
+              const x = r.p[v], y = r.p[v + 1], z = r.p[v + 2], a = r.n[v], b = r.n[v + 1], d = r.n[v + 2];
+              for (let k = 0; k < 3; k++) {
+                r.p[v + k] = m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k];
+                r.n[v + k] = m[k] * a + m[4 + k] * b + m[8 + k] * d;
+              }
+            }
+          }
           if (!g3DingQ.dinge.has(ding)) g3DingQ.dinge.set(ding, []);
           g3DingQ.dinge.get(ding).push(r);
         });
@@ -338,63 +360,62 @@ const g3V = {
 };
 // Lage des Knochens i in der Ruhelage (Bindung)
 function g3Bind(b, i) { const m = b.inverse[i].clone().invert().elements; return [m[12], m[13], m[14]]; }
-// Raum der Hand w ('r', 'l', 'rfuss') in der Ruhelage der Gruppe g: Ursprung, Achsen, Maß, Knochen, gespiegelt
-function g3HandRaum(b, g, w) {
+// Raum der Hand w ('r', 'l', 'rfuss') in der Ruhelage der Gruppe g (b: g3Basis): Knochen i, Ursprung o, Achsen X, Y, Z
+// (rechtshändig, links also mit Z zur Handfläche) und Maß s. Je Gruppe und Hand einmal
+export function g3DingRaum(b, g, w) {
+  const c = b.dingRaum || (b.dingRaum = {});
+  if (c[w] !== undefined) return c[w];
   const gr = GRUND3D[g] && GRUND3D[g].griff, V = g3V;
-  if (!gr) return null;
-  const s = g === 'kind' ? gr.k : 1;   // Frauen führen dieselben Waffen, Kinder kleineres Werkzeug
-  if (w === 'rfuss') {
-    const i = b.namen.indexOf('RightToeBase');
-    if (i < 0) return null;
-    // Griff 0,64 m über den Zehen, die Säule nach unten (der Bügel an den Zehen), die Rinne zur Figur
-    const Y = V.norm([0, -1, 0.15]), t = g3Bind(b, i), o = V.sub(t, V.mul(Y, 0.64 * gr.k));
-    const X = V.norm(V.sub([0, 0, 1], V.mul(Y, Y[2])));
-    return { i, o, X, Y, Z: V.kreuz(X, Y), s, spiegel: false };
-  }
-  const i = b.namen.indexOf(w === 'l' ? 'LeftHand' : 'RightHand'), r = gr[w];
-  if (i < 0 || !r) return null;
-  const p = r[0], Y = V.norm(r[1]), e = V.sub(p, g3Bind(b, i)), X = V.norm(V.sub(e, V.mul(Y, V.dot(e, Y))));
-  const sg = w === 'l' ? -1 : 1;
-  return { i, o: p, X, Y, Z: V.mul(V.kreuz(X, Y), sg), s, spiegel: sg < 0 };
-}
-// Ein Teil der Datei in den Raum der Hand: Ecken, Normalen, Haut (ganz am Knochen), Farbmasken; dazu alles, was
-// g3Teil, g3TeilGitter und nah3d.js n3MasseTeil sonst aus einem Kleid lesen
-function g3DingTeil(r, L, ding) {
-  const A = G3_DING_ART[r.art], n = r.p.length / 3;
-  const p = new Float32Array(n * 3), nr = new Float32Array(n * 3), si = new Float32Array(n * 4), sw = new Float32Array(n * 4), c = new Float32Array(n * 4);
-  const { o, X, Y, Z } = L;
-  for (let v = 0; v < n; v++) {
-    const x = r.p[v * 3] * L.s, y = r.p[v * 3 + 1] * L.s, z = r.p[v * 3 + 2] * L.s, a = r.n[v * 3], b = r.n[v * 3 + 1], d = r.n[v * 3 + 2];
-    for (let k = 0; k < 3; k++) {
-      p[v * 3 + k] = o[k] + x * X[k] + y * Y[k] + z * Z[k];
-      nr[v * 3 + k] = a * X[k] + b * Y[k] + d * Z[k];
+  let L = null;
+  if (gr) {
+    const s = g === 'kind' ? gr.k : 1;   // Frauen führen dieselben Waffen, Kinder kleineres Werkzeug
+    if (w === 'rfuss') {
+      // Armbrust beim Spannen: Griff 0,64 m über den Zehen, die Säule nach unten (der Bügel an den Zehen), die Rinne zur Figur
+      const i = b.namen.indexOf('RightToeBase');
+      if (i >= 0) {
+        const Y = V.norm([0, -1, 0.15]), o = V.sub(g3Bind(b, i), V.mul(Y, 0.64 * gr.k)), X = V.norm(V.sub([0, 0, 1], V.mul(Y, Y[2])));
+        L = { i, o, X, Y, Z: V.kreuz(X, Y), s };
+      }
+    } else {
+      const i = b.namen.indexOf(w === 'l' ? 'LeftHand' : 'RightHand'), r = gr[w];
+      if (i >= 0 && r) {
+        const p = r[0], Y = V.norm(r[1]), e = V.sub(p, g3Bind(b, i)), X = V.norm(V.sub(e, V.mul(Y, V.dot(e, Y))));
+        L = { i, o: p, X, Y, Z: V.kreuz(X, Y), s };
+      }
     }
-    si[v * 4] = L.i; sw[v * 4] = 1;
+  }
+  c[w] = L;
+  return L;
+}
+// Ein Teil der Datei als Teil der Grundfigur: Ecken und Normalen in den Maßen des Dings, ganz am Knochen kn,
+// Farbmasken; dazu alles, was g3Teil, g3TeilGitter und nah3d.js n3MasseTeil sonst aus einem Kleid lesen
+function g3DingTeil(r, kn, ding) {
+  const A = G3_DING_ART[r.art], n = r.p.length / 3;
+  const si = new Float32Array(n * 4), sw = new Float32Array(n * 4), c = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    si[v * 4] = kn; sw[v * 4] = 1;
     // Helligkeit: im Modell /1,6 gespeichert (tools/waffen3d.py gitter), hier auf das Maß des Werkstoffs
     c[v * 4] = Math.min(1, (r.c[v * r.ck] * 1.6) / A.hell); c[v * 4 + 1] = r.c[v * r.ck + 1]; c[v * 4 + 2] = r.c[v * r.ck + 2]; c[v * 4 + 3] = 1;
   }
-  const I = r.idx.slice();
-  // Gespiegelt (linke Hand): Umlaufsinn umkehren, damit Vorder- und Rückseite zu den Normalen passen
-  if (L.spiegel) for (let f = 0; f < I.length; f += 3) { const t = I[f + 1]; I[f + 1] = I[f + 2]; I[f + 2] = t; }
   return { name: `${ding}.${r.art}`, ding, art: r.art, schicht: G3_DING_SCHICHT, platz: '', stueck: null, verdeckt: new Set(), vplaetze: new Set(),
-    farben: {}, ud: {}, q: false, kv: new Int32Array(n), kd: new Float32Array(n), d: { p, nr, si, sw, c, ck: 4, mz: [] }, geo: { index: { array: I } },
-    fa: { f: A.f.map((x) => G3_FACH[x]), glanz: A.glanz, kachel: G3_KACHELN.indexOf(A.kachel), km: 1 / A.m } };
+    farben: {}, ud: {}, q: false, kv: new Int32Array(n), kd: new Float32Array(n), d: { p: r.p, nr: r.n, si, sw, c, ck: 4, mz: [] },
+    geo: { index: { array: r.idx } }, fa: { f: A.f.map((x) => G3_FACH[x]), glanz: A.glanz, kachel: G3_KACHELN.indexOf(A.kachel), km: 1 / A.m } };
 }
-// Das Ding name in der Hand w der Gruppe (b: g3Basis, g: Gruppe): { teile, i: Knochen, ecken: sein Kasten in der Ruhelage
-// (8 Ecken, für die Zelle in nah3d.js) }; null, solange die Datei lädt oder es das Ding nicht gibt. Einmal je Gruppe,
-// Hand und Ding gebaut
-export function g3Ding(b, g, name, w) {
+// Das Ding name in der Hand h ('r' oder 'l'): { name, teile, kn: sein Knochen, ecken: sein Kasten (8 Ecken in seinen
+// Maßen, für die Zelle in nah3d.js), halt: Haltung }; null, solange die Datei lädt oder es das Ding nicht gibt
+export function g3Ding(name, h) {
   if (!g3DingQ || g3DingQ.st !== 'ok') return null;
-  const c = b.dinge || (b.dinge = new Map()), key = `${name}|${w}`;
+  const key = `${name}|${h}`, c = g3DingQ.fertig;
   if (!c.has(key)) {
-    const roh = g3DingQ.dinge.get(name), L = roh ? g3HandRaum(b, g, w) : null;
+    const roh = g3DingQ.dinge.get(name);
     let d = null;
-    if (L) {
-      const teile = roh.map((r) => g3DingTeil(r, L, name)), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    if (roh) {
+      const kn = G3_DING_KN + (h === 'l' ? 1 : 0), teile = roh.map((r) => g3DingTeil(r, kn, name));
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (const t of teile) for (let v = 0; v < t.d.p.length; v += 3) for (let k = 0; k < 3; k++) { const x = t.d.p[v + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
       const ecken = new Float32Array(24);
       for (let e = 0; e < 8; e++) { ecken[e * 3] = e & 1 ? hi[0] : lo[0]; ecken[e * 3 + 1] = e & 2 ? hi[1] : lo[1]; ecken[e * 3 + 2] = e & 4 ? hi[2] : lo[2]; }
-      d = { teile, i: L.i, ecken };
+      d = { name, teile, kn, ecken, halt: G3_DING_HALT[name] || null };
     }
     c.set(key, d);
   }
@@ -741,7 +762,6 @@ export function g3GriffRuhe(g) { return (GRUND3D[g] && GRUND3D[g].griff) || null
 // über die Bewegung verteilt zum Unterarm hin kippen (Grad, wie tools/griffe_packen.py KIPP bei den alten Figuren;
 // der Schnitt der Bibliothek ist derselbe). Die eigenen Bewegungen (tools/grund_bewegungen.py) setzen die Klinge selbst.
 const G3_KIPP = { hacken: [0, 0, 110, 135, 135, 135] };
-export function g3KippBew(name) { return !!G3_KIPP[name]; }
 export function g3Kipp(name, q) {
   const k = G3_KIPP[name];
   if (!k) return 0;

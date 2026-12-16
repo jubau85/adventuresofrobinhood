@@ -17,7 +17,7 @@ import { G } from './state.js';
 import { NAH3D_FIG, NAH3D_BEW } from './nah3d_daten.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { opts } from './optionen.js';
-import { G3_PAL, G3_DECK_TOL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3TeilGitter, g3Decker, g3MasseTeile, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei, g3Traeger, g3GriffRuhe, g3Kipp, g3DingeLaden, g3Ding, g3DingGitter, g3KippBew } from './grund3d.js';
+import { G3_PAL, G3_DECK_TOL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3TeilGitter, g3Decker, g3MasseTeile, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei, g3Traeger, g3GriffRuhe, g3Kipp, G3_DING_KN, g3DingeLaden, g3Ding, g3DingRaum, g3DingGitter } from './grund3d.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
 export const NAH3D_AB = 3;
@@ -312,11 +312,12 @@ function n3GrundStoff() {
 // Shader je Ecke an den Deckungen (m3Deck); so hält die Grafikkarte jedes Teil nur einmal, wie viele Aussehen es auch gibt.
 // Hände, Hüfte, Griff und Rahmen kommen aus denselben Proben. So sind die Figuren auf jeder Zoomstufe 3D.
 const N3_FPS = 30, N3_BACKEN_JE_BILD = 6;
-// Textur n3Posen: je Figur N3_TX Texel: N3_KN Knochen × 3 Zeilen der Hautmatrix, die Palette, ab N3_EX: 0 Zelle (Bildpunkte
+// Textur n3Posen: je Figur N3_TX Texel: N3_KN Knochen × 3 Zeilen der Hautmatrix (24 des Skeletts, dahinter die beiden
+// Dinge in den Händen, G3_DING_KN), die Palette, ab N3_EX: 0 Zelle (Bildpunkte
 // von unten links; Reiter: die Zelle des Beins), 1 Blickebene links/unten in Metern und Bildpunkte je Meter, 2 Körperformen,
 // 3 Knochen des abgewandten Beins (sonst −9), 4 Wunde und Muster, 5 … 8 die Decker der Figur (Zeile in m3Deck · 16 + Schicht,
 // nach Schicht absteigend, −1 am Ende). N3_JE_ZEILE Figuren je Zeile der N3_PB Texel breiten Textur
-const N3_KN = 24, N3_EX = N3_KN * 3 + G3_PAL, N3_DECK = 16, N3_TX = N3_EX + 5 + N3_DECK / 4, N3_PB = 2048, N3_JE_ZEILE = Math.floor(N3_PB / N3_TX);
+const N3_KN = 26, N3_EX = N3_KN * 3 + G3_PAL, N3_DECK = 16, N3_TX = N3_EX + 5 + N3_DECK / 4, N3_PB = 2048, N3_JE_ZEILE = Math.floor(N3_PB / N3_TX);
 // m3Deck: je Decker die Höhe über jeder Ecke des Grundkörpers (mm), in Zeilen zu N3_DB
 const N3_DB = 2048;
 // Werte je Instanz (ein Teil einer Figur, N3_IA): iTeil (Nummer der Figur in n3Posen, drei Palettenplätze), iTeil2
@@ -472,6 +473,7 @@ function n3Bewegungen(base) {
 // ---------------------------------------------------------------- Figuren
 function n3Weg(u, f) {
   if (f.skel) f.skel.dispose();
+  if (f.skel2) f.skel2.dispose();
   n3Fig.delete(u);
 }
 // Knochen, deren Lage render.js braucht (pt): Hände für Waffe und Schild, Hüfte und Kopf, die Hüftgelenke für den Sitz
@@ -620,53 +622,141 @@ function n3PoseFigur(j) {
   if (pf) n3PferdPunkte(j, pf, upm);
   return true;
 }
-// Dinge in den Händen (render.js dinge3d: { r, l }, Namen aus tools/waffen3d.py): was die Grundfigur in dieser Bewegung
-// selbst trägt (j.d3: je Ding { teile, i, ecken }, j.d3an: { r, l } die gezeichneten Namen). Beim Hacken liegt die Klinge nicht auf der
-// Daumenachse (g3Kipp): dann malt render.js das Werkzeug wie bisher. Die Armbrust wandert beim Spannen von der rechten
-// Hand an den Fuß und in die linke (g3Traeger)
+// Dinge in den Händen (render.js dinge3d: { r, l }, Namen aus tools/waffen3d.py): j.d3 je Ding { d: g3Ding, h: Platz
+// ('r', 'l'), R: Raum der Hand oder des Fußes, der es gerade trägt }, j.d3an: { r, l } die gezeichneten Namen. Die
+// Armbrust wandert beim Spannen von der rechten Hand an den Fuß und in die linke (g3Traeger)
 function n3DingeWahl(j, zeit) {
   j.d3 = null; j.d3an = null;
   const d = j.dinge;
   if (!d || !g3DingeLaden(n3.loader)) return;
-  const dazu = (name, w, h) => {
-    const x = g3Ding(j.gb, j.a.g, name, w);
-    if (!x) return;
-    (j.d3 || (j.d3 = [])).push(x);
+  const dazu = (name, h, w) => {
+    const x = g3Ding(name, h), R = x && g3DingRaum(j.gb, j.a.g, w);
+    if (!R) return;
+    (j.d3 || (j.d3 = [])).push({ d: x, h, R });
     (j.d3an || (j.d3an = {}))[h] = name;
   };
-  if (d.r && !g3KippBew(j.bew.name)) dazu(d.r, g3Traeger(j.bew, zeit), 'r');
+  if (d.r) dazu(d.r, 'r', g3Traeger(j.bew, zeit));
   if (d.l) dazu(d.l, 'l', 'l');
 }
-// Grenzen der Dinge in der Blickebene (Meter) zu h ([x0, x1, y0, y1] oder null) hinzu: die Ecken ihres Kastens mit der
-// Hautmatrix ihres Knochens (haut(i) -> [Werte, Stelle], drei Zeilen wie in n3Posen)
-function n3DingeHuelle(j, haut, h) {
+// Haltung (grund3d.js G3_DING_HALT): Stäbe stehen in diesen Bewegungen aufrecht neben der Hand, sonst liegen sie fest in
+// der Faust (Kampf, Arbeit, die eigenen Speerbewegungen); Schilde zeigen die Schauseite nach vorn, im Kampf fast gerade,
+// sonst mehr zur Seite. Beim Wechsel blendet die Haltung in N3_HALT_S Sekunden über
+const N3_RUHE = new Set(['stehen', 'stehen2', 'stehen_ruhig', 'gehen', 'gehen_frau', 'gehen_alt', 'humpeln', 'laufen', 'sturmlauf', 'tragen',
+  'schleichen', 'pirschen', 'rueckwaerts', 'umsehen', 'verschnaufen', 'reden', 'reden_eifrig', 'plaudern', 'schimpfen', 'winken', 'jubeln',
+  'sieg', 'treppe', 'trinken', 'schmerz', 'reiten']);
+const N3_HALT_S = 0.25;
+// Lage des Dings e als Hautmatrix (drei Zeilen nach out ab oo): aus der Hautmatrix S (ab so) des tragenden Knochens,
+// der Haltung, der Blickrichtung ang (Bogenmaß um die Hochachse) und dem Überblendstand z (je Figur)
+function n3DingLage(j, e, S, so, ang, zeit, z, out, oo) {
+  const R = e.R, H = e.d.halt;
+  let X = R.X, Y = R.Y;
+  // Beim Hacken liegt der Stiel nicht auf der Daumenachse: zum Unterarm gekippt (wie n3Griff)
+  if (e.h === 'r') {
+    const ki = g3Kipp(j.bew.name, zeit / j.bew.dauer);
+    if (ki) {
+      const c = Math.cos(ki), sn = Math.sin(ki);
+      Y = [c * R.Y[0] + sn * R.X[0], c * R.Y[1] + sn * R.X[1], c * R.Y[2] + sn * R.X[2]];
+      X = [c * R.X[0] - sn * R.Y[0], c * R.X[1] - sn * R.Y[1], c * R.X[2] - sn * R.Y[2]];
+    }
+  }
+  const dreh = (v) => [S[so] * v[0] + S[so + 1] * v[1] + S[so + 2] * v[2], S[so + 4] * v[0] + S[so + 5] * v[1] + S[so + 6] * v[2], S[so + 8] * v[0] + S[so + 9] * v[1] + S[so + 10] * v[2]];
+  const o = R.o, p = dreh(o);
+  p[0] += S[so + 3]; p[1] += S[so + 7]; p[2] += S[so + 11];
+  let ax = dreh(X), ay = dreh(Y), drehS = 0;
+  if (H) {
+    const ruhe = N3_RUHE.has(j.bew.name), F = [Math.sin(ang), 0, Math.cos(ang)], L = [Math.cos(ang), 0, -Math.sin(ang)];
+    let cx, cy, ziel;
+    if (H.art === 'schild') {
+      // Schauseite nach vorn, zur linken Seite gedreht; oben leicht zurück
+      const a = ruhe ? 1.0 : 0.3, n = [F[0] * Math.cos(a) + L[0] * Math.sin(a), 0, F[2] * Math.cos(a) + L[2] * Math.sin(a)];
+      cy = [-n[0] * 0.12, 1, -n[2] * 0.12];
+      cx = [cy[1] * n[2] - cy[2] * n[1], cy[2] * n[0] - cy[0] * n[2], cy[0] * n[1] - cy[1] * n[0]];
+      ziel = 1; drehS = (H.dreh || 0) * Math.PI / 180;
+    } else {
+      // Stab: aufrecht, etwas nach vorn und nach außen geneigt
+      const sd = e.h === 'l' ? 0.06 : -0.06;
+      cy = [F[0] * 0.12 + L[0] * sd, 1, F[2] * 0.12 + L[2] * sd];
+      cx = F;
+      ziel = ruhe ? 1 : 0;
+    }
+    const jetzt = performance.now() / 1000;
+    let st = z[e.h];
+    if (!st || st.n !== e.d.name || H.art === 'schild') st = z[e.h] = { n: e.d.name, w: ziel, t: jetzt };
+    const schritt = n3Backen ? 1 : Math.min(0.2, jetzt - st.t) / N3_HALT_S;
+    st.t = jetzt; st.w = ziel > st.w ? Math.min(ziel, st.w + schritt) : Math.max(ziel, st.w - schritt);
+    const w = st.w;
+    if (w > 0) for (let k = 0; k < 3; k++) { ax[k] += (cx[k] - ax[k]) * w; ay[k] += (cy[k] - ay[k]) * w; }
+  }
+  // senkrecht machen (Y führt), Z = X × Y
+  let l = Math.hypot(ay[0], ay[1], ay[2]) || 1;
+  const yn = [ay[0] / l, ay[1] / l, ay[2] / l], d = ax[0] * yn[0] + ax[1] * yn[1] + ax[2] * yn[2];
+  let xn = [ax[0] - yn[0] * d, ax[1] - yn[1] * d, ax[2] - yn[2] * d];
+  l = Math.hypot(xn[0], xn[1], xn[2]) || 1; xn = [xn[0] / l, xn[1] / l, xn[2] / l];
+  const zn = [xn[1] * yn[2] - xn[2] * yn[1], xn[2] * yn[0] - xn[0] * yn[2], xn[0] * yn[1] - xn[1] * yn[0]];
+  // Schilde liegen in der Datei mit der Längsachse zum Ellbogen gedreht: zurückdrehen, damit sie aufrecht stehen
+  let c0 = xn, c1 = yn;
+  if (drehS) {
+    const c = Math.cos(drehS), sn = Math.sin(drehS);
+    c0 = [c * xn[0] - sn * yn[0], c * xn[1] - sn * yn[1], c * xn[2] - sn * yn[2]];
+    c1 = [sn * xn[0] + c * yn[0], sn * xn[1] + c * yn[1], sn * xn[2] + c * yn[2]];
+  }
+  const s = R.s;
+  for (let k = 0; k < 3; k++) {
+    out[oo + k * 4] = c0[k] * s; out[oo + k * 4 + 1] = c1[k] * s; out[oo + k * 4 + 2] = zn[k] * s; out[oo + k * 4 + 3] = p[k];
+  }
+}
+// Alle Dinge der Figur nach M (ab mo, je Platz zwölf Werte; haut(i): Hautmatrix des Knochens i als [Werte, Stelle])
+function n3DingeLagen(j, haut, ang, zeit, z, M, mo) {
+  if (!j.d3) return;
+  for (const e of j.d3) { const [S, so] = haut(e.R.i); n3DingLage(j, e, S, so, ang, zeit, z, M, mo + (e.d.kn - G3_DING_KN) * 12); }
+}
+// Grenzen der Dinge in der Blickebene (Meter) zu h ([x0, x1, y0, y1] oder null) hinzu: die Ecken ihres Kastens mit ihrer
+// Lage (M ab mo wie n3DingeLagen)
+function n3DingeHuelle(j, M, mo, h) {
   if (!j.d3) return h;
   const R = n3.rechts, O = n3.oben;
   h = h ? h.slice() : [Infinity, -Infinity, Infinity, -Infinity];
-  for (const d of j.d3) {
-    const [M, o] = haut(d.i), e = d.ecken;
+  for (const e of j.d3) {
+    const o = mo + (e.d.kn - G3_DING_KN) * 12, k = e.d.ecken;
     for (let c = 0; c < 24; c += 3) {
-      const x = e[c], y = e[c + 1], z = e[c + 2];
-      const px = M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 3], py = M[o + 4] * x + M[o + 5] * y + M[o + 6] * z + M[o + 7];
-      const pz = M[o + 8] * x + M[o + 9] * y + M[o + 10] * z + M[o + 11];
+      const x = k[c], y = k[c + 1], zz = k[c + 2];
+      const px = M[o] * x + M[o + 1] * y + M[o + 2] * zz + M[o + 3], py = M[o + 4] * x + M[o + 5] * y + M[o + 6] * zz + M[o + 7];
+      const pz = M[o + 8] * x + M[o + 9] * y + M[o + 10] * zz + M[o + 11];
       const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
       if (vx < h[0]) h[0] = vx; if (vx > h[1]) h[1] = vx; if (vy < h[2]) h[2] = vy; if (vy > h[3]) h[3] = vy;
     }
   }
   return h;
 }
-// Einzeln: je Teil ein Gitter am Skelett der Figur (wie ihr Körper), nur die getragenen sichtbar
+// Einzeln: zwei Knochen außerhalb der Szene hinter dem Skelett der Figur (ihre Weltlage setzt n3DingeEinzeln), je Teil
+// ein Gitter daran; nur die getragenen sichtbar
 const n3Hm = new Float32Array(12);
-function n3DingeEinzeln(f, j) {
+function n3DingeEinzeln(f, j, zeit) {
   const T = n3.T, m = f.dinge || (f.dinge = new Map());
   for (const x of m.values()) x.visible = false;
   if (!j.d3) return;
-  for (const d of j.d3) for (const t of d.teile) {
+  if (!f.skel2) {
+    f.dingKn = [new T.Bone(), new T.Bone()];
+    f.skel2 = new T.Skeleton([...f.alle, ...f.dingKn], [...j.gb.inverse.map((x) => x.clone()), new T.Matrix4(), new T.Matrix4()]);
+    f.dingM = new Float32Array(24); f.dz = {};
+  }
+  const S = n3.m4 || (n3.m4 = new T.Matrix4());
+  n3DingeLagen(j, (i) => {
+    const e = S.multiplyMatrices(f.alle[i].matrixWorld, j.gb.inverse[i]).elements;
+    n3Hm[0] = e[0]; n3Hm[1] = e[4]; n3Hm[2] = e[8]; n3Hm[3] = e[12]; n3Hm[4] = e[1]; n3Hm[5] = e[5]; n3Hm[6] = e[9]; n3Hm[7] = e[13];
+    n3Hm[8] = e[2]; n3Hm[9] = e[6]; n3Hm[10] = e[10]; n3Hm[11] = e[14];
+    return [n3Hm, 0];
+  }, f.ang || 0, zeit, f.dz, f.dingM, 0);
+  for (let k = 0; k < 2; k++) {
+    const M = f.dingM, o = k * 12;
+    f.dingKn[k].matrixWorld.set(M[o], M[o + 1], M[o + 2], M[o + 3], M[o + 4], M[o + 5], M[o + 6], M[o + 7], M[o + 8], M[o + 9], M[o + 10], M[o + 11], 0, 0, 0, 1);
+  }
+  for (const e of j.d3) for (const t of e.d.teile) {
     let x = m.get(t);
     if (!x) {
       x = new T.SkinnedMesh(g3DingGitter(T, t), n3G.mat);
       x.frustumCulled = false;
-      x.bind(f.skel, new T.Matrix4());
+      x.bind(f.skel2, new T.Matrix4());
       f.root.add(x);
       m.set(t, x);
     }
@@ -683,15 +773,10 @@ function n3PoseGrund(j) {
   const pf = j.pferd && n3PferdEinzeln(j, f);
   if (j.reiter && !pf) j.bein = n3FernBein(j.gb, f.alle, f);
   n3DingeWahl(j, zeit);
-  n3DingeEinzeln(f, j);
+  n3DingeEinzeln(f, j, zeit);
   // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
-  const upm = N3_FIGH / (1.8 * Math.cos(N3_EL)), S = n3.m4 || (n3.m4 = new n3.T.Matrix4());
-  const hd = n3DingeHuelle(j, (i) => {
-    const e = S.multiplyMatrices(f.alle[i].matrixWorld, j.gb.inverse[i]).elements;
-    n3Hm[0] = e[0]; n3Hm[1] = e[4]; n3Hm[2] = e[8]; n3Hm[3] = e[12]; n3Hm[4] = e[1]; n3Hm[5] = e[5]; n3Hm[6] = e[9]; n3Hm[7] = e[13];
-    n3Hm[8] = e[2]; n3Hm[9] = e[6]; n3Hm[10] = e[10]; n3Hm[11] = e[14];
-    return [n3Hm, 0];
-  }, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
+  const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
+  const hd = n3DingeHuelle(j, f.dingM, 0, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
   n3Rahmen(j, f, upm, 0.32, 1.2, hd);
   j.f = f; j.kn = {};
   const v = n3.v;
@@ -720,7 +805,7 @@ function n3Bank(gb, b) {
   const falsch = { knochen: {}, root: { matrixWorld: new T.Matrix4() }, S: new T.Matrix4() };
   for (const n of ['RightHand', 'LeftHand', 'RightToeBase', 'Hips', 'Head']) if (punkte[n] != null) falsch.knochen[n] = { matrixWorld: new T.Matrix4(), i: punkte[n] };
   gb.bank = { B, root, alle, bind, ruhe, punkte, falsch, b, mixer: new T.AnimationMixer(root), clips: new Map(),
-    bein: { Left: N3_BEIN.Left.map(nr), Right: N3_BEIN.Right.map(nr) }, ok: B <= N3_KN && !alle.includes(undefined) };
+    bein: { Left: N3_BEIN.Left.map(nr), Right: N3_BEIN.Right.map(nr) }, ok: B <= G3_DING_KN && !alle.includes(undefined) };
   return gb.bank;
 }
 let n3Gebacken = 0;
@@ -832,6 +917,9 @@ function n3PoseMasse(j) {
     const pp = po + N3_KN * 12;
     P[pp] = n3.c.r; P[pp + 1] = n3.c.g; P[pp + 2] = n3.c.b; P[pp + 3] = 1;
   }
+  // Dinge in den Händen auf ihre Plätze hinter den Knochen
+  n3DingeWahl(j, zeit);
+  if (j.d3) n3DingeLagen(j, (i) => [P, o0 + i * 12], ang, zeit, s.dz || (s.dz = {}), P, o0 + G3_DING_KN * 12);
   // Palette hinter die Knochen
   const pal = g3Palette(n3.T, j.a, j.m3, j.farbe, n3.c), op = o0 + N3_KN * 12;
   for (let i = 0; i < G3_PAL; i++) { P[op + i * 4] = pal[i * 3]; P[op + i * 4 + 1] = pal[i * 3 + 1]; P[op + i * 4 + 2] = pal[i * 3 + 2]; P[op + i * 4 + 3] = 1; }
@@ -848,8 +936,7 @@ function n3PoseMasse(j) {
     const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
     if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
   }
-  n3DingeWahl(j, zeit);
-  if (j.d3) [x0, x1, y0, y1] = n3DingeHuelle(j, (i) => [P, o0 + i * 12], [x0, x1, y0, y1]);
+  if (j.d3) [x0, x1, y0, y1] = n3DingeHuelle(j, P, o0 + G3_DING_KN * 12, [x0, x1, y0, y1]);
   n3Zelle(j, x0, x1, y0, y1, upm, 0.32, 1.2);
   j.kn = {};
   for (const n in k.punkte) {
@@ -936,7 +1023,7 @@ function n3MasseMalen(platz) {
       m.n += j.bein && m.bein ? 2 : 1;
     }
     // Dinge in den Händen wie Teile (über allen Deckern, Schicht 9)
-    if (j.d3) for (const d of j.d3) for (const t of d.teile) {
+    if (j.d3) for (const e of j.d3) for (const t of e.d.teile) {
       const m = n3MasseTeil(t, k);
       if (m.bild !== n3Bild) { m.bild = n3Bild; m.n = 0; m.o = 0; teile.push(m); }
       m.n += j.bein && m.bein ? 2 : 1;
@@ -976,7 +1063,7 @@ function n3MasseMalen(platz) {
       }
     };
     for (const x of j.m3.teile) fuellen(x.t, x.fa);
-    if (j.d3) for (const d of j.d3) for (const t of d.teile) fuellen(t, t.fa);
+    if (j.d3) for (const e of j.d3) for (const t of e.d.teile) fuellen(t, t.fa);
   }
   // Hautmatrizen, Paletten und das Übrige: nur die benutzten Zeilen hochladen
   const zeilen = Math.ceil(n3Slot / N3_JE_ZEILE);
