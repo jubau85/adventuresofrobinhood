@@ -930,6 +930,8 @@ const KG_SCHRITTE = [
     x: 'Reite nach Winchester, weit im Süden. Die Feier wartet nicht ewig, aber ohne dich fängt sie auch nicht an.',
     ok: () => kgDist(kgSite('winchester')) < KG_DA, ziel: () => kgZiel('winchester', 98), ab: () => kgEndeRichard() },
   { id: 'r_england', kap: 'england', s: 'karte', t: () => { const g = kgEngland(); return `England für den König (${g.have}/${g.of} Grafschaften)`; },
+    // Erst nach dem Ausblick (kgAusblick): „Das ist erst der Anfang“ steht zwischen Krönung und dem Krieg um England
+    bereit: (st) => !!st.ausblick || !G.onAusblick, warte: 'In Winchester wird noch gefeiert.',
     x: () => { const s = kgJohannsNaechste(); return `${s ? `Am nächsten hält ${s.name} zu Johann; der Wimpel führt hin. ` : ''}Belagere selbst (an der Burg E, „Belagern“) oder schließ dich einem Heer des Königs an. Auf der Karte (M) zeigt der Reiter „Krieg“, wer welche Grafschaft hält.`; },
     ok: () => { const g = kgEngland(); return warEnded('england') === 'richard' || (g.of > 0 && g.have >= g.of); },
     ziel: () => { const s = kgJohannsNaechste(); return s ? { x: s.x, y: s.y, name: s.name, up: 150 } : null; },
@@ -958,7 +960,9 @@ function kgKunde(t, x) {
 }
 function kgZeige() {
   const k = typeof document !== 'undefined' ? document.getElementById('kunde') : null;
-  if (!kgPost.length || !G.onKunde || (k && !k.hidden) || zwischenLaeuft()) return;
+  // Solange der Ausblick (W45) offen ist, wartet die nächste Botschaft, sonst läge sie ungesehen hinter dem Blatt
+  const a = k ? document.getElementById('ausblick') : null;
+  if (!kgPost.length || !G.onKunde || (k && !k.hidden) || (a && !a.hidden) || zwischenLaeuft()) return;
   const [t, x] = kgPost.shift();
   G.onKunde(t, x);
 }
@@ -970,6 +974,16 @@ function kgEndeRichard() {
   if (s && !isHeld(s) && erbeHolding(s, null)) lohn = 'Vor allen Baronen belehnt er dich mit Pontefract: Die Burg und die Grafschaft gehören jetzt dir.';
   else { G.s.gold += 400; lohn = 'Weil Pontefract schon dir gehört, füllt er dir die Truhe mit 400 Gold.'; }
   kgKunde('Die Krone in Winchester', `In der Kathedrale von Winchester trägt König Richard die Krone, und du stehst unter seinen Getreuen. ${lohn} England ist noch lange nicht befriedet, aber dein Name hat Gewicht.`);
+}
+// W45: Nach der Krönung in Winchester ein Schnitt: Das erste Buch ist zu Ende, ganz Europa wartet (ui.js G.onAusblick,
+// mit der Europakarte aus dem Startmenü). Einmal je Spielstand und erst, wenn die Krönung gelesen ist und kein Kampf
+// läuft; danach geht es weiter mit „England für den König“, das bis dahin wartet (bereit)
+function kgAusblick(st) {
+  if (st.ausblick || st.d.r_krone == null || G.mp || !G.onAusblick) return;
+  const k = typeof document !== 'undefined' ? document.getElementById('kunde') : null;
+  if (kgPost.length || (k && !k.hidden) || zwischenLaeuft() || G.siege || G.bb || G.s.captive || G.s.player.dead) return;
+  st.ausblick = G.s.day;
+  G.onAusblick();
 }
 function kgFrei(st) {
   st.frei = G.s.day;
@@ -1047,6 +1061,7 @@ export function kampagneTick(force = false) {
   kgTickT = now;
   // Wartende Nachrichten auch nach dem Ende zeigen (Krönung, Abschluss)
   kgZeige();
+  kgAusblick(st);
   kgAufraeumen(st);
   if (st.frei) return;
   let x = KG_SCHRITTE[st.i];

@@ -45,7 +45,7 @@ import { nah3dStats } from './nah3d.js';
 import { MINI_STUFEN, MINI_LUPE, compassHover, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
-  cycleLogMode, cycleBattleBar, renderBattleBar, lautRegler, lautSetzen,
+  cycleLogMode, cycleBattleBar, renderBattleBar, lautRegler, lautSetzen, ausblickOffen, ausblickZu,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole, seatIds, lobbySeatInfo } from './mp.js';
@@ -1215,6 +1215,7 @@ function tool(name) {
 function onKey(e) {
   const k = e.key.toLowerCase();
   if (!byId('title').hidden) return;
+  if (ausblickOffen()) { if (k === 'enter' || k === 'escape') ausblickZu(); e.preventDefault(); return; }
   if (dialogOpen()) {
     if (k === 'enter') closeDialog(true);
     if (k === 'escape') closeDialog(false);
@@ -1618,7 +1619,7 @@ function frameBody(now, ohneBild = false) {
     // Im Mehrspieler läuft die Welt weiter, auch wenn jemand eine Tafel offen hat
     // Mehrspieler: Zu Beginn steht die Welt still, bis alle geladen haben (mp.js startWait)
     // Zwischensequenz (zwischen.js): Die Welt steht, solange jemand spricht
-    const running = (G.mp || (!panelOpen() && !dialogOpen())) && !G.loadingArt && !bannerPaused() && !G.mpWarten && !(G.zwischenPause && G.zwischenPause());
+    const running = (G.mp || (!panelOpen() && !dialogOpen() && !ausblickOffen())) && !G.loadingArt && !bannerPaused() && !G.mpWarten && !(G.zwischenPause && G.zwischenPause());
     if (G.loadingArt) G.loadFrames = (G.loadFrames || 0) + 1;
     if (!ohneBild) prefetchArt(dt);
     if (running) {

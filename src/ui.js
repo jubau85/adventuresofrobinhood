@@ -107,6 +107,7 @@ import {
 import { SCHRITTE, initRatgeber, renderRatgeber, ratgeberMark, ratgeberDone, ratgeberReset, ratgeberState } from './ratgeber.js';
 import { renderKampagne, initKampagne } from './kampagne.js';
 import { zwischenStart } from './zwischen.js';
+import { drawLobbyMap } from './shiremap.js';
 
 export function byId(id) { return document.getElementById(id); }
 
@@ -582,6 +583,44 @@ export function confirmDialog(text, yesLabel, onYes, onNo = null, alt = null, ar
   byId('dialog-yes').focus();
 }
 export function dialogOpen() { return !byId('dialog').hidden; }
+
+// W45: Ausblick nach der Krönung (kampagne.js kgAusblick): „Das ist erst der Anfang“ mit der Europakarte aus dem
+// Startmenü, deine Grafschaft in deinen Farben, und was ganz Europa bietet. Das Spiel ruht, solange es offen ist
+const AUSBLICK_PUNKTE = [
+  ['welt', () => 'Eine Karte von Irland bis Ungarn und von Norwegen bis Sizilien, viele Male größer als England.'],
+  ['kirche', () => 'Jedes Land mit eigener Art: Trachten, Bauweisen, Kirchen, Schiffe und Häfen, von den Fjorden bis al-Andalus.'],
+  ['burg', () => `${Object.keys(SHIRES).length} Grafschaften mit ihren Burgen, dazu Städte, Klöster, Marktflecken und Dörfer, jede mit ihrem eigenen Herrn.`],
+  ['truppen', () => 'Neue Truppen: almohadische Reiter, Almogavaren, Genueser Armbrustschützen, ungarische Reiter, dänische Axtkämpfer.'],
+  ['krone', () => 'Könige, ein Kaiser und ein Kalif: Lehnswesen, Heerfolge, Fehden und Bündnisse quer durch Europa.'],
+  ['gefolge', () => 'Mehrspieler mit bis zu 16 Spielern, gemeinsam oder gegeneinander.'],
+];
+let ausblickReq = 0;
+export function ausblickOffen() { const a = byId('ausblick'); return !!a && !a.hidden; }
+function ausblickKarte() {
+  const cv = byId('ausblick-karte');
+  if (!cv || !ausblickOffen()) return;
+  drawLobbyMap(cv, { seats: [{ id: HOME_SHIRE, by: (G.s.player && G.s.player.name) || '', color: playerColor(), arms: G.s.arms || null }], mine: HOME_SHIRE, hover: null });
+}
+function ausblickBald() { if (!ausblickReq) ausblickReq = requestAnimationFrame(() => { ausblickReq = 0; ausblickKarte(); }); }
+export function ausblickZu() {
+  const a = byId('ausblick');
+  if (!a || a.hidden) return;
+  a.hidden = true;
+  window.removeEventListener('resize', ausblickBald);
+}
+function ausblickZeigen() {
+  const a = byId('ausblick');
+  if (!a) return;
+  byId('ausblick-liste').innerHTML = AUSBLICK_PUNKTE.map(([s, t]) => `<li>${sym(s)}<span>${esc(t())}</span></li>`).join('');
+  byId('ausblick-fuss').textContent = NUR_ENGLAND
+    ? 'All das bringt die volle Fassung von Occidens – Europe 1194. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.'
+    : 'Im Startmenü wählst du unter „Große Kampagne“ eine Grafschaft irgendwo in Europa. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.';
+  a.hidden = false;
+  a.classList.remove('ausblick-auf'); void a.offsetWidth; a.classList.add('ausblick-auf');
+  window.addEventListener('resize', ausblickBald);
+  ausblickBald();
+  setTimeout(() => { const b = byId('ausblick-weiter'); if (b && ausblickOffen()) b.focus({ preventScroll: true }); }, 60);
+}
 export function closeDialog(accept) {
   byId('dialog').hidden = true;
   const f = dialogYes, n = dialogNo;
@@ -3626,6 +3665,8 @@ export function initUI() {
   const kunde = byId('kunde');
   if (kunde) kunde.addEventListener('click', () => { kunde.hidden = true; });
   let kundeT = null;
+  G.onAusblick = ausblickZeigen;
+  byId('ausblick-weiter')?.addEventListener('click', ausblickZu);
   G.onKunde = (titel, text, opt = null) => {
     if (!kunde) return;
     // Gespräch mit Sprechern (kampagne.js): als Zwischensequenz mit Sprechblasen (zwischen.js), sonst im Kasten
