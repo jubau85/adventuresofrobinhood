@@ -226,7 +226,7 @@ export function g3GitterFuer(T, b, a, benutzt, darf) {
     if (g3Gitter.size >= G3_GITTER_MAX) {
       const frei = benutzt ? benutzt() : new Set();
       const alt = [...g3Gitter.values()].filter((x) => !frei.has(x.sig)).sort((x, y) => x.bild - y.bild);
-      for (const x of alt.slice(0, Math.max(1, g3Gitter.size - G3_GITTER_MAX + 8))) { x.geo.dispose(); if (x.weg) x.weg(); g3Gitter.delete(x.sig); }
+      for (const x of alt.slice(0, Math.max(1, g3Gitter.size - G3_GITTER_MAX + 8))) { x.geo.dispose(); g3Gitter.delete(x.sig); }
     }
     const t0 = performance.now();
     e = { sig: a.sicht.sig, ...g3Bauen(T, b, a, a.sicht.sicht), bild: 0, neu: true };
@@ -236,6 +236,55 @@ export function g3GitterFuer(T, b, a, benutzt, darf) {
   e.bild = ++g3Bild;
   return e;
 }
+// ---------------------------------------------------------------- Massen-3D (nah3d.js)
+// Dort hält die Grafikkarte jedes Teil nur einmal (für alle Figuren geteilt) statt eines Gitters je Aussehen; was
+// g3Bauen beim Zusammensetzen wegschneidet (Körper und untere Schichten unter den Deckern), prüft dort der Shader je Ecke
+// an den Deckungen (g3Decker). Gitter eines Teils: Lage, Normale, Haut, Farbmasken (g3C), Deckungsplatz und -tiefe (m3Kv),
+// Körperformen als eigene Merkmale (m3F0 … m3F3, Verschiebungen)
+export function g3TeilGitter(T, t) {
+  if (t.mg) return t.mg;
+  g3Teil(t);
+  const { p, nr, si, sw, c, ck, mz } = t.d, n = p.length / 3;
+  const N = new Int8Array(n * 3), SI = new Uint8Array(n * 4), SW = new Uint8Array(n * 4), C = new Uint8Array(n * 4), KV = new Float32Array(n * 2);
+  for (let v = 0; v < n; v++) {
+    for (let k = 0; k < 3; k++) N[v * 3 + k] = Math.round(Math.max(-1, Math.min(1, nr[v * 3 + k])) * 127);
+    let ws = 0;
+    for (let k = 0; k < 4; k++) { SI[v * 4 + k] = si[v * 4 + k]; ws += sw[v * 4 + k]; }
+    for (let k = 0; k < 4; k++) SW[v * 4 + k] = Math.round((sw[v * 4 + k] / (ws || 1)) * 255);
+    C[v * 4] = c ? Math.round(c[v * ck] * 255) : 255;
+    C[v * 4 + 1] = c ? Math.round(c[v * ck + 1] * 255) : 0;
+    C[v * 4 + 2] = c ? Math.round(c[v * ck + 2] * 255) : 0;
+    KV[v * 2] = t.kv[v]; KV[v * 2 + 1] = t.kd[v];
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(p, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(N, 3, true));
+  geo.setAttribute('skinIndex', new T.BufferAttribute(SI, 4));
+  geo.setAttribute('skinWeight', new T.BufferAttribute(SW, 4, true));
+  geo.setAttribute('g3C', new T.BufferAttribute(C, 4, true));
+  geo.setAttribute('m3Kv', new T.BufferAttribute(KV, 2));
+  for (let i = 0; i < 4; i++) geo.setAttribute(`m3F${i}`, new T.BufferAttribute(mz[i] || new Float32Array(n * 3), 3));
+  if (t.geo.index) geo.setIndex(new T.BufferAttribute(t.geo.index.array.slice(), 1));
+  geo.boundingSphere = new T.Sphere(new T.Vector3(), 10);
+  t.mg = geo;
+  return geo;
+}
+// Decker einer Gruppe: Teile mit Deckung (je Ecke des Grundkörpers die Höhe in mm, t.q)
+export function g3Decker(b) {
+  if (!b.decker) { b.decker = []; for (const t of b.teile.values()) { g3Teil(t); if (t.q) b.decker.push(t); } }
+  return b.decker;
+}
+// Sichtbare Teile einer Figur mit ihren Fächern (Palettenplätze, Glanz, Kachel) und den festen Farben ihrer Palette
+// (konst, wie gi.konst für g3Palette); einmal je Aussehen
+export function g3MasseTeile(b, a) {
+  if (a.m3 && a.m3.b === b) return a.m3;
+  if (!a.sicht) a.sicht = g3Sicht(b, a);
+  const konst = [], teile = [];
+  for (const t of a.sicht.sicht) { g3Teil(t); teile.push({ t, fa: g3Faecher(t, a.tausch, konst) }); }
+  a.m3 = { b, teile, konst, deck: teile.filter((x) => x.t.q).map((x) => x.t).sort((x, y) => y.schicht - x.schicht) };
+  return a.m3;
+}
+export const G3_DECK_TOL = G3_TOL;
 // Gewichte der Morph-Ziele (Körperform) in der Reihenfolge der Gruppe
 export function g3Formen(a) { return GRUND3D[a.g].formen.map((n) => a.form[n] || 0); }
 export function g3Stand() {

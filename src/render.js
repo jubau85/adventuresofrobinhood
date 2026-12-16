@@ -19,7 +19,7 @@ import { ART, onArt, wantArt, wantArtPrefix, artKnown, artPending, ART_PENDING_M
 import { HORSE3D } from './pferde.js';
 import { BURGSTIL_P5 } from './burgstile.js';
 import { HERO3D, FIG3D } from './figuren.js';
-import { nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
+import { nah3dAlle, nah3dAn, nah3dFigur, nah3dNeuesBild, nah3dTier } from './nah3d.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { GRIFFE } from './griffe_daten.js';
 import { trachtOf, trachtAt } from './trachten.js';
@@ -7596,7 +7596,7 @@ function drawFigure(c, u, x, y, fast = false) {
   // Schatten und Ring (Held gold, Gefährten hellblau, Mitspieler in seiner Farbe, sonst in der Farbe der Partei: im
   // Getümmel sieht man sofort, wer zu wem gehört), als fertiges Bildchen
   const ring = u.kind === 'player' ? 'held' : u.kind === 'companion' ? 'gefaehrte' : u.kind === 'remote' ? `m${u.tunic || '#d8c080'}` : u.livery && !u.dead ? `l${u.livery}` : '';
-  if (!(fast && !G.noFastFig && key && !m && !drawingDown && !(u.flash > 0) && !wantsCape(u) && drawFigureSmall(c, u, L, key, x, y, ring))) drawFigureFull(c, u, L, m, key, x, y, ring);
+  if (!(fast && !G.noFastFig && key && !m && !drawingDown && !nah3dAlle() && !(u.flash > 0) && !wantsCape(u) && drawFigureSmall(c, u, L, key, x, y, ring))) drawFigureFull(c, u, L, m, key, x, y, ring);
   // Lebensbalken nur, wenn in den Optionen eingeschaltet; sonst zeigen Blut und Dreck die Wunden (modelCell)
   if (showLifeBars() && (u.combatT > 0 || u.hp < u.st.maxHp * 0.999) && u.kind !== 'peasant') {
     const w = 18, top = y + (m ? -44 : -32) * FIG;
