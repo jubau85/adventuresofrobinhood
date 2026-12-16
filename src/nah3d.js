@@ -6,6 +6,9 @@
 // Gezeichnet wird je Figur in eine kleine WebGL-Leinwand, die gleich danach in das Spielbild kommt; so bleibt die
 // Reihenfolge der Malerei (vorn verdeckt hinten) wie bei den Bögen. Waffen, Schilde, Werkzeug und Umhang zeichnet
 // weiter render.js an die Hände, deren Lage hier aus dem Skelett kommt.
+// Grundfigur (grund3d.js): Bauern, Bürger, Frauen, Kinder, Soldaten und Ritter des Spiels sind statt der Meshy-Körper
+// eine gemeinsame Blender-Figur mit Kleiderschrank, zufälligem Aussehen und der großen Bewegungsbibliothek. Der Held,
+// Mitspieler und die Vorschau bleiben die Meshy-Körper. Braucht WebGL2 (Musterkacheln als Texturfeld).
 // Tiere (nah3dTier): Blender-Tiere aus tools/tiere.py --glb, Gitter mit Farbe je Eckpunkt und den Bewegungen in
 // derselben Datei (assets/modelle/tier_<art>.glb), im Maßstab ihrer Bögen.
 // three.js (r147, MIT) liegt in assets/vendor/three/ und wird erst beim ersten Heranzoomen geladen. Fehlt es (die
@@ -14,6 +17,7 @@ import { G } from './state.js';
 import { NAH3D_FIG, NAH3D_BEW } from './nah3d_daten.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { opts } from './optionen.js';
+import { G3_PAL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei } from './grund3d.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
 export const NAH3D_AB = 3;
@@ -79,7 +83,7 @@ function n3Starten() {
     const oben = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); n3 = 'fehler'; });
     canvas.__glFest = true;   // gpu2d.js: nur hochladen, wenn n3Bogen eine neue Fassung gezeichnet hat (__gv)
-    n3 = { T, renderer, canvas, scene, cam, rechts, oben, loader: new T.GLTFLoader(), w: canvas.width, h: canvas.height, v: new T.Vector3() };
+    n3 = { T, renderer, canvas, scene, cam, rechts, oben, loader: new T.GLTFLoader(), w: canvas.width, h: canvas.height, v: new T.Vector3(), c: new T.Color() };
   })().catch((e) => { console.warn('3D-Nahansicht nicht verfügbar:', e && e.message); n3 = 'fehler'; });
 }
 
@@ -176,6 +180,67 @@ function n3Vorbereiten(g) {
   return uni;
 }
 
+// ---------------------------------------------------------------- Grundfigur: ein Stoff für alle
+// Farbe aus der Palette der Figur (drei Fächer je Ecke, gemischt nach den Masken), Musterkachel als Würfelprojektion auf
+// die Ruhelage (das Muster bleibt am Stoff), Umgebungsverdeckung, Glanz für Eisen; danach dieselbe Farbanpassung und
+// dieselben Wunden wie bei den Meshy-Körpern. Wie die Probe in tools/grundfigur.py.
+const N3_GRUND_V = `
+attribute vec4 g3C;
+attribute vec4 g3S;
+attribute float g3K;
+varying vec4 vG3C;
+varying vec4 vG3S;
+varying vec3 vG3P;
+varying vec3 vG3N;
+varying float vG3K;
+varying vec3 vNahP;
+`;
+const N3_GRUND_F = `
+uniform vec3 g3Pal[${G3_PAL}];
+uniform mediump sampler2DArray g3Kach;
+varying vec4 vG3C;
+varying vec4 vG3S;
+varying vec3 vG3P;
+varying vec3 vG3N;
+varying float vG3K;
+vec3 g3Farbe() {
+  vec3 c = mix(mix(g3Pal[int(vG3S.x + 0.5)], g3Pal[int(vG3S.y + 0.5)], vG3C.y), g3Pal[int(vG3S.z + 0.5)], vG3C.z);
+  if (vG3S.w < 254.5) {
+    vec3 w = pow(abs(normalize(vG3N)), vec3(4.0));
+    w /= w.x + w.y + w.z + 1e-5;
+    vec3 p = vG3P * vG3K;
+    float l = floor(vG3S.w + 0.5);
+    float t = texture(g3Kach, vec3(-p.z, p.y, l)).r * w.x + texture(g3Kach, vec3(p.x, -p.z, l)).r * w.y + texture(g3Kach, vec3(p.x, p.y, l)).r * w.z;
+    c *= t * 0.9 + 0.55;
+  }
+  return c * vG3C.x;
+}
+`;
+let n3G = null;   // null: noch nicht angelegt, 'aus' (kein WebGL2) oder { mat, uni }
+function n3GrundStoff() {
+  if (n3G) return n3G === 'aus' ? null : n3G;
+  const T = n3.T;
+  if (!n3.renderer.capabilities.isWebGL2 || !T.DataArrayTexture) { n3G = 'aus'; return null; }
+  const uni = { nahLivree: { value: new T.Color(0.6, 0.5, 0.4) }, nahMaske: { value: new T.Vector4(182, 26, 0.82, 0.18) }, nahMaskeS: { value: 0.2 }, nahMaskeAn: { value: 0 },
+    nahWunde: { value: 0 }, nahWundeV: { value: 0 }, nahGradeAn: { value: 1 }, g3Pal: { value: new Float32Array(G3_PAL * 3) }, g3Kach: { value: g3Kacheln(T) } };
+  const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uni);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${N3_GRUND_V}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG3C = g3C; vG3S = g3S; vG3P = position; vG3N = normal; vG3K = g3K; vNahP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${N3_KOPF}\n${N3_GRUND_F}`)
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = g3Farbe();')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vG3C.w > 0.5 ? 0.45 : 0.8;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w * 0.5;')
+      .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
+  };
+  mat.customProgramCacheKey = () => 'nah3d_grund';
+  n3G = { mat, uni };
+  return n3G;
+}
+
 function n3Modell(key) {
   let m = n3Modelle.get(key);
   if (!m) {
@@ -196,10 +261,14 @@ function n3Bewegungen(base) {
 }
 
 // ---------------------------------------------------------------- Figuren
+function n3Weg(u, f) {
+  if (f.skel) f.skel.dispose();
+  n3Fig.delete(u);
+}
 function n3Instanz(u, key, m) {
   const T = n3.T;
   let f = n3Fig.get(u);
-  if (f && f.key !== key) { n3Fig.delete(u); f = null; }
+  if (f && (f.key !== key || f.grund)) { n3Weg(u, f); f = null; }
   if (!f) {
     const root = T.SkeletonUtils.clone(m.gltf.scene);
     const knochen = {};
@@ -207,6 +276,31 @@ function n3Instanz(u, key, m) {
     const alle = [];
     root.traverse((o) => { if (o.isBone) alle.push(o); });
     f = { key, root, knochen, alle, mixer: new T.AnimationMixer(root), acts: new Map(), cur: null, prev: null, prevT: 0, f0: 0, ang: null, t: 0 };
+    n3Fig.set(u, f);
+  }
+  f.bild = n3Bild;
+  return f;
+}
+// Grundfigur: eigenes Skelett (Knochen der Gruppe kopiert, Ruhelage und Bindung von dort) um das gemeinsame Gitter
+function n3GrundInstanz(u, key, b, gi, a) {
+  const T = n3.T;
+  let f = n3Fig.get(u);
+  if (f && (f.key !== key || f.gi !== gi)) { n3Weg(u, f); f = null; }
+  if (!f) {
+    const root = new T.Group(), wurzel = b.wurzel.clone(true), nach = new Map();
+    root.add(wurzel);
+    wurzel.traverse((o) => { if (o.isBone) nach.set(o.name, o); });
+    const alle = b.namen.map((n) => nach.get(n));
+    const skel = new T.Skeleton(alle, b.inverse.slice());
+    const mesh = new T.SkinnedMesh(gi.geo, n3G.mat);
+    mesh.frustumCulled = false;
+    mesh.bind(skel, new T.Matrix4());
+    const w = g3Formen(a);
+    if (mesh.morphTargetInfluences) w.forEach((x, i) => { mesh.morphTargetInfluences[i] = x; });
+    root.add(mesh);
+    const knochen = {};
+    for (const n of ['RightHand', 'LeftHand', 'Hips', 'Head']) if (nach.get(n)) knochen[n] = nach.get(n);
+    f = { key, grund: true, gi, a, root, mesh, skel, knochen, alle, mixer: new T.AnimationMixer(root), acts: new Map(), cur: null, prev: null, prevT: 0, f0: 0, ang: null, t: 0 };
     n3Fig.set(u, f);
   }
   f.bild = n3Bild;
@@ -237,14 +331,14 @@ const N3_BREITE = 2048, N3_RAND = 2, N3_RASTER = 256, N3_SCHRUMPF = 90;
 let n3Kleiner = 0;
 
 // Bewegung zum Anteil q (beim Wechsel die alte eingefroren ausblenden) und Blickrichtung (stufenlos, gedämpft)
-function n3Stellen(f, a, q, richtung, dreh) {
+function n3Stellen(f, a, q, richtung, dreh, zeit = null) {
   const jetzt = performance.now() / 1000;
   if (f.cur !== a) {
     if (f.cur) { f.prev = f.cur; f.prevT = f.cur.time; f.f0 = jetzt; }
     f.cur = a;
   }
   const dur = a.getClip().duration;
-  a.time = Math.max(0, Math.min(dur - 1e-4, q * dur));
+  a.time = Math.max(0, Math.min(dur - 1e-4, zeit ?? q * dur));
   let fade = f.prev ? Math.min(1, (jetzt - f.f0) / N3_BLEND) : 1;
   if (f.prev === a) fade = 1;
   for (const [, x] of f.acts) x.setEffectiveWeight(x === a ? fade : x === f.prev && fade < 1 ? 1 - fade : 0);
@@ -299,6 +393,21 @@ function n3PoseFigur(j) {
   }
   return true;
 }
+function n3PoseGrund(j) {
+  const f = n3GrundInstanz(j.u, j.key, j.gb, j.gi, j.a), a = n3Aktion(f, j.b, j.bw.name);
+  if (!a) return false;
+  n3Stellen(f, a, j.q, j.richtung, N3_DREH, g3Zeit(j.bw, j.q, j.lauf));
+  // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
+  const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
+  n3Rahmen(j, f, upm, 0.32, 1.2);
+  j.f = f; j.kn = {};
+  const v = n3.v;
+  for (const n in f.knochen) {
+    v.setFromMatrixPosition(f.knochen[n].matrixWorld);
+    j.kn[n] = { x: v.dot(n3.rechts) * upm, y: -v.dot(n3.oben) * upm };
+  }
+  return true;
+}
 function n3PoseTier(j) {
   const f = n3Instanz(j.u, j.key, j.m), a = n3Aktion(f, j.m, j.anim);
   if (!a) return false;
@@ -315,7 +424,7 @@ function n3Bogen() {
   if (typeof n3 !== 'object' || !n3Wunsch.size) { n3Wunsch.clear(); return; }
   const t0 = performance.now();
   const auf = [];
-  for (const j of n3Wunsch.values()) if (j.art === 'tier' ? n3PoseTier(j) : n3PoseFigur(j)) auf.push(j);
+  for (const j of n3Wunsch.values()) if (j.art === 'tier' ? n3PoseTier(j) : j.art === 'grund' ? n3PoseGrund(j) : n3PoseFigur(j)) auf.push(j);
   n3Wunsch.clear();
   if (!auf.length) return;
   auf.sort((a, b) => (b.held ? 1 : 0) - (a.held ? 1 : 0) || b.H - a.H);
@@ -342,8 +451,11 @@ function n3Bogen() {
   for (const j of platz) {
     cam.left = j.cam[0]; cam.right = j.cam[1]; cam.bottom = j.cam[2]; cam.top = j.cam[3];
     cam.updateProjectionMatrix();
-    const uni = j.m.uni;
-    if (j.art === 'tier') { uni.nahMaskeAn.value = 0; uni.nahWunde.value = 0; uni.nahGradeAn.value = 0; }
+    const uni = j.art === 'grund' ? n3G.uni : j.m.uni;
+    if (j.art === 'grund') {
+      uni.g3Pal.value = g3Palette(n3.T, j.a, j.gi, j.farbe, n3.c);
+      uni.nahWunde.value = j.wunde; uni.nahWundeV.value = j.muster;
+    } else if (j.art === 'tier') { uni.nahMaskeAn.value = 0; uni.nahWunde.value = 0; uni.nahGradeAn.value = 0; }
     else {
       // Wappenfarbe und Maske dieses Modells
       const M = j.M;
@@ -391,7 +503,8 @@ export function nah3dNeuesBild() {
     }
   }
   nah3dStats.grenze = n3Grenze; n3Ms = 0;
-  if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Fig.delete(u);
+  if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Weg(u, f);
+  n3Neu = 0;
   n3Bogen();
 }
 
@@ -408,16 +521,44 @@ export function nah3dAn(zoom) {
 // oder Bewegung fehlen oder die Figur noch nicht auf dem Bogen ist (dann zeichnet render.js den Bogen), sonst
 // { pt(name), malen(c) }: pt liefert die Lage eines Knochens (RightHand, LeftHand, Hips, Head) in Figureneinheiten
 // relativ zum Fußpunkt.
-export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0) {
+export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null) {
   if (typeof n3 !== 'object') return null;
   const held = u.kind === 'player', neu = !n3Wunsch.has(u);
   if (neu && !held && n3ImBild >= n3Grenze) return null;
+  const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu);
+  if (gr !== undefined) return gr;
   const M = NAH3D_FIG[key];
   if (!M || !NAH3D_BEW[M.grund] || !NAH3D_BEW[M.grund][anim]) return null;
   const m = n3Modell(key), b = n3Bewegungen(M.grund);
   if (!m || !b) return null;
   if (neu) n3ImBild++;
   n3Wunsch.set(u, { art: 'figur', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster, M, m, b, held });
+  const e = n3Fertig.get(u);
+  if (!e || e.key !== key || !e.kn) return null;
+  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e) };
+}
+
+// Grundfigur für u, wenn sie den Schlüssel kleidet: undefined heißt Meshy-Körper wie bisher (Held, Mitspieler, Vorschau,
+// ohne WebGL2, abgeschaltet, Datei fehlt), null heißt Bogen (lädt noch oder kein neues Gitter mehr in diesem Bild)
+let n3Neu = 0;
+const N3_NEU_JE_BILD = 3;
+function n3GrundSigs() { const s = new Set(); for (const f of n3Fig.values()) if (f.grund) s.add(f.gi.sig); return s; }
+function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu) {
+  if (u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
+  const a = g3Aussehen(u, key);
+  if (!a || g3Fehler(a.g)) return undefined;
+  const bw = g3Bewegung(a.g, key, anim) || g3Bewegung(a.g, key, 'stehen');
+  if (!bw) return undefined;
+  const gb = g3Basis(a.g, n3.loader), b = n3Bewegungen(g3BewDatei(a.g));
+  if (b === null && n3Bew.get(g3BewDatei(a.g)).st === 'fehler') return undefined;
+  if (!gb || !b) return null;
+  // Ein neues Gitter kostet einige Millisekunden: höchstens N3_NEU_JE_BILD je Bild, die übrigen Figuren bleiben solange Bögen
+  const gi = g3GitterFuer(n3.T, gb, a, n3GrundSigs, n3Neu < N3_NEU_JE_BILD);
+  if (!gi) return null;
+  if (gi.neu) { gi.neu = false; n3Neu++; }
+  if (neu) n3ImBild++;
+  n3Wunsch.set(u, { art: 'grund', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster,
+    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, b, bw });
   const e = n3Fertig.get(u);
   if (!e || e.key !== key || !e.kn) return null;
   return { pt: (name) => e.kn[name] || null, malen: n3Maler(e) };
@@ -451,5 +592,6 @@ export function nah3dTier(a, kind, anim, t, ss, richtung, K, weg) {
 // Für Proben: Zustand der 3D-Nahansicht
 if (typeof window !== 'undefined') {
   window.__nah3d = () => ({ ...nah3dStats, zustand: n3 && typeof n3 === 'object' ? 'bereit' : n3, figurenGesamt: n3Fig.size,
-    modelle: [...n3Modelle].map(([k, m]) => `${k}:${m.st}`), bewegungen: [...n3Bew].map(([k, b]) => `${k}:${b.st}`) });
+    modelle: [...n3Modelle].map(([k, m]) => `${k}:${m.st}`), bewegungen: [...n3Bew].map(([k, b]) => `${k}:${b.st}`),
+    grund: { stoff: n3G && typeof n3G === 'object' ? 'ok' : n3G, figuren: [...n3Fig.values()].filter((f) => f.grund).length, ...g3Stand() } });
 }

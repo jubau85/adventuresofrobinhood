@@ -78,6 +78,9 @@ def verdichten(ein, aus):
     # Puffer neu zusammensetzen: nur noch benutzte Bufferviews, je auf 4 Byte ausgerichtet
     benutzt = set(a['bufferView'] for a in j['accessors'] if 'bufferView' in a)
     benutzt |= set(im['bufferView'] for im in j.get('images', []) if 'bufferView' in im)
+    # Dünn besetzte Accessors (Blender schreibt so die Morph-Ziele): Indizes und Werte liegen in eigenen Bufferviews
+    for a in j['accessors']:
+        if 'sparse' in a: benutzt |= {a['sparse']['indices']['bufferView'], a['sparse']['values']['bufferView']}
     alt = j['bufferViews']; karte = {}; teile = []; pos = 0; views = []
     for k, v in enumerate(alt):
         if k not in benutzt: continue
@@ -92,6 +95,8 @@ def verdichten(ein, aus):
     j['bufferViews'] = views
     for a in j['accessors']:
         if 'bufferView' in a: a['bufferView'] = karte[a['bufferView']]
+        if 'sparse' in a:
+            for t in ('indices', 'values'): a['sparse'][t]['bufferView'] = karte[a['sparse'][t]['bufferView']]
     for im in j.get('images', []):
         if 'bufferView' in im: im['bufferView'] = karte[im['bufferView']]
     neu_bin = b''.join(teile); neu_bin += b'\0' * ((-len(neu_bin)) % 4)

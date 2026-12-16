@@ -7905,7 +7905,8 @@ function modelAnim(u, key, m) {
   const M = model3d(key).M.bewegungen, has = (a) => modelHas(key, a);
   // q: stufenloser Anteil der Bewegung (0…1) für die 3D-Nahansicht (nah3d.js), frame: Bild des Bogens
   const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))), q: Math.max(0, Math.min(1, p)) }; };
-  const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t) }; };
+  // z: Zyklen fortlaufend (die Grundfigur in nah3d.js hat andere Zykluslängen als die Bögen und rechnet daraus selbst)
+  const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t), z: t }; };
   const it = ITEMS[u.eq && u.eq.waffe];
   if (m) {
     // Vom Pferd: Hieb (Schwert, Axt, Kolben) oder Stich (Speer, Lanze), wo das Modell die Bewegung hat (tools/sprites.py,
@@ -8251,7 +8252,7 @@ function drawCapeCell(c, part, ox, oy) {
 function drawModel3d(c, u, L, m, key) {
   const { M } = model3d(key);
   // _pose und _dir: feste Bewegung, Bild und Richtung (Vorlagen, figureSnapshot)
-  const { anim, frame, q } = u._pose || modelAnim(u, key, m);
+  const { anim, frame, q, z } = u._pose || modelAnim(u, key, m);
   const dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const color = u.tunic || L.tunic || (u.kind === 'player' || u.kind === 'preview' ? playerColor() : '#8a6e4b');
   const hurt = u._snap ? 0 : hurtLevel(u), hv = (u.id || 0) % 3;
@@ -8262,7 +8263,8 @@ function drawModel3d(c, u, L, m, key) {
   if (!m && !u._snap && nah3dAn(G.cam.zoom)) {
     const A = M.bewegungen[anim], qq = q ?? (A && A.bilder > 1 ? frame / (A.bilder - 1) : 0);
     const ri = u._dir != null ? [Math.sin(u._dir * Math.PI / 4), Math.cos(u._dir * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
-    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv);
+    // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
+    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null);
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;

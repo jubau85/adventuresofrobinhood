@@ -2827,3 +2827,33 @@ aus den Quellen genügt `index.html?ausgabe=england`.
   Kampagne (`s.england`). Die Desktop-App heißt „Occidens Europe 1194 England“ (eigene appId, eigene EXE, eigener Eintrag
   unter „Apps“) und hat damit einen eigenen Benutzerordner für Spielstände, Einstellungen und Protokolle. Sie steht neben
   der vollen Fassung; beide lassen sich zugleich installieren und starten.
+
+## Grundfigur: ein Körper für alle (0.8.76)
+
+Bauern, Bürger, Frauen, Kinder, Soldaten, Ritter und Geistliche zu Fuß sind in der 3D-Nahansicht nicht mehr 44 feste
+Modelle, sondern drei Grundfiguren (Mann 1,75 m, Frau 1,63 m, Kind 1,32 m), die Stück für Stück angezogen werden. Der
+Held, die Mitspieler und die Vorschau bleiben bei ihren Meshy-Modellen.
+
+**Bau** (`tools/grundfigur.py`, `tools/kleider.py`, `tools/grund3d_export.py`, Blender als Python-Modul): Körper aus
+MakeHuman (CC0) mit dem 24-Knochen-Skelett von Meshy und dessen 73 Bewegungen. Formziele je Grundfigur (Mann und Frau:
+muskel, dick, duenn, alt; Kind: dick, duenn, junge, maedchen). Kleider, Rüstung, Haare, Bärte, Hauben und Helme sind
+eigene Teile mit Angaben in den Knoten (Platz, Schicht, Farbe, Musterkachel, was sie verdecken). Ausgabe:
+`assets/modelle/grund_<g>.glb` (3,5–3,9 MB), `bew_grund_<g>.glb` (je rund 2,2 MB), `grund_kacheln.bin` (8 Muster zu
+256²: Haut, Leinen, Wolle, Leder, Kette, Haar, Fell, Metall), `src/grund3d_daten.js` (Teile, Trachten, Bewegungen).
+`tools/kachel_atlas.py` malt die Musterkacheln. `tools/glb_verdichten.py` behält jetzt die Pufferansichten dünn
+besetzter Formziele.
+
+**Aussehen** (`src/grund3d.js`): Jede Einheit würfelt aus ihrer Kennung Tracht, Haar und Bart (Farbe nach Gegend),
+Körperform, Alter und Farben (Stoff, Leder, Livree in der Wappenfarbe, Borte). Bauernkleidung nimmt die Kittelfarbe der
+Einheit. Waffen, Schild und Werkzeug malt render.js wie bisher an den Handknochen.
+
+**Zeichnen** (`src/nah3d.js`): Je Satz sichtbarer Teile ein zusammengefügtes Gitter, nur aus den Dreiecken, die nicht
+von einer höheren Schicht verdeckt sind (eine Figur hat rund 7000 Ecken). Die Körperform ist nicht eingebrannt, sondern
+Formziel auf der Grafikkarte, so teilen sich viele Figuren ein Gitter. Farben stehen als Palette (24 Farben) im Shader,
+die Muster liegen als Textur-Array vor und werden aus der Grundhaltung auf die Figur projiziert. Höchstens drei neue
+Gitter je Bild (je rund 5 ms), bis dahin bleibt der Bogen. Bewegungsdauer und Schritttakt folgen der Spielrechnung;
+fehlen drei alte Bewegungen (segnen, springen, hüpfen), nimmt die Figur winken, jubeln und laufen. Braucht WebGL2 und
+die Option „3D-Figuren beim Heranzoomen“; sonst die alten Modelle.
+
+Probe (Feldschlacht, 385 Einheiten, Zoom 4, Software-WebGL): 60–67 Grundfiguren aus 36–42 Gittern, 4–9 ms je Bild für
+die Nahansicht. Die Bögen beim Herauszoomen sind noch die alten Figuren.

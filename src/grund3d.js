@@ -1,0 +1,539 @@
+// Grundfigur für die 3D-Nahansicht (nah3d.js): ein Körper je Gruppe (Mann, Frau, Kind) aus tools/grundfigur.py mit allen
+// Kleidern, Rüstungen, Haaren und Bärten aus tools/kleider.py als Teilen (assets/modelle/grund_<gruppe>.glb) und der
+// Bewegungsbibliothek (bew_grund_<gruppe>.glb), verdichtet von tools/grund3d_export.py.
+// Jede Figur bekommt aus ihrem Modellschlüssel (render.js modelFor: bauer, frau_nord, soldat_kette …) und ihrer Kennung
+// ein festes Aussehen: Teile, Körperform, Haut-, Haar- und Kleiderfarben. Figuren mit gleichen sichtbaren Teilen teilen
+// sich ein Gitter: die Teile zusammengefügt und verdeckte Dreiecke weggelassen (dieselbe Regel wie grundfigur.py
+// verdeckte_weg). Die Körperform (muskulös, dick, dünn, alt …) bleibt als Morph-Ziel im Gitter und wird je Figur
+// gewichtet. Die Farben kommen je Figur als Palette in den Shader (nah3d.js), dazu je Ecke Fächer, Masken (Borte,
+// Lippen), Umgebungsverdeckung, Glanz und die Musterkachel.
+import { GRUND3D, GRUND3D_KACHEL } from './grund3d_daten.js';
+
+// Palette: Fächer, die jede Figur selbst wählt, danach die festen Farben eines Gitters (Farbe 'eigen' der Helme)
+const G3_FAECHER = ['haut', 'haar', 'stoff', 'stoff2', 'leder', 'eisen', 'livree', 'weiss', 'borte', 'dunkel', 'lippen', 'augweiss', 'iris', 'pupille'];
+const G3_FACH = Object.fromEntries(G3_FAECHER.map((n, i) => [n, i]));
+export const G3_PAL = 24;
+const G3_KACHELN = ['haut', 'leinen', 'wolle', 'leder', 'kette', 'haar', 'fell', 'metall'];
+// Deckung (tools/grundfigur.py KD_SKALA, DECK_TOL): Höhe über der Haut im Nachkommateil von _KV, in Millimetern
+const G3_KD = 256, G3_TOL = 3.0;
+// Gitter im Speicher: so viele verschiedene Aussehen; ältere ohne Figur werden freigegeben
+const G3_GITTER_MAX = 72;
+
+// ---------------------------------------------------------------- Laden
+const g3Basen = new Map();   // Gruppe -> { st, teile, koerper, wurzel, namen, inverse }
+export function g3Datei(g) { return `assets/modelle/grund_${g}.glb`; }
+export function g3BewDatei(g) { return `grund_${g}`; }   // nah3d.js n3Bewegungen: assets/modelle/bew_grund_<g>.glb
+
+// Merkmal eines Gitters dicht und als Gleitkomma lesen (normierte Ganzzahlen und verschränkte Puffer aus dem Verdichten)
+function g3Lies(a) {
+  const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+  const il = !!a.isInterleavedBufferAttribute, arr = il ? a.data.array : a.array, st = il ? a.data.stride : k, off = il ? a.offset : 0;
+  const s = !a.normalized ? 1 : arr instanceof Int8Array ? 1 / 127 : arr instanceof Uint8Array ? 1 / 255 : arr instanceof Int16Array ? 1 / 32767 : arr instanceof Uint16Array ? 1 / 65535 : 1;
+  for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) { const x = arr[i * st + off + c] * s; out[i * k + c] = x < -1 && s !== 1 ? -1 : x; }
+  return out;
+}
+
+// Deckung eines Teils: "N:" + Base64 aus Bitmaske (little endian) und je gesetzter Ecke die Höhe in mm
+function g3DecktLesen(s) {
+  const i = s.indexOf(':'), n = +s.slice(0, i), roh = atob(s.slice(i + 1)), nb = (n + 7) >> 3, q = new Uint8Array(n);
+  let k = nb;
+  for (let v = 0; v < n; v++) if ((roh.charCodeAt(v >> 3) >> (v & 7)) & 1) q[v] = roh.charCodeAt(k++);
+  return q;
+}
+
+function g3Vorbereiten(g, gltf) {
+  const b = { st: 'ok', teile: new Map(), koerper: [], wurzel: null, namen: null, inverse: null };
+  gltf.scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const ud = o.userData || {}, name = ud.name || o.name;
+    if (!b.namen) {
+      b.namen = o.skeleton.bones.map((x) => x.name);
+      b.inverse = o.skeleton.boneInverses;
+      let w = o.skeleton.bones[0];
+      while (w.parent && w.parent.isBone) w = w.parent;
+      b.wurzel = w;
+    }
+    const t = { name, mesh: o, geo: o.geometry, ud, schicht: ud.schicht ?? 0, platz: ud.platz || '', stueck: ud.stueck || null,
+      verdeckt: new Set((ud.verdeckt || '').split(',').filter(Boolean)), vplaetze: new Set((ud.verdeckt_plaetze || '').split(',').filter(Boolean)),
+      farben: typeof ud.farben === 'string' ? JSON.parse(ud.farben) : ud.farben || {}, q: null, kv: null, kd: null };
+    if (t.stueck) b.koerper.push(t); else b.teile.set(name, t);
+  });
+  if (!b.namen) throw new Error(`grund_${g}: kein Skelett`);
+  return b;
+}
+
+// Gruppe laden (loader: GLTFLoader aus nah3d.js); null, solange sie lädt oder fehlt
+export function g3Basis(g, loader) {
+  let b = g3Basen.get(g);
+  if (!b) {
+    b = { st: 'laedt' };
+    g3Basen.set(g, b);
+    loader.load(g3Datei(g), (gltf) => {
+      try { Object.assign(b, g3Vorbereiten(g, gltf)); } catch (e) { console.warn('Grundfigur', g, e && e.message); b.st = 'fehler'; }
+    }, undefined, (e) => { console.warn('Grundfigur', g, e && e.message); b.st = 'fehler'; });
+  }
+  return b.st === 'ok' ? b : null;
+}
+export function g3Fehler(g) { const b = g3Basen.get(g); return !!b && b.st === 'fehler'; }
+
+// Musterkacheln als Textur mit acht Lagen (Graustufen, 256²), aus assets/modelle/grund_kacheln.bin
+export function g3Kacheln(T, fertig) {
+  const tex = new T.DataArrayTexture(new Uint8Array(GRUND3D_KACHEL * GRUND3D_KACHEL * 8).fill(160), GRUND3D_KACHEL, GRUND3D_KACHEL, 8);
+  tex.format = T.RedFormat; tex.type = T.UnsignedByteType;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  const fl = new T.FileLoader();
+  fl.setResponseType('arraybuffer');
+  fl.load('assets/modelle/grund_kacheln.bin', (buf) => {
+    if (buf.byteLength === tex.image.data.length) { tex.image.data.set(new Uint8Array(buf)); tex.needsUpdate = true; if (fertig) fertig(); }
+  });
+  return tex;
+}
+
+// ---------------------------------------------------------------- Gitter je Aussehen
+const g3Gitter = new Map();   // Merkmal -> { sig, geo, konst, bild }
+let g3Bild = 0;
+
+function g3Teil(t) {
+  if (!t.d) {
+    // Merkmale einmal dicht lesen (der Teil wird in vielen Gittern gebraucht)
+    const g = t.geo, ca = g.getAttribute('color'), mz = (g.morphAttributes && g.morphAttributes.position) || [];
+    t.d = { p: g3Lies(g.getAttribute('position')), nr: g3Lies(g.getAttribute('normal')), si: g3Lies(g.getAttribute('skinIndex')),
+      sw: g3Lies(g.getAttribute('skinWeight')), c: ca ? g3Lies(ca) : null, ck: ca ? ca.itemSize : 4, mz: mz.map(g3Lies) };
+  }
+  if (!t.kv) {
+    const a = t.geo.getAttribute('_kv'), x = a ? g3Lies(a) : null, n = t.geo.getAttribute('position').count;
+    t.kv = new Int32Array(n); t.kd = new Float32Array(n);
+    if (x) for (let i = 0; i < n; i++) { const k = Math.floor(x[i] + 1e-4); t.kv[i] = k; t.kd[i] = Math.min(1, Math.max(0, x[i] - k)) * G3_KD; }
+  }
+  if (t.q === null) t.q = t.ud.deckt ? g3DecktLesen(t.ud.deckt) : false;
+  return t;
+}
+
+// Fächer eines Teils: [Grund, Zweitfarbe (Borte, Brauen), Drittfarbe (Lippen, Dunkles)] als Palettenplatz, Glanz, Kachel
+function g3Faecher(t, tausch, konst) {
+  const fest = (c) => {
+    let i = konst.findIndex((k) => Math.abs(k[0] - c[0]) + Math.abs(k[1] - c[1]) + Math.abs(k[2] - c[2]) < 0.004);
+    if (i < 0) { if (konst.length >= G3_PAL - G3_FAECHER.length) i = 0; else { konst.push(c); i = konst.length - 1; } }
+    return G3_FAECHER.length + i;
+  };
+  if (t.stueck === 'augen') return { f: [G3_FACH.augweiss, G3_FACH.iris, G3_FACH.pupille], glanz: 0, kachel: 255, km: 1 };
+  if (t.stueck) return { f: [G3_FACH.haut, G3_FACH.haar, G3_FACH.lippen], glanz: 0, kachel: G3_KACHELN.indexOf('haut'), km: 1 / 0.15 };
+  const slot = tausch[t.name] || t.ud.farbe || 'stoff', fa = t.farben;
+  const grund = slot === 'eigen' ? fest(fa.haupt || [0.42, 0.3, 0.17]) : G3_FACH[slot] ?? G3_FACH.stoff;
+  const zweit = fa.zweit ? fest(fa.zweit) : G3_FACH.borte, dritt = fa.dritt ? fest(fa.dritt) : G3_FACH.dunkel;
+  const glanz = t.ud.glanz != null && !tausch[t.name] ? t.ud.glanz : slot === 'eisen' ? 0.8 : 0;
+  const k = G3_KACHELN.indexOf(t.ud.kachel);
+  return { f: [grund, zweit, dritt], glanz, kachel: k < 0 ? 255 : k, km: 1 / (t.ud.kachel_m || 0.15) };
+}
+
+// Sichtbare Teile wie in der Probe (grundfigur.py probe): verdeckte Körperstücke und Plätze fallen weg. Das Merkmal
+// nennt nur sie (eine Frisur unter dem Helm ändert das Gitter nicht)
+function g3Sicht(b, a) {
+  const teile = a.teile.map((n) => b.teile.get(n)).filter(Boolean);
+  const verdeckt = new Set(), plaetze = new Set();
+  for (const t of teile) { for (const s of t.verdeckt) verdeckt.add(s); for (const p of t.vplaetze) plaetze.add(p); }
+  const sicht = teile.filter((t) => !plaetze.has(t.platz));
+  const namen = sicht.map((t) => t.name).sort();
+  const tausch = namen.filter((n) => a.tausch[n]).map((n) => `${n}=${a.tausch[n]}`).join(',');
+  for (const t of b.koerper) if (!verdeckt.has(t.stueck)) sicht.push(t);
+  return { sicht, sig: `${a.g}|${namen.join(',')}|${tausch}` };
+}
+
+function g3Bauen(T, b, a, sicht) {
+  for (const t of sicht) g3Teil(t);
+  const decker = sicht.filter((t) => t.q);
+  const formen = GRUND3D[a.g].formen;
+  const konst = [], stuecke = [];
+  let nv = 0, ni = 0;
+  for (const t of sicht) {
+    const pos = t.geo.getAttribute('position'), n = pos.count, weg = new Uint8Array(n);
+    for (const d of decker) {
+      if (d === t || d.schicht <= t.schicht) continue;
+      const q = d.q, ql = q.length - 1;
+      for (let v = 0; v < n; v++) {
+        if (weg[v]) continue;
+        const h = q[Math.min(ql, Math.max(0, t.kv[v]))];
+        if (h > 0 && (h > t.kd[v] - G3_TOL || t.schicht >= 2)) weg[v] = 1;
+      }
+    }
+    const idx = t.geo.index ? t.geo.index.array : null;
+    const nt = idx ? idx.length / 3 : n / 3, keep = [];
+    for (let f = 0; f < nt; f++) {
+      const i0 = idx ? idx[f * 3] : f * 3, i1 = idx ? idx[f * 3 + 1] : f * 3 + 1, i2 = idx ? idx[f * 3 + 2] : f * 3 + 2;
+      if (!(weg[i0] && weg[i1] && weg[i2])) keep.push(i0, i1, i2);
+    }
+    if (!keep.length) continue;
+    // nur benutzte Ecken übernehmen
+    const map = new Int32Array(n).fill(-1);
+    let m = 0;
+    for (const i of keep) if (map[i] < 0) map[i] = m++;
+    stuecke.push({ t, keep, map, m, fa: g3Faecher(t, a.tausch, konst) });
+    nv += m; ni += keep.length;
+  }
+  const P = new Float32Array(nv * 3), N = new Int8Array(nv * 3), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4);
+  const MZ = formen.map(() => new Float32Array(nv * 3));
+  const C = new Uint8Array(nv * 4), S = new Uint8Array(nv * 4), K = new Float32Array(nv);
+  const I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let ov = 0, oi = 0;
+  for (const s of stuecke) {
+    const { p, nr, si, sw, c, ck, mz } = s.t.d;
+    const n = s.map.length, fa = s.fa;
+    for (let v = 0; v < n; v++) {
+      const j = s.map[v];
+      if (j < 0) continue;
+      const o = ov + j;
+      P[o * 3] = p[v * 3]; P[o * 3 + 1] = p[v * 3 + 1]; P[o * 3 + 2] = p[v * 3 + 2];
+      // Körperform: Morph-Ziele sind Verschiebungen (in allen Teilen einer Gruppe in derselben Reihenfolge)
+      for (let fi = 0; fi < MZ.length; fi++) if (mz[fi]) { const d = mz[fi]; MZ[fi][o * 3] = d[v * 3]; MZ[fi][o * 3 + 1] = d[v * 3 + 1]; MZ[fi][o * 3 + 2] = d[v * 3 + 2]; }
+      for (let k = 0; k < 3; k++) N[o * 3 + k] = Math.round(Math.max(-1, Math.min(1, nr[v * 3 + k])) * 127);
+      let ws = 0;
+      for (let k = 0; k < 4; k++) { SI[o * 4 + k] = si[v * 4 + k]; ws += sw[v * 4 + k]; }
+      for (let k = 0; k < 4; k++) SW[o * 4 + k] = Math.round((sw[v * 4 + k] / (ws || 1)) * 255);
+      C[o * 4] = c ? Math.round(c[v * ck] * 255) : 255;
+      C[o * 4 + 1] = c ? Math.round(c[v * ck + 1] * 255) : 0;
+      C[o * 4 + 2] = c ? Math.round(c[v * ck + 2] * 255) : 0;
+      C[o * 4 + 3] = Math.round(fa.glanz * 255);
+      S[o * 4] = fa.f[0]; S[o * 4 + 1] = fa.f[1]; S[o * 4 + 2] = fa.f[2]; S[o * 4 + 3] = fa.kachel;
+      K[o] = fa.km;
+    }
+    for (const i of s.keep) I[oi++] = ov + s.map[i];
+    ov += s.m;
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(P, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(N, 3, true));
+  geo.setAttribute('skinIndex', new T.BufferAttribute(SI, 4));
+  geo.setAttribute('skinWeight', new T.BufferAttribute(SW, 4, true));
+  geo.setAttribute('g3C', new T.BufferAttribute(C, 4, true));
+  geo.setAttribute('g3S', new T.BufferAttribute(S, 4));
+  geo.setAttribute('g3K', new T.BufferAttribute(K, 1));
+  geo.setIndex(new T.BufferAttribute(I, 1));
+  geo.morphAttributes.position = MZ.map((m, i) => { const x = new T.BufferAttribute(m, 3); x.name = formen[i]; return x; });
+  geo.morphTargetsRelative = true;
+  geo.computeBoundingSphere();
+  return { geo, konst, ecken: nv, dreiecke: ni / 3 };
+}
+
+// Gitter zum Aussehen a (gemeinsam für alle Figuren mit denselben sichtbaren Teilen). benutzt(): Merkmale, die noch
+// Figuren tragen; darf: ein neues Gitter bauen (nah3d.js begrenzt das je Bild), sonst null, solange es keines gibt
+export function g3GitterFuer(T, b, a, benutzt, darf) {
+  if (!a.sicht) a.sicht = g3Sicht(b, a);
+  let e = g3Gitter.get(a.sicht.sig);
+  if (!e) {
+    if (!darf) return null;
+    if (g3Gitter.size >= G3_GITTER_MAX) {
+      const frei = benutzt ? benutzt() : new Set();
+      const alt = [...g3Gitter.values()].filter((x) => !frei.has(x.sig)).sort((x, y) => x.bild - y.bild);
+      for (const x of alt.slice(0, Math.max(1, g3Gitter.size - G3_GITTER_MAX + 8))) { x.geo.dispose(); g3Gitter.delete(x.sig); }
+    }
+    const t0 = performance.now();
+    e = { sig: a.sicht.sig, ...g3Bauen(T, b, a, a.sicht.sicht), bild: 0, neu: true };
+    e.ms = performance.now() - t0;
+    g3Gitter.set(e.sig, e);
+  }
+  e.bild = ++g3Bild;
+  return e;
+}
+// Gewichte der Morph-Ziele (Körperform) in der Reihenfolge der Gruppe
+export function g3Formen(a) { return GRUND3D[a.g].formen.map((n) => a.form[n] || 0); }
+export function g3Stand() {
+  let ecken = 0;
+  let ms = 0;
+  for (const e of g3Gitter.values()) { ecken += e.ecken; ms += e.ms || 0; }
+  return { gitter: g3Gitter.size, ecken, msBauen: Math.round(ms), gruppen: [...g3Basen].map(([g, b]) => `${g}:${b.st}`) };
+}
+
+// ---------------------------------------------------------------- Aussehen
+// Farben linear (wie die Probe in tools/grundfigur.py). Stoffe der Leute auf dem Land: ungefärbt, Krapp-Rot, Waid-Blau,
+// Wau-Gelb, gedeckte Grüntöne; in der Stadt kräftiger gefärbt
+const G3_STOFF_LAND = [[0.42, 0.3, 0.17], [0.5, 0.42, 0.28], [0.3, 0.2, 0.12], [0.36, 0.13, 0.07], [0.17, 0.25, 0.16], [0.14, 0.18, 0.28],
+  [0.45, 0.37, 0.2], [0.26, 0.25, 0.23], [0.55, 0.5, 0.4], [0.22, 0.15, 0.1]];
+const G3_STOFF_STADT = [[0.5, 0.08, 0.06], [0.08, 0.15, 0.4], [0.12, 0.3, 0.12], [0.55, 0.4, 0.1], [0.32, 0.12, 0.26], [0.62, 0.57, 0.46],
+  [0.2, 0.32, 0.45], [0.45, 0.18, 0.08], [0.1, 0.1, 0.12]];
+const G3_STOFF_WALD = [[0.17, 0.25, 0.16], [0.22, 0.28, 0.14], [0.3, 0.22, 0.12], [0.2, 0.16, 0.1], [0.26, 0.25, 0.2]];
+const G3_LEDER = [[0.26, 0.15, 0.08], [0.18, 0.1, 0.05], [0.33, 0.21, 0.11], [0.12, 0.08, 0.05]];
+const G3_HAAR = [[0.45, 0.33, 0.15], [0.3, 0.2, 0.09], [0.2, 0.12, 0.06], [0.12, 0.07, 0.04], [0.06, 0.04, 0.03], [0.025, 0.02, 0.018], [0.3, 0.1, 0.04]];
+// Gewichte der Haarfarben je Gegend: blond, hellbraun, braun, dunkelbraun, sehr dunkel, schwarz, rot
+const G3_HAAR_GEW = { '': [2, 3, 4, 3, 2, 1, 1], nord: [4, 3, 3, 2, 1, 0.5, 1], gael: [2, 2, 3, 3, 2, 1, 3], kymr: [1, 2, 3, 4, 3, 1, 2],
+  polen: [3, 3, 4, 3, 1, 0.5, 0.5], ungarn: [1, 2, 3, 4, 3, 2, 0.5], maur: [0, 0.3, 1, 3, 4, 5, 0], sarazen: [0, 0.3, 1, 3, 4, 5, 0] };
+const G3_HAUT = { '': [[0.62, 0.42, 0.3], [0.7, 0.5, 0.38], [0.6, 0.38, 0.27], [0.66, 0.45, 0.33]], nord: [[0.7, 0.5, 0.38], [0.66, 0.46, 0.35], [0.62, 0.42, 0.3]],
+  maur: [[0.42, 0.26, 0.16], [0.5, 0.32, 0.2], [0.36, 0.22, 0.13]], ungarn: [[0.58, 0.38, 0.26], [0.62, 0.42, 0.3]] };
+G3_HAUT.sarazen = G3_HAUT.maur;
+const G3_IRIS = [[0.18, 0.1, 0.04], [0.12, 0.07, 0.03], [0.15, 0.25, 0.38], [0.18, 0.24, 0.12], [0.3, 0.32, 0.33]];
+const G3_REGIONEN = ['gael', 'kymr', 'maur', 'nord', 'polen', 'ungarn', 'sarazen'];
+
+function g3Zufall(s) {
+  let a = s >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function g3Hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; }
+
+const g3Aus = new WeakMap();   // Figur -> { key, a }
+let g3Zaehler = 1;
+
+// Gewichtete Wahl: [[wert, gewicht], …]
+function g3Wahl(r, liste) {
+  let s = 0;
+  for (const [, w] of liste) s += w;
+  let x = r() * s;
+  for (const [v, w] of liste) { x -= w; if (x <= 0) return v; }
+  return liste[liste.length - 1][0];
+}
+function g3Eins(r, arr) { return arr[Math.floor(r() * arr.length) % arr.length]; }
+function g3Mischen(c, d, t) { return [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t]; }
+function g3Streuen(r, c, s = 0.12) { const f = 1 + (r() - 0.5) * 2 * s; return [c[0] * f, c[1] * f, c[2] * f]; }
+
+// Helm und Haube der Krieger nach Gegend (wie die Bögen: Spangenhelm im Norden, Spitzhelm in Ungarn, Turbanhelm bei
+// Almohaden und Sarazenen, sonst der normannische Nasalhelm)
+function g3Helm(reg) { return reg === 'nord' || reg === 'polen' ? 'helm_spangen' : reg === 'ungarn' ? 'helm_spitz' : reg === 'sarazen' || reg === 'maur' ? 'helm_turban' : 'helm_nasal'; }
+
+// Aussehen zum Schlüssel; null, wenn die Grundfigur diesen Schlüssel (noch) nicht kleidet
+function g3Entwurf(key, r) {
+  let reg = '';
+  let basis = key;
+  for (const x of G3_REGIONEN) if (key.endsWith(`_${x}`)) { reg = x; basis = key.slice(0, -x.length - 1); break; }
+  const T = []; const tausch = {}; const form = {};
+  let g = 'mann', stoff = g3Eins(r, G3_STOFF_LAND), stoff2 = g3Eins(r, G3_STOFF_LAND);
+  const alt = r() < 0.16 ? 0.35 + r() * 0.6 : 0;
+  const koerper = () => {
+    if (g === 'kind') {
+      const w = r();
+      if (w < 0.25) form.dick = r() * 0.6; else if (w < 0.5) form.duenn = r() * 0.6;
+      return;
+    }
+    form.muskel = r() * (basis.startsWith('soldat') || basis.startsWith('held') || basis === 'handwerker' ? 0.9 : 0.5);
+    const w = r();
+    if (w < 0.3) form.dick = 0.2 + r() * 0.6; else if (w < 0.6) form.duenn = 0.2 + r() * 0.5;
+    if (alt && !basis.startsWith('soldat') && !basis.startsWith('held') && !basis.startsWith('ritterin')) form.alt = alt;
+  };
+  const kopfMann = (helm) => {
+    if (!helm || r() < 0.5) T.push(g3Wahl(r, [['haar_kurz', 5], ['haar_lang', reg === 'gael' || reg === 'kymr' ? 4 : 2], ['haar_kranz', form.alt ? 4 : 0.6]]));
+    const bart = g3Wahl(r, [[null, reg === 'maur' || reg === 'sarazen' ? 0.5 : 3], ['bart_kurz', 3], ['bart_voll', reg === 'maur' || reg === 'sarazen' ? 4 : 2],
+      ['bart_schnurrbart', reg === 'gael' || reg === 'polen' || reg === 'ungarn' ? 3 : 0.8], ['bart_lang', form.alt ? 3 : 0.5]]);
+    if (bart) T.push(bart);
+  };
+  const schuhe = (barfuss = 0.12) => { const s = g3Wahl(r, [['schuhe', 6], ['stiefel', 1.5], [null, barfuss * 10]]); if (s) T.push(s); };
+  const krieger = (art) => {
+    // art: gambeson, leder, kette, schuppe, ritter, leicht
+    const helm = art === 'ritter' ? g3Wahl(r, [['helm_topf', 3], ['helm_nasal', 2]]) : g3Helm(reg);
+    if (art === 'gambeson') { T.push('gambeson'); tausch.gambeson = 'livree'; T.push(r() < 0.6 ? 'beinlinge' : 'bruche'); }
+    else if (art === 'leder') { T.push('tunika_kurz', 'lederwams', 'beinlinge'); tausch.tunika_kurz = 'livree'; }
+    else if (art === 'leicht') { T.push('tunika_kurz', 'beinlinge'); tausch.tunika_kurz = 'livree'; }
+    else {
+      T.push(art === 'schuppe' ? 'kettenhemd_kurz' : 'kettenhemd');
+      if (reg === 'sarazen' || r() < 0.3) { T.push('tunika'); tausch.tunika = 'livree'; } else T.push('waffenrock');
+      T.push(art === 'ritter' || r() < 0.25 ? 'kettenbeinlinge' : 'beinlinge');
+      if (art === 'ritter' || r() < 0.7) T.push('kettenhaube');
+    }
+    T.push('guertel_ruestung');
+    T.push(r() < 0.6 ? 'stiefel' : 'schuhe');
+    const mitHelm = art === 'ritter' || art === 'kette' || art === 'schuppe' ? r() < 0.9 : r() < 0.65;
+    if (mitHelm) T.push(helm);
+    return mitHelm;
+  };
+  let haut = g3Eins(r, G3_HAUT[reg] || G3_HAUT['']);
+  switch (basis) {
+    case 'bauer': {
+      koerper();
+      const unter = g3Wahl(r, [['kittel', 4], ['tunika', 3], ['tunika_kurz', 2]]);
+      T.push(unter);
+      if (reg === 'maur') tausch[unter] = 'weiss';
+      if (reg === 'gael') { stoff = g3Wahl(r, [[[0.55, 0.42, 0.12], 3], [[0.6, 0.55, 0.42], 2], [stoff, 2]]); }
+      if (unter !== 'tunika' || r() < 0.5) T.push(r() < 0.6 ? 'beinlinge' : 'bruche');
+      schuhe(reg === 'gael' || reg === 'kymr' ? 0.4 : 0.15);
+      if (r() < 0.65) T.push('guertel');
+      if ((reg === 'gael' || reg === 'kymr' || reg === 'nord') && r() < 0.45) T.push('mantel');
+      const h = reg === 'maur' ? g3Wahl(r, [['helm_turban_zivil', 6], [null, 2]])
+        : reg === 'polen' || reg === 'ungarn' ? g3Wahl(r, [['helm_pelzmuetze', 3], ['helm_wollmuetze', 2], [null, 4]])
+        : g3Wahl(r, [['gugel', reg === 'nord' ? 4 : 2], ['kapuze', 1], ['helm_wollmuetze', 1], ['helm_kaeppchen', 1], [null, 5]]);
+      if (h) T.push(h);
+      kopfMann(h && h.startsWith('helm'));
+      break;
+    }
+    case 'buerger': {
+      koerper();
+      stoff = g3Eins(r, G3_STOFF_STADT); stoff2 = g3Eins(r, G3_STOFF_STADT);
+      T.push('tunika', 'beinlinge');
+      if (reg === 'maur') tausch.tunika = 'weiss';
+      schuhe(0);
+      if (r() < 0.8) T.push('guertel');
+      if (r() < 0.45) T.push('mantel');
+      const h = reg === 'maur' ? 'helm_turban_zivil' : reg === 'polen' || reg === 'ungarn' ? g3Wahl(r, [['helm_kolpak', 2], ['helm_pelzmuetze', 2], [null, 3]])
+        : g3Wahl(r, [['helm_kaeppchen', 2], ['gugel', 1], [null, 4]]);
+      if (h) T.push(h);
+      kopfMann(h && h.startsWith('helm'));
+      break;
+    }
+    case 'handwerker': {
+      koerper();
+      T.push(r() < 0.6 ? 'kittel' : 'tunika_kurz', r() < 0.6 ? 'beinlinge' : 'bruche');
+      schuhe(0.05);
+      if (r() < 0.65) { T.push('schuerze'); tausch.schuerze = 'leder'; }
+      if (r() < 0.7) T.push('guertel');
+      const h = g3Wahl(r, [['helm_wollmuetze', 2], ['helm_kaeppchen', 2], ['gugel', 1], [null, 4]]);
+      if (h) T.push(h);
+      kopfMann(h && h.startsWith('helm'));
+      break;
+    }
+    case 'bettler': {
+      koerper(); form.duenn = 0.4 + r() * 0.5; delete form.dick;
+      if (r() < 0.5) form.alt = 0.5 + r() * 0.5;
+      stoff = g3Mischen(g3Eins(r, G3_STOFF_LAND), [0.3, 0.28, 0.24], 0.5); stoff2 = g3Mischen(g3Eins(r, G3_STOFF_LAND), [0.3, 0.28, 0.24], 0.5);
+      T.push('kittel');
+      if (r() < 0.5) T.push('bruche');
+      if (r() < 0.35) T.push('gugel');
+      schuhe(0.6);
+      T.push(g3Wahl(r, [['haar_lang', 3], ['haar_kranz', 1]]), g3Wahl(r, [['bart_lang', 2], ['bart_voll', 2]]));
+      break;
+    }
+    case 'geistlicher': {
+      koerper();
+      stoff = g3Wahl(r, [[[0.035, 0.035, 0.04], 5], [[0.55, 0.52, 0.46], 2], [[0.28, 0.2, 0.13], 2]]);
+      T.push('kutte', r() < 0.6 ? 'strick' : 'guertel', 'schuhe', 'haar_tonsur');
+      if (r() < 0.3) T.push(g3Wahl(r, [['bart_kurz', 1], ['bart_voll', 1]]));
+      break;
+    }
+    case 'jaeger': {
+      koerper();
+      stoff = g3Eins(r, G3_STOFF_WALD); stoff2 = g3Eins(r, G3_STOFF_WALD);
+      T.push('tunika_kurz', 'beinlinge', 'guertel');
+      tausch.tunika_kurz = 'livree';
+      T.push(r() < 0.6 ? 'stiefel' : 'schuhe');
+      const h = g3Wahl(r, [['kapuze', 3], ['gugel', 3], [null, 2]]);
+      if (h) T.push(h);
+      kopfMann(false);
+      break;
+    }
+    case 'soldat': case 'soldat_leder': case 'soldat_kette': case 'soldat_schuppe': case 'held_ritter': {
+      koerper();
+      const art = basis === 'soldat' ? 'gambeson' : basis === 'held_ritter' ? 'ritter' : basis.slice(7);
+      const helm = krieger(art);
+      kopfMann(helm);
+      break;
+    }
+    case 'frau': case 'ritterin': case 'ritterin_gambeson': case 'ritterin_leder': case 'ritterin_kette': case 'ritterin_schuppe': case 'ritterin_ritter': {
+      g = 'frau';
+      koerper();
+      if (basis === 'frau') {
+        stoff = g3Eins(r, r() < 0.25 ? G3_STOFF_STADT : G3_STOFF_LAND);
+        T.push('kleid');
+        schuhe(reg === 'gael' || reg === 'kymr' ? 0.4 : 0.15);
+        if (r() < 0.55) T.push('guertel');
+        if (r() < 0.3) T.push('schuerze');
+        if (r() < (reg === 'gael' || reg === 'nord' ? 0.45 : 0.22)) T.push('mantel');
+        const h = g3Wahl(r, [['schleier', reg === 'maur' ? 8 : 4], ['bundhaube', 3], ['gugel', 1], [null, reg === 'maur' ? 0.5 : 3]]);
+        if (h) T.push(h);
+        if (reg === 'maur' && h === 'schleier') tausch.schleier = 'stoff2';
+        T.push(g3Wahl(r, [['haar_zopf', 3], ['haar_lang', h ? 1 : 2]]));
+      } else {
+        const art = basis === 'ritterin' ? 'leicht' : basis === 'ritterin_ritter' ? 'ritter' : basis.slice(9);
+        const helm = krieger(art);
+        if (!helm || r() < 0.4) T.push('haar_zopf');
+      }
+      break;
+    }
+    case 'kind': {
+      g = 'kind';
+      koerper();
+      if (r() < 0.5) {
+        form.junge = 0.5 + r() * 0.5;
+        T.push(r() < 0.6 ? 'kittel' : 'tunika_kurz');
+        if (r() < 0.6) T.push(r() < 0.5 ? 'beinlinge' : 'bruche');
+        T.push(g3Wahl(r, [['haar_kurz', 3], ['haar_lang', 1]]));
+        if (r() < 0.15) T.push('kapuze');
+      } else {
+        form.maedchen = 0.5 + r() * 0.5;
+        T.push('kleid', g3Wahl(r, [['haar_zopf', 3], ['haar_lang', 2]]));
+      }
+      schuhe(0.5);
+      break;
+    }
+    default: return null;
+  }
+  // Farben
+  const greis = (form.alt || 0) > 0.55;
+  const gw = G3_HAAR_GEW[reg] || G3_HAAR_GEW[''];
+  let haar = g3Wahl(r, G3_HAAR.map((c, i) => [c, gw[i]]));
+  if (g === 'kind' && r() < 0.4) haar = g3Mischen(haar, G3_HAAR[0], 0.5);
+  if (greis) haar = g3Mischen(haar, [0.55, 0.53, 0.5], 0.55 + r() * 0.4);
+  else if (form.alt) haar = g3Mischen(haar, [0.45, 0.43, 0.4], 0.35);
+  const farben = {
+    haut: g3Streuen(r, haut, 0.06), haar: g3Streuen(r, haar, 0.1), stoff: g3Streuen(r, stoff), stoff2: g3Streuen(r, stoff2), leder: g3Streuen(r, g3Eins(r, G3_LEDER), 0.1),
+    eisen: g3Streuen(r, [0.42, 0.43, 0.45], 0.08), livree: [0.4, 0.3, 0.2], weiss: g3Streuen(r, g3Eins(r, [[0.8, 0.77, 0.68], [0.72, 0.68, 0.58], [0.66, 0.62, 0.52]]), 0.04),
+    borte: g3Eins(r, [[0.65, 0.47, 0.16], [0.5, 0.1, 0.07], [0.12, 0.2, 0.42], [0.6, 0.58, 0.5], [0.2, 0.14, 0.08]]), dunkel: [0.04, 0.03, 0.03],
+    lippen: g3Mischen(haut, [0.55, 0.22, 0.2], 0.6), augweiss: [0.85, 0.82, 0.78], iris: g3Eins(r, G3_IRIS), pupille: [0.02, 0.02, 0.02],
+  };
+  const teile = [...new Set(T)].sort();
+  const pal = new Float32Array(G3_PAL * 3);
+  G3_FAECHER.forEach((n, i) => { const c = farben[n]; pal[i * 3] = c[0]; pal[i * 3 + 1] = c[1]; pal[i * 3 + 2] = c[2]; });
+  return { g, basis, teile, form, tausch, sicht: null, pal, livree: null, konstGesetzt: null };
+}
+const G3_ZIVIL = new Set(['bauer', 'buerger', 'handwerker', 'frau', 'kind']);
+function g3Lin(hex) {
+  const n = parseInt(String(hex).replace('#', '').slice(0, 6), 16);
+  if (!(n >= 0)) return null;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+}
+function g3Setzen(pal, fach, c) { if (c) { const o = G3_FACH[fach] * 3; pal[o] = c[0]; pal[o + 1] = c[1]; pal[o + 2] = c[2]; } }
+
+// Aussehen der Figur u mit Modellschlüssel key (fest je Kennung, damit sie bei jedem Heranzoomen gleich aussieht und
+// alle Mitspieler dieselbe Figur sehen); null, wenn die Grundfigur den Schlüssel nicht kleidet
+export function g3Aussehen(u, key) {
+  let e = g3Aus.get(u);
+  if (e && e.key === key) return e.a;
+  if (u.g3s === undefined && u.id == null) Object.defineProperty(u, 'g3s', { value: g3Zaehler++, enumerable: false });
+  const a = g3Entwurf(key, g3Zufall(g3Hash(`${u.id ?? `n${u.g3s}`}|${key}`)));
+  // Kittelfarbe der Dorf- und Stadtleute wie auf ihren Bögen (life.js); Haarfarbe nach Gegend (G3_HAAR_GEW)
+  if (a && typeof u.tunic === 'string' && G3_ZIVIL.has(a.basis) && u.kind === 'peasant') g3Setzen(a.pal, 'stoff', g3Lin(u.tunic));
+  e = { key, a };
+  g3Aus.set(u, e);
+  return a;
+}
+
+// Palette für den Shader: Livreefarbe (CSS, sRGB) aus dem Spiel, feste Farben des Gitters dahinter
+export function g3Palette(T, a, gi, farbe, c) {
+  if (a.livree !== farbe) {
+    c.set(farbe || '#8a6e4b').convertSRGBToLinear();
+    a.pal[G3_FACH.livree * 3] = c.r; a.pal[G3_FACH.livree * 3 + 1] = c.g; a.pal[G3_FACH.livree * 3 + 2] = c.b;
+    a.livree = farbe;
+  }
+  if (a.konstGesetzt !== gi) {
+    gi.konst.forEach((k, i) => { const o = (G3_FAECHER.length + i) * 3; a.pal[o] = k[0]; a.pal[o + 1] = k[1]; a.pal[o + 2] = k[2]; });
+    a.konstGesetzt = gi;
+  }
+  return a.pal;
+}
+
+// ---------------------------------------------------------------- Bewegungen
+// Spielbewegung -> Bewegung der Bibliothek. Fehlt sie dort, eine verwandte (segnen -> winken …). Gangarten: [Schritte
+// im Clip, Schritte je Schritt des alten Bogens] (gemessen mit tools/zyklus.py und schritt.py an Schrittweite und Takt);
+// beim Kind mit seinen kürzeren Beinen entsprechend mehr Schritte
+const G3_ERSATZ = { segnen: 'winken', springen: 'jubeln', huepfen: 'laufen' };
+const G3_GANG = { gehen: [3, 1.139], laufen: [1, 0.777], gehen_frau: [1, 1], gehen_alt: [1, 1], eimer: [1, 1], schleichen: [1, 1] };
+export function g3Bewegung(g, key, anim) {
+  const B = GRUND3D[g] && GRUND3D[g].bew;
+  if (!B) return null;
+  let name = anim;
+  if (g === 'frau' && (anim === 'gehen' || anim === 'aufheben') && B[`${anim}_frau`]) name = `${anim}_frau`;
+  else if (key === 'bettler' && anim === 'gehen') name = 'gehen_alt';
+  if (!B[name] && G3_ERSATZ[anim]) name = G3_ERSATZ[anim];
+  if (!B[name]) return null;
+  let gang = G3_GANG[name] || null;
+  if (gang) {
+    let k = gang[1];
+    if (anim === 'huepfen') k = 0.61;
+    if (g === 'kind' && (name === 'gehen' || name === 'laufen')) k *= GRUND3D.mann.hoehe / GRUND3D.kind.hoehe;
+    gang = [gang[0], k];
+  }
+  return { name, dauer: B[name][0], schleife: !!B[name][1], gang };
+}
+// Zeitpunkt in der Bewegung: Gangarten nach dem Weg (z: alte Schritte, fortlaufend), Schleifen nach der Uhr (s: Sekunden),
+// einmalige Bewegungen nach dem Anteil q
+export function g3Zeit(bw, q, lauf) {
+  const d = bw.dauer;
+  if (lauf && bw.gang) { const x = (lauf.z * bw.gang[1]) / bw.gang[0]; return (x - Math.floor(x)) * d; }
+  if (lauf && lauf.s != null) return ((lauf.s % d) + d) % d;
+  return Math.max(0, Math.min(1, q)) * d;
+}
