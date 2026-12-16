@@ -672,6 +672,11 @@ function n3DingLage(j, e, S, so, ang, zeit, z, out, oo) {
       cy = [-n[0] * 0.12, 1, -n[2] * 0.12];
       cx = [cy[1] * n[2] - cy[2] * n[1], cy[2] * n[0] - cy[0] * n[2], cy[0] * n[1] - cy[1] * n[0]];
       ziel = 1; drehS = (H.dreh || 0) * Math.PI / 180;
+    } else if (H.art === 'armbrust') {
+      // Armbrust: Säule nach vorn, vorn 20° gesenkt, die Rinne oben, der Bogen waagerecht; pendelt nicht mit dem Arm
+      cy = [F[0] * 0.94, -0.34, F[2] * 0.94];
+      cx = [-F[0] * 0.34, -0.94, -F[2] * 0.34];
+      ziel = ruhe ? 1 : 0;
     } else {
       // Stab: aufrecht, etwas nach vorn und nach außen geneigt
       const sd = e.h === 'l' ? 0.06 : -0.06;

@@ -315,11 +315,12 @@ const G3_DING_ART = {
 };
 export const G3_DING_KN = 24;   // erster Knochen der Dinge (das Meshy-Skelett hat 24)
 const G3_DING_SCHICHT = 9;      // über allen Deckern: kein Kleid verdeckt eine Waffe
-// Haltung je Ding (sonst fest in der Faust): stab aufrecht beim Stehen und Gehen, schild mit der Schauseite nach vorn
+// Haltung je Ding (sonst fest in der Faust): stab aufrecht beim Stehen und Gehen, schild mit der Schauseite nach vorn,
+// armbrust beim Stehen und Gehen waagerecht nach vorn getragen, der Bügel vorn ein wenig gesenkt
 // (dreh: so weit liegt seine Längsachse in der Datei zum Ellbogen gedreht, tools/waffen3d.py schildarm)
 const G3_DING_HALT = {
   speer: { art: 'stab' }, wurfspeer: { art: 'stab' }, mistgabel: { art: 'stab' }, pilgerstab: { art: 'stab' }, sense: { art: 'stab' },
-  daenenaxt: { art: 'stab' },
+  daenenaxt: { art: 'stab' }, armbrust: { art: 'armbrust' },
   holzschild: { art: 'schild', dreh: 0 }, rundschild: { art: 'schild', dreh: 0 },
   drachenschild: { art: 'schild', dreh: 70 }, wappenschild: { art: 'schild', dreh: 70 },
 };
