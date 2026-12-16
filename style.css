@@ -24,6 +24,9 @@
   --font-caps: 'Alegreya SC', 'Alegreya', Georgia, serif;                        /* Kapitälchen für Rubriken */
   --rubrik: #a3291b;       /* Mennige: Rubriken, Initialen, Linierung */
   --lapis: #27457f;        /* Lapislazuli */
+  /* Pergament mit gerissenen Rändern (Recraft): Streifen für Meldungen, Blatt für große Botschaften */
+  --perg-streifen: url(assets/ui/pergament_streifen.webp);
+  --perg-blatt: url(assets/ui/pergament_blatt.webp);
   color-scheme: dark;
 }
 
@@ -148,22 +151,21 @@ body.felder-fest #battlebar .grip { display: none; }
   position: absolute; z-index: 4; left: max(12px, env(safe-area-inset-left, 0px)); bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   width: min(460px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 5px; pointer-events: none;
 }
-/* Meldungen als kleine dunkle Kästen, links ein Farbstreifen nach Art */
+/* Meldungen als Pergamentstreifen mit gerissenen Rändern; Tinte, das Zeichen in der Farbe der Art */
 .msg {
-  --streif: rgba(211, 191, 141, 0.7);
-  margin: 0; padding: 6px 11px 6px 12px; border-radius: 1px; font-size: 14px; line-height: 1.35;
-  background: linear-gradient(rgba(46, 30, 18, 0.94), rgba(30, 19, 11, 0.94)); border: 1px solid rgba(122, 90, 44, 0.85); color: #efe2c4;
-  box-shadow: inset 3px 0 0 var(--streif), inset 0 1px 0 rgba(255, 220, 150, 0.12), 0 4px 10px rgba(0, 0, 0, 0.35);
+  margin: 0; padding: 2px 3px 1px; font-size: 14px; line-height: 1.35; color: var(--ink);
+  border-style: solid; border-color: transparent; border-width: 9px 12px 10px;
+  border-image: var(--perg-streifen) 40 50 44 fill / 9px 12px 10px / 0 round repeat;
+  background: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
   transition: opacity 1.2s ease;
 }
-.msg.good { --streif: #6fae5a; }
-.msg.bad { --streif: #e0604a; }
-.msg.gold { --streif: var(--gold); color: #f8e7b5; }
+.msg.gold { color: #4a2a06; font-weight: 600; }
+.msg.bad { color: #3a140c; }
 .msg.old { opacity: 0; }
-.msg .msym { margin-right: 7px; width: 1.2em; height: 1.2em; vertical-align: -0.24em; color: var(--parchment-3); }
-.msg.good .msym { color: #9fd67a; }
-.msg.bad .msym { color: #ff8a6a; }
-.msg.gold .msym { color: var(--gold); }
+.msg .msym { margin-right: 7px; width: 1.2em; height: 1.2em; vertical-align: -0.24em; color: var(--ink-soft); }
+.msg.good .msym { color: #2f6b1e; }
+.msg.bad .msym { color: var(--rubrik); }
+.msg.gold .msym { color: #8a5a08; }
 #log .msg { pointer-events: auto; cursor: pointer; }
 #log .msg.old { pointer-events: none; }
 /* Umschalter der Meldungen: alle, nur wichtige, aus (V) */
@@ -195,20 +197,22 @@ body.felder-fest #battlebar .grip { display: none; }
 .chronik-tag { margin: 14px 0 6px; font-family: var(--font-head); font-size: 16px; font-weight: 600; }
 .chronik-tag:first-child { margin-top: 0; }
 .chronik { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-.chronik .msg { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 8px; font-size: 14px; }
-.chronik time { color: var(--gold); opacity: 0.85; font-variant-numeric: lining-nums tabular-nums; }
+.chronik .msg { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 8px; font-size: 14px;
+  border: none; border-image: none; filter: none; padding: 3px 2px 4px; border-bottom: 1px dotted rgba(107, 74, 38, 0.45); }
+.chronik time { color: var(--rubrik); opacity: 0.85; font-variant-numeric: lining-nums tabular-nums; }
 #prompt {
   position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-  padding: 7px 16px; border-radius: 1px; background: linear-gradient(rgba(46, 30, 18, 0.95), rgba(30, 19, 11, 0.95)); border: 1px solid #8a6630;
-  box-shadow: inset 0 1px 0 rgba(255, 220, 150, 0.15), 0 6px 14px rgba(0, 0, 0, 0.45);
-  font-family: var(--font-head); font-size: 16px; color: var(--parchment); white-space: nowrap; cursor: pointer;
+  padding: 2px 8px 1px; background: none; border-style: solid; border-color: transparent; border-width: 10px 13px 11px;
+  border-image: var(--perg-streifen) 40 50 44 fill / 10px 13px 11px / 0 round repeat; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+  font-family: var(--font-head); font-size: 17px; color: var(--ink); white-space: nowrap; cursor: pointer;
 }
-#prompt:hover { border-color: var(--gold); }
+#prompt:hover { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 3px rgba(210, 166, 69, 0.9)); }
 /* Kunde: wichtige Nachricht aus der Familie oder vom Hof (Geburt, Rückkehr von einer Reise), bis man klickt */
 #kunde {
   position: absolute; z-index: 12; left: 50%; top: 64px; transform: translateX(-50%); width: min(460px, calc(100% - 24px));
-  padding: 14px 18px 11px; border-radius: 1px; background: #efe0bb url(assets/ui/pergament_tafel.webp) center / cover; color: var(--ink); cursor: pointer;
-  border: none; box-shadow: 0 0 0 1px #6b4a26, 0 0 0 3px #b38a34, 0 0 0 4px #1e130b, 0 0 0 9px #3a2516, 0 0 0 10px #120a05, 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 0 0 5px rgba(239, 224, 187, 0), inset 0 0 40px rgba(120, 80, 30, 0.25);
+  padding: 0 6px; background: none; color: var(--ink); cursor: pointer;
+  border-style: solid; border-color: transparent; border-width: 24px 26px 26px;
+  border-image: var(--perg-blatt) 84 86 88 fill / 24px 26px 26px / 0 stretch; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
   text-align: center; animation: tafel-ein 0.18s ease-out;
 }
 #kunde b { display: block; font-family: var(--font-head); font-weight: 500; font-size: 23px; margin-bottom: 4px; }
@@ -274,8 +278,8 @@ canvas.hz-bild.klein { width: 84px; height: 119px; }
 .hz-waren th { font-weight: 400; opacity: 0.75; }
 .hz-waren tr.bad td { color: #9a3326; font-weight: 600; }
 .hz-waren tr.good td:last-child { opacity: 0.6; }
-#prompt kbd { color: var(--gold); opacity: 1; margin-right: 4px; }
-#prompt .warn { color: #ff9a80; }
+#prompt kbd { color: var(--rubrik); opacity: 1; margin-right: 4px; }
+#prompt .warn { color: var(--rubrik); }
 
 /* ---------------------------------------------------------------- Schlachtleiste (Banner) */
 #battlebar {
@@ -513,17 +517,16 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 /* Meldung im offenen Fenster (Kauf, Werbung, Fehler): sonst verschwände sie hinter dem Fenster */
 .panel-toast {
   position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 40px);
-  padding: 9px 15px; border-radius: 1px; border: 1px solid #7a5a2c; border-left: 4px solid var(--parchment-3); pointer-events: none;
-  background: linear-gradient(rgba(46, 30, 18, 0.96), rgba(30, 19, 11, 0.96)); color: #efe2c4; font-size: 15px; line-height: 1.35; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  padding: 3px 6px 2px; pointer-events: none; background: none; border-style: solid; border-color: transparent; border-width: 10px 13px 11px;
+  border-image: var(--perg-streifen) 40 50 44 fill / 10px 13px 11px / 0 round repeat;
+  color: var(--ink); font-size: 15px; line-height: 1.35; filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.6));
   transition: opacity 0.35s;
 }
-.panel-toast.good { border-left-color: #7cc45a; }
-.panel-toast .msym { margin-right: 7px; }
-.panel-toast.good .msym { color: #9fd67a; }
-.panel-toast.bad .msym { color: #ff8a6a; }
-.panel-toast.gold .msym { color: var(--gold); }
-.panel-toast.gold { border-left-color: #d8b54a; }
-.panel-toast.bad { border-left-color: #d8503a; }
+.panel-toast .msym { margin-right: 7px; color: var(--ink-soft); }
+.panel-toast.good .msym { color: #2f6b1e; }
+.panel-toast.bad .msym { color: var(--rubrik); }
+.panel-toast.gold .msym { color: #8a5a08; }
+.panel-toast.gold { color: #4a2a06; font-weight: 600; }
 .panel-toast.aus { opacity: 0; }
 .panel-body h3 { margin: 6px 0 8px; font-family: var(--font-head); font-weight: 500; font-size: 21px; color: var(--ink); }
 .panel-body h4 { margin: 14px 0 6px; font-family: var(--font-caps); font-size: 14px; font-weight: 700; letter-spacing: 0.04em; color: var(--rubrik); }
@@ -756,8 +759,9 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 /* ---------------------------------------------------------------- Dialog */
 #dialog { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(10,6,2,0.5); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 #dialog[hidden] { display: none; }
-.dialog-card { width: min(440px, 100%); padding: 18px 22px; border-radius: 1px; background: #efe0bb url(assets/ui/pergament_tafel.webp) center / cover; color: var(--ink); border: none;
-  box-shadow: 0 0 0 2px #5a3c1c, 0 0 0 6px #2a1a0e, 0 0 0 7px #b98a3c, 0 0 0 8px #2a1a0e, 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(120, 80, 30, 0.25);
+.dialog-card { width: min(470px, 100%); padding: 2px 8px 0; background: none; color: var(--ink);
+  border-style: solid; border-color: transparent; border-width: 28px 30px 30px;
+  border-image: var(--perg-blatt) 84 86 88 fill / 28px 30px 30px / 0 stretch; filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
   font-family: var(--font-body); font-size: 17px; animation: tafel-ein 0.16s ease-out; }
 .dialog-card .row { justify-content: flex-end; }
 .dialog-head { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 12px; }
