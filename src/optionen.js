@@ -21,8 +21,9 @@ export const HAUSSTILE = [
   ['neu', 'Baukasten', 'Häuser nach Gegend aus dem Blender-Baukasten: England, Norddeutschland, Oberitalien (die übrigen folgen)'],
   ['alt', 'Gemalt', 'die gemalten Häuser wie bisher, in ganz Europa dieselben'],
 ];
-// nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js)
-const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, blitze: true, selbstwehr: false, grafikkarte: true, zwischen: true };
+// nah3d: Figuren beim Heranzoomen live in 3D (nah3d.js); masse3d: alle Figuren in jeder Zoomstufe in 3D, von der
+// Grafikkarte in Masse gezeichnet (aus: nur nah herangezoomt, fern die gebackenen Bögen)
+const DEFAULTS = { aufloesung: 'auto', lebensbalken: false, trefferzahlen: false, fps: false, schlacht: 'normal', haeuser: 'neu', erklaer: true, ratgeber: true, nah3d: true, masse3d: true, blitze: true, selbstwehr: false, grafikkarte: true, zwischen: true };
 
 export function opts() {
   if (!G.opt) {

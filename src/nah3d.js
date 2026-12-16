@@ -414,7 +414,7 @@ function n3MasseStoff(uni) {
   mmat.customProgramCacheKey = () => 'nah3d_masse';
   return { mmat, muni };
 }
-function n3MasseAn() { const g = n3GrundStoff(); return !!(g && g.mmat) && opts().masse3d === true; }
+function n3MasseAn() { const g = n3GrundStoff(); return !!(g && g.mmat) && opts().masse3d !== false; }
 
 function n3Modell(key) {
   let m = n3Modelle.get(key);
@@ -828,6 +828,9 @@ function n3MasseMalen(platz) {
   }
   // Hautmatrizen, Paletten und das Übrige: nur die benutzten Zeilen hochladen
   const zeilen = Math.ceil(n3Slot / N3_JE_ZEILE);
+  // copyTextureToTexture bindet die Zieltextur nur, wenn sie laut three nicht schon auf Einheit 0 liegt, und schaltet
+  // dann nicht auf Einheit 0 um: Ohne diese Zeile landen die Daten in der Textur der zuletzt benutzten Einheit
+  r.state.activeTexture(r.getContext().TEXTURE0);
   r.copyTextureToTexture(new T.Vector2(0, 0), new T.DataTexture(P.subarray(0, zeilen * N3_PB * 4), N3_PB, zeilen, T.RGBAFormat, T.FloatType), n3Posen.tex);
   n3G.muni.m3Posen.value = n3Posen.tex;
   n3G.muni.m3Flaeche.value.set(n3.w, n3.h);
@@ -1044,7 +1047,7 @@ export function nah3dAlle() { return n3Alle; }
 export function nah3dAn(zoom) {
   if (opts().nah3d === false || n3 === 'fehler') return false;
   // Unterhalb von NAH3D_AB nur die Grundfigur in Masse (und der Held); ohne sie dort die Bögen
-  if (zoom < NAH3D_AB && (opts().masse3d !== true || n3G === 'aus' || n3 === 'zu langsam')) return false;
+  if (zoom < NAH3D_AB && (opts().masse3d === false || n3G === 'aus' || n3 === 'zu langsam')) return false;
   if (!n3) n3Starten();
   return typeof n3 === 'object';
 }

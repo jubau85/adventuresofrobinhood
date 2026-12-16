@@ -2889,3 +2889,44 @@ ferne Bein: Der Shader kennt die Knochen des Beins (`g3BeinK`) und lässt in ein
 alles andere stehen (`g3BeinArt`); `n3FernBein` wählt das Bein, dessen Hüftgelenk weiter vom Betrachter weg liegt (mit
 etwas Spiel, damit es beim Wenden nicht flackert). render.js malt erst das ferne Bein, dann das Pferd, dann den Rest
 (`malenBein`, `malen`), so verschwindet das ferne Bein hinter dem Pferdeleib, das nahe liegt an der Flanke.
+
+## Fernbilder und Massen-3D (0.8.77)
+
+**Fernbilder:** Die Bögen fürs Herauszoomen kommen jetzt aus derselben Grundfigur wie die Nahansicht.
+`tools/fernbilder_backen.cjs` zeichnet jede Figur im Browser (Playwright, SwiftShader) mit `src/nah3d.js` in 8
+Richtungen und allen Bildern je Bewegung (Zelle 448, doppelte Größe, Wappenfarbe Cyan); `tools/fernbilder_packen.py`
+verkleinert (2 × 2 gemittelt, leicht nachgeschärft, ohne Umriss wie die Nahansicht), schneidet zu, macht WebP samt
+Maske zum Umfärben und schreibt `src/figuren.js` (FIG3D), die Bildeinträge in `src/assets.js` und die Griffe in
+`src/griffe_daten.js`. Ergebnis: `assets/figuren3d/` (1373 Dateien, 42 MB). Gangarten haben einen Takt: Ein Bogen zeigt
+einen Doppelschritt, render.js lässt ihn takt-mal so schnell laufen wie den zurückgelegten Weg.
+
+**Massen-3D:** Mit der Option „3D-Figuren in jeder Zoomstufe“ (`masse3d`, Standard an) sind alle Figuren zu Fuß und
+alle Reiter (das Pferd bleibt der gemalte Bogen) auf jeder Zoomstufe echte 3D-Modelle; die Grafikkarte zeichnet sie alle auf einmal. Die Fernbilder bleiben
+der Rückfall (Option aus, kein WebGL2, zu langsam oder kein Platz mehr im Sammelbogen). render.js nimmt dann auch fern
+nicht mehr den schnellen Bogenweg (`drawFigureSmall`), sondern `drawFigureFull` mit `nah3dFigur` (`nah3dAlle()`).
+
+So geht es in Masse, ohne je Aussehen ein eigenes Gitter zu bauen (das waren bei 385 Figuren 156 Gitter mit 1,1 Mio.
+Ecken):
+- **Teile als Instanzen:** Jedes Kleidungs-, Rüstungs- und Körperteil der Grundfigur ist ein gemeinsames Gitter
+  (`g3TeilGitter`: Lage, Normale, Knochen, Farbe, `m3Kv` = nächster Körperpunkt und Abstand, die vier Formziele als
+  Merkmale). Je Teil ein `InstancedBufferGeometry` mit 8 Werten je Figur (`iTeil`: Nummer der Figur, drei
+  Palettenplätze; `iTeil2`: Kachel, Glanz, Muster, Art + 4 × Schicht). Gezeichnet wird ein Aufruf je benutztem Teil (in
+  der Probeschlacht 39), egal wie viele Figuren.
+- **Posen-Textur** `n3Posen` (RGBA32F, 2048 breit): je Figur 105 Texel: 24 Knochen × 3 Zeilen der Hautmatrix, 24
+  Farben der Palette, dann Zelle im Sammelbogen, Kamera (Bildpunkte je Meter), Formgewichte, Knochen des fernen Beins,
+  Wunde und Muster, Liste der verdeckenden Teile. Die Knochen kommen aus einer je Körper vorgebackenen Knochenbank
+  (`n3Bank`, 30 Proben je Sekunde, je Bild nur wenige Bewegungen nachgebacken); hochgeladen werden nur die benutzten
+  Zeilen. Vorher `state.activeTexture(TEXTURE0)`: three r147 schaltet in `copyTextureToTexture` sonst nicht auf
+  Einheit 0, und die Daten landen in der Textur der zuletzt benutzten Einheit.
+- **Verdecken im Shader:** Was das alte Gitter beim Bauen wegließ (Punkte unter einem Überzug), prüft jetzt der
+  Vertex-Shader (`m3Unter`): Die Höhenkarten der verdeckenden Teile (je 4818 Körperpunkte) liegen in einer R8-Textur
+  `m3Deck`; ein Punkt ist verdeckt, wenn ein sichtbares Teil höherer Schicht über seinem Körperpunkt liegt (Toleranz
+  `G3_DECK_TOL`). Der Fragment-Shader verwirft Flächen, deren Ecken alle verdeckt sind.
+- **Zellen:** Alle Figuren werden in einem Durchgang ohne Schere in den Sammelbogen gezeichnet; jede Figur rechnet ihre
+  Ecken selbst in ihre Zelle (orthografisch, 30° von oben, 45° gedreht wie die Bögen) und verwirft alles außerhalb.
+  Reiter haben zwei Zellen: Art 1 nur das abgewandte Bein, Art 2 der Rest (render.js malt Bein, Pferd, Reiter).
+- **Budget:** in Masse bis 3000 Figuren, anfangs 400; die Grenze passt sich wie bisher an die gemessene Zeit an.
+
+Probe (Feldschlacht, 385 Einheiten, Software-WebGL): Zoom 5 bisher 48 Figuren in 3D, jetzt 191; Zoom 1,2 368 Figuren
+in 3D, Posen 1,1–1,9 ms, Zeichnen 1,1–2,9 ms je Bild (Prozessorzeit). Gleiche Szene mit und ohne Massen-3D: dieselben
+Figuren, Farben und Wappen.

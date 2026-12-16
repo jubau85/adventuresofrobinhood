@@ -3050,6 +3050,8 @@ function optionenPanel() {
       <p class="hint">Die Welt wird mit WebGL2 auf der Grafikkarte gezeichnet (unter Windows über Direct3D). Das ist viel schneller. Aus nur, wenn Bildfehler auftreten: Dann zeichnet der Prozessor wie früher.${G.glAn === false && opts().grafikkarte !== false ? ' Gerade nicht möglich: Dein Rechner bietet kein WebGL2 an, es zeichnet der Prozessor.' : ''}</p>
       <div class="gfx" role="group" aria-label="3D-Figuren in der Nähe"><span class="label">3D-Figuren beim Heranzoomen</span>${onoff('nah3d')}</div>
       <p class="hint">Zoomst du nah heran (ab Zoom 3), sind die Figuren zu Fuß echte 3D-Modelle: stufenlos gedreht und bewegt statt acht Richtungen und acht Bilder. Kostet etwas Grafikleistung; aus, wenn es ruckelt.</p>
+      <div class="gfx" role="group" aria-label="3D-Figuren in jeder Zoomstufe"><span class="label">3D-Figuren in jeder Zoomstufe</span>${onoff('masse3d')}</div>
+      <p class="hint">Auch weit herausgezoomt sind alle Figuren echte 3D-Modelle; die Grafikkarte zeichnet sie alle auf einmal. Aus: nur nah herangezoomt in 3D, weiter weg die gemalten Bilder. Aus, wenn große Schlachten ruckeln.</p>
       <div class="gfx" role="group" aria-label="Helle Blitze"><span class="label">Helle Blitze im Gewitter</span>${onoff('blitze')}</div>
       <p class="hint">Bei jedem Blitz leuchtet das ganze Bild auf und flackert. Aus: nur ein ruhiger, schwacher Schein, für alle, denen Lichtblitze nicht guttun.</p>
       <div class="gfx" role="group" aria-label="Vollbild"><span class="label">Vollbild</span>
