@@ -8218,6 +8218,38 @@ function horse3dFor(u, L) {
 // an die gerenderten Handpunkte, zu Pferd sitzt die Hüfte auf dem Sattelpunkt.
 const heroK = (M) => FIG3D_H / (M.figur_px || 60);
 const TOOL3D = { hacke: 'hacke', sichel: 'sichel', axt: 'axt', hammer: 'hammer', gabel: 'gabel', besen: 'besen', saege: 'saege' };
+// Dinge in den Händen der Grundfigur als 3D-Modelle (tools/waffen3d.py, nah3d.js n3DingeWahl): Waffe -> Ding in der
+// Rechten (Lanze und Schleuder bleiben gemalt), Bögen in der Linken, Schilde am linken Unterarm, Werkzeug der Dorfleute
+// (handTool) in der Rechten. Was nah3d.js zeichnet (n3f.dinge), malt gear() nicht noch einmal
+const W3D = { knueppel: 'knueppel', pilgerstab: 'pilgerstab', kurzschwert: 'kurzschwert', speer: 'speer', langschwert: 'langschwert',
+  streitaxt: 'streitaxt', armbrust: 'armbrust', ritterschwert: 'ritterschwert', kriegshammer: 'kriegshammer', dolch: 'dolch', beil: 'beil',
+  wurfspeer: 'wurfspeer', falchion: 'falchion', streitkolben: 'streitkolben', daenenaxt: 'daenenaxt', mistgabel: 'mistgabel', sense: 'sense',
+  feldhacke: 'hacke' };
+const W3D_L = { kurzbogen: 'kurzbogen', langbogen: 'langbogen', eibenbogen: 'eibenbogen',
+  holzschild: 'holzschild', rundschild: 'rundschild', drachenschild: 'drachenschild', wappenschild: 'wappenschild' };
+const T3D = { hacke: 'hacke', sichel: 'sichel', sense: 'sense', axt: 'axt', hammer: 'hammer', gabel: 'mistgabel', besen: 'besen', saege: 'saege',
+  schaufel: 'schaufel', spitzhacke: 'spitzhacke' };
+const dinge3dC = new Map();   // "rechts|links" -> { r, l } (geteilt, nichts an der Figur)
+function dinge3d(u, anim) {
+  if (u.lance) return null;
+  let r = null, l = null;
+  const e = u.eq;
+  if (e) {
+    r = W3D[e.waffe] || null; l = W3D_L[e.waffe] || null;
+    if (!l && e.schild) l = W3D_L[e.schild] || null;
+  }
+  if (u.kind === 'peasant') {
+    const t = handTool(u);
+    if (t && T3D[t]) r = T3D[t];
+    else if (u.staff && anim !== 'sitzen' && anim !== 'knien') r = 'pilgerstab';
+    if (u.bow && !l) l = 'kurzbogen';
+  }
+  if (!r && !l) return null;
+  const k = `${r}|${l}`;
+  let d = dinge3dC.get(k);
+  if (!d) { d = { r, l }; dinge3dC.set(k, d); }
+  return d;
+}
 // Umhang in der Wappenfarbe für die Helden der Spieler (du, die Mitspieler, die Vorschau): so erkennt man jeden in jeder
 // Rüstung an seiner Farbe. Er hängt von den Schultern bis zu den Waden (zu Pferd bis zum Sattel) und weht beim Gehen nach
 // hinten. Schaut der Held vom Betrachter weg, liegt er über dem Rücken, sonst hinter dem Körper.
@@ -8300,7 +8332,8 @@ function drawModel3d(c, u, L, m, key) {
     const hArms = hKind === 'ross' ? riderArms(u) : null, hTuch = hArms && hArms.charge ? hArms : null;
     const pf = m ? { art: hKind, anim: hGait.anim, q: ((hGait.phase % 1) + 1) % 1, farbe: hCol, tuch: hTuch, tk: hTuch ? armsKey(hTuch) : '', mal: wappenTuch } : null;
     // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
-    n3f = nah3dFigur(u, key === 'ritter' ? 'held_ritter' : key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m, pf);
+    n3f = nah3dFigur(u, key === 'ritter' ? 'held_ritter' : key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m, pf,
+      dinge3d(u, anim));
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;
@@ -8353,17 +8386,21 @@ function drawModel3d(c, u, L, m, key) {
       drawReins(c, rz, armed || !rh ? [{ x: ox + lh.x, y: oy + lh.y }] : [{ x: ox + lh.x, y: oy + lh.y }, { x: ox + rh.x, y: oy + rh.y }]);
     }
     if (tiny && !lance) return;
-    if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
+    // In 3D an der Hand gezeichnet (nah3d.js): nicht noch einmal malen
+    const d3 = n3f && n3f.dinge;
+    const s3 = d3 && u.eq && d3.l && d3.l === W3D_L[u.eq.schild];
+    if (!s3 && shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
     // Waffe in der Faust, wo die Hand gemessen ist; sonst am Handgelenk in festen Winkeln. Die Grundfigur (nah3d.js
     // n3Griff) liefert Griff und Klinge aus ihrem Skelett, auch für die Armbrust (beim Spannen steht sie am Fuß: frei)
     const it = !u.lance && u.eq && ITEMS[u.eq.waffe], g3g = n3f ? n3f.pt('_griff') : null;
-    const gp = rh && it && !it.lance && (g3g ? it.kind !== 'bogen' && it.kind !== 'schleuder' : !GRIP_FREE.has(it.kind)) ? g3g || gripOf(key, M, anim, dir, frame) : null;
+    const w3 = !!(d3 && it && ((d3.r && d3.r === W3D[u.eq.waffe]) || (d3.l && d3.l === W3D_L[u.eq.waffe])));
+    const gp = !w3 && rh && it && !it.lance && (g3g ? it.kind !== 'bogen' && it.kind !== 'schleuder' : !GRIP_FREE.has(it.kind)) ? g3g || gripOf(key, M, anim, dir, frame) : null;
     if (gp) {
       if (gripBehind(gp) === behind) {
         const wg = WEAPON_GEG[u.eq.waffe], x = ox + rh.x + gp.dx, y = oy + rh.y + gp.dy;
         drawGripped(c, x, y, gp, gp.frei ? null : fistColor(x, y), () => (wg && drawGeg(c, wg[0], 0, wg[1], null, dir)) || drawWeaponPlain(c, it));
       }
-    } else if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
+    } else if (!w3 && weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
       gearAnim = anim; gearDir = dir; gearFrame = frame;
       c.translate(hx, hy); c.scale(sgn, 1); c.translate(-4, 12); drawWeapon(c, u, 0); c.translate(4, -12); c.scale(sgn, 1); c.translate(-hx, -hy);
@@ -8371,12 +8408,13 @@ function drawModel3d(c, u, L, m, key) {
     }
     if (u.kind === 'peasant') {
       // Werkzeug der Dorfleute ebenso in der Faust
-      const tool = rh ? handTool(u) : null, tp = tool ? g3g || gripOf(key, M, anim, dir, frame) : null;
+      const tool = rh ? handTool(u) : null, t3 = !!(tool && d3 && d3.r && d3.r === T3D[tool]);
+      const tp = tool && !t3 ? g3g || gripOf(key, M, anim, dir, frame) : null;
       if (tp && gripBehind(tp) === behind) {
         const x = ox + rh.x + tp.dx, y = oy + rh.y + tp.dy;
         drawGripped(c, x, y, tp, fistColor(x, y), () => drawGeg(c, TOOL_GEG[tool] || tool, 0, 1, null, dir));
       }
-      if (back === behind) drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir, !!tp);
+      if (back === behind) drawHandGear(c, u, rh && { x: ox + rh.x, y: oy + rh.y }, lh && { x: ox + lh.x, y: oy + lh.y }, sgn, anim, dir, !!tp || t3, d3);
     }
   };
   // Farbe der Hand an der Handfläche x, y (Figureneinheiten) aus dem Bild der Figur; nur nah genug, dass man die Faust sieht
@@ -8599,8 +8637,8 @@ function handTool(u) {
   return tool;
 }
 // Werkzeug in der rechten Hand, Bogen, Eimer, Korb oder Stab bei den Dorfleuten (toolDone: das Werkzeug ist schon in der
-// Faust gemalt)
-function drawHandGear(c, u, rh, lh, sgn, anim, dir = null, toolDone = false) {
+// Faust gemalt; d3: Bogen oder Stab zeichnet die Grundfigur in 3D, nah3d.js)
+function drawHandGear(c, u, rh, lh, sgn, anim, dir = null, toolDone = false, d3 = null) {
   const t0 = TOOL3D[u.act];
   c.strokeStyle = OUTLINE; c.lineWidth = 0.9;
   if (WORK_SOUND[t0]) emitWork(u.x, u.y, workKind(u, t0), ACT_SPEED[u.act] || 1, u.id % 7);
@@ -8629,10 +8667,11 @@ function drawHandGear(c, u, rh, lh, sgn, anim, dir = null, toolDone = false) {
   if (u.carry === 'korb' && lh) { c.fillStyle = '#a07a44'; c.beginPath(); c.ellipse(lh.x, lh.y + 1.5, 2.6, 1.8, 0, 0, Math.PI * 2); c.fill(); c.stroke(); }
   // Bogen, Pilgerstab, Becher, Bettelschale und Angel gemalt, wo es das Bild gibt
   const at = (p, f) => { c.save(); c.translate(p.x, p.y); c.scale(sgn, 1); const ok = f(); c.restore(); return ok; };
-  if (u.bow && lh && anim !== 'bogen' && at(lh, () => drawGeg(c, 'kurzbogen', -Math.PI / 2))) { /* gemalt */ }
-  else if (u.bow && lh && anim !== 'bogen') { c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.2; c.beginPath(); c.arc(lh.x - 1, lh.y, 7, -Math.PI * 0.45, Math.PI * 0.45); c.stroke(); }
-  if (u.staff && rh && anim !== 'sitzen' && anim !== 'knien' && at(rh, () => drawGeg(c, 'wanderstab', -Math.PI / 2))) { /* gemalt */ }
-  else if (u.staff && rh && anim !== 'sitzen' && anim !== 'knien') { c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(rh.x + 1, rh.y + 13); c.lineTo(rh.x + 1, rh.y - 10); c.stroke(); }
+  const bow2 = u.bow && !(d3 && d3.l === 'kurzbogen'), staff2 = u.staff && !(d3 && d3.r === 'pilgerstab');
+  if (bow2 && lh && anim !== 'bogen' && at(lh, () => drawGeg(c, 'kurzbogen', -Math.PI / 2))) { /* gemalt */ }
+  else if (bow2 && lh && anim !== 'bogen') { c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.2; c.beginPath(); c.arc(lh.x - 1, lh.y, 7, -Math.PI * 0.45, Math.PI * 0.45); c.stroke(); }
+  if (staff2 && rh && anim !== 'sitzen' && anim !== 'knien' && at(rh, () => drawGeg(c, 'wanderstab', -Math.PI / 2))) { /* gemalt */ }
+  else if (staff2 && rh && anim !== 'sitzen' && anim !== 'knien') { c.strokeStyle = '#6b4a2a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(rh.x + 1, rh.y + 13); c.lineTo(rh.x + 1, rh.y - 10); c.stroke(); }
   if (anim === 'trinken' && rh && at(rh, () => drawGeg(c, 'becher', 0, 1.4))) { /* gemalt */ }
   else if (anim === 'trinken' && rh) { c.fillStyle = '#8a6a44'; c.fillRect(rh.x - 1.1, rh.y - 2.2, 2.2, 2.8); c.strokeRect(rh.x - 1.1, rh.y - 2.2, 2.2, 2.8); }
   if (u.act === 'betteln' && rh && at({ x: rh.x + sgn, y: rh.y }, () => drawGeg(c, 'bettelschale', 0, 1.5))) { /* gemalt */ }

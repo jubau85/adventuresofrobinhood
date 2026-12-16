@@ -17,7 +17,7 @@ import { G } from './state.js';
 import { NAH3D_FIG, NAH3D_BEW } from './nah3d_daten.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { opts } from './optionen.js';
-import { G3_PAL, G3_DECK_TOL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3TeilGitter, g3Decker, g3MasseTeile, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei, g3Traeger, g3GriffRuhe, g3Kipp } from './grund3d.js';
+import { G3_PAL, G3_DECK_TOL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3TeilGitter, g3Decker, g3MasseTeile, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei, g3Traeger, g3GriffRuhe, g3Kipp, g3DingeLaden, g3Ding, g3DingGitter, g3KippBew } from './grund3d.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
 export const NAH3D_AB = 3;
@@ -620,6 +620,59 @@ function n3PoseFigur(j) {
   if (pf) n3PferdPunkte(j, pf, upm);
   return true;
 }
+// Dinge in den Händen (render.js dinge3d: { r, l }, Namen aus tools/waffen3d.py): was die Grundfigur in dieser Bewegung
+// selbst trägt (j.d3: je Ding { teile, i, ecken }, j.d3an: { r, l } die gezeichneten Namen). Beim Hacken liegt die Klinge nicht auf der
+// Daumenachse (g3Kipp): dann malt render.js das Werkzeug wie bisher. Die Armbrust wandert beim Spannen von der rechten
+// Hand an den Fuß und in die linke (g3Traeger)
+function n3DingeWahl(j, zeit) {
+  j.d3 = null; j.d3an = null;
+  const d = j.dinge;
+  if (!d || !g3DingeLaden(n3.loader)) return;
+  const dazu = (name, w, h) => {
+    const x = g3Ding(j.gb, j.a.g, name, w);
+    if (!x) return;
+    (j.d3 || (j.d3 = [])).push(x);
+    (j.d3an || (j.d3an = {}))[h] = name;
+  };
+  if (d.r && !g3KippBew(j.bew.name)) dazu(d.r, g3Traeger(j.bew, zeit), 'r');
+  if (d.l) dazu(d.l, 'l', 'l');
+}
+// Grenzen der Dinge in der Blickebene (Meter) zu h ([x0, x1, y0, y1] oder null) hinzu: die Ecken ihres Kastens mit der
+// Hautmatrix ihres Knochens (haut(i) -> [Werte, Stelle], drei Zeilen wie in n3Posen)
+function n3DingeHuelle(j, haut, h) {
+  if (!j.d3) return h;
+  const R = n3.rechts, O = n3.oben;
+  h = h ? h.slice() : [Infinity, -Infinity, Infinity, -Infinity];
+  for (const d of j.d3) {
+    const [M, o] = haut(d.i), e = d.ecken;
+    for (let c = 0; c < 24; c += 3) {
+      const x = e[c], y = e[c + 1], z = e[c + 2];
+      const px = M[o] * x + M[o + 1] * y + M[o + 2] * z + M[o + 3], py = M[o + 4] * x + M[o + 5] * y + M[o + 6] * z + M[o + 7];
+      const pz = M[o + 8] * x + M[o + 9] * y + M[o + 10] * z + M[o + 11];
+      const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
+      if (vx < h[0]) h[0] = vx; if (vx > h[1]) h[1] = vx; if (vy < h[2]) h[2] = vy; if (vy > h[3]) h[3] = vy;
+    }
+  }
+  return h;
+}
+// Einzeln: je Teil ein Gitter am Skelett der Figur (wie ihr Körper), nur die getragenen sichtbar
+const n3Hm = new Float32Array(12);
+function n3DingeEinzeln(f, j) {
+  const T = n3.T, m = f.dinge || (f.dinge = new Map());
+  for (const x of m.values()) x.visible = false;
+  if (!j.d3) return;
+  for (const d of j.d3) for (const t of d.teile) {
+    let x = m.get(t);
+    if (!x) {
+      x = new T.SkinnedMesh(g3DingGitter(T, t), n3G.mat);
+      x.frustumCulled = false;
+      x.bind(f.skel, new T.Matrix4());
+      f.root.add(x);
+      m.set(t, x);
+    }
+    x.visible = true;
+  }
+}
 function n3PoseGrund(j) {
   const f = n3GrundInstanz(j.u, j.key, j.gb, j.gi, j.a), a = n3Aktion(f, j.b, j.bew.name);
   if (!a) return false;
@@ -629,9 +682,17 @@ function n3PoseGrund(j) {
   n3Stellen(f, a, j.q, j.richtung, j.reiter ? (j.pferd ? N3_PFERD_DREH : 1e3) : N3_DREH, zeit);
   const pf = j.pferd && n3PferdEinzeln(j, f);
   if (j.reiter && !pf) j.bein = n3FernBein(j.gb, f.alle, f);
+  n3DingeWahl(j, zeit);
+  n3DingeEinzeln(f, j);
   // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
-  const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
-  n3Rahmen(j, f, upm, 0.32, 1.2, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
+  const upm = N3_FIGH / (1.8 * Math.cos(N3_EL)), S = n3.m4 || (n3.m4 = new n3.T.Matrix4());
+  const hd = n3DingeHuelle(j, (i) => {
+    const e = S.multiplyMatrices(f.alle[i].matrixWorld, j.gb.inverse[i]).elements;
+    n3Hm[0] = e[0]; n3Hm[1] = e[4]; n3Hm[2] = e[8]; n3Hm[3] = e[12]; n3Hm[4] = e[1]; n3Hm[5] = e[5]; n3Hm[6] = e[9]; n3Hm[7] = e[13];
+    n3Hm[8] = e[2]; n3Hm[9] = e[6]; n3Hm[10] = e[10]; n3Hm[11] = e[14];
+    return [n3Hm, 0];
+  }, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
+  n3Rahmen(j, f, upm, 0.32, 1.2, hd);
   j.f = f; j.kn = {};
   const v = n3.v;
   for (const n in f.knochen) {
@@ -787,6 +848,8 @@ function n3PoseMasse(j) {
     const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
     if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
   }
+  n3DingeWahl(j, zeit);
+  if (j.d3) [x0, x1, y0, y1] = n3DingeHuelle(j, (i) => [P, o0 + i * 12], [x0, x1, y0, y1]);
   n3Zelle(j, x0, x1, y0, y1, upm, 0.32, 1.2);
   j.kn = {};
   for (const n in k.punkte) {
@@ -872,6 +935,12 @@ function n3MasseMalen(platz) {
       if (m.bild !== n3Bild) { m.bild = n3Bild; m.n = 0; m.o = 0; teile.push(m); }
       m.n += j.bein && m.bein ? 2 : 1;
     }
+    // Dinge in den Händen wie Teile (über allen Deckern, Schicht 9)
+    if (j.d3) for (const d of j.d3) for (const t of d.teile) {
+      const m = n3MasseTeil(t, k);
+      if (m.bild !== n3Bild) { m.bild = n3Bild; m.n = 0; m.o = 0; teile.push(m); }
+      m.n += j.bein && m.bein ? 2 : 1;
+    }
     if (j.masse.pnr >= 0) {
       const m = n3PferdMasse(j.pferd.m);
       if (m.bild !== n3Bild) { m.bild = n3Bild; m.n = 0; m.o = 0; teile.push(m); }
@@ -897,15 +966,17 @@ function n3MasseMalen(platz) {
       a[o] = j.masse.pnr; a[o + 1] = j.pferd.tuch; for (let i = 2; i < N3_IA; i++) a[o + i] = 0;
       m.o = o + N3_IA;
     }
-    for (const x of j.m3.teile) {
-      const m = x.t.m3n, a = m.a, fa = x.fa, sch = 4 * x.t.schicht;
+    const fuellen = (t, fa) => {
+      const m = t.m3n, a = m.a, sch = 4 * t.schicht;
       for (let art = j.bein ? (m.bein ? 1 : 2) : 0; art <= (j.bein ? 2 : 0); art++) {
         const o = m.o;
         a[o] = nr; a[o + 1] = fa.f[0]; a[o + 2] = fa.f[1]; a[o + 3] = fa.f[2];
         a[o + 4] = fa.kachel; a[o + 5] = fa.glanz; a[o + 6] = fa.km; a[o + 7] = art + sch;
         m.o = o + N3_IA;
       }
-    }
+    };
+    for (const x of j.m3.teile) fuellen(x.t, x.fa);
+    if (j.d3) for (const d of j.d3) for (const t of d.teile) fuellen(t, t.fa);
   }
   // Hautmatrizen, Paletten und das Übrige: nur die benutzten Zeilen hochladen
   const zeilen = Math.ceil(n3Slot / N3_JE_ZEILE);
@@ -1276,7 +1347,7 @@ function n3Bogen() {
     if (j.masse) {
       // zeichnet n3MasseMalen gleich für alle auf einmal
       n3Fertig.set(j.u, { key: j.key, x: j.bein ? j.x + j.W + N3_RAND : j.x, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh,
-        kn: j.kn, bew: j.bew.name, reiter: !!j.reiter, pferd: !!j.pferdAn });
+        kn: j.kn, bew: j.bew.name, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null });
       continue;
     }
     cam.left = j.cam[0]; cam.right = j.cam[1]; cam.bottom = j.cam[2]; cam.top = j.cam[3];
@@ -1317,7 +1388,7 @@ function n3Bogen() {
     n3.scene.remove(j.f.root);
     if (j.pf) n3.scene.remove(j.pf.root);
     n3Fertig.set(j.u, { key: j.key, x: x0, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null,
-      bew: j.bew ? j.bew.name : null, reiter: !!j.reiter, pferd: !!j.pferdAn });
+      bew: j.bew ? j.bew.name : null, reiter: !!j.reiter, pferd: !!j.pferdAn, dinge: j.d3an || null });
   }
   if (masse) { const t2 = performance.now(); n3MasseMalen(platz); nah3dStats.msMasse = performance.now() - t2; }
   // Neue Fassung für gpu2d.js: einmal je Bild hochladen statt bei jedem Zeichnen
@@ -1390,7 +1461,7 @@ export function nah3dAn(zoom) {
 // pt('_kopf') liefern Sitz und Kopfmitte des Pferdes für die Zügel. Sonst (Bogenpferd) auch malenBein(c, dx, dy), das
 // abgewandte Bein allein, das render.js unter das Pferd malt; malen(c, dx, dy) malt dann den Reiter ohne dieses Bein,
 // und der Reiter dreht sich in den acht Richtungen des Pferdebogens.
-export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null, g3 = null, reiter = false, pferd = null) {
+export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null, g3 = null, reiter = false, pferd = null, dinge = null) {
   if (typeof n3 !== 'object') return null;
   const pm = reiter && pferd ? n3PferdModell(pferd.art) : null;
   if (reiter && !pm && richtung) {
@@ -1403,7 +1474,7 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
   // Fern (unter NAH3D_AB) nur die Grundfigur in Masse und der Held; die übrigen Meshy-Körper einzeln wären zu teuer
   const fern = !held && !n3Backen && G.cam.zoom < NAH3D_AB;
   if (fern && !n3MasseAn()) return null;
-  const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter, pj);
+  const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter, pj, dinge);
   if (gr !== undefined) return gr || null;
   if (fern) return null;
   const M = NAH3D_FIG[key], BW = M && NAH3D_BEW[M.grund];
@@ -1420,7 +1491,7 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
 function n3Ergebnis(u, key, reiter) {
   const e = n3Fertig.get(u);
   if (!e || e.key !== key || !e.kn || reiter !== e.reiter || (reiter && !e.pferd && e.xb == null)) return null;
-  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e), malenBein: e.xb != null ? n3Maler(e, true) : null, pferd: e.pferd };
+  return { pt: (name) => e.kn[name] || null, malen: n3Maler(e), malenBein: e.xb != null ? n3Maler(e, true) : null, pferd: e.pferd, dinge: e.dinge };
 }
 
 // Grundfigur für u, wenn sie den Schlüssel kleidet: undefined heißt Meshy-Körper wie bisher (Held, Mitspieler, Vorschau,
@@ -1432,7 +1503,7 @@ function n3GrundSigs() {
   for (const f of n3Fig.values()) if (f.grund) s.add(f.gi.sig);
   return s;
 }
-function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter, pferd) {
+function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter, pferd, dinge) {
   if (u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
   const a = g3Aussehen(u, key);
   if (!a || g3Fehler(a.g)) return undefined;
@@ -1455,7 +1526,7 @@ function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu,
   }
   if (neu) n3ImBild++;
   n3Wunsch.set(u, { art: 'grund', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster,
-    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, m3, b, bew: bw, reiter, pferd });
+    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, m3, b, bew: bw, reiter, pferd, dinge: dinge && (dinge.r || dinge.l) ? dinge : null });
   return n3Ergebnis(u, key, reiter);
 }
 
