@@ -385,7 +385,7 @@ const SYM_BILD = {
   stiefel: 'assets/symbole/stiefel.webp', bogen: 'assets/symbole/bogen.webp',
   erfahrung: 'assets/symbole/erfahrung.webp', brief: 'assets/symbole/brief.webp',
   geschenk: 'assets/symbole/geschenk.webp', feuer: 'assets/symbole/feuer.webp', haus: 'assets/symbole/haus.webp',
-  kirche: 'assets/symbole/kirche.webp', tor: 'assets/symbole/tor.webp', holz: 'assets/symbole/holz.webp',
+  kirche: 'assets/symbole/kirche.webp', schaf: 'assets/symbole/schaf.webp', tor: 'assets/symbole/tor.webp', holz: 'assets/symbole/holz.webp',
   stein: 'assets/symbole/stein.webp', eisen: 'assets/symbole/eisen.webp', getreide: 'assets/symbole/getreide.webp',
   ziel: 'assets/symbole/ziel.webp', schluessel: 'assets/symbole/schluessel.webp', laden: 'assets/symbole/laden.webp',
   tafel: 'assets/symbole/tafel.webp', maus: 'assets/symbole/maus.webp', tasten: 'assets/symbole/tasten.webp',

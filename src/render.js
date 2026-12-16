@@ -4310,14 +4310,59 @@ function drawIcon(c, icon, x, y, col) {
   }
 }
 
-// Bauschild: Pfosten mit dunklem Brett aus Blender (eigen_schild), das Zeichen hell darauf eingebrannt; ohne Bild gemalt
-function drawSign(c, x, y, icon, dim) {
+// Gemalte Zeichen auf dem Bauschild (Buchmalerei-Symbole aus assets/symbole): freier Platz = Hammer, sonst das Bild des
+// Gebäudes. Bis ein Bild geladen ist, gilt das gezeichnete Zeichen (drawIcon).
+const SCHILD_BILD = { frei: 'hammer', halle: 'krone', kaserne: 'truppen', schmiede: 'amboss', stall: 'pferd', holzfaeller: 'holz', steinbruch: 'stein', markt: 'markt', kapelle: 'kirche', wehr: 'turm', hospiz: 'heilung', schafzucht: 'schaf', felder: 'getreide', hafen: 'schiff' };
+const SCHILD_IMG = {}, SCHILD_CACHE = new Map();
+// Bild in passender Größe (px Bildpunkte), halbierend verkleinert, damit das kleine Zeichen scharf bleibt
+function schildBild(name, px) {
+  const key = `${name}:${px}`;
+  const fertig = SCHILD_CACHE.get(key);
+  if (fertig) return fertig;
+  if (typeof Image === 'undefined' || typeof document === 'undefined') return null;
+  let im = SCHILD_IMG[name];
+  if (im === undefined) {
+    const src = symBildPfad(name);
+    im = SCHILD_IMG[name] = src ? Object.assign(new Image(), { decoding: 'async', src }) : null;
+  }
+  if (!im || !im.complete || !im.naturalWidth) return null;
+  let src = im, w = im.naturalWidth;
+  while (w / 2 >= px) {
+    w = Math.round(w / 2);
+    const cv = document.createElement('canvas'); cv.width = cv.height = w;
+    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, w); src = cv;
+  }
+  const cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, px, px);
+  if (SCHILD_CACHE.size > 64) SCHILD_CACHE.clear();
+  SCHILD_CACHE.set(key, cv);
+  return cv;
+}
+// Zeichen auf dem Brett: gemalt, sonst gezeichnet. k: Seitenlänge in Spielbildpunkten
+function signMark(c, bid, ix, iy, k, dim, col) {
+  const name = SCHILD_BILD[bid];
+  const scale = c.getTransform ? Math.max(1, Math.abs(c.getTransform().a)) : 1;
+  const im = name && schildBild(name, Math.max(8, Math.round(k * scale)));
+  if (im) {
+    const a = c.globalAlpha;
+    c.globalAlpha = a * (dim ? 0.82 : 1);
+    c.imageSmoothingEnabled = true;
+    c.drawImage(im, ix - k / 2, iy - k / 2, k, k);
+    c.globalAlpha = a;
+    return;
+  }
+  drawIcon(c, BUILD_ICON[bid] || 'hacke', ix, iy, col);
+}
+
+// Bauschild: Pfosten mit dunklem Brett aus Blender (eigen_schild), darauf das gemalte Zeichen; ohne Bild gemalt.
+// bid: Gebäude (BUILDINGS) oder 'frei' für einen leeren Bauplatz
+function drawSign(c, x, y, bid, dim) {
   const id = eigenLoose('schild'), st = id && eigenStellen('schild'), hz = st && st.s.brett && st.s.brett[0] ? st.s.brett[0][2] : 0;
   if (id && hz) {
-    c.globalAlpha = dim ? 0.8 : 1;
+    c.globalAlpha = dim ? 0.85 : 1;
     p5(c, id, x, y);
     const [ix, iy] = P(x, y, hz);
-    drawIcon(c, icon, ix, iy, dim ? '#bfae8c' : '#efe2bf');
+    signMark(c, bid, ix, iy, 9.5, dim, dim ? '#bfae8c' : '#efe2bf');
     c.globalAlpha = 1;
     return;
   }
@@ -4328,7 +4373,7 @@ function drawSign(c, x, y, icon, dim) {
   c.fillStyle = dim ? '#b8a07a' : '#d1ae6e';
   c.fillRect(px - 8, py - 24, 16, 11);
   c.strokeStyle = '#5a4030'; c.lineWidth = 1; c.strokeRect(px - 8, py - 24, 16, 11);
-  drawIcon(c, icon, px, py - 18.5, dim ? '#6b5a42' : '#2a1e14');
+  signMark(c, bid, px, py - 18.5, 10, dim, dim ? '#6b5a42' : '#2a1e14');
   c.globalAlpha = 1;
 }
 
@@ -5297,7 +5342,7 @@ function buildPlayerCastle() {
     const signAt = { x: p.x - p.size / 2 + 0.1, y: p.y + p.size / 2 - 0.1 };
     if (!b && !building) {
       // Freier Platz: nur das Bauschild in der Mitte (ohne Pflöcke und Schnur)
-      add(p.x, p.y, (c) => drawSign(c, p.x, p.y, 'hacke', true));
+      add(p.x, p.y, (c) => drawSign(c, p.x, p.y, 'frei', true));
       castleAnchors.push({ id: 'plot', plot: i, castle: true, x: p.x, y: p.y, h: 18, label: `Freier Bauplatz ${where}` });
       return;
     }
@@ -5311,7 +5356,7 @@ function buildPlayerCastle() {
     if (building) addConstruction(add, id, p, L);
     const sp = building && !L && eigenStellen(`baustelle${p.size < 3 ? '_hof' : ''}_1`), sq = sp && sp.s.schild && sp.s.schild[0];
     if (sq) { signAt.x = p.x + sq[0]; signAt.y = p.y + sq[1]; }
-    if (id !== 'wehr') add(signAt.x, signAt.y, (c) => drawSign(c, signAt.x, signAt.y, BUILD_ICON[id], false));
+    if (id !== 'wehr') add(signAt.x, signAt.y, (c) => drawSign(c, signAt.x, signAt.y, id, false));
     const state = building ? (con.repair ? ' (wird ausgebessert)' : ` (Ausbau auf Stufe ${con.level} läuft)`) : b && b.dmg ? ' (abgebrannt)' : '';
     castleAnchors.push({ id: 'plot', plot: i, bid: id, castle: true, x: p.x, y: p.y, h: id === 'wehr' ? 60 : 40, label: `${BUILDINGS[id].name}${L ? ` · Stufe ${L}` : ''}${state}` });
   });
