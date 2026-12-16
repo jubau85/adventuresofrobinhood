@@ -698,7 +698,8 @@ function g3Entwurf(key, r) {
   return { g, basis, teile, form, tausch, sicht: null, pal, livree: null, konstGesetzt: null };
 }
 // Held und Heldin der Spieler (render.js modelFor: held_<Stufe>, ritterin_<Stufe>): feste Kleidung je Rüstung, darüber der
-// Umhang in der Wappenfarbe; Kopf (Haar, Bart, Haut, Augen) nach dem Namen, so hat jeder Mitspieler seinen eigenen.
+// Umhang in der Wappenfarbe (kein Teil aus dem Kleiderschrank: nah3d.js n3Umhang hängt ihn als Tuch an, umhang: true);
+// Kopf (Haar, Bart, Haut, Augen) nach dem Namen, so hat jeder Mitspieler seinen eigenen.
 // Ohne Rüstung der schwarze Wams des Edelmanns, im Gambeson ungefärbtes Leinen, ab dem Kettenhemd der Waffenrock in der
 // Wappenfarbe, als Ritter mit Kettenbeinlingen und Nasalhelm (das Gesicht bleibt frei)
 const G3_HELD = {
@@ -715,7 +716,7 @@ function g3HeldEntwurf(key, r) {
   const frau = key.startsWith('ritterin'), stufe = frau ? G3_HELDIN[key] : key.slice(5);
   if (!G3_HELD[stufe]) return null;
   const g = frau ? 'frau' : 'mann';
-  const T = [...G3_HELD[stufe], 'mantel'];
+  const T = [...G3_HELD[stufe]];
   const form = { muskel: 0.45 + r() * 0.35 };
   if (frau) T.push(g3Wahl(r, [['haar_zopf', 3], ['haar_lang', 2]]));
   else {
@@ -733,7 +734,7 @@ function g3HeldEntwurf(key, r) {
   farben.stahl = farben.eisen.map((x) => Math.min(1, x * 1.45));
   const pal = new Float32Array(G3_PAL * 3);
   G3_FAECHER.forEach((n, i) => { const c = farben[n]; pal[i * 3] = c[0]; pal[i * 3 + 1] = c[1]; pal[i * 3 + 2] = c[2]; });
-  return { g, basis: frau ? 'ritterin' : 'held', held: true, teile: [...new Set(T)].sort(), form, tausch: { mantel: 'livree' }, sicht: null, pal, livree: null, konstGesetzt: null };
+  return { g, basis: frau ? 'ritterin' : 'held', held: true, umhang: true, teile: [...new Set(T)].sort(), form, tausch: { mantel: 'livree' }, sicht: null, pal, livree: null, konstGesetzt: null };
 }
 const G3_ZIVIL = new Set(['bauer', 'buerger', 'handwerker', 'frau', 'kind']);
 function g3Lin(hex) {

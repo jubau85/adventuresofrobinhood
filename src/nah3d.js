@@ -281,13 +281,16 @@ function n3GrundStoff() {
     g3BeinK: { value: new T.Vector4(-9, -9, -9, -9) }, g3BeinArt: { value: 0 },
     g3WTex: { value: null }, g3WU: { value: new T.Vector4() }, g3WV: { value: new T.Vector4() }, g3WAn: { value: 0 } };
   // wappen: der Stoff der bemalten Schauseite der Schilde, die das Wappen ihres Trägers zeigen kann (N3_WAPPEN)
-  const machen = (wappen) => {
+  // tuch: der Umhang der Helden (n3Umhang), ein Gitter ohne Haut in der Lage der Szene; Muster und Wunden folgen seiner
+  // Ruhelage g3R, damit sie am Stoff bleiben, die Kachel liegt immer auf ihrer Ebene x-y
+  const machen = (wappen, tuch = false) => {
   const mat = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${N3_GRUND_V}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvG3C = g3C; vG3S = g3S; vG3P = position; vG3N = normal; vG3K = g3K; vNahP = position;\n' +
+      .replace('#include <common>', `#include <common>\n${N3_GRUND_V}${tuch ? 'attribute vec3 g3R;\n' : ''}`)
+      .replace('#include <begin_vertex>', tuch ? '#include <begin_vertex>\nvG3C = g3C; vG3S = g3S; vG3P = g3R; vG3N = vec3(0.0, 0.0, 1.0); vG3K = g3K; vNahP = g3R; vG3Bein = 0.0;'
+        : '#include <begin_vertex>\nvG3C = g3C; vG3S = g3S; vG3P = position; vG3N = normal; vG3K = g3K; vNahP = position;\n' +
         'vG3Bein = skinWeight.x * g3Im(skinIndex.x) + skinWeight.y * g3Im(skinIndex.y) + skinWeight.z * g3Im(skinIndex.z) + skinWeight.w * g3Im(skinIndex.w);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${N3_KOPF}\n${N3_GRUND_F}`)
@@ -299,13 +302,15 @@ function n3GrundStoff() {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = g3Beulen(normal, faceDirection);')
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance += g3Himmel(geometry.normal, geometry.viewDir, material.roughness, metalnessFactor);')
       .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
+    // Umhang: die Innenseite (abgewandte Fläche) liegt im Schatten des Körpers
+    if (tuch) sh.fragmentShader = sh.fragmentShader.replace('diffuseColor.rgb = g3Farbe();', 'diffuseColor.rgb = g3Farbe() * (gl_FrontFacing ? 1.0 : 0.6);');
     if (wappen) sh.fragmentShader = sh.fragmentShader.replace('vec3 g3Farbe() {', `${N3_WAPPEN}vec3 g3Farbe() {`).replace('mix(mix(G3PAL(vG3S.x),', 'mix(mix(g3Wap(G3PAL(vG3S.x)),');
   };
-  mat.customProgramCacheKey = () => (wappen ? 'nah3d_grund_w' : 'nah3d_grund');
+  mat.customProgramCacheKey = () => (tuch ? 'nah3d_grund_t' : wappen ? 'nah3d_grund_w' : 'nah3d_grund');
   return mat;
   };
   const mat = machen(false);
-  n3G = { mat, matW: machen(true), uni, ...n3MasseStoff(uni) };
+  n3G = { mat, matW: machen(true), matT: machen(false, true), uni, ...n3MasseStoff(uni) };
   return n3G;
 }
 // Wappen auf dem Schild der Helden: statt der Wappenfarbe (erstes Fach der bemalten Schauseite) das Bild aus
@@ -522,6 +527,7 @@ function n3Bewegungen(base) {
 function n3Weg(u, f) {
   if (f.skel) f.skel.dispose();
   if (f.skel2) f.skel2.dispose();
+  if (f.um) f.um.mesh.geometry.dispose();
   n3Fig.delete(u);
 }
 // Knochen, deren Lage render.js braucht (pt): Hände für Waffe und Schild, Hüfte und Kopf, die Hüftgelenke für den Sitz
@@ -818,6 +824,333 @@ function n3DingeEinzeln(f, j, zeit) {
     x.visible = true;
   }
 }
+// ---------------------------------------------------------------- Umhang der Helden als Tuch
+// Ein Gitter aus Punkten (quer N3_UM_S, längs N3_UM_T; die äußeren Linien fassen die Borte ein), die oberste Reihe an
+// Nacken und Schultern geheftet (wie Haut an Spine02 und den Schulterknochen), darunter frei: Verlet in der Lage der
+// Szene mit Schwerkraft, Fahrtwind aus der Gangart und festen Abständen zwischen den Punkten. Das Tuch stößt an den
+// Rumpf (Höhenfeld des Rückens aus dem Gitter der Figur, in der Ruhelage ihrer Rumpfknochen), an Arme und Beine
+// (Kapseln), an den Boden und an die Kruppe des Pferdes. Die Figur blickt in der Ruhelage nach +z, links ist +x.
+const N3_UM_S = [-1, -0.95, ...Array.from({ length: 15 }, (_, i) => -0.84 + i * 0.12), 0.95, 1];
+const N3_UM_T = [0, 0.06, 0.13, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.83, 0.9, 0.97, 1];
+const N3_UM_NX = N3_UM_S.length, N3_UM_NY = N3_UM_T.length, N3_UM_N = N3_UM_NX * N3_UM_NY;
+// Schritt (s), Durchgänge je Schritt, Luftwiderstand (1/s), Abstand zum Körper (m), Zellgröße des Höhenfelds (m)
+const N3_UM_DT = 1 / 120, N3_UM_IT = 6, N3_UM_LUFT = 2.4, N3_UM_ABST = 0.02, N3_UM_FELD = 0.025;
+// Fahrtwind je Bewegung zu Fuß und je Gangart des Pferdes (m/s, gedämpft: schwerer Wollstoff hebt sich beim Gehen kaum,
+// im Lauf etwa 30°, im Galopp gut 40°)
+const N3_UM_V = { gehen: 0.5, gehen_frau: 0.45, gehen_alt: 0.4, humpeln: 0.3, tragen: 0.45, laufen: 2.2, sturmlauf: 2.8 };
+const N3_UM_PF = { schritt: 1, trab: 1.8, galopp: 2.6 };
+// Fächer Livree, Borte, Dunkel (grund3d.js G3_FAECHER) und die Kachel Wolle (G3_KACHELN) mit ihrem Maßstab
+const N3_UM_FACH = [6, 8, 9, 2], N3_UM_KM = 1 / 0.15;
+const N3_UM_RUMPF = ['Hips', 'Spine', 'Spine01', 'Spine02', 'neck', 'LeftShoulder', 'RightShoulder'];
+const N3_UM_KAPSEL = [['LeftUpLeg', 'LeftLeg', 0.095], ['LeftLeg', 'LeftFoot', 0.07], ['RightUpLeg', 'RightLeg', 0.095], ['RightLeg', 'RightFoot', 0.07],
+  ['LeftArm', 'LeftArm', 0.085], ['RightArm', 'RightArm', 0.085],
+  ['LeftArm', 'LeftForeArm', 0.07], ['LeftForeArm', 'LeftHand', 0.05], ['RightArm', 'RightForeArm', 0.07], ['RightForeArm', 'RightHand', 0.05]];
+const n3UmMasse = new WeakMap();   // Gitter der Figur -> Maße des Körpers und Ruhelage des Tuchs (oder null)
+function n3UmKoerper(gb, gi) {
+  if (n3UmMasse.has(gi.geo)) return n3UmMasse.get(gi.geo);
+  const T = n3.T, nr = (n) => gb.namen.indexOf(n), M = new T.Matrix4();
+  const ruhe = (n) => (nr(n) < 0 ? null : new T.Vector3().setFromMatrixPosition(M.copy(gb.inverse[nr(n)]).invert()));
+  const hals = ruhe('neck'), hu = ruhe('Hips'), la = ruhe('LeftArm'), ra = ruhe('RightArm'), kopf = ruhe('head_end') || ruhe('Head');
+  const rumpfK = ['Hips', 'Spine', 'Spine01', 'Spine02'].map(nr), sl = nr('LeftShoulder'), sr = nr('RightShoulder');
+  const kap = N3_UM_KAPSEL.map(([a, b, r]) => [nr(a), nr(b), r]).filter(([a, b]) => a >= 0 && b >= 0);
+  if (!hals || !hu || !la || !ra || !kopf || rumpfK.some((i) => i < 0) || sl < 0 || sr < 0) { n3UmMasse.set(gi.geo, null); return null; }
+  // Höhenfeld des Rückens: je Zelle (x, y) die hinterste (zb) und vorderste (zf) Lage der Punkte, die am Rumpf hängen
+  const fx0 = -0.34, fy0 = hu.y - 0.16, fnx = Math.round(0.68 / N3_UM_FELD) + 1, fny = Math.round((hals.y + 0.1 - fy0) / N3_UM_FELD) + 1;
+  let zb = new Float32Array(fnx * fny).fill(Infinity), zf = new Float32Array(fnx * fny).fill(-Infinity);
+  const rumpf = new Set(N3_UM_RUMPF.map(nr).filter((i) => i >= 0)), kopfK = new Set(['Head', 'head_end', 'headfront'].map(nr));
+  const P = gi.geo.attributes.position, SI = gi.geo.attributes.skinIndex, SW = gi.geo.attributes.skinWeight;
+  // Oberkante von Schultern und Nacken (mit Kleidung und Rüstung) je Zelle (x, z): darauf liegt die oberste Reihe
+  const xs = Math.max(Math.abs(la.x), Math.abs(ra.x)) * 1.1;
+  const oz0 = la.z - 0.2, onz = Math.round(0.36 / N3_UM_FELD) + 1, oben = new Float32Array(fnx * onz).fill(-Infinity);
+  for (let v = 0; v < P.count; v++) {
+    let b = SI.getX(v), w = SW.getX(v);
+    if (SW.getY(v) > w) { w = SW.getY(v); b = SI.getY(v); }
+    if (SW.getZ(v) > w) { w = SW.getZ(v); b = SI.getZ(v); }
+    if (SW.getW(v) > w) b = SI.getW(v);
+    if (!kopfK.has(b) && P.getY(v) > la.y - 0.1 && P.getY(v) < hals.y + 0.12) {
+      const cx = Math.round((P.getX(v) - fx0) / N3_UM_FELD), cz = Math.round((P.getZ(v) - oz0) / N3_UM_FELD);
+      if (cx >= 0 && cz >= 0 && cx < fnx && cz < onz && P.getY(v) > oben[cz * fnx + cx]) oben[cz * fnx + cx] = P.getY(v);
+    }
+    if (!rumpf.has(b)) continue;
+    const cx = Math.round((P.getX(v) - fx0) / N3_UM_FELD), cy = Math.round((P.getY(v) - fy0) / N3_UM_FELD);
+    if (cx < 0 || cy < 0 || cx >= fnx || cy >= fny) continue;
+    const c = cy * fnx + cx, z = P.getZ(v);
+    if (z < zb[c]) zb[c] = z;
+    if (z > zf[c]) zf[c] = z;
+  }
+  // Lücken aus den Nachbarn schließen
+  for (let r = 0; r < 2; r++) {
+    const b2 = zb.slice(), f2 = zf.slice();
+    for (let cy = 0; cy < fny; cy++) for (let cx = 0; cx < fnx; cx++) {
+      const c = cy * fnx + cx;
+      if (zb[c] < Infinity) continue;
+      let n = 0, lo = Infinity, hi = -Infinity;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= fnx || y >= fny || zb[y * fnx + x] === Infinity) continue;
+        n++; lo = Math.min(lo, zb[y * fnx + x]); hi = Math.max(hi, zf[y * fnx + x]);
+      }
+      if (n >= 2) { b2[c] = lo; f2[c] = hi; }
+    }
+    zb = b2; zf = f2;
+  }
+  const feld = (x, y) => {
+    const cx = Math.round((x - fx0) / N3_UM_FELD), cy = Math.round((y - fy0) / N3_UM_FELD);
+    return cx < 0 || cy < 0 || cx >= fnx || cy >= fny ? Infinity : zb[cy * fnx + cx];
+  };
+  // Ruhelage des Tuchs: oben vom Nacken über die Schultern, unten bis über die Waden, weiter und in Falten, die nach unten
+  // tiefer werden (je vier Linien eine Welle)
+  const hk = kopf.y / 1.8;
+  const yN = hals.y - 0.02, yS = (la.y + ra.y) / 2 + 0.06, L = 1.02 * hk, unten = 0.42 * hk;
+  // höchste Stelle des Körpers im Umkreis von r um (x, z), oder -Infinity
+  const aufliegen = (x, z, r) => {
+    let m = -Infinity;
+    for (let dx = -r; dx <= r + 1e-6; dx += N3_UM_FELD) for (let dz = -r; dz <= r + 1e-6; dz += N3_UM_FELD) {
+      const cx = Math.round((x + dx - fx0) / N3_UM_FELD), cz = Math.round((z + dz - oz0) / N3_UM_FELD);
+      if (cx >= 0 && cz >= 0 && cx < fnx && cz < onz) m = Math.max(m, oben[cz * fnx + cx]);
+    }
+    return m;
+  };
+  let zMin = Infinity;
+  for (let y = fy0; y < hals.y; y += N3_UM_FELD) for (let x = -0.15; x <= 0.15; x += N3_UM_FELD) zMin = Math.min(zMin, feld(x, y));
+  if (zMin === Infinity) zMin = hals.z - 0.14;
+  let zNacken = Infinity;
+  for (let x = -0.04; x <= 0.04; x += N3_UM_FELD) zNacken = Math.min(zNacken, feld(x, yN));
+  if (zNacken === Infinity) zNacken = hals.z - 0.07;
+  const R = new Float32Array(N3_UM_N * 3);
+  for (let i = 0; i < N3_UM_NY; i++) for (let k = 0; k < N3_UM_NX; k++) {
+    const t = N3_UM_T[i], s = N3_UM_S[k], o = (i * N3_UM_NX + k) * 3;
+    const hw = xs + (unten - xs) * Math.pow(t, 0.75);
+    const zo = zNacken - 0.012 + (la.z + 0.01 - (zNacken - 0.012)) * Math.pow(Math.abs(s), 1.6);
+    const falte = k > 0 && k < N3_UM_NX - 1 ? Math.cos((k - 1) * Math.PI / 2) * 0.042 * Math.pow(t, 0.8) * hk : 0;
+    const zu = zMin - 0.035 + 0.05 * s * s - falte, m = Math.min(1, t / 0.25), mm = m * m * (3 - 2 * m);
+    R[o] = s * hw; R[o + 1] = yN + (yS - yN) * s * s - t * L; R[o + 2] = zo + (zu - zo) * mm;
+  }
+  // oberste Reihe auf Nacken und Schultern legen (nie in den Körper), die nächsten Reihen nicht höher als sie
+  for (let kk = 0; kk < N3_UM_NX; kk++) {
+    const y = aufliegen(R[kk * 3], R[kk * 3 + 2], 0.03);
+    if (y > -Infinity) R[kk * 3 + 1] = Math.max(R[kk * 3 + 1], y + 0.012);
+    for (let i = 1; i < N3_UM_NY; i++) {
+      const o = (i * N3_UM_NX + kk) * 3;
+      R[o + 1] = Math.min(R[o + 1], R[kk * 3 + 1] - N3_UM_T[i] * L);
+    }
+  }
+  // Fäden: quer und längs fest, schräg weicher, über zwei Punkte als Biegung
+  const fa = [], fl = [], fs = [];
+  const faden = (a, b, st) => { fa.push(a, b); fl.push(Math.hypot(R[a * 3] - R[b * 3], R[a * 3 + 1] - R[b * 3 + 1], R[a * 3 + 2] - R[b * 3 + 2])); fs.push(st); };
+  for (let i = 0; i < N3_UM_NY; i++) for (let k = 0; k < N3_UM_NX; k++) {
+    const a = i * N3_UM_NX + k;
+    if (k + 1 < N3_UM_NX) faden(a, a + 1, 1);
+    if (i + 1 < N3_UM_NY) faden(a, a + N3_UM_NX, 1);
+    if (k + 1 < N3_UM_NX && i + 1 < N3_UM_NY) { faden(a, a + N3_UM_NX + 1, 0.6); faden(a + 1, a + N3_UM_NX, 0.6); }
+    if (k + 2 < N3_UM_NX) faden(a, a + 2, 0.15);
+    if (i + 2 < N3_UM_NY) faden(a, a + 2 * N3_UM_NX, 0.15);
+  }
+  // Heftung der obersten Reihe: Mitte am Rücken (Spine02), außen an der Schulter ihrer Seite
+  const links = la.x > 0 ? sl : sr, rechts = la.x > 0 ? sr : sl;
+  const heft = [];
+  for (let k = 0; k < N3_UM_NX; k++) {
+    const s = N3_UM_S[k], a = Math.abs(s), w = Math.min(1, Math.max(0, (a - 0.2) / 0.7)), ws = w * w * (3 - 2 * w);
+    heft.push({ seite: s > 0 ? links : rechts, ws });
+  }
+  // Rumpfknochen je Reihe (der in der Ruhelage nächste nach der Höhe)
+  const kn = rumpfK.map((i) => new T.Vector3().setFromMatrixPosition(M.copy(gb.inverse[i]).invert()).y);
+  const reihe = N3_UM_T.map((t, i) => {
+    const y = R[(i * N3_UM_NX + (N3_UM_NX >> 1)) * 3 + 1];
+    let best = 0;
+    for (let b = 1; b < kn.length; b++) if (Math.abs(kn[b] - y) < Math.abs(kn[best] - y)) best = b;
+    return rumpfK[best];
+  });
+  const k = { R, fa: Int32Array.from(fa), fl: Float32Array.from(fl), fs: Float32Array.from(fs), heft, mitte: nr('Spine02'), reihe, rumpfK, kap,
+    feld: { x0: fx0, y0: fy0, nx: fnx, ny: fny, zb, zf } };
+  n3UmMasse.set(gi.geo, k);
+  return k;
+}
+// Gitter zum Zeichnen: an den Rändern der Borte doppelte Punkte, damit die Borte scharf absetzt (je Fläche ihre Kopie)
+function n3UmGitter(T, k) {
+  const borte = (i, kk) => i >= N3_UM_NY - 2 || kk === 0 || kk === N3_UM_NX - 2;
+  const nach = new Map(), zu = [], idx = [];
+  const punkt = (p, b) => {
+    const key = p * 2 + (b ? 1 : 0);
+    if (!nach.has(key)) { nach.set(key, zu.length); zu.push([p, b]); }
+    return nach.get(key);
+  };
+  for (let i = 0; i + 1 < N3_UM_NY; i++) for (let kk = 0; kk + 1 < N3_UM_NX; kk++) {
+    const b = borte(i, kk), a = i * N3_UM_NX + kk;
+    const p00 = punkt(a, b), p01 = punkt(a + 1, b), p10 = punkt(a + N3_UM_NX, b), p11 = punkt(a + N3_UM_NX + 1, b);
+    idx.push(p00, p01, p10, p01, p11, p10);
+  }
+  const n = zu.length, C = new Uint8Array(n * 4), S = new Float32Array(n * 4), K = new Float32Array(n).fill(N3_UM_KM), G = new Float32Array(n * 3);
+  const karte = new Int32Array(n);
+  zu.forEach(([p, b], v) => {
+    karte[v] = p;
+    const t = N3_UM_T[Math.floor(p / N3_UM_NX)];
+    C[v * 4] = Math.round(255 * (0.84 + 0.16 * Math.min(1, t / 0.2))); C[v * 4 + 1] = b ? 255 : 0;
+    S.set(N3_UM_FACH, v * 4);
+    G[v * 3] = k.R[p * 3]; G[v * 3 + 1] = k.R[p * 3 + 1]; G[v * 3 + 2] = k.R[p * 3 + 2];
+  });
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage));
+  geo.setAttribute('normal', new T.BufferAttribute(new Float32Array(n * 3), 3).setUsage(T.DynamicDrawUsage));
+  geo.setAttribute('g3C', new T.BufferAttribute(C, 4, true));
+  geo.setAttribute('g3S', new T.BufferAttribute(S, 4));
+  geo.setAttribute('g3K', new T.BufferAttribute(K, 1));
+  geo.setAttribute('g3R', new T.BufferAttribute(G, 3));
+  geo.setIndex(idx);
+  return { geo, karte };
+}
+// Tuch der Figur f stellen und einen Schritt weiter rechnen; gibt die Grenzen in der Blickebene [x0, x1, y0, y1] (Meter)
+// zurück oder null (kein Umhang)
+const n3UmV = [];
+function n3Umhang(j, f) {
+  const T = n3.T;
+  if (!j.a.umhang || n3Backen || !n3G.matT) { if (f.um) f.um.mesh.visible = false; return null; }
+  const k = n3UmKoerper(j.gb, j.gi);
+  if (!k) { if (f.um) f.um.mesh.visible = false; return null; }
+  let u = f.um;
+  if (!u || u.k !== k) {
+    if (u) { f.root.remove(u.mesh); u.mesh.geometry.dispose(); }
+    const { geo, karte } = n3UmGitter(T, k);
+    const mesh = new T.Mesh(geo, n3G.matT);
+    mesh.frustumCulled = false;
+    f.root.add(mesh);
+    u = f.um = { k, mesh, karte, P: new Float32Array(N3_UM_N * 3), Q: new Float32Array(N3_UM_N * 3), A0: new Float32Array(N3_UM_NX * 3), t: 0, an: false, uhr: 0 };
+  }
+  u.mesh.visible = true;
+  if (!n3UmV.length) for (let i = 0; i < 12; i++) n3UmV.push(new T.Vector3());
+  const [a, b, c, F, V, W] = n3UmV;
+  // Hautmatrizen der gebrauchten Knochen (Ruhelage -> Szene) und ihre Umkehrung für das Höhenfeld
+  const haut = u.haut || (u.haut = new Map()), um = u.um || (u.um = new Map());
+  const H = (i) => {
+    let m = haut.get(i);
+    if (!m) { m = new T.Matrix4(); haut.set(i, m); um.set(i, new T.Matrix4()); }
+    return m;
+  };
+  for (const i of new Set([k.mitte, ...k.heft.map((h) => h.seite), ...k.rumpfK])) {
+    H(i).multiplyMatrices(f.alle[i].matrixWorld, j.gb.inverse[i]);
+    um.get(i).copy(haut.get(i)).invert();
+  }
+  // Heftpunkte jetzt
+  const A1 = u.A1 || (u.A1 = new Float32Array(N3_UM_NX * 3));
+  for (let kk = 0; kk < N3_UM_NX; kk++) {
+    const h = k.heft[kk];
+    a.fromArray(k.R, kk * 3).applyMatrix4(haut.get(k.mitte));
+    b.fromArray(k.R, kk * 3).applyMatrix4(haut.get(h.seite));
+    a.lerp(b, h.ws).toArray(A1, kk * 3);
+  }
+  const jetzt = performance.now() / 1000;
+  const dt = jetzt - u.t;
+  let sprung = 0;
+  for (let kk = 0; kk < N3_UM_NX * 3; kk++) sprung = Math.max(sprung, Math.abs(A1[kk] - u.A0[kk]));
+  let schritte;
+  if (!u.an || dt > 0.6 || dt < 0 || sprung > 0.8) {
+    // neu hängen: die Ruhelage mit dem Rücken mitgedreht, dann eine Weile fallen lassen
+    const m = haut.get(k.mitte);
+    for (let p = 0; p < N3_UM_N; p++) a.fromArray(k.R, p * 3).applyMatrix4(m).toArray(u.P, p * 3);
+    u.Q.set(u.P); u.A0.set(A1); u.an = true; schritte = 90;
+  } else schritte = Math.min(4, Math.max(dt > 0.002 ? 1 : 0, Math.round(dt / N3_UM_DT)));
+  u.t = jetzt;
+  // Fahrtwind: die Figur zieht mit v (m/s) nach vorn, die Luft kommt ihr entgegen
+  const ang = f.ang || 0, pf = j.pferdAn && j.pf;
+  F.set(Math.sin(ang), 0, Math.cos(ang));
+  const v = pf ? N3_UM_PF[j.pferd.anim] || 0 : N3_UM_V[j.bew.name] || 0;
+  V.copy(F).multiplyScalar(-v);
+  // Kapseln (Szene): Glieder und die Kruppe des Pferdes
+  const kaps = u.kaps || (u.kaps = []);
+  kaps.length = 0;
+  for (const [i0, i1, r] of k.kap) {
+    a.setFromMatrixPosition(f.alle[i0].matrixWorld); b.setFromMatrixPosition(f.alle[i1].matrixWorld);
+    kaps.push(a.x, a.y, a.z, b.x, b.y, b.z, r);
+  }
+  if (pf && pf.kn && pf.kn.sattel) {
+    c.setFromMatrixPosition(pf.kn.sattel.matrixWorld);
+    kaps.push(c.x - F.x * 0.15, c.y - 0.3, c.z - F.z * 0.15, c.x - F.x * 0.8, c.y - 0.34, c.z - F.z * 0.8, 0.32);
+  }
+  const P = u.P, Q = u.Q, fp = k.fa, fl = k.fl, fst = k.fs, nf = fl.length, d2 = N3_UM_DT * N3_UM_DT;
+  const stoss = () => {
+    for (let p = N3_UM_NX; p < N3_UM_N; p++) {
+      const o = p * 3;
+      let x = P[o], y = P[o + 1], z = P[o + 2];
+      // Rücken: im Raum des Rumpfknochens der Reihe aus dem Körper nach hinten schieben
+      const bi = k.reihe[(p / N3_UM_NX) | 0];
+      c.set(x, y, z).applyMatrix4(um.get(bi));
+      const fe = k.feld, cx = Math.round((c.x - fe.x0) / N3_UM_FELD), cy = Math.round((c.y - fe.y0) / N3_UM_FELD);
+      if (cx >= 0 && cy >= 0 && cx < fe.nx && cy < fe.ny) {
+        const zb = fe.zb[cy * fe.nx + cx];
+        if (zb < Infinity && c.z > zb - N3_UM_ABST && c.z < (zb + fe.zf[cy * fe.nx + cx]) / 2) {
+          c.z = zb - N3_UM_ABST; c.applyMatrix4(haut.get(bi)); x = c.x; y = c.y; z = c.z;
+        }
+      }
+      for (let q = 0; q < kaps.length; q += 7) {
+        const ax = kaps[q], ay = kaps[q + 1], az = kaps[q + 2], bx = kaps[q + 3] - ax, by = kaps[q + 4] - ay, bz = kaps[q + 5] - az, r = kaps[q + 6] + N3_UM_ABST;
+        const ll = bx * bx + by * by + bz * bz;
+        let s = ll > 1e-8 ? ((x - ax) * bx + (y - ay) * by + (z - az) * bz) / ll : 0;
+        s = s < 0 ? 0 : s > 1 ? 1 : s;
+        const dx = x - (ax + bx * s), dy = y - (ay + by * s), dz = z - (az + bz * s), dd = dx * dx + dy * dy + dz * dz;
+        if (dd < r * r && dd > 1e-10) { const kf = r / Math.sqrt(dd); x = ax + bx * s + dx * kf; y = ay + by * s + dy * kf; z = az + bz * s + dz * kf; }
+      }
+      if (y < 0.01) { y = 0.01; Q[o] += (x - Q[o]) * 0.5; Q[o + 2] += (z - Q[o + 2]) * 0.5; }
+      P[o] = x; P[o + 1] = y; P[o + 2] = z;
+    }
+  };
+  for (let st = 0; st < schritte; st++) {
+    u.uhr += N3_UM_DT;
+    const q = schritte >= 90 ? 1 : (st + 1) / schritte, wind = schritte >= 90 ? 0 : 1;
+    for (let kk = 0; kk < N3_UM_NX * 3; kk++) P[kk] = u.A0[kk] + (A1[kk] - u.A0[kk]) * q;
+    for (let p = N3_UM_NX; p < N3_UM_N; p++) {
+      const o = p * 3, i = (p / N3_UM_NX) | 0, kk = p % N3_UM_NX;
+      const vx = (P[o] - Q[o]) * 0.992, vy = (P[o + 1] - Q[o + 1]) * 0.992, vz = (P[o + 2] - Q[o + 2]) * 0.992;
+      // Flattern: wechselnder Zug quer und hoch, mit der Fahrt stärker
+      const fl1 = Math.sin(u.uhr * 7 - i * 0.8 + kk * 0.9), fl2 = Math.sin(u.uhr * 10.3 - i * 1.1 - kk * 0.5);
+      const ws = v * 0.35 * wind * N3_UM_T[i];
+      const lx = V.x * wind + F.z * fl1 * ws * 0.6, ly = fl2 * ws * 0.6, lz = V.z * wind - F.x * fl1 * ws * 0.6;
+      const ax = N3_UM_LUFT * (lx - vx / N3_UM_DT), ay = -9.81 + N3_UM_LUFT * (ly - vy / N3_UM_DT), az = N3_UM_LUFT * (lz - vz / N3_UM_DT);
+      Q[o] = P[o]; Q[o + 1] = P[o + 1]; Q[o + 2] = P[o + 2];
+      P[o] += vx + ax * d2; P[o + 1] += vy + ay * d2; P[o + 2] += vz + az * d2;
+    }
+    for (let it = 0; it < N3_UM_IT; it++) {
+      for (let e = 0; e < nf; e++) {
+        const p0 = fp[e * 2], p1 = fp[e * 2 + 1], o0 = p0 * 3, o1 = p1 * 3;
+        const dx = P[o1] - P[o0], dy = P[o1 + 1] - P[o0 + 1], dz = P[o1 + 2] - P[o0 + 2];
+        const l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (l < 1e-9) continue;
+        const fest0 = p0 < N3_UM_NX, fest1 = p1 < N3_UM_NX;
+        if (fest0 && fest1) continue;
+        const kf = (l - fl[e]) / l * fst[e], w0 = fest0 ? 0 : fest1 ? 1 : 0.5, w1 = fest1 ? 0 : fest0 ? 1 : 0.5;
+        P[o0] += dx * kf * w0; P[o0 + 1] += dy * kf * w0; P[o0 + 2] += dz * kf * w0;
+        P[o1] -= dx * kf * w1; P[o1 + 1] -= dy * kf * w1; P[o1 + 2] -= dz * kf * w1;
+      }
+      if (it === 2 || it === N3_UM_IT - 1) stoss();
+    }
+  }
+  u.A0.set(A1);
+  // ins Gitter schreiben (Raum der Figur: die Szene mit der Drehung und Lage der Wurzel zurückgerechnet)
+  const inv = u.inv || (u.inv = new T.Matrix4());
+  inv.copy(f.root.matrixWorld).invert();
+  const pos = u.mesh.geometry.attributes.position, nor = u.mesh.geometry.attributes.normal, n = u.karte.length;
+  const NN = u.NN || (u.NN = new Float32Array(N3_UM_N * 3));
+  for (let i = 0; i < N3_UM_NY; i++) for (let kk = 0; kk < N3_UM_NX; kk++) {
+    const p = i * N3_UM_NX + kk, l = p - (kk > 0 ? 1 : 0), r = p + (kk < N3_UM_NX - 1 ? 1 : 0);
+    const o = p - (i > 0 ? N3_UM_NX : 0), un = p + (i < N3_UM_NY - 1 ? N3_UM_NX : 0);
+    a.set(P[r * 3] - P[l * 3], P[r * 3 + 1] - P[l * 3 + 1], P[r * 3 + 2] - P[l * 3 + 2]);
+    b.set(P[un * 3] - P[o * 3], P[un * 3 + 1] - P[o * 3 + 1], P[un * 3 + 2] - P[o * 3 + 2]);
+    W.crossVectors(a, b).transformDirection(inv).toArray(NN, p * 3);
+  }
+  const R = n3.rechts, O = n3.oben, h = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let p = 0; p < N3_UM_N; p++) {
+    const px = P[p * 3], py = P[p * 3 + 1], pz = P[p * 3 + 2];
+    const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
+    if (vx < h[0]) h[0] = vx; if (vx > h[1]) h[1] = vx; if (vy < h[2]) h[2] = vy; if (vy > h[3]) h[3] = vy;
+  }
+  for (let vtx = 0; vtx < n; vtx++) {
+    const p = u.karte[vtx];
+    a.fromArray(P, p * 3).applyMatrix4(inv);
+    pos.setXYZ(vtx, a.x, a.y, a.z);
+    nor.setXYZ(vtx, NN[p * 3], NN[p * 3 + 1], NN[p * 3 + 2]);
+  }
+  pos.needsUpdate = true; nor.needsUpdate = true;
+  return h;
+}
 function n3PoseGrund(j) {
   const f = n3GrundInstanz(j.u, j.key, j.gb, j.gi, j.a), a = n3Aktion(f, j.b, j.bew.name);
   if (!a) return false;
@@ -831,7 +1164,10 @@ function n3PoseGrund(j) {
   n3DingeEinzeln(f, j, zeit);
   // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
   const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
-  const hd = n3DingeHuelle(j, f.dingM, 0, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
+  // Umhang der Helden als Tuch (nach dem Pferd: der Sitz verschiebt die Figur), seine Grenzen zum Ausschnitt
+  const hu = n3Umhang(j, f);
+  let hd = n3DingeHuelle(j, f.dingM, 0, pf ? n3PferdHuelle(j.pferd.m, f.ang || 0) : null);
+  if (hu) hd = hd ? [Math.min(hd[0], hu[0]), Math.max(hd[1], hu[1]), Math.min(hd[2], hu[2]), Math.max(hd[3], hu[3])] : hu;
   n3Rahmen(j, f, upm, 0.32, 1.2, hd);
   j.f = f; j.kn = {};
   const v = n3.v;
@@ -1711,6 +2047,8 @@ if (typeof window !== 'undefined') {
   window.__nah3d = () => ({ ...nah3dStats, zustand: n3 && typeof n3 === 'object' ? 'bereit' : n3, figurenGesamt: n3Fig.size,
     modelle: [...n3Modelle].map(([k, m]) => `${k}:${m.st}`), bewegungen: [...n3Bew].map(([k, b]) => `${k}:${b.st}`),
     grund: { stoff: n3G && typeof n3G === 'object' ? 'ok' : n3G, figuren: [...n3Fig.values()].filter((f) => f.grund).length, ...g3Stand() } });
+  // Für Proben: Punkte des Umhangs der Einheit u (Szene und Ruhelage, Meter) und die Blickrichtung der Figur
+  window.__nah3dUmhang = (u) => { const f = n3Fig.get(u); return f && f.um ? { P: Array.from(f.um.P), R: Array.from(f.um.k.R), ang: f.ang, nx: N3_UM_NX } : null; };
   // Bögen backen: an oder aus (tools/fernbilder_backen.cjs)
   window.__nah3dBacken = (an) => { n3Backen = !!an; };
   // Für Proben: wie die Einheit u zuletzt gezeichnet wurde (Modell, Bewegung der Grundfigur, Griff aus dem Skelett)
