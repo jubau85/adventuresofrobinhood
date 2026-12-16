@@ -1,6 +1,6 @@
 // Oberfläche: Kopfleiste, Meldungen, Tafeln (Siedlung, Burg, Gefolge, Aufträge, Politik, Karte, Menü).
 
-import { G, log, homeName, playerColor, versionText, NUR_ENGLAND } from './state.js';
+import { G, log, homeName, playerColor, versionText, NUR_ENGLAND, STEAM_SEITE } from './state.js';
 import { protokollZeigen, protokollPfad, fehlerBericht, BERICHT_AN } from './protokoll.js';
 import { oberflaecheFest, setOberflaecheFest, felderVerschoben, anordnungZuruecksetzen, initAnordnung } from './anordnung.js';
 import {
@@ -595,6 +595,13 @@ const AUSBLICK_PUNKTE = [
   ['gefolge', () => 'Mehrspieler mit bis zu 16 Spielern, gemeinsam oder gegeneinander.'],
 ];
 let ausblickReq = 0;
+// „Auf die Steam-Wunschliste“: öffnet die Shopseite im Browser (die Desktop-App gibt https-Links an den Browser weiter,
+// desktop/main.js setWindowOpenHandler). Ohne Adresse (state.js STEAM_SEITE leer) erscheint der Hinweis darunter
+export function steamWunsch(hinweisId) {
+  if (STEAM_SEITE) { try { window.open(STEAM_SEITE, '_blank', 'noopener'); } catch (e) { /* ohne Fenster */ } return; }
+  const h = byId(hinweisId);
+  if (h) h.hidden = false;
+}
 export function ausblickOffen() { const a = byId('ausblick'); return !!a && !a.hidden; }
 function ausblickKarte() {
   const cv = byId('ausblick-karte');
@@ -615,6 +622,9 @@ function ausblickZeigen() {
   byId('ausblick-fuss').textContent = NUR_ENGLAND
     ? 'All das bringt die volle Fassung von Occidens – Europe 1194. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.'
     : 'Im Startmenü wählst du unter „Große Kampagne“ eine Grafschaft irgendwo in Europa. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.';
+  // In der England-Fassung führt der Ausblick auch zur Wunschliste des Hauptspiels
+  byId('ausblick-wunsch').hidden = !NUR_ENGLAND;
+  byId('ausblick-bald').hidden = true;
   a.hidden = false;
   a.classList.remove('ausblick-auf'); void a.offsetWidth; a.classList.add('ausblick-auf');
   window.addEventListener('resize', ausblickBald);
@@ -3667,6 +3677,7 @@ export function initUI() {
   let kundeT = null;
   G.onAusblick = ausblickZeigen;
   byId('ausblick-weiter')?.addEventListener('click', ausblickZu);
+  byId('ausblick-wunsch')?.addEventListener('click', () => steamWunsch('ausblick-bald'));
   G.onKunde = (titel, text, opt = null) => {
     if (!kunde) return;
     // Gespräch mit Sprechern (kampagne.js): als Zwischensequenz mit Sprechblasen (zwischen.js), sonst im Kasten

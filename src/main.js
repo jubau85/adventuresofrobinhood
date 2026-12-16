@@ -45,7 +45,7 @@ import { nah3dStats } from './nah3d.js';
 import { MINI_STUFEN, MINI_LUPE, compassHover, initRender, resetRender, releaseRender, render, prefetchArt, onSeasonChanged, unitAtScreen, bannerFlagAtScreen, renderStats, kitFootprint, kitHousesOf, drawMap, screenToGround, buildingAtScreen, animalAtScreen, drawHeroPreview, workEmitters, tileToScreen, fieldSpots, birdsNow, figureSnapshot } from './render.js';
 import {
   initUI, updateHUD, openPanel, closePanel, panelOpen, confirmDialog, dialogOpen, closeDialog, showPrompt, byId, esc, renderLog, castleFocusTab,
-  cycleLogMode, cycleBattleBar, renderBattleBar, lautRegler, lautSetzen, ausblickOffen, ausblickZu,
+  cycleLogMode, cycleBattleBar, renderBattleBar, lautRegler, lautSetzen, ausblickOffen, ausblickZu, steamWunsch,
 } from './ui.js';
 import { serialize, deserialize, saveGame, readSave, saveSummary, readMpSave, mpSaveSummary, restoreStand } from './save.js';
 import { mpLeave, mpUpdate, mpGuest, mpChat, mpNoteStock, mpHookGuest, mpLobbyBegin, mpLobbyUpdate, shiresIn, mpRaffer, mpStartNow, mpHostRole, seatIds, lobbySeatInfo } from './mp.js';
@@ -394,6 +394,7 @@ function buildSetupForm() {
     },
   });
   // Testfeld: kleine eigene Karte, direkt in die Probe
+  byId('btn-wunsch').addEventListener('click', () => steamWunsch('wunsch-bald'));
   byId('btn-test').addEventListener('click', () => { const box = byId('testfeld-pick'); box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   byId('testfeld-pick').addEventListener('click', (e) => {
     const b = e.target.closest('[data-test]');

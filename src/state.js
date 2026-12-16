@@ -68,6 +68,9 @@ export const AUSGABE = (() => {
   try { return new URLSearchParams(window.location.search).get('ausgabe') === 'england' ? 'england' : 'voll'; } catch (e) { return 'voll'; }
 })();
 export const NUR_ENGLAND = AUSGABE === 'england';
+// Steam-Shopseite des Hauptspiels (https://store.steampowered.com/app/<AppID>/), für „Auf die Steam-Wunschliste“ im
+// Hauptmenü und im Ausblick (ui.js steamWunsch). Leer, solange es die Seite noch nicht gibt: Dann sagt der Knopf das
+export const STEAM_SEITE = '';
 export function versionText() {
   const v = gameVersion(), b = typeof window !== 'undefined' && window.__aktBuild, a = NUR_ENGLAND ? ' · Ausgabe England' : '';
   return v ? `Version ${v}${a}${b ? ` · Build ${b.slice(0, 7)}` : ''}` : `Entwicklungsstand (aus den Quellen)${a}`;

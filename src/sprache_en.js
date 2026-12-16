@@ -10970,4 +10970,7 @@ export const EN_TEXTE = {
   "Mehrspieler mit bis zu 16 Spielern, gemeinsam oder gegeneinander.": "Multiplayer with up to 16 players, together or against each other.",
   "All das bringt die volle Fassung von Occidens – Europe 1194. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.": "All this comes with the full version of Occidens – Europe 1194. Here your story goes on: John's barons still hold many castles in England.",
   "Im Startmenü wählst du unter „Große Kampagne“ eine Grafschaft irgendwo in Europa. Hier geht deine Geschichte weiter: Johanns Barone halten noch viele Burgen in England.": "In the start menu, under “Grand campaign”, you choose a county anywhere in Europe. Here your story goes on: John's barons still hold many castles in England.",
+  "Auf die Steam-Wunschliste": "Add to your Steam wishlist",
+  "Ganz Europa, 145 Grafschaften, Mehrspieler bis 16: jetzt vormerken und nichts verpassen.": "All of Europe, 145 counties, multiplayer for up to 16: wishlist it now and miss nothing.",
+  "Die Steam-Seite ist noch nicht online. Sobald sie steht, führt dieser Knopf direkt dorthin.": "The Steam page is not online yet. As soon as it is, this button takes you straight there.",
 };

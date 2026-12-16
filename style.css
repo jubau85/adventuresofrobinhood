@@ -790,7 +790,7 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .ausblick-liste li:last-child { border-bottom: none; }
 .ausblick-liste .sym { width: 30px; height: 30px; }
 .ausblick-fuss { margin: 10px auto 4px; max-width: 820px; text-align: center; font-size: 15.5px; line-height: 1.45; }
-.ausblick-blatt .row { justify-content: center; margin: 6px 0 4px; }
+.ausblick-blatt .row { justify-content: center; gap: 10px; margin: 6px 0 4px; }
 .ausblick-blatt .row .btn { font-size: 17px; padding: 8px 22px; }
 @media (max-width: 760px) { .ausblick-reihe { grid-template-columns: 1fr; } .ausblick-blatt h2 { font-size: 34px; } }
 @media (prefers-reduced-motion: reduce) { #ausblick.ausblick-auf, #ausblick.ausblick-auf .ausblick-blatt { animation: none; } }
@@ -916,6 +916,17 @@ th[data-tip] { cursor: help; text-decoration: underline dotted; text-decoration-
 .menu-btn.menu-first { background: radial-gradient(ellipse at 30% 30%, rgba(246,207,120,0.85), rgba(214,157,60,0.6) 75%); border-color: #5a3810; }
 .menu-btn.menu-first:hover { filter: brightness(1.05); }
 #btn-continue { background: rgba(255, 240, 200, 0.55); }
+/* Auf die Steam-Wunschliste: dunkles Feld mit Goldrand, hebt sich von den Pergamentzeilen ab */
+.menu-wunsch { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 16px 10px; cursor: pointer; text-align: left;
+  color: #f1e4c4; background: linear-gradient(180deg, #2d3c4c, #1b2530); border: 1.5px solid #b08a3e; border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(255, 230, 170, 0.16), 1px 2px 0 rgba(60, 35, 15, 0.25); }
+.menu-wunsch > i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; }
+.menu-wunsch .sym { width: 34px; height: 34px; }
+.menu-wunsch b { display: block; font-family: var(--font-head); font-weight: 500; font-size: 22px; line-height: 1.1; color: #f4d58c; }
+.menu-wunsch small { display: block; margin-top: 2px; font-family: var(--font-body); font-size: 14px; line-height: 1.35; color: #d8cbae; }
+.menu-wunsch:hover { filter: brightness(1.15); }
+.menu-wunsch:focus-visible { outline: 2px solid #e0b860; outline-offset: 2px; }
+.wunsch-bald { text-align: center; font-style: italic; }
 .menu-more { gap: 8px; }
 /* Große Kampagne: Grafschaft auf der Karte und in der Liste wählen */
 .gk-lead { font-style: italic; color: #4a321c; }
