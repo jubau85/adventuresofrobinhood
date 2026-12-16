@@ -179,6 +179,163 @@ def hautgewichte():
         _GEW = acc
     return _GEW
 
+def smooth(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+# ---------------------------------------------------------------- Faust
+# Die Meshy-Hand hat keine Fingerknochen. Wer etwas hält, zeigt darum eine zweite Fassung der Hand (Teil koerper_faust_r
+# oder _l), deren Finger mit den MakeHuman-Fingergelenken und -gewichten um den Griff gelegt sind. Der Griff (ein Stab
+# vom Halbmesser GRIFF_R) läuft entlang der Daumenachse DAUMEN wie die Dinge in der Hand (src/grund3d.js g3DingRaum) und
+# liegt an der Handfläche unter den Grundgelenken. Jedes Fingerglied beugt sich um diese Achse zur Handfläche, bis sein
+# Ende am Stab liegt; der Daumen legt sich von der anderen Seite darüber, die Spitze oben auf dem Stab gleich jenseits
+# des Zeigefingers. Die Mitte des Griffs geht an das Spiel (Teil-Merkmal griff), damit das Ding durch die Faust läuft.
+DAUMEN = {'R': Vector((-0.087, -0.626, 0.775)), 'L': Vector((0.076, -0.636, 0.768))}   # wie tools/grund_bewegungen.py
+GRIFF_R = 0.015          # m: Halbmesser der Griffe (tools/waffen3d.py: Wicklung 14 × 12 mm, Schäfte 16 mm)
+GRIFF_HINTER = 0.012     # m: so weit liegt der Stab hinter den Grundgelenken (zur Handwurzel)
+FINGER_DICK = (0.0095, 0.0085, 0.0075)   # m: halbe Dicke der Glieder (Mann), mit der Handlänge umgerechnet
+HAND_MANN = 0.112        # m: Handgelenk bis Grundgelenk des Mittelfingers beim Mann
+EINSINKEN = 0.7          # Anteil der halben Gliedstärke, um den die Gliedmitte am Stab liegt (Haut gibt nach)
+
+_FGW = None
+def fingergewichte():
+    """{MakeHuman-Knochen: (Ecken, Gewichte)} und die Summe aller Gewichte je Ecke (zum Normieren)."""
+    global _FGW
+    if _FGW is None:
+        W = json.load(open(os.path.join(MH, 'default_weights.mhw'), encoding='utf8'))['weights']
+        n = 1 + max(i for lst in W.values() for i, _ in lst); summe = np.zeros(n)
+        out = {}
+        for b, lst in W.items():
+            idx = np.array([i for i, _ in lst], np.int64); w = np.array([x for _, x in lst]); out[b] = (idx, w)
+            np.add.at(summe, idx, w)
+        _FGW = (out, summe)
+    return _FGW
+
+def handraum(G, s):
+    """Achsen der Hand s ('R', 'L') in der Ruhelage: t Daumenachse (Griff), X zu den Fingern, n zur Handfläche."""
+    t = DAUMEN[s].normalized(); w = G[f'wrist.{s}'][0]
+    h = (G[f'finger3-1.{s}'][0] - w).normalized(); X = (h - t * h.dot(t)).normalized()
+    return t, X, -(X.cross(t)) if s == 'R' else X.cross(t)   # die linke Hand ist gespiegelt
+
+def _stababstand(p, c0, t):
+    q = p - c0; return (q - t * q.dot(t)).length
+
+def faust(vb, G, s, kind=False):
+    """Ecken vb (alle MakeHuman-Ecken, Blender-Raum) mit der Hand s zur Faust um den Griff geschlossen. Gibt die neuen
+    Ecken, die Gelenke je Finger danach ({f: [Grund-, Mittel-, Endgelenk, Spitze]}, 'mitte': Mitte des Griffs unter den
+    Grundgelenken), einen Punkt der Stabachse und eine Funktion zurück, die dieselbe Faust auf andere Ecken (Formschlüssel
+    derselben Gruppe) legt."""
+    W, summe = fingergewichte()
+    t, X, n = handraum(G, s)
+    w0 = G[f'wrist.{s}'][0]; k = (G[f'finger3-1.{s}'][0] - w0).length / HAND_MANN
+    r = GRIFF_R * (k if kind else 1.0); dick = [d * k for d in FINGER_DICK]
+    def anteil(namen):
+        a = np.zeros(len(vb))
+        for b in namen:
+            idx, w = W[b]; a[idx] += w / np.maximum(summe[idx], 1e-9)
+        return a
+    # Die Daumenachse der Meshy-Hand liegt etwa 35° schräg zur Knöchelreihe der MakeHuman-Hand: die Hand vorher um X
+    # (durch das Handgelenk) rollen, bis die Knöchelreihe in der Ebene aus X und t liegt; zum Unterarm hin auslaufend,
+    # damit der Rand zum Unterarm bleibt, wo er ist
+    K = G[f'finger2-1.{s}'][0] - G[f'finger5-1.{s}'][0]
+    roll = -math.atan2(K.dot(n), K.dot(t))
+    Rr = Matrix.Translation(w0) @ Matrix.Rotation(roll, 4, X) @ Matrix.Translation(-w0)
+    if abs(math.atan2((Rr.to_3x3() @ K).dot(n), (Rr.to_3x3() @ K).dot(t))) > abs(roll) * 0.5:
+        roll = -roll; Rr = Matrix.Translation(w0) @ Matrix.Rotation(roll, 4, X) @ Matrix.Translation(-w0)
+    hw = anteil([f'wrist.{s}'] + [f'metacarpal{i}.{s}' for i in (1, 2, 3, 4)] + [f'finger{f}-{i}.{s}' for f in (1, 2, 3, 4, 5) for i in (1, 2, 3)])
+    xw = (vb - np.array(w0)) @ np.array(X)
+    ramp = smooth(hw, 0.6, 0.95) * smooth(xw, 0.005 * k, 0.035 * k)
+    A = np.array(Rr); vr = vb @ A[:3, :3].T + A[:3, 3]
+    vb = vb + (vr - vb) * ramp[:, None]
+    G = dict(G)
+    for b in [f'metacarpal{i}.{s}' for i in (1, 2, 3, 4)] + [f'finger{f}-{i}.{s}' for f in (1, 2, 3, 4, 5) for i in (1, 2, 3)]:
+        G[b] = (Rr @ G[b][0], Rr @ G[b][1])
+    # Lage des Stabs (senkrecht zu t): an der Handfläche ohne in sie einzusinken, so nah wie möglich an den Grundgelenken
+    # (die Daumenachse liegt schräg zur Knöchelreihe: Zeigefinger näher, kleiner Finger ferner)
+    J3 = G[f'finger3-1.{s}'][0]; Jv = np.array(J3); tt, XX, nn = np.array(t), np.array(X), np.array(n)
+    flaeche = anteil([f'metacarpal{i}.{s}' for i in (1, 2, 3, 4)] + [f'wrist.{s}'] + [f'finger{f}-{i}.{s}' for f in (2, 3, 4, 5) for i in (1, 2, 3)])
+    pv = vb[flaeche > 0.5] - Jv; pv = pv[np.abs(pv @ tt) < 0.06 * k]; pv = pv - np.outer(pv @ tt, tt)
+    mcp = {f: np.array(G[f'finger{f}-1.{s}'][0]) - Jv for f in (2, 3, 4, 5)}
+    mcp = {f: m - tt * (m @ tt) for f, m in mcp.items()}
+    soll = r + 0.012 * k; best = None
+    for x in np.arange(-0.04, -0.0039, 0.002) * k:
+        for y in np.arange(0.0, 0.0801, 0.002) * k:
+            c = XX * x + nn * y
+            dv = np.sqrt(((pv - c) ** 2).sum(1)); ein = np.maximum(0.0, r - 0.002 - dv)
+            wert = sum(g * (np.sqrt(((mcp[f] - c) ** 2).sum()) - soll) ** 2 for f, g in ((2, 0.5), (3, 1), (4, 1), (5, 0.5)))
+            wert += 1000 * (ein ** 2).sum()
+            if best is None or wert < best[0]: best = (wert, c)
+    c0 = J3 + Vector(best[1])
+    delta = np.zeros_like(vb); glieder = {}; zuege = []
+    def bewegen(b, M):
+        idx, w = W[b]; v = vb[idx]; zuege.append((b, np.array(M)))
+        A = zuege[-1][1]; vm = v @ A[:3, :3].T + A[:3, 3]
+        delta[idx] += (vm - v) * (w / np.maximum(summe[idx], 1e-9))[:, None]
+    # Finger: Glied für Glied so weit gebeugt, dass sein Ende im Abstand R um den Stab liegt (die Mitte des Glieds dann
+    # um EINSINKEN halbe Stärken über dem Stab), höchstens bis der Rest des Fingers den Stab berührt
+    for f in (2, 3, 4, 5):
+        d1 = (G[f'finger{f}-1.{s}'][1] - G[f'finger{f}-1.{s}'][0]).normalized()
+        a = (t - d1 * d1.dot(t)).normalized()
+        if a.cross(d1).dot(n) < 0: a = -a
+        kp = [G[f'finger{f}-{i}.{s}'][0] for i in (1, 2, 3)] + [G[f'finger{f}-3.{s}'][1]]
+        M = Matrix.Identity(4); pk = []
+        for i in range(3):
+            b = f'finger{f}-{i + 1}.{s}'; p, e = G[b]
+            L = (e - p).length; R = math.sqrt((r + dick[i] * EINSINKEN) ** 2 + (L / 2) ** 2)
+            rest = [((kp[j] + kp[j + 1]) / 2, dick[j]) for j in range(i, 3)] + [(kp[j], dick[min(j, 2)]) for j in range(i + 2, 4)]
+            p1 = M @ p; best = None
+            for gr in np.arange(0.0, 150.0, 0.5):
+                Mi = M @ Matrix.Translation(p) @ Matrix.Rotation(math.radians(gr), 4, a) @ Matrix.Translation(-p)
+                if min(_stababstand(Mi @ q, c0, t) - r - dk * EINSINKEN for q, dk in rest) < 0: break
+                d = _stababstand(Mi @ e, c0, t); best = (gr, d, Mi)
+                if d <= R: break
+            if best: M = best[2]
+            bewegen(b, M); pk.append(p1)
+        pk.append(M @ kp[3]); glieder[f] = pk
+    # Daumen: von der Handwurzel her um die andere Seite des Stabs; die Spitze liegt oben auf dem Stab (fern der
+    # Handfläche), gleich jenseits des Zeigefingers (in Richtung t)
+    tz = max((p - c0).dot(t) for p in glieder[2]) + dick[2]
+    ziel = c0 + n * (r + dick[2] + 0.003 * k) + X * 0.004 * k + t * tz
+    p0 = G[f'finger1-1.{s}'][0]; ps = [G[f'finger1-{i}.{s}'][0] for i in (1, 2, 3)] + [G[f'finger1-3.{s}'][1]]
+    def kette(al, ga, b2, b3):
+        Ms = []
+        M = Matrix.Translation(p0) @ Matrix.Rotation(math.radians(ga), 4, t) @ Matrix.Rotation(math.radians(al), 4, X) @ Matrix.Translation(-p0)
+        Ms.append(M)
+        for i, gr in ((1, b2), (2, b3)):
+            p = ps[i]; d = (M.to_3x3() @ (ps[i + 1] - p)).normalized(); pw = M @ p
+            qq = pw - c0; zum = -(qq - t * qq.dot(t)).normalized()     # vom Glied zur Stabachse
+            ax = d.cross(zum)
+            if ax.length < 1e-6: ax = X
+            ax = M.to_3x3().inverted() @ ax.normalized()
+            M = M @ Matrix.Translation(p) @ Matrix.Rotation(math.radians(gr), 4, ax) @ Matrix.Translation(-p)
+            Ms.append(M)
+        return Ms
+    best = None
+    for al in range(-60, 61, 10):
+        for ga in range(-90, 91, 10):
+            for b2 in range(0, 61, 10):
+                for b3 in range(0, 71, 10):
+                    Ms = kette(al, ga, b2, b3)
+                    pts = [Ms[0] @ ps[0], Ms[0] @ ps[1], Ms[1] @ ps[2], Ms[2] @ ps[3]]
+                    straf = sum(max(0.0, r + dick[2] - _stababstand(pp, c0, t)) for pp in pts[1:])
+                    for pp in pts[1:]:
+                        for f in (2, 3):
+                            for g in glieder[f][1:]:
+                                straf += max(0.0, dick[1] + dick[2] - (pp - g).length) * 0.5
+                    wert = (pts[3] - ziel).length + 3 * straf + 0.00004 * (abs(al) + abs(ga) + b2 + b3)
+                    if best is None or wert < best[0]: best = (wert, Ms, pts, (al, ga, b2, b3))
+    _, Ms, pts, wahl = best
+    for i, M in enumerate(Ms): bewegen(f'finger1-{i + 1}.{s}', M)
+    glieder[1] = pts; glieder['daumen'] = wahl
+    glieder['roll'] = round(math.degrees(roll), 1)
+    glieder['mitte'] = c0 + t * (sum((G[f'finger{f}-1.{s}'][0] - c0).dot(t) for f in (2, 3, 4, 5)) / 4)
+    Ar = np.array(Rr)
+    def anwenden(v):
+        v = v + (v @ Ar[:3, :3].T + Ar[:3, 3] - v) * ramp[:, None]; d = np.zeros_like(v)
+        for b, A in zuege:
+            idx, w = W[b]; vv = v[idx]
+            d[idx] += (vv @ A[:3, :3].T + A[:3, 3] - vv) * (w / np.maximum(summe[idx], 1e-9))[:, None]
+        return v + d
+    return vb + delta, glieder, c0, anwenden
+
 # ---------------------------------------------------------------- Aufbau in Blender
 TEILE = ('body', 'helper-l-eye', 'helper-r-eye')
 KNOCHEN = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'head_end', 'headfront'] + \
@@ -224,7 +381,6 @@ def gewichtsmatrix(indices):
 # ---------------------------------------------------------------- Teile (Körperstücke, Kleider, Haare …) als Daten
 # Ein Teil: name, art, P {Form: N×3} ('basis' und die Formschlüssel), F [Ecken je Fläche], UV [je Fläche je Ecke (u, v)],
 # W N×Knochen, C N×4 (R: Schatten, G: Maske zweite Farbe, B: Maske dritte Farbe, A: Stoppeln), extras {…}
-def smooth(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 def merkmale(P, G, augen):
     """Gesichtsmerkmale je Ecke: G Brauen (Haarfarbe), B Lippen, A Bartschatten; Augäpfel: G Iris, B Pupille."""
@@ -276,28 +432,72 @@ def untermenge(T, fsel, name, **extra):
     if 'KV' in T: out['KV'] = T['KV'][vs]
     return out
 
-def koerper_ganz(gruppe):
-    """(Körper ohne Augen, Augäpfel) der Gruppe, voll aufgelöst."""
+def koerper_ganz(gruppe, faeuste=False):
+    """(Körper ohne Augen, Augäpfel) der Gruppe, voll aufgelöst. faeuste: dazu je Hand S ('R', 'L') und Form die Ecken mit
+    geschlossener Faust als P['F_S:Form'] und die Mitte jedes Griffs (three.js-Achsen) im Körper unter 'faust_griff'."""
     D = gruppe_daten(gruppe); V, VT, F = grundnetz()
     used = D['used']; rm = {o: n for n, o in enumerate(used)}
     faces = [[rm[i] for i in vi] for _, vi, _ in D['flaechen']]
     uv = [[tuple(VT[t]) if t >= 0 else (0.0, 0.0) for t in ti] for _, _, ti in D['flaechen']]
     P = {'basis': D['P0'][used], **{n: a[used] for n, a in D['keys'].items()}}
+    griff = {}
+    if faeuste:
+        for S in ('R', 'L'):
+            vf, gl, c0, anwenden = faust(D['P0'], D['G'], S, kind=gruppe == 'kind')
+            P[f'F_{S}:basis'] = vf[used]
+            for n, a in D['keys'].items(): P[f'F_{S}:{n}'] = anwenden(a)[used]
+            m = gl['mitte']; griff[S] = [round(m.x, 4), round(m.z, 4), round(-m.y, 4)]
+            print('  Faust', gruppe, S, 'Daumen', gl['daumen'], 'Roll', gl['roll'], 'Griff', griff[S], flush=True)
     augen = np.zeros(len(used), bool)
     for (grp, vi, _), f in zip(D['flaechen'], faces):
         if grp != 'body': augen[f] = True
     W = gewichtsmatrix(used)
     T = dict(name='koerper', art='koerper', P=P, F=faces, UV=uv, W=W, C=merkmale(P['basis'], D['G'], augen), extras={})
     fa = [fi for fi, f in enumerate(faces) if augen[f[0]]]; fk = [fi for fi, f in enumerate(faces) if not augen[f[0]]]
-    return untermenge(T, fk, 'koerper'), untermenge(T, fa, 'koerper_augen', stueck='augen', kachel='auge')
+    k = untermenge(T, fk, 'koerper'); a = untermenge(T, fa, 'koerper_augen', stueck='augen', kachel='auge')
+    if faeuste: k['faust_griff'] = griff; a['P'] = {n: v for n, v in a['P'].items() if not n.startswith('F_')}
+    return k, a
+
+HAND = {'RightHand': 'r', 'LeftHand': 'l'}
+
+def handflaechen(T):
+    """{Seite: Flächen} der Hände (stärkster Knochen der Fläche ist die Hand)."""
+    out = {}
+    for fi, f in enumerate(T['F']):
+        kn = KNOCHEN[int(T['W'][f].sum(0).argmax())]
+        if kn in HAND: out.setdefault(HAND[kn], []).append(fi)
+    return out
 
 def aufteilen(T):
     """Körper in Stücke (kopf, rumpf, becken, oberarme …) nach dem stärksten Knochen je Fläche; die Ränder der Stücke
-    teilen Lage und Normale, darum keine Nähte."""
+    teilen Lage und Normale, darum keine Nähte. Die Hände je Seite (Stück haende, Merkmal hand), damit das Spiel eine
+    offene Hand gegen die Faust tauschen kann."""
     stuecke = {}
     for fi, f in enumerate(T['F']):
-        stuecke.setdefault(STUECK[KNOCHEN[int(T['W'][f].sum(0).argmax())]], []).append(fi)
-    return [untermenge(T, fs, 'koerper_' + s, stueck=s, kachel='haut') for s, fs in stuecke.items()]
+        kn = KNOCHEN[int(T['W'][f].sum(0).argmax())]
+        stuecke.setdefault('hand_' + HAND[kn] if kn in HAND else STUECK[kn], []).append(fi)
+    return [untermenge(T, fs, 'koerper_' + s, stueck=s, kachel='haut') if not s.startswith('hand_') else
+            untermenge(T, fs, 'koerper_' + s, stueck='haende', kachel='haut', hand=s[5:]) for s, fs in stuecke.items()]
+
+def faeuste(k, fk, Cf, Nf, griff):
+    """Teile koerper_faust_r/_l: die Handflächen von k mit den Ecken der Faust (fk: {'F_S:Form': Ecken}), deren
+    Umgebungsverdeckung Cf und Normalen Nf. Ecken am Rand zum Unterarm bleiben wie an der offenen Hand (keine Naht)."""
+    out = []
+    for s, fs in handflaechen(k).items():
+        S = s.upper(); drin = np.zeros(len(k['F']), bool); drin[fs] = True
+        ecken = np.zeros(len(k['P']['basis']), bool)
+        for fi in fs: ecken[k['F'][fi]] = True
+        draussen = np.zeros_like(ecken)
+        for fi in np.nonzero(~drin)[0]: draussen[k['F'][fi]] = True
+        rand = ecken & draussen
+        P = {}
+        for n, a in k['P'].items():
+            b = fk[f'F_{S}:{n}'].copy(); b[rand] = a[rand]; P[n] = b
+        C = Cf.copy(); C[rand] = k['C'][rand]; N = Nf.copy(); N[rand] = k['N'][rand]
+        bew = np.linalg.norm(P['basis'][ecken] - k['P']['basis'][ecken], axis=1)
+        print(f'  Faust {s}: {int(ecken.sum())} Ecken, {int((bew > 1e-4).sum())} bewegt, Rand {int(rand.sum())}', flush=True)
+        out.append(untermenge(dict(k, P=P, C=C, N=N), fs, f'koerper_faust_{s}', stueck='haende', kachel='haut', faust=s, griff=griff[S]))
+    return out
 
 def koerper_teile(gruppe):
     k, a = koerper_ganz(gruppe)
@@ -562,10 +762,15 @@ def gruppe_bauen(gruppe, teile_fn=None, ao=True):
     teile_fn(gruppe, koerper) (Kleider, Haare …), mit Umgebungsverdeckung und Normalen."""
     leeren()
     D = gruppe_daten(gruppe)
-    k, augen = koerper_ganz(gruppe)
+    k, augen = koerper_ganz(gruppe, faeuste=True)
+    griff = k.pop('faust_griff')
     P = k['P']['basis']; y0 = D['G']['head'][0].y; jz = D['G']['jaw'][1].z
     schutz = GESICHT_SCHUTZ * smooth(-(P[:, 1] - y0), 0.03, 0.07) * smooth(P[:, 2], jz - 0.02, jz)
     k = vereinfachen(k, KOERPER_VERH, schutz, GESICHT_STAERKE)
+    # die Fäuste reisen als Formen durch das Vereinfachen und werden dann eigene Teile (siehe faeuste)
+    fk = {n: k['P'].pop(n) for n in list(k['P']) if n.startswith('F_')}
+    C0 = k['C'].copy()
+    tf = dict(k, P={'basis': fk['F_R:basis'] + fk['F_L:basis'] - k['P']['basis']}, extras={})
     weitere = teile_fn(gruppe, k) if teile_fn else []
     weitere = [vereinfachen(T, T.get('extras', {}).get('verh', 1.0)) for T in weitere]
     alle = [k, augen] + weitere
@@ -578,7 +783,14 @@ def gruppe_bauen(gruppe, teile_fn=None, ao=True):
             for _, c in ao_backen([ob], samples=32): T['C'] = c.astype(np.float64)
             bpy.data.objects.remove(ob, do_unlink=True)
         for ob in kobj: bpy.data.objects.remove(ob, do_unlink=True)
+        # beide Fäuste an einem Körper (ohne Augen und Kleider): die Finger beschatten einander und die Handfläche
+        ob = teil_objekt(dict(tf, C=C0), None, formen=False)
+        for _, c in ao_backen([ob]): Cf = c.astype(np.float64)
+        bpy.data.objects.remove(ob, do_unlink=True)
+    else:
+        Cf = k['C']
     for T in alle: T['N'] = normalen(T)
+    Nf = normalen(tf)
     # Deckung (siehe oben): Körperecken, Zuordnung jeder Ecke, Abstand jedes Kleides über der Haut
     from mathutils.kdtree import KDTree
     Pk = k['P']['basis']; Nk = k['N'] / (np.linalg.norm(k['N'], axis=1, keepdims=True) + 1e-12)
@@ -591,7 +803,7 @@ def gruppe_bauen(gruppe, teile_fn=None, ao=True):
     for T in weitere:
         kv_setzen(T, baum, Pk, Nk, haut=haut)
         T['extras']['deckt'] = deckung(k, Nk, T, kanten)
-    out = aufteilen(k) + [augen] + weitere
+    out = aufteilen(k) + faeuste(k, fk, Cf, Nf, griff) + [augen] + weitere
     for T in out: print('  Teil', T['name'], len(T['P']['basis']), flush=True)
     return out
 
@@ -764,9 +976,12 @@ def probe(glb, bew_glb, ziel, formen, zeilen, farben=None):
         for o in sichtbar:
             verdeckt |= set((o.get('verdeckt') or '').split(',')); plaetze |= set((o.get('verdeckt_plaetze') or '').split(','))
         gezeigt = []
+        fz = fw.get('_faust', '')   # Hände, die zur Faust geschlossen sind ('r', 'l', 'rl')
         for o in meshes:
             nm = o.name.split('.')[0]
-            if nm.startswith('koerper'): zeigen = nm[8:] not in verdeckt
+            if nm.startswith('koerper'):
+                f, h = o.get('faust'), o.get('hand')
+                zeigen = (o.get('stueck') or nm[8:]) not in verdeckt and (f in fz if f else not (h and h in fz))
             else: zeigen = o in sichtbar and (o.get('platz') not in plaetze)
             if not zeigen: o.hide_render = True; o.hide_viewport = True; continue
             gezeigt.append(o)

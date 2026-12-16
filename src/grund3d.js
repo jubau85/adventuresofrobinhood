@@ -46,7 +46,7 @@ function g3DecktLesen(s) {
 }
 
 function g3Vorbereiten(g, gltf) {
-  const b = { st: 'ok', teile: new Map(), koerper: [], wurzel: null, namen: null, inverse: null };
+  const b = { st: 'ok', teile: new Map(), koerper: [], wurzel: null, namen: null, inverse: null, faust: {} };
   gltf.scene.traverse((o) => {
     if (!o.isSkinnedMesh) return;
     const ud = o.userData || {}, name = ud.name || o.name;
@@ -61,6 +61,8 @@ function g3Vorbereiten(g, gltf) {
       verdeckt: new Set((ud.verdeckt || '').split(',').filter(Boolean)), vplaetze: new Set((ud.verdeckt_plaetze || '').split(',').filter(Boolean)),
       farben: typeof ud.farben === 'string' ? JSON.parse(ud.farben) : ud.farben || {}, q: null, kv: null, kd: null };
     if (t.stueck) b.koerper.push(t); else b.teile.set(name, t);
+    // Faust je Hand (tools/grundfigur.py faeuste): ersetzt die offene Hand, sobald sie etwas hält; griff: Mitte des Griffs
+    if (ud.faust) b.faust[ud.faust] = typeof ud.griff === 'string' ? JSON.parse(ud.griff) : ud.griff || null;
   });
   if (!b.namen) throw new Error(`grund_${g}: kein Skelett`);
   return b;
@@ -135,7 +137,8 @@ function g3Faecher(t, tausch, konst) {
 }
 
 // Sichtbare Teile wie in der Probe (grundfigur.py probe): verdeckte Körperstücke und Plätze fallen weg. Das Merkmal
-// nennt nur sie (eine Frisur unter dem Helm ändert das Gitter nicht)
+// nennt nur sie (eine Frisur unter dem Helm ändert das Gitter nicht). a.faust: Hände, die etwas halten ('r', 'l', 'rl'),
+// zeigen die Faust statt der offenen Hand
 function g3Sicht(b, a) {
   const teile = a.teile.map((n) => b.teile.get(n)).filter(Boolean);
   const verdeckt = new Set(), plaetze = new Set();
@@ -143,8 +146,14 @@ function g3Sicht(b, a) {
   const sicht = teile.filter((t) => !plaetze.has(t.platz));
   const namen = sicht.map((t) => t.name).sort();
   const tausch = namen.filter((n) => a.tausch[n]).map((n) => `${n}=${a.tausch[n]}`).join(',');
-  for (const t of b.koerper) if (!verdeckt.has(t.stueck)) sicht.push(t);
-  return { sicht, sig: `${a.g}|${namen.join(',')}|${tausch}` };
+  const fz = a.faust || '';
+  for (const t of b.koerper) {
+    if (verdeckt.has(t.stueck)) continue;
+    const f = t.ud.faust, h = t.ud.hand;
+    if (f ? !fz.includes(f) : h && fz.includes(h) && b.faust[h]) continue;
+    sicht.push(t);
+  }
+  return { sicht, sig: `${a.g}|${namen.join(',')}|${tausch}|${fz}` };
 }
 
 function g3Bauen(T, b, a, sicht) {
@@ -361,7 +370,9 @@ const g3V = {
 // Lage des Knochens i in der Ruhelage (Bindung)
 function g3Bind(b, i) { const m = b.inverse[i].clone().invert().elements; return [m[12], m[13], m[14]]; }
 // Raum der Hand w ('r', 'l', 'rfuss') in der Ruhelage der Gruppe g (b: g3Basis): Knochen i, Ursprung o, Achsen X, Y, Z
-// (rechtshändig, links also mit Z zur Handfläche) und Maß s. Je Gruppe und Hand einmal
+// (rechtshändig, links also mit Z zur Handfläche) und Maß s. Je Gruppe und Hand einmal. Hat die Gruppe eine Faust, liegt
+// der Ursprung in der Mitte ihres Griffs (die Achsen bleiben, wie die Dinge gebaut sind); oHand: die Handfläche wie
+// ohne Faust (Schilde: ihr Griff liegt hinter dem Buckel, die Faust bleibt so dahinter)
 export function g3DingRaum(b, g, w) {
   const c = b.dingRaum || (b.dingRaum = {});
   if (c[w] !== undefined) return c[w];
@@ -380,7 +391,7 @@ export function g3DingRaum(b, g, w) {
       const i = b.namen.indexOf(w === 'l' ? 'LeftHand' : 'RightHand'), r = gr[w];
       if (i >= 0 && r) {
         const p = r[0], Y = V.norm(r[1]), e = V.sub(p, g3Bind(b, i)), X = V.norm(V.sub(e, V.mul(Y, V.dot(e, Y))));
-        L = { i, o: p, X, Y, Z: V.kreuz(X, Y), s };
+        L = { i, o: (b.faust && b.faust[w]) || p, oHand: p, X, Y, Z: V.kreuz(X, Y), s };
       }
     }
   }

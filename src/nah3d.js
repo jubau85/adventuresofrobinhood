@@ -660,7 +660,7 @@ function n3DingLage(j, e, S, so, ang, zeit, z, out, oo) {
     }
   }
   const dreh = (v) => [S[so] * v[0] + S[so + 1] * v[1] + S[so + 2] * v[2], S[so + 4] * v[0] + S[so + 5] * v[1] + S[so + 6] * v[2], S[so + 8] * v[0] + S[so + 9] * v[1] + S[so + 10] * v[2]];
-  const o = R.o, p = dreh(o);
+  const o = (H && H.art === 'schild' && R.oHand) || R.o, p = dreh(o);
   p[0] += S[so + 3]; p[1] += S[so + 7]; p[2] += S[so + 11];
   let ax = dreh(X), ay = dreh(Y), drehS = 0;
   if (H) {
@@ -1602,6 +1602,9 @@ function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu,
   const gb = g3Basis(a.g, n3.loader), b = n3Bewegungen(g3BewDatei(a.g));
   if (b === null && n3Bew.get(g3BewDatei(a.g)).st === 'fehler') return undefined;
   if (!gb || !b) return null;
+  // Hände mit einem Ding darin zeigen die Faust (grund3d.js g3Sicht); ein Wechsel baut Sicht und Gitter neu
+  const fz = dinge && g3DingeLaden(n3.loader) ? (dinge.r && g3Ding(dinge.r, 'r') ? 'r' : '') + (dinge.l && g3Ding(dinge.l, 'l') ? 'l' : '') : '';
+  if ((a.faust || '') !== fz) { a.faust = fz; a.sicht = null; a.m3 = null; }
   // Massen-3D: die geteilten Teile (n3MasseMalen), kein eigenes Gitter
   let gi = null, m3 = null;
   if (n3MasseAn() && n3Bank(gb, b).ok) { n3DeckPlatz(gb); m3 = g3MasseTeile(gb, a); }
