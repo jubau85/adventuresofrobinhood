@@ -1,6 +1,6 @@
 # Eigene Bewegungen der Grundfigur (tools/grundfigur.py), von Hand gesetzt: was die Meshy-Bibliothek nicht hat
 # (Armbrust anlegen und schießen, Armbrust mit dem Steigbügel spannen, Speerstoß mit Schild, Segnen, kniend Beten,
-# Sägen, Hacken auf dem Feld, Graben, Reiten mit Hieb und Stoß vom Pferd).
+# Sägen, Hacken auf dem Feld, Graben, ruhig Stehen, Reiten mit Hieb und Stoß vom Pferd).
 #
 # Jede Bewegung ist eine Folge von Schlüsselhaltungen über die Zeit. Eine Haltung nennt nur, was sich ändert:
 #   huefte    Drehung des Beckens (Grad um die Weltachsen: x + = nach vorn neigen, y + = zur linken Seite der Figur
@@ -364,6 +364,20 @@ def graben():
             (2.2, ansetzen)]
     return keys, 2.2, True
 
+def stehen_ruhig():
+    """Ruhig stehen (statt Meshy „Idle“, das sich umsieht und wegdreht): aufrecht, Füße hüftbreit, Knie locker, die Arme
+    hängen, die Daumen vorn; das Gewicht wandert langsam von einem Bein aufs andere, der Kopf sieht ein wenig umher."""
+    basis = dict(_stand((0.10, -0.03), (-0.10, 0.02), ld=8, rd=-8), huefte_ort=(0, 0, -0.012),
+                 rhand=(-0.21, 0.01, -0.52), rklinge=(0, -1, -0.35), rellbogen=(-0.25, 1, 0),
+                 lhand=(0.21, 0.01, -0.52), lklinge=(0, -1, -0.35), lellbogen=(0.25, 1, 0))
+    # Gewicht links: Becken nach links, die rechte Seite sinkt, der Rücken gleicht aus
+    links = dict(basis, huefte_ort=(0.012, 0, -0.014), huefte=(0, -1.5, 2), ruecken=(0, 1.5, -1), kopf=(0, 0, 6),
+                 rhand=(-0.21, 0.0, -0.52), lhand=(0.20, 0.02, -0.52))
+    rechts = dict(basis, huefte_ort=(-0.012, 0, -0.014), huefte=(0, 1.5, -2), ruecken=(0, -1.5, 1), kopf=(2, 0, -5),
+                  rhand=(-0.20, 0.02, -0.52), lhand=(0.21, 0.0, -0.52))
+    keys = [(0.0, links), (0.9, links), (2.0, rechts), (2.9, rechts), (4.0, links)]
+    return keys, 4.0, True
+
 # ---------------------------------------------------------------- Zu Pferd
 # Das Spiel (src/render.js drawModel3d) setzt die Hüftgelenke auf den Sattelpunkt des Pferdes; die Hüfte bleibt hier in
 # der Ruhelage. Oberschenkel nach vorn und außen um den Pferdeleib, Unterschenkel hängen am Bauch herab, die Fersen tief
@@ -422,10 +436,10 @@ def reiten_stich():
 
 BEWEGUNGEN = {
     'armbrust_schuss': armbrust_schuss, 'armbrust_spannen': armbrust_spannen, 'speer_stoss': speer_stoss,
-    'segnen': segnen, 'beten': beten, 'saegen': saegen, 'hacken_feld': hacken_feld, 'graben': graben,
+    'stehen_ruhig': stehen_ruhig, 'segnen': segnen, 'beten': beten, 'saegen': saegen, 'hacken_feld': hacken_feld, 'graben': graben,
     'reiten': reiten, 'reiten_waffe': reiten_waffe, 'reiten_schlag': reiten_schlag, 'reiten_stich': reiten_stich,
 }
-ZUSATZ = {'beten': _atem(1.5, 0.25), 'segnen': _atem(0.8, 0.25)}
+ZUSATZ = {'stehen_ruhig': _atem(1.0, 0.25), 'beten': _atem(1.5, 0.25), 'segnen': _atem(0.8, 0.25)}
 # Wer die Waffe trägt, wo es nicht die rechte Hand ist: [(ab Sekunde, Träger)], Träger 'r' (rechte Faust, Klinge aus dem
 # Daumen), 'l' (linke Faust) oder 'rfuss' (die Armbrust steht mit dem Bügel an den Zehen des rechten Fußes, Kolben nach oben zum
 # Leib geneigt: Richtung STUETZE_AUF in den Achsen der Figur). Das Spiel (src/nah3d.js, n3Griff) zeichnet die Waffe dort.

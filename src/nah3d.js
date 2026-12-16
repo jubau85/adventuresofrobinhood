@@ -28,6 +28,8 @@ const N3_MAX = 120;
 // Grenze je Bild, die sich nach der Zeit richtet: im Mittel über 12 ms für die 3D-Figuren weniger, unter 6 ms und
 // ausgeschöpft mehr (anfangs 48, höchstens N3_MAX, mindestens 6). Der Held zählt nicht mit.
 let n3Grenze = 48, n3Schnitt = 0;
+// Bögen backen (tools/fernbilder_backen.cjs): keine Grenzen je Bild, kein Überblenden und Nachdrehen, nie abschalten
+let n3Backen = false;
 // Höhe einer Figur in Figureneinheiten (render.js FIG3D_H) und Blickwinkel der Bögen (30° von oben, 45° gedreht)
 const N3_FIGH = 26, N3_EL = Math.PI / 6, N3_AZ = Math.PI / 4;
 // Überblenden zwischen zwei Bewegungen (Sekunden) und Drehgeschwindigkeit (je Sekunde ein Anteil des Restwinkels)
@@ -208,10 +210,8 @@ uniform vec4 g3BeinK;
 varying float vG3Bein;
 float g3Im(float i) { vec4 d = abs(g3BeinK - vec4(i)); return step(min(min(d.x, d.y), min(d.z, d.w)), 0.5); }
 `;
-const N3_GRUND_F = `
-uniform float g3BeinArt;
-varying float vG3Bein;
-uniform vec3 g3Pal[${G3_PAL}];
+// G3PAL(i): Farbe i der Palette (einzeln: Feld g3Pal, in Masse: aus der Textur der Figur)
+const N3_GRUND_FARBE = `
 uniform mediump sampler2DArray g3Kach;
 varying vec4 vG3C;
 varying vec4 vG3S;
@@ -219,7 +219,7 @@ varying vec3 vG3P;
 varying vec3 vG3N;
 varying float vG3K;
 vec3 g3Farbe() {
-  vec3 c = mix(mix(g3Pal[int(vG3S.x + 0.5)], g3Pal[int(vG3S.y + 0.5)], vG3C.y), g3Pal[int(vG3S.z + 0.5)], vG3C.z);
+  vec3 c = mix(mix(G3PAL(vG3S.x), G3PAL(vG3S.y), vG3C.y), G3PAL(vG3S.z), vG3C.z);
   if (vG3S.w < 254.5) {
     vec3 w = pow(abs(normalize(vG3N)), vec3(4.0));
     w /= w.x + w.y + w.z + 1e-5;
@@ -231,6 +231,12 @@ vec3 g3Farbe() {
   return c * vG3C.x;
 }
 `;
+const N3_GRUND_F = `
+uniform float g3BeinArt;
+varying float vG3Bein;
+uniform vec3 g3Pal[${G3_PAL}];
+#define G3PAL(i) g3Pal[int(i + 0.5)]
+${N3_GRUND_FARBE}`;
 let n3G = null;   // null: noch nicht angelegt, 'aus' (kein WebGL2) oder { mat, uni }
 function n3GrundStoff() {
   if (n3G) return n3G === 'aus' ? null : n3G;
@@ -256,9 +262,121 @@ function n3GrundStoff() {
       .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
   };
   mat.customProgramCacheKey = () => 'nah3d_grund';
-  n3G = { mat, uni };
+  n3G = { mat, uni, ...n3MasseStoff(uni) };
   return n3G;
 }
+
+// ---------------------------------------------------------------- Massen-3D: die Grundfigur auf der Grafikkarte
+// Je Figur ein Skelett mit Mischer zu rechnen und einzeln zu zeichnen kostet bei Hunderten Figuren zu viel. Darum liegen
+// die Bewegungen der Grundfigur als Knochenproben (N3_FPS je Sekunde) im Speicher (n3Bank, beim ersten Gebrauch einer
+// Bewegung gebacken). Je Bild mischt n3PoseMasse für jede Figur zwei Proben (beim Wechsel der Bewegung auch die der alten),
+// dreht sie in ihre Richtung und legt die Hautmatrizen samt Palette in eine Textur (n3Posen). Die Grafikkarte zeichnet
+// dann alle Figuren mit demselben Gitter in einem Aufruf (Instanzen, n3MasseMalen) in ihre Zellen der Sammelfläche.
+// Hände, Hüfte, Griff und Rahmen kommen aus denselben Proben. So sind die Figuren auf jeder Zoomstufe 3D.
+const N3_FPS = 30, N3_BACKEN_JE_BILD = 6;
+// Textur n3Posen: je Figur N3_TX Texel (N3_KN Knochen × 3 Zeilen der Hautmatrix, dahinter die Palette),
+// N3_JE_ZEILE Figuren je Zeile der N3_PB Texel breiten Textur
+const N3_KN = 24, N3_TX = N3_KN * 3 + G3_PAL, N3_PB = 2048, N3_JE_ZEILE = Math.floor(N3_PB / N3_TX);
+// Werte je Instanz (N3_IA): iMisch (Nummer in n3Posen, Wunde + 3 · Muster + 9 · Bein-Art), iZelle (Zelle auf der Fläche in
+// Bildpunkten von unten links), iKam (Blickebene links/unten in Metern, Bildpunkte je Meter), iForm (Körperformen),
+// iBein (Knochen des abgewandten Beins)
+const N3_IA = 20;
+const N3_MASSE_V = `
+attribute vec4 g3C;
+attribute vec4 g3S;
+attribute float g3K;
+attribute vec4 skinIndex;
+attribute vec4 skinWeight;
+attribute vec4 iMisch;
+attribute vec4 iZelle;
+attribute vec4 iKam;
+attribute vec4 iForm;
+attribute vec4 iBein;
+uniform highp sampler2D m3Posen;
+uniform vec2 m3Flaeche;
+varying vec4 vG3C;
+varying vec4 vG3S;
+varying vec3 vG3P;
+varying vec3 vG3N;
+varying float vG3K;
+varying vec3 vNahP;
+varying float vG3Bein;
+flat varying vec4 vM3Zelle;
+flat varying ivec2 vM3Pal;
+flat varying float vM3Art;
+flat varying float nahWunde;
+flat varying float nahWundeV;
+ivec2 m3Ort;
+mat4 m3Knochen(float b) {
+  ivec2 p = m3Ort + ivec2(int(b + 0.5) * 3, 0);
+  vec4 a = texelFetch(m3Posen, p, 0), c = texelFetch(m3Posen, p + ivec2(1, 0), 0), d = texelFetch(m3Posen, p + ivec2(2, 0), 0);
+  return mat4(a.x, c.x, d.x, 0.0, a.y, c.y, d.y, 0.0, a.z, c.z, d.z, 0.0, a.w, c.w, d.w, 1.0);
+}
+float g3Im(float i) { vec4 d = abs(iBein - vec4(i)); return step(min(min(d.x, d.y), min(d.z, d.w)), 0.5); }
+`;
+const N3_MASSE_HAUT = `
+int m3Nr = int(iMisch.x + 0.5), m3Z = m3Nr / ${N3_JE_ZEILE};
+m3Ort = ivec2((m3Nr - m3Z * ${N3_JE_ZEILE}) * ${N3_TX}, m3Z);
+mat4 m3Haut = m3Knochen(skinIndex.x) * skinWeight.x + m3Knochen(skinIndex.y) * skinWeight.y + m3Knochen(skinIndex.z) * skinWeight.z + m3Knochen(skinIndex.w) * skinWeight.w;
+`;
+const N3_MASSE_BEGINN = `
+vG3C = g3C; vG3S = g3S; vG3P = position; vG3N = normal; vG3K = g3K; vNahP = position;
+vG3Bein = skinWeight.x * g3Im(skinIndex.x) + skinWeight.y * g3Im(skinIndex.y) + skinWeight.z * g3Im(skinIndex.z) + skinWeight.w * g3Im(skinIndex.w);
+vM3Zelle = iZelle; vM3Pal = m3Ort + ivec2(${N3_KN * 3}, 0);
+float m3w = iMisch.y;
+vM3Art = floor(m3w / 9.0 + 0.01); m3w -= vM3Art * 9.0;
+nahWundeV = floor(m3w / 3.0 + 0.01); nahWunde = m3w - nahWundeV * 3.0;
+`;
+const N3_MASSE_FORM = `
+#ifdef USE_MORPHTARGETS
+for (int i = 0; i < MORPHTARGETS_COUNT; i++) { if (i < 4 && iForm[i] != 0.0) transformed += getMorph(gl_VertexID, i, 0).xyz * iForm[i]; }
+#endif
+`;
+// Senkrecht projiziert: die Blickebene (mvPosition.xy, Meter) über iKam in die Zelle iZelle der Fläche
+const N3_MASSE_PROJ = `
+vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+vec2 m3px = iZelle.xy + (mvPosition.xy - iKam.xy) * iKam.zw;
+gl_Position = vec4(m3px / m3Flaeche * 2.0 - 1.0, (projectionMatrix * mvPosition).z, 1.0);
+`;
+const N3_MASSE_F = `
+varying float vG3Bein;
+flat varying vec4 vM3Zelle;
+flat varying ivec2 vM3Pal;
+flat varying float vM3Art;
+uniform highp sampler2D m3Posen;
+#define G3PAL(i) texelFetch(m3Posen, vM3Pal + ivec2(int(i + 0.5), 0), 0).rgb
+${N3_GRUND_FARBE}`;
+function n3MasseStoff(uni) {
+  const T = n3.T;
+  const muni = { nahLivree: uni.nahLivree, nahMaske: uni.nahMaske, nahMaskeS: uni.nahMaskeS, nahMaskeAn: { value: 0 }, nahGradeAn: { value: 1 }, g3Kach: uni.g3Kach,
+    m3Posen: { value: null }, m3Flaeche: { value: new T.Vector2(256, 320) } };
+  const mmat = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8, metalness: 0 });
+  // Wunden je Figur statt für alle: aus der Instanz
+  const kopf = N3_KOPF.replace('uniform float nahWunde;\nuniform float nahWundeV;', 'flat varying float nahWunde;\nflat varying float nahWundeV;');
+  mmat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, muni);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${N3_MASSE_V}`)
+      .replace('#include <skinbase_vertex>', N3_MASSE_HAUT)
+      .replace('#include <skinnormal_vertex>', 'objectNormal = mat3(m3Haut) * objectNormal;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${N3_MASSE_BEGINN}`)
+      .replace('#include <morphtarget_vertex>', N3_MASSE_FORM)
+      .replace('#include <skinning_vertex>', 'transformed = (m3Haut * vec4(transformed, 1.0)).xyz;')
+      .replace('#include <project_vertex>', N3_MASSE_PROJ);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${kopf}\n${N3_MASSE_F}`)
+      // nur in der eigenen Zelle; Reiter in zwei Zellen (1 nur das abgewandte Bein, 2 alles andere)
+      .replace('#include <clipping_planes_fragment>', 'if (any(lessThan(gl_FragCoord.xy, vM3Zelle.xy)) || any(greaterThan(gl_FragCoord.xy, vM3Zelle.xy + vM3Zelle.zw))) discard;\n' +
+        'if (vM3Art > 0.5 && ((vG3Bein > 0.5) != (vM3Art < 1.5))) discard;\n#include <clipping_planes_fragment>')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = g3Farbe();')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vG3C.w > 0.5 ? 0.45 : 0.8;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w * 0.5;')
+      .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
+  };
+  mmat.customProgramCacheKey = () => 'nah3d_masse';
+  return { mmat, muni };
+}
+function n3MasseAn() { const g = n3GrundStoff(); return !!(g && g.mmat) && opts().masse3d === true; }
 
 function n3Modell(key) {
   let m = n3Modelle.get(key);
@@ -362,15 +480,20 @@ function n3Stellen(f, a, q, richtung, dreh, zeit = null) {
   }
   const dur = a.getClip().duration;
   a.time = Math.max(0, Math.min(dur - 1e-4, zeit ?? q * dur));
-  let fade = f.prev ? Math.min(1, (jetzt - f.f0) / N3_BLEND) : 1;
+  let fade = f.prev && !n3Backen ? Math.min(1, (jetzt - f.f0) / N3_BLEND) : 1;
   if (f.prev === a) fade = 1;
   for (const [, x] of f.acts) x.setEffectiveWeight(x === a ? fade : x === f.prev && fade < 1 ? 1 - fade : 0);
   if (f.prev && fade < 1) f.prev.time = f.prevT; else f.prev = null;
   f.mixer.update(0);
-  // Richtung d der Bögen ist um d·45° gedreht
+  n3Drehen(f, richtung, dreh, jetzt);
+  f.root.rotation.set(0, f.ang || 0, 0);
+  f.root.updateMatrixWorld(true);
+}
+// Richtung d der Bögen ist um d·45° gedreht; stufenlos und gedämpft dorthin drehen
+function n3Drehen(f, richtung, dreh, jetzt) {
   if (richtung) {
     const ziel = Math.atan2(richtung[0], richtung[1]);
-    if (f.ang === null) f.ang = ziel;
+    if (f.ang === null || n3Backen) f.ang = ziel;
     else {
       const dt = Math.min(0.25, Math.max(0, jetzt - (f.t || jetzt)));
       let d = ziel - f.ang;
@@ -379,13 +502,11 @@ function n3Stellen(f, a, q, richtung, dreh, zeit = null) {
     }
   }
   f.t = jetzt;
-  f.root.rotation.set(0, f.ang || 0, 0);
-  f.root.updateMatrixWorld(true);
 }
 // Ausschnitt um die Knochen (Blickebene, Meter) mit Rand: Größe in Bildpunkten, Kameragrenzen und Lage in
 // Figureneinheiten relativ zum Fußpunkt. upm: Figureneinheiten je Meter, obenK: zusätzlicher Rand oben
 function n3Rahmen(j, f, upm, rand, obenK) {
-  const s = j.ss * upm, v = n3.v;
+  const v = n3.v;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   // Die Weltmatrizen sind schon gerechnet (updateMatrixWorld): nur ablesen, nicht je Knochen neu rechnen
   for (const bo of f.alle) {
@@ -393,6 +514,11 @@ function n3Rahmen(j, f, upm, rand, obenK) {
     const vx = v.dot(n3.rechts), vy = v.dot(n3.oben);
     if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
   }
+  n3Zelle(j, x0, x1, y0, y1, upm, rand, obenK);
+}
+// Zelle aus den Grenzen der Knochen in der Blickebene (Meter)
+function n3Zelle(j, x0, x1, y0, y1, upm, rand, obenK) {
+  const s = j.ss * upm;
   x0 -= rand; x1 += rand; y0 -= rand; y1 += rand * obenK;
   let W = Math.ceil((x1 - x0) * s), H = Math.ceil((y1 - y0) * s), sk = 1;
   if (W > 1024 || H > 1024) { sk = 1024 / Math.max(W, H); W = Math.ceil(W * sk); H = Math.ceil(H * sk); }
@@ -438,6 +564,225 @@ function n3PoseGrund(j) {
   }
   j.kn._griff = n3Griff(j, f, upm, zeit);
   return true;
+}
+// Knochenbank einer Grundfigur (gb: Körper aus grund3d.js, b: ihre Bewegungen): Skelett zum Backen, Bindung, Ruhelage
+// der Knochen und je gebackener Bewegung { n Proben, dur, m: Hautmatrizen (je Probe und Knochen drei Zeilen) }
+function n3Bank(gb, b) {
+  if (gb.bank) return gb.bank;
+  const T = n3.T, root = new T.Group(), wurzel = gb.wurzel.clone(true), nach = new Map();
+  root.add(wurzel);
+  wurzel.traverse((o) => { if (o.isBone) nach.set(o.name, o); });
+  const alle = gb.namen.map((n) => nach.get(n)), B = alle.length;
+  const bind = gb.inverse.map((m) => m.clone().invert());
+  const ruhe = new Float32Array(B * 3);
+  bind.forEach((m, i) => { ruhe[i * 3] = m.elements[12]; ruhe[i * 3 + 1] = m.elements[13]; ruhe[i * 3 + 2] = m.elements[14]; });
+  const nr = (n) => gb.namen.indexOf(n);
+  const punkte = Object.fromEntries([...N3_PUNKTE, 'RightToeBase'].map((n) => [n, nr(n)]).filter((x) => x[1] >= 0));
+  // Griff (n3Griff): Weltmatrizen der Knochen, die er liest, und die Drehung der Figur
+  const falsch = { knochen: {}, root: { matrixWorld: new T.Matrix4() }, S: new T.Matrix4() };
+  for (const n of ['RightHand', 'LeftHand', 'RightToeBase', 'Hips', 'Head']) if (punkte[n] != null) falsch.knochen[n] = { matrixWorld: new T.Matrix4(), i: punkte[n] };
+  gb.bank = { B, root, alle, bind, ruhe, punkte, falsch, b, mixer: new T.AnimationMixer(root), clips: new Map(),
+    bein: { Left: N3_BEIN.Left.map(nr), Right: N3_BEIN.Right.map(nr) }, ok: B <= N3_KN && !alle.includes(undefined) };
+  return gb.bank;
+}
+let n3Gebacken = 0;
+function n3BankClip(k, name) {
+  let c = k.clips.get(name);
+  if (c) return c;
+  if (n3Gebacken >= N3_BACKEN_JE_BILD && !n3Backen) return null;
+  const clip = k.b.clips.get(name);
+  if (!clip) return null;
+  n3Gebacken++;
+  const T = n3.T, dur = clip.duration, n = Math.max(2, Math.ceil(dur * N3_FPS) + 1), B = k.B, m = new Float32Array(n * B * 12);
+  const a = k.mixer.clipAction(clip), M = new T.Matrix4(), inv = k.bind.map((x) => x.clone().invert());
+  a.reset(); a.play(); a.setEffectiveWeight(1);
+  for (let s = 0; s < n; s++) {
+    a.time = Math.min(dur - 1e-4, (s / (n - 1)) * dur);
+    k.mixer.update(0);
+    k.root.updateMatrixWorld(true);
+    for (let i = 0; i < B; i++) {
+      const e = M.multiplyMatrices(k.alle[i].matrixWorld, inv[i]).elements, o = (s * B + i) * 12;
+      m[o] = e[0]; m[o + 1] = e[4]; m[o + 2] = e[8]; m[o + 3] = e[12];
+      m[o + 4] = e[1]; m[o + 5] = e[5]; m[o + 6] = e[9]; m[o + 7] = e[13];
+      m[o + 8] = e[2]; m[o + 9] = e[6]; m[o + 10] = e[10]; m[o + 11] = e[14];
+    }
+  }
+  a.stop(); k.mixer.uncacheAction(clip);
+  c = { n, dur, m };
+  k.clips.set(name, c);
+  return c;
+}
+const n3Leute = new Map();   // Figur -> Lage auf der Grafikkarte { k, ang, t, cur, zeit, prev, prevZ, f0, fern, bild, gi }
+let n3Slot = 0, n3Posen = null;
+const n3Pos = new Float32Array(N3_KN * 3), n3W = new Float32Array(12);
+function n3PosenPlatz(n) {
+  const zeilen = Math.ceil(n / N3_JE_ZEILE);
+  if (n3Posen && n3Posen.zeilen >= zeilen) return;
+  const T = n3.T, z = Math.max(16, 2 ** Math.ceil(Math.log2(zeilen)));
+  const data = new Float32Array(N3_PB * z * 4);
+  if (n3Posen) { data.set(n3Posen.data); n3Posen.tex.dispose(); }
+  const tex = new T.DataTexture(data, N3_PB, z, T.RGBAFormat, T.FloatType);
+  tex.minFilter = tex.magFilter = T.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  n3Posen = { data, tex, zeilen: z };
+}
+// Hautmatrizen zur Zeit zeit (zwischen zwei Proben), beim Wechsel mit der alten Bewegung p zur Zeit pz überblendet, um
+// ang gedreht, nach P ab o0
+function n3Mischen(k, c, zeit, p, pz, fade, ang, P, o0) {
+  const B = k.B, w = n3W, m = c.m;
+  const fa = (zeit / c.dur) * (c.n - 1), a0 = Math.min(c.n - 1, Math.floor(fa)), a1 = Math.min(c.n - 1, a0 + 1), fr = fa - a0;
+  let pm = null, p0 = 0, p1 = 0, pr = 0;
+  if (p && fade < 1) {
+    const fb = (Math.max(0, Math.min(p.dur, pz)) / p.dur) * (p.n - 1), b0 = Math.min(p.n - 1, Math.floor(fb));
+    pm = p.m; p0 = b0 * B * 12; p1 = Math.min(p.n - 1, b0 + 1) * B * 12; pr = fb - b0;
+  }
+  const A0 = a0 * B * 12, A1 = a1 * B * 12, cs = Math.cos(ang), sn = Math.sin(ang);
+  for (let i = 0; i < B; i++) {
+    const q = i * 12;
+    for (let e = 0; e < 12; e++) {
+      const x = m[A0 + q + e];
+      let v = x + (m[A1 + q + e] - x) * fr;
+      if (pm) { const y = pm[p0 + q + e], u = y + (pm[p1 + q + e] - y) * pr; v = u + (v - u) * fade; }
+      w[e] = v;
+    }
+    // um Y drehen: x' = cos·x + sin·z, z' = −sin·x + cos·z (auch die Verschiebung)
+    const o = o0 + i * 12;
+    for (let e = 0; e < 4; e++) {
+      P[o + e] = cs * w[e] + sn * w[8 + e];
+      P[o + 4 + e] = w[4 + e];
+      P[o + 8 + e] = cs * w[8 + e] - sn * w[e];
+    }
+  }
+}
+function n3PoseMasse(j) {
+  const k = n3Bank(j.gb, j.b);
+  if (!k.ok) return n3PoseGrund(j);
+  const c = n3BankClip(k, j.bew.name);
+  if (!c) return false;
+  const jetzt = performance.now() / 1000;
+  let s = n3Leute.get(j.u);
+  if (!s || s.k !== k) { s = { k, ang: null, t: 0, cur: null, zeit: 0, prev: null, prevZ: 0, f0: 0, fern: null }; n3Leute.set(j.u, s); }
+  s.bild = n3Bild; s.gi = j.gi;
+  const zeit = Math.max(0, Math.min(c.dur, g3Zeit(j.bew, j.q, j.lauf)));
+  if (s.cur !== c) { if (s.cur) { s.prev = s.cur; s.prevZ = s.zeit; s.f0 = jetzt; } s.cur = c; }
+  s.zeit = zeit;
+  const fade = s.prev && s.prev !== c && !n3Backen ? Math.min(1, (jetzt - s.f0) / N3_BLEND) : 1;
+  if (fade >= 1) s.prev = null;
+  // Reiter wenden mit dem Pferd (dessen Bild hat acht feste Richtungen), sonst gedämpft
+  n3Drehen(s, j.richtung, j.reiter ? 1e3 : N3_DREH, jetzt);
+  const ang = s.ang || 0, nr = n3Slot++;
+  n3PosenPlatz(nr + 1);
+  const P = n3Posen.data, o0 = (Math.floor(nr / N3_JE_ZEILE) * N3_PB + (nr % N3_JE_ZEILE) * N3_TX) * 4;
+  n3Mischen(k, c, zeit, s.prev, s.prevZ, fade, ang, P, o0);
+  // Palette hinter die Knochen
+  const pal = g3Palette(n3.T, j.a, j.gi, j.farbe, n3.c), op = o0 + N3_KN * 12;
+  for (let i = 0; i < G3_PAL; i++) { P[op + i * 4] = pal[i * 3]; P[op + i * 4 + 1] = pal[i * 3 + 1]; P[op + i * 4 + 2] = pal[i * 3 + 2]; P[op + i * 4 + 3] = 1; }
+  // Lage der Knochen (Hautmatrix × Ruhelage), daraus Zelle und Punkte für render.js
+  const R = n3.rechts, O = n3.oben, upm = N3_FIGH / (1.8 * Math.cos(N3_EL)), ru = k.ruhe, pos = n3Pos;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < k.B; i++) {
+    const o = o0 + i * 12, rx = ru[i * 3], ry = ru[i * 3 + 1], rz = ru[i * 3 + 2];
+    const px = P[o] * rx + P[o + 1] * ry + P[o + 2] * rz + P[o + 3];
+    const py = P[o + 4] * rx + P[o + 5] * ry + P[o + 6] * rz + P[o + 7];
+    const pz = P[o + 8] * rx + P[o + 9] * ry + P[o + 10] * rz + P[o + 11];
+    pos[i * 3] = px; pos[i * 3 + 1] = py; pos[i * 3 + 2] = pz;
+    const vx = px * R.x + py * R.y + pz * R.z, vy = px * O.x + py * O.y + pz * O.z;
+    if (vx < x0) x0 = vx; if (vx > x1) x1 = vx; if (vy < y0) y0 = vy; if (vy > y1) y1 = vy;
+  }
+  n3Zelle(j, x0, x1, y0, y1, upm, 0.32, 1.2);
+  j.kn = {};
+  for (const n in k.punkte) {
+    const i = k.punkte[n], px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+    j.kn[n] = { x: (px * R.x + py * R.y + pz * R.z) * upm, y: -(px * O.x + py * O.y + pz * O.z) * upm };
+  }
+  // Griff aus den Weltmatrizen der Hände (Hautmatrix × Bindung)
+  const fk = k.falsch, S = fk.S;
+  fk.root.matrixWorld.makeRotationY(ang);
+  for (const n in fk.knochen) {
+    const kn = fk.knochen[n], o = o0 + kn.i * 12;
+    S.set(P[o], P[o + 1], P[o + 2], P[o + 3], P[o + 4], P[o + 5], P[o + 6], P[o + 7], P[o + 8], P[o + 9], P[o + 10], P[o + 11], 0, 0, 0, 1);
+    kn.matrixWorld.multiplyMatrices(S, k.bind[kn.i]);
+  }
+  j.kn._griff = n3Griff(j, fk, upm, zeit);
+  // Reiter: das Bein weiter weg von der Kamera, mit etwas Spiel (wie n3FernBein)
+  if (j.reiter) {
+    const Bl = n3.blick, iL = k.bein.Left[0], iR = k.bein.Right[0];
+    if (iL >= 0 && iR >= 0) {
+      const l = pos[iL * 3] * Bl.x + pos[iL * 3 + 1] * Bl.y + pos[iL * 3 + 2] * Bl.z, r = pos[iR * 3] * Bl.x + pos[iR * 3 + 1] * Bl.y + pos[iR * 3 + 2] * Bl.z;
+      if (!s.fern || Math.abs(l - r) > 0.03) s.fern = l > r ? 'Left' : 'Right';
+      j.bein = k.bein[s.fern];
+    } else j.bein = null;
+  }
+  j.masse = { nr, form: g3Formen(j.a) };
+  return true;
+}
+// Gitter gi als Instanzen: Merkmale des Gitters geteilt, dazu je Figur N3_IA Werte (wächst nach Bedarf)
+function n3MasseGitter(gi, n) {
+  let m = gi.masse;
+  if (m && m.cap >= n) return m;
+  const T = n3.T, cap = Math.max(32, 2 ** Math.ceil(Math.log2(n)));
+  const buf = new T.InstancedInterleavedBuffer(new Float32Array(cap * N3_IA), N3_IA, 1);
+  buf.setUsage(T.DynamicDrawUsage);
+  let geo = m && m.geo;
+  if (!geo) {
+    geo = new T.InstancedBufferGeometry();
+    for (const name in gi.geo.attributes) geo.setAttribute(name, gi.geo.attributes[name]);
+    geo.setIndex(gi.geo.index);
+    geo.morphAttributes.position = gi.geo.morphAttributes.position;
+    geo.morphTargetsRelative = true;
+  }
+  ['iMisch', 'iZelle', 'iKam', 'iForm', 'iBein'].forEach((name, i) => geo.setAttribute(name, new T.InterleavedBufferAttribute(buf, 4, i * 4)));
+  const mesh = m ? m.mesh : new T.Mesh(geo, n3G.mmat);
+  mesh.frustumCulled = false;
+  m = { geo, buf, mesh, cap, n: 0 };
+  gi.masse = m;
+  // grund3d.js g3GitterFuer: wird das Gitter verworfen, auch diese Fassung
+  gi.weg = () => { geo.dispose(); gi.masse = null; };
+  return m;
+}
+// Alle Figuren der Masse in einem Aufruf je Gitter auf die Fläche
+function n3MasseMalen(platz) {
+  const T = n3.T, r = n3.renderer, je = new Map();
+  for (const j of platz) {
+    if (!j.masse) continue;
+    let l = je.get(j.gi);
+    if (!l) { l = []; je.set(j.gi, l); }
+    l.push(j);
+  }
+  if (!je.size) return;
+  // Hautmatrizen und Paletten: nur die benutzten Zeilen hochladen
+  const zeilen = Math.ceil(n3Slot / N3_JE_ZEILE);
+  r.copyTextureToTexture(new T.Vector2(0, 0), new T.DataTexture(n3Posen.data.subarray(0, zeilen * N3_PB * 4), N3_PB, zeilen, T.RGBAFormat, T.FloatType), n3Posen.tex);
+  n3G.muni.m3Posen.value = n3Posen.tex;
+  n3G.muni.m3Flaeche.value.set(n3.w, n3.h);
+  const netze = [];
+  for (const [gi, l] of je) {
+    let n = 0;
+    for (const j of l) n += j.bein ? 2 : 1;
+    const m = n3MasseGitter(gi, n), a = m.buf.array;
+    let o = 0;
+    const setze = (j, x, art) => {
+      const mm = j.masse, f = mm.form, c = j.cam;
+      a[o] = mm.nr; a[o + 1] = Math.min(2, j.wunde | 0) + 3 * ((j.muster | 0) % 3) + 9 * art; a[o + 2] = 0; a[o + 3] = 0;
+      a[o + 4] = x; a[o + 5] = n3.h - j.y - j.H; a[o + 6] = j.W; a[o + 7] = j.H;
+      a[o + 8] = c[0]; a[o + 9] = c[2]; a[o + 10] = j.W / (c[1] - c[0]); a[o + 11] = j.H / (c[3] - c[2]);
+      for (let i = 0; i < 4; i++) a[o + 12 + i] = f[i] || 0;
+      for (let i = 0; i < 4; i++) a[o + 16 + i] = art && j.bein ? j.bein[i] : -9;
+      o += N3_IA;
+    };
+    for (const j of l) {
+      if (j.bein) { setze(j, j.x, 1); setze(j, j.x + j.W + N3_RAND, 2); }
+      else setze(j, j.x, 0);
+    }
+    m.geo.instanceCount = n;
+    m.buf.updateRange.offset = 0; m.buf.updateRange.count = o;
+    m.buf.needsUpdate = true;
+    netze.push(m.mesh);
+  }
+  r.setScissorTest(false);
+  r.setViewport(0, 0, n3.w, n3.h);
+  for (const x of netze) n3.scene.add(x);
+  r.render(n3.scene, n3.cam);
+  for (const x of netze) n3.scene.remove(x);
 }
 // Reiter: welches Bein liegt weiter weg von der Kamera (hinter dem Pferdeleib)? Mit etwas Spiel, damit es von vorn und
 // hinten (beide gleich weit) nicht hin und her springt. Gibt die Knochennummern dieses Beins (für g3BeinK).
@@ -513,8 +858,9 @@ function n3Bogen() {
   n3Fertig.clear();
   if (typeof n3 !== 'object' || !n3Wunsch.size) { n3Wunsch.clear(); return; }
   const t0 = performance.now();
-  const auf = [];
-  for (const j of n3Wunsch.values()) if (j.art === 'tier' ? n3PoseTier(j) : j.art === 'grund' ? n3PoseGrund(j) : n3PoseFigur(j)) auf.push(j);
+  const auf = [], masse = n3MasseAn();
+  n3Slot = 0;
+  for (const j of n3Wunsch.values()) if (j.art === 'tier' ? n3PoseTier(j) : j.art === 'grund' ? (masse ? n3PoseMasse(j) : n3PoseGrund(j)) : n3PoseFigur(j)) auf.push(j);
   n3Wunsch.clear();
   if (!auf.length) return;
   auf.sort((a, b) => (b.held ? 1 : 0) - (a.held ? 1 : 0) || b.H - a.H);
@@ -541,6 +887,12 @@ function n3Bogen() {
   r.clear();
   r.setScissorTest(true);
   for (const j of platz) {
+    if (j.masse) {
+      // zeichnet n3MasseMalen gleich für alle auf einmal
+      n3Fertig.set(j.u, { key: j.key, x: j.bein ? j.x + j.W + N3_RAND : j.x, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh,
+        kn: j.kn, bew: j.bew.name });
+      continue;
+    }
     cam.left = j.cam[0]; cam.right = j.cam[1]; cam.bottom = j.cam[2]; cam.top = j.cam[3];
     cam.updateProjectionMatrix();
     const uni = j.art === 'grund' ? n3G.uni : j.m.uni;
@@ -574,6 +926,7 @@ function n3Bogen() {
     n3Fertig.set(j.u, { key: j.key, x: x0, xb: j.bein ? j.x : null, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null,
       bew: j.bew ? j.bew.name : null });
   }
+  if (masse) n3MasseMalen(platz);
   // Neue Fassung für gpu2d.js: einmal je Bild hochladen statt bei jedem Zeichnen
   n3.canvas.__gv = (n3.canvas.__gv | 0) + 1;
   n3Ms += performance.now() - t0;
@@ -592,7 +945,7 @@ export function nah3dNeuesBild() {
   n3Bild++;
   nah3dStats.figuren = n3ImBild; n3ImBild = 0;
   nah3dStats.ms = n3Ms; nah3dStats.msGesamt += n3Ms;
-  if (nah3dStats.figuren) {
+  if (nah3dStats.figuren && !n3Backen) {
     n3Schnitt = n3Schnitt * 0.9 + n3Ms * 0.1;
     if (n3Bild % 10 === 0) {
       // in Schritten von etwa einem Zehntel, damit die Grenze rasch dorthin kommt, wo sie hingehört
@@ -602,12 +955,15 @@ export function nah3dNeuesBild() {
     // Selbst mit wenigen Figuren zu langsam (etwa ohne Grafikkarte): ganz abschalten, die Bögen übernehmen
     if (n3Grenze <= 6 && n3Schnitt > 30 && typeof n3 === 'object') {
       console.warn('3D-Nahansicht zu langsam, bleibe bei den Bögen');
-      n3.renderer.dispose(); n3Fig.clear(); n3Wunsch.clear(); n3Fertig.clear(); n3 = 'zu langsam';
+      n3.renderer.dispose(); n3Fig.clear(); n3Leute.clear(); n3Wunsch.clear(); n3Fertig.clear(); n3 = 'zu langsam';
     }
   }
   nah3dStats.grenze = n3Grenze; n3Ms = 0;
-  if (n3Bild % 60 === 0) for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Weg(u, f);
-  n3Neu = 0;
+  if (n3Bild % 60 === 0) {
+    for (const [u, f] of n3Fig) if (n3Bild - f.bild > 120) n3Weg(u, f);
+    for (const [u, f] of n3Leute) if (n3Bild - f.bild > 120) n3Leute.delete(u);
+  }
+  n3Neu = 0; n3Gebacken = 0;
   n3Bogen();
 }
 
@@ -630,7 +986,7 @@ export function nah3dAn(zoom) {
 export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null, g3 = null, reiter = false) {
   if (typeof n3 !== 'object') return null;
   const held = u.kind === 'player', neu = !n3Wunsch.has(u);
-  if (neu && !held && n3ImBild >= n3Grenze) return null;
+  if (neu && !held && !n3Backen && n3ImBild >= n3Grenze) return null;
   const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter);
   if (gr !== undefined) return gr || null;
   const M = NAH3D_FIG[key], BW = M && NAH3D_BEW[M.grund];
@@ -650,7 +1006,12 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
 // ohne WebGL2, abgeschaltet, Datei fehlt), null heißt Bogen (lädt noch oder kein neues Gitter mehr in diesem Bild)
 let n3Neu = 0;
 const N3_NEU_JE_BILD = 3;
-function n3GrundSigs() { const s = new Set(); for (const f of n3Fig.values()) if (f.grund) s.add(f.gi.sig); return s; }
+function n3GrundSigs() {
+  const s = new Set();
+  for (const f of n3Fig.values()) if (f.grund) s.add(f.gi.sig);
+  for (const f of n3Leute.values()) if (f.gi) s.add(f.gi.sig);
+  return s;
+}
 function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3, reiter) {
   if (u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
   const a = g3Aussehen(u, key);
@@ -664,7 +1025,7 @@ function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu,
   if (b === null && n3Bew.get(g3BewDatei(a.g)).st === 'fehler') return undefined;
   if (!gb || !b) return null;
   // Ein neues Gitter kostet einige Millisekunden: höchstens N3_NEU_JE_BILD je Bild, die übrigen Figuren bleiben solange Bögen
-  const gi = g3GitterFuer(n3.T, gb, a, n3GrundSigs, n3Neu < N3_NEU_JE_BILD);
+  const gi = g3GitterFuer(n3.T, gb, a, n3GrundSigs, n3Backen || n3Neu < N3_NEU_JE_BILD);
   if (!gi) return null;
   if (gi.neu) { gi.neu = false; n3Neu++; }
   if (neu) n3ImBild++;
@@ -705,6 +1066,8 @@ if (typeof window !== 'undefined') {
   window.__nah3d = () => ({ ...nah3dStats, zustand: n3 && typeof n3 === 'object' ? 'bereit' : n3, figurenGesamt: n3Fig.size,
     modelle: [...n3Modelle].map(([k, m]) => `${k}:${m.st}`), bewegungen: [...n3Bew].map(([k, b]) => `${k}:${b.st}`),
     grund: { stoff: n3G && typeof n3G === 'object' ? 'ok' : n3G, figuren: [...n3Fig.values()].filter((f) => f.grund).length, ...g3Stand() } });
+  // Bögen backen: an oder aus (tools/fernbilder_backen.cjs)
+  window.__nah3dBacken = (an) => { n3Backen = !!an; };
   // Für Proben: wie die Einheit u zuletzt gezeichnet wurde (Modell, Bewegung der Grundfigur, Griff aus dem Skelett)
   window.__nah3dWer = (u) => {
     let e = n3Fertig.get(u), gleich = true;

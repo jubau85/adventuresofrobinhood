@@ -7831,7 +7831,8 @@ function modelFor(u, m) {
   else if (u.female) key = RITTERIN[r] || 'ritterin';
   // leichte Reiter im Lederwams (Ungarn, Pruzzen, Berber) sind keine Ritter in Kette und Topfhelm
   // Andalusische Panzerreiter und Statthalter (Almohaden) reiten im Kettenhemd mit Turbanhelm, nicht als Ritter
-  else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams' && soldRegion(u) !== 'sarazen')) key = 'held_ritter';
+  // Ritter der Herren: aus der Grundfigur gebackene Bögen (FIG3D.ritter), nah die Grundfigur held_ritter (drawModel3d)
+  else if (r === 'kettenruestung' || (u.cls === 'ritter' && r !== 'lederwams' && soldRegion(u) !== 'sarazen')) key = FIG3D.ritter ? 'ritter' : 'held_ritter';
   else if (u.cls === 'bandit' || u.cls === 'waldlaeufer' || u.look === 'bandit' || u.look === 'wald') key = r === 'kettenhemd' || r === 'schuppenpanzer' ? SOLDAT[r] : 'jaeger';
   else if (u.look === 'bauer') key = 'bauer';
   else if (u.look === 'pilger' || u.look === 'bischof' || u.look === 'kleriker') key = modelReady('geistlicher') ? 'geistlicher' : 'bauer';
@@ -7911,8 +7912,13 @@ function modelAnim(u, key, m) {
   const M = model3d(key).M.bewegungen, has = (a) => modelHas(key, a);
   // q: stufenloser Anteil der Bewegung (0…1) für die 3D-Nahansicht (nah3d.js), frame: Bild des Bogens
   const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))), q: Math.max(0, Math.min(1, p)) }; };
-  // z: Zyklen fortlaufend (die Grundfigur in nah3d.js hat andere Zykluslängen als die Bögen und rechnet daraus selbst)
-  const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t), z: t }; };
+  // z: Zyklen fortlaufend (die Grundfigur in nah3d.js hat andere Zykluslängen als die Bögen und rechnet daraus selbst);
+  // takt: die aus der Grundfigur gebackenen Gangarten zeigen je Bogen einen Doppelschritt, der takt-mal je Zyklus kommt
+  const loop = (a, t) => {
+    const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 };
+    const tb = t * (A.takt || 1);
+    return { anim: a, frame: ((Math.floor(tb * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t), z: t };
+  };
   // g3: dieselbe Lage für die Bögen, die Grundfigur (nah3d.js) zeigt ihre eigene Bewegung name zum Anteil q oder zur Uhr s
   const g3 = (r, name, q, s) => { r.g3 = { name, q, s }; return r; };
   const it = ITEMS[u.eq && u.eq.waffe];
@@ -8288,7 +8294,7 @@ function drawModel3d(c, u, L, m, key) {
     const rd = m ? dir : u._dir;
     const ri = rd != null ? [Math.sin(rd * Math.PI / 4), Math.cos(rd * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
     // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
-    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m);
+    n3f = nah3dFigur(u, key === 'ritter' ? 'held_ritter' : key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m);
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;

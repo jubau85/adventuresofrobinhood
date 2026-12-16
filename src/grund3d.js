@@ -226,7 +226,7 @@ export function g3GitterFuer(T, b, a, benutzt, darf) {
     if (g3Gitter.size >= G3_GITTER_MAX) {
       const frei = benutzt ? benutzt() : new Set();
       const alt = [...g3Gitter.values()].filter((x) => !frei.has(x.sig)).sort((x, y) => x.bild - y.bild);
-      for (const x of alt.slice(0, Math.max(1, g3Gitter.size - G3_GITTER_MAX + 8))) { x.geo.dispose(); g3Gitter.delete(x.sig); }
+      for (const x of alt.slice(0, Math.max(1, g3Gitter.size - G3_GITTER_MAX + 8))) { x.geo.dispose(); if (x.weg) x.weg(); g3Gitter.delete(x.sig); }
     }
     const t0 = performance.now();
     e = { sig: a.sicht.sig, ...g3Bauen(T, b, a, a.sicht.sicht), bild: 0, neu: true };
@@ -518,6 +518,10 @@ export function g3Bewegung(g, key, anim) {
   let name = anim;
   if (g === 'frau' && (anim === 'gehen' || anim === 'aufheben') && B[`${anim}_frau`]) name = `${anim}_frau`;
   else if (key === 'bettler' && anim === 'gehen') name = 'gehen_alt';
+  // Meshy „Idle“ (stehen) schaut sich um, dreht den Leib bis 90° weg und hebt ein Bein, „Idle_02“ steht breitbeinig
+  // geduckt: ruhig steht die eigene Bewegung „stehen_ruhig“ (tools/grund_bewegungen.py)
+  else if (anim === 'stehen' && B.stehen_ruhig) name = 'stehen_ruhig';
+  else if (anim === 'stehen' && B.stehen2) name = 'stehen2';
   if (!B[name] && G3_ERSATZ[anim]) name = G3_ERSATZ[anim];
   if (!B[name]) return null;
   let gang = G3_GANG[name] || null;
