@@ -1,6 +1,6 @@
 # Eigene Bewegungen der Grundfigur (tools/grundfigur.py), von Hand gesetzt: was die Meshy-Bibliothek nicht hat
 # (Armbrust anlegen und schießen, Armbrust mit dem Steigbügel spannen, Speerstoß mit Schild, Segnen, kniend Beten,
-# Sägen, Hacken auf dem Feld, Graben).
+# Sägen, Hacken auf dem Feld, Graben, Reiten mit Hieb und Stoß vom Pferd).
 #
 # Jede Bewegung ist eine Folge von Schlüsselhaltungen über die Zeit. Eine Haltung nennt nur, was sich ändert:
 #   huefte    Drehung des Beckens (Grad um die Weltachsen: x + = nach vorn neigen, y + = zur linken Seite der Figur
@@ -361,9 +361,65 @@ def graben():
             (2.2, ansetzen)]
     return keys, 2.2, True
 
+# ---------------------------------------------------------------- Zu Pferd
+# Das Spiel (src/render.js drawModel3d) setzt die Hüfte auf den Sattelpunkt des Pferdes; die Hüfte bleibt hier in der
+# Ruhelage. Oberschenkel nach vorn und außen um den Pferdeleib, Unterschenkel hängen am Bauch herab, die Fersen tief im
+# Bügel. Die Linke führt die Zügel vor dem Sattelknauf.
+def _sitz(**w):
+    s = dict(lfuss_w=(0.29, -0.12, 0.18), rfuss_w=(-0.29, -0.12, 0.18), lfuss_neig=-12, rfuss_neig=-12, lfuss_dreh=8, rfuss_dreh=-8,
+             lknie=(0.45, -1, 0.25), rknie=(-0.45, -1, 0.25), huefte=(-2, 0, 0), ruecken=(4, 0, 0), hals=(0, 0, 0), kopf=(4, 0, 0),
+             lhand_w=(0.07, -0.34, 1.10), lklinge=(0, -1, 0.6), lellbogen=(1, 0.6, -0.6))
+    s.update(w)
+    return s
+
+def _wippen(a, b, dauer=1.0):
+    """Schleife: a am Anfang und Ende, b in der Mitte (der Reiter federt einmal je halbem Pferdeschritt)."""
+    return [(0.0, a), (dauer / 2, b), (dauer, a)], dauer, True
+
+def reiten():
+    """Im Sattel, beide Hände an den Zügeln, der Oberkörper federt leicht mit dem Pferd."""
+    a = _sitz(rhand_w=(-0.07, -0.34, 1.10), rklinge=(0, -1, 0.6), rellbogen=(-1, 0.6, -0.6))
+    b = dict(a, ruecken=(7, 0, 0), kopf=(1, 0, 0), huefte_ort=(0, 0.01, -0.012), lhand_w=(0.07, -0.33, 1.08), rhand_w=(-0.07, -0.33, 1.08))
+    return _wippen(a, b)
+
+# Mit der Waffe: die Rechte hält sie aufrecht neben dem Leib, die Linke die Zügel
+WAFFE_HOCH = dict(rhand_w=(-0.25, -0.20, 1.12), rklinge=(-0.05, -0.35, 1), rellbogen=(-1, 0.4, -0.5))
+
+def reiten_waffe():
+    a = _sitz(**WAFFE_HOCH)
+    b = dict(a, ruecken=(7, 0, 0), kopf=(1, 0, 0), huefte_ort=(0, 0.01, -0.012), lhand_w=(0.07, -0.33, 1.08), rhand_w=(-0.25, -0.19, 1.10))
+    return _wippen(a, b)
+
+def reiten_schlag():
+    """Hieb vom Pferd: über die rechte Schulter ausholen, schräg nach vorn unten zur rechten Seite schlagen (wo der Feind
+    zu Fuß steht), durchziehen und wieder aufrichten. Treffer bei 0,5."""
+    ruhe = _sitz(**WAFFE_HOCH)
+    aus = _sitz(ruecken=(-6, 4, -24), hals=(0, 0, 6), kopf=(4, 0, 18), huefte=(-4, 0, -6),
+                rhand_w=(-0.20, 0.06, 1.74), rklinge=(-0.15, 0.75, 0.55), rellbogen=(-1, 0, 0.3))
+    # erst seitlich hoch (nicht vor dem Gesicht vorbei), dann über die Schulter
+    seite = _sitz(ruecken=(0, 2, -14), kopf=(4, 0, 10), huefte=(-3, 0, -3),
+                  rhand_w=(-0.42, -0.10, 1.42), rklinge=(-0.35, 0.2, 1), rellbogen=(-1, 0.2, -0.3))
+    hieb = _sitz(ruecken=(20, -12, 14), hals=(4, 0, -4), kopf=(10, -6, -10), huefte=(4, -6, 6),
+                 rhand_w=(-0.46, -0.48, 0.98), rklinge=(-0.45, -0.65, -0.62), rellbogen=(-1, 0.3, -0.3))
+    durch = _sitz(ruecken=(16, -10, 10), kopf=(8, -4, -6), huefte=(2, -4, 4),
+                  rhand_w=(-0.36, -0.22, 0.86), rklinge=(-0.25, 0.25, -1), rellbogen=(-1, 0.5, -0.2))
+    keys = [(0.0, ruhe), (0.15, seite), (0.30, aus), (0.38, aus), (0.50, hieb), (0.62, durch), (1.0, ruhe)]
+    return keys, 1.0, False
+
+def reiten_stich():
+    """Stoß vom Pferd mit Speer oder Lanze: die Waffe unter dem Arm eingelegt, kurz zurück, dann mit dem ganzen Leib
+    nach vorn unten stoßen. Treffer bei 0,55."""
+    ein = _sitz(ruecken=(6, 0, -6), rhand_w=(-0.21, -0.04, 1.10), rklinge=(0, -1, 0.02), rellbogen=(-1, 0.6, -0.2))
+    zurueck = dict(ein, ruecken=(0, 0, -12), huefte=(-5, 0, -4), rhand_w=(-0.21, 0.12, 1.14), rklinge=(0, -1, 0.06))
+    stoss = _sitz(ruecken=(18, 0, 10), huefte=(4, 0, 4), kopf=(-2, 0, -4),
+                  rhand_w=(-0.22, -0.62, 1.04), rklinge=(0, -1, -0.30), rellbogen=(-1, 0.3, -0.4))
+    keys = [(0.0, ein), (0.30, zurueck), (0.40, zurueck), (0.55, stoss), (0.68, stoss), (1.0, ein)]
+    return keys, 1.0, False
+
 BEWEGUNGEN = {
     'armbrust_schuss': armbrust_schuss, 'armbrust_spannen': armbrust_spannen, 'speer_stoss': speer_stoss,
     'segnen': segnen, 'beten': beten, 'saegen': saegen, 'hacken_feld': hacken_feld, 'graben': graben,
+    'reiten': reiten, 'reiten_waffe': reiten_waffe, 'reiten_schlag': reiten_schlag, 'reiten_stich': reiten_stich,
 }
 ZUSATZ = {'beten': _atem(1.5, 0.25), 'segnen': _atem(0.8, 0.25)}
 # Wer die Waffe trägt, wo es nicht die rechte Hand ist: [(ab Sekunde, Träger)], Träger 'r' (rechte Faust, Klinge aus dem

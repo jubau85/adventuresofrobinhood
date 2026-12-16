@@ -7918,12 +7918,14 @@ function modelAnim(u, key, m) {
   const it = ITEMS[u.eq && u.eq.waffe];
   if (m) {
     // Vom Pferd: Hieb (Schwert, Axt, Kolben) oder Stich (Speer, Lanze), wo das Modell die Bewegung hat (tools/sprites.py,
-    // --reitkampf); das abgewandte Bein liegt wie beim Reiten in einer eigenen Lage (_nah)
+    // --reitkampf); das abgewandte Bein liegt wie beim Reiten in einer eigenen Lage (_nah). Die Grundfigur (nah3d.js)
+    // hat beides immer, dazu das Reiten mit Zügeln oder mit erhobener Waffe; sie federt zweimal je Pferdeschritt.
     if (u.swing > 0 && it && !it.ranged) {
-      const want = it.kind === 'speer' || it.kind === 'lanze' ? 'reiten_stich' : 'reiten_schlag';
-      if (has(want) && has(`${want}_nah`)) return pick(want, 1 - u.swing / (u.swingT || 0.3));
+      const want = it.kind === 'speer' || it.kind === 'lanze' ? 'reiten_stich' : 'reiten_schlag', p = 1 - u.swing / (u.swingT || 0.3);
+      return g3(has(want) && has(`${want}_nah`) ? pick(want, p) : { anim: 'reiten', frame: 0 }, want, p);
     }
-    return { anim: 'reiten', frame: 0 };
+    const ph = (((u._hp || 0) * 2) % 1 + 1) % 1;
+    return g3({ anim: 'reiten', frame: 0 }, u.lance || (u.eq && u.eq.waffe) ? 'reiten_waffe' : 'reiten', ph);
   }
   // In Gefahr: Kampf- und Sterbebewegungen dieses Modells schon laden (modelHas)
   if (u.combatT > 0 || u.flash > 0 || u.flee > 0) { has('kampfhaltung'); has('sterben'); }
@@ -8279,12 +8281,14 @@ function drawModel3d(c, u, L, m, key) {
   const ss = screenScale(c), k = heroK(M), lv = cellLevel(ss * k);
   // 3D-Nahansicht (nah3d.js): nah herangezoomt die Figur zu Fuß live in 3D statt des Bogens; Hände und Hüfte aus dem
   // Skelett, Waffen, Schild und Umhang malt der Rest dieser Funktion wie sonst
+  // Zu Pferd nur die Grundfigur, in den acht Richtungen des Pferdebildes; ihr abgewandtes Bein kommt unter das Pferd
   let n3f = null;
-  if (!m && !u._snap && nah3dAn(G.cam.zoom)) {
+  if (!u._snap && nah3dAn(G.cam.zoom)) {
     const A = M.bewegungen[anim], qq = q ?? (A && A.bilder > 1 ? frame / (A.bilder - 1) : 0);
-    const ri = u._dir != null ? [Math.sin(u._dir * Math.PI / 4), Math.cos(u._dir * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
+    const rd = m ? dir : u._dir;
+    const ri = rd != null ? [Math.sin(rd * Math.PI / 4), Math.cos(rd * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
     // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
-    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3);
+    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3, !!m);
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;
@@ -8310,12 +8314,14 @@ function drawModel3d(c, u, L, m, key) {
       ox = horse.sx - hip.x; oy = horse.sy - hip.y - 0.09 * FIG3D_H / 1.8;
       if (u._snap) c.translate(-ox, -oy);   // Vorlage: der Fußpunkt des Reiters bleibt am Ursprung
       // Das abgewandte Bein hängt hinter dem Pferdeleib: erst den ganzen Reiter, dann das Pferd, darüber den Reiter
-      // ohne dieses Bein (reiten_nah). So schaut es nur unter dem Bauch hervor, wie es sein soll.
+      // ohne dieses Bein (reiten_nah). So schaut es nur unter dem Bauch hervor, wie es sein soll. In 3D (nah3d.js)
+      // zuerst das Bein allein, nach dem Pferd der Rest.
       const na = `${anim}_nah`;
-      near = modelHas(key, na) ? modelCell(key, na, dir, frame, color, hurt, hv, lv) : null;
-      if (near) c.drawImage(cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
+      near = !n3f && modelHas(key, na) ? modelCell(key, na, dir, frame, color, hurt, hv, lv) : null;
+      if (n3f) n3f.malenBein(c, ox, oy);
+      else if (near) c.drawImage(cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
       paintHorse(c, horse);
-    }
+    } else if (n3f) n3f.malenBein(c, 0, 0);
   }
   // Waffe, Schild und Werkzeug: von hinten gesehen hinter dem Körper, sonst davor; in der Seitenansicht liegt die Hand
   // auf der abgewandten Seite hinter dem Körper (nach rechts schauend der Schild links, nach links schauend die Waffe)
@@ -8384,7 +8390,7 @@ function drawModel3d(c, u, L, m, key) {
   }
   gear(true);
   if (painted) drawCapeCell(c, painted.back, cx, cy);
-  if (n3f) n3f.malen(c);
+  if (n3f) n3f.malen(c, ox, oy);
   else c.drawImage(near || cell, ox - M.fusspunkt[0] * k, oy - M.fusspunkt[1] * k, CW * k, CH * k);
   if (painted) drawCapeCell(c, painted.front, cx, cy);
   gear(false);
