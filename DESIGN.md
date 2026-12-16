@@ -2876,3 +2876,16 @@ festen Winkeln.
 
 Probe (Feldschlacht, 385 Einheiten, Zoom 4, Software-WebGL): 60–67 Grundfiguren aus 36–42 Gittern, 4–9 ms je Bild für
 die Nahansicht. Die Bögen beim Herauszoomen sind noch die alten Figuren.
+
+**Reiter in 3D** (0.8.76): Zu Pferd zeichnet die Nahansicht jetzt auch den Reiter in 3D, bei der Grundfigur wie beim
+Held und der Heldin (deren Meshy-Bewegungen bekommen die vier Reit-Bewegungen aus `tools/grund_bewegungen.py`, die
+`tools/nah3d_export.py` mit `REITER`/`REITEN` anhängt). Das Pferd bleibt der gemalte Bogen. `reiten` (beide Hände an den
+Zügeln, der Oberkörper federt je halbem Pferdeschritt), `reiten_waffe` (die Rechte hält die Waffe aufrecht),
+`reiten_schlag` (seitlich über die rechte Schulter ausholen, schräg nach vorn unten schlagen, Treffer bei 0,5) und
+`reiten_stich` (Speer oder Lanze unter dem Arm, kurz zurück, mit dem ganzen Leib stoßen, Treffer bei 0,55). Die Füße
+werden vom Hüftgelenk aus gesetzt (`lfuss_b`), so passen dieselben Bewegungen auf alle Körpermaße. render.js setzt die
+Mitte der beiden Hüftgelenke (`pt('LeftUpLeg')`, `pt('RightUpLeg')`) knapp über den Sattelpunkt des Pferdebogens. Das
+ferne Bein: Der Shader kennt die Knochen des Beins (`g3BeinK`) und lässt in einem ersten Gang nur dieses Bein, im zweiten
+alles andere stehen (`g3BeinArt`); `n3FernBein` wählt das Bein, dessen Hüftgelenk weiter vom Betrachter weg liegt (mit
+etwas Spiel, damit es beim Wenden nicht flackert). render.js malt erst das ferne Bein, dann das Pferd, dann den Rest
+(`malenBein`, `malen`), so verschwindet das ferne Bein hinter dem Pferdeleib, das nahe liegt an der Flanke.
