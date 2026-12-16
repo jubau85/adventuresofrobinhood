@@ -66,8 +66,11 @@ def main():
         bew = os.path.join(WURZEL, 'assets', 'modelle', f'bew_grund_{g}.glb')
         m = verdichten(tmp, bew); os.remove(tmp)
         acts = json.load(open(os.path.join(quelle, f'bew_{g}.json')))
+        griff = acts.pop('_griff', None)
         daten[g] = {'hoehe': hoehe(j, bin_), 'formen': formen,
-                    'bew': {k: [round(v['dauer'], 4), 1 if v['schleife'] else 0] for k, v in acts.items()}}
+                    'bew': {k: [round(v['dauer'], 4), 1 if v['schleife'] else 0] + ([v['stuetze']] if v.get('stuetze') else [])
+                            for k, v in acts.items()}}
+        if griff: daten[g]['griff'] = griff
         print(g, 'Figur', n // 1024, 'KB, Bewegungen', m // 1024, 'KB,', weg, 'von', alle, 'Spuren weg', flush=True)
     # Muster-Atlas (4 × 2 Kacheln) als acht Graustufen-Lagen hintereinander, für eine Textur mit Lagen im Spiel
     from PIL import Image
@@ -85,7 +88,9 @@ def main():
     alt.update(daten)
     with open(pfad, 'w') as f:
         f.write('// Grundfigur (src/grund3d.js): erzeugt mit tools/grund3d_export.py, nicht von Hand ändern.\n')
-        f.write('// Je Gruppe Scheitelhöhe in Metern, Körperformen (Reihenfolge der Morph-Ziele) und Bewegungen [Dauer, Schleife]\n')
+        f.write('// Je Gruppe Scheitelhöhe in Metern, Körperformen (Reihenfolge der Morph-Ziele) und Bewegungen [Dauer, Schleife,\n')
+        f.write('// [[ab Sekunde, Träger der Waffe], …] wo nicht die rechte Hand sie trägt (tools/grund_bewegungen.py, STUETZE)],\n')
+        f.write('// griff: Handfläche und Daumenachse beider Hände in der Ruhelage (grund_bewegungen.griff_ruhe)\n')
         f.write('// (assets/modelle/grund_<gruppe>.glb, bew_grund_<gruppe>.glb).\n')
         f.write(f'export const GRUND3D_KACHEL = {n};\n')
         f.write('export const GRUND3D = ' + json.dumps(alt, ensure_ascii=False, separators=(',', ':')) + ';\n')

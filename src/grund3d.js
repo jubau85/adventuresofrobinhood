@@ -507,7 +507,7 @@ export function g3Palette(T, a, gi, farbe, c) {
 }
 
 // ---------------------------------------------------------------- Bewegungen
-// Spielbewegung -> Bewegung der Bibliothek. Fehlt sie dort, eine verwandte (segnen -> winken …). Gangarten: [Schritte
+// Spielbewegung -> Bewegung der Bibliothek. Fehlt sie dort, eine verwandte (springen -> jubeln …). Gangarten: [Schritte
 // im Clip, Schritte je Schritt des alten Bogens] (gemessen mit tools/zyklus.py und schritt.py an Schrittweite und Takt);
 // beim Kind mit seinen kürzeren Beinen entsprechend mehr Schritte
 const G3_ERSATZ = { segnen: 'winken', springen: 'jubeln', huepfen: 'laufen' };
@@ -527,7 +527,28 @@ export function g3Bewegung(g, key, anim) {
     if (g === 'kind' && (name === 'gehen' || name === 'laufen')) k *= GRUND3D.mann.hoehe / GRUND3D.kind.hoehe;
     gang = [gang[0], k];
   }
-  return { name, dauer: B[name][0], schleife: !!B[name][1], gang };
+  // stuetze: [[ab Sekunde, Träger], …], wo nicht die rechte Faust die Waffe hält (tools/grund_bewegungen.py STUETZE)
+  return { name, dauer: B[name][0], schleife: !!B[name][1], gang, stuetze: B[name][2] || null };
+}
+// Wer die Waffe zur Zeit zeit (Sekunden in der Bewegung) trägt: 'r' die rechte Faust, 'l' die linke, 'rfuss' sie steht mit
+// dem Bügel an den Zehen des rechten Fußes (die Armbrust beim Spannen)
+export function g3Traeger(bw, zeit) {
+  let w = 'r';
+  if (bw && bw.stuetze) for (const [t, x] of bw.stuetze) if (t <= zeit + 1e-6) w = x;
+  return w;
+}
+// Handfläche und Daumenachse beider Hände in der Ruhelage (three.js-Achsen, Meter) und Größe k gegenüber dem Mann
+export function g3GriffRuhe(g) { return (GRUND3D[g] && GRUND3D[g].griff) || null; }
+// Wo die Meshy-Bewegung mit leerer Hand aufgenommen ist, zeigt der Daumen nicht dorthin, wo die Waffe hinge: die Klinge
+// über die Bewegung verteilt zum Unterarm hin kippen (Grad, wie tools/griffe_packen.py KIPP bei den alten Figuren;
+// der Schnitt der Bibliothek ist derselbe). Die eigenen Bewegungen (tools/grund_bewegungen.py) setzen die Klinge selbst.
+const G3_KIPP = { hacken: [0, 0, 110, 135, 135, 135] };
+export function g3Kipp(name, q) {
+  const k = G3_KIPP[name];
+  if (!k) return 0;
+  const s = Math.max(0, Math.min(1, q)) * k.length - 0.5, i = Math.floor(s), f = s - i, n = k.length - 1;
+  const a = k[Math.max(0, Math.min(n, i))], b = k[Math.max(0, Math.min(n, i + 1))];
+  return ((a + (b - a) * f) * Math.PI) / 180;
 }
 // Zeitpunkt in der Bewegung: Gangarten nach dem Weg (z: alte Schritte, fortlaufend), Schleifen nach der Uhr (s: Sekunden),
 // einmalige Bewegungen nach dem Anteil q

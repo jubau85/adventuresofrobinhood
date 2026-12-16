@@ -17,7 +17,7 @@ import { G } from './state.js';
 import { NAH3D_FIG, NAH3D_BEW } from './nah3d_daten.js';
 import { NAH3D_TIER } from './nah3d_tiere.js';
 import { opts } from './optionen.js';
-import { G3_PAL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei } from './grund3d.js';
+import { G3_PAL, g3Basis, g3Fehler, g3Kacheln, g3GitterFuer, g3Formen, g3Stand, g3Aussehen, g3Palette, g3Bewegung, g3Zeit, g3BewDatei, g3Traeger, g3GriffRuhe, g3Kipp } from './grund3d.js';
 
 // Ab diesem Kamera-Zoom (Standard 2, höchstens 5) sind die Figuren in 3D
 export const NAH3D_AB = 3;
@@ -83,7 +83,10 @@ function n3Starten() {
     const oben = new T.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); n3 = 'fehler'; });
     canvas.__glFest = true;   // gpu2d.js: nur hochladen, wenn n3Bogen eine neue Fassung gezeichnet hat (__gv)
-    n3 = { T, renderer, canvas, scene, cam, rechts, oben, loader: new T.GLTFLoader(), w: canvas.width, h: canvas.height, v: new T.Vector3(), c: new T.Color() };
+    // blick: Blickrichtung in die Szene (Tiefe der Waffe gegenüber dem Körper, n3Griff)
+    const blick = cam.position.clone().normalize().negate();
+    n3 = { T, renderer, canvas, scene, cam, rechts, oben, blick, loader: new T.GLTFLoader(), w: canvas.width, h: canvas.height, v: new T.Vector3(), c: new T.Color(),
+      gv: [new T.Vector3(), new T.Vector3(), new T.Vector3()] };
   })().catch((e) => { console.warn('3D-Nahansicht nicht verfügbar:', e && e.message); n3 = 'fehler'; });
 }
 
@@ -299,7 +302,7 @@ function n3GrundInstanz(u, key, b, gi, a) {
     if (mesh.morphTargetInfluences) w.forEach((x, i) => { mesh.morphTargetInfluences[i] = x; });
     root.add(mesh);
     const knochen = {};
-    for (const n of ['RightHand', 'LeftHand', 'Hips', 'Head']) if (nach.get(n)) knochen[n] = nach.get(n);
+    for (const n of ['RightHand', 'LeftHand', 'Hips', 'Head', 'RightToeBase']) if (nach.get(n)) knochen[n] = nach.get(n);
     f = { key, grund: true, gi, a, root, mesh, skel, knochen, alle, mixer: new T.AnimationMixer(root), acts: new Map(), cur: null, prev: null, prevT: 0, f0: 0, ang: null, t: 0 };
     n3Fig.set(u, f);
   }
@@ -394,9 +397,10 @@ function n3PoseFigur(j) {
   return true;
 }
 function n3PoseGrund(j) {
-  const f = n3GrundInstanz(j.u, j.key, j.gb, j.gi, j.a), a = n3Aktion(f, j.b, j.bw.name);
+  const f = n3GrundInstanz(j.u, j.key, j.gb, j.gi, j.a), a = n3Aktion(f, j.b, j.bew.name);
   if (!a) return false;
-  n3Stellen(f, a, j.q, j.richtung, N3_DREH, g3Zeit(j.bw, j.q, j.lauf));
+  const zeit = g3Zeit(j.bew, j.q, j.lauf);
+  n3Stellen(f, a, j.q, j.richtung, N3_DREH, zeit);
   // Maßstab wie bei den Meshy-Körpern (1,8 m sind FIG3D_H Einheiten); Frauen und Kinder sind kleiner als die Männer
   const upm = N3_FIGH / (1.8 * Math.cos(N3_EL));
   n3Rahmen(j, f, upm, 0.32, 1.2);
@@ -406,7 +410,54 @@ function n3PoseGrund(j) {
     v.setFromMatrixPosition(f.knochen[n].matrixWorld);
     j.kn[n] = { x: v.dot(n3.rechts) * upm, y: -v.dot(n3.oben) * upm };
   }
+  j.kn._griff = n3Griff(j, f, upm, zeit);
   return true;
+}
+// Ruhelage der Handfläche und Daumenachse (GRUND3D[g].griff) über die Bindung in den Raum des Handknochens: im Spiel
+// liegen sie dann mit der Weltmatrix des Knochens an jeder Stelle der Bewegung (wie die Haut, mesh.bind mit Einheitsmatrix)
+function n3GriffLokal(gb, gr, w) {
+  const c = gb.griffLokal || (gb.griffLokal = {});
+  if (c[w] === undefined) {
+    const T = n3.T, i = gb.namen.indexOf(w === 'l' ? 'LeftHand' : 'RightHand'), r = gr[w];
+    c[w] = i < 0 || !r ? null : { p: new T.Vector3(r[0][0], r[0][1], r[0][2]).applyMatrix4(gb.inverse[i]),
+      d: new T.Vector3(r[1][0], r[1][1], r[1][2]).transformDirection(gb.inverse[i]) };
+  }
+  return c[w];
+}
+// Waffe oder Werkzeug der Grundfigur aus ihrem Skelett, im Format von render.js gripOf: { dx, dy: Handfläche gegenüber
+// RightHand (Figureneinheiten), vx, vy: Klinge im Bild (Länge 1 = quer zum Blick), zp, zm: Tiefe von Handfläche und
+// Klingenmitte (0,4 m) gegenüber der Körpermitte in Metern (+ = dahinter), frei: keine Faust am Griff }. Die Klinge liegt
+// auf der Daumenachse der tragenden Hand (beim Hacken zum Unterarm gekippt, g3Kipp); steht die Armbrust beim Spannen am
+// Fuß, liegt ihr Griff 0,64 m über den Zehen, der Bügel unten (tools/grund_bewegungen.py STUETZE_AUF)
+function n3Griff(j, f, upm, zeit) {
+  const gr = g3GriffRuhe(j.a.g), rh = f.knochen.RightHand;
+  if (!gr || !rh || !f.knochen.Hips || !f.knochen.Head) return null;
+  const [P, D, v] = n3.gv, w = g3Traeger(j.bew, zeit);
+  if (w === 'rfuss') {
+    if (!f.knochen.RightToeBase) return null;
+    P.setFromMatrixPosition(f.knochen.RightToeBase.matrixWorld);
+    D.set(0, 1, -0.15).transformDirection(f.root.matrixWorld);
+    P.addScaledVector(D, 0.64 * gr.k);
+    D.negate();
+  } else {
+    const bo = f.knochen[w === 'l' ? 'LeftHand' : 'RightHand'], lok = n3GriffLokal(j.gb, gr, w);
+    if (!bo || !lok) return null;
+    P.copy(lok.p).applyMatrix4(bo.matrixWorld);
+    D.copy(lok.d).transformDirection(bo.matrixWorld);
+    const ki = g3Kipp(j.bew.name, zeit / j.bew.dauer);
+    if (ki) {
+      v.setFromMatrixPosition(bo.matrixWorld).sub(P).negate().normalize();   // Handrücken -> Finger (Achse Y der Hand)
+      D.multiplyScalar(Math.cos(ki)).addScaledVector(v, Math.sin(ki)).normalize();
+    }
+  }
+  const R = n3.rechts, O = n3.oben, B = n3.blick;
+  v.setFromMatrixPosition(rh.matrixWorld);
+  const dx = (P.dot(R) - v.dot(R)) * upm, dy = -(P.dot(O) - v.dot(O)) * upm;
+  v.setFromMatrixPosition(f.knochen.Hips.matrixWorld);
+  const mz = v.dot(B) / 2;
+  v.setFromMatrixPosition(f.knochen.Head.matrixWorld);
+  const m = mz + v.dot(B) / 2, zp = P.dot(B) - m;
+  return { dx, dy, vx: D.dot(R), vy: -D.dot(O), zp, zm: zp + 0.4 * D.dot(B), frei: w === 'rfuss' };
 }
 function n3PoseTier(j) {
   const f = n3Instanz(j.u, j.key, j.m), a = n3Aktion(f, j.m, j.anim);
@@ -470,7 +521,7 @@ function n3Bogen() {
     n3.scene.add(j.f.root);
     r.render(n3.scene, cam);
     n3.scene.remove(j.f.root);
-    n3Fertig.set(j.u, { key: j.key, x: j.x, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null });
+    n3Fertig.set(j.u, { key: j.key, x: j.x, y: j.y, W: j.W, H: j.H, bx: j.bx, by: j.by, bw: j.bw, bh: j.bh, kn: j.kn || null, bew: j.bew ? j.bew.name : null });
   }
   // Neue Fassung für gpu2d.js: einmal je Bild hochladen statt bei jedem Zeichnen
   n3.canvas.__gv = (n3.canvas.__gv | 0) + 1;
@@ -520,12 +571,13 @@ export function nah3dAn(zoom) {
 // 2 schwer verwundet (render.js hurtLevel), muster: welches der drei Fleckenmuster. Gibt null zurück, solange Modell
 // oder Bewegung fehlen oder die Figur noch nicht auf dem Bogen ist (dann zeichnet render.js den Bogen), sonst
 // { pt(name), malen(c) }: pt liefert die Lage eines Knochens (RightHand, LeftHand, Hips, Head) in Figureneinheiten
-// relativ zum Fußpunkt.
-export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null) {
+// relativ zum Fußpunkt, bei der Grundfigur pt('_griff') auch Griff und Klinge der Waffe (n3Griff).
+// lauf: { z, s } fortlaufende Zyklen und Sekunden, g3: eigene Bewegung der Grundfigur ({ name, q } oder { name, s }).
+export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, muster = 0, lauf = null, g3 = null) {
   if (typeof n3 !== 'object') return null;
   const held = u.kind === 'player', neu = !n3Wunsch.has(u);
   if (neu && !held && n3ImBild >= n3Grenze) return null;
-  const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu);
+  const gr = n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3);
   if (gr !== undefined) return gr;
   const M = NAH3D_FIG[key];
   if (!M || !NAH3D_BEW[M.grund] || !NAH3D_BEW[M.grund][anim]) return null;
@@ -543,11 +595,14 @@ export function nah3dFigur(u, key, anim, q, farbe, ss, richtung, wunde = 0, must
 let n3Neu = 0;
 const N3_NEU_JE_BILD = 3;
 function n3GrundSigs() { const s = new Set(); for (const f of n3Fig.values()) if (f.grund) s.add(f.gi.sig); return s; }
-function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu) {
+function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu, g3) {
   if (u.kind === 'player' || u.kind === 'remote' || u.kind === 'preview' || opts().grundfigur === false || !n3GrundStoff()) return undefined;
   const a = g3Aussehen(u, key);
   if (!a || g3Fehler(a.g)) return undefined;
-  const bw = g3Bewegung(a.g, key, anim) || g3Bewegung(a.g, key, 'stehen');
+  // g3: eigene Bewegung der Grundfigur, wo die alten Körper keine haben ({ name, q: Anteil oder s: Uhr in Sekunden })
+  let bw = g3 ? g3Bewegung(a.g, key, g3.name) : null;
+  if (bw) { if (g3.q != null) q = g3.q; lauf = g3.s != null ? { s: g3.s } : null; }
+  else bw = g3Bewegung(a.g, key, anim) || g3Bewegung(a.g, key, 'stehen');
   if (!bw) return undefined;
   const gb = g3Basis(a.g, n3.loader), b = n3Bewegungen(g3BewDatei(a.g));
   if (b === null && n3Bew.get(g3BewDatei(a.g)).st === 'fehler') return undefined;
@@ -558,7 +613,7 @@ function n3Grund(u, key, anim, q, farbe, ss, richtung, wunde, muster, lauf, neu)
   if (gi.neu) { gi.neu = false; n3Neu++; }
   if (neu) n3ImBild++;
   n3Wunsch.set(u, { art: 'grund', u, key, anim, q, farbe, ss, richtung: richtung ? [richtung[0], richtung[1]] : null, wunde, muster,
-    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, b, bw });
+    lauf: lauf ? { z: lauf.z, s: lauf.s } : null, a, gb, gi, b, bew: bw });
   const e = n3Fertig.get(u);
   if (!e || e.key !== key || !e.kn) return null;
   return { pt: (name) => e.kn[name] || null, malen: n3Maler(e) };
@@ -594,4 +649,10 @@ if (typeof window !== 'undefined') {
   window.__nah3d = () => ({ ...nah3dStats, zustand: n3 && typeof n3 === 'object' ? 'bereit' : n3, figurenGesamt: n3Fig.size,
     modelle: [...n3Modelle].map(([k, m]) => `${k}:${m.st}`), bewegungen: [...n3Bew].map(([k, b]) => `${k}:${b.st}`),
     grund: { stoff: n3G && typeof n3G === 'object' ? 'ok' : n3G, figuren: [...n3Fig.values()].filter((f) => f.grund).length, ...g3Stand() } });
+  // Für Proben: wie die Einheit u zuletzt gezeichnet wurde (Modell, Bewegung der Grundfigur, Griff aus dem Skelett)
+  window.__nah3dWer = (u) => {
+    let e = n3Fertig.get(u), gleich = true;
+    if (!e) for (const [k, v] of n3Fertig) if (k && k.id === u.id) { e = v; gleich = false; break; }
+    return e ? { key: e.key, bew: e.bew, griff: e.kn && e.kn._griff, gleich } : { fertig: n3Fertig.size };
+  };
 }

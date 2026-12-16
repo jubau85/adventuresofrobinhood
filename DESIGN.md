@@ -2852,8 +2852,27 @@ von einer höheren Schicht verdeckt sind (eine Figur hat rund 7000 Ecken). Die K
 Formziel auf der Grafikkarte, so teilen sich viele Figuren ein Gitter. Farben stehen als Palette (24 Farben) im Shader,
 die Muster liegen als Textur-Array vor und werden aus der Grundhaltung auf die Figur projiziert. Höchstens drei neue
 Gitter je Bild (je rund 5 ms), bis dahin bleibt der Bogen. Bewegungsdauer und Schritttakt folgen der Spielrechnung;
-fehlen drei alte Bewegungen (segnen, springen, hüpfen), nimmt die Figur winken, jubeln und laufen. Braucht WebGL2 und
+fehlen zwei alte Bewegungen (springen, hüpfen), nimmt die Figur jubeln und laufen. Braucht WebGL2 und
 die Option „3D-Figuren beim Heranzoomen“; sonst die alten Modelle.
+
+**Eigene Bewegungen** (`tools/grund_bewegungen.py`): von Hand geschlüsselt, mit Zielen für Hände und Füße (Zwei-Knochen-
+IK für Arme und Beine, Ellbogen- und Kniepol, Klinge als Daumenachse), dort wo Meshy nichts Passendes hat:
+Armbrust schießen (anlegen, abdrücken, Rückstoß, absetzen; 1,0 s) und spannen (in den Bügel treten, die Sehne mit beiden
+Händen hochziehen, Bolzen aus dem Köcher an der Hüfte auflegen; 2,6 s), Speerstoß von unten (0,9 s), Segnen, Beten
+(kniend), Sägen, Feld hacken und Graben (Schleifen). `STUETZE` sagt, wer die Waffe gerade trägt (rechte oder linke Faust
+oder der Fuß: beim Spannen steht die Armbrust mit dem Bügel an den Zehen). render.js gibt der Grundfigur über
+`modelAnim` einen Hinweis `g3` (Bewegung, Anteil oder Uhr), die alten Bögen behalten ihre Bewegung. Beim Schuss fliegt
+der Bolzen zu Beginn des Hiebs, also zeigt die Figur vom Anlegen an das Abdrücken; zwischen den Schüssen spannt sie,
+danach hält sie angelegt. Tätigkeiten: beten und am Kreuz knien → beten, segnen, Säge (auch beim Ausbessern) → sägen,
+Hacke → Feld hacken (Spaten am Grab → graben), Heugabel → graben.
+
+**Griff aus dem Skelett** (`n3Griff` in nah3d.js): Statt der für die alten Körper gemessenen Griffe (griffe_daten.js)
+rechnet die Grundfigur Handfläche und Klinge selbst: Ruhelage der Handfläche (8 cm vor dem Handgelenk) und der
+Daumenachse beider Hände steht je Gruppe in `GRUND3D[g].griff`, wird über die Bindungsmatrix in den Raum des
+Handknochens gebracht und folgt ihm. Beim Meshy-Hacken kippt die Klinge wie bei den alten Figuren zum Unterarm hin
+(`g3Kipp`). Ergebnis im Format von gripOf (Lage gegenüber RightHand, Richtung im Bild, Tiefe vor oder hinter dem
+Körper); damit sitzen auch Armbrust, Säge, Hacke und Spaten in der Faust. Nur Bogen und Schleuder bleiben bei den
+festen Winkeln.
 
 Probe (Feldschlacht, 385 Einheiten, Zoom 4, Software-WebGL): 60–67 Grundfiguren aus 36–42 Gittern, 4–9 ms je Bild für
 die Nahansicht. Die Bögen beim Herauszoomen sind noch die alten Figuren.

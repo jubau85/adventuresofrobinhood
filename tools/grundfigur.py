@@ -652,8 +652,12 @@ def bewegungen_ausgeben(gruppe, ziel, ziel_json):
             print('   ', gruppe, spiel, '<-', mname, round(dauer, 2), 's', flush=True)
         for o in neu: bpy.data.objects.remove(o, do_unlink=True)
         for a in [a for a in bpy.data.actions if a not in vor_act and a.name not in acts]: bpy.data.actions.remove(a)
+    # Was die Meshy-Bibliothek nicht hat, von Hand gesetzt (tools/grund_bewegungen.py): Armbrust, Speerstoß, Segnen ...
+    import grund_bewegungen as GB
+    GB.alle(B, acts)
+    acts['_griff'] = GB.griff_ruhe(B)
     B.animation_data_create()
-    erst = bpy.data.actions[next(iter(acts))]; B.animation_data.action = erst
+    erst = bpy.data.actions[next(k for k in acts if not k.startswith('_'))]; B.animation_data.action = erst
     if hasattr(B.animation_data, 'action_slot') and erst.slots: B.animation_data.action_slot = erst.slots[0]
     auswahl([B])
     bpy.ops.export_scene.gltf(filepath=ziel, export_format='GLB', use_selection=True, export_animations=True,
@@ -661,7 +665,7 @@ def bewegungen_ausgeben(gruppe, ziel, ziel_json):
                               export_optimize_animation_size=True, export_skins=True, export_morph=False, export_yup=True,
                               export_def_bones=False, export_reset_pose_bones=True, export_anim_slide_to_zero=False)
     json.dump(acts, open(ziel_json, 'w'), indent=1, ensure_ascii=False)
-    print('BEWEGUNGEN', gruppe, len(acts), os.path.getsize(ziel) // 1024, 'KB', flush=True)
+    print('BEWEGUNGEN', gruppe, len(acts) - 1, os.path.getsize(ziel) // 1024, 'KB', flush=True)
 
 # ---------------------------------------------------------------- Probebogen
 PROBE_FARBEN = dict(haut=(0.62, 0.42, 0.3), stoff=(0.42, 0.3, 0.17), stoff2=(0.17, 0.25, 0.16), leder=(0.26, 0.15, 0.08),

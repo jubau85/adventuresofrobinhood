@@ -7899,6 +7899,12 @@ const ACT3D = {
   beten: ['knien'], kreuz: ['knien'], segnen: ['segnen', 'reden'],
 };
 const HOLD3D = { sitzen: 1, knien: 1 };
+// Tätigkeit -> eigene Bewegung der Grundfigur (tools/grund_bewegungen.py), wo die alten Körper nur eine ähnliche haben
+const G3_ACT = { beten: 'beten', kreuz: 'beten', segnen: 'segnen', saege: 'saegen', hacke: 'hacken_feld', gabel: 'graben' };
+function g3Act(u) {
+  const t = u.act === 'hacke' || u.act === 'hammer' ? handTool(u) : null;
+  return t === 'schaufel' ? 'graben' : t === 'saege' ? 'saegen' : G3_ACT[u.act] || null;
+}
 // Weg (in Feldern) je Bewegungszyklus: daran hängt die Bildfolge beim Gehen und Laufen
 const STRIDE3D = { gehen: 0.8, laufen: 1.15, eimer: 0.7, schleichen: 0.55, huepfen: 0.9 };
 function modelAnim(u, key, m) {
@@ -7907,6 +7913,8 @@ function modelAnim(u, key, m) {
   const pick = (a, p) => { const A = M[a]; return { anim: a, frame: Math.min(A.bilder - 1, Math.max(0, Math.floor(p * A.bilder))), q: Math.max(0, Math.min(1, p)) }; };
   // z: Zyklen fortlaufend (die Grundfigur in nah3d.js hat andere Zykluslängen als die Bögen und rechnet daraus selbst)
   const loop = (a, t) => { const A = M[a]; if (HOLD3D[a]) return { anim: a, frame: A.bilder - 1, q: 1 }; return { anim: a, frame: ((Math.floor(t * A.bilder) % A.bilder) + A.bilder) % A.bilder, q: t - Math.floor(t), z: t }; };
+  // g3: dieselbe Lage für die Bögen, die Grundfigur (nah3d.js) zeigt ihre eigene Bewegung name zum Anteil q oder zur Uhr s
+  const g3 = (r, name, q, s) => { r.g3 = { name, q, s }; return r; };
   const it = ITEMS[u.eq && u.eq.waffe];
   if (m) {
     // Vom Pferd: Hieb (Schwert, Axt, Kolben) oder Stich (Speer, Lanze), wo das Modell die Bewegung hat (tools/sprites.py,
@@ -7926,17 +7934,23 @@ function modelAnim(u, key, m) {
     if (it && it.ranged) {
       // Wurfspeer und Schleuder: mit dem rechten Arm über die Schulter geworfen wie ein Hieb
       if ((it.kind === 'wurfspeer' || it.kind === 'schleuder') && has('schlag')) return pick('schlag', p);
-      if (has('bogen')) return it.kind === 'armbrust' ? pick('bogen', 0.55 + p * 0.3) : pick('bogen', p);
+      // Armbrust der Grundfigur: der Bolzen fliegt zu Beginn (units.js, attack), also vom Anlegen an abdrücken und absetzen
+      if (has('bogen')) return it.kind === 'armbrust' ? g3(pick('bogen', 0.55 + p * 0.3), 'armbrust_schuss', 0.55 + p * 0.45) : pick('bogen', p);
     } else {
       // Ein harter Treffer zeigt den Wuchthieb, ab und zu stößt einer mit dem Schild (units.js, attack)
       if (u.swingKind && has(u.swingKind)) return pick(u.swingKind, p);
       const k = it && it.kind, want = k === 'speer' || k === 'lanze' ? 'stich' : k === 'axt' || k === 'hammer' || k === 'keule' ? 'hacken' : 'schlag';
-      if (has(want)) return pick(want, p);
+      if (has(want)) return want === 'stich' ? g3(pick(want, p), 'speer_stoss', p) : pick(want, p);
       if (has('schlag')) return pick('schlag', p);
     }
   }
   // Die Armbrust wird nach dem Schuss gespannt und neu geladen, solange die Abklingzeit läuft
-  if (it && it.kind === 'armbrust' && u.cd > 0.05 && u.combatT > 0 && !u.moving && has('nachladen')) return pick('nachladen', 1 - u.cd / ((u.st && u.st.cd) || 2));
+  // Die Grundfigur tritt in den Bügel, zieht die Sehne mit beiden Händen zurück und legt einen Bolzen aus dem Köcher auf;
+  // danach legt sie an und hält, bis der nächste Schuss fällt
+  if (it && it.kind === 'armbrust' && u.cd > 0.05 && u.combatT > 0 && !u.moving && has('nachladen')) {
+    const cd = (u.st && u.st.cd) || 2, p = 1 - u.cd / cd, p0 = Math.min(0.6, (u.swingT || 0) / cd);
+    return g3(pick('nachladen', p), 'armbrust_spannen', Math.max(0, (p - p0) / (1 - p0)));
+  }
   // Abgefangen (units.js, applyHit): Schild hoch oder pariert statt zusammenzucken
   const ga = G.time - (u.guardAt ?? -9);
   if (ga >= 0 && ga < 0.45 && has(u.guardK)) return pick(u.guardK, ga / 0.45);
@@ -7962,10 +7976,16 @@ function modelAnim(u, key, m) {
     return loop(a, u._wp);
   }
   const ph = ((u.id || 0) % 13) * 0.37;
-  for (const a of ACT3D[u.act] || []) if (has(a)) return loop(a, (G.time * Math.min(1.6, Math.max(0.7, (ACT_SPEED[u.act] || 2.5) / 2.5)) + ph) / M[a].dauer);
-  // Im Gefecht und in der Bannerschlacht: Kampfhaltung statt gemütlich herumstehen
-  if ((u.combatT > 0 || (G.bb && u.bnr)) && u.kind !== 'peasant' && has('kampfhaltung')) return loop('kampfhaltung', (G.time + ph) / M.kampfhaltung.dauer);
-  return loop('stehen', (G.time + ph) / M.stehen.dauer);
+  const ts = G.time * Math.min(1.6, Math.max(0.7, (ACT_SPEED[u.act] || 2.5) / 2.5)) + ph, gn = u.act ? g3Act(u) : null;
+  for (const a of ACT3D[u.act] || []) if (has(a)) return gn ? g3(loop(a, ts / M[a].dauer), gn, null, ts) : loop(a, ts / M[a].dauer);
+  // Im Gefecht und in der Bannerschlacht: Kampfhaltung statt gemütlich herumstehen; die Grundfigur legt die gespannte
+  // Armbrust an
+  if ((u.combatT > 0 || (G.bb && u.bnr)) && u.kind !== 'peasant' && has('kampfhaltung')) {
+    const r = loop('kampfhaltung', (G.time + ph) / M.kampfhaltung.dauer);
+    return it && it.kind === 'armbrust' && u.combatT > 0 ? g3(r, 'armbrust_schuss', 0.42) : r;
+  }
+  const r = loop('stehen', (G.time + ph) / M.stehen.dauer);
+  return gn ? g3(r, gn, null, ts) : r;
 }
 function modelPoint(key, anim, dir, frame, which) {
   const M = model3d(key).M, A = M.bewegungen[anim], arr = M.punkte && M.punkte[`${anim}|${which}`];
@@ -8252,7 +8272,7 @@ function drawCapeCell(c, part, ox, oy) {
 function drawModel3d(c, u, L, m, key) {
   const { M } = model3d(key);
   // _pose und _dir: feste Bewegung, Bild und Richtung (Vorlagen, figureSnapshot)
-  const { anim, frame, q, z } = u._pose || modelAnim(u, key, m);
+  const { anim, frame, q, z, g3 } = u._pose || modelAnim(u, key, m);
   const dir = u._dir ?? dirIndex(u.dirX ?? 0, u.dirY ?? 1);
   const color = u.tunic || L.tunic || (u.kind === 'player' || u.kind === 'preview' ? playerColor() : '#8a6e4b');
   const hurt = u._snap ? 0 : hurtLevel(u), hv = (u.id || 0) % 3;
@@ -8264,7 +8284,7 @@ function drawModel3d(c, u, L, m, key) {
     const A = M.bewegungen[anim], qq = q ?? (A && A.bilder > 1 ? frame / (A.bilder - 1) : 0);
     const ri = u._dir != null ? [Math.sin(u._dir * Math.PI / 4), Math.cos(u._dir * Math.PI / 4)] : [u.dirX ?? 0, u.dirY ?? 1];
     // lauf: fortlaufende Zyklen (z) und Sekunden (s) für die Grundfigur, deren Bewegungen anders lang sind
-    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null);
+    n3f = nah3dFigur(u, key, anim, qq, color, ss, ri, hurt, hv, z != null ? { z, s: z * (A ? A.dauer : 1) } : null, g3);
   }
   const cell = n3f ? null : modelCell(key, anim, dir, frame, color, hurt, hv, lv);
   if (!cell && !n3f) return null;
@@ -8314,13 +8334,14 @@ function drawModel3d(c, u, L, m, key) {
     }
     if (tiny && !lance) return;
     if (shieldBehind === behind && u.eq && u.eq.schild && lh && !tiny) drawHeroShield(c, u, L, ox + lh.x + 1.5 * sgn, oy + lh.y, sgn, back, dir);
-    // Waffe in der Faust, wo die Hand gemessen ist; sonst am Handgelenk in festen Winkeln
-    const it = !u.lance && u.eq && ITEMS[u.eq.waffe];
-    const gp = rh && it && !it.lance && !GRIP_FREE.has(it.kind) ? gripOf(key, M, anim, dir, frame) : null;
+    // Waffe in der Faust, wo die Hand gemessen ist; sonst am Handgelenk in festen Winkeln. Die Grundfigur (nah3d.js
+    // n3Griff) liefert Griff und Klinge aus ihrem Skelett, auch für die Armbrust (beim Spannen steht sie am Fuß: frei)
+    const it = !u.lance && u.eq && ITEMS[u.eq.waffe], g3g = n3f ? n3f.pt('_griff') : null;
+    const gp = rh && it && !it.lance && (g3g ? it.kind !== 'bogen' && it.kind !== 'schleuder' : !GRIP_FREE.has(it.kind)) ? g3g || gripOf(key, M, anim, dir, frame) : null;
     if (gp) {
       if (gripBehind(gp) === behind) {
         const wg = WEAPON_GEG[u.eq.waffe], x = ox + rh.x + gp.dx, y = oy + rh.y + gp.dy;
-        drawGripped(c, x, y, gp, fistColor(x, y), () => (wg && drawGeg(c, wg[0], 0, wg[1], null, dir)) || drawWeaponPlain(c, it));
+        drawGripped(c, x, y, gp, gp.frei ? null : fistColor(x, y), () => (wg && drawGeg(c, wg[0], 0, wg[1], null, dir)) || drawWeaponPlain(c, it));
       }
     } else if (weaponBehind === behind && rh && ((u.eq && u.eq.waffe) || u.lance)) {
       const hx = ox + rh.x, hy = oy + rh.y;
@@ -8330,7 +8351,7 @@ function drawModel3d(c, u, L, m, key) {
     }
     if (u.kind === 'peasant') {
       // Werkzeug der Dorfleute ebenso in der Faust
-      const tool = rh ? handTool(u) : null, tp = tool ? gripOf(key, M, anim, dir, frame) : null;
+      const tool = rh ? handTool(u) : null, tp = tool ? g3g || gripOf(key, M, anim, dir, frame) : null;
       if (tp && gripBehind(tp) === behind) {
         const x = ox + rh.x + tp.dx, y = oy + rh.y + tp.dy;
         drawGripped(c, x, y, tp, fistColor(x, y), () => drawGeg(c, TOOL_GEG[tool] || tool, 0, 1, null, dir));
