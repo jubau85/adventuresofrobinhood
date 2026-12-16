@@ -72,15 +72,13 @@ def main():
                             for k, v in acts.items()}}
         if griff: daten[g]['griff'] = griff
         print(g, 'Figur', n // 1024, 'KB, Bewegungen', m // 1024, 'KB,', weg, 'von', alle, 'Spuren weg', flush=True)
-    # Muster-Atlas (4 × 2 Kacheln) als acht Graustufen-Lagen hintereinander, für eine Textur mit Lagen im Spiel
+    # Muster-Atlas: tools/kachel_atlas.py schreibt grund_kacheln.bin selbst (acht Lagen RGBA: Helligkeit, Höhe, Glanz);
+    # hier nur die Kachelgröße aus der Vorschau (4 × 2 Kacheln) und eine Prüfung, dass beide zusammenpassen
     from PIL import Image
-    im = np.asarray(Image.open(os.path.join(WURZEL, 'assets', 'modelle', 'grund_kacheln.png')).convert('RGB'), np.float32) / 255
-    h, w = im.shape[:2]; n = h // 2
-    hell = im[..., 0] * 0.2126 + im[..., 1] * 0.7152 + im[..., 2] * 0.0722
-    lagen = [hell[(i // 4) * n:(i // 4 + 1) * n, (i % 4) * n:(i % 4 + 1) * n] for i in range(8)]
-    roh = np.clip(np.round(np.stack(lagen) * 255), 0, 255).astype(np.uint8)
-    roh.tofile(os.path.join(WURZEL, 'assets', 'modelle', 'grund_kacheln.bin'))
-    print('Kacheln', roh.shape, flush=True)
+    n = Image.open(os.path.join(WURZEL, 'assets', 'modelle', 'grund_kacheln.png')).size[1] // 2
+    gr = os.path.getsize(os.path.join(WURZEL, 'assets', 'modelle', 'grund_kacheln.bin'))
+    assert gr == 8 * n * n * 4, f'grund_kacheln.bin passt nicht ({gr} Bytes): erst tools/kachel_atlas.py laufen lassen'
+    print('Kacheln', n, flush=True)
     pfad = os.path.join(WURZEL, 'src', 'grund3d_daten.js')
     alt = {}
     if os.path.exists(pfad):

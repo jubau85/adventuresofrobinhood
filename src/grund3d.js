@@ -14,6 +14,9 @@ const G3_FAECHER = ['haut', 'haar', 'stoff', 'stoff2', 'leder', 'eisen', 'livree
 const G3_FACH = Object.fromEntries(G3_FAECHER.map((n, i) => [n, i]));
 export const G3_PAL = 24;
 const G3_KACHELN = ['haut', 'leinen', 'wolle', 'leder', 'kette', 'haar', 'fell', 'metall'];
+// Kachelgröße fürs Auge (Meter je Kachel) statt der echten: Kettenringe 2 cm statt 1,25 cm, sonst verschwimmen sie schon bei
+// Zoom 5 zu glattem Grau (ein Ring wäre dort kleiner als ein Bildpunkt)
+const G3_SICHT_M = { kette: 0.16 };
 // Deckung (tools/grundfigur.py KD_SKALA, DECK_TOL): Höhe über der Haut im Nachkommateil von _KV, in Millimetern
 const G3_KD = 256, G3_TOL = 3.0;
 // Gitter im Speicher: so viele verschiedene Aussehen; ältere ohne Figur werden freigegeben
@@ -76,10 +79,12 @@ export function g3Basis(g, loader) {
 }
 export function g3Fehler(g) { const b = g3Basen.get(g); return !!b && b.st === 'fehler'; }
 
-// Musterkacheln als Textur mit acht Lagen (Graustufen, 256²), aus assets/modelle/grund_kacheln.bin
+// Musterkacheln als Textur mit acht Lagen (256², RGBA: Helligkeit, Höhe, Glanz), aus assets/modelle/grund_kacheln.bin
 export function g3Kacheln(T, fertig) {
-  const tex = new T.DataArrayTexture(new Uint8Array(GRUND3D_KACHEL * GRUND3D_KACHEL * 8).fill(160), GRUND3D_KACHEL, GRUND3D_KACHEL, 8);
-  tex.format = T.RedFormat; tex.type = T.UnsignedByteType;
+  const leer = new Uint8Array(GRUND3D_KACHEL * GRUND3D_KACHEL * 8 * 4);
+  for (let i = 0; i < leer.length; i += 4) { leer[i] = 160; leer[i + 1] = 128; leer[i + 2] = 40; leer[i + 3] = 255; }
+  const tex = new T.DataArrayTexture(leer, GRUND3D_KACHEL, GRUND3D_KACHEL, 8);
+  tex.format = T.RGBAFormat; tex.type = T.UnsignedByteType;
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.magFilter = T.LinearFilter; tex.minFilter = T.LinearMipmapLinearFilter; tex.generateMipmaps = true;
   tex.needsUpdate = true;
@@ -125,7 +130,7 @@ function g3Faecher(t, tausch, konst) {
   const zweit = fa.zweit ? fest(fa.zweit) : G3_FACH.borte, dritt = fa.dritt ? fest(fa.dritt) : G3_FACH.dunkel;
   const glanz = t.ud.glanz != null && !tausch[t.name] ? t.ud.glanz : slot === 'eisen' ? 0.8 : 0;
   const k = G3_KACHELN.indexOf(t.ud.kachel);
-  return { f: [grund, zweit, dritt], glanz, kachel: k < 0 ? 255 : k, km: 1 / (t.ud.kachel_m || 0.15) };
+  return { f: [grund, zweit, dritt], glanz, kachel: k < 0 ? 255 : k, km: 1 / (G3_SICHT_M[t.ud.kachel] || t.ud.kachel_m || 0.15) };
 }
 
 // Sichtbare Teile wie in der Probe (grundfigur.py probe): verdeckte Körperstücke und Plätze fallen weg. Das Merkmal

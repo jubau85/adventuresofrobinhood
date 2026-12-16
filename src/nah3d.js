@@ -214,7 +214,13 @@ uniform vec4 g3BeinK;
 varying float vG3Bein;
 float g3Im(float i) { vec4 d = abs(g3BeinK - vec4(i)); return step(min(min(d.x, d.y), min(d.z, d.w)), 0.5); }
 `;
+// Höhe der Kachellagen in Metern (G3_KACHELN: Haut, Leinen, Wolle, Leder, Kette, Haar, Fell, Metall) und der Himmel, den
+// Eisen spiegelt (Farben in Licht, mal Faktor für Nicht-Eisen)
+const G3_HOCH = [0.0003, 0.0005, 0.0007, 0.0010, 0.0030, 0.0006, 0.0012, 0.0008];
+const N3_HIMMEL = { himmel: [0.42, 0.48, 0.58], horizont: [0.70, 0.66, 0.58], boden: [0.10, 0.09, 0.07], stoff: 0.3 };
 // G3PAL(i): Farbe i der Palette (einzeln: Feld g3Pal, in Masse: aus der Textur der Figur)
+// Kachel (tools/kachel_atlas.py): r Helligkeit, g Höhe, b Glanz. g3H ist die Höhe in Metern (je Lage G3_HOCH: Ringe
+// stehen 3 mm vor, Webfäden einen halben), g3Gl der Glanz; beide braucht der Shader danach für Normale und Rauheit.
 const N3_GRUND_FARBE = `
 uniform mediump sampler2DArray g3Kach;
 varying vec4 vG3C;
@@ -222,6 +228,8 @@ varying vec4 vG3S;
 varying vec3 vG3P;
 varying vec3 vG3N;
 varying float vG3K;
+float g3H = 0.0, g3Gl = 0.0;
+float g3Hoch(int i) { vec4 a = vec4(${G3_HOCH.slice(0, 4).map((x) => x.toFixed(4)).join(', ')}), b = vec4(${G3_HOCH.slice(4).map((x) => x.toFixed(4)).join(', ')}); return i < 4 ? a[i] : b[i - 4]; }
 vec3 g3Farbe() {
   vec3 c = mix(mix(G3PAL(vG3S.x), G3PAL(vG3S.y), vG3C.y), G3PAL(vG3S.z), vG3C.z);
   if (vG3S.w < 254.5) {
@@ -229,10 +237,32 @@ vec3 g3Farbe() {
     w /= w.x + w.y + w.z + 1e-5;
     vec3 p = vG3P * vG3K;
     float l = floor(vG3S.w + 0.5);
-    float t = texture(g3Kach, vec3(-p.z, p.y, l)).r * w.x + texture(g3Kach, vec3(p.x, -p.z, l)).r * w.y + texture(g3Kach, vec3(p.x, p.y, l)).r * w.z;
-    c *= t * 0.9 + 0.55;
+    vec3 t = texture(g3Kach, vec3(-p.z, p.y, l)).rgb * w.x + texture(g3Kach, vec3(p.x, -p.z, l)).rgb * w.y + texture(g3Kach, vec3(p.x, p.y, l)).rgb * w.z;
+    c *= t.r * 1.1 + 0.42;
+    g3H = (t.g - 0.5) * g3Hoch(int(l)); g3Gl = t.b;
   }
   return c * vG3C.x;
+}
+// Normale nach der Höhe der Kachel neigen (wie three.js perturbNormalArb, die Höhe aus g3Farbe)
+vec3 g3Beulen(vec3 n, float seite) {
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+  vec2 dh = vec2(dFdx(g3H), dFdy(g3H));
+  vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1) * seite;
+  return normalize(abs(det) * n - sign(det) * (dh.x * r1 + dh.y * r2));
+}
+// Rauheit: Eisen glatter als Stoff, beides nach dem Glanz der Kachel
+float g3Rau() { return vG3C.w > 0.5 ? mix(0.7, 0.32, g3Gl) : mix(0.92, 0.5, g3Gl); }
+// Himmel und Boden als Spiegelbild (statt einer Umgebungskarte): Eisen glänzt hell oben, dunkel unten, raue Flächen
+// sehen nur das Mittel. Richtung in die Welt (y oben) mit der Blickmatrix zurückgedreht
+vec3 g3Himmel(vec3 n, vec3 v, float rau, float met) {
+  vec3 r = reflect(-v, n);
+  r = normalize((vec4(r, 0.0) * viewMatrix).xyz);
+  vec3 himmel = vec3(${N3_HIMMEL.himmel.join(', ')}), horiz = vec3(${N3_HIMMEL.horizont.join(', ')}), boden = vec3(${N3_HIMMEL.boden.join(', ')});
+  float y = r.y;
+  vec3 c = y > 0.0 ? mix(horiz, himmel, pow(clamp(y, 0.0, 1.0), 0.6)) : mix(horiz, boden, clamp(-y * mix(5.0, 1.5, rau), 0.0, 1.0));
+  c = mix(c, (himmel + horiz + boden) / 3.0, rau * rau);
+  return c * mix(${N3_HIMMEL.stoff.toFixed(2)}, 1.0, met);
 }
 `;
 const N3_GRUND_F = `
@@ -261,8 +291,10 @@ function n3GrundStoff() {
       // Reiter in zwei Bildern (n3Bogen): 1 nur das abgewandte Bein (unter das Pferd), 2 alles andere (über das Pferd)
       .replace('#include <clipping_planes_fragment>', 'if (g3BeinArt > 0.5 && ((vG3Bein > 0.5) != (g3BeinArt < 1.5))) discard;\n#include <clipping_planes_fragment>')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = g3Farbe();')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vG3C.w > 0.5 ? 0.45 : 0.8;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w * 0.5;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = g3Rau();')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w > 0.5 ? 0.95 : 0.0;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = g3Beulen(normal, faceDirection);')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance += g3Himmel(geometry.normal, geometry.viewDir, material.roughness, metalnessFactor);')
       .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
   };
   mat.customProgramCacheKey = () => 'nah3d_grund';
@@ -407,8 +439,10 @@ function n3MasseStoff(uni) {
       .replace('#include <clipping_planes_fragment>', 'if (vM3Weg > 0.999 || any(lessThan(gl_FragCoord.xy, vM3Zelle.xy)) || any(greaterThan(gl_FragCoord.xy, vM3Zelle.xy + vM3Zelle.zw))) discard;\n' +
         'if (vM3Art > 0.5 && ((vG3Bein > 0.5) != (vM3Art < 1.5))) discard;\n#include <clipping_planes_fragment>')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = g3Farbe();')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vG3C.w > 0.5 ? 0.45 : 0.8;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w * 0.5;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = g3Rau();')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vG3C.w > 0.5 ? 0.95 : 0.0;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = g3Beulen(normal, faceDirection);')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nradiance += g3Himmel(geometry.normal, geometry.viewDir, material.roughness, metalnessFactor);')
       .replace('#include <encodings_fragment>', '#include <encodings_fragment>\ngl_FragColor.rgb = nahFarbe(gl_FragColor.rgb);');
   };
   mmat.customProgramCacheKey = () => 'nah3d_masse';

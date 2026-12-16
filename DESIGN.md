@@ -2976,3 +2976,24 @@ an `nah3dFigur`; meldet das Ergebnis `pferd`, entfällt das Bogenpferd, und `dra
 Probe (Feldschlacht, 385 Einheiten, Software-WebGL, 8 Reiter vor dem Helden): Zoom 5 191 Figuren in 3D, Posen 1,0–1,5
 ms; Zoom 1,5 250 Figuren, 1,2 ms; 39–41 Aufrufe; keine Fehler, Rückfall auf die Bögen ohne Pferdemodell geprüft.
 
+
+## Feindetail an der Grundfigur (in Arbeit)
+
+Die Musterkacheln der Grundfigur tragen jetzt drei Kanäle (`tools/kachel_atlas.py`, `assets/modelle/grund_kacheln.bin`,
+acht Lagen 256² RGBA): **r** Helligkeit, **g** Höhe, **b** Glanz. Das Kettenhemd ist kein gemaltes Bild mehr, sondern
+ein gerechnetes 4-in-1-Geflecht (8 Ringe je Kachel, Reihen versetzt und abwechselnd gekippt, Zwischenräume fast
+schwarz); Metall bekommt Hammerdellen und Kratzer, die Stoffe ihre Höhe aus dem gemalten Bild (Hochpass).
+`tools/grund3d_export.py` schreibt die Kacheln nicht mehr selbst, es prüft nur, dass Bild und Lagen zusammenpassen.
+
+Im Shader (`N3_GRUND_FARBE`, einzeln und in Masse gleich):
+- Helligkeit: Farbe × (r × 1,1 + 0,42); Fugen dunkel, Ringe hell.
+- Beulen: Die Normale wird nach der Höhe geneigt (`g3Beulen`, wie perturbNormalArb, aus dFdx/dFdy der Blickposition).
+  Höhe je Lage in Metern (`G3_HOCH`, Kette 3 mm).
+- Rauheit nach dem Glanz der Kachel (`g3Rau`), Eisen 0,32–0,7, Stoff 0,5–0,92; Metallanteil 0,95 bei Eisen.
+- Spiegelbild statt Umgebungskarte (`g3Himmel`, `N3_HIMMEL`): Himmel oben, Horizont, dunkler Boden unten, mit der
+  Rauheit verwischt; Stoffe bekommen davon nur 30 %.
+- **Kachelgröße fürs Auge** (`G3_SICHT_M` in grund3d.js): Kettenringe 2 cm statt 1,25 cm. Bei Zoom 5 sind es 74
+  Bildpunkte je Meter, ein echter Ring wäre kleiner als ein Bildpunkt und verschwämme zu glattem Grau.
+
+Grenze: Einzelne Nieten (≈ 1 cm) sind bei Zoom 5 auch in 4K nur 1–2 Bildpunkte groß. Sichtbar werden sie erst mit
+einer näheren Zoomstufe oder in einer Nahansicht (offen, mit dem Nutzer zu klären).
